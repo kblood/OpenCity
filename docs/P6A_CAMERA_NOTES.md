@@ -2,7 +2,7 @@
 
 With the mouse captured, move it to orbit around the occupied car from any seat. Keyboard steering still follows the chassis. Hold `C` to look back from the car's heading. Releasing it blends back to the previous orbit and resumes its recenter countdown. Exiting, loading a checkpoint, recovering the occupied car, losing capture or focus, and dying clear the seated camera state.
 
-The chase rig reuses its padded building and border sweep. It shortens the boom immediately when blocked and eases back out when the ray clears. Speed widens the vertical FOV from 59° to 72° and extends the nominal boom from 6.7 m to 9.9 m through the existing speed filter. While seated, the audio listener follows the chassis position and heading, so mouse orbit, boom movement, and look-back leave its position and orientation unchanged relative to the car. On-foot shoulder aim and its camera-based listener use the existing path.
+The chase rig reuses its padded building and border sweep. It shortens the boom immediately when blocked and eases back out when the ray clears. Speed widens the vertical FOV from 59° to 72° and extends the nominal boom from 6.7 m to 9.9 m through the existing speed filter. While seated, the audio listener uses chassis position and heading for attenuation and panning. On foot, the listener and shoulder aim take their pose from the camera.
 
 The camera schedules a single wake-up deadline when the frame loop would otherwise idle, and it stops requesting frames once the orbit and collision recovery settle. Occupied vehicles still keep the existing simulation loop active. Gamepad input is scheduled for P12.
 
@@ -24,6 +24,8 @@ The constants are in [`VEHICLE_ORBIT`](../src/game/camera.js).
 ## Verification
 
 - `node --test tests/camera.test.js` passed all four cases for limits, reset, speed-dependent recenter, look-back and building collision.
+- `npm test` passed all 41 tests in an isolated snapshot of the camera commit.
 - `npm run build` passed with the existing vendored asset URL, cloth worker and bundle size warnings.
 - `npm run test:browser -- --camera-only` passed in Chrome 158 with ANGLE SwiftShader on MINIMAL. It covered driver orbit under throttle, speed FOV and boom growth, recentering, passenger orbit and look-back. Chrome reported zero console, page or asset errors.
-- The first `npm test` run during concurrent work passed 33 tests and failed to load the combat suite because `vehicleDamageEvents` was missing from an in-progress damage edit. The `--combat-only` browser run fired at the world while checking for `pedestrian-1`.
+- `npm run test:browser -- --combat-only` passed all seven checks with zero browser errors in the isolated snapshot, including on-foot aiming and a pistol shot hitting a pedestrian.
+- In the shared checkout during concurrent work, `npm test` first passed 33 tests and failed to load the combat suite because `vehicleDamageEvents` was missing. A later run passed 41 of 43 tests and failed on calls to `damageBody` and `setBodyDamage`. The shared `--combat-only` browser run fired at the world while checking for `pedestrian-1`.
