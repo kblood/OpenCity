@@ -1,6 +1,6 @@
 # OpenCity
 
-OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, drivable Aster sedans, four quality tiers, and a local driving quick-save slot.
+OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, traffic, police and four drivable car models (Aster sedan, Vireo coupe, Mote hatch, Halden SUV), four quality tiers, and a local driving quick-save slot.
 
 ## Run and test
 
@@ -36,7 +36,11 @@ npm run sync -- --check     # Compare generated copies against their sources wit
 | 1 / 2 or mouse wheel | Draw the Kestrel pistol or Tern carbine |
 | R on foot | Reload |
 | B | Switch the Tern between semi and auto |
-| F | Enter a nearby Aster, or exit when stopped |
+| F | Enter a nearby car (driver seat), or exit when stopped |
+| Shift+F | Enter a nearby car's passenger seat |
+| E | Open or close the nearest door, hood or trunk |
+| X / T | With the trunk open: store / take reserve ammo |
+| G | Right a flipped car |
 | W/S or ↑/↓ while driving | Accelerate and brake |
 | A/D or ←/→ while driving | Steer |
 | R while driving | Brake to a stop, then reverse |
@@ -50,4 +54,4 @@ Use `?quality=high|medium|low|minimal` to choose a starting tier. MEDIUM is the 
 
 Walk over gold ammo packs to replenish your reserves. The nearest hospital restores health and armor after death.
 
-See the [phase plan](docs/PLAN.md), [P0 implementation notes](docs/P0_NOTES.md), [P2 driving notes](docs/P2_NOTES.md), and [P3 combat notes](docs/P3_NOTES.md) for measurements and integration contracts.
+See the [phase plan](docs/PLAN.md), [P0 implementation notes](docs/P0_NOTES.md), [P2 driving notes](docs/P2_NOTES.md), and [P3 combat notes](docs/P3_NOTES.md), [P5 vehicle notes](docs/P5_NOTES.md), [test scenarios](docs/TEST_SCENARIOS.md) for measurements and integration contracts.
