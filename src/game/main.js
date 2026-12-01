@@ -69,6 +69,16 @@ async function start() {
   const visibleAt = createVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
   const test = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1' ? {} : undefined;
+  const telemetry = params.get('telemetry') === '1'
+    ? (await import('./city-loop.js')).createCityTelemetry(city) : undefined;
+  if (telemetry) {
+    const emit = host.emit;
+    host.emit = (type, detail) => {
+      telemetry.hostEvent(type, detail);
+      return emit(type, detail);
+    };
+  }
+  let spectator;
   const traceActivation = test && params.get('activationTrace') === '1';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
@@ -245,11 +255,17 @@ async function start() {
     }
   }
 
+  function telemetryCounts() {
+    let objects = 0;
+    scene.traverse(() => objects++);
+    return { bodies: physics.adapter.world.bodies.length, objects, ...renderer.info.memory };
+  }
+
   function frame(now, forceRender = false) {
     raf = 0;
     const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: vehicles.target, enabled: ambientEnabled,
-      running: input.locked && !combat.dead, lodDirty: dirty });
+      running: Boolean(spectator) || input.locked && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
     if (simulate) {
@@ -265,6 +281,8 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
+
+    if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
 
     const drive = vehicles.current;
     let movedInVehicle = false;
@@ -392,12 +410,14 @@ async function start() {
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: id => life?.canCross(id),
+      spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options),
     });
     vehicles.setInventory(combat.inventory);
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
+      telemetry: Boolean(telemetry),
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     if (!test || params.get('activationWarmup') !== 'off') {
@@ -411,9 +431,35 @@ async function start() {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
         wake, vehicleMessage, message: () => elements['vehicle-message'].textContent });
+      if (telemetry) scenarios.api.cityLoop = {
+        start() {
+          spectator = { since: performance.now(), focus: null };
+          player.setInputEnabled(false);
+          player.setSeated(true);
+          input.clear();
+          elements.entry.hidden = true;
+          wake();
+        },
+        focus(pos) {
+          spectator.focus = pos?.every(Number.isFinite) ? pos : null;
+          wake();
+        },
+        drain: telemetry.drain,
+      };
       window.__opencityTest = scenarios.api;
       const updateCamera = orbit.update;
       orbit.update = (position, yaw, pitch, dt, drive, aiming) => {
+        if (spectator) {
+          const time = (performance.now() - spectator.since) / 1000;
+          const angle = time * 0.12;
+          const [x, y, z] = spectator.focus ?? [
+            position.x + 22 * Math.sin(time / 19), 2, position.z + 22 * Math.cos(time / 23),
+          ];
+          const radius = spectator.focus ? 10 : 30;
+          camera.position.set(x + radius * Math.cos(angle), y + radius * 0.75, z + radius * Math.sin(angle));
+          camera.lookAt(x, y, z);
+          return;
+        }
         if (scenarios.updateBenchmarkCamera(camera)) return;
         if (aiming && scenarios.trackAim()) {
           yaw = player.viewYaw;
@@ -423,7 +469,7 @@ async function start() {
       };
       onFrame = now => {
         const previous = renders;
-        const forceRender = scenarios.benchmarkRendersContinuously;
+        const forceRender = Boolean(spectator) || scenarios.benchmarkRendersContinuously;
         frame(now, forceRender);
         if (forceRender) wake();
         if (renders !== previous) scenarios.recordFrame(now);

@@ -1,0 +1,157 @@
+import { createEventBus } from '../vendor/extensions/host/events.js';
+
+export const CITY_LOOP_RULES = {
+  sampleSeconds: 0.25, // Four samples per second, including invisible agents.
+  historySamples: 40,
+  belowGround: -0.75,
+  buildingInset: 0.35, // Ignore wall contacts; check the centre of the agent.
+  teleportSlack: 5, teleportCarSpeed: 43, teleportFootSpeed: 10,
+  stuckSeconds: 10, stuckDistance: 1.2,
+  stateSeconds: 85, flippedSeconds: 8,
+  overlapDistance: 1.35, overlapSeconds: 2,
+  roadwaySeconds: 3, dispatchSeconds: 65, pursuitSeconds: 150, incidentSeconds: 150,
+  // Absolute growth allowances above the warmed scene, including transient actors and effects.
+  growth: { HIGH: [180, 4000], MEDIUM: [120, 3000], LOW: [80, 2000], MINIMAL: [55, 1500] },
+  // Episodes per observed agent-hour. Zero-exposure rules remain visible in the report.
+  rates: { stuck: 12, 'state-duration': 12, flipped: 1, overlap: 6, roadway: 5,
+    'dispatch-timeout': 4, 'pursuit-timeout': 2, 'incident-timeout': 2 },
+};
+
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const point = p => Array.isArray(p) ? [...p] : p ? [p.x, p.y ?? 0, p.z] : null;
+
+export function createCityTelemetry(city) {
+  const rules = CITY_LOOP_RULES;
+  const bus = createEventBus();
+  const ring = new Array(32768);
+  const agents = new Map(), pending = new Map();
+  const buildings = city.blocks.flatMap(block => block.buildings);
+  let written = 0, read = 0, origin, t = 0, lastSample = -Infinity, baseline;
+  let lastFrame, frameTimes = [];
+  bus.on('record', event => { ring[written++ % ring.length] = event; });
+
+  function emit(type, { agentId = null, kind = null, state = null, pos = null, extra = {} } = {}) {
+    bus.emit('record', { t, type, agentId, kind, state, pos, extra });
+  }
+
+  function hostEvent(type, detail = {}) {
+    if (!/^(police|wanted|crime|incident):/.test(type) && !['traffic:trip', 'traffic:despawned'].includes(type)) return;
+    if (type === 'police:siren') return;
+    const { id, agentId = id, incidentId, state, reason, stars, distance, goal, role, position, pos = position } = detail;
+    const kind = detail.kind ?? (type.startsWith('incident:') ? 'incident' :
+      /^(police|wanted):/.test(type) ? 'police' : type.startsWith('crime:') ? 'criminal' : role === 'civilian' ? 'car' : 'police');
+    const key = type.startsWith('incident:') ? incidentId ?? agentId : agentId;
+    emit(type, { agentId: key, kind, state, pos: point(pos), extra: { ...detail.extra, incidentId, reason, stars, distance, goal } });
+    const timer = { 'police:dispatched': 'dispatch-timeout', 'incident:opened': 'incident-timeout' }[type];
+    if (timer && key != null) pending.set(key, { t, kind, rule: timer, pos: point(pos) });
+    if (['police:arrived', 'incident:closed'].includes(type)) pending.delete(key);
+    if (type === 'wanted:state' && state === 'pursuit') pending.set('pursuit', { t, kind, rule: 'pursuit-timeout' });
+    if (type === 'wanted:escaped' || type === 'wanted:stars' && stars === 0) pending.delete('pursuit');
+    if (type === 'police:resolved') pending.delete(key);
+  }
+
+  function anomaly(rule, severity, sample, history, extra) {
+    const { id, kind, state, pos } = sample;
+    emit('anomaly', { agentId: id, kind, state, pos, extra: { rule, severity, history: [...history], ...extra } });
+  }
+
+  function sampleFrame(now, readAgents, counts, tier) {
+    origin ??= now;
+    t = now - origin;
+    if (lastFrame !== undefined) frameTimes.push(1000 * (now - lastFrame));
+    lastFrame = now;
+    if (t - lastSample < rules.sampleSeconds) return;
+    const dt = Number.isFinite(lastSample) ? t - lastSample : 0;
+    lastSample = t;
+    const samples = [...readAgents()];
+    const ids = new Set(samples.map(sample => sample.id));
+    const cars = samples.filter(sample => sample.kind !== 'pedestrian' && sample.vehicle);
+    for (const [id, record] of agents) {
+      if (ids.has(id)) continue;
+      emit('agent:despawn', { agentId: id, kind: record.kind });
+      agents.delete(id);
+    }
+    const exposure = {};
+    for (const sample of samples) {
+      const { id, kind, state, speed, rotation, generation, moving, crossing, flipped, vehicle } = sample;
+      const pos = [...sample.pos];
+      let record = agents.get(id);
+      if (!record || record.generation !== generation) {
+        record = { generation, kind, history: [], checks: new Map(), since: t, anchor: pos, progress: t };
+        agents.set(id, record);
+        emit('agent:spawn', { agentId: id, kind, state, pos, extra: { generation } });
+      }
+      const previous = record.history.at(-1);
+      const current = { t, pos, speed, state };
+      record.history.push(current);
+      if (record.history.length > rules.historySamples) record.history.shift();
+      exposure[kind] = (exposure[kind] ?? 0) + 1;
+      if (previous && state !== previous.state) {
+        record.since = t;
+        emit('agent:state', { agentId: id, kind, state, pos, extra: { from: previous.state } });
+      }
+      const check = (rule, bad, seconds = 0, severity = 'soft') => {
+        if (!bad) { record.checks.delete(rule); return; }
+        if (!record.checks.has(rule)) record.checks.set(rule, t);
+        const since = record.checks.get(rule);
+        if (Number.isFinite(since) && t - since >= seconds) {
+          anomaly(rule, severity, sample, record.history);
+          record.checks.set(rule, -Infinity);
+        }
+      };
+      check('nonfinite', ![...pos, ...rotation, speed].every(Number.isFinite), 0, 'hard');
+      check('below-ground', pos[1] < rules.belowGround, 0, 'hard');
+      check('inside-building', buildings.some(b =>
+        Math.abs(pos[0] - b.x) < b.width / 2 - rules.buildingInset &&
+        Math.abs(pos[2] - b.z) < b.depth / 2 - rules.buildingInset &&
+        pos[1] >= -0.1 && pos[1] < b.height + city.grid.curb), 0, 'hard');
+      check('teleport', previous && distance(pos, previous.pos) >
+        rules.teleportSlack + dt * (vehicle ? rules.teleportCarSpeed : rules.teleportFootSpeed), 0, 'hard');
+      if (!moving || !record.moving || distance(pos, record.anchor) >= rules.stuckDistance) {
+        record.anchor = pos;
+        record.progress = t;
+      }
+      record.moving = moving;
+      check('stuck', moving && t - record.progress >= rules.stuckSeconds);
+      // A long productive cruise or walk is normal; flag a static active state.
+      check('state-duration', moving && t - record.progress >= rules.stuckSeconds && t - record.since >= rules.stateSeconds);
+      check('flipped', flipped, rules.flippedSeconds);
+      check('overlap', vehicle && cars.some(other => other.id > id && distance(pos, other.pos) < rules.overlapDistance),
+        rules.overlapSeconds);
+      const road = !vehicle && !crossing && city.coordinates.some(coordinate =>
+        Math.abs(pos[0] - coordinate) < city.grid.roadWidth / 2 - 0.45 ||
+        Math.abs(pos[2] - coordinate) < city.grid.roadWidth / 2 - 0.45);
+      check('roadway', road, rules.roadwaySeconds);
+      emit('agent:sample', { agentId: id, kind, state, pos, extra: { speed, generation } });
+    }
+    for (const [id, task] of pending) {
+      const limit = { 'dispatch-timeout': rules.dispatchSeconds, 'pursuit-timeout': rules.pursuitSeconds,
+        'incident-timeout': rules.incidentSeconds }[task.rule];
+      if (!task.reported && t - task.t >= limit) {
+        anomaly(task.rule, 'soft', { id, kind: task.kind, pos: agents.get(id)?.history.at(-1)?.pos ?? task.pos },
+          agents.get(id)?.history ?? []);
+        task.reported = true;
+      }
+    }
+    const stats = counts();
+    baseline ??= stats;
+    const [bodyGrowth, objectGrowth] = rules.growth[tier];
+    for (const [key, cap] of [['bodies', bodyGrowth], ['objects', objectGrowth]]) {
+      if (stats[key] > baseline[key] + cap) {
+        anomaly(`${key}-drift`, 'hard', { id: 'city', kind: 'city' }, [], { count: stats[key], cap: baseline[key] + cap });
+      }
+    }
+    emit('city:sample', { extra: { dt, exposure, ...stats, frameTimes } });
+    frameTimes = [];
+  }
+
+  return { hostEvent, sampleFrame, emit, on: listener => bus.on('record', listener),
+    drain() {
+      const dropped = Math.max(0, written - read - ring.length);
+      read += dropped;
+      const events = [];
+      while (read < written) events.push(ring[read++ % ring.length]);
+      return { dropped, events };
+    },
+  };
+}

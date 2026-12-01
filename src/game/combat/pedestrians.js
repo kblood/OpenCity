@@ -644,6 +644,18 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
 
   return {
+    *telemetryAgents() {
+      for (const actor of actors) {
+        if (actor.expired) continue;
+        const reaction = actor.reactor?.state;
+        const state = actor.agent.dead ? 'dead' : reaction && reaction !== 'standing' ? reaction : actor.mode;
+        yield { id: actor.id, kind: actor.guard ? 'police' : 'pedestrian', state,
+          generation: actor.generation, pos: asArray(actor.agent.position),
+          rotation: [actor.yaw, ...actor.root.quaternion.toArray()], speed: actor.groundSpeed ?? 0,
+          moving: ['wander', 'cross', 'flee'].includes(state),
+          crossing: Boolean(actor.crossing || actor.edge.crossing || actor.entry || actor.agent.dead) };
+      }
+    },
     get warmRoots() { return actors.map(actor => actor.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active) {

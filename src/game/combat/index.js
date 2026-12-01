@@ -31,7 +31,7 @@ export function nearestHospital(spawns, position) {
   return chosen;
 }
 
-export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake,
+export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test }) {
   const states = WEAPONS.map(createWeaponState);
   const audio = createWeaponAudio();
@@ -95,7 +95,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   }
 
   function hitPlayer(amount, cause) {
-    if (deadAt !== null || amount <= 0) return;
+    if (deadAt !== null || amount <= 0 || spectator?.()) return;
     ({ health, armor } = damagePlayer(health, armor, amount));
     const time = clock();
     hitUntil = time + 0.28;

@@ -1,0 +1,176 @@
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rmdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
+import { CITY_LOOP_RULES } from '../src/game/city-loop.js';
+
+const { values } = parseArgs({ options: {
+  tier: { type: 'string', default: 'MEDIUM' }, seconds: { type: 'string', default: '300' },
+  seed: { type: 'string', default: String(DEFAULT_SEED) },
+  swiftshader: { type: 'boolean' }, 'soft-screenshots': { type: 'string', default: '6' },
+} });
+const root = fileURLToPath(new URL('../', import.meta.url));
+const tier = values.tier.toUpperCase(), seconds = Number(values.seconds), seed = Number(values.seed);
+const softLimit = Number(values['soft-screenshots']);
+if (!Object.hasOwn(CITY_LOOP_RULES.growth, tier) || !Number.isInteger(seconds) || seconds < 1 || seconds > 300 ||
+    !Number.isSafeInteger(seed) || !Number.isInteger(softLimit) || softLimit < 0) {
+  throw new Error('Use a valid tier, 1–300 seconds, a safe integer seed and a nonnegative screenshot count');
+}
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome', '/usr/bin/chromium',
+].find(existsSync);
+if (!chrome) throw new Error('Set CHROME_PATH to Chrome or Edge');
+if (!existsSync(resolve(root, 'dist/index.html'))) throw new Error('Build dist before running city-loop');
+
+const lock = resolve(root, '.build-lock');
+const lockDeadline = Date.now() + 20 * 60_000;
+for (;;) {
+  try { await mkdir(lock); break; }
+  catch (error) {
+    if (error.code !== 'EEXIST' || Date.now() >= lockDeadline) throw error;
+    await delay(2000);
+  }
+}
+
+const timestamp = new Date().toISOString().replaceAll(':', '-');
+const out = resolve(root, 'test-results/city-loop', timestamp);
+const events = [], anomalies = [], errors = [];
+let server, browser, page, elapsed = 0, dropped = 0, softScreenshots = 0;
+const deadline = Date.now() + 405_000;
+let timer;
+
+async function capture(event, index) {
+  const name = `anomaly-${index + 1}.png`;
+  try {
+    await page.evaluate(async pos => {
+      window.__opencityTest.cityLoop.focus(pos);
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }, event.pos);
+    await page.screenshot({ path: resolve(out, name) });
+    await page.evaluate(() => window.__opencityTest.cityLoop.focus(null));
+    event.screenshot = name;
+  } catch (error) {
+    errors.push(`Screenshot ${name}: ${error.message}`);
+  }
+}
+
+async function run() {
+  server = await preview({ root, preview: { host: '127.0.0.1', port: 5431, strictPort: true } });
+  browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, protocolTimeout: 10_000, timeout: 15_000,
+    args: values.swiftshader
+      ? ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
+    defaultViewport: { width: 1000, height: 650, deviceScaleFactor: 1 },
+  });
+  page = await browser.newPage();
+  page.on('pageerror', error => errors.push(error.message));
+  const query = new URLSearchParams({ test: '1', telemetry: '1', seed: String(seed), quality: tier });
+  await page.goto(`${server.resolvedUrls.local[0]}?${query}`, { timeout: 30_000 });
+  await page.waitForFunction(() => window.__opencityTest?.cityLoop, { timeout: 45_000 });
+  await page.evaluate(() => window.__opencityTest.cityLoop.start());
+  const end = performance.now() + seconds * 1000;
+  do {
+    const batch = await page.evaluate(() => window.__opencityTest.cityLoop.drain());
+    dropped += batch.dropped;
+    events.push(...batch.events);
+    elapsed = events.at(-1)?.t ?? 0;
+    for (const event of batch.events) {
+      if (event.type !== 'anomaly') continue;
+      const index = anomalies.push(event) - 1;
+      if (event.extra.severity === 'hard' || softScreenshots < softLimit) {
+        if (event.extra.severity === 'soft') softScreenshots++;
+        if (Date.now() < deadline - 12_000) await capture(event, index);
+      }
+    }
+    if (performance.now() >= end || errors.length) break;
+    await delay(150);
+  } while (true);
+}
+
+function summarize() {
+  const counts = {}, agentHours = {}, eventCounts = {}, frameTimes = [];
+  for (const event of events) {
+    eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
+    if (event.type === 'agent:spawn') counts[event.kind] = (counts[event.kind] ?? 0) + 1;
+    if (event.type === 'city:sample') {
+      for (const [kind, count] of Object.entries(event.extra.exposure)) {
+        agentHours[kind] = (agentHours[kind] ?? 0) + count * event.extra.dt / 3600;
+      }
+      frameTimes.push(...event.extra.frameTimes);
+    }
+  }
+  const totalHours = Object.values(agentHours).reduce((sum, hours) => sum + hours, 0);
+  agentHours.incident = events.filter(event => event.type === 'incident:opened').reduce((sum, event) => {
+    const close = events.find(other => other.type === 'incident:closed' && other.agentId === event.agentId && other.t >= event.t);
+    return sum + ((close?.t ?? elapsed) - event.t) / 3600;
+  }, 0);
+  const rules = {};
+  for (const rule of new Set([...Object.keys(CITY_LOOP_RULES.rates), ...anomalies.map(event => event.extra.rule)])) {
+    const matching = anomalies.filter(event => event.extra.rule === rule);
+    const hard = matching.some(event => event.extra.severity === 'hard');
+    const scope = {
+      flipped: ['car', 'police'], overlap: ['car', 'police'], roadway: ['pedestrian', 'police'],
+      'dispatch-timeout': ['police'], 'pursuit-timeout': ['police'], 'incident-timeout': ['incident'],
+    }[rule];
+    const hours = scope ? scope.reduce((sum, kind) => sum + (agentHours[kind] ?? 0), 0) : totalHours;
+    const rate = hours ? matching.length / hours : null;
+    const threshold = CITY_LOOP_RULES.rates[rule] ?? 0;
+    rules[rule] = { count: matching.length, hours, rate, threshold,
+      passed: !hard && (!matching.length || rate !== null && rate <= threshold) };
+  }
+  frameTimes.sort((a, b) => a - b);
+  const percentile = p => frameTimes[Math.floor((frameTimes.length - 1) * p)] ?? null;
+  return { tier, seed, requestedSeconds: seconds, elapsed, renderer: values.swiftshader ? 'SwiftShader' : 'hardware requested',
+    counts, agentHours, rules, dropped, errors,
+    tripsCompleted: eventCounts['traffic:trip'] ?? 0,
+    police: { dispatches: eventCounts['police:dispatched'] ?? 0, arrivals: eventCounts['police:arrived'] ?? 0,
+      resolutions: (eventCounts['police:resolved'] ?? 0) + (eventCounts['wanted:escaped'] ?? 0) },
+    incidents: Object.fromEntries(Object.entries(eventCounts).filter(([type]) => /^(crime|incident):/.test(type))),
+    perf: { frameMsP50: percentile(0.5), frameMsP95: percentile(0.95) },
+    passed: !dropped && !errors.length && elapsed >= seconds - 1 && Object.values(rules).every(rule => rule.passed) };
+}
+
+async function report(summary) {
+  const screenshots = {};
+  for (const event of anomalies) {
+    if (event.screenshot) screenshots[event.screenshot] = (await readFile(resolve(out, event.screenshot))).toString('base64');
+  }
+  const city = generateCity({ seed });
+  const data = JSON.stringify({ summary, events, screenshots, buildings: city.blocks.flatMap(block => block.buildings),
+    edge: city.cityEdge, roads: city.coordinates, width: city.grid.roadWidth }).replaceAll('<', '\\u003c');
+  const template = await readFile(new URL('./city-loop-report.html', import.meta.url), 'utf8');
+  return template.replace('/* CITY_LOOP_DATA */', () => data);
+}
+
+try {
+  await mkdir(out, { recursive: true });
+  await Promise.race([run(), new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('City loop exceeded its execution deadline')), deadline - Date.now());
+  })]);
+} catch (error) {
+  errors.push(error.message);
+} finally {
+  clearTimeout(timer);
+  try {
+    await browser?.close();
+    await server?.close();
+    const summary = summarize();
+    await writeFile(resolve(out, 'events.jsonl'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    await writeFile(resolve(out, 'anomalies.json'), JSON.stringify(anomalies, null, 2));
+    await writeFile(resolve(out, 'summary.json'), JSON.stringify(summary, null, 2));
+    await writeFile(resolve(out, 'report.html'), await report(summary));
+    console.log(JSON.stringify({ out, ...summary }, null, 2));
+    if (!summary.passed) process.exitCode = 1;
+  } finally {
+    await rmdir(lock);
+  }
+}

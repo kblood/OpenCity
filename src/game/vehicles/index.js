@@ -594,6 +594,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     get driver() { return interaction.id && interaction.seat === modelFor(interaction.id).driver.id; },
     get current() { return lookup.get(interaction.id)?.state; },
     get impacts() { return activeImpacts; },
+    get spectating() { return player.isSeated && !interaction.id; },
     get target() {
       const current = lookup.get(interaction.id)?.state;
       return current ? position.fromArray(current.position) : player.visual;

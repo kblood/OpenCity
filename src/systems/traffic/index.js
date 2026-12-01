@@ -23,7 +23,7 @@ const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
-  emit = () => {}, adapter = {}, onRoute }) {
+  emit = () => {}, adapter = {}, onRoute, telemetry }) {
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
   const cars = new Map(), laneCars = new Map(), crossing = new Map(), waits = new Map();
   const throughput = new Map();
@@ -182,6 +182,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (!next) return;
     car.s = Math.max(0, car.s - edge.length);
     car.edge = next.id;
+    if (telemetry && car.role === 'civilian' && car.route.length === 2) {
+      emit('traffic:trip', { id: car.id, role: car.role, goal: next.id, position: car.pose });
+    }
     car.route.shift();
     car.waited = null;
     car.stoppedAt = null;
@@ -278,7 +281,11 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (car.physics) {
       edge = currentPhysics(car, edge, next);
       next = nextEdge(car);
-      if (adapter.held?.(car)) { index(car); return; }
+      if (adapter.held?.(car)) {
+        if (telemetry) car.telemetryMotion = 'held';
+        index(car);
+        return;
+      }
       if (car.abandoning) {
         adapter.control?.(car, PARK);
         if (adapter.stopped?.(car) ?? Math.abs(car.speed) <= 0.5) remove(car, 'abandon');
@@ -286,6 +293,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         return;
       }
       if (adapter.recover?.(car, now)) {
+        if (telemetry) car.telemetryMotion = 'recovering';
         adapter.control?.(car, PARK);
         index(car);
         return;
@@ -355,6 +363,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
     const cap = Math.sqrt(Math.max(0, 2 * 3.6 * (gap.gap - 0.65) + gap.speed ** 2));
+    if (telemetry) car.telemetryMotion = !next ? 'routing' :
+      !permit && stop < 3 ? 'wait-gate' : cap < 2 ? 'wait-queue' : 'moving';
     if (car.physics) {
       steer(car, edge, next, acceleration, Math.min(target, cap), permit);
     } else {

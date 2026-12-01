@@ -26,11 +26,11 @@ export function createVisibility(camera) {
   };
 }
 
-export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute }) {
+export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute, telemetry }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
   const pedestrians = combat.pedestrians;
   const traffic = createTrafficSystem({
-    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute,
+    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute, telemetry,
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
     adapter: {
       idAvailable: vehicles.trafficIdAvailable,
@@ -263,7 +263,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   function syncObstacles(observer) {
     const current = vehicles.current?.id;
     const live = new Set();
-    if (!vehicles.driving) {
+    if (!vehicles.driving && !vehicles.spectating) {
       live.add('city:player');
       scheduler.spatial.set('city:player', observer.x, observer.z, { kind: 'player', obstacle: true, pose: observer });
     }
@@ -407,6 +407,29 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       car.physics = 'low';
       traffic.collision(car.id, time + 2.2);
       return vehicles.damage(car.id, hit, amount, options);
+    },
+    *telemetryAgents() {
+      const activeIds = new Set();
+      for (const car of traffic.cars) {
+        activeIds.add(car.id);
+        const physical = car.physics && vehicles.trafficState(car.id);
+        const rotation = physical?.quaternion ?? [car.pose.yaw];
+        const unit = units.get(car.id);
+        const state = car.stationary ? 'parked' : car.abandoning ? 'abandoning' :
+          car.telemetryMotion ?? 'routing';
+        yield { id: car.id, kind: car.role === 'civilian' ? 'car' : 'police',
+          state: unit ? `${unit.deployed ? 'arrived' : 'dispatched'}:${state}` : state,
+          pos: physical?.position ?? asArray(car.pose), speed: physical?.speed ?? car.speed, rotation,
+          vehicle: true, moving: !car.stationary && !car.abandoning && state === 'moving',
+          flipped: Boolean(physical && 1 - 2 * (rotation[0] ** 2 + rotation[2] ** 2) < 0.5) };
+      }
+      for (const car of vehicles.obstacles) {
+        if (activeIds.has(car.id)) continue;
+        const { id, position: pos, quaternion: rotation, speed } = car;
+        yield { id, kind: 'car', state: 'parked', pos, rotation, speed, vehicle: true,
+          flipped: 1 - 2 * (rotation[0] ** 2 + rotation[2] ** 2) < 0.5 };
+      }
+      yield* pedestrians.telemetryAgents();
     },
     debug() {
       return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),

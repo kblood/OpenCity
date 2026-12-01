@@ -20,7 +20,9 @@
     "t6a:c:perfhud": "node scripts/t6a-c-perfhud.mjs",
     "t6a:c:police-carjack": "node scripts/t6a-c-police-carjack.mjs",
     "t6a:c:benchmark": "node scripts/opencity-gpu-bench.mjs --existing-dist --angles default --tiers high --scenarios drive,firefight",
-    "t6a:c:benchmark-guard": "node scripts/t6a-c-benchmark-guard.mjs"
+    "t6a:c:benchmark-guard": "node scripts/t6a-c-benchmark-guard.mjs",
+    "city-loop": "node scripts/city-loop.mjs",
+    "city-loop:soak": "node scripts/city-loop.mjs --seconds 300"
   },
   "dependencies": {
     "cannon-es": "0.20.0",
