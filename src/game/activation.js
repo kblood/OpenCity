@@ -18,6 +18,8 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
   }
   try {
     for await (const root of roots()) {
+      // Let pending model decoders and input/resize tasks run between uploads.
+      await new Promise(resolve => setTimeout(resolve, 0));
       signal.throwIfAborted();
       const parent = root.parent;
       const visible = root.visible;

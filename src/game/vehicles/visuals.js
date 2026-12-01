@@ -44,23 +44,25 @@ export function cacheVehicleModels(baseURL, onLOD) {
   }
 
   return {
-    async *warmRoots(quality, signal) {
+    warmRoots(quality, signal) {
       const files = new Set(PARKING_WEIGHTS.flatMap(([id]) => {
         const { definition } = vehicleModel(id);
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
         return lods.map(lod => vehicleModelFile(definition, lod));
       }));
-      for (const file of files) {
-        signal.throwIfAborted();
-        let root;
-        try { root = await source(file); }
-        catch {
-          // Leave normal LOD selection free to retry a failed speculative load.
-          sources.delete(file);
-          continue;
+      // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
+      const pending = Array.from(files, file => source(file).catch(() => {
+        // Leave normal LOD selection free to retry a failed speculative load.
+        if (!disposed) sources.delete(file);
+        return null;
+      }));
+      return (async function* () {
+        for (const next of pending) {
+          signal.throwIfAborted();
+          const root = await next;
+          if (root) yield root;
         }
-        yield root;
-      }
+      })();
     },
     create(modelId, paint, parent, onReady) {
       const { definition } = vehicleModel(modelId);

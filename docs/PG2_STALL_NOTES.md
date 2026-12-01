@@ -45,4 +45,6 @@ A separate cold LOW driving callback added 58 geometries, three textures and fou
 
 [Cold per-frame report](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-01T23-08-55.276Z.json) · [Warm per-frame report](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-01T23-12-12.927Z.json)
 
+A follow-up LOW drive captured the Chrome timeline with `--browser-timeline`. It reproduced a 183.4 ms frame interval with a run-wide maximum render submission of 11.7 ms. The renderer main thread trace had no recorded task over 0.5 ms during approximately 170 ms between animation callbacks. The trace isolates a gap in callback delivery but leaves the browser or host cause unresolved. [Timeline capture](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-01T23-18-39.050Z-d3d11-low-drive.trace.json)
+
 Prewarming moves GPU residency and asset loading earlier in the session. It adds no recurring warmup task. The initial quality determines the warmed shader configuration, so switching to HIGH after starting with shadows off can still introduce shadow variants. Sharing immutable NPC texture sources across cloned characters would lower both the startup upload cost and GPU residency. That change belongs in the CharacterCreator extension and its resource ownership tests.
