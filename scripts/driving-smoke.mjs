@@ -66,7 +66,7 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   }, { waypoints, limit, stopOnImpact });
 }
 
-export async function smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out }) {
+export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out }) {
   const driving = report.driving = { tiers: {} };
   await page.evaluate(spawn => window.__opencity.player.teleport(spawn), city.spawns.player);
   await page.keyboard.down('s');
@@ -99,7 +99,11 @@ export async function smokeDriving({ page, state, waitFor, waitFrames, sampleFra
     await waitFor((tier, frames) => window.__opencity.getState().quality === tier &&
       window.__opencity.getState().frames > frames, tier, previous.frames);
     await page.keyboard.press('l');
-    await waitFrames(1, tier);
+    await waitFor(() => {
+      const { camera } = window.__opencity.getState();
+      const { car } = window.__opencity.getDriveState();
+      return Math.abs(car.speed) < 0.08 && camera.fov < 59.05;
+    });
     const before = await state();
     assert.equal(current(before).tier, tier === 'HIGH' ? 'high' : 'medium');
     assert.equal(current(before).mesh, 0);

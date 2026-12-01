@@ -33,6 +33,16 @@ export async function smokeVehicleCamera({ page, state, waitFor, report, base })
   } finally { await page.keyboard.up('s'); }
   await waitFor(() => window.__opencity.getState().camera.vehicleYaw === 0);
   assert.equal((await state()).camera.vehiclePitch, initial.vehiclePitch);
+  const parked = await page.evaluate(async () => {
+    const game = window.__opencity;
+    const before = game.getState();
+    const started = performance.now();
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    const after = game.getState();
+    return { milliseconds: performance.now() - started, frames: after.frames - before.frames,
+      steps: after.steps - before.steps, suspensionRays: after.vehicles.rays - before.vehicles.rays,
+      speed: game.getDriveState().car.speed };
+  });
   await page.keyboard.press('f');
   await waitFor(() => !window.__opencity.getDriveState().car && window.__opencity.getState().player.grounded);
   report.checks.push('Driver orbit returned to chassis heading and neutral pitch after mouse inactivity');
@@ -55,5 +65,5 @@ export async function smokeVehicleCamera({ page, state, waitFor, report, base })
   await waitFor(() => window.__opencity.getState().camera.vehicleYaw === 0);
   assert.equal((await state()).camera.vehiclePitch, initial.vehiclePitch);
   report.checks.push('A front passenger could orbit, hold look-back, resume the previous view and recenter');
-  report.vehicleCamera = { driverOrbit, passengerOrbit };
+  report.vehicleCamera = { driverOrbit, passengerOrbit, parked };
 }

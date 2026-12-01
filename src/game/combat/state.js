@@ -19,6 +19,7 @@ export function createWeaponState(profile) {
 
   return {
     update,
+    ready: now => reloadAt === null && now + 1e-9 >= readyAt && rounds > 0,
     snapshot: () => ({ rounds, reserve, mode, reloadAt, shots }),
     reload(now) {
       update(now);

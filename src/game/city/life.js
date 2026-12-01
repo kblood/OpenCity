@@ -111,7 +111,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     const target = wanted.lastSeen ?? observer;
     if (wanted.state !== 'cooling' && now >= nextDispatch) {
       const ideal = Math.min(config.units, stars + (stars > 2 ? 1 : 0));
-      if (units.size < ideal) {
+      // A test patrol reserves this slot until entry starts and it joins units.
+      if (units.size + (testPatrols?.size ?? 0) < ideal) {
         const actor = traffic.dispatch(target, target);
         if (actor) {
           units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now });

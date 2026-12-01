@@ -23,6 +23,7 @@ const chrome = process.env.CHROME_PATH || [
   '/usr/bin/chromium',
 ].find(existsSync);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
+const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
@@ -48,7 +49,7 @@ async function newestFile(dir) {
 }
 
 async function waitFor(condition, ...args) {
-  await page.waitForFunction(condition, { polling: 50, timeout: 14_000 }, ...args);
+  await page.waitForFunction(condition, { polling: 50, timeout: waitTimeout }, ...args);
 }
 
 async function waitFrames(count, tier) {
@@ -498,7 +499,7 @@ async function smoke() {
   const finalPose = await state();
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
-  await smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out });
+  await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
   await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
   if (!process.argv.includes('--legacy-only')) {

@@ -451,6 +451,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     stats() {
       return {
         selected: WEAPONS[selected].id, drawn, aiming: api.aiming, shots, lastShot,
+        readyToFire: states[selected].ready(clock()),
         weapons: states.map((state, i) => ({ id: WEAPONS[i].id, ...state.snapshot() })),
         health, armor, dead: api.dead, deaths, hospital: hospital?.id ?? null, collected, quality,
         pedestrians: pedestrians.stats(now), vehicles: fire.stats(), audio: audio.stats(),

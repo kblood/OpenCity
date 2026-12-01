@@ -153,7 +153,9 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
         !document.querySelector('#crosshair').hidden, frames);
       for (let attempt = 0; attempt < 4; attempt++) {
         const shots = await page.evaluate(() => window.__opencity.combat.getState().shots);
-        await page.mouse.click(640, 400);
+        await waitFor(() => window.__opencity.combat.getState().readyToFire);
+        await page.mouse.down();
+        await page.mouse.up();
         await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots);
         if ((await carState(target.car)).tires.FL.damage) break;
       }
