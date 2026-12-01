@@ -9,15 +9,17 @@ Date: 2026-12-01  |  Repo: OpenCity  |  HEAD tested: `0f84d07`
 | `npm run sync` / damageBody vendor | PASS | — |
 | `npm test` | PASS, 49/49 | — |
 | `npm run build` | PASS; known asset URL, worker externalization, and 1.45 MB chunk warnings | Minor |
-| Browser smoke suite | INCOMPLETE | Major |
+| Browser smoke suite | FAIL, 13 checks passed before failure | Major |
 | GPU benchmark / perf HUD | NOT RUN | — |
 | Extended gameplay and soak matrix | NOT RUN | — |
 
-## Evidence and defects
+## Defects
 
-`npm run sync` completed with 119 differences, then the subsequent build sync reported zero differences. Confirmed `src/vendor/extensions/vehicle-dynamics/index.js` exports/implements `damageBody` at line 350. The test suite passed all 49 cases. Production build completed successfully.
+**Major — speed-based chase FOV smoke assertion fails.** Reproduce with `npm run test:browser`. The smoke reached 13 checks through vehicle entry, then failed at `scripts/driving-smoke.mjs:111`: `chase FOV widens under acceleration`. Browser report: `test-results/opencity/report.json`. The report lists no console/page errors; failure is an assertion, not a browser exception. Suspected area: speed-based camera FOV update or the driving smoke timing/measurement around acceleration; not isolated further in this lane.
 
-The `npm run test:browser` command started but did not return a completion report within the 30-second command window; no browser output or artifacts were captured in that invocation. This is an incomplete run, not a pass. Reproduce with `npm run test:browser` from OpenCity; inspect the emitted `test-results/opencity` report and Chrome availability. No defect ranking is supportable from the evidence collected.
+The `npm run sync` first reported 119 differences, and the next build sync reported zero differences. Confirmed `src/vendor/extensions/vehicle-dynamics/index.js` implements `damageBody` at line 350. All 49 Node tests passed. Production build completed successfully.
+
+The grouped command's exit code 1 came from cleanup attempting to remove `.build-lock` after it was already absent. This is separate from the browser failure; the browser report records the actual test result (`passed: false`).
 
 ## Performance
 
@@ -25,4 +27,4 @@ No T6A GPU benchmark measurements were captured. Existing PG baseline in `docs/P
 
 ## Not tested
 
-Camera timing and edge cases, pedestrian tier soak/hit interactions, damage collision path and all-car fire/fuse/save flows, actual GPU HIGH drive and firefight, software-renderer refusal, P toggle/export, broad regression scenarios, and 10-minute leak soak were not tested. The browser smoke command did not finish in the allotted invocation; the time-intensive matrix was consequently not claimed.
+Camera timing and edge cases beyond the broad browser run, pedestrian tier soak/hit interactions, damage collision path and all-car fire/fuse/save flows, actual GPU HIGH drive and firefight, software-renderer refusal, P toggle/export, broad regression scenarios, and 10-minute leak soak were not tested. The browser suite stopped at the FOV assertion, so later smoke groups did not run.
