@@ -19,7 +19,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
   let benchmark;
-  const drivingStart = [x - city.grid.pitch / 2 - city.grid.roadWidth / 4, 0.02, z - city.grid.pitch * 2.5 + 14];
+  // Short straight legs between junctions keep normal traffic in view without crossing its path.
+  const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
@@ -272,10 +273,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return setups[name](options);
       },
       reset,
-      benchmarkAction() {
+      benchmarkAction({ ignite = false } = {}) {
         if (benchmark?.walk) player.teleport({ position: benchmark.walk, yaw: 0 });
         else if (benchmark?.drive) drivingLeg(benchmark.drive);
-        else if (benchmark?.burn?.length) damage(benchmark.burn.shift(), 0.61);
+        else if (benchmark?.burn) {
+          hooks.combat.reset({ resetEffects: false });
+          if (ignite && benchmark.burn.length) damage(benchmark.burn.shift(), 0.61);
+        }
         else throw new Error('No action is available for this benchmark fixture');
         wake();
       },

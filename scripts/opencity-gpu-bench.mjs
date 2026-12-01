@@ -49,6 +49,7 @@ process.once('SIGTERM', interrupt);
 const delay = ms => sleep(ms, undefined, { signal: stop.signal });
 const stem = resolve(resultsDir, `${machine.replace(/[^\w.-]/g, '_')}-${date.replaceAll(':', '-')}`);
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
+const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
   headed: Boolean(options.headed), executablePath, backends: [], errors: [] };
 
@@ -148,6 +149,11 @@ async function benchmark(page, base, tier, scenario, backend) {
     }
     return window.__opencityTest.run(`perf-${name}`);
   }, scenario);
+  const action = options => page.evaluate(options => {
+    const atMs = performance.now();
+    window.__opencityTest.benchmarkAction(options);
+    window.__gpuBench.events.push({ type: 'fixture:action', ...options, atMs, elapsedMs: performance.now() - atMs });
+  }, options);
 
   if (['walk', 'drive', 'firefight'].includes(scenario)) {
     await page.click('#capture');
@@ -169,21 +175,21 @@ async function benchmark(page, base, tier, scenario, backend) {
     await page.keyboard.press('r');
   }
 
-  await delay(warmupMs);
+  if (scenario === 'drive') {
+    for (let remaining = warmupMs; remaining > 0; remaining -= DRIVE_LEG_MS) {
+      await delay(Math.min(DRIVE_LEG_MS, remaining));
+      if (remaining > DRIVE_LEG_MS) await action();
+    }
+  } else await delay(warmupMs);
   const state = ids => {
     const { player, traffic, combat, steps, pointerLocked, camera } = window.__opencity.getState();
     const car = window.__opencity.getDriveState().car;
-    return { player: player.position, steps, camera, pointerLocked, car: car && { position: car.position, speed: car.speed },
+    return { player: player.position, steps, camera, pointerLocked, car: car && { id: car.id, position: car.position, speed: car.speed },
       traffic: traffic.cars.length, wanted: traffic.wanted, shots: combat.shots, deaths: combat.deaths, health: combat.health,
       cars: ids.map(id => { const { modelId, lod, destroyed } = window.__opencityTest.car(id); return { id, modelId, lod, destroyed }; }) };
   };
   const ids = fixture.cars ?? [];
   const before = await page.evaluate(state, ids);
-  const action = () => page.evaluate(() => {
-    const atMs = performance.now();
-    window.__opencityTest.benchmarkAction();
-    window.__gpuBench.events.push({ type: 'fixture:action', atMs, elapsedMs: performance.now() - atMs });
-  });
   if (scenario === 'walk' || scenario === 'drive') await action();
   await page.evaluate(() => { window.__opencityPerf.beginCapture(); window.__gpuBench.start = performance.now(); });
   const start = performance.now();
@@ -191,19 +197,21 @@ async function benchmark(page, base, tier, scenario, backend) {
   const legPeaks = [];
 
   if (scenario === 'walk' || scenario === 'drive') {
-    for (let offset = 4000; offset < durationMs; offset += 4000) {
+    const probeInterval = scenario === 'drive' ? DRIVE_LEG_MS : 4000;
+    const legInterval = scenario === 'drive' ? DRIVE_LEG_MS : 8000;
+    for (let offset = probeInterval; offset < durationMs; offset += probeInterval) {
       await until(offset);
       legPeaks.push(await page.evaluate(() => {
         const car = window.__opencity.getDriveState().car;
         return car ? { position: car.position, speed: car.speed } : window.__opencity.player.getPose().position;
       }));
-      if (offset % 8000 === 0) await action();
+      if (offset % legInterval === 0) await action();
     }
   }
   if (scenario === 'firefight') {
     for (let offset = 0; offset + 800 < durationMs; offset += 5000) {
       await until(offset);
-      if (offset === 0 || offset === 15_000) await action();
+      await action({ ignite: offset === 0 || offset === 15_000 });
       await page.mouse.down({ button: 'left' });
       await until(offset + 800);
       await page.mouse.up({ button: 'left' });
@@ -220,11 +228,14 @@ async function benchmark(page, base, tier, scenario, backend) {
   if (scenario === 'idle' || scenario === 'lineup') checks.push([!after.pointerLocked, 'mouse stayed released']);
   if (scenario === 'idle') checks.push([after.steps === before.steps, 'zero idle physics steps']);
   if (scenario === 'walk') checks.push([[after.player, ...legPeaks].some(p => Math.hypot(p[0] - fixture.position[0], p[2] - fixture.position[2]) > 1), 'walked at least one metre']);
-  if (scenario === 'drive') checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic']);
+  if (scenario === 'drive') {
+    checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic'],
+      [after.car?.id === fixture.car && after.pointerLocked && before.deaths === after.deaths, 'stayed in the driver seat']);
+  }
   if (scenario === 'lineup') checks.push([after.cars.length === 4 && after.cars.every(car => car.lod != null), 'all four model LODs streamed']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
-      [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0, 'active police dispatch'],
+      [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
       [summary.explosionWindows.length > 0 || durationMs < 5000, 'explosion during capture']);
   }
   if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);

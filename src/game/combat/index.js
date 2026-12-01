@@ -462,9 +462,10 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   if (test) test.combat = {
     hitPlayer,
     clock,
-    reset() {
+    reset({ resetEffects = true } = {}) {
       health = HEALTH;
       armor = ARMOR;
+      if (!resetEffects) return;
       hitUntil = 0;
       gore?.clear();
       gore?.update(0.001);
