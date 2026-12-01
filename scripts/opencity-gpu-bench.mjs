@@ -12,13 +12,15 @@ import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const resultsDir = resolve(root, 'test-results/gpu');
 const options = parseArgs({ options: {
   angles: { type: 'string', default: 'd3d11' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
   scenarios: { type: 'string', default: 'idle,walk,drive,firefight,lineup' }, headed: { type: 'boolean' },
   warmup: { type: 'string', default: '5' }, duration: { type: 'string', default: '30' },
   seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
+  'existing-dist': { type: 'boolean' },
 } }).values;
+const existingDist = options['existing-dist'];
+const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
 const warmupMs = Number(options.warmup) * 1000;
 const durationMs = Number(options.duration) * 1000;
 const seed = Number(options.seed);
@@ -47,7 +49,7 @@ const interrupt = () => stop.abort(new Error('Benchmark interrupted'));
 process.once('SIGINT', interrupt);
 process.once('SIGTERM', interrupt);
 const delay = ms => sleep(ms, undefined, { signal: stop.signal });
-const stem = resolve(resultsDir, `${machine.replace(/[^\w.-]/g, '_')}-${date.replaceAll(':', '-')}`);
+const stem = resolve(resultsDir, `${existingDist ? 'gpu-bench-' : ''}${machine.replace(/[^\w.-]/g, '_')}-${date.replaceAll(':', '-')}`);
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
@@ -250,7 +252,8 @@ function markdown() {
   const lines = [`# OpenCity GPU benchmark`, '', `${report.machine} · ${date} · ${report.os}`,
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
-  if (report.build?.dirtyPaths.length) lines.push('', 'Build included local changes listed in the JSON report.');
+  if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
+  if (report.build?.dirtyPaths?.length) lines.push('', 'Build included local changes listed in the JSON report.');
   for (const { angle, browser, device, runs } of report.backends) {
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
       '', '| Tier | Scenario | Renders | Frame p50 / p95 / p99 ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
@@ -306,12 +309,17 @@ async function runBackend(base, angle) {
         const result = await benchmark(page, base, tier, scenario, backend);
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);
+        if (existingDist) {
+          await page.screenshot({ path: `${stem}-${angle}-${tier}-${scenario}.png` });
+          for (const check of result.checks) console.log(`${check.pass ? 'PASS' : 'FAIL'} ${label} ${check.name}`);
+          console.log(`${errors.length ? 'FAIL' : 'PASS'} ${label} browser errors`);
+        }
         const { summary, capture } = result;
         console.log(`${label}: ${capture.renderCount} renders, GPU p95 ${fmt(summary.gpuMs.p95)} ms, frame p95 ${fmt(summary.frameMs.p95)} ms`);
         report.errors.push(...result.checks.filter(check => !check.pass).map(check => `${label}: ${check.name}`),
           ...result.browserErrors.map(error => `${label}: ${error}`));
       } catch (error) {
-        console.error(`${label}: ${error.message}`);
+        console.error(`FAIL ${label}: ${error.message}`);
         report.errors.push(`${label}: ${error.message}`);
       } finally { await context.close(); }
       await save();
@@ -323,16 +331,21 @@ async function runBackend(base, angle) {
 let unlock, server;
 try {
   await mkdir(resultsDir, { recursive: true });
-  unlock = await acquireLock();
-  execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
-  report.build = await sourceIdentity();
-  await build({ root });
-  const afterBuild = await sourceIdentity();
-  assert.deepEqual(afterBuild, report.build, 'Checkout changed during the build. Rerun to measure an identifiable snapshot.');
+  if (existingDist) {
+    assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Existing dist/index.html required');
+    report.build = { existingDist: true };
+  } else {
+    unlock = await acquireLock();
+    execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
+    report.build = await sourceIdentity();
+    await build({ root });
+    const afterBuild = await sourceIdentity();
+    assert.deepEqual(afterBuild, report.build, 'Checkout changed during the build. Rerun to measure an identifiable snapshot.');
+  }
   const files = await readdir(resolve(root, 'dist/assets'));
   report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
     createHash('sha256').update(await readFile(resolve(root, 'dist/assets', file))).digest('hex')])));
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5347 } });
+  server = await preview({ root, preview: { host: '127.0.0.1', port: existingDist ? 5403 : 5347, strictPort: existingDist } });
   for (const angle of angles) {
     stop.signal.throwIfAborted();
     try { await runBackend(server.resolvedUrls.local[0], angle); }
@@ -348,6 +361,7 @@ try {
       await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
     }
   } finally { await unlock?.(); }
+  report.elapsedMs = Date.now() - Date.parse(date);
   await save();
   console.log(`Reports: ${stem}.json and .md`);
   if (report.errors.length) process.exitCode = 1;

@@ -1,5 +1,33 @@
 # OpenCity T6A runbook
 
+## Lanes B and C
+
+Run these commands from the OpenCity repository with the current `dist/` and dependencies already present. The runners use headless Chrome with hardware WebGL. Set `CHROME_PATH` if Chrome or Edge is installed outside the standard paths. Run one command at a time per lane. Lane B uses port 5402 and lane C uses port 5403. Both can run alongside lane A on port 5401, although concurrent runs can affect timing.
+
+| Command | Expected wall time | Outputs |
+|---|---:|---|
+| `npm run t6a:b:pedestrians -- --tier MEDIUM --seconds 300` | 5–6½ min | Timestamped `pedestrians-medium-*` directory with population samples, collision and tier-cap reports, and screenshots |
+| `npm run t6a:b:pedestrians -- --tier LOW --seconds 300` | 5–6½ min | Timestamped `pedestrians-low-*` directory with the same checks and artifacts |
+| `npm run t6a:b:regression` | 2–3 min | Timestamped `regression-*` directory with six check results and screenshots |
+| `npm run t6a:b:leak -- --seconds 300` | 5–6 min per run | Timestamped `leak-*` directory with memory samples, slopes, and screenshots |
+| `npm run t6a:c:perfhud` | 15–35 s | Timestamped `perfhud-*` directory with the downloaded JSON, report, and screenshots |
+| `npm run t6a:c:police-carjack -- --runs 10` | 1½–3 min | Timestamped `police-carjack-*` directory with 10 screenshots, failure rate, and per-attempt event traces |
+| `npm run t6a:c:benchmark` | 1½–2 min | `gpu-bench-*` JSON and Markdown plus one screenshot for each HIGH scenario |
+| `npm run t6a:c:benchmark-guard` | 10–20 s | Timestamped `benchmark-guard-*` directory with the rejected CLI request and synthetic WebGL renderer classification |
+
+All outputs are under `test-results/t6a/b/` or `test-results/t6a/c/`. Each runner exits nonzero when a check fails. For the HIGH benchmark, the direct command is `node scripts/opencity-gpu-bench.mjs --existing-dist --angles default --tiers high --scenarios drive,firefight`. The existing-dist option skips synchronization, rebuild, and build locking.
+
+The pedestrian soak expects at least three completed walks with six MEDIUM slots and at least two with four LOW slots. Both tiers use the same stall, crossing, recycling, and planted-foot limits.
+
+Run the 300-second leak command twice for 10 minutes of aggregate exposure. Each invocation starts a fresh page and has its own baseline. A continuous leak across the five-minute boundary requires a longer single-session test. The runner reports raw JS heap, post-GC JS heap, renderer counts, and least-squares slopes per minute after excluding the first two samples when possible. PASS means mixed play produced complete samples, with the trends available for inspection.
+
+### Observed during validation
+
+- A car hit a fixture pedestrian at HIGH, changed its reaction to `downed`, and reduced its health to about 58. The hit produced zero blood particles and zero blood decals. Reproduce with `npm run t6a:b:pedestrians -- --tier LOW --seconds 300` and inspect `car-hits-pedestrian` and `car-hit-gore`. The collision uses a HIGH page with a pedestrian held 12 m east of a car. The runner aligns the car through a checkpoint, enters with F, and accelerates with W. The collision-only blood counters stay at zero even though HIGH allows particles and decals.
+- The same LOW command recorded two completed walks on the first run and one on the repeat, below the two-walk expectation. The repeat recorded 46 recycles, 17 crossings, zero stalls, and zero planted-foot drift across 515 samples. The walk count is sensitive to the observer-relocation workload.
+- The police-carjack timeout did not recur in 10 fresh-page attempts. Each attempt records entry, ejection, damage, and police events with browser timestamps.
+- Both fresh-session memory runs showed growth after the first minute. The fitted slopes were 46 and 60 geometries/min, 12 and 18 textures/min, and 0.73 and 0.59 MiB/min of post-GC JS heap. Program counts stayed near flat. Run the leak command twice to reproduce and inspect the `samples` and `trend` fields. The measurements establish growth within each five-minute window. The cause and longer-term behavior are unverified.
+
 ## Lane A
 
 Run the commands sequentially from OpenCity. Both serve the existing dist on port 5401 and use hardware Chrome. Set CHROME_PATH when Chrome or Edge is outside the standard paths.

@@ -13,7 +13,14 @@
     "prebuild": "npm run sync",
     "build": "vite build",
     "preview": "vite preview",
-    "test:browser": "node scripts/opencity-smoke.mjs"
+    "test:browser": "node scripts/opencity-smoke.mjs",
+    "t6a:b:pedestrians": "node scripts/t6a-b-pedestrians.mjs",
+    "t6a:b:regression": "node scripts/t6a-b-regression.mjs",
+    "t6a:b:leak": "node scripts/t6a-b-leak.mjs",
+    "t6a:c:perfhud": "node scripts/t6a-c-perfhud.mjs",
+    "t6a:c:police-carjack": "node scripts/t6a-c-police-carjack.mjs",
+    "t6a:c:benchmark": "node scripts/opencity-gpu-bench.mjs --existing-dist --angles default --tiers high --scenarios drive,firefight",
+    "t6a:c:benchmark-guard": "node scripts/t6a-c-benchmark-guard.mjs"
   },
   "dependencies": {
     "cannon-es": "0.20.0",
