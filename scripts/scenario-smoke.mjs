@@ -61,7 +61,8 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   const side = await setup('tipped-car', { orientation: 'side' });
   await stopped(side.car);
   await page.keyboard.press('g');
-  assert.ok(1 - 2 * (await carState(side.car)).quaternion[2] ** 2 > 0.95);
+  // Righting is animated over several frames; wait for it instead of sampling the next frame.
+  await waitFor(id => 1 - 2 * window.__opencityTest.car(id).quaternion[2] ** 2 > 0.95, side.car);
   await capture();
   const ai = await setup('tipped-car', { driver: 'civilian', orientation: 'side' });
   await waitFor(id => {

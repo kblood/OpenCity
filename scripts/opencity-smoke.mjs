@@ -269,12 +269,15 @@ async function smoke() {
   const base = server.resolvedUrls.local[0];
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    // OPENCITY_SMOKE_GPU=1 runs on the hardware GPU (ANGLE default backend); otherwise SwiftShader for CI parity.
+    args: process.env.OPENCITY_SMOKE_GPU === '1'
+      ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
+      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     defaultViewport: viewport,
   });
   report.browser = await browser.version();
   report.viewport = viewport;
-  report.renderer = 'ANGLE SwiftShader';
+  report.renderer = process.env.OPENCITY_SMOKE_GPU === '1' ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader';
   page = await browser.newPage();
   page.setDefaultTimeout(14_000);
   page.on('pageerror', error => report.errors.push(error.message));
