@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "t6a:a:camera": "node scripts/t6a-a-camera.mjs",
+    "t6a:a:damage": "node scripts/t6a-a-damage.mjs",
     "sync": "node tools/sync.mjs",
     "predev": "npm run sync",
     "dev": "vite --host 0.0.0.0",
