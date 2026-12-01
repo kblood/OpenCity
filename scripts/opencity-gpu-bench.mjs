@@ -328,7 +328,7 @@ async function runBackend(base, angle) {
         page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
         const timeline = options['browser-timeline'] && `${stem}-${angle}-${tier}-${scenario}.trace.json`;
         if (timeline) await page.tracing.start({ path: timeline,
-          categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel'] });
+          categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel', 'gpu', 'viz'] });
         let result;
         try { result = await benchmark(page, base, tier, scenario, backend); }
         finally { if (timeline) await page.tracing.stop(); }
