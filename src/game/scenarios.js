@@ -15,7 +15,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const fixtureIds = new Set();
   const trafficIds = new Set();
   const intervals = [];
-  let lastFrame, tracking;
+  const buildings = city.blocks.flatMap(block => block.buildings);
+  let lastFrame, tracking, crossingStart;
 
   function spawn(position = at(), options) {
     const id = hooks.vehicles.spawn(position, options);
@@ -61,10 +62,14 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     intervals.length = 0;
     lastFrame = undefined;
     tracking = undefined;
+    crossingStart = undefined;
     wake();
   }
 
   const lifeTest = hooks.life;
+  hooks.crossingStarted = (id, intersection) => {
+    crossingStart ??= { id, intersection, phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection) };
+  };
   const setups = {
     'wall-exit'() {
       const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
@@ -100,6 +105,21 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       hooks.combat.hitPlayer(damage, 'shot');
       return { car };
     },
+    carjack({ variant = 'moving' }) {
+      if (!['moving', 'fighting', 'passenger', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
+      let car;
+      if (variant === 'locked') car = spawn(at(), { locked: true });
+      else {
+        const role = variant === 'police' ? 'police' : 'civilian';
+        const speed = variant === 'moving' ? 1.65 : 0;
+        if (role === 'police') lifeTest.wanted(1);
+        car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role,
+          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger', patrol: role === 'police' });
+        trafficIds.add(car);
+      }
+      approach(car);
+      return { car, variant, initialSpeed: hooks.vehicles.read(car).speed };
+    },
     'tipped-car'({ orientation = 'roof', driver = 'player' }) {
       if (!['player', 'civilian'].includes(driver)) throw new RangeError('Expected player or civilian');
       if (driver === 'civilian') {
@@ -119,6 +139,23 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       for (const id of cars.slice(1)) damage(id, 0.55);
       damage(cars[0], 0.61);
       return { cars };
+    },
+    'explosion-blast'({ distances = [3, 5, 9] }) {
+      if (!Array.isArray(distances) || distances.length < 1 || distances.length > 4 ||
+          distances.some(distance => !Number.isFinite(distance) || distance < 3 || distance > 12)) {
+        throw new RangeError('Expected one to four distances from 3 to 12 metres');
+      }
+      const car = spawn();
+      player.teleport({ position: at(0, -11), yaw: 0 });
+      const people = hooks.placePeople(distances.map(distance => at(distance)));
+      damage(car, 0.61);
+      return { car, people, distances };
+    },
+    'pedestrian-crossing'() {
+      const intersection = lifeTest.crosswalk();
+      const { id, from, to } = hooks.placeCrossing(intersection);
+      player.teleport({ position: from, yaw: Math.atan2(to[0] - from[0], to[2] - from[2]) });
+      return { id, intersection, from, to, phase: life.phase(intersection) };
     },
     'simultaneous-hits'({ count = 8 }) {
       player.teleport({ position: at(0, -7), yaw: 0 });
@@ -188,9 +225,17 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           entry: vehicles.carjack, message: message() };
       },
       car: hooks.vehicles.read,
+      person: hooks.readPerson,
       effects,
       frameTimes,
       wanted: () => life.debug().wanted,
+      crossing(intersection) {
+        return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
+      },
+      buildingAt([x, y, z]) {
+        return buildings.find(building => y >= ground && y <= ground + building.height &&
+          Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
+      },
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,
       aimAt(point) {

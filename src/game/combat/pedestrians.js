@@ -86,7 +86,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const yaw = i % 2 ? 0 : Math.PI;
     const animator = createNPCAnimator(measureCharacter(character, { skin: false }), { id });
     const agent = {
-      index: i, position, moveConfig: MOVE_DEFAULTS, dead: false,
+      index: i, position: { ...position }, moveConfig: MOVE_DEFAULTS, dead: false,
       intent: { velocity: { x: 0, z: 0 }, speed: 0, moving: false, face: yaw },
     };
     const actor = {
@@ -94,6 +94,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       edge, goal: i % 2 ? edge.to : edge.from, previous: i % 2 ? edge.from : edge.to,
       visible: false, near: false, expired: i >= 8, reserved: i >= 8, deathAt: Infinity, fleeUntil: 0,
       nextMove: 0, goalAt: 0, mode: 'wander', panicSource: null, reportUntil: 0, fightUntil: 0, nextHit: 0,
+      crossing: null, fixture: null,
       perception: createPerceptionState(), rng: createRng((city.seed + i * 19) >>> 0), pose: { joints: {} },
     };
     root.rotation.y = yaw;
@@ -134,9 +135,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (actor.cap) actor.cap.visible = false;
     scheduler.paths.cancel(`sidewalk:${actor.id}`);
     Object.assign(actor.agent, { position, dead: false });
+    actor.agent.intent.moving = false;
     Object.assign(actor, { edge, goal: edge.to, previous: edge.from, health: 100, expired: false, deathAt: Infinity,
       fleeUntil: 0, nextMove: 0, lastMove: null, goalAt: 0, mode: 'wander', protected: false,
-      reportUntil: 0, fightUntil: 0, panicSource: null, escape: [], pose: { joints: {} } });
+      crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, panicSource: null, escape: [], pose: { joints: {} } });
     actor.character.resetPose();
     actor.root.position.set(...asArray(position));
     index(actor);
@@ -216,7 +218,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     }
     const panic = actor.fleeUntil > now;
     if (flatDistance(position, actor.goal) < 0.24) {
-      if (actor.edge.crossing) population.crossed();
+      if (actor.crossing) {
+        population.crossed();
+        actor.crossing = null;
+      }
       const corner = actor.goal;
       const onward = corner.links.filter(link => link.to !== actor.previous);
       const walks = onward.filter(link => !link.crossing);
@@ -225,10 +230,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.mode = utility.choose({ report: actor.reportUntil > now, cross: crossing ? actor.rng.next() : 0,
           rest: actor.rng.next() * 0.58 }, actor.mode);
         actor.goalAt = now + 1.2 + actor.rng.next() * 2.6;
-      }
-      if (actor.mode === 'cross' && crossing && !panic && !canCross(crossing.crossing)) {
-        agent.intent.moving = false;
-        return;
       }
       if (!panic && (actor.mode === 'idle' || actor.mode === 'report') && actor.goalAt > now) {
         agent.intent.moving = false;
@@ -243,9 +244,15 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           : options[Math.floor(actor.rng.next() * options.length)];
       }
       if (link) {
+        if (link.crossing && !canCross(link.crossing)) {
+          agent.intent.moving = false;
+          return;
+        }
         actor.edge = link;
+        actor.crossing = link.crossing;
         actor.previous = corner;
         actor.goal = link.to;
+        if (actor.fixture === 'crossing' && link.crossing) test.crossingStarted?.(actor.id, link.crossing);
       }
     }
     const { goal, previous } = actor;
@@ -372,7 +379,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.nextMove = now + 1 / hz - 0.002;
         steer.tickDt = Math.max(0.016, elapsed);
         const reaction = actor.reactor?.state;
-        if (moving && (!reaction || reaction === 'standing' || reaction === 'recovering')) move(actor, elapsed, now);
+        if (moving && actor.fixture !== 'hold' && (!reaction || reaction === 'standing' || reaction === 'recovering')) {
+          move(actor, elapsed, now);
+        }
         updateBody(actor);
         if (actor.near && (context.active || actor.reactor || !Object.keys(actor.pose.joints).length)) {
           const intent = actor.agent.intent;
@@ -432,30 +441,54 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
 
   if (test) {
     let fixtures = [];
+    function place(positions, kind) {
+      if (positions.length > actors.length) throw new RangeError(`At most ${actors.length} actors are available`);
+      fixtures = actors.slice(0, positions.length);
+      for (const [i, point] of positions.entries()) {
+        const actor = fixtures[i];
+        const position = makePoint(...point);
+        recycle(actor, position, graph.nearest(position).edge);
+        actor.fixture = kind;
+        actor.protected = true;
+      }
+      scheduler.invalidate('pedestrians');
+      return fixtures.map(actor => actor.id);
+    }
+
     test.resetPeople = () => {
-      for (const [i, actor] of fixtures.entries()) {
-        const { position, edge } = starts[i];
-        recycle(actor, position, edge);
+      for (const actor of fixtures) {
+        const { position, edge } = starts[actor.agent.index];
+        recycle(actor, { ...position }, edge);
         actor.expired = actor.reserved;
         if (actor.expired) scheduler.spatial.remove(actor.id);
       }
       fixtures = [];
       scheduler.invalidate('pedestrians');
     };
+    test.placePeople = positions => place(positions, 'hold');
     test.hitPeople = (positions, now) => {
-      if (positions.length > actors.length) throw new RangeError(`At most ${actors.length} actors are available`);
-      fixtures = actors.slice(0, positions.length);
-      for (const [i, [x, y, z]] of positions.entries()) {
-        const actor = fixtures[i];
-        const position = makePoint(x, y, z);
-        recycle(actor, position, graph.nearest(position).edge);
-        if (actor.reserved) actor.protected = true;
-      }
+      const ids = place(positions, 'hit');
       return positions.map(([x, y, z], i) => {
-        const { id } = fixtures[i];
+        const id = ids[i];
         hit({ id, point: [x, y + 1.1, z], direction: [0, -0.75, 0.66] }, 110, 18, now, 'shot');
         return id;
       });
+    };
+    test.placeCrossing = intersection => {
+      const { from } = graph.edges.find(edge => edge.crossing === intersection);
+      const edge = from.links.find(link => link.crossing === intersection);
+      const walk = from.links.find(link => !link.crossing);
+      const position = asArray(edge.from);
+      const [id] = place([position], 'crossing');
+      const actor = byId.get(id);
+      Object.assign(actor, { edge: walk, goal: edge.from, previous: walk.to, mode: 'cross', goalAt: Infinity });
+      return { id, from: position, to: asArray(edge.to) };
+    };
+    test.readPerson = id => {
+      const actor = byId.get(id);
+      if (!actor) return null;
+      return { position: asArray(actor.agent.position), health: actor.health,
+        mode: actor.mode, visible: actor.visible && !actor.expired, crossing: actor.crossing };
     };
   }
 
@@ -486,7 +519,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     report(id, until) { const actor = byId.get(id); if (actor) actor.reportUntil = until; },
     validWitness(id) { const actor = byId.get(id); return Boolean(actor && !actor.agent.dead && !actor.expired); },
-    crossing(id) { return visible.some(actor => !actor.agent.dead && actor.edge.crossing === id); },
+    crossing(id) { return visible.some(actor => !actor.agent.dead && actor.crossing === id); },
     hear(point, radius, now, type = 'gunshot') {
       const source = makePoint(...point);
       const direct = [];
@@ -523,7 +556,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       let dirty = changed;
       changed = false;
       for (const actor of actors) {
-        if (actor.protected && !actor.guard && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
+        if (actor.protected && !actor.guard && !actor.fixture && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
           actor.protected = false;
           if (actor.reserved) actor.deathAt = now;
         }

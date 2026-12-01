@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createRng } from '../../vendor/extensions/ai/math.js';
-import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem } from '../../systems/traffic/index.js';
+import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem, signalOffset, signalPhase } from '../../systems/traffic/index.js';
 import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
@@ -52,6 +52,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   });
   const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
   const units = new Map(), roadblocks = new Set(), blockers = new Map(), policeBodies = new Map();
+  const testPatrols = test && new Set();
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
   let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
   let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
@@ -151,7 +152,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         arrived++;
         host.emit('police:arrived', { id: car.id, position: asArray(car.pose), distance, stars });
       }
-      if (unit.deployed && !vehicles.driving && (car.speed < 3.2 || now - unit.dispatchedAt > 16) &&
+      if (unit.deployed && !vehicles.driving && !vehicles.holdTraffic(car) &&
+          (car.speed < 3.2 || now - unit.dispatchedAt > 16) &&
           pedestrians.officers.length < config.officers && distance < 35) {
         const { pose } = car;
         const point = [pose.x - Math.cos(pose.yaw) * 1.84, 0.1, pose.z + Math.sin(pose.yaw) * 1.84];
@@ -232,6 +234,12 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
   ];
 
+  if (test) offs.push(host.on('vehicle:entry-started', ({ id }) => {
+    if (!testPatrols.delete(id)) return;
+    // Let the test exercise deployment during an active carjack.
+    units.set(id, { actor: traffic.get(id), onFoot: false, deployed: true, dispatchedAt: time });
+  }));
+
   vehicles.setAmbientEntry((from, range) => {
     let best;
     const location = asPoint(from);
@@ -300,16 +308,36 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       wanted.tick(time, { position: vehicles.target });
       return wanted.stats();
     },
-    traffic(point, role) {
+    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, patrol = false } = {}) {
       const lane = traffic.nearestLane(point);
-      const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed: role === 'police' ? 5 : 2 });
+      const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed });
+      if (paint !== undefined) car.paint = paint;
+      if (passenger !== undefined) car.passenger = passenger;
       vehicles.attachTraffic(car, 'low', trafficPaint(car));
       car.physics = 'low';
       traffic.collision(car.id, Infinity);
-      if (role === 'police') units.set(car.id, { actor: car, onFoot: false, deployed: false, dispatchedAt: time });
+      if (role === 'police') {
+        if (patrol) testPatrols.add(car.id);
+        else units.set(car.id, { actor: car, onFoot: false, deployed: false, dispatchedAt: time });
+      }
       return car.id;
     },
-    remove(id) { traffic.remove(id, 'scenario'); },
+    crosswalk() {
+      const signals = [...traffic.network.intersections.values()].filter(item => item.mode === 'signal' &&
+        !traffic.phase(item.id).pedestrian);
+      // Start on a vehicle green with time to observe the pedestrian waiting.
+      for (let delay = 3; delay <= 40; delay++) {
+        const signal = signals.find(item => traffic.phase(item.id).green &&
+          !signalPhase(time + delay - 1, signalOffset(item)).pedestrian &&
+          signalPhase(time + delay, signalOffset(item)).pedestrian);
+        if (signal) return signal.id;
+      }
+      return signals[0]?.id;
+    },
+    crossingTraffic(id) {
+      return [...traffic.cars].filter(car => traffic.network.byId.get(car.edge).intersection === id).map(car => car.id);
+    },
+    remove(id) { testPatrols.delete(id); traffic.remove(id, 'scenario'); },
   };
 
   return {

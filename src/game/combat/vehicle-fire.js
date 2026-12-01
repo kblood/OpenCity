@@ -136,9 +136,10 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     thermal.remove(entry.fireId);
     smokeTail = 3;
     exploded++;
-    vehicles.wreck(entry.id, position);
-    const target = ground(car);
-    if (target) fx.scorch(target.position, UP, 2.8);
+    if (quality.decals) {
+      const target = ground(car);
+      if (target) fx.scorch(target.position, UP, 2.8);
+    }
     fx.spark(position, UP, 56, { speed: 9, spread: 0.95, life: 0.7, size: 0.16 });
     fx.spark(position, UP, 28, { kind: 'puff', speed: 3.2, spread: 1, life: 1.4, size: 0.95 });
     onBlast({ id: entry.id, position, radius: event.radius });
@@ -191,13 +192,16 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
           poolDirty = true;
         }
         clock = 0;
-        for (const event of pending.splice(0)) explode(event);
       }
+      // Fuses may expire in the same thermal step. Spread their effects and
+      // vehicle damage across rendered frames while keeping fuse order.
+      if (pending.length) explode(pending.shift());
       if (poolDirty) syncPools();
       return true;
     },
     get active() {
-      return smokeTail > 0 || burningPools || [...live.values()].some(entry => entry.burning || entry.flow);
+      return pending.length > 0 || smokeTail > 0 || burningPools ||
+        [...live.values()].some(entry => entry.burning || entry.flow);
     },
     stats() {
       return { burning: [...live.values()].filter(entry => entry.burning).map(entry => entry.id),

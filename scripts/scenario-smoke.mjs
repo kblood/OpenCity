@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { generateCity } from '../src/game/city/generate.js';
+import { parkedCars } from '../src/game/vehicles/parking.js';
 
 export async function smokeScenarios({ page, waitFor, report, base }) {
   const setup = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
@@ -78,25 +80,47 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   report.checks.push('Lethal damage while seated released the driver seat and returned the player to the hospital on foot');
 
   for (let stars = 0; stars <= 5; stars++) assert.equal((await setup('wanted-level', { stars })).wanted.stars, stars);
+  await page.evaluate(() => {
+    const game = window.__opencity;
+    window.__chainFrames = {};
+    game.on('combat:explosion', ({ id }) => { window.__chainFrames[id] = game.getFrameCount(); });
+  });
   const chain = await setup('explosion-chain', { count: 4 });
   await page.waitForFunction(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed) &&
     window.__opencity.combat.getState().vehicles.exploded >= 4, { polling: 150, timeout: 36_000 }, chain.cars);
-  measured.chain = { cars: chain.cars.length, ...await page.evaluate(() => window.__opencityTest.frameTimes()) };
-  report.checks.push('A single ignition propagated through a four-car explosion chain');
+  const detonationFrames = await page.evaluate(ids => ids.map(id => window.__chainFrames[id]), chain.cars);
+  assert.ok(detonationFrames.every(Number.isInteger));
+  assert.equal(new Set(detonationFrames).size, chain.cars.length);
+  assert.equal(await page.evaluate(() => window.__opencityTest.effects().effects.scorches.live), 0);
+  measured.chain = { cars: chain.cars.length, detonationFrames, ...await page.evaluate(() => window.__opencityTest.frameTimes()) };
+  report.checks.push('A single ignition propagated through a four-car explosion chain on separate frames');
 
   await open('high');
-  const hits = await setup('simultaneous-hits', { count: 12 });
+  await page.waitForFunction(() => window.__opencity.getFrameCount() >= 3, { polling: 120, timeout: 36_000 });
+  const hits = await page.evaluate(async () => {
+    const test = window.__opencityTest;
+    const result = test.run('simultaneous-hits', { count: 12 });
+    const until = performance.now() + 8_000;
+    const activeRagdolls = await new Promise(resolve => {
+      let peak = 0;
+      function sample(time) {
+        peak = Math.max(peak, test.effects().ragdolls);
+        if (peak >= result.effects.limits.ragdolls || time >= until) resolve(peak);
+        else requestAnimationFrame(sample);
+      }
+      requestAnimationFrame(sample);
+    });
+    return { ...result, activeRagdolls };
+  });
   assert.equal(hits.people.length, 12);
   assert.equal(hits.effects.particles, hits.effects.limits.blood);
-  await waitFor(() => window.__opencityTest.effects().ragdolls > 0);
-  const activeRagdolls = await page.evaluate(() => window.__opencityTest.effects().ragdolls);
-  assert.equal(activeRagdolls, hits.effects.limits.ragdolls);
+  assert.equal(hits.activeRagdolls, hits.effects.limits.ragdolls);
   await waitFor(() => {
     const effects = window.__opencityTest.effects();
     return effects.particles === 0 && effects.bloodDecals > 0;
   });
   measured.hits = await page.evaluate(() => window.__opencityTest.effects());
-  measured.hits.peakRagdolls = activeRagdolls;
+  measured.hits.peakRagdolls = hits.activeRagdolls;
   measured.hits.peakParticles = hits.effects.particles;
   assert.ok(measured.hits.bloodDecals <= hits.effects.limits.decals);
   report.checks.push('Twelve simultaneous NPC hits exercised the HIGH ragdoll, particle and decal limits');
@@ -162,4 +186,133 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
       radiusDropM: deflated.tires.FL.radiusDropM, rubberScale, savedStage: restored.tires.FL.state };
     report.checks.push(`A ${role} vehicle braked and lost its driver after a tire shot, sagged, and restored its saved tire`);
   }
+
+  await open('minimal');
+  await page.evaluate(() => {
+    const debug = window.__opencity;
+    const events = window.__scenarioEvents = { carjacks: {}, breakIns: [], playerHits: [], police: [], blasts: {} };
+    debug.on('vehicle:carjacked', event => {
+      const actors = debug.combat.getState().pedestrians.actors;
+      const at = point => point && actors.find(actor => !actor.expired &&
+        Math.hypot(...actor.position.map((value, i) => value - point[i])) < 0.001)?.id;
+      events.carjacks[event.id] = { ...event, speed: window.__opencityTest.car(event.id).speed,
+        driverId: at(event.exit), passengerId: at(event.passenger) };
+    });
+    debug.on('vehicle:break-in', ({ id }) => events.breakIns.push(id));
+    debug.on('combat:player-damaged', ({ cause }) => events.playerHits.push(cause));
+    debug.on('combat:explosion', event => { events.blasts[event.id] = event; });
+    for (const name of ['police:dispatched', 'police:roadblock', 'police:on-foot']) {
+      debug.on(name, ({ id, position, vehicleId }) => events.police.push({ name, id, position, vehicleId }));
+    }
+  });
+
+  const blast = await setup('explosion-blast');
+  const before = await page.evaluate(ids => ids.map(window.__opencityTest.person), blast.people);
+  assert.ok(before.every(person => person.health === 100));
+  await waitFor(id => Boolean(window.__scenarioEvents.blasts[id]), blast.car);
+  measured.blast = await page.evaluate(({ car, people }) => {
+    const { position, radius } = window.__scenarioEvents.blasts[car];
+    return people.map(id => {
+      const person = window.__opencityTest.person(id);
+      const [x, y, z] = person.position;
+      return { distance: Math.hypot(x - position[0], y + 1 - position[1], z - position[2]), health: person.health, radius };
+    });
+  }, blast);
+  for (const { distance, health, radius } of measured.blast) {
+    const expected = 100 - 210 * Math.max(0, 1 - distance / radius) ** 2;
+    assert.ok(Math.abs(health - expected) < 0.01, `Expected blast falloff at ${distance} m, got ${health} health`);
+  }
+  const [near, far, outside] = measured.blast.map(({ health }) => health);
+  assert.ok(near > 0 && near < far && far < outside && outside === 100);
+  report.checks.push('Living pedestrians took distance-scaled blast damage inside the radius and none outside it');
+
+  await capture();
+  measured.carjacks = {};
+  for (const variant of ['moving', 'passenger', 'fighting', 'locked', 'police']) {
+    const { car, initialSpeed } = await setup('carjack', { variant });
+    assert.equal((await carState(car)).driver, variant !== 'locked');
+    assert.equal((await carState(car)).locked, variant === 'locked');
+    await page.keyboard.press('f');
+    await waitFor(id => window.__opencityTest.player().car === id, car);
+    const seated = await carState(car);
+    assert.equal(seated.occupants.driver, 'player');
+    assert.equal(seated.driver, false);
+    assert.equal(seated.ambient, false);
+    assert.equal(seated.locked, false);
+    const ejection = await page.evaluate(id => window.__scenarioEvents.carjacks[id], car);
+    if (variant === 'locked') {
+      assert.equal(ejection, undefined);
+      assert.ok(await page.evaluate(id => window.__scenarioEvents.breakIns.includes(id), car));
+      assert.equal((await player()).health, 100);
+    } else {
+      assert.ok(ejection?.driverId, `Expected an ejected ${variant} driver`);
+      assert.equal(ejection.police, variant === 'police');
+      assert.equal(ejection.fight, variant === 'fighting');
+      if (variant === 'moving') assert.ok(initialSpeed > 1 && Math.abs(ejection.speed) < 0.5);
+      if (variant === 'passenger') {
+        assert.ok(ejection.passengerId);
+        assert.notEqual(ejection.passengerId, ejection.driverId);
+      }
+    }
+    if (variant === 'fighting') {
+      await stopped(car);
+      await page.keyboard.press('f');
+      assert.equal((await player()).car, null);
+      await waitFor(() => window.__scenarioEvents.playerHits.includes('fight'));
+    }
+    if (variant === 'police') {
+      await waitFor(() => window.__opencityTest.wanted().stars >= 2);
+      assert.equal(await page.evaluate(id => window.__scenarioEvents.police.some(event => event.vehicleId === id), car), false);
+    }
+    measured.carjacks[variant] = { initialSpeed, ejection, health: (await player()).health,
+      stars: await page.evaluate(() => window.__opencityTest.wanted().stars) };
+    report.checks.push(`The ${variant} carjack variant seated the player and completed its expected interaction`);
+  }
+
+  const walk = await setup('pedestrian-crossing');
+  assert.equal(walk.phase.pedestrian, false);
+  const waiting = await page.evaluate(id => window.__opencityTest.person(id), walk.id);
+  assert.deepEqual(waiting.position, walk.from);
+  assert.equal(waiting.crossing, null);
+  await page.waitForFunction(id => window.__opencityTest.crossing(id).start,
+    { polling: 120, timeout: 55_000 }, walk.intersection);
+  const crossing = await page.evaluate(id => window.__opencityTest.crossing(id), walk.intersection);
+  assert.deepEqual(crossing.start, { id: walk.id, intersection: walk.intersection, phase: {
+    green: null, pedestrian: true, remaining: crossing.start.phase.remaining,
+  }, traffic: [] });
+  assert.ok(crossing.start.phase.remaining > 0);
+  await page.waitForFunction(({ id, to }) => {
+    const person = window.__opencityTest.person(id);
+    return !person.crossing && Math.hypot(...person.position.map((value, i) => value - to[i])) < 1;
+  }, { polling: 120, timeout: 30_000 }, walk);
+  measured.crossing = { intersection: walk.intersection, waiting: walk.phase, entering: crossing.start.phase };
+  report.checks.push('A pedestrian waited on the curb until WALK and crossed with no vehicle in the intersection');
+
+  await page.evaluate(() => { window.__scenarioEvents.police.length = 0; });
+  await setup('wanted-level', { stars: 3 });
+  await page.waitForFunction(() => ['police:dispatched', 'police:roadblock', 'police:on-foot'].every(name =>
+    window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
+  measured.policeSpawns = await page.evaluate(() => window.__scenarioEvents.police.map(event => {
+    const [x, y, z] = event.position;
+    return { ...event, building: window.__opencityTest.buildingAt([x, y + 0.9, z]) };
+  }));
+  assert.ok(measured.policeSpawns.every(event => event.building === null), JSON.stringify(measured.policeSpawns));
+  report.checks.push('Dispatched cruisers, roadblocks and deployed officers spawned outside building volumes');
+
+  await open('high');
+  const [parkedX, parkedY, parkedZ] = parkedCars(generateCity())[0].position;
+  const geometries = [];
+  for (const offset of [25, 4, 25, 4]) {
+    const frame = await page.evaluate(position => {
+      window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
+      return window.__opencity.getFrameCount();
+    }, [parkedX + offset, parkedY, parkedZ]);
+    await page.waitForFunction(frame => window.__opencity.getFrameCount() >= frame + 5,
+      { polling: 150, timeout: 36_000 }, frame);
+    geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
+  }
+  assert.ok(geometries[1] > geometries[0], 'the first close visit activates shared HIGH Aster geometry');
+  assert.deepEqual(geometries.slice(2), [geometries[1], geometries[1]], 'repeated LOD switches must reuse the uploaded geometry');
+  measured.geometries = geometries;
+  report.checks.push('The first close visit uploaded HIGH Aster geometry and repeated LOD switches reused it');
 }

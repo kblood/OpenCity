@@ -318,15 +318,29 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       }
       return false;
     }
-    // P1 exposes staged restore as its public damage-state write boundary.
-    // Do not publish restore notifications for a shot, or reset the combat scene.
+    return damageBodies([{ id, hit, amount, destroy }]);
+  }
+
+  function damageBodies(hits) {
+    if (!hits.length) return false;
+    // Dynamics only exposes damage writes through its full-fleet restore.
+    // Share that transaction across all chassis hit by one blast.
     const snapshot = dynamics.capture();
-    const saved = snapshot.vehicles.find(vehicle => vehicle.id === id);
-    const changes = vehicleDamageEvents(saved, hit, amount, destroy);
+    const savedById = new Map(snapshot.vehicles.map(vehicle => [vehicle.id, vehicle]));
+    const changes = [], damaged = [];
+    for (const { id, hit, amount, destroy } of hits) {
+      const saved = savedById.get(id);
+      if (!saved?.damage.health) continue;
+      changes.push(...vehicleDamageEvents(saved, hit, amount, destroy));
+      damaged.push(saved);
+    }
+    if (!damaged.length) return false;
     dynamics.prepareRestore(snapshot).commit();
-    if (!saved.damage.health) core.stop(id, 'destroyed');
     syncMasks();
-    car.dirty = true;
+    for (const { id, damage } of damaged) {
+      if (!damage.health) core.stop(id, 'destroyed');
+      lookup.get(id).dirty = true;
+    }
     refresh();
     for (const [name, detail] of changes) vehicleEvent(name, detail);
     return true;
@@ -402,8 +416,9 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       },
       read(id) {
         const car = lookup.get(id);
+        const state = car && core.state(id);
         return car && { ...dynamics.state(id), ambient: Boolean(car.ambient), driver: Boolean(car.driver),
-          running: core.state(id).running, controls: core.state(id).controls };
+          running: state.running, controls: state.controls, locked: FRONT_DOORS.every(door => state.parts[door].locked) };
       },
       tireVisualScale(id, wheel) {
         const car = lookup.get(id);
@@ -497,6 +512,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       return hit;
     },
     damage,
+    damageBodies,
     wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, { destroy: true }); },
     impulse(id, impulse, point) {
       const car = lookup.get(id);

@@ -132,16 +132,18 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       affect(point, (force, away) => pedestrians.hit({ ...person, point, direction: away },
         force * 210, force * 35, now, 'explosion'));
     }
+    const hits = [{ id, hit: { point: position, localPoint: [0, 1, 2], normal: [0, 1, 0] }, amount: 1, destroy: true }];
     for (const car of vehicles.combatCars) {
       const at = [car.position[0], car.position[1] + 0.85, car.position[2]];
       const push = (force, away) => {
         vehicles.impulse(car.id, away.map(value => value * force * 2700), at);
-        if (car.id !== id && !car.destroyed) vehicles.damage(car.id,
-          { point: at, localPoint: [0, 0.8, 2], normal: away }, force * 0.58);
+        if (car.id !== id && !car.destroyed) hits.push({ id: car.id,
+          hit: { point: at, localPoint: [0, 0.8, 2], normal: away }, amount: force * 0.58 });
       };
       if (car.id === id) push(1, [0, 1, 0]);
       else affect(at, push);
     }
+    vehicles.damageBodies(hits);
     pedestrians.hear(position, 70, now, 'explosion');
     audio.play('explosion', { position });
     fxRunning = true;
@@ -409,7 +411,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   };
   if (test) test.combat = {
     hitPlayer,
-    clock: () => now,
+    clock,
     reset() {
       health = HEALTH;
       armor = ARMOR;
