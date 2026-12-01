@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
-import { ASTER_DYNAMICS } from '../src/vendor/extensions/vehicle-dynamics/index.js';
-import { newDamage } from '../src/vendor/extensions/vehicle-dynamics/damage.js';
+import { createVehicleSystem } from '../src/vendor/extensions/vehicle/index.js';
+import { createVehicleDynamicsSystem } from '../src/vendor/extensions/vehicle-dynamics/index.js';
 import { WEAPONS } from '../src/game/combat/profiles.js';
 import { centeredBox, damagePlayer, explosionFalloff, nearestHit, resolveShot, routeHit, traceBox } from '../src/game/combat/resolve.js';
 import { createWeaponState } from '../src/game/combat/state.js';
-import { hitsFuelTank, vehicleDamageEvents } from '../src/game/combat/vehicle-damage.js';
+import { hitsFuelTank } from '../src/game/combat/vehicle-damage.js';
 import { traceVehicle, wheelHub } from '../src/game/vehicles/trace.js';
 
 test('pistol requires a new press and respects its firing interval', () => {
@@ -100,20 +100,26 @@ test('shots route to actors or vehicles and use Aster damage zones and fire thre
   assert.deepEqual(routeHit({ kind: 'pedestrian', id: 'pedestrian-1' }, WEAPONS[0], routes), ['pedestrian-1', 38, 3.8]);
   assert.deepEqual(routeHit({ kind: 'vehicle', id: 'aster-1' }, WEAPONS[1], routes), ['aster-1', 0.14]);
   assert.equal(routeHit({ kind: 'world' }, WEAPONS[1], routes), 'world');
-  const car = { id: 'aster-1', tuning: ASTER_DYNAMICS, damage: newDamage(), occupants: new Map() };
-  const front = { point: [0, 0.8, 2.2], localPoint: [0, 0.8, 2.2], normal: [0, 0, 1] };
+  const core = createVehicleSystem();
+  const events = [];
+  const drive = createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal', emit: (...event) => events.push(event) });
+  core.add('aster-1');
+  drive.add('aster-1');
+  const front = { point: [0, 0.8, 2.2], localPoint: [0, 0.8, 2.2], amount: 0.14, cause: 'shot' };
   const tank = [-0.99, 0.65, -1.32];
   assert.equal(hitsFuelTank(tank), true);
   assert.equal(hitsFuelTank(front.localPoint), false);
   assert.equal(hitsFuelTank([-0.8, 1.3, -1.32]), false);
-  const first = vehicleDamageEvents(car, { ...front, localPoint: tank }, 0.14);
-  assert.equal(first[0][1].zone, 'left');
-  const events = Array.from({ length: 5 }, () => vehicleDamageEvents(car, front, 0.14)).flat();
+  drive.damageBody('aster-1', { ...front, point: tank, localPoint: tank });
+  assert.equal(events[0][1].zone, 'left');
+  for (let i = 0; i < 5; i++) drive.damageBody('aster-1', front);
   assert.equal(events.filter(([name]) => name === 'vehicle:engine-fire').length, 1);
-  assert.ok(car.damage.zones.front > car.damage.zones.left);
-  assert.ok(car.damage.health > 0);
-  assert.deepEqual(vehicleDamageEvents(car, front, 1, true).at(-1).slice(0, 1), ['vehicle:destroyed']);
-  assert.equal(car.damage.health, 0);
+  const { zones, health } = drive.state('aster-1');
+  assert.ok(zones.front > zones.left);
+  assert.ok(health > 0);
+  drive.damageBody('aster-1', { ...front, amount: 1, destroy: true });
+  assert.equal(events.at(-1)[0], 'vehicle:destroyed');
+  assert.equal(drive.state('aster-1').health, 0);
 });
 
 test('explosion damage and impulses fall off together, and armor absorbs part of damage', () => {

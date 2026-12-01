@@ -15,6 +15,7 @@ test.car(car);
 | Name | Options | Returned handles and expected behavior |
 |---|---|---|
 | `vehicle` | `{ modelId: 'aster_sedan', yaw: 0 }` | `{ car, modelId, driver, seats, cargoPart }`. Spawns the selected model on the plaza and places the player by its driver door. |
+| `vehicle-damage` | `{ stage: 'clean' }` | `{ cars }`. Lines up all four models and places the player facing their engine bays. Use HIGH to see four smoke plumes at once. |
 | `wall-exit` | — | `{ car, wallX }`. The player starts seated with the left door against a building. F exits to the right. |
 | `boxed-exit` | `{ both: false }` | `{ car, blockers }`. A sedan blocks the left exit. With `both: true`, the right door is blocked as well and the player stays seated. |
 | `burning-car`, `destroyed-car` | — | `{ car }`. The player starts near a door. Press F during the burn or at the wreck to read the entry refusal. |
@@ -48,3 +49,14 @@ test.takeCargo(car);
 Use `player()` for the pose, health, armor, occupied car, entry action, death state and last vehicle message. `car(id)` returns the model, chassis pose, speeds, occupants, panel fractions and locks, cargo, chassis mass, loaded visual LOD, controls, engine and per-wheel state. `person(id)` returns a pedestrian's position, health, mode, visibility and any crossing in progress. `crossing(intersection)` reports the current phase and vehicle IDs in the intersection, plus the phase and traffic recorded when the fixture pedestrian started crossing. `effects()` reports observed ragdolls, blood particles, decals, fire effects and quality caps. `wanted()` reports heat, state and police counts. `buildingAt(point)` returns the building volume that contains a world-space point or `null`. To check a ground-level spawn, sample at the vehicle or officer’s body height. `frameTimes()` reports up to 240 recent rendered-frame intervals with the sample count, median, P95 and maximum in milliseconds. Use a fresh fixture when measuring an event so earlier frames are excluded.
 
 `wheelPoint(id, wheel)` returns the current world-space hub for `FL`, `FR`, `RL` or `RR`. `tireVisualScale(id, wheel)` reads the rubber mesh scale when the car has its own rendered model. In aim mode, call `aimAt(point)` to aim at a fixed point or `trackWheel(id, wheel)` to keep the crosshair on a moving hub. Fire with the regular mouse input. `reset()` clears the current fixture. After building, use `npm run test:browser -- --scenarios-only` for the city-life checks or `npm run test:browser -- --vehicles-only` for the fleet.
+
+`setDamageStage(id, stage)` sets the engine of a live car to `'clean'`, `'light'`, `'dark'` or `'fire'` and returns the resulting vehicle state. Fire uses the regular 3.2-second fuse. `car(id)` exposes `health`, `zones`, `engineHealth` and `engineStage`. `effects().vehicleEffects` reports burning car IDs, thermal smoke and the pre-fire emitter and particle counts. K and L save and restore the stage, remaining fuse and chassis damage.
+
+```js
+const test = window.__opencityTest;
+const { cars } = test.run('vehicle-damage', { stage: 'light' });
+test.setDamageStage(cars[1], 'dark');
+test.car(cars[1]).engineStage;
+```
+
+After building, run `node scripts/vehicle-damage-smoke.mjs` to check the four stages and capture the lineup and HUD in `test-results/opencity-damage/`.

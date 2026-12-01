@@ -1,22 +1,55 @@
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
+import { DAMAGE_LABELS, ENGINE_FIRE_FUSE, engineStage, hasChassisDamage } from './damage.js';
 
 const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 
-export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, inventory, provision, refreshed, restored }) {
+function prepareEngineStages(records, vehicles) {
+  const stages = new Map();
+  if (records === undefined) return stages;
+  if (!Array.isArray(records) || records.length > vehicles.length) throw new Error('Invalid saved engine effects');
+  const damageById = new Map(vehicles.map(({ id, damage }) => [id, damage]));
+  for (const record of records) {
+    const { id, stage, fuse } = record ?? {};
+    const damage = damageById.get(id);
+    if (!damage || stages.has(id) || !Object.hasOwn(DAMAGE_LABELS, stage) || stage === 'clean' ||
+        engineStage(damage.engine, damage.health === 0, stage) !== stage ||
+        (fuse !== undefined && (!Number.isFinite(fuse) || fuse < 0 || fuse > ENGINE_FIRE_FUSE ||
+          (stage !== 'fire' && stage !== 'wreck')))) throw new Error('Invalid saved engine effects');
+    stages.set(id, { stage, fuse });
+  }
+  return stages;
+}
+
+export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, retired = new Map(),
+  inventory, fireFuses = () => undefined, provision, refreshed, restored }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
   const parked = new Set(cars.map(car => car.id));
   checkpoint.register('driving', {
     capture() {
-      const saved = new Map(cars.filter(car => !car.ambient || Object.values(car.state.tires).some(tire => tire.state !== 'intact'))
+      const saved = new Map(cars.filter(car => !car.ambient || hasChassisDamage(car.state) ||
+        Object.values(car.state.tires).some(tire => tire.state !== 'intact'))
         .map(car => [car.id, car]));
       const carCore = core.capture(), carDynamics = dynamics.capture();
       carCore.vehicles = carCore.vehicles.filter(car => saved.has(car.id));
       for (const car of carCore.vehicles) if (saved.get(car.id).ambient) car.running = false;
       carDynamics.vehicles = carDynamics.vehicles.filter(car => saved.has(car.id));
-      const adopted = [...saved.values()].filter(car => !parked.has(car.id)).map(({ id, paint }) => ({ id, paint }));
-      return { core: carCore, dynamics: carDynamics, adopted, pose: player.getPose(), interaction: interaction.capture(),
+      for (const car of retired.values()) {
+        carCore.vehicles.push({ ...car.core, running: false });
+        carDynamics.vehicles.push(car.dynamics);
+      }
+      const fuses = fireFuses();
+      const engineEffects = [];
+      for (const { id, state: { engineStage: stage } } of saved.values()) {
+        if (stage === 'clean') continue;
+        const fuse = fuses?.get(id);
+        engineEffects.push({ id, stage, ...(fuse === undefined ? {} : { fuse }) });
+      }
+      for (const { id, stage } of retired.values()) if (stage !== 'clean') engineEffects.push({ id, stage });
+      const adopted = [...saved.values(), ...retired.values()].filter(car => !parked.has(car.id))
+        .map(({ id, paint }) => ({ id, paint }));
+      return { core: carCore, dynamics: carDynamics, adopted, engineEffects, pose: player.getPose(), interaction: interaction.capture(),
         ...(inventory() ? { inventory: inventory().capture() } : {}) };
     },
     prepareRestore(saved) {
@@ -29,6 +62,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       if (ids.size !== parked.size + adopted.length || ![saved.core, saved.dynamics].every(data =>
         Array.isArray(data?.vehicles) && data.vehicles.length === ids.size && new Set(data.vehicles.map(car => car.id)).size === ids.size &&
         data.vehicles.every(car => ids.has(car.id)))) throw new Error('Saved driving vehicle topology differs');
+      const stages = prepareEngineStages(saved.engineEffects, saved.dynamics.vehicles);
       const models = new Map(saved.core.vehicles.map(car => [car.id, vehicleModel(car.definitionId ?? DEFAULT_MODEL)]));
       const paints = new Map(adopted.map(car => [car.id, car.paint]));
       const validDoor = item => models.get(item?.id)?.doors.includes(item.door) &&
@@ -90,14 +124,14 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
           interaction.restore(state);
           player.setSeated(Boolean(interaction.id));
           player.restorePose(pose);
-          refreshed();
+          refreshed(stages);
         },
         notify() {
           try {
             corePlan.notify();
             drivePlan.notify();
           } finally {
-            restored(ids);
+            restored(ids, stages);
           }
         },
       };

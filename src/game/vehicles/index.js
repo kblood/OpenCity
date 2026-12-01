@@ -4,7 +4,6 @@ import { WHEEL_NAMES, createVehicleDynamicsSystem } from '../../vendor/extension
 import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port.js';
 import { COLLISION, FIXED_STEP } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
-import { vehicleDamageEvents } from '../combat/vehicle-damage.js';
 import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
 import { parkedCars, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
@@ -13,6 +12,7 @@ import { cacheVehicleModels } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
+import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
 const ALL = SOLIDS | COLLISION.player | COLLISION.pedestrian;
@@ -51,16 +51,21 @@ function escapeAnchors(car, model) {
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI));
   const cars = parkedCars(city);
+  const retired = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
   const lookup = new Map(cars.map(car => [car.id, car]));
   const modelFor = id => vehicleModel(lookup.get(id).modelId);
-  const stateOf = car => ({ ...dynamics.state(car.id), modelId: car.modelId });
+  const stateOf = (car, previous = car.state?.engineStage ?? 'clean') => {
+    const state = dynamics.state(car.id);
+    return { ...state, modelId: car.modelId, engineHealth: 1 - state.engineDamage,
+      engineStage: engineStage(state.engineDamage, state.destroyed, previous) };
+  };
   const lockDoors = (id, value) => {
     for (const door of modelFor(id).doors) core.setLocked(id, door, value);
   };
   const events = [];
   const movingPanels = new Set();
-  let inventory;
+  let inventory, fireFuses;
   let rays = 0;
   let activeImpacts = 0;
   let lastImpactAt = -Infinity;
@@ -74,10 +79,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     vehicle: core, physics: { ...physics, raycast(...args) { rays++; return physics.raycast(...args); } },
     stepPhysics: stepWorld,
     isPedestrian: handle => handle.userData.player === true || Boolean(handle.userData.pedestrianId),
+    enginePowerMultiplier: engineMisfire,
     emit: vehicleEvent,
   });
 
   function vehicleEvent(name, detail) {
+    if (name === 'vehicle:damaged') refreshDamage(lookup.get(detail.id));
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
       events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
       if (events.length > 32) events.shift();
@@ -109,6 +116,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
     }
     emit(name, detail);
+  }
+
+  function refreshDamage(car) {
+    if (!car) return;
+    const previous = car.state.engineStage;
+    car.state = stateOf(car);
+    car.dirty = true;
+    if (previous !== car.state.engineStage) emit('vehicle:engine-stage', { id: car.id, stage: car.state.engineStage });
   }
 
   function exitTarget(id, anchor) {
@@ -301,6 +316,13 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     cars.push(car);
     addCar(car, tier, { position: car.position, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
       linear: [Math.sin(yaw) * actor.speed, 0, Math.cos(yaw) * actor.speed] });
+    const parkedDamage = retired.get(car.id);
+    if (parkedDamage) {
+      retired.delete(car.id);
+      dynamics.setBodyDamage(car.id, parkedDamage.dynamics.damage);
+      car.state = stateOf(car, parkedDamage.stage);
+      emit('vehicle:engine-stage', { id: car.id, stage: car.state.engineStage });
+    }
     core.start(car.id);
     return true;
   }
@@ -347,32 +369,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function damageBodies(hits) {
-    if (!hits.length) return false;
-    // Dynamics only exposes damage writes through its full-fleet restore.
-    // Share that transaction across all chassis hit by one blast.
-    const snapshot = dynamics.capture();
-    const savedById = new Map(snapshot.vehicles.map(vehicle => [vehicle.id, vehicle]));
-    const changes = [], damaged = [];
-    for (const { id, hit, amount, destroy } of hits) {
-      const saved = savedById.get(id);
-      if (!saved?.damage.health) continue;
-      changes.push(...vehicleDamageEvents(saved, hit, amount, destroy));
-      damaged.push(saved);
+    let damaged = false;
+    for (const { id, hit, amount, destroy, cause = destroy ? 'explosion' : 'shot' } of hits) {
+      if (!lookup.has(id)) continue;
+      const { point, localPoint } = hit;
+      damaged = dynamics.damageBody(id, { point, localPoint, amount, destroy, cause }) || damaged;
     }
-    if (!damaged.length) return false;
-    dynamics.prepareRestore(snapshot).commit();
-    syncMasks();
-    for (const { id, damage } of damaged) {
-      if (!damage.health) core.stop(id, 'destroyed');
-      lookup.get(id).dirty = true;
-    }
-    refresh();
-    for (const [name, detail] of changes) vehicleEvent(name, detail);
-    return true;
+    return damaged;
   }
 
   const checkpoint = createDrivingCheckpoint({
-    seed: city.seed, core, dynamics, player, interaction, cars, inventory: () => inventory,
+    seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory,
+    fireFuses: () => fireFuses?.(),
     provision(car) {
       const existing = lookup.get(car.id);
       if (existing) {
@@ -400,25 +408,27 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       addCar(car);
       return () => forget(car);
     },
-    refreshed() {
+    refreshed(stages) {
       input.setDriving(Boolean(interaction.id));
       syncMasks();
       movingPanels.clear();
       for (const car of cars) {
         const { parts } = core.state(car.id);
         if (Object.values(parts).some(part => !part.locked && part.fraction !== part.target)) movingPanels.add(car.id);
-        car.state = stateOf(car);
+        car.state = stateOf(car, stages?.get(car.id)?.stage ?? (stages ? 'clean' : undefined));
         car.dirty = true;
       }
     },
-    restored(ids) {
+    restored(ids, stages) {
       carjack.clear();
+      retired.clear();
       for (const car of [...cars]) {
         if (ids.has(car.id) && !car.lane) {
           emit('vehicle:traffic-restored', { id: car.id });
           car.traffic = null;
         } else if (!car.ambient && !ids.has(car.id)) forget(car);
       }
+      emit('city:quick-load', { stages });
     },
   });
 
@@ -491,6 +501,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           .add(new THREE.Vector3().fromArray(at)).toArray();
       },
       setPart: setPanel,
+      setDamageStage(id, stage) {
+        const car = lookup.get(id);
+        if (!car || !Object.hasOwn(DAMAGE_STAGES, stage) || car.state.destroyed) {
+          throw new RangeError('Expected a live vehicle and a stage of clean, light, dark or fire');
+        }
+        const { health, zones } = car.state;
+        dynamics.setBodyDamage(id, { health, zones, engine: DAMAGE_STAGES[stage] });
+        refreshDamage(car);
+        if (stage === 'fire') vehicleEvent('vehicle:engine-fire', { id, point: car.state.position });
+        return car.state;
+      },
       cargo(id, take) {
         const target = !interaction.id && partTarget(player.getPose().position, true);
         return cargoAction(take, target && target.id === id ? target : null);
@@ -579,6 +600,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     get heading() { return heading(lookup.get(interaction.id).state.quaternion); },
     get combatCars() { return cars.map(car => car.state); },
+    combatCar: id => lookup.get(id)?.state,
     get obstacles() { return cars.filter(car => !car.ambient).map(car => car.state); },
     get curbLanes() { return curbLanes; },
     trafficIdAvailable: id => !lookup.has(id),
@@ -600,6 +622,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     detachTraffic(actor) {
       const car = lookup.get(actor.id);
       if (car?.ambient && carjack.state?.id === car.id) return false;
+      if (car?.ambient && hasChassisDamage(car.state)) {
+        const savedCore = core.capture().vehicles.find(entry => entry.id === car.id);
+        const savedDrive = dynamics.capture().vehicles.find(entry => entry.id === car.id);
+        retired.set(car.id, { id: car.id, paint: car.paint, core: savedCore, dynamics: savedDrive, stage: car.state.engineStage });
+        if (retired.size > 16) retired.delete(retired.keys().next().value);
+      }
       if (car?.ambient) forget(car);
       return true;
     },
@@ -658,6 +686,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return { current: lookup.get(interaction.id).state, core: core.state(interaction.id), seat: interaction.seat };
     },
     setInventory(source) { inventory = source; },
+    setFireFuses(capture) { fireFuses = capture; },
     togglePart() {
       if (interaction.id || carjack.state) return false;
       const target = partTarget(player.getPose().position);
@@ -741,7 +770,6 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     quickLoad() {
       const loaded = checkpoint.load();
-      if (loaded) emit('city:quick-load');
       message(loaded ? 'Checkpoint loaded.' : 'No checkpoint saved for this city.');
     },
     debug() {

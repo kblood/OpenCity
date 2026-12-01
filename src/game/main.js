@@ -7,6 +7,7 @@ import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
+import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
@@ -16,7 +17,8 @@ import './style.css';
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
   'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action',
-  'tire-status', 'vehicle-tires', 'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
+  'vehicle-engine', 'zone-status', 'vehicle-zones', 'tire-status', 'vehicle-tires',
+  'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
@@ -210,6 +212,11 @@ async function start() {
       elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
       elements.fuel.textContent = `${hud.core.fuel.amountL.toFixed(1)} L`;
       elements['vehicle-health'].textContent = `${Math.round(drive.health * 100)}%`;
+      elements['vehicle-engine'].textContent = `${Math.round(drive.engineHealth * 100)}% · ${DAMAGE_LABELS[drive.engineStage]}`;
+      const zones = Object.entries(drive.zones).filter(([, damage]) => damage > 0)
+        .map(([zone, damage]) => `${zone[0].toUpperCase()}${zone.slice(1)} ${Math.ceil(damage * 100)}%`);
+      elements['zone-status'].hidden = !zones.length;
+      if (zones.length) elements['vehicle-zones'].textContent = zones.join(' · ');
       const tires = Object.entries(drive.tires).filter(([, tire]) => tire.state !== 'intact')
         .map(([wheel, tire]) => `${wheel} ${tire.state === 'punctured' ? `${Math.ceil(tire.pressure * 100)}%` : tire.state}`);
       elements['tire-status'].hidden = !tires.length;

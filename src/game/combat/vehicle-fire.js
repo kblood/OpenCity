@@ -5,16 +5,17 @@ import { createSmokeSystem } from '../../vendor/extensions/smoke/index.js';
 import { createFlowSystem } from '../../vendor/extensions/flow/index.js';
 import { COLLISION } from '../physics.js';
 import { vehicleModel } from '../vehicles/catalog.js';
+import { ENGINE_FIRE_FUSE } from '../vehicles/damage.js';
+import { createEngineSmoke } from './engine-smoke.js';
 
 const OUTDOORS = 'city-outdoors';
 const UP = [0, 1, 0];
-const FUSE = 3.2;
 const BLAST_RADIUS = 8;
 const MAX_POOLS = 24;
 const LEAK_ML = 1800;
 const LEAK_RATE = 300;
 
-export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, onBlast }) {
+export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, onBlast, visibleAt }) {
   const pending = [];
   const thermal = createThermalSystem({
     emit(name, detail) { if (name === 'thermal:blast') pending.push(detail); },
@@ -24,6 +25,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   thermal.addVent('sky', { a: OUTDOORS, open: 1, flow: 200 });
   const pools = createPoolsSystem({ thermal, maxPools: MAX_POOLS, mergeDistance: 0.6 });
   const smoke = createSmokeSystem({ THREE, scene, thermal });
+  const engineSmoke = createEngineSmoke({ scene, vehicles, visibleAt });
   smoke.addRoomBounds(OUTDOORS, { min: [-size, 0, -size], max: [size, 16, size] });
   const geometry = new THREE.CircleGeometry(1, 15).rotateX(-Math.PI / 2);
   const material = new THREE.MeshStandardMaterial({ color: '#3e3628', transparent: true, opacity: 0.67,
@@ -36,6 +38,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   scene.add(wet);
   const transform = new THREE.Object3D();
   const live = new Map();
+  const activeSources = new Set();
   const poolFlames = new Set();
   let quality;
   let poolDirty = false;
@@ -64,7 +67,8 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   function startLeak(id) {
     const entry = record(id);
     if (entry.flow || entry.leakMl >= LEAK_ML) return;
-    const car = vehicles.combatCars.find(car => car.id === id);
+    const car = vehicles.combatCar(id);
+    if (!car) return;
     const target = ground(car);
     if (!target) return;
     entry.flow = createFlowSystem({
@@ -78,24 +82,38 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     });
     entry.flow.add(id, { tankId: id, sourceKey: `vehicle:${id}:fuel`, rateMlPerSecond: LEAK_RATE, target });
     entry.flow.pulse(id, 80);
+    activeSources.add(entry);
     emit('combat:fuel-leak', { id, ml: entry.leakMl });
   }
 
-  function startFire(id, point) {
+  function startFire(id, point, fuse) {
+    const car = vehicles.combatCar(id);
+    if (!car) return;
     const entry = record(id);
     if (entry.burning) return;
-    const car = vehicles.combatCars.find(car => car.id === id);
-    if (!car) return;
     entry.burning = true;
+    activeSources.add(entry);
     const position = localPoint(car, ...vehicleModel(car.modelId).engine);
     thermal.add(entry.fireId, {
       position, roomId: OUTDOORS, fuelJ: 150_000, ignition: 140, burnPower: 7500,
       heatCapacity: 900, smokeYield: 0.0004,
-      blast: { fuseSeconds: FUSE, radius: BLAST_RADIUS, strength: 22 },
+      blast: { fuseSeconds: ENGINE_FIRE_FUSE, radius: BLAST_RADIUS, strength: 22 },
     });
     thermal.ignite(entry.fireId);
+    if (fuse !== undefined) thermal.arm(entry.fireId, fuse);
     fx.addFlame({ id: entry.fireId, position, normal: UP, size: 1.03, intensity: 1.17 });
     emit('combat:engine-fire', { id, point: point ?? position });
+  }
+
+  function stopFire(entry) {
+    if (!entry?.burning) return;
+    entry.burning = false;
+    if (!entry.flow) activeSources.delete(entry);
+    fx.removeFlame(entry.fireId);
+    thermal.remove(entry.fireId);
+    const queued = pending.findIndex(event => event.id === entry.fireId);
+    if (queued >= 0) pending.splice(queued, 1);
+    smokeTail = 3;
   }
 
   function syncPools() {
@@ -127,15 +145,13 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   function explode(event) {
     const entry = [...live.values()].find(record => record.fireId === event.id);
     if (!entry) return;
-    const car = vehicles.combatCars.find(car => car.id === entry.id);
+    const car = vehicles.combatCar(entry.id);
+    if (!entry.burning || !car) return;
     const position = localPoint(car, 0, 1.05, 0);
-    entry.burning = false;
     entry.flow?.dispose();
     entry.flow = null;
     entry.leakMl = LEAK_ML;
-    fx.removeFlame(entry.fireId);
-    thermal.remove(entry.fireId);
-    smokeTail = 3;
+    stopFire(entry);
     exploded++;
     if (quality.decals) {
       const target = ground(car);
@@ -149,25 +165,42 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   return {
     leak: startLeak,
     fire: startFire,
+    setStage(id, stage) {
+      engineSmoke.setStage(id, stage);
+      if (stage !== 'fire' && stage !== 'wreck') stopFire(live.get(id));
+    },
+    captureFuses() {
+      const fuses = new Map();
+      for (const entry of activeSources) {
+        if (!entry.burning) continue;
+        const { blast } = thermal.state(entry.fireId);
+        fuses.set(entry.id, blast.spent ? 0 : blast.armed ? blast.clock : ENGINE_FIRE_FUSE);
+      }
+      return fuses;
+    },
     forget(id) {
+      engineSmoke.setStage(id, 'clean');
       const entry = live.get(id);
       if (!entry) return;
       entry.flow?.dispose();
-      if (entry.burning) {
-        fx.removeFlame(entry.fireId);
-        thermal.remove(entry.fireId);
-      }
+      stopFire(entry);
+      activeSources.delete(entry);
       live.delete(id);
     },
-    setQuality(next) { quality = next; smoke.setQuality(next.smoke); poolDirty = true; },
+    setQuality(next) {
+      quality = next;
+      smoke.setQuality(next.smoke);
+      engineSmoke.setQuality(next.smoke);
+      poolDirty = true;
+    },
     tick(dt) {
-      if (!this.active && !poolDirty) return false;
+      const plumeChanged = engineSmoke.tick(dt);
+      if (!this.thermalActive && !poolDirty) return plumeChanged;
       clock += dt;
       if (clock >= 0.10) {
-        const cars = vehicles.combatCars;
-        for (const entry of live.values()) {
-          if (!entry.burning && !entry.flow) continue;
-          const car = cars.find(car => car.id === entry.id);
+        for (const entry of activeSources) {
+          const car = vehicles.combatCar(entry.id);
+          if (!car) continue;
           if (entry.burning) {
             const at = localPoint(car, ...vehicleModel(car.modelId).engine);
             thermal.setPosition(entry.fireId, at);
@@ -182,14 +215,17 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
             if (entry.leakMl >= LEAK_ML || result?.ml === 0) {
               entry.flow.dispose();
               entry.flow = null;
+              if (!entry.burning) activeSources.delete(entry);
             }
           }
         }
-        const burning = burningPools || [...live.values()].some(entry => entry.burning);
+        let burning = burningPools;
+        for (const entry of activeSources) if (entry.burning) { burning = true; break; }
         if (burning || smokeTail > 0) {
           thermal.step(clock);
           smoke.step(clock);
           smokeTail = Math.max(0, smokeTail - clock);
+          if (!burning && !smokeTail) smoke.clear();
           poolDirty = true;
         }
         clock = 0;
@@ -200,14 +236,12 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       if (poolDirty) syncPools();
       return true;
     },
-    get active() {
-      return pending.length > 0 || smokeTail > 0 || burningPools ||
-        [...live.values()].some(entry => entry.burning || entry.flow);
-    },
+    get thermalActive() { return pending.length > 0 || smokeTail > 0 || burningPools || activeSources.size > 0; },
+    get active() { return this.thermalActive || engineSmoke.active; },
     stats() {
       return { burning: [...live.values()].filter(entry => entry.burning).map(entry => entry.id),
         leaking: [...live.values()].filter(entry => entry.flow).map(entry => entry.id),
-        pools: pools.visible(MAX_POOLS), smoke: smoke.stats().particles, exploded };
+        pools: pools.visible(MAX_POOLS), smoke: smoke.stats().particles, engineSmoke: engineSmoke.stats(), exploded };
     },
     clear() {
       for (const entry of live.values()) {
@@ -219,10 +253,12 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       }
       for (const id of poolFlames) fx.removeFlame(id);
       live.clear();
+      activeSources.clear();
       poolFlames.clear();
       pending.length = 0;
       pools.clear();
       smoke.clear();
+      engineSmoke.clear();
       wet.visible = false;
       wet.count = 0;
       smokeTail = clock = 0;
@@ -232,6 +268,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       this.clear();
       pools.dispose();
       smoke.dispose();
+      engineSmoke.dispose();
       thermal.dispose();
       wet.removeFromParent();
       wet.dispose();

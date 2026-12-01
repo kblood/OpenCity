@@ -30,6 +30,7 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
     definition.parts[seat.door].side !== definition.parts[driver.door].side);
   const [width, height, length] = definition.dimensionsM;
   const hood = Object.keys(definition.parts).find(id => definition.parts[id].kind === 'hood');
+  const [hoodX, hoodY] = raw.parts[hood].pivot;
   return [definition.id, {
     definition, label, seats, driver, passenger,
     doors: Object.keys(definition.parts).filter(id => definition.parts[id].kind === 'door'),
@@ -41,8 +42,7 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
           [Math.sign(pivot[0]) * (width / 2 + 0.4), 0, pivot[2]]);
       return [id, point];
     })),
-    engine: definition.schema === 1 ? [0, 0.94, 1.46] :
-      [0, raw.parts[hood].pivot[1] - 0.08, length * 0.31],
+    engine: [hoodX, hoodY - (definition.schema === 1 ? 0.10 : 0.08), length * 0.31],
     leak: definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30],
     roofHeight: definition.schema === 1 ? 1.53 : height,
   }];

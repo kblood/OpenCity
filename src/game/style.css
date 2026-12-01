@@ -49,7 +49,12 @@ dt, .minimap > span {
 dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace; }
 .telemetry > div:last-child { min-width: 134px; }
 #quality { color: var(--accent); }
-.drive-hud { bottom: calc(var(--inset) + 60px); align-items: stretch; }
+.drive-hud {
+  bottom: calc(var(--inset) + 60px);
+  align-items: stretch;
+  flex-wrap: wrap;
+  max-width: calc(100% - var(--inset) * 2);
+}
 #game:has(.drive-hud:not([hidden])) .player-hud > div:nth-child(n + 3) { display: none; }
 #speed { color: var(--accent); font-size: 1.15rem; }
 .interaction-prompt, #vehicle-message, #ammo-notice { width: fit-content; margin: 0 auto 10px; padding: 6px 12px; background: var(--panel); }
@@ -105,6 +110,7 @@ dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace
   transform: translateX(-50%);
   text-align: center;
 }
+#game:has(.drive-hud:not([hidden])) .controls { bottom: calc(var(--inset) + 120px); }
 #entry { margin: 0 auto 15px; }
 #capture {
   padding: 10px 22px;
@@ -126,6 +132,7 @@ kbd { color: var(--accent); font: 700 0.79rem ui-monospace, Consolas, monospace;
 
 @media (max-width: 720px) {
   .controls { bottom: calc(var(--inset) + 108px); }
+  #game:has(.drive-hud:not([hidden])) .controls { bottom: calc(var(--inset) + 172px); }
 }
 @media (max-width: 485px) {
   .telemetry > div { min-width: initial; padding: 6px 7px; }

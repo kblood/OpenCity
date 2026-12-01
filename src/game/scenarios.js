@@ -114,6 +114,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },
+    'vehicle-damage'({ stage = 'clean' }) {
+      const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+      const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 3.1), { modelId }));
+      player.teleport({ position: at(0, 9.5), yaw: Math.PI });
+      for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
+      return { cars };
+    },
     'wall-exit'() {
       const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
       const wall = building.x + building.width / 2;
@@ -241,7 +248,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   function effects() {
     const state = combat.stats();
     return { ragdolls: state.pedestrians.ragdolls, particles: state.gore?.particles ?? 0,
-      bloodDecals: state.gore?.splats ?? 0, effects: state.effects, limits: state.quality };
+      bloodDecals: state.gore?.splats ?? 0, effects: state.effects, vehicleEffects: state.vehicles, limits: state.quality };
   }
 
   function frameTimes() {
@@ -278,6 +285,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           entry: vehicles.carjack, message: message() };
       },
       car: hooks.vehicles.read,
+      setDamageStage: hooks.vehicles.setDamageStage,
       seat: hooks.vehicles.entry,
       approachSeat(id, seat) { approach(id, seat); },
       approachPart(id, part) {

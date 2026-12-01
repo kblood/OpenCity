@@ -41,6 +41,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   const direction = new THREE.Vector3();
   const eye = new THREE.Vector3();
   const aim = new THREE.Vector3();
+  const blastRotation = new THREE.Quaternion();
   const listenerUp = new THREE.Vector3(0, 1, 0);
   const listenerRotation = new THREE.Quaternion();
   const chest = new THREE.Vector3();
@@ -139,8 +140,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const at = [car.position[0], car.position[1] + 0.85, car.position[2]];
       const push = (force, away) => {
         vehicles.impulse(car.id, away.map(value => value * force * 2700), at);
-        if (car.id !== id && !car.destroyed) hits.push({ id: car.id,
-          hit: { point: at, localPoint: [0, 0.8, 2], normal: away }, amount: force * 0.58 });
+        if (car.id !== id && !car.destroyed) {
+          const localPoint = new THREE.Vector3(-away[0], 0, -away[2])
+            .applyQuaternion(blastRotation.fromArray(car.quaternion).invert()).toArray();
+          hits.push({ id: car.id, hit: { point: at, localPoint }, amount: force * 0.58, cause: 'blast' });
+        }
       };
       if (car.id === id) push(1, [0, 1, 0]);
       else affect(at, push);
@@ -200,7 +204,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
           return pedestrians.hit(target, amount, impulse, now, 'shot');
         },
         vehicle(target, amount, tireDamage) {
-          const car = vehicles.combatCars.find(car => car.id === target.id);
+          const car = vehicles.combatCar(target.id);
           if (target.surface === 'tire') {
             const options = { tireDamage };
             const damaged = car ? vehicles.damage(target.id, target, amount, options) : ambientDamage?.(target, amount, options);
@@ -256,7 +260,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   try {
     pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit,
       wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer, test });
-    fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit });
+    fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit, visibleAt });
+    vehicles.setFireFuses(fire.captureFuses);
   } catch (error) {
     dispose();
     throw error;
@@ -276,13 +281,20 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('police:siren', ({ pose }) => audio.play('siren', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
+    host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
     host.on('vehicle:engine-fire', detail => { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }),
     host.on('vehicle:destroyed', detail => {
       if (detail.cause !== 'explosion') { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }
     }),
-    host.on('city:quick-load', () => {
+    host.on('city:quick-load', ({ stages }) => {
       fire.clear();
-      for (const car of vehicles.combatCars) if (car.engineFire && !car.destroyed) fire.fire(car.id);
+      for (const car of vehicles.combatCars) {
+        const { id, engineStage } = car;
+        const fuse = stages.get(id)?.fuse;
+        fire.setStage(id, engineStage);
+        if (fuse !== undefined || engineStage === 'fire') fire.fire(id, undefined, fuse);
+      }
+      wake();
     }),
   );
 
@@ -405,9 +417,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         if (fired === 'shot') fireShot(profile);
         if (fired === 'empty') audio.play('dry-fire');
       }
-      if (fire.active || fxRunning) {
+      if (fire.thermalActive || fxRunning) {
         fx.update(dt, now);
-        fxRunning = fx.stats().particles.live > 0 || fire.active;
+        fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
       const drive = vehicles.current;
       if (drive) {
