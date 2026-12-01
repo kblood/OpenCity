@@ -2,7 +2,7 @@ const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight',
 const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'KeyR', 'KeyC', 'Space']);
 
-export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus, onGesture }) {
+export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus, onGesture, onClear }) {
   const keys = new Set();
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -22,6 +22,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     dx = dy = 0;
     jump = false;
     aiming = firing = pressed = false;
+    onClear?.();
   }
 
   function status() {
@@ -111,7 +112,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
         reverse: keys.has('KeyR'), handbrake: keys.has('Space'),
       };
     },
-    get lookBack() { return keys.has('KeyC'); },
+    get lookBack() { return enabled && keys.has('KeyC'); },
     get locked() { return locked(); },
     get aiming() { return aiming; },
     get firing() { return firing; },

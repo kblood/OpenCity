@@ -5,6 +5,100 @@ const BOOM = 4.65;
 export const AIM_SHOULDER = 0.82;
 export const AIM_HEIGHT = 1.49;
 
+export const VEHICLE_ORBIT = Object.freeze({
+  sensitivity: 0.0025,
+  neutralPitch: 0.19,
+  minPitch: -0.15,
+  maxPitch: 0.65,
+  stoppedDelayMs: 3000,
+  fastDelayMs: 1500,
+  fastSpeed: 12,
+  stoppedRate: 4,
+  fastRate: 7,
+  lookBackReturnRate: 10,
+  epsilon: 0.002,
+});
+
+const wrapYaw = yaw => THREE.MathUtils.euclideanModulo(yaw + Math.PI, 2 * Math.PI) - Math.PI;
+
+export function createVehicleOrbit() {
+  const { sensitivity, neutralPitch, minPitch, maxPitch, stoppedDelayMs, fastDelayMs, fastSpeed,
+    stoppedRate, fastRate, lookBackReturnRate, epsilon } = VEHICLE_ORBIT;
+  let yaw = 0, pitch = neutralPitch;
+  let viewYaw = 0, viewPitch = neutralPitch;
+  let lastLook = -Infinity, lastUpdate, backSince;
+  let recentering = false, returning = false, wakeAt = Infinity;
+
+  function display(nextYaw, nextPitch) {
+    const changed = viewYaw !== nextYaw || viewPitch !== nextPitch;
+    viewYaw = nextYaw;
+    viewPitch = nextPitch;
+    return changed;
+  }
+
+  return {
+    update(now, speed, { x, y }, back) {
+      const previousUpdate = lastUpdate ?? now;
+      lastUpdate = now;
+      wakeAt = Infinity;
+      if (back) {
+        backSince ??= now;
+        return display(Math.PI, neutralPitch);
+      }
+
+      if (backSince !== undefined) {
+        lastLook += now - backSince;
+        backSince = undefined;
+        returning = true;
+      }
+      if (x || y) {
+        yaw = wrapYaw(yaw - x * sensitivity);
+        pitch = THREE.MathUtils.clamp(pitch + y * sensitivity, minPitch, maxPitch);
+        lastLook = now;
+        recentering = false;
+      }
+
+      if (yaw || pitch !== neutralPitch) {
+        const speedRatio = Math.min(1, Math.abs(speed) / fastSpeed);
+        const deadline = lastLook + THREE.MathUtils.lerp(stoppedDelayMs, fastDelayMs, speedRatio);
+        if (recentering || now >= deadline) {
+          const start = recentering ? previousUpdate : Math.max(previousUpdate, deadline);
+          const dt = Math.min(0.1, (now - start) / 1000);
+          const decay = Math.exp(-THREE.MathUtils.lerp(stoppedRate, fastRate, speedRatio) * dt);
+          yaw *= decay;
+          pitch = neutralPitch + (pitch - neutralPitch) * decay;
+          if (Math.abs(yaw) <= epsilon) yaw = 0;
+          if (Math.abs(pitch - neutralPitch) <= epsilon) pitch = neutralPitch;
+          recentering = yaw !== 0 || pitch !== neutralPitch;
+        } else wakeAt = deadline;
+      }
+
+      if (returning) {
+        const dt = Math.min(0.1, (now - previousUpdate) / 1000);
+        const yawError = wrapYaw(yaw - viewYaw);
+        const pitchError = pitch - viewPitch;
+        const blend = 1 - Math.exp(-lookBackReturnRate * dt);
+        returning = Math.abs(yawError) > epsilon || Math.abs(pitchError) > epsilon;
+        if (returning) return display(wrapYaw(viewYaw + yawError * blend), viewPitch + pitchError * blend);
+      }
+      return display(yaw, pitch);
+    },
+    reset() {
+      yaw = 0;
+      pitch = neutralPitch;
+      lastLook = -Infinity;
+      lastUpdate = backSince = undefined;
+      recentering = returning = false;
+      wakeAt = Infinity;
+      return display(yaw, pitch);
+    },
+    get yaw() { return viewYaw; },
+    get pitch() { return viewPitch; },
+    get animating() { return backSince === undefined && (recentering || returning); },
+    get wakeAt() { return wakeAt; },
+  };
+}
+
 function boxBounds({ center, size }) {
   const [x, y, z] = center;
   const [a, b, c] = size.map(value => value / 2 + RADIUS);
@@ -56,7 +150,6 @@ export function createFollowCamera(camera, layout) {
         camera.updateProjectionMatrix();
       }
       const boom = drive ? 6.7 + 3.2 * chaseSpeed : aim ? 2.45 : BOOM;
-      if (drive?.back) yaw += Math.PI;
       const changed = reset || previous.distanceToSquared(position) > 0.000001 ||
         yaw !== prevYaw || pitch !== prevPitch || aim !== prevAim || Math.abs(boom - prevBoom) > 0.001;
       const settling = distance < safe - 0.005;

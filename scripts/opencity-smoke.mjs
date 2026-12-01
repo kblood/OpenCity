@@ -11,6 +11,7 @@ import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
 import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
+import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity');
@@ -286,6 +287,12 @@ async function smoke() {
     }
   });
   const started = Date.now();
+  if (process.argv.includes('--camera-only')) {
+    await smokeVehicleCamera({ page, state, waitFor, report, base });
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
   if (process.argv.includes('--vehicles-only')) {
     await smokeVehicleModels({ page, waitFor, report, base });
     assert.deepEqual(report.errors, []);
@@ -495,6 +502,7 @@ async function smoke() {
     await smokeLife(base);
     await smokeScenarios({ page, waitFor, report, base });
     await smokeVehicleModels({ page, waitFor, report, base });
+    await smokeVehicleCamera({ page, state, waitFor, report, base });
   }
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');

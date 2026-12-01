@@ -5,7 +5,7 @@ import { createCityView } from './city/view.js';
 import { createCityPhysics, FIXED_STEP } from './physics.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
-import { createFollowCamera } from './camera.js';
+import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
@@ -57,6 +57,8 @@ async function start() {
   const cityView = createCityView(scene, city);
   const physics = createCityPhysics(city);
   const orbit = createFollowCamera(camera, physics.layout);
+  const vehicleOrbit = createVehicleOrbit();
+  const vehicleLook = new THREE.Vector2();
   const assetsURL = new URL('avatar-assets/', document.baseURI).href;
   const startLevel = qualityLevel(params.get('quality'));
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
@@ -156,7 +158,7 @@ async function start() {
     vehicles.render();
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) orbit.update(position, vehicles.heading, 0.19, dt, { speed: drive.speed, back: input.lookBack });
+    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive);
     else orbit.update(position, player.viewYaw, player.viewPitch - (aiming ? combat.recoil : 0), dt, null, aiming);
     combat.render(dt);
     const hud = vehicles.hud();
@@ -210,7 +212,7 @@ async function start() {
 
   function frame(now) {
     raf = 0;
-    const movedCamera = !vehicles.driving && player.readInput();
+    const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: vehicles.target, enabled: ambientEnabled,
       running: input.locked && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
@@ -229,19 +231,30 @@ async function start() {
       lastFrame = undefined;
     }
 
+    const drive = vehicles.current;
+    let movedInVehicle = false;
+    if (drive) {
+      input.takeLook(vehicleLook);
+      movedInVehicle = vehicleOrbit.update(now, drive.speed, vehicleLook, input.lookBack);
+    }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (dirty || lifeChanged || combatChanged || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
+    if (dirty || lifeChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
+        now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
-    if (active || orbit.settling) wake();
-    else if (idleHz) idleTimer = setTimeout(wake, Math.max(0, idleDelay - (performance.now() - lastRender) - 5));
+    if (active || orbit.settling || vehicleOrbit.animating) wake();
     else {
-      fps = 0;
-      fpsSince = undefined;
-      fpsFrames = 0;
-      elements.fps.textContent = '0';
+      const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
+      const next = Math.min(idleAt, vehicleOrbit.wakeAt);
+      if (Number.isFinite(next)) idleTimer = setTimeout(wake, Math.max(0, next - performance.now()));
+      if (!idleHz) {
+        fps = 0;
+        fpsSince = undefined;
+        fpsFrames = 0;
+        elements.fps.textContent = '0';
+      }
     }
   }
 
@@ -253,6 +266,7 @@ async function start() {
   const input = createDesktopInput({
     canvas: renderer.domElement, button: elements.capture, wake,
     onGesture: () => combat?.unlock(),
+    onClear() { if (vehicleOrbit.reset()) dirty = true; },
     onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
     onAction(code, shifted) {
       if (!combat || combat.dead) return;
@@ -261,7 +275,10 @@ async function start() {
         if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
         if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
         if (code === 'KeyT' && !combat.aiming) vehicles.transferCargo(true);
-        if (code === 'KeyG') vehicles.recover();
+        if (code === 'KeyG' && vehicles.recover() && vehicles.driving) {
+          input.clear();
+          orbit.reset();
+        }
         if (code === 'KeyK') vehicles.quickSave();
         if (code === 'KeyL') {
           vehicles.quickLoad();
@@ -389,7 +406,8 @@ async function start() {
             traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
-            camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps, fov: camera.fov },
+            camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
+              sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },
             pointerLocked: document.pointerLockElement === renderer.domElement,
           };
         },

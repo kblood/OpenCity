@@ -41,6 +41,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   const direction = new THREE.Vector3();
   const eye = new THREE.Vector3();
   const aim = new THREE.Vector3();
+  const listenerUp = new THREE.Vector3(0, 1, 0);
+  const listenerRotation = new THREE.Quaternion();
   const chest = new THREE.Vector3();
   const x = new THREE.Vector3();
   const y = new THREE.Vector3();
@@ -407,7 +409,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fx.update(dt, now);
         fxRunning = fx.stats().particles.live > 0 || fire.active;
       }
-      audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
+      const drive = vehicles.current;
+      if (drive) {
+        // The listener faces along the chassis while the chase camera orbits it.
+        listenerRotation.setFromAxisAngle(listenerUp, vehicles.heading + Math.PI);
+        audio.setListener({ pos: drive.position, quat: listenerRotation.toArray() });
+      } else audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
       const state = weapon.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);

@@ -28,7 +28,7 @@ npm run sync -- --check     # Compare generated copies against their sources wit
 | Input | Action |
 |---|---|
 | Click the button or city view | Capture the mouse |
-| Mouse | Orbit and steer |
+| Mouse | Orbit the camera on foot or in a car. The seated view recenters after a short pause. |
 | W, A, S, D | Move relative to the camera |
 | Shift | Sprint |
 | Space | Jump |
@@ -45,7 +45,7 @@ npm run sync -- --check     # Compare generated copies against their sources wit
 | A/D or ←/→ while driving | Steer |
 | R while driving | Brake to a stop, then reverse |
 | Space while driving | Handbrake |
-| C while driving | Look back |
+| Hold C while seated | Look back, then return to the previous view on release |
 | K / L | Quick-save / quick-load this city seed |
 | Esc | Release the mouse |
 | Q | Cycle HIGH → MEDIUM → LOW → MINIMAL |
