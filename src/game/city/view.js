@@ -1,0 +1,215 @@
+import * as THREE from 'three';
+
+const ASPHALT = '#363e44';
+const CONCRETE = '#b7b1a2';
+const MARKINGS = { yellow: '#deba64', white: '#e4dfcb' };
+const NORTH = Math.PI;
+const EAST = Math.PI / 2;
+const SOUTH = 0;
+const WEST = -Math.PI / 2;
+
+function box(x, y, z, width, height, depth, color) {
+  return { x, y, z, width, height, depth, color, yaw: 0, pitch: 0 };
+}
+
+function plane(x, y, z, width, height, color, yaw = 0, pitch = -Math.PI / 2) {
+  return { x, y, z, width, height, depth: 1, color, yaw, pitch };
+}
+
+function facadeMaterial() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ece8df';
+  ctx.fillRect(0, 0, 64, 64);
+  ctx.fillStyle = '#bbb9af';
+  ctx.fillRect(0, 57, 64, 3);
+  ctx.fillStyle = '#4d5e66';
+  ctx.fillRect(12, 12, 40, 35);
+  ctx.fillStyle = '#7a919a';
+  ctx.fillRect(15, 15, 34, 24);
+  ctx.fillStyle = '#8fa3a8';
+  ctx.fillRect(16, 16, 32, 7);
+  ctx.fillStyle = '#c9cbc2';
+  ctx.fillRect(31, 12, 2, 35);
+  ctx.fillRect(10, 47, 44, 3);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      #ifdef USE_INSTANCING
+        vec2 face = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
+        vMapUv *= max(vec2(1.0), floor(face / vec2(3.0, 3.2) + 0.5));
+      #endif`);
+  };
+  return material;
+}
+
+function buildBatch(group, name, geometry, material, instances, { cast = false, receive = true } = {}) {
+  if (!instances.length) return null;
+  const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
+  const transform = new THREE.Object3D();
+  const tint = new THREE.Color();
+  for (const [index, item] of instances.entries()) {
+    transform.position.set(item.x, item.y, item.z);
+    transform.rotation.set(item.pitch, item.yaw, 0, 'YXZ');
+    transform.scale.set(item.width, item.height, item.depth);
+    transform.updateMatrix();
+    mesh.setMatrixAt(index, transform.matrix);
+    mesh.setColorAt(index, tint.set(item.color));
+  }
+  mesh.name = name;
+  mesh.castShadow = cast;
+  mesh.receiveShadow = receive;
+  mesh.computeBoundingSphere();
+  group.add(mesh);
+  return mesh;
+}
+
+function createMarkings(out, x, z, dx, dz, { pitch, roadWidth }) {
+  const half = roadWidth / 2;
+  const line = (distance, across, length, width, color) => out.push(plane(
+    x + dx * distance - dz * across, 0.009, z + dz * distance + dx * across,
+    dx ? length : width, dz ? length : width, color,
+  ));
+  for (let distance = half + 8; distance < pitch - half - 6; distance += 5.2) {
+    line(distance, 0, 2.45, 0.13, MARKINGS.yellow);
+  }
+  for (const distance of [half + 1.35, pitch - half - 1.35]) {
+    for (let across = -4; across <= 4; across += 0.8) {
+      line(distance, across, 1.9, 0.36, MARKINGS.white);
+    }
+  }
+  line(half + 3.05, -2.95, 0.2, 5.25, MARKINGS.white);
+  line(pitch - half - 3.05, 2.95, 0.2, 5.25, MARKINGS.white);
+}
+
+function makeChunk(city, chunk, geometries, materials, parent) {
+  const { pitch, curb, roadWidth, blocks } = city.grid;
+  const group = new THREE.Group();
+  group.name = `City ${chunk.row},${chunk.column}`;
+  parent.add(group);
+  const masses = [];
+  const faces = [];
+  const roofs = [];
+  const markings = [];
+  const crowns = [];
+  const bounds = new THREE.Box3();
+  const extent = new THREE.Vector3();
+  for (const block of chunk.blocks) {
+    const { x, z, row, column } = block;
+    bounds.expandByPoint(extent.set(x - pitch / 2, 0, z - pitch / 2));
+    bounds.expandByPoint(extent.set(x + pitch / 2, 1, z + pitch / 2));
+    const island = pitch - roadWidth;
+    masses.push(box(x, curb / 2, z, island, curb, island, CONCRETE));
+    const west = x - pitch / 2;
+    const north = z - pitch / 2;
+    createMarkings(markings, west, north, 1, 0, city.grid);
+    createMarkings(markings, west, north, 0, 1, city.grid);
+    if (row === blocks - 1) createMarkings(markings, west, north + pitch, 1, 0, city.grid);
+    if (column === blocks - 1) createMarkings(markings, west + pitch, north, 0, 1, city.grid);
+
+    for (const building of block.buildings) {
+      const { x: bx, z: bz, width, depth, height, color, cap } = building;
+      const y = curb + height / 2;
+      masses.push(box(bx, y, bz, width, height, depth, color));
+      const wallH = height - 1.4;
+      faces.push(
+        plane(bx, y, bz + depth / 2 + 0.014, width - 0.55, wallH, color, SOUTH, 0),
+        plane(bx, y, bz - depth / 2 - 0.014, width - 0.55, wallH, color, NORTH, 0),
+        plane(bx + width / 2 + 0.014, y, bz, depth - 0.55, wallH, color, EAST, 0),
+        plane(bx - width / 2 - 0.014, y, bz, depth - 0.55, wallH, color, WEST, 0),
+      );
+      if (cap) roofs.push(box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'));
+    }
+
+    if (block.plaza) {
+      markings.push(
+        plane(x, curb + 0.012, z, 28, 28, '#a89f89'),
+        plane(x, curb + 0.016, z, 5, 28, '#c6bda8'),
+        plane(x, curb + 0.018, z, 28, 5, '#c6bda8'),
+      );
+      for (const { x: tx, z: tz } of block.trees) {
+        masses.push(
+          box(tx, curb + 0.27, tz, 2.4, 0.54, 2.4, '#888379'),
+          box(tx, curb + 0.56, tz, 2.15, 0.04, 2.15, '#60604a'),
+          box(tx, curb + 1.55, tz, 0.25, 2.3, 0.25, '#665647'),
+        );
+        crowns.push(
+          box(tx, curb + 3.3, tz, 3.1, 2.6, 3.15, '#657d61'),
+          box(tx - 0.6, curb + 3.95, tz + 0.4, 2.55, 1.9, 2.25, '#82916d'),
+        );
+      }
+    }
+  }
+  buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.city, masses, { cast: true });
+  buildBatch(group, 'Road markings', geometries.plane, materials.markings, markings);
+  buildBatch(group, 'Canopies', geometries.crown, materials.city, crowns, { cast: true });
+  const facade = buildBatch(group, 'Facades', geometries.plane, materials.facade, faces);
+  const roof = buildBatch(group, 'Rooflines', geometries.box, materials.city, roofs, { cast: true });
+  return { group, bounds, facade, roof };
+}
+
+export function createCityView(scene, city) {
+  const root = new THREE.Group();
+  root.name = 'City';
+  scene.add(root);
+  const geometries = {
+    box: new THREE.BoxGeometry(), plane: new THREE.PlaneGeometry(), crown: new THREE.IcosahedronGeometry(0.65, 1),
+  };
+  const materials = {
+    city: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
+    markings: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
+    facade: facadeMaterial(),
+  };
+  const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
+    plane(0, -0.035, 0, 950, 950, '#858b7b'),
+    plane(0, 0, 0, city.cityEdge * 2, city.cityEdge * 2, ASPHALT),
+  ]);
+  background.frustumCulled = false;
+  const chunks = city.chunks.map(chunk => makeChunk(city, chunk, geometries, materials, root));
+  const focus = new THREE.Vector3();
+  const last = new THREE.Vector3(Infinity, 0, Infinity);
+  let settings;
+  let visibleChunks = chunks.length;
+
+  function updateVisibility(x, z, force = false) {
+    if (!force && Math.hypot(x - last.x, z - last.z) < 1) return false;
+    focus.set(x, 0, z);
+    last.copy(focus);
+    let shadowChanged = false;
+    visibleChunks = 0;
+    for (const { group, facade, roof, bounds } of chunks) {
+      const distance = bounds.distanceToPoint(focus);
+      const show = distance <= settings.distance;
+      shadowChanged ||= group.visible !== show;
+      group.visible = show;
+      if (show) visibleChunks++;
+      if (facade) facade.visible = settings.facade > 0 && distance <= settings.facade;
+      if (roof) {
+        const detail = settings.roof > 0 && distance <= settings.roof;
+        shadowChanged ||= roof.visible !== detail;
+        roof.visible = detail;
+      }
+    }
+    return shadowChanged;
+  }
+
+  return {
+    setQuality(next, x, z) {
+      settings = next;
+      updateVisibility(x, z, true);
+    },
+    updateVisibility,
+    get visibleChunks() { return visibleChunks; },
+    dispose() {
+      root.removeFromParent();
+      root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+      materials.facade.map.dispose();
+      for (const material of Object.values(materials)) material.dispose();
+      for (const geometry of Object.values(geometries)) geometry.dispose();
+    },
+  };
+}

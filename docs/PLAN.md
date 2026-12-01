@@ -35,7 +35,7 @@ built on **GameSystems**. Original city, characters, vehicles and names — noth
 
 | # | Deliverable | Where | Model |
 |---|---|---|---|
-| P0 | Repo scaffold, sync tool, city block-out (procedural street grid, instanced buildings, sidewalks, lane graph data), cannon world, third-person on-foot player (character-cc + locomotion clips), orbit/follow camera, HUD shell, smoke test | OpenCity | Sol |
+| P0 ✓ Complete | Repo scaffold, sync tool, city block-out (procedural street grid, instanced buildings, sidewalks, lane graph data), cannon world, third-person on-foot player (character-cc + locomotion clips), orbit/follow camera, HUD shell, smoke test. [Implementation and measurements](P0_NOTES.md) | OpenCity | Sol |
 | P1 | `extensions/vehicle-dynamics`: rigid-body raycast-suspension car driven by the existing `vehicle` core (its throttle/fuel/battery gates); tire slip model; tiers HIGH (full slip, substeps) → MINIMAL (existing kinematic model for distant/AI cars); collision events + damage/health; seat & door anchors for enter/exit | GameSystems | Sol |
 | T0/T1 | Independent test & review of P0 and P1 (edge cases, perf numbers, determinism 30/60/90 FPS) | both | Luna |
 | P2 | Integrate driving: spawn Aster cars, enter/exit (door open via existing part API), driving camera, car HUD (speed/fuel), switch car tiers by distance | OpenCity | Sol |

@@ -1,0 +1,268 @@
+import * as THREE from 'three';
+import { createHost } from '../vendor/extensions/host/index.js';
+import { DEFAULT_SEED, generateCity } from './city/generate.js';
+import { createCityView } from './city/view.js';
+import { createCityPhysics, FIXED_STEP } from './physics.js';
+import { createDesktopInput } from './input.js';
+import { createPlayer } from './player.js';
+import { createFollowCamera } from './camera.js';
+import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
+import './style.css';
+
+const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message']
+  .map(id => [id, document.getElementById(id)]));
+const params = new URLSearchParams(location.search);
+const seed = Number(params.get('seed') ?? DEFAULT_SEED);
+const events = new AbortController();
+const SKY = '#b7c9cd';
+
+function showMessage(message) {
+  elements['entry-message'].textContent = message;
+  elements['entry-message'].hidden = !message;
+}
+
+async function start() {
+  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED });
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 45, 130);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.domElement.setAttribute('aria-label', 'Third-person city view');
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.autoReset = false; // Include shadow-pass draws when the cache refreshes.
+  elements.game.prepend(renderer.domElement);
+
+  const camera = new THREE.PerspectiveCamera(59, 1, 0.11, 140);
+  scene.add(new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15));
+  const sun = new THREE.DirectionalLight('#fff0d6', 2.5);
+  sun.position.set(-37, 58, -24);
+  sun.shadow.mapSize.set(1024, 1024);
+  Object.assign(sun.shadow.camera, { left: -39, right: 39, top: 39, bottom: -39, near: 1, far: 145 });
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias = 0.024;
+  sun.shadow.bias = -0.00015;
+  scene.add(sun, sun.target);
+
+  const cityView = createCityView(scene, city);
+  const physics = createCityPhysics(city);
+  const orbit = createFollowCamera(camera, physics.layout);
+  const assetsURL = new URL('avatar-assets/', document.baseURI).href;
+  const startLevel = qualityLevel(params.get('quality'));
+  const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
+  let level = startLevel;
+  let settings = QUALITY[QUALITY_NAMES[level]];
+  let player;
+  let dirty = true;
+  let raf = 0;
+  let idleTimer = 0;
+  let lastFrame, lastRender, fpsSince;
+  let accumulator = 0;
+  let fpsFrames = 0;
+  let fps = 0;
+  let renders = 0;
+  let steps = 0;
+  let shadowDraw = null;
+  const shadowFocus = new THREE.Vector2(Infinity, Infinity);
+
+  function resize() {
+    const width = elements.game.clientWidth;
+    const height = elements.game.clientHeight;
+    if (!width || !height) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixels));
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    dirty = true;
+    wake();
+  }
+
+  function setTier(tier) {
+    settings = QUALITY[tier];
+    elements.quality.textContent = tier;
+    const { x, z } = player.visual;
+    cityView.setQuality(settings, x, z);
+    camera.far = settings.distance + 9;
+    scene.fog.near = settings.distance * 0.46;
+    scene.fog.far = settings.distance;
+    sun.castShadow = renderer.shadowMap.enabled = settings.shadows;
+    shadowFocus.set(Infinity, Infinity);
+    shadowDraw = null;
+    player.setShadows(settings.shadows);
+    resize();
+  }
+
+  function setQuality(next) {
+    level = next;
+    host.setQuality(level);
+  }
+
+  function updateShadow(x, z, changed) {
+    if (!settings.shadows) return;
+    const sx = Math.round(x / 8) * 8;
+    const sz = Math.round(z / 8) * 8;
+    if (!changed && sx === shadowFocus.x && sz === shadowFocus.y) return;
+    shadowFocus.set(sx, sz);
+    sun.target.position.set(sx, 0, sz);
+    sun.position.set(sx - 37, 58, sz - 24);
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  function wake() {
+    clearTimeout(idleTimer);
+    if (!raf && !document.hidden && player && !events.signal.aborted) raf = requestAnimationFrame(frame);
+  }
+
+  function stopClock() {
+    cancelAnimationFrame(raf);
+    clearTimeout(idleTimer);
+    raf = 0;
+    lastFrame = lastRender = fpsSince = undefined;
+    accumulator = fpsFrames = 0;
+  }
+
+  function render(now, alpha) {
+    const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
+    player.renderPose(alpha, dt, settings.idleHz > 0);
+    const position = player.visual;
+    orbit.update(position, player.viewYaw, player.viewPitch, dt);
+    updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
+    const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
+    renderer.info.reset();
+    renderer.render(scene, camera);
+    if (refresh) shadowDraw = drawStats();
+    dirty = false;
+    lastRender = now;
+    renders++;
+    fpsFrames++;
+    fpsSince ??= now;
+    const text = `${position.x.toFixed(1)} / ${position.y.toFixed(1)} / ${position.z.toFixed(1)}`;
+    if (elements.position.textContent !== text) elements.position.textContent = text;
+    if (now - fpsSince >= 500) {
+      fps = Math.round(1000 * fpsFrames / (now - fpsSince));
+      elements.fps.textContent = String(fps);
+      fpsFrames = 0;
+      fpsSince = now;
+    }
+  }
+
+  function frame(now) {
+    raf = 0;
+    const movedCamera = player.readInput();
+    const simulate = player.active;
+    if (simulate) {
+      accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
+      lastFrame = now;
+      while (accumulator >= FIXED_STEP) {
+        player.beforeStep();
+        physics.adapter.step(FIXED_STEP);
+        player.afterStep();
+        host.update(FIXED_STEP);
+        accumulator -= FIXED_STEP;
+        steps++;
+      }
+    } else {
+      accumulator = 0;
+      lastFrame = undefined;
+    }
+
+    const active = player.active || player.settling;
+    const idleDelay = settings.idleHz > 0 ? 1000 / settings.idleHz : Infinity;
+    if (dirty || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
+      render(now, simulate ? accumulator / FIXED_STEP : 1);
+    }
+    if (active || orbit.settling) wake();
+    else if (settings.idleHz) idleTimer = setTimeout(wake, Math.max(0, idleDelay - (performance.now() - lastRender) - 5));
+    else {
+      fps = 0;
+      fpsSince = undefined;
+      fpsFrames = 0;
+      elements.fps.textContent = '0';
+    }
+  }
+
+  function drawStats() {
+    const { calls, triangles } = renderer.info.render;
+    return { calls, triangles };
+  }
+
+  const input = createDesktopInput({
+    canvas: renderer.domElement, button: elements.capture, wake,
+    onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
+    onStatus({ locked, enabled, message }) {
+      elements.entry.hidden = locked || !enabled;
+      if (locked) elements.capture.blur();
+      showMessage(message);
+    },
+  });
+
+  function dispose() {
+    stopClock();
+    input.dispose();
+    player?.dispose();
+    host.dispose();
+    physics.dispose();
+    cityView.dispose();
+    sun.shadow.dispose();
+    renderer.dispose();
+  }
+
+  window.addEventListener('pagehide', event => {
+    if (event.persisted) {
+      input.clear();
+      stopClock();
+    } else {
+      events.abort();
+      dispose();
+    }
+  }, { signal: events.signal });
+  window.addEventListener('pageshow', event => { if (event.persisted) wake(); }, { signal: events.signal });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      input.clear();
+      stopClock();
+    } else {
+      dirty = true;
+      wake();
+    }
+  }, { signal: events.signal });
+
+  try {
+    player = await createPlayer({
+      scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
+      onTeleport() { orbit.reset(); dirty = true; wake(); },
+    });
+    await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    elements.capture.textContent = 'Click to look around';
+    elements.capture.disabled = false;
+    window.addEventListener('resize', resize, { signal: events.signal });
+    if (params.get('debug') === '1') {
+      window.__opencity = {
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
+        getState() {
+          return {
+            seed: city.seed, quality: QUALITY_NAMES[level], frames: renders, steps, fps,
+            player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
+            ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
+            camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps },
+            pointerLocked: document.pointerLockElement === renderer.domElement,
+          };
+        },
+      };
+    }
+    wake();
+  } catch (error) {
+    if (events.signal.aborted) return;
+    events.abort();
+    dispose();
+    throw error;
+  }
+}
+
+start().catch(error => {
+  console.error(error);
+  elements.capture.textContent = 'OpenCity failed to load';
+  showMessage(error.message);
+});

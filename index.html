@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#172124">
+    <link rel="icon" href="data:,">
+    <title>OpenCity</title>
+  </head>
+  <body>
+    <main id="game" aria-label="OpenCity">
+      <header class="masthead">
+        <h1>Open<span>City</span></h1>
+      </header>
+      <dl class="telemetry" aria-label="Performance and position">
+        <div><dt>FPS</dt><dd id="fps">—</dd></div>
+        <div><dt>Quality</dt><dd id="quality">—</dd></div>
+        <div><dt>Position</dt><dd id="position">—</dd></div>
+      </dl>
+      <dl class="player-hud" aria-label="Player status">
+        <div><dt>Health</dt><dd>—</dd></div>
+        <div><dt>Weapon</dt><dd>—</dd></div>
+        <div><dt>Wanted</dt><dd>—</dd></div>
+      </dl>
+      <aside class="minimap" aria-label="Minimap placeholder"><span>Minimap</span></aside>
+      <section class="controls" aria-label="Controls">
+        <div id="entry">
+          <button type="button" id="capture" disabled>Loading city…</button>
+          <p id="entry-message" role="status" hidden></p>
+        </div>
+        <p class="bindings">
+          <span><kbd>WASD</kbd> Move</span>
+          <span><kbd>Shift</kbd> Sprint</span>
+          <span><kbd>Space</kbd> Jump</span>
+          <span><kbd>Q</kbd> Quality</span>
+        </p>
+      </section>
+    </main>
+    <script type="module" src="/src/game/main.js"></script>
+  </body>
+</html>
