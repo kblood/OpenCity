@@ -11,8 +11,10 @@ export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }
   function connect(a, b, crossing = null) {
     if (a.links.some(link => link.to === b)) return;
     const length = distance(a, b);
-    const forward = { from: a, to: b, length, crossing };
-    const reverse = { from: b, to: a, length, crossing };
+    const id = [a.id, b.id].sort().join('/');
+    const width = (crossing ? 2.4 : sidewalk) / 2 - 0.3;
+    const forward = { id, from: a, to: b, length, crossing, width };
+    const reverse = { id, from: b, to: a, length, crossing, width };
     a.links.push(forward);
     b.links.push(reverse);
     edges.push(forward);
@@ -58,6 +60,64 @@ export function canSpawnPerson({ distance, visible, gap, inner, outer }) {
   return distance >= inner && distance <= outer && !visible && gap >= 2.4;
 }
 
+export function selectPersonSpawn(walks, actors, observer, { inner, outer, preferred, visible, random }) {
+  const occupied = new Map();
+  for (const actor of actors) {
+    const edge = actor.edge;
+    if (edge && distance(actor.agent.position, observer) <= outer) {
+      occupied.set(edge.id, (occupied.get(edge.id) ?? 0) + 1);
+    }
+  }
+  let best, bestScore = Infinity;
+  for (const edge of walks) {
+    const { from, to, length } = edge;
+    if (Math.abs(from.x - observer.x) > outer + length || Math.abs(from.z - observer.z) > outer + length) continue;
+    const steps = Math.ceil(length / 4);
+    const variation = random();
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.2 + variation * 0.6) / steps;
+      const position = { x: from.x + (to.x - from.x) * t, y: from.y, z: from.z + (to.z - from.z) * t };
+      const range = distance(position, observer);
+      const score = (occupied.get(edge.id) ?? 0) * outer + Math.abs(range - preferred) + variation;
+      if (score >= bestScore || !canSpawnPerson({ distance: range, inner, outer, visible: false, gap: Infinity })) continue;
+      const gap = Math.min(...actors.map(actor => distance(actor.agent.position, position)));
+      if (!canSpawnPerson({ distance: range, inner, outer, visible: visible(position), gap })) continue;
+      best = { position, edge };
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function itinerary(start, previous, random, { center, radius } = {}) {
+  const queue = [{ corner: start, path: [] }];
+  const visited = new Set([start]);
+  // Avoid turning straight back unless this corner has no other exit.
+  if (start.links.some(link => link.to !== previous)) visited.add(previous);
+  for (const { corner, path } of queue) {
+    if (path.length >= 4) continue;
+    for (const link of corner.links) {
+      if (visited.has(link.to)) continue;
+      visited.add(link.to);
+      queue.push({ corner: link.to, path: [...path, link] });
+    }
+  }
+  const destinations = queue.filter(({ path }) => path.length >= 2);
+  const nearby = center ? destinations.filter(({ path }) => path.every(link => distance(link.to, center) <= radius)) : [];
+  const options = nearby.length ? nearby : destinations.length ? destinations : queue.slice(1);
+  return options[Math.floor(random() * options.length)]?.path ?? [];
+}
+
+export function pinnedPerson(actor, now) {
+  return actor.protected || actor.reactor || actor.crossing ||
+    actor.reportUntil > now || actor.fleeUntil > now || actor.fightUntil > now;
+}
+
+export function recyclablePerson(actor, observer, far, now) {
+  return !pinnedPerson(actor, now) &&
+    (actor.expired || !actor.agent.dead && distance(actor.agent.position, observer) >= far + 0.75);
+}
+
 export function escapePath(start, danger, maxLinks = 4) {
   const queue = [{ corner: start, path: [], cost: 0 }];
   const visited = new Set([start]);
@@ -94,25 +154,19 @@ export function createPopulationSystem({ graph, scheduler, random = Math.random,
         const range = distance(point, observer);
         if (range > config.far + 8) statistical++;
       }
-      const live = actors.filter(actor => !actor.expired && distance(actor.agent.position, observer) < config.far).length;
-      if (live >= config.people) return;
-      const slot = actors.find(actor => (actor.expired || !actor.reactor &&
-        distance(actor.agent.position, observer) > config.far + 9) && !actor.protected);
+      const live = actors.filter(actor => !actor.expired);
+      if (live.filter(actor => distance(actor.agent.position, observer) < config.far).length >= config.people) return;
+      const slot = (live.length >= config.people ? live : actors).find(actor =>
+        recyclablePerson(actor, observer, config.far, now));
       if (!slot) return;
-      const inner = Math.min(config.far - 6, Math.max(13, config.far * 0.62));
-      const start = Math.floor(random() * records.length);
-      for (let i = 0; i < records.length; i++) {
-        const { edge, offset } = records[(start + i) % records.length];
-        const t = offset / edge.length;
-        const { from, to } = edge;
-        const position = { x: from.x + (to.x - from.x) * t, y: from.y, z: from.z + (to.z - from.z) * t };
-        const gap = scheduler.spatial.query(position.x, position.z, 2.4, value => value.kind === 'pedestrian').length ? 0 : Infinity;
-        if (!canSpawnPerson({ distance: distance(position, observer), visible: visible(position), gap, inner, outer: config.far })) continue;
-        recycle(slot, position, edge, now);
-        recycled++;
-        emit('population:spawned', { id: slot.id, position });
-        break;
-      }
+      const spawn = selectPersonSpawn(graph.walks, live, observer, {
+        inner: Math.max(10, config.far * 0.45), outer: config.far - 1, preferred: config.far * 0.65, visible, random,
+      });
+      if (!spawn) return;
+      const { position, edge } = spawn;
+      recycle(slot, position, edge);
+      recycled++;
+      emit('population:spawned', { id: slot.id, position });
     },
   });
 
