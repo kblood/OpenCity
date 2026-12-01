@@ -4,13 +4,15 @@ import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
 import { createVehicleInteraction, drivingControls, updateTrafficRecovery } from '../src/game/vehicles/interaction.js';
 
-test('seeded Asters occupy clear parking spots beside legal lanes', () => {
+test('all four models occupy deterministic clear parking spots beside legal lanes', () => {
   for (const seed of [0, 1704, -12, 9331]) {
     const city = generateCity({ seed });
     const cars = parkedCars(city);
     assert.equal(cars.length, 10);
     assert.deepEqual(cars, parkedCars(city));
     assert.ok(new Set(cars.map(car => car.paint)).size > 1);
+    assert.equal(new Set(cars.map(car => car.modelId)).size, 4);
+    assert.equal(cars[0].modelId, 'aster_sedan');
     cars.forEach((car, index) => {
       const [x, y, z] = car.position;
       const sidewaysX = Math.abs(Math.cos(car.yaw));
@@ -34,15 +36,15 @@ test('seeded Asters occupy clear parking spots beside legal lanes', () => {
 
 test('vehicle tiers and mesh distance vary independently with hysteresis', () => {
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', ...extras });
-  assert.deepEqual(at(10), { tier: 'low', mesh: 'high' });
-  assert.deepEqual(at(22), { tier: 'low', mesh: 'low' });
-  assert.deepEqual(at(31), { tier: 'minimal', mesh: 'low' });
-  assert.deepEqual(at(31, { currentTier: 'low' }), { tier: 'low', mesh: 'low' });
+  assert.deepEqual(at(6), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(22), { tier: 'low', mesh: 1 });
+  assert.deepEqual(at(31), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(31, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
   assert.deepEqual(at(80), { tier: 'minimal', mesh: null });
   assert.deepEqual(at(80, { moving: true }), { tier: 'low', mesh: null });
-  assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 'high' });
+  assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 0 });
   for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
-    assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 'low' });
+    assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 0 });
   }
 });
 

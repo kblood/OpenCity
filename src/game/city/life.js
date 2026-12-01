@@ -4,9 +4,10 @@ import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem, signalOffset, sign
 import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
-import { traceAster } from '../vehicles/trace.js';
+import { traceVehicle } from '../vehicles/trace.js';
+import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
-import { createLifeView, trafficPaint } from './life-view.js';
+import { createLifeView } from './life-view.js';
 
 const asPoint = ([x, y, z]) => ({ x, y, z });
 const asArray = ({ x, y = 0, z }) => [x, y, z];
@@ -114,7 +115,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         const actor = traffic.dispatch(target, target);
         if (actor) {
           units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now });
-          host.emit('police:dispatched', { id: actor.id, stars, position: asArray(actor.pose) });
+          host.emit('police:dispatched', { id: actor.id, modelId: trafficModel(actor), stars, position: asArray(actor.pose) });
         }
       }
       if (stars >= 3 && roadblocks.size < config.roadblocks) {
@@ -125,7 +126,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         const roadblock = traffic.dispatch(target, projected, 'roadblock') ?? traffic.dispatch(target, target, 'roadblock');
         if (roadblock) {
           roadblocks.add(roadblock.id);
-          host.emit('police:roadblock', { id: roadblock.id, lane: roadblock.edge, position: asArray(roadblock.pose) });
+          host.emit('police:roadblock', { id: roadblock.id, modelId: trafficModel(roadblock),
+            lane: roadblock.edge, position: asArray(roadblock.pose) });
         }
       }
       nextDispatch = now + (units.size > 1 ? 2.5 : 1);
@@ -246,8 +248,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     for (const car of scheduler.spatial.query(location.x, location.z, 5,
       item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' && item.speed <= CARJACK_SPEED)) {
       const { x, z, yaw } = car.pose;
-      const entry = { x: x - 1.42 * Math.cos(yaw) + 0.374 * Math.sin(yaw),
-        z: z + 1.42 * Math.sin(yaw) + 0.374 * Math.cos(yaw) };
+      const { driver } = vehicleModel(trafficModel(car));
+      const [lateral, , longitudinal] = driver.entry;
+      const entry = { x: x + lateral * Math.cos(yaw) + longitudinal * Math.sin(yaw),
+        z: z - lateral * Math.sin(yaw) + longitudinal * Math.cos(yaw) };
       const distance = dist(location, entry);
       if (distance >= range || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
       best = { actor: car, paint: trafficPaint(car), distance };
@@ -290,8 +294,12 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const car = traffic.get(id);
       if (!car || policeBodies.has(id) || dist(car.pose, observer) > 38) continue;
       const { x, y = 0, z, yaw } = car.pose;
-      const body = physics.addBody({ type: 'box', size: [1.87, 1.24, 4.52] }, 0,
-        { position: [x, y + 0.63, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] },
+      const { chassisSizeM, chassisOffsetM } = vehicleModel(trafficModel(car)).definition.dynamics;
+      const quaternion = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+      const position = new THREE.Vector3().fromArray(chassisOffsetM)
+        .applyQuaternion(new THREE.Quaternion().fromArray(quaternion)).add(new THREE.Vector3(x, y, z));
+      const body = physics.addBody({ type: 'box', size: chassisSizeM }, 0,
+        { position: position.toArray(), quaternion },
         { group: COLLISION.vehicle, userData: { vehicleId: id, surface: 'police-car' } });
       policeBodies.set(id, body);
     }
@@ -308,11 +316,12 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       wanted.tick(time, { position: vehicles.target });
       return wanted.stats();
     },
-    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, patrol = false } = {}) {
+    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, patrol = false, modelId } = {}) {
       const lane = traffic.nearestLane(point);
       const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed });
       if (paint !== undefined) car.paint = paint;
       if (passenger !== undefined) car.passenger = passenger;
+      if (modelId !== undefined) car.modelId = modelId;
       vehicles.attachTraffic(car, 'low', trafficPaint(car));
       car.physics = 'low';
       traffic.collision(car.id, Infinity);
@@ -385,7 +394,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       for (const car of traffic.cars) {
         if (car.physics || vehicles.trafficState(car.id)) continue;
         const { x, y = 0, z, yaw } = car.pose;
-        best = nearestHit(best, traceAster(from, to, { id: car.id, position: [x, y, z],
+        best = nearestHit(best, traceVehicle(from, to, { id: car.id, modelId: trafficModel(car), position: [x, y, z],
           quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }));
       }
       return best;
@@ -399,7 +408,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     debug() {
       return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),
-        cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, edge: car.edge, position: asArray(car.pose),
+        cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
           yaw: car.pose.yaw, speed: car.speed, physics: car.physics, passenger: car.passenger, s: car.s })),
         wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length } };
     },
@@ -412,9 +421,11 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const car = traffic.spawn(laneId, lane.length - 4.1, { speed: 0, goal: turn.outgoing });
       if (!car) return null;
       const { x, z, yaw } = car.pose;
-      const position = [x - Math.cos(yaw) * 1.94 + Math.sin(yaw) * 0.374, 0,
-        z + Math.sin(yaw) * 1.94 + Math.cos(yaw) * 0.374];
-      return { id: car.id, position, yaw: yaw + Math.PI / 2 };
+      const { driver } = vehicleModel(trafficModel(car));
+      const out = new THREE.Vector3().fromArray(driver.exit).sub(new THREE.Vector3().fromArray(driver.entry));
+      const position = new THREE.Vector3().fromArray(driver.entry).addScaledVector(out, 1.5)
+        .applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(new THREE.Vector3(x, 0, z));
+      return { id: car.id, position: position.toArray(), yaw: yaw + Math.atan2(-out.x, -out.z) };
     },
     dispose() {
       for (const off of offs) off();

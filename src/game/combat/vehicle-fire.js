@@ -4,6 +4,7 @@ import { createPoolsSystem } from '../../vendor/extensions/pools/index.js';
 import { createSmokeSystem } from '../../vendor/extensions/smoke/index.js';
 import { createFlowSystem } from '../../vendor/extensions/flow/index.js';
 import { COLLISION } from '../physics.js';
+import { vehicleModel } from '../vehicles/catalog.js';
 
 const OUTDOORS = 'city-outdoors';
 const UP = [0, 1, 0];
@@ -54,7 +55,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   }
 
   function ground(car) {
-    const [x, y, z] = localPoint(car, 0.57, 0.34, -1.42);
+    const [x, y, z] = localPoint(car, ...vehicleModel(car.modelId).leak);
     const hit = physics.raycast([x, y + 0.3, z], [x, y - 4, z], { mask: COLLISION.city });
     if (!hit || hit.normal[1] < 0.65) return null;
     return { position: [hit.point[0], hit.point[1] + 0.012, hit.point[2]], roomId: OUTDOORS, surfaceId: hit.surface };
@@ -86,7 +87,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     const car = vehicles.combatCars.find(car => car.id === id);
     if (!car) return;
     entry.burning = true;
-    const position = localPoint(car, 0, 0.94, 1.46);
+    const position = localPoint(car, ...vehicleModel(car.modelId).engine);
     thermal.add(entry.fireId, {
       position, roomId: OUTDOORS, fuelJ: 150_000, ignition: 140, burnPower: 7500,
       heatCapacity: 900, smokeYield: 0.0004,
@@ -168,7 +169,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
           if (!entry.burning && !entry.flow) continue;
           const car = cars.find(car => car.id === entry.id);
           if (entry.burning) {
-            const at = localPoint(car, 0, 0.94, 1.46);
+            const at = localPoint(car, ...vehicleModel(car.modelId).engine);
             thermal.setPosition(entry.fireId, at);
             if (!fx.moveFlame(entry.fireId, at, 1.03, 1.17)) {
               fx.addFlame({ id: entry.fireId, position: at, normal: UP, size: 1.03, intensity: 1.17 });

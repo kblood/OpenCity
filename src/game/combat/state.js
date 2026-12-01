@@ -43,6 +43,11 @@ export function createWeaponState(profile) {
       reserve += collected;
       return collected;
     },
+    spendReserve(amount) { reserve -= amount; },
+    restoreAmmo(saved) {
+      ({ rounds, reserve } = saved);
+      reloadAt = null;
+    },
     cancelReload() { reloadAt = null; },
   };
 }

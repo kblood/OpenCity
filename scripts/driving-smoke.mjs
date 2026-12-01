@@ -102,7 +102,7 @@ export async function smokeDriving({ page, state, waitFor, waitFrames, sampleFra
     await waitFrames(1, tier);
     const before = await state();
     assert.equal(current(before).tier, tier === 'HIGH' ? 'high' : 'medium');
-    assert.equal(current(before).mesh, tier === 'HIGH' ? 'high' : 'low');
+    assert.equal(current(before).mesh, 0);
     await page.keyboard.down('ArrowUp');
     const times = await sampleFrameTimes(1900);
     await page.keyboard.up('ArrowUp');

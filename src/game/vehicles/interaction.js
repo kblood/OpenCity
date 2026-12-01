@@ -33,7 +33,7 @@ export function drivingControls(input, speed, waiting) {
 }
 
 export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarget, placePlayer, message, emit = () => {},
-  escapeAnchors = () => [] }) {
+  escapeAnchors = () => [], driverSeat = () => 'driver', exits = () => ['driver', 'front-passenger'] }) {
   let occupied = null;
   let doors = [];
   let protection = null;
@@ -45,15 +45,16 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
 
   function toggle(position, selected = null) {
     if (occupied) {
-      const { id } = occupied;
+      const { id, seat } = occupied;
       const car = dynamics.state(id);
       if (!stopped(car)) {
         message('Stop the vehicle to exit.');
         return false;
       }
       const tipped = upY(car) < 0.75;
-      const anchors = tipped ? escapeAnchors(car) :
-        ['driver', 'front-passenger'].map(seat => dynamics.seatPose(id, seat));
+      const own = dynamics.seatPose(id, seat);
+      const anchors = tipped ? escapeAnchors(car) : [own, ...exits(id).filter(other => other !== seat)
+        .map(other => dynamics.seatPose(id, other))];
       let target, door;
       for (const anchor of anchors) {
         const clear = exitTarget(id, anchor);
@@ -73,9 +74,12 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       if (occupied.door !== door) core.setPart(id, occupied.door, 0);
       occupied = null;
       protection = { id, remaining: EXIT_TIME };
-      if (door) doors.push({ id, door, remaining: DOOR_TIME });
+      if (door) {
+        doors = doors.filter(item => item.id !== id || item.door !== door);
+        doors.push({ id, door, remaining: DOOR_TIME });
+      }
       placePlayer(false, target.position, Math.atan2(target.facing[0], target.facing[2]), { id, door });
-      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat: 'driver', ...target });
+      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, ...target });
       return true;
     }
 
@@ -87,9 +91,10 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       message(refusal);
       return false;
     }
-    const claim = dynamics.enter(id, PLAYER, 'driver');
+    const seat = entry.claimSeat ?? driverSeat(id);
+    const claim = dynamics.enter(id, PLAYER, seat);
     if (!claim.ok) {
-      message('The driver’s seat is unavailable.');
+      message(claim.reason === 'front-seat-occupied' ? 'The front seat must be empty to fold it.' : 'That seat is unavailable.');
       return false;
     }
     if (entry.door !== claim.door) {
@@ -97,12 +102,16 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       core.setPart(id, entry.door, 1);
     }
     core.setControls(id, PARKED);
-    occupied = { id, door: entry.door, remaining: DOOR_TIME };
+    occupied = { id, seat, door: entry.door, remaining: DOOR_TIME };
     doors = doors.filter(item => item.id !== id || item.door !== entry.door);
-    placePlayer(true, entry.entry, Math.atan2(entry.entry[0] - entry.exit[0], entry.entry[2] - entry.exit[2]));
-    const start = core.start(id);
-    if (!start.started) message(START_FAILURE[start.reason] ?? 'The engine could not start.');
-    else message('');
+    placePlayer(true, claim.position ?? entry.entry, Math.atan2(entry.entry[0] - entry.exit[0], entry.entry[2] - entry.exit[2]),
+      null, claim.quaternion);
+    if (seat === driverSeat(id)) {
+      const start = core.start(id);
+      message(start.started ? '' : START_FAILURE[start.reason] ?? 'The engine could not start.');
+    } else {
+      message(claim.foldedFrontSeat ? 'Front seat folded for rear access.' : '');
+    }
     return true;
   }
 
@@ -123,10 +132,11 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       protection = null;
     },
     get id() { return occupied?.id ?? null; },
+    get seat() { return occupied?.seat ?? null; },
     get protectedId() { return protection?.id ?? null; },
     get active() { return Boolean(occupied || doors.length || protection); },
     controls(input) {
-      if (occupied) core.setControls(occupied.id,
+      if (occupied && occupied.seat === driverSeat(occupied.id)) core.setControls(occupied.id,
         drivingControls(input, dynamics.state(occupied.id).speed, occupied.remaining > 0));
     },
     step(dt) {
@@ -150,6 +160,7 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     },
     restore(state) {
       ({ occupied, doors, protection } = state);
+      if (occupied && !occupied.seat) occupied = { ...occupied, seat: driverSeat(occupied.id) };
     },
   };
 }

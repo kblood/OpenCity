@@ -1,97 +1,127 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { bindVehicleVisual } from '../../vendor/extensions/vehicle/visuals.js';
+import { createVehicleVisualLOD } from '../../vendor/extensions/vehicle/visuals.js';
+import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
+import { vehicleModel } from './catalog.js';
 
-const WHEELS = ['FL', 'FR', 'RL', 'RR'];
+const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+const legacyLamp = material => material.name.startsWith('Lamp_LED');
 
-export async function loadAsterModels(baseURL) {
+export function cacheVehicleModels(baseURL) {
   const loader = new GLTFLoader();
-  const geometry = new Set();
-  const materials = new Set();
-  const textures = new Set();
-  const source = {};
-  const loaded = await Promise.allSettled(Object.entries({ high: 'aster_sedan.glb', low: 'aster_sedan_low.glb' })
-    .map(async ([tier, file]) => {
-      const { scene } = await loader.loadAsync(new URL(file, baseURL).href);
-      source[tier] = scene;
-      scene.traverse(node => {
-        if (!node.isMesh) return;
-        geometry.add(node.geometry);
-        const material = node.material;
-        materials.add(material);
-        for (const value of Object.values(material)) if (value?.isTexture) textures.add(value);
-        if (!material.transmission) return;
-        material.transmission = 0;
-        material.transparent = true;
-        material.opacity = 0.28;
-        material.depthWrite = false;
-        material.metalness = 0;
-      });
-    }));
+  const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
+  let disposed = false;
 
-  function dispose() {
-    for (const resource of [...geometry, ...materials, ...textures]) resource.dispose();
-  }
-  const failure = loaded.find(result => result.status === 'rejected');
-  if (failure) {
-    dispose();
-    throw failure.reason;
+  function source(file) {
+    if (!sources.has(file)) {
+      sources.set(file, loader.loadAsync(new URL(file, baseURL).href).then(({ scene }) => {
+        const owned = new Set();
+        scene.traverse(node => {
+          if (!node.isMesh) return;
+          owned.add(node.geometry);
+          for (const material of materialsOf(node)) {
+            owned.add(material);
+            for (const value of Object.values(material)) if (value?.isTexture) owned.add(value);
+            if (material.name === 'Paint' || material.name.startsWith('Paint_DeepPetrol')) {
+              material.metalness = Math.min(0.52, material.metalness);
+            }
+            if (!material.transmission) continue;
+            material.transmission = 0;
+            material.transparent = true;
+            material.opacity = 0.28;
+            material.depthWrite = false;
+            material.metalness = 0;
+          }
+        });
+        for (const resource of owned) {
+          if (disposed) resource.dispose();
+          else resources.add(resource);
+        }
+        return scene;
+      }));
+    }
+    return sources.get(file);
   }
 
   return {
-    dispose,
-    create(tier, paint) {
-      const root = source[tier].clone(true);
-      const instances = new Map();
-      root.traverse(node => {
-        if (!node.isMesh) return;
-        const material = node.material;
-        const painted = material.name.startsWith('Paint_');
-        if (!painted && !material.name.startsWith('Lamp_LED')) return;
-        if (!instances.has(material)) {
-          const instance = material.clone();
-          if (painted) {
-            instance.color.set(paint);
-            instance.metalness = Math.min(0.52, instance.metalness);
-          }
-          instances.set(material, instance);
-        }
-        node.material = instances.get(material);
-      });
-      const binding = bindVehicleVisual(root, { THREE });
-      const wheels = WHEELS.map(id => {
-        const pivot = root.getObjectByName(`Steer_${id}`);
-        return { pivot, rotation: pivot.quaternion.clone() };
-      });
+    create(modelId, paint, parent, onReady) {
+      const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
-      const rotation = new THREE.Quaternion();
-      const up = new THREE.Vector3(0, 1, 0);
-      let destroyed;
+      const visual = createVehicleVisualLOD({
+        definition, THREE, parent,
+        async load(file) {
+          const root = (await source(file)).clone(true);
+          if (definition.schema === 1) {
+            // Legacy lamps are written in place by the binding.
+            const copies = new Map();
+            root.traverse(node => {
+              if (!node.isMesh || !legacyLamp(node.material)) return;
+              if (!copies.has(node.material)) copies.set(node.material, node.material.clone());
+              node.material = copies.get(node.material);
+            });
+            instanceMaterials.set(root, copies);
+          }
+          return root;
+        },
+        release(root) {
+          for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
+        },
+      });
+      let requested, state, destroyed, wheelPivots = [];
+
+      function pose() {
+        const { root } = visual;
+        if (!root || !state) return;
+        root.position.fromArray(state.position);
+        root.quaternion.fromArray(state.quaternion);
+        inverse.copy(root.quaternion).invert();
+        for (const [i, pivot] of wheelPivots.entries()) {
+          const wheel = state.wheels[i];
+          if (pivot && wheel) pivot.position.fromArray(wheel.position).sub(root.position).applyQuaternion(inverse);
+        }
+      }
+
       return {
-        root,
-        update(state, core) {
-          root.position.fromArray(state.position);
-          root.quaternion.fromArray(state.quaternion);
-          inverse.copy(root.quaternion).invert();
-          binding.update(core, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM });
-          if (destroyed !== state.destroyed) {
-            destroyed = state.destroyed;
-            for (const [material, instance] of instances) {
-              if (material.name.startsWith('Paint_')) instance.color.set(destroyed ? '#282726' : paint);
+        get root() { return visual.root; },
+        get lod() { return visual.lod; },
+        async setLOD(lod) {
+          if (requested === lod) return;
+          requested = lod;
+          for (let candidate = lod; candidate <= 2; candidate++) {
+            try {
+              const changed = await visual.setLOD(candidate);
+              if (!changed || requested !== lod) return;
+              wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
+              pose();
+              onReady();
+              return;
+            } catch (error) {
+              if (requested !== lod) return;
+              console.error(`Could not load ${definition.id} LOD ${candidate}`, error);
+              if (visual.root) return;
             }
           }
-          wheels.forEach(({ pivot, rotation: rest }, i) => {
-            const wheel = state.wheels[i];
-            if (wheel) pivot.position.fromArray(wheel.position).sub(root.position).applyQuaternion(inverse);
-            if (i < 2) pivot.quaternion.copy(rest).multiply(rotation.setFromAxisAngle(up, state.steerRad));
-          });
+        },
+        update(next, nextCore) {
+          state = next;
+          visual.update(nextCore, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM, steerRad: state.steerRad });
+          if (destroyed !== state.destroyed) {
+            destroyed = state.destroyed;
+            visual.setPaintTint(destroyed ? '#282726' : paint);
+          }
+          pose();
         },
         dispose() {
-          root.removeFromParent();
-          binding.dispose();
-          for (const material of instances.values()) material.dispose();
+          requested = undefined;
+          visual.dispose();
         },
       };
+    },
+    dispose() {
+      disposed = true;
+      for (const resource of resources) resource.dispose();
+      resources.clear();
+      sources.clear();
     },
   };
 }

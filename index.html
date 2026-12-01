@@ -37,7 +37,13 @@
       <section class="controls" aria-label="Controls">
         <p id="ammo-notice" role="status" hidden>Ammo collected</p>
         <p id="vehicle-message" role="status" hidden></p>
-        <p id="vehicle-prompt" hidden>Press <kbd>F</kbd> to <span id="vehicle-action">enter</span></p>
+        <p class="interaction-prompt" id="vehicle-prompt" hidden>Press <kbd>F</kbd> to <span id="vehicle-action">enter</span></p>
+        <p class="interaction-prompt" id="seat-prompt" hidden><kbd>Shift</kbd> + <kbd>F</kbd> <span id="seat-action"></span></p>
+        <p class="interaction-prompt" id="panel-prompt" hidden><kbd>E</kbd> <span id="panel-action"></span></p>
+        <p class="interaction-prompt cargo-prompt" id="cargo-prompt" hidden>
+          <span><kbd>X</kbd> Store ammo</span><span><kbd>T</kbd> Take ammo</span><span id="cargo-load"></span>
+        </p>
+        <p class="interaction-prompt" id="passenger-prompt" hidden><kbd>F</kbd> Exit seat</p>
         <div id="entry">
           <button type="button" id="capture" disabled>Loading city…</button>
           <p id="entry-message" role="status" hidden></p>

@@ -16,7 +16,8 @@ import './style.css';
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
   'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action',
-  'tire-status', 'vehicle-tires']
+  'tire-status', 'vehicle-tires', 'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
+  'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
@@ -159,10 +160,18 @@ async function start() {
     else orbit.update(position, player.viewYaw, player.viewPitch - (aiming ? combat.recoil : 0), dt, null, aiming);
     combat.render(dt);
     const hud = vehicles.hud();
-    elements['drive-hud'].hidden = elements['drive-keys'].hidden = !drive;
+    elements['drive-hud'].hidden = elements['drive-keys'].hidden = !vehicles.driver;
     elements['walk-keys'].hidden = Boolean(drive);
-    elements['vehicle-prompt'].hidden = !hud.nearby || aiming || combat.dead;
+    const hideInteraction = aiming || combat.dead;
+    elements['vehicle-prompt'].hidden = !hud.nearby || hideInteraction;
     if (hud.nearby) elements['vehicle-action'].textContent = hud.nearby;
+    elements['seat-prompt'].hidden = !hud.passenger || hideInteraction;
+    if (hud.passenger) elements['seat-action'].textContent = `${hud.passenger.replace('-', ' ')} seat`;
+    elements['panel-prompt'].hidden = !hud.panel || hideInteraction;
+    if (hud.panel) elements['panel-action'].textContent = hud.panel;
+    elements['cargo-prompt'].hidden = !hud.cargo || hideInteraction;
+    if (hud.cargo) elements['cargo-load'].textContent = `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`;
+    elements['passenger-prompt'].hidden = !drive || vehicles.driver;
     const wanted = life.wanted;
     elements.wanted.dataset.state = wanted.state;
     elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
@@ -245,10 +254,13 @@ async function start() {
     canvas: renderer.domElement, button: elements.capture, wake,
     onGesture: () => combat?.unlock(),
     onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
-    onAction(code) {
+    onAction(code, shifted) {
       if (!combat || combat.dead) return;
       try {
-        if (code === 'KeyF') vehicles.toggle();
+        if (code === 'KeyF') vehicles.toggle(shifted);
+        if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
+        if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
+        if (code === 'KeyT' && !combat.aiming) vehicles.transferCargo(true);
         if (code === 'KeyG') vehicles.recover();
         if (code === 'KeyK') vehicles.quickSave();
         if (code === 'KeyL') {
@@ -312,8 +324,9 @@ async function start() {
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { orbit.reset(); dirty = true; wake(); },
     });
-    vehicles = await createCityVehicles({
-      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, signal: events.signal, test,
+    vehicles = createCityVehicles({
+      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test,
+      invalidate() { dirty = true; wake(); },
       stepWorld(dt) {
         player.beforeStep();
         physics.adapter.stepFixed(dt);
@@ -328,6 +341,7 @@ async function start() {
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options),
     });
+    vehicles.setInventory(combat.inventory);
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });

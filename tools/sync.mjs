@@ -18,7 +18,10 @@ const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || join(r
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];
-const ASTER_FILES = ['aster_sedan.glb', 'aster_sedan_low.glb', 'aster_sedan.vehicle.json', 'aster_sedan.seats.json'];
+const VEHICLE_FILES = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv'].flatMap(id => [
+  `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
+  ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),
+]);
 const check = process.argv.includes('--check');
 const checkLabel = check ? 'check' : 'sync';
 const joinRelative = (dir, path) => join(dir, ...path.split('/'));
@@ -120,8 +123,8 @@ async function plan() {
   await assertOwned(vehicleSpecs);
   await assertOwned(vehicleAssets);
   copies.push(
-    { name: 'Aster visual assets', from: vehicles, to: vehicleAssets, files: ASTER_FILES.filter(file => file.endsWith('.glb')) },
-    { name: 'Aster sidecars', from: vehicles, to: vehicleSpecs, files: ASTER_FILES.filter(file => file.endsWith('.json')) },
+    { name: 'Vehicle visual assets', from: vehicles, to: vehicleAssets, files: VEHICLE_FILES.filter(file => file.endsWith('.glb')) },
+    { name: 'Vehicle sidecars', from: vehicles, to: vehicleSpecs, files: VEHICLE_FILES.filter(file => file.endsWith('.json')) },
   );
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
@@ -219,7 +222,7 @@ try {
     differences += changed.length;
     if (changed.length) console.log(`${checkLabel} ${copy.name}: ${changed.length} file(s) ${check ? 'differ' : 'changed'}`);
   }
-  console.log(`${checkLabel}: ${differences} differences across ${EXTENSIONS.length} extensions, Aster assets and Contracts. Imports: ${used.join(', ') || 'none'}.`);
+  console.log(`${checkLabel}: ${differences} differences across ${EXTENSIONS.length} extensions, vehicle assets and Contracts. Imports: ${used.join(', ') || 'none'}.`);
   if (check && differences) process.exitCode = 1;
 } catch (error) {
   console.error(`${checkLabel}: ${error.message}`);

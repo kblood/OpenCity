@@ -7,7 +7,7 @@ import { WEAPONS } from '../src/game/combat/profiles.js';
 import { centeredBox, damagePlayer, explosionFalloff, nearestHit, resolveShot, routeHit, traceBox } from '../src/game/combat/resolve.js';
 import { createWeaponState } from '../src/game/combat/state.js';
 import { hitsFuelTank, vehicleDamageEvents } from '../src/game/combat/vehicle-damage.js';
-import { traceAster, wheelHub } from '../src/game/vehicles/trace.js';
+import { traceVehicle, wheelHub } from '../src/game/vehicles/trace.js';
 
 test('pistol requires a new press and respects its firing interval', () => {
   const pistol = createWeaponState(WEAPONS[0]);
@@ -22,7 +22,7 @@ test('Aster shots hit the exposed tire before the body and use the selected weap
   const car = { id: 'aster', position: [1, 0, 2], quaternion: [0, 0, 0, 1] };
   const hub = new Vector3().fromArray(wheelHub(car, 0));
   const from = hub.clone().add(new Vector3(-3, 0, 0));
-  const hit = traceAster(from, hub, car);
+  const hit = traceVehicle(from, hub, car);
   assert.equal(hit.surface, 'tire');
   assert.ok(hit.point[0] < hub.x);
   const routeTire = weapon => routeHit(hit, weapon, { vehicle: (target, body, tire) => [target.id, body, tire] });
@@ -30,7 +30,7 @@ test('Aster shots hit the exposed tire before the body and use the selected weap
   assert.deepEqual(routeTire(WEAPONS[1]), ['aster', 0.14, 0.52]);
   from.y = hub.y = 0.74;
   hub.x = car.position[0];
-  assert.equal(traceAster(from, hub, car).surface, 'metal');
+  assert.equal(traceVehicle(from, hub, car).surface, 'metal');
 });
 
 test('rifle holds automatic fire and preserves independently selected mode', () => {

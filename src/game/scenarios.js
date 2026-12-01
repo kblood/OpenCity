@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
+import { DEFAULT_MODEL, vehicleModel } from './vehicles/catalog.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
@@ -71,6 +72,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     crossingStart ??= { id, intersection, phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection) };
   };
   const setups = {
+    'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0 }) {
+      const { definition, driver, seats } = vehicleModel(modelId);
+      if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
+      const car = spawn(at(), { modelId, yaw });
+      approach(car, driver.id);
+      return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
+    },
     'wall-exit'() {
       const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
       const wall = building.x + building.width / 2;
@@ -105,36 +113,38 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       hooks.combat.hitPlayer(damage, 'shot');
       return { car };
     },
-    carjack({ variant = 'moving' }) {
+    carjack({ variant = 'moving', modelId = variant === 'police' ? undefined : DEFAULT_MODEL }) {
       if (!['moving', 'fighting', 'passenger', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
+      vehicleModel(modelId);
       let car;
-      if (variant === 'locked') car = spawn(at(), { locked: true });
+      if (variant === 'locked') car = spawn(at(), { locked: true, modelId });
       else {
         const role = variant === 'police' ? 'police' : 'civilian';
         const speed = variant === 'moving' ? 1.65 : 0;
         if (role === 'police') lifeTest.wanted(1);
         car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role,
-          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger', patrol: role === 'police' });
+          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger', patrol: role === 'police', modelId });
         trafficIds.add(car);
       }
       approach(car);
       return { car, variant, initialSpeed: hooks.vehicles.read(car).speed };
     },
-    'tipped-car'({ orientation = 'roof', driver = 'player' }) {
+    'tipped-car'({ orientation = 'roof', driver = 'player', modelId = DEFAULT_MODEL }) {
       if (!['player', 'civilian'].includes(driver)) throw new RangeError('Expected player or civilian');
       if (driver === 'civilian') {
-        const car = setups['traffic-car']({}).car;
+        const car = setups['traffic-car']({ modelId }).car;
         tip(car, orientation);
         return { car };
       }
-      const car = spawn();
+      const car = spawn(at(), { modelId });
       enter(car);
       tip(car, orientation);
       return { car };
     },
-    'explosion-chain'({ count = 4 }) {
+    'explosion-chain'({ count = 4, models = [DEFAULT_MODEL] }) {
+      if (!Array.isArray(models) || !models.length) throw new RangeError('Expected at least one vehicle model');
       const cars = Array.from({ length: length(count, 1, 12) }, (_, i) =>
-        spawn([x - 13 + 2.43 * i, ground, z + 4]));
+        spawn([x - 13 + 2.43 * i, ground, z + 4], { modelId: models[i % models.length] }));
       player.teleport({ position: at(0, -9), yaw: 0 });
       for (const id of cars.slice(1)) damage(id, 0.55);
       damage(cars[0], 0.61);
@@ -172,11 +182,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     'wanted-level'({ stars = 1 }) {
       return { wanted: lifeTest.wanted(length(stars, 0, 5)) };
     },
-    'traffic-car'({ role = 'civilian', flat = false, wheel = 'FL' }) {
+    'traffic-car'({ role = 'civilian', flat = false, wheel = 'FL', modelId = role === 'police' ? undefined : DEFAULT_MODEL }) {
       if (!['civilian', 'police'].includes(role)) throw new RangeError('Expected civilian or police');
       if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
+      vehicleModel(modelId);
       if (role === 'police') lifeTest.wanted(1);
-      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role);
+      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId });
       trafficIds.add(car);
       const pose = hooks.vehicles.read(car);
       const out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
@@ -187,8 +198,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       if (flat) hooks.vehicles.flatTire(car, wheel);
       return { car, role, wheel, shootFrom };
     },
-    'traffic-flat'({ wheel = 'FL' }) {
-      return setups['traffic-car']({ flat: true, wheel });
+    'traffic-flat'({ wheel = 'FL', modelId = DEFAULT_MODEL }) {
+      return setups['traffic-car']({ flat: true, wheel, modelId });
     },
   };
 
@@ -225,6 +236,18 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           entry: vehicles.carjack, message: message() };
       },
       car: hooks.vehicles.read,
+      seat: hooks.vehicles.entry,
+      approachSeat(id, seat) { approach(id, seat); },
+      approachPart(id, part) {
+        const point = hooks.vehicles.partPoint(id, part);
+        const [cx, , cz] = hooks.vehicles.read(id).position;
+        const yaw = Math.atan2(cx - point[0], cz - point[2]);
+        player.teleport({ position: [point[0] - 0.2 * Math.sin(yaw), point[1], point[2] - 0.2 * Math.cos(yaw)], yaw });
+      },
+      openPart(id, part, fraction = 1) { return hooks.vehicles.setPart(id, part, fraction); },
+      putCargo: id => hooks.vehicles.cargo(id, false),
+      takeCargo: id => hooks.vehicles.cargo(id, true),
+      inventory: combat.inventory.capture,
       person: hooks.readPerson,
       effects,
       frameTimes,

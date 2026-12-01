@@ -40,6 +40,7 @@ export function createCarjack({ opened = () => {}, unlock = () => {}, eject = ()
       return true;
     },
     abort,
+    clear() { action = null; },
     get state() { return action && { ...action }; },
   };
 }

@@ -52,7 +52,8 @@ dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace
 .drive-hud { bottom: calc(var(--inset) + 60px); align-items: stretch; }
 #game:has(.drive-hud:not([hidden])) .player-hud > div:nth-child(n + 3) { display: none; }
 #speed { color: var(--accent); font-size: 1.15rem; }
-#vehicle-prompt, #vehicle-message, #ammo-notice { width: fit-content; margin: 0 auto 10px; padding: 6px 12px; background: var(--panel); }
+.interaction-prompt, #vehicle-message, #ammo-notice { width: fit-content; margin: 0 auto 10px; padding: 6px 12px; background: var(--panel); }
+.cargo-prompt { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
 #crosshair {
   position: absolute;
   left: 50%;

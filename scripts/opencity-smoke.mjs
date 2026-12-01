@@ -10,6 +10,7 @@ import { generateCity } from '../src/game/city/generate.js';
 import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
+import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity');
@@ -196,10 +197,9 @@ async function smokeLife(base) {
     return null;
   }, lanes);
   assert.ok(victim, 'an occupied car waited at a red signal');
-  await waitFor(() => document.getElementById('vehicle-action').textContent === 'carjack' &&
-    !document.getElementById('vehicle-prompt').hidden);
-  assert.ok((await state()).traffic.drivers > 0, 'a seated CharacterCreator driver is visible at the door');
-  await capture('occupied-aster');
+  await waitCity(() => document.getElementById('vehicle-action').textContent === 'carjack' &&
+    !document.getElementById('vehicle-prompt').hidden && window.__opencity.getState().traffic.drivers > 0);
+  await capture('occupied-car');
   await page.keyboard.press('f');
   await waitCity(id => window.__lifeEvents.carjack?.id === id && window.__opencity.getDriveState().car?.id === id, victim.id);
   const stolen = await state();
@@ -211,8 +211,8 @@ async function smokeLife(base) {
   const driven = await state();
   life.carjack = { id: victim.id, speed: driven.vehicles.cars.find(car => car.id === victim.id).speed,
     reaction: await page.evaluate(() => window.__lifeEvents.carjack) };
-  await capture('stolen-aster');
-  report.checks.push('F pulled a visible driver out, triggered a hit reaction and handed the player the Aster');
+  await capture('stolen-car');
+  report.checks.push('F pulled a visible driver out, triggered a hit reaction and handed the player the car');
 
   await open('minimal');
   await page.evaluate(() => {
@@ -286,6 +286,12 @@ async function smoke() {
     }
   });
   const started = Date.now();
+  if (process.argv.includes('--vehicles-only')) {
+    await smokeVehicleModels({ page, waitFor, report, base });
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
   if (process.argv.includes('--scenarios-only')) {
     await smokeScenarios({ page, waitFor, report, base });
     assert.deepEqual(report.errors, []);
@@ -488,6 +494,7 @@ async function smoke() {
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
     await smokeScenarios({ page, waitFor, report, base });
+    await smokeVehicleModels({ page, waitFor, report, base });
   }
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');

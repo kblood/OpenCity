@@ -208,10 +208,10 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
           if (!car) {
             hard(target);
             const damaged = ambientDamage?.(target, amount);
-            if (damaged && hitsFuelTank(target.localPoint)) fire.leak(target.id);
+            if (damaged && hitsFuelTank(target.localPoint, target.modelId)) fire.leak(target.id);
             return damaged;
           }
-          if (!car.destroyed && hitsFuelTank(target.localPoint)) fire.leak(target.id);
+          if (!car.destroyed && hitsFuelTank(target.localPoint, target.modelId)) fire.leak(target.id);
           hard(target);
           return vehicles.damage(target.id, target, amount);
         },
@@ -300,6 +300,37 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     unlock: audio.unlock,
     pedestrians,
+    inventory: {
+      selectedBox() {
+        const { id: weapon, capacity } = WEAPONS[selected];
+        return { weapon, rounds: Math.min(capacity, states[selected].snapshot().reserve) };
+      },
+      canReceive({ weapon, rounds }) {
+        const i = WEAPONS.findIndex(profile => profile.id === weapon);
+        return i >= 0 && Number.isSafeInteger(rounds) && rounds > 0 && rounds <= WEAPONS[i].capacity &&
+          states[i].snapshot().reserve + rounds <= WEAPONS[i].capacity * 5;
+      },
+      receive({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].pickup(rounds); },
+      withdraw({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].spendReserve(rounds); },
+      capture() {
+        return { ammo: states.map(state => {
+          const { rounds, reserve } = state.snapshot();
+          return { rounds, reserve };
+        }), collected: pickups.map(pickup => pickup.collected) };
+      },
+      prepareRestore(saved) {
+        if (!Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
+            !saved.ammo.every(({ rounds, reserve }, i) => Number.isSafeInteger(rounds) && rounds >= 0 && rounds <= WEAPONS[i].capacity &&
+              Number.isSafeInteger(reserve) && reserve >= 0 && reserve <= WEAPONS[i].capacity * 5) ||
+            !Array.isArray(saved.collected) || saved.collected.length !== pickups.length ||
+            !saved.collected.every(value => typeof value === 'boolean')) throw new Error('Invalid saved ammunition inventory');
+        return () => {
+          saved.ammo.forEach((ammo, i) => states[i].restoreAmmo(ammo));
+          saved.collected.forEach((value, i) => { pickups[i].collected = value; });
+          collected = saved.collected.filter(Boolean).length;
+        };
+      },
+    },
     action(code) {
       if (vehicles.driving || deadAt !== null) return;
       if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {

@@ -1,8 +1,9 @@
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
+import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
 
 const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 
-export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, provision, restored }) {
+export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, inventory, provision, refreshed, restored }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
   const parked = new Set(cars.map(car => car.id));
@@ -15,7 +16,8 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       for (const car of carCore.vehicles) if (saved.get(car.id).ambient) car.running = false;
       carDynamics.vehicles = carDynamics.vehicles.filter(car => saved.has(car.id));
       const adopted = [...saved.values()].filter(car => !parked.has(car.id)).map(({ id, paint }) => ({ id, paint }));
-      return { core: carCore, dynamics: carDynamics, adopted, pose: player.getPose(), interaction: interaction.capture() };
+      return { core: carCore, dynamics: carDynamics, adopted, pose: player.getPose(), interaction: interaction.capture(),
+        ...(inventory() ? { inventory: inventory().capture() } : {}) };
     },
     prepareRestore(saved) {
       const { pose, interaction: state } = saved;
@@ -24,11 +26,13 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
         throw new Error('Invalid saved traffic vehicle');
       }
       const ids = new Set([...parked, ...adopted.map(car => car.id)]);
-      const validDoor = item => ids.has(item?.id) && /^door_(fl|fr|rl|rr)$/.test(item.door) &&
-        Number.isFinite(item.remaining) && item.remaining >= -1 && item.remaining <= 1;
       if (ids.size !== parked.size + adopted.length || ![saved.core, saved.dynamics].every(data =>
         Array.isArray(data?.vehicles) && data.vehicles.length === ids.size && new Set(data.vehicles.map(car => car.id)).size === ids.size &&
         data.vehicles.every(car => ids.has(car.id)))) throw new Error('Saved driving vehicle topology differs');
+      const models = new Map(saved.core.vehicles.map(car => [car.id, vehicleModel(car.definitionId ?? DEFAULT_MODEL)]));
+      const paints = new Map(adopted.map(car => [car.id, car.paint]));
+      const validDoor = item => models.get(item?.id)?.doors.includes(item.door) &&
+        Number.isFinite(item.remaining) && item.remaining >= -1 && item.remaining <= 1;
       if (!triple(pose?.position) || !triple(pose.velocity) || ![pose.yaw, pose.cameraYaw, pose.pitch].every(Number.isFinite)) {
         throw new Error('Invalid player pose');
       }
@@ -40,39 +44,62 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       }
       for (const { id, occupants } of saved.dynamics.vehicles) {
         const expected = state.occupied?.id === id;
+        const seat = state.occupied?.seat ?? models.get(id).driver.id;
         if (!Array.isArray(occupants) || occupants.length !== Number(expected) ||
-            (expected && (occupants[0][0] !== 'driver' || occupants[0][1] !== 'player'))) {
+            (expected && (occupants[0]?.[0] !== seat || occupants[0]?.[1] !== 'player' ||
+              !models.get(id).seats.some(anchor => anchor.id === seat)))) {
           throw new Error('Saved player and vehicle seats disagree');
         }
       }
-      const rollback = [];
+      const restoreInventory = saved.inventory === undefined ? null : inventory().prepareRestore(saved.inventory);
+      const entries = saved.core.vehicles.map(({ id, position, heading }) => {
+        if (!triple(position) || !Number.isFinite(heading)) throw new Error('Invalid saved vehicle pose');
+        return { id, paint: paints.get(id), modelId: models.get(id).definition.id, position, yaw: heading };
+      });
       let corePlan, drivePlan;
-      try {
-        for (const car of adopted) {
-          const original = saved.core.vehicles.find(item => item.id === car.id);
-          if (!triple(original.position) || !Number.isFinite(original.heading)) throw new Error('Invalid saved vehicle pose');
-          const undo = provision({ ...car, position: original.position, yaw: original.heading });
-          if (undo) rollback.push(undo);
-        }
-        const remainingCore = core.capture().vehicles.filter(car => !ids.has(car.id));
-        const remainingDynamics = dynamics.capture().vehicles.filter(car => !ids.has(car.id));
-        for (const car of remainingDynamics) car.occupants = car.occupants.filter(([, person]) => person !== 'player');
-        corePlan = core.prepareRestore({ ...saved.core, vehicles: [...saved.core.vehicles, ...remainingCore] });
-        drivePlan = dynamics.prepareRestore({ ...saved.dynamics, vehicles: [...saved.dynamics.vehicles, ...remainingDynamics] });
-      } catch (error) {
-        for (const undo of rollback.reverse()) undo();
-        throw error;
-      }
       return {
         commit() {
-          corePlan.commit();
-          drivePlan.commit();
+          // The coordinator prepares both the incoming and rollback snapshots.
+          // Only the chosen commit may replace a car's model or add an adopted car.
+          const beforeCore = core.capture(), beforeDynamics = dynamics.capture();
+          const rollback = [];
+          try {
+            for (const entry of entries) {
+              const undo = provision(entry);
+              if (undo) rollback.push(undo);
+            }
+            const remainingCore = beforeCore.vehicles.filter(car => !ids.has(car.id));
+            const remainingDynamics = beforeDynamics.vehicles.filter(car => !ids.has(car.id))
+              .map(car => ({ ...car, occupants: car.occupants.filter(([, person]) => person !== 'player') }));
+            corePlan = core.prepareRestore({ ...saved.core, vehicles: [...saved.core.vehicles, ...remainingCore] });
+            drivePlan = dynamics.prepareRestore({ ...saved.dynamics, vehicles: [...saved.dynamics.vehicles, ...remainingDynamics] });
+            for (const id of ids) {
+              const mass = corePlan.state(id).cargo.reduce((sum, item) => sum + item.massKg, 0);
+              if (Math.abs(mass - (drivePlan.state(id).cargoMassKg ?? 0)) > 1e-8) throw new Error('Saved cargo mass differs');
+            }
+            corePlan.commit();
+            drivePlan.commit();
+          } catch (error) {
+            for (const undo of rollback.reverse()) undo();
+            core.prepareRestore(beforeCore).commit();
+            dynamics.prepareRestore(beforeDynamics).commit();
+            refreshed();
+            throw error;
+          }
+          restoreInventory?.();
           interaction.restore(state);
           player.setSeated(Boolean(interaction.id));
           player.restorePose(pose);
-          restored();
+          refreshed();
         },
-        notify() { corePlan.notify(); drivePlan.notify(); },
+        notify() {
+          try {
+            corePlan.notify();
+            drivePlan.notify();
+          } finally {
+            restored(ids);
+          }
+        },
       };
     },
   });

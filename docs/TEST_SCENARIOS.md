@@ -14,21 +14,37 @@ test.car(car);
 
 | Name | Options | Returned handles and expected behavior |
 |---|---|---|
+| `vehicle` | `{ modelId: 'aster_sedan', yaw: 0 }` | `{ car, modelId, driver, seats, cargoPart }`. Spawns the selected model on the plaza and places the player by its driver door. |
 | `wall-exit` | — | `{ car, wallX }`. The player starts seated with the left door against a building. F exits to the right. |
 | `boxed-exit` | `{ both: false }` | `{ car, blockers }`. A sedan blocks the left exit. With `both: true`, the right door is blocked as well and the player stays seated. |
 | `burning-car`, `destroyed-car` | — | `{ car }`. The player starts near a door. Press F during the burn or at the wreck to read the entry refusal. |
 | `entry-under-fire` | `{ damage: 35 }` | `{ car }`. Starts a locked-car break-in and applies an incoming shot through the normal player damage path. |
-| `carjack` | `{ variant: 'moving' }` | `{ car, variant, initialSpeed }`. Press F at the driver’s door. Use `'moving'`, `'fighting'`, `'passenger'`, `'locked'` or `'police'` to exercise braking and ejection, retaliation, two occupants, an uninterrupted break-in, or a police car theft. |
-| `tipped-car` | `{ orientation: 'roof', driver: 'player' }` | `{ car }`. Use `'roof'` or `'side'`. The seated player can exit with F or right the car with G after it settles. A `'civilian'` driver tries to right the car after three settled seconds. |
-| `explosion-chain` | `{ count: 4 }`, 1–12 | `{ cars }`. The first engine ignites and the others have pre-damaged engines. Subsequent ignition and explosions use normal blast falloff and fuses. |
+| `carjack` | `{ variant: 'moving', modelId }` | `{ car, variant, initialSpeed }`. Press F at the driver’s door. Use `'moving'`, `'fighting'`, `'passenger'`, `'locked'` or `'police'` to exercise braking and ejection, retaliation, two occupants, an uninterrupted break-in, or a police car theft. Police default to a Halden. |
+| `tipped-car` | `{ orientation: 'roof', driver: 'player', modelId }` | `{ car }`. Use `'roof'` or `'side'`. The seated player can exit with F or right the car with G after it settles. A `'civilian'` driver tries to right the car after three settled seconds. |
+| `explosion-chain` | `{ count: 4, models: ['aster_sedan'] }`, 1–12 cars | `{ cars }`. Cycles through the model IDs. The first engine ignites and the others have pre-damaged engines. Subsequent ignition and explosions use normal blast falloff and fuses. |
 | `explosion-blast` | `{ distances: [3, 5, 9] }`, 1–4 distances from 3 to 12 meters | `{ car, people, distances }`. Places living pedestrians at fixed horizontal offsets from a burning car. Read their health after the fuse expires. |
 | `simultaneous-hits` | `{ count: 8 }`, 1–12 | `{ people, effects }`. All hits land before the next render. Choose HIGH quality and at least eight targets to exercise the higher ragdoll and blood caps. |
 | `pedestrian-crossing` | — | `{ id, intersection, from, to, phase }`. With pointer lock active, places a pedestrian waiting at a signalized crossing and follows the regular movement and right-of-way rules. |
 | `seated-death` | — | `{ car }`. Applies a lethal shot to the seated player. The driver seat clears when the hospital respawn returns the player to walking. |
 | `wanted-level` | `{ stars: 1 }`, 0–5 | `{ wanted }`. Official witness reports seed the specified wanted level. Pursuit and decay then run normally. |
-| `traffic-flat` | `{ wheel: 'FL' }` | `{ car, role, wheel, shootFrom }`. Starts a moving civilian car with a flat and triggers the regular stop reaction. |
-| `traffic-car` | `{ role: 'civilian', wheel: 'FL' }` | `{ car, role, wheel, shootFrom }`. Starts a moving, intact vehicle. Use `role: 'police'` to seed a one-star pursuit with a police unit. |
+| `traffic-flat` | `{ wheel: 'FL', modelId }` | `{ car, role, wheel, shootFrom }`. Starts a moving civilian car with a flat and triggers the regular stop reaction. |
+| `traffic-car` | `{ role: 'civilian', wheel: 'FL', modelId }` | `{ car, role, wheel, shootFrom }`. Starts a moving, intact vehicle. Use `role: 'police'` to seed a one-star pursuit with a Halden unless a model is specified. |
 
-Use `player()` for the pose, health, armor, seat, entry action, death state and last vehicle message. `car(id)` returns the chassis pose, speeds, occupants, front-door lock, controls, engine and per-wheel state. `person(id)` returns a pedestrian's position, health, mode, visibility and any crossing in progress. `crossing(intersection)` reports the current phase and vehicle IDs in the intersection, plus the phase and traffic recorded when the fixture pedestrian started crossing. `effects()` reports observed ragdolls, blood particles, decals, fire effects and quality caps. `wanted()` reports heat, state and police counts. `buildingAt(point)` returns the building volume that contains a world-space point or `null`. To check a ground-level spawn, sample at the vehicle or officer’s body height. `frameTimes()` reports up to 240 recent rendered-frame intervals with the sample count, median, P95 and maximum in milliseconds. Use a fresh fixture when measuring an event so earlier frames are excluded.
+Model IDs are `aster_sedan`, `vireo_coupe`, `mote_hatch` and `halden_suv`. Civilian fixtures default to the Aster.
 
-`wheelPoint(id, wheel)` returns the current world-space hub for `FL`, `FR`, `RL` or `RR`. `tireVisualScale(id, wheel)` reads the rubber mesh scale when the car has its own rendered model. In aim mode, call `aimAt(point)` to aim at a fixed point or `trackWheel(id, wheel)` to keep the crosshair on a moving hub. Fire with the regular mouse input. `reset()` clears the current fixture. Use `npm run test:browser -- --scenarios-only` for the focused browser checks after building.
+```js
+const test = window.__opencityTest;
+const { car, cargoPart } = test.run('vehicle', { modelId: 'mote_hatch' });
+test.approachPart(car, cargoPart);
+test.openPart(car, cargoPart);
+// Wait for test.car(car).cargo.accessible before storing.
+test.putCargo(car);
+test.car(car).cargo;
+test.takeCargo(car);
+```
+
+`seat(id, seatId)` reads the world-space seat, entry and exit anchors. `approachSeat(id, seatId)` places the player outside that seat's door. Press F for the usual entry or Shift+F to choose the nearest passenger seat. Shift+F uses the front door and requests a front-seat fold when taking a rear seat in the Vireo or Mote. `approachPart(id, partId)` places the player beside an openable panel. Press E to toggle the nearest panel or call `openPart(id, partId, fraction)` with a target from zero to one. The default target is one. `putCargo(id)` boxes reserve ammo for the selected weapon and `takeCargo(id)` returns it to reserve. Both use the same access checks as X and T and return `{ ok, reason?, item?, rounds? }`. `inventory()` reads weapon ammo and collected pickup flags. K saves the car, cargo and inventory. L restores them.
+
+Use `player()` for the pose, health, armor, occupied car, entry action, death state and last vehicle message. `car(id)` returns the model, chassis pose, speeds, occupants, panel fractions and locks, cargo, chassis mass, loaded visual LOD, controls, engine and per-wheel state. `person(id)` returns a pedestrian's position, health, mode, visibility and any crossing in progress. `crossing(intersection)` reports the current phase and vehicle IDs in the intersection, plus the phase and traffic recorded when the fixture pedestrian started crossing. `effects()` reports observed ragdolls, blood particles, decals, fire effects and quality caps. `wanted()` reports heat, state and police counts. `buildingAt(point)` returns the building volume that contains a world-space point or `null`. To check a ground-level spawn, sample at the vehicle or officer’s body height. `frameTimes()` reports up to 240 recent rendered-frame intervals with the sample count, median, P95 and maximum in milliseconds. Use a fresh fixture when measuring an event so earlier frames are excluded.
+
+`wheelPoint(id, wheel)` returns the current world-space hub for `FL`, `FR`, `RL` or `RR`. `tireVisualScale(id, wheel)` reads the rubber mesh scale when the car has its own rendered model. In aim mode, call `aimAt(point)` to aim at a fixed point or `trackWheel(id, wheel)` to keep the crosshair on a moving hub. Fire with the regular mouse input. `reset()` clears the current fixture. After building, use `npm run test:browser -- --scenarios-only` for the city-life checks or `npm run test:browser -- --vehicles-only` for the fleet.

@@ -202,7 +202,7 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
     debug.on('combat:player-damaged', ({ cause }) => events.playerHits.push(cause));
     debug.on('combat:explosion', event => { events.blasts[event.id] = event; });
     for (const name of ['police:dispatched', 'police:roadblock', 'police:on-foot']) {
-      debug.on(name, ({ id, position, vehicleId }) => events.police.push({ name, id, position, vehicleId }));
+      debug.on(name, event => events.police.push({ name, ...event }));
     }
   });
 
@@ -297,22 +297,37 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
     return { ...event, building: window.__opencityTest.buildingAt([x, y + 0.9, z]) };
   }));
   assert.ok(measured.policeSpawns.every(event => event.building === null), JSON.stringify(measured.policeSpawns));
+  assert.ok(measured.policeSpawns.filter(event => event.name !== 'police:on-foot').every(event => event.modelId === 'halden_suv'));
   report.checks.push('Dispatched cruisers, roadblocks and deployed officers spawned outside building volumes');
 
-  await open('high');
-  const [parkedX, parkedY, parkedZ] = parkedCars(generateCity())[0].position;
+  const requests = { 'aster_sedan.glb': 0, 'aster_sedan_low.glb': 0 };
+  const countRequests = request => {
+    const file = new URL(request.url()).pathname.split('/').at(-1);
+    if (Object.hasOwn(requests, file)) requests[file]++;
+  };
+  page.on('request', countRequests);
   const geometries = [];
-  for (const offset of [25, 4, 25, 4]) {
-    const frame = await page.evaluate(position => {
-      window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
-      return window.__opencity.getFrameCount();
-    }, [parkedX + offset, parkedY, parkedZ]);
-    await page.waitForFunction(frame => window.__opencity.getFrameCount() >= frame + 5,
-      { polling: 150, timeout: 36_000 }, frame);
-    geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
+  try {
+    await open('high');
+    const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(generateCity())[0];
+    for (const offset of [25, 4, 25, 4]) {
+      await page.evaluate(position => {
+        window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
+      }, [parkedX + offset, parkedY, parkedZ]);
+      await page.waitForFunction((id, lod) => window.__opencity.getState().vehicles.cars.find(car => car.id === id).mesh === lod,
+        { polling: 150, timeout: 36_000 }, parkedId, offset < 7 ? 0 : 1);
+      const frame = await page.evaluate(() => window.__opencity.getFrameCount());
+      await page.waitForFunction(frame => window.__opencity.getFrameCount() >= frame + 5,
+        { polling: 150, timeout: 36_000 }, frame);
+      geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
+    }
+  } finally {
+    page.off('request', countRequests);
   }
-  assert.ok(geometries[1] > geometries[0], 'the first close visit activates shared HIGH Aster geometry');
-  assert.deepEqual(geometries.slice(2), [geometries[1], geometries[1]], 'repeated LOD switches must reuse the uploaded geometry');
   measured.geometries = geometries;
-  report.checks.push('The first close visit uploaded HIGH Aster geometry and repeated LOD switches reused it');
+  measured.asterRequests = requests;
+  assert.deepEqual(Object.values(requests), [1, 1], 'each Aster GLB must load only once for the page');
+  const warmed = Math.max(...geometries.slice(0, 2));
+  assert.deepEqual(geometries.slice(2), [warmed, warmed], 'repeated LOD switches must reuse the uploaded geometry');
+  report.checks.push('Repeated Aster LOD switches reused both GLBs and their uploaded geometry');
 }

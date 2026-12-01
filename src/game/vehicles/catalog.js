@@ -1,0 +1,74 @@
+import { loadVehicleDefinition } from '../../vendor/extensions/vehicle/index.js';
+import aster from '../../vendor/vehicles/aster_sedan.vehicle.json' with { type: 'json' };
+import asterSeats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
+import vireo from '../../vendor/vehicles/vireo_coupe.vehicle.json' with { type: 'json' };
+import vireoSeats from '../../vendor/vehicles/vireo_coupe.seats.json' with { type: 'json' };
+import mote from '../../vendor/vehicles/mote_hatch.vehicle.json' with { type: 'json' };
+import moteSeats from '../../vendor/vehicles/mote_hatch.seats.json' with { type: 'json' };
+import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 'json' };
+import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
+
+export const DEFAULT_MODEL = 'aster_sedan';
+const POLICE_MODEL = 'halden_suv';
+const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
+export const trafficPaint = actor => actor.role === 'civilian' ? PAINT[Math.floor(actor.paint * PAINT.length)] : '#27364f';
+export const parkingPaints = random => PAINT.map(paint => ({ paint, order: random() }))
+  .sort((a, b) => a.order - b.order).map(({ paint }) => paint);
+
+const models = [
+  [aster, asterSeats, 'Aster Sedan'],
+  [vireo, vireoSeats, 'Vireo Coupé'],
+  [mote, moteSeats, 'Mote Hatch'],
+  [halden, haldenSeats, 'Halden SUV'],
+];
+
+const catalog = new Map(models.map(([raw, layout, label]) => {
+  const definition = loadVehicleDefinition(raw, layout);
+  const seats = definition.seats.seats;
+  const driver = seats.find(seat => seat.id === 'driver');
+  const passenger = seats.find(seat => seat.door !== driver.door && !seat.requiresFrontSeatFolded &&
+    definition.parts[seat.door].side !== definition.parts[driver.door].side);
+  const [width, height, length] = definition.dimensionsM;
+  const hood = Object.keys(definition.parts).find(id => definition.parts[id].kind === 'hood');
+  return [definition.id, {
+    definition, label, seats, driver, passenger,
+    doors: Object.keys(definition.parts).filter(id => definition.parts[id].kind === 'door'),
+    anchors: Object.fromEntries(Object.entries(definition.parts).map(([id, part]) => {
+      const pivot = raw.parts[id].pivot;
+      const seat = seats.find(seat => seat.door === id);
+      const point = seat?.entry ?? (part.side === 'front' ? [0, 0, length / 2 + 0.4] :
+        part.side === 'rear' ? [0, 0, -length / 2 - 0.4] :
+          [Math.sign(pivot[0]) * (width / 2 + 0.4), 0, pivot[2]]);
+      return [id, point];
+    })),
+    engine: definition.schema === 1 ? [0, 0.94, 1.46] :
+      [0, raw.parts[hood].pivot[1] - 0.08, length * 0.31],
+    leak: definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30],
+    roofHeight: definition.schema === 1 ? 1.53 : height,
+  }];
+}));
+
+const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17]];
+export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21]];
+
+export function chooseModel(table, roll) {
+  let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [id, weight] of table) {
+    remaining -= weight;
+    if (remaining < 0) return id;
+  }
+  return table.at(-1)[0];
+}
+
+export function vehicleModel(id = DEFAULT_MODEL) {
+  const model = catalog.get(id);
+  if (!model) throw new RangeError(`Unknown vehicle model: ${id}`);
+  return model;
+}
+
+export function trafficModel(actor) {
+  if (actor.modelId) return actor.modelId;
+  const serial = Number(actor.id.slice('traffic-'.length));
+  const roll = (Math.imul(serial, 0x9e3779b1) >>> 0) / 2 ** 32;
+  return actor.modelId = actor.role === 'civilian' ? chooseModel(TRAFFIC, roll) : POLICE_MODEL;
+}
