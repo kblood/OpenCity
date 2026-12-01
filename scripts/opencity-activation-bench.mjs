@@ -1,7 +1,5 @@
-import { spawn } from 'node:child_process';
 import { mkdir, rmdir } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const lock = new URL('.build-lock', root);
@@ -15,13 +13,8 @@ for (;;) {
 }
 
 try {
-  process.exitCode = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['scripts/opencity-gpu-bench.mjs', '--existing-dist', '--port=5421',
-      '--activation-trace', '--scenarios=walk,drive,firefight', ...process.argv.slice(2)],
-    { cwd: fileURLToPath(root), stdio: 'inherit' });
-    child.once('error', reject);
-    child.once('exit', code => resolve(code ?? 1));
-  });
+  process.argv.splice(2, 0, '--existing-dist', '--port=5421', '--activation-trace', '--scenarios=walk,drive,firefight');
+  await import('./opencity-gpu-bench.mjs');
 } finally {
   await rmdir(lock);
 }

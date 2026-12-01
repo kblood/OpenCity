@@ -18,7 +18,7 @@ const options = parseArgs({ options: {
   warmup: { type: 'string', default: '5' }, duration: { type: 'string', default: '30' },
   seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
-  'cold-activation': { type: 'boolean' },
+  'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
@@ -54,7 +54,8 @@ const stem = resolve(resultsDir, `${existingDist ? 'gpu-bench-' : ''}${machine.r
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
-  headed: Boolean(options.headed), executablePath, backends: [], errors: [] };
+  headed: Boolean(options.headed), activationTrace: Boolean(options['activation-trace']),
+  activationWarmup: !options['cold-activation'], executablePath, backends: [], errors: [] };
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
 const sourcePaths = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js'];
@@ -208,7 +209,11 @@ async function benchmark(page, base, tier, scenario, backend) {
   const ids = fixture.cars ?? [];
   const before = await page.evaluate(state, ids);
   if (scenario === 'walk' || scenario === 'drive') await action();
-  await page.evaluate(() => { window.__opencityPerf.beginCapture(); window.__gpuBench.start = performance.now(); });
+  await page.evaluate(timeline => {
+    window.__opencityPerf.beginCapture();
+    window.__gpuBench.start = performance.now();
+    if (timeline) performance.mark('OpenCity capture start');
+  }, Boolean(options['browser-timeline']));
   const start = performance.now();
   const until = offset => delay(Math.max(0, start + offset - performance.now()));
   const legPeaks = [];
@@ -321,7 +326,13 @@ async function runBackend(base, angle) {
         page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
         page.on('requestfailed', request => errors.push(`${request.failure()?.errorText} ${request.url()}`));
         page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-        const result = await benchmark(page, base, tier, scenario, backend);
+        const timeline = options['browser-timeline'] && `${stem}-${angle}-${tier}-${scenario}.trace.json`;
+        if (timeline) await page.tracing.start({ path: timeline,
+          categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel'] });
+        let result;
+        try { result = await benchmark(page, base, tier, scenario, backend); }
+        finally { if (timeline) await page.tracing.stop(); }
+        if (timeline) result.timeline = timeline;
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);
         if (existingDist) {
