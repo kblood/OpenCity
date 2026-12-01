@@ -1,0 +1,554 @@
+import { SIMULATION_TIERS, simulationBand } from '../scheduler/index.js';
+import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
+import { CAR_LENGTH, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier } from './model.js';
+import { gapAccepted, signalOffset, signalPhase } from './signals.js';
+
+export * from './graph.js';
+export * from './model.js';
+export * from './signals.js';
+export * from './carjack.js';
+
+export const TRAFFIC_QUALITY = Object.freeze({
+  HIGH: { cars: 22, bodies: 5, inner: 28, outer: 105, draw: 84, hz: [20, 12, 4], change: true },
+  MEDIUM: { cars: 15, bodies: 3, inner: 26, outer: 88, draw: 65, hz: [15, 9, 3], change: true },
+  LOW: { cars: 9, bodies: 2, inner: 22, outer: 69, draw: 50, hz: [10, 6, 2], change: false },
+  MINIMAL: { cars: 5, bodies: 0, inner: 19, outer: 53, draw: 39, hz: [7, 4, 2], change: false },
+});
+
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+const STOP_MARGIN = CAR_LENGTH * 0.5 + 0.55;
+const BAND_INDEX = { near: 0, visible: 1, far: 2 };
+const ordinary = item => item.kind === 'traffic';
+
+export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random, emit = () => {}, adapter = {} }) {
+  const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
+  const cars = new Map(), laneCars = new Map(), crossing = new Map(), waits = new Map();
+  const throughput = new Map();
+  let quality = 'MEDIUM', sequence = 0, now = 0, spawnAt = 0, bootstrapped = false;
+  let spawned = 0, despawned = 0, entries = 0, completed = 0, recoveries = 0, changes = 0;
+  let observer = { x: 0, z: 0 };
+  const nearby = [];
+
+  function updatePose(car) {
+    car.pose = sampleArc(network.byId.get(car.edge), car.s);
+    const lateral = car.lateral + (car.avoid ?? 0);
+    if (lateral) {
+      car.pose.x -= Math.cos(car.pose.yaw) * lateral;
+      car.pose.z += Math.sin(car.pose.yaw) * lateral;
+    }
+  }
+
+  function index(car) {
+    const { x, z } = car.pose;
+    scheduler.spatial.set(car.id, x, z, car);
+  }
+
+  function create(lane, s, { role = 'civilian', speed, goal = null, id } = {}) {
+    if (!id) {
+      do { id = `traffic-${++sequence}`; } while (adapter.idAvailable?.(id) === false || cars.has(id));
+    }
+    if (cars.has(id) || network.isClosed(lane.id)) return null;
+    const car = {
+      id, kind: 'traffic', role, edge: lane.id, s, speed: speed ?? lane.speedLimit * (0.28 + random() * 0.25),
+      pace: 0.82 + random() * 0.22, paint: random(), passenger: role === 'civilian' && random() < 0.23,
+      physics: null, route: [lane.id], goal, pathVersion: network.version,
+      last: now, due: now, waited: null, gate: null, stuck: null, heldUntil: 0,
+      lateral: 0, changeAt: 0, honkAt: 0, escapeUntil: 0,
+    };
+    updatePose(car);
+    index(car);
+    cars.set(id, car);
+    if (role === 'roadblock') Object.assign(car, { speed: 0, stationary: true, obstacle: true });
+    else requestRoute(car, goal);
+    spawned++;
+    emit('traffic:spawned', car);
+    return car;
+  }
+
+  function remove(car, reason) {
+    scheduler.paths.cancel(car.id);
+    scheduler.spatial.remove(car.id);
+    cars.delete(car.id);
+    if (car.physics) adapter.detach?.(car, reason);
+    despawned++;
+    emit('traffic:despawned', { id: car.id, reason });
+  }
+
+  function destination(car) {
+    const edge = network.byId.get(car.edge);
+    if (car.escapeUntil > now) {
+      return network.lanes.reduce((best, lane) => dist(observer, lane.b) > dist(observer, best.b) ? lane : best).id;
+    }
+    const next = edge.next.map(id => network.byId.get(id)).filter(item => !network.isClosed(item.id) && !network.isClosed(item.next[0]));
+    if (next.length && random() < 0.58) {
+      const index = Math.floor(random() ** 1.4 * next.length);
+      return next.sort((a, b) => (a.turn !== 'straight') - (b.turn !== 'straight'))[index].next[0];
+    }
+    return network.lanes[Math.floor(random() * network.lanes.length)]?.id;
+  }
+
+  function requestRoute(car, target = null) {
+    const from = car.edge;
+    const to = target !== from ? target || destination(car) : destination(car);
+    if (!to || to === from) return;
+    const version = network.version;
+    scheduler.paths.request(car.id, () => network.route(from, to), path => {
+      if (!cars.has(car.id) || car.edge !== from || version !== network.version) return;
+      if (path?.length > 1) car.route = path;
+      car.pathVersion = version;
+    }, car.role === 'police' ? 3 : 1);
+  }
+
+  function nextEdge(car) {
+    const id = car.route[1];
+    if (id && !network.isClosed(id)) return network.byId.get(id);
+    return null;
+  }
+
+  function rebuildLanes() {
+    laneCars.clear();
+    crossing.clear();
+    waits.clear();
+    for (const car of cars.values()) {
+      if (!laneCars.has(car.edge)) laneCars.set(car.edge, []);
+      laneCars.get(car.edge).push(car);
+      const edge = network.byId.get(car.edge);
+      if (edge.kind === 'connector') crossing.set(edge.intersection, car);
+      if (car.waited !== null && car.gate) {
+        const first = waits.get(car.gate);
+        if (!first || car.waited < first.waited ||
+            (car.waited === first.waited && car.id < first.id)) waits.set(car.gate, car);
+      }
+    }
+    for (const list of laneCars.values()) list.sort((a, b) => a.s - b.s);
+  }
+
+  function neighbors(edge, s, self) {
+    let leader, follower;
+    for (const car of laneCars.get(edge) ?? []) {
+      if (car === self || car.edge !== edge) continue;
+      if (car.s >= s && (!leader || car.s < leader.s)) leader = car;
+      if (car.s <= s && (!follower || car.s > follower.s)) follower = car;
+    }
+    return { leader, follower };
+  }
+
+  function clearance(car, lane, s) {
+    const { leader } = neighbors(lane.id, s, car);
+    if (leader) return { gap: leader.s - s - CAR_LENGTH, speed: leader.speed };
+    return { gap: Infinity, speed: car.speed };
+  }
+
+  function roadAhead(car, edge, next) {
+    const remaining = edge.length - car.s;
+    if (!next) return false;
+    if (edge.kind !== 'lane') return true;
+    const intersection = network.intersections.get(next.intersection);
+    if (remaining > 21) return true;
+    if (crossing.has(intersection.id) && crossing.get(intersection.id) !== car) return false;
+    const outgoing = next.next[0];
+    if (network.isClosed(outgoing) || (laneCars.get(outgoing)?.[0]?.s ?? Infinity) < CAR_LENGTH + 2.5) return false;
+    if (adapter.crossing?.(intersection.id)) return false;
+    if (intersection.mode === 'signal') {
+      const phase = signalPhase(now, signalOffset(intersection));
+      return phase.green === next.group || car.committed === next.id;
+    }
+    if (car.waited === null || car.gate !== intersection.id) {
+      car.waited = now;
+      car.gate = intersection.id;
+    }
+    const first = waits.get(intersection.id);
+    let approaching = Infinity;
+    if (next.turn === 'left' && now - car.waited < 4) {
+      for (const candidate of cars.values()) {
+        if (candidate === car || candidate.speed < 0.8) continue;
+        const entry = network.byId.get(candidate.edge);
+        if (entry.kind === 'lane' && network.byId.get(candidate.route[1])?.intersection === intersection.id) {
+          approaching = Math.min(approaching, (entry.length - candidate.s) / candidate.speed);
+        }
+      }
+    }
+    return gapAccepted({ turn: next.turn, occupied: false, first: !first || first === car,
+      stop: intersection.mode === 'stop', stoppedFor: car.stoppedAt == null ? 0 : now - car.stoppedAt, approaching });
+  }
+
+  function advance(car, edge, next) {
+    if (!next) return;
+    car.s = Math.max(0, car.s - edge.length);
+    car.edge = next.id;
+    car.route.shift();
+    car.waited = null;
+    car.stoppedAt = null;
+    car.committed = null;
+    car.gate = null;
+    if (next.kind === 'connector') {
+      entries++;
+      crossing.set(next.intersection, car);
+    }
+    if (edge.kind === 'connector') {
+      completed++;
+      throughput.set(edge.intersection, (throughput.get(edge.intersection) ?? 0) + 1);
+      if (crossing.get(edge.intersection) === car) crossing.delete(edge.intersection);
+    }
+  }
+
+  function laneChange(car, edge, pole, playerBlocked, yieldToPolice) {
+    if (!TRAFFIC_QUALITY[quality].change || now < car.changeAt || edge.kind !== 'lane' ||
+        edge.length - car.s < 13 || car.role === 'roadblock') return;
+    for (const id of edge.neighbors) {
+      if (network.isClosed(id)) continue;
+      const lane = network.byId.get(id);
+      const { follower } = neighbors(id, car.s, car);
+      const { leader, follower: oldFollower } = neighbors(edge.id, car.s, car);
+      const candidate = clearance(car, lane, car.s);
+      const before = idmAcceleration(car.speed, pole, leader ? leader.s - car.s - CAR_LENGTH : Infinity, leader?.speed);
+      const after = idmAcceleration(car.speed, pole, candidate.gap, candidate.speed);
+      if (candidate.gap < 2.2 || (follower && car.s - follower.s < CAR_LENGTH + 2.3)) continue;
+      const followerTarget = follower ? lane.speedLimit * follower.pace : 0;
+      const oldTarget = oldFollower ? edge.speedLimit * oldFollower.pace : 0;
+      const signedBias = yieldToPolice ? (lane.index > edge.index ? 1.5 : -1.5) : 0;
+      if (!mobilLaneChange({ before, after, bias: signedBias + (playerBlocked ? 2 : 0),
+        newFollowerAfter: follower ? idmAcceleration(follower.speed, followerTarget, car.s - follower.s - CAR_LENGTH, car.speed) : 0,
+        newFollowerBefore: follower ? idmAcceleration(follower.speed, followerTarget,
+          candidate.gap + car.s - follower.s, candidate.speed) : 0,
+        oldFollowerBefore: oldFollower ? idmAcceleration(oldFollower.speed, oldTarget, car.s - oldFollower.s - CAR_LENGTH, car.speed) : 0,
+        oldFollowerAfter: oldFollower ? idmAcceleration(oldFollower.speed, oldTarget,
+          leader ? leader.s - oldFollower.s - CAR_LENGTH : Infinity, leader?.speed) : 0 })) continue;
+      const beforePose = sampleArc(edge, car.s), afterPose = sampleArc(lane, car.s);
+      car.lateral = (afterPose.x - beforePose.x) * Math.cos(afterPose.yaw) -
+        (afterPose.z - beforePose.z) * Math.sin(afterPose.yaw);
+      const destination = car.route.at(-1);
+      car.edge = lane.id;
+      const equivalent = lane.next.map(key => network.byId.get(key)).find(turn => turn.outgoing === car.route[2]);
+      car.route = equivalent ? [lane.id, equivalent.id, ...car.route.slice(2)] : [lane.id];
+      car.changeAt = now + 4;
+      scheduler.paths.cancel(car.id);
+      if (!equivalent) requestRoute(car, car.goal ?? destination);
+      changes++;
+      return lane;
+    }
+  }
+
+  function currentPhysics(car, edge, next) {
+    const reading = adapter.read?.(car);
+    if (!reading) return edge;
+    car.pose = reading;
+    car.speed = Math.max(0, reading.speed);
+    const projection = projectArc(edge, reading);
+    car.s = projection.s;
+    if (next && projection.s >= edge.length - 1.15 && projectArc(next, reading).s > 0.10) {
+      advance(car, edge, next);
+      car.s = projectArc(next, reading).s;
+      return next;
+    }
+    return edge;
+  }
+
+  function steer(car, edge, next, acceleration, cap, permitted) {
+    const length = Math.min(8, 2.5 + car.speed * 0.55);
+    const approach = car.s + length;
+    let target = sampleArc(edge, approach);
+    if (next && permitted && approach > edge.length) target = sampleArc(next, approach - edge.length);
+    if (car.avoid) {
+      target.x -= Math.cos(target.yaw) * car.avoid;
+      target.z += Math.sin(target.yaw) * car.avoid;
+    }
+    const rate = Math.abs(wrapAngle(target.yaw - car.pose.yaw));
+    const lateralBrake = rate > 0.7 && car.speed > 3.2;
+    const desired = Math.max(0, Math.min(cap, car.speed + acceleration * 0.48));
+    const error = desired - car.speed;
+    const stopped = desired < 0.45 && car.speed < 0.46;
+    adapter.control?.(car, {
+      gear: 1, throttle: lateralBrake || stopped ? 0 : Math.min(1, Math.max(0, error * 0.42 + 0.08)),
+      brake: stopped ? 1 : Math.min(1, Math.max(lateralBrake ? 0.32 : 0, -error * 0.41)),
+      steer: pursuitSteering(car.pose, target), handbrake: stopped,
+    });
+  }
+
+  function drive(car, dt) {
+    if (car.stationary) return;
+    let edge = network.byId.get(car.edge);
+    let next = nextEdge(car);
+    if (car.physics) {
+      edge = currentPhysics(car, edge, next);
+      next = nextEdge(car);
+      if (adapter.held?.(car)) { index(car); return; }
+    }
+    if (car.pathVersion !== network.version && car.route.slice(1).some(network.isClosed)) {
+      car.route.length = 1;
+      scheduler.paths.cancel(car.id);
+    }
+    if (car.pathVersion !== network.version) car.pathVersion = network.version;
+    if (!next || car.goal && car.route.at(-1) !== car.goal) requestRoute(car, car.goal);
+    next = nextEdge(car);
+    nearby.length = 0;
+    scheduler.spatial.query(car.pose.x, car.pose.z, 29, item => item !== car, nearby);
+    const forward = Math.sin(car.pose.yaw), along = Math.cos(car.pose.yaw);
+    let obstacle = Infinity, siren = false, avoid = 0;
+    let playerBlocked = false;
+    for (const other of nearby) {
+      if (other.role === 'police' && car.role === 'civilian') siren = true;
+      if (!other.obstacle && other.kind !== 'pedestrian') continue;
+      const at = other.kind === 'pedestrian' ? other.agent.position : other.pose;
+      const dx = at.x - car.pose.x, dz = at.z - car.pose.z;
+      const front = dx * forward + dz * along;
+      const signedSide = dx * along - dz * forward;
+      const side = Math.abs(signedSide);
+      if (front < 0 || front >= 19 || side > (other.kind === 'pedestrian' ? 1.15 : 2.05)) continue;
+      const gap = Math.max(0, front - (other.kind === 'pedestrian' || other.kind === 'player' ? 2.65 : CAR_LENGTH));
+      obstacle = Math.min(obstacle, gap);
+      if (other.kind === 'player' && gap < 12) {
+        playerBlocked = true;
+        if (TRAFFIC_QUALITY[quality].change && edge.kind === 'lane' && edge.length - car.s > 10) {
+          avoid = signedSide >= 0 ? 0.72 : -0.72;
+        }
+      }
+    }
+    car.avoid = (car.avoid ?? 0) + (avoid - (car.avoid ?? 0)) * Math.min(1, dt * 5);
+    if (playerBlocked && now >= car.honkAt) {
+      car.honkAt = now + 3 + random() * 2;
+      emit('traffic:honk', car);
+    }
+    const pace = car.role === 'police' ? 1.12 : car.escapeUntil > now ? 1.14 : car.pace;
+    let target = edge.speedLimit * pace * (siren ? 0.53 : 1);
+    const changed = laneChange(car, edge, target, playerBlocked, siren);
+    if (changed) {
+      edge = changed;
+      next = nextEdge(car);
+    }
+    if (car.speed < 0.48 && edge.length - car.s < STOP_MARGIN + 3) car.stoppedAt ??= now;
+    else car.stoppedAt = null;
+    const permit = roadAhead(car, edge, next);
+    const ahead = clearance(car, edge, car.s);
+    const gap = ahead.gap <= obstacle ? ahead : { gap: obstacle, speed: 0 };
+    if (next && permit) {
+      const limit = next.speedLimit * pace;
+      if (edge.length - car.s < 13) target = Math.min(target, Math.sqrt(limit * limit + 2 * 1.1 * (edge.length - car.s)));
+      if (edge.kind === 'lane' && edge.length - car.s < STOP_MARGIN + 1.8) car.committed = next.id;
+      const beyond = laneCars.get(next.id)?.[0];
+      if (beyond && edge.length - car.s + beyond.s - CAR_LENGTH < gap.gap) {
+        gap.gap = edge.length - car.s + beyond.s - CAR_LENGTH;
+        gap.speed = beyond.speed;
+      }
+    }
+    const stop = edge.length - car.s - STOP_MARGIN;
+    if (!permit && stop < gap.gap) {
+      gap.gap = stop;
+      gap.speed = 0;
+    }
+    const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
+    const cap = Math.sqrt(Math.max(0, 2 * 3.6 * (gap.gap - 0.65) + gap.speed ** 2));
+    if (car.physics) {
+      steer(car, edge, next, acceleration, Math.min(target, cap), permit);
+    } else {
+      car.speed = Math.max(0, Math.min(target, cap, car.speed + acceleration * dt));
+      car.s += Math.max(0, Math.min(car.speed * dt, gap.gap - 0.3));
+      if (permit && car.s >= edge.length) advance(car, edge, next);
+      car.lateral *= Math.exp(-3.2 * dt);
+      updatePose(car);
+    }
+    index(car);
+
+    // Red-light queues are normal. Only recover a route or a chassis that has
+    // remained stuck despite an open path, or a vehicle blocking an intersection.
+    const jammed = car.speed < 0.35 && (edge.kind === 'connector' || permit && gap.gap < 6 || !next);
+    if (!jammed) car.stuck = null;
+    else {
+      car.stuck ??= now;
+      if (now - car.stuck > 13 && (!car.physics || now >= car.heldUntil) &&
+          (edge.kind === 'connector' || !adapter.visible?.(car.pose))) {
+        recoveries++;
+        remove(car, 'gridlock');
+      }
+    }
+  }
+
+  function populate(config) {
+    const civilians = [...cars.values()].filter(car => car.role === 'civilian');
+    civilians.sort((a, b) => dist(b.pose, observer) - dist(a.pose, observer));
+    let live = civilians.length;
+    for (const car of civilians) {
+      const distance = dist(car.pose, observer);
+      if (adapter.held?.(car) || now < car.heldUntil) continue;
+      if (distance > config.outer + 30 || (live > config.cars && (!adapter.visible?.(car.pose) || distance > config.draw))) {
+        remove(car, 'density');
+        live--;
+      }
+    }
+    const options = [];
+    if (live >= config.cars) return;
+    for (const lane of network.lanes) {
+      if (network.isClosed(lane.id)) continue;
+      const s = lane.length * (0.25 + 0.5 * random());
+      const pose = sampleArc(lane, s);
+      const distance = dist(pose, observer);
+      if (distance < config.inner || distance > config.outer) continue;
+      const visible = Boolean(adapter.visible?.(pose));
+      const neighbors = scheduler.spatial.query(pose.x, pose.z, 9, item => ordinary(item) || item.obstacle);
+      const gap = neighbors.reduce((min, item) => Math.min(min, dist(pose, item.pose)), Infinity);
+      if (!canSpawnTraffic({ distance, visible, gap, bootstrap: !bootstrapped, inner: config.inner, outer: config.outer })) continue;
+      options.push({ lane, s, pose, order: random() + distance / config.outer * 0.2 });
+    }
+    options.sort((a, b) => a.order - b.order);
+    const add = Math.min(config.cars - live, bootstrapped ? 3 : config.cars);
+    let added = 0;
+    for (const { lane, s, pose } of options) {
+      if (added >= add) break;
+      if (scheduler.spatial.query(pose.x, pose.z, 8, item => ordinary(item) || item.obstacle).length) continue;
+      if (create(lane, s)) added++;
+    }
+  }
+
+  function bodies(config) {
+    if (!adapter.attach) return;
+    const sorted = [...cars.values()].sort((a, b) => dist(a.pose, observer) - dist(b.pose, observer));
+    let attached = sorted.filter(car => car.physics).length;
+    for (const car of sorted) {
+      if (!car.physics) continue;
+      const held = now < car.heldUntil || adapter.held?.(car);
+      const target = trafficPhysicsTier(dist(car.pose, observer), car.physics, quality, held);
+      if (!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25) && adapter.detach(car, 'lod') !== false) {
+        car.physics = null;
+        attached--;
+      } else if (target && target !== car.physics && adapter.attach(car, target) !== false) {
+        car.physics = target;
+      }
+    }
+    for (const car of sorted) {
+      if (attached >= config.bodies) break;
+      if (car.physics || car.stationary) continue;
+      const target = trafficPhysicsTier(dist(car.pose, observer), null, quality);
+      if (target && adapter.attach(car, target) !== false) {
+        car.physics = target;
+        attached++;
+      }
+    }
+  }
+
+  const unregister = scheduler.register('traffic', {
+    rate: context => context.active ? TRAFFIC_QUALITY[quality].hz[0] : 0,
+    update(dt, time, context) {
+      now = time;
+      observer = context.observer;
+      const config = TRAFFIC_QUALITY[quality];
+      if (now >= spawnAt) {
+        populate(config);
+        bootstrapped = true;
+        spawnAt = now + 0.75;
+      }
+      bodies(config);
+      rebuildLanes();
+      for (const car of cars.values()) {
+        if (car.due > now + 1e-8) continue;
+        const band = simulationBand(dist(car.pose, observer), adapter.visible?.(car.pose) ?? true, [58, config.draw]);
+        const hz = config.hz[BAND_INDEX[band]];
+        const elapsed = dt ? Math.min(0.55, Math.max(0, now - car.last)) : 0;
+        car.last = now;
+        car.due = now + 1 / hz - 0.002;
+        drive(car, elapsed);
+      }
+    },
+  });
+
+  return {
+    network,
+    get physical() { for (const car of cars.values()) if (car.physics) return true; return false; },
+    setQuality(tier) { quality = tier; spawnAt = 0; scheduler.invalidate('traffic'); },
+    get cars() { return cars.values(); },
+    get: id => cars.get(id),
+    spawn(laneId, s, options) {
+      const lane = network.byId.get(laneId);
+      return lane?.kind === 'lane' ? create(lane, Math.min(lane.length, Math.max(0, s)), options) : null;
+    },
+    dispatch(position, target, role = 'police') {
+      const candidates = network.lanes.filter(lane => {
+        const at = sampleArc(lane, lane.length * 0.52);
+        const distance = dist(at, position);
+        return distance > 29 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
+          !network.isClosed(lane.id) && !scheduler.spatial.query(at.x, at.z, 8, ordinary).length;
+      });
+      candidates.sort((a, b) => {
+        const ideal = role === 'roadblock' ? 51 : 41;
+        return Math.abs(dist(sampleArc(a, a.length * 0.52), position) - ideal) -
+          Math.abs(dist(sampleArc(b, b.length * 0.52), position) - ideal);
+      });
+      const lane = candidates[0];
+      if (!lane) return null;
+      const car = create(lane, lane.length * 0.52, { role, goal: target ? this.nearestLane(target)?.id : null });
+      if (role === 'roadblock' && car) network.setClosed(car.edge);
+      return car;
+    },
+    nearestLane(point) {
+      let best, score = Infinity;
+      for (const lane of network.lanes) {
+        if (network.isClosed(lane.id)) continue;
+        const next = projectArc(lane, point).distance;
+        if (next >= score) continue;
+        score = next;
+        best = lane;
+      }
+      return best;
+    },
+    retarget(id, lane) {
+      const car = cars.get(id);
+      if (car && car.goal !== lane) {
+        scheduler.paths.cancel(id);
+        car.goal = lane;
+        requestRoute(car, lane);
+      }
+    },
+    react(id, reaction, seconds = 12) {
+      const car = cars.get(id);
+      if (!car || car.role !== 'civilian') return false;
+      if (reaction === 'abandon') remove(car, 'abandon');
+      else {
+        car.escapeUntil = now + seconds;
+        scheduler.paths.cancel(car.id);
+        requestRoute(car);
+      }
+      return true;
+    },
+    collision(id, until) { const car = cars.get(id); if (car) car.heldUntil = Math.max(car.heldUntil, until); },
+    makeStationary(id) {
+      const car = cars.get(id);
+      if (!car) return;
+      if (car.physics && adapter.detach(car, 'park') !== false) car.physics = null;
+      scheduler.paths.cancel(id);
+      Object.assign(car, { stationary: true, obstacle: true, speed: 0 });
+    },
+    suspend() {
+      for (const car of cars.values()) if (car.physics) {
+        adapter.control?.(car, { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true });
+      }
+    },
+    remove(id, reason = 'removed') {
+      const car = cars.get(id);
+      if (!car) return false;
+      if (car.role === 'roadblock') network.setClosed(car.edge, false);
+      remove(car, reason);
+      return true;
+    },
+    phase(intersectionId) {
+      const intersection = network.intersections.get(intersectionId);
+      return intersection?.mode === 'signal' ? signalPhase(now, signalOffset(intersection)) : null;
+    },
+    stats() {
+      return { active: cars.size, physical: [...cars.values()].filter(car => car.physics).length,
+        spawned, despawned, entries, completed, recoveries, laneChanges: changes, routing: network.stats(),
+        throughput: Object.fromEntries(throughput) };
+    },
+    dispose() {
+      unregister();
+      for (const car of cars.values()) remove(car, 'dispose');
+    },
+  };
+}
+
+export default function trafficExtension(options) {
+  let system;
+  return { id: 'traffic', quality: SIMULATION_TIERS,
+    init(ctx) { system = createTrafficSystem({ ...options, emit: ctx.emit }); system.setQuality(ctx.quality); return system; },
+    setQuality(tier) { system.setQuality(tier); },
+    dispose() { system?.dispose(); } };
+}
