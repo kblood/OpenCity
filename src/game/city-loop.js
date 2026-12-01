@@ -14,6 +14,7 @@ export const CITY_LOOP_RULES = {
   pursuitSeconds: 150, incidentSeconds: 150,
   // Absolute growth allowances above the warmed scene, including transient actors and effects.
   growth: { HIGH: [180, 4000], MEDIUM: [120, 3000], LOW: [80, 2000], MINIMAL: [55, 1500] },
+  hardRules: ['nonfinite', 'below-ground', 'inside-building', 'teleport', 'bodies-drift', 'objects-drift'],
   // Episodes per observed agent-hour. Zero-exposure rules remain visible in the report.
   rates: { stuck: 12, 'state-duration': 12, flipped: 1, overlap: 6, roadway: 5,
     'dispatch-timeout': 4, 'pursuit-timeout': 2, 'incident-timeout': 2 },

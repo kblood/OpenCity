@@ -32,4 +32,24 @@ Events use `{t, type, agentId, kind, state, pos, extra}`. Time is in seconds fro
 
 ## Findings
 
-Hardware validation in progress.
+Both five-minute validation runs use seed `1704` and an NVIDIA GeForce RTX 3080 Ti through ANGLE D3D11. Timing is relative to the first observed frame. The city uses real-time scheduling, so reproduce in the indicated tier and look around the recorded time.
+
+| Tier | Duration | Hard / soft | Trips | Police dispatch / arrival / resolution | Frame ms p50 / p95 | Result |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| MEDIUM, before rule tuning | 301.32 s | 1 / 10 | 59 | 4 / 2 / 2 | 16.7 / 16.8 | Fail |
+| LOW, after initial tuning | 301.00 s | 1 / 2 | 35 | 4 / 1 / 2 | 16.7 / 16.8 | Fail |
+
+The dispatch column counts distinct units per incident from the recorded events. The original reports counted one dispatch per incident, so they show three dispatches for each tier. All soft rates stayed within their limits. The hard teleport caused each run to fail.
+
+### Confirmed gameplay glitch
+
+- **Post-mugging pedestrian snap.** MEDIUM, seed `1704`, about **279.30 s**, `pedestrian-9` generation 4, during `incident-3`. The suspect moved from `[7.04, 0.16, 55.50]` to `[-6.30, 0.16, 56.36]` in 0.25 s as it switched from idle to flee. The crime committed at 277.93 s. The flight recorder measured 53.43 m/s. The movement is consistent with re-entering sidewalk steering with the edge used before the scripted approach. See `2026-12-01T23-20-13.379Z/report.html` and `anomaly-11.png` under the same run directory.
+
+- **Same snap on LOW.** Seed `1704`, about **298.75 s**, `pedestrian-9` during `incident-3`. The suspect moved from `[-1.65, 0.16, -7.30]` to `[6.54, 0.16, -7.91]` in 0.25 s as it switched from wander to flee after committing the mugging at 297.16 s. The flight recorder measured 32.83 m/s. See `2026-12-01T23-25-32.518Z/report.html` and `anomaly-3.png` under the same run directory.
+
+### Rule tuning
+
+- The eight MEDIUM stuck hits were signal queues. Each stopped follower was 6.45 m from the car ahead for part of its recorder history, matching the 4.65 m car length plus the 1.8 m IDM minimum gap. The original classification used a braking cap that still allowed motion at that gap. The tuned rule reads the gap and leader speed in the traffic system and stores them alongside permit status and lane ID.
+- The two roadway hits at 179.30 s and 276.88 s came from scripted crime movement during pursuit and approach. The tuned rule exempts intentional scripted road use while continuing to watch those actors for stalls and invalid transforms.
+- LOW had two remaining queue false positives at 118.58 s and 295.25 s. Both physical followers were stopped behind a same-lane leader waiting at a signal, with recorded bumper gaps of 2.19 m and 2.06 m. The final tuning allows 0.60 m above the IDM minimum for physical followers and retains the 0.25 m allowance for kinematic cars. That covers both measured gaps.
+- The first MEDIUM police unit spent roughly 75 s reaching the moving suspect, including two signal waits, then completed the response. The dispatch budget allows 90 s and the watchdog accepts ambient arrival and resolution events.

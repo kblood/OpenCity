@@ -88,9 +88,9 @@ function row(table, cells, tag) {
     row.append(cell);
   }
 }
-row(get('rules'), ['Rule', 'Episodes', 'Agent-hours', 'Rate', 'Limit', 'Result'], 'th');
+row(get('rules'), ['Rule', 'Severity', 'Episodes', 'Agent-hours', 'Rate', 'Limit', 'Result'], 'th');
 for (const [rule, result] of Object.entries(summary.rules)) {
-  row(get('rules'), [rule, result.count, result.hours.toFixed(3), result.rate?.toFixed(2) ?? '—',
+  row(get('rules'), [rule, result.severity, result.count, result.hours.toFixed(3), result.rate?.toFixed(2) ?? '—',
     result.threshold, result.passed ? 'Pass' : 'Fail'], 'td');
 }
 const timeline = events.filter(event => !['agent:sample', 'city:sample'].includes(event.type));

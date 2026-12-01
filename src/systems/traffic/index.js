@@ -364,8 +364,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
     const cap = Math.sqrt(Math.max(0, 2 * 3.6 * (gap.gap - 0.65) + gap.speed ** 2));
     if (telemetry) {
-      // IDM can settle at minGap even when the braking cap still permits movement.
-      const queued = gap.speed < 0.8 && gap.gap <= IDM_DEFAULTS.minGap + 0.25;
+      // A physical car can settle slightly farther back than the kinematic IDM minimum.
+      const queueSlack = car.physics ? 0.6 : 0.25;
+      const queued = gap.speed < 0.8 && gap.gap <= IDM_DEFAULTS.minGap + queueSlack;
       car.telemetryMotion = !next ? 'routing' :
         !permit && stop < 3 ? 'wait-gate' : queued || cap < 2 ? 'wait-queue' : 'moving';
       car.telemetryTraffic = { edge: edge.id, gap: Number.isFinite(gap.gap) ? gap.gap : null,

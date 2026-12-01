@@ -45,8 +45,8 @@ const out = resolve(root, 'test-results/city-loop', timestamp);
 const events = [], anomalies = [], errors = [];
 const eventFile = resolve(out, 'events.jsonl');
 let server, browser, page, renderer, elapsed = 0, dropped = 0, softScreenshots = 0;
-const deadline = Date.now() + 405_000;
-let timer;
+const deadline = Date.now() + 398_000;
+let timer, stopping = false;
 
 async function capture(event, index) {
   const name = `anomaly-${index + 1}.png`;
@@ -68,13 +68,16 @@ async function capture(event, index) {
 
 async function run() {
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5431, strictPort: true } });
+  if (stopping) { await server.close(); return; }
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 45_000, timeout: 15_000,
+    handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
     args: values.swiftshader
       ? ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1000, height: 650, deviceScaleFactor: 1 },
   });
+  if (stopping) { await browser.close(); return; }
   page = await browser.newPage();
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => {
@@ -119,7 +122,7 @@ async function run() {
     if (batch.events.length) {
       await appendFile(eventFile, batch.events.map(event => JSON.stringify(event)).join('\n') + '\n');
     }
-    if (performance.now() >= end || Date.now() >= deadline - 12_000) break;
+    if (stopping || performance.now() >= end || Date.now() >= deadline - 12_000) break;
     await delay(150);
   } while (true);
 }
@@ -142,9 +145,12 @@ function summarize() {
     }
   }
   const totalHours = Object.values(agentHours).reduce((sum, hours) => sum + hours, 0);
-  const opened = new Map(), closed = new Map();
+  const opened = new Map(), closed = new Map(), incidentDispatches = new Set();
   for (const event of events) {
     const id = event.extra.incidentId ?? event.agentId;
+    if (event.type.startsWith('incident:')) {
+      for (const unitId of event.extra.unitIds ?? []) incidentDispatches.add(JSON.stringify([id, unitId]));
+    }
     if (event.type === 'incident:opened' || event.type === 'crime:committed') {
       if (!opened.has(id)) opened.set(id, event.t);
     }
@@ -155,9 +161,9 @@ function summarize() {
   counts.incident = opened.size;
   agentHours.incident = [...opened].reduce((sum, [id, t]) => sum + ((closed.get(id) ?? elapsed) - t) / 3600, 0);
   const rules = {};
-  for (const rule of new Set([...Object.keys(CITY_LOOP_RULES.rates), ...anomalies.map(event => event.extra.rule)])) {
+  for (const rule of new Set([...CITY_LOOP_RULES.hardRules, ...Object.keys(CITY_LOOP_RULES.rates), ...anomalies.map(event => event.extra.rule)])) {
     const matching = anomalies.filter(event => event.extra.rule === rule);
-    const hard = matching.some(event => event.extra.severity === 'hard');
+    const hard = CITY_LOOP_RULES.hardRules.includes(rule) || matching.some(event => event.extra.severity === 'hard');
     const scope = {
       flipped: ['car', 'police'], overlap: ['car', 'police'], roadway: ['pedestrian', 'police', 'criminal'],
       'dispatch-timeout': ['police'], 'pursuit-timeout': ['police'], 'incident-timeout': ['incident'],
@@ -165,8 +171,8 @@ function summarize() {
     const hours = scope ? scope.reduce((sum, kind) => sum + (agentHours[kind] ?? 0), 0) : totalHours;
     const rate = hours ? matching.length / hours : null;
     const threshold = CITY_LOOP_RULES.rates[rule] ?? 0;
-    rules[rule] = { count: matching.length, hours, rate, threshold,
-      passed: !hard && (!matching.length || rate !== null && rate <= threshold) };
+    rules[rule] = { severity: hard ? 'hard' : 'soft', count: matching.length, hours, rate, threshold,
+      passed: !matching.length || !hard && rate !== null && rate <= threshold };
   }
   frameTimes.sort((a, b) => a - b);
   const percentile = p => frameTimes[Math.floor((frameTimes.length - 1) * p)] ?? null;
@@ -174,7 +180,7 @@ function summarize() {
     counts, agentHours, rules, dropped, errors,
     tripsCompleted: eventCounts['traffic:trip'] ?? 0,
     police: {
-      dispatches: (eventCounts['police:dispatched'] ?? 0) + (eventCounts['incident:dispatched'] ?? 0),
+      dispatches: (eventCounts['police:dispatched'] ?? 0) + incidentDispatches.size,
       arrivals: (eventCounts['police:arrived'] ?? 0) + (eventCounts['incident:unit-arrived'] ?? 0),
       resolutions: (eventCounts['police:resolved'] ?? 0) + (eventCounts['wanted:escaped'] ?? 0) +
         (eventCounts['incident:resolved'] ?? 0),
@@ -196,20 +202,35 @@ async function report(summary) {
   return template.replace('/* CITY_LOOP_DATA */', () => data);
 }
 
+let rejectRun;
+const cancelled = new Promise((_, reject) => { rejectRun = reject; });
+cancelled.catch(() => {});
+const interrupt = () => rejectRun(new Error('City loop interrupted'));
+process.once('SIGINT', interrupt);
+process.once('SIGTERM', interrupt);
 try {
   await mkdir(out, { recursive: true });
   await writeFile(eventFile, '');
   console.log(`Recording ${tier}, seed ${seed}, to ${out}`);
-  await Promise.race([run(), new Promise((_, reject) => {
+  const expired = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('City loop exceeded its execution deadline')), deadline - Date.now());
-  })]);
+  });
+  await Promise.race([run(), expired, cancelled]);
 } catch (error) {
   errors.push(error.message);
 } finally {
+  stopping = true;
   clearTimeout(timer);
   try {
-    await browser?.close();
-    await server?.close();
+    try {
+      if (browser) {
+        const forceClose = setTimeout(() => browser.process()?.kill(), 5000);
+        try { await browser.close(); }
+        finally { clearTimeout(forceClose); }
+      }
+    } finally {
+      await server?.close();
+    }
     const summary = summarize();
     await writeFile(resolve(out, 'anomalies.json'), JSON.stringify(anomalies, null, 2));
     await writeFile(resolve(out, 'summary.json'), JSON.stringify(summary, null, 2));
@@ -218,5 +239,7 @@ try {
     if (!summary.passed) process.exitCode = 1;
   } finally {
     await rmdir(lock);
+    process.removeListener('SIGINT', interrupt);
+    process.removeListener('SIGTERM', interrupt);
   }
 }
