@@ -30,7 +30,7 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     return entry && clearEntry(entry, position) ? entry : null;
   }
 
-  function toggle(position) {
+  function toggle(position, selected = null) {
     if (occupied) {
       const { id } = occupied;
       const car = dynamics.state(id);
@@ -67,7 +67,7 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       return true;
     }
 
-    const entry = nearby(position);
+    const entry = selected ?? nearby(position);
     if (!entry) return false;
     const id = entry.vehicleId;
     const claim = dynamics.enter(id, PLAYER, 'driver');

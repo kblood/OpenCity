@@ -147,6 +147,16 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   return {
     leak: startLeak,
     fire: startFire,
+    forget(id) {
+      const entry = live.get(id);
+      if (!entry) return;
+      entry.flow?.dispose();
+      if (entry.burning) {
+        fx.removeFlame(entry.fireId);
+        thermal.remove(entry.fireId);
+      }
+      live.delete(id);
+    },
     setQuality(next) { quality = next; smoke.setQuality(next.smoke); poolDirty = true; },
     tick(dt) {
       if (!this.active && !poolDirty) return false;

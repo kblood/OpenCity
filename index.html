@@ -17,6 +17,7 @@
         <div><dt>Quality</dt><dd id="quality">—</dd></div>
         <div><dt>Position</dt><dd id="position">—</dd></div>
       </dl>
+      <div id="wanted" role="status" aria-label="Wanted level 0 of 5">☆☆☆☆☆</div>
       <dl class="player-hud" aria-label="Player status">
         <div><dt>Health</dt><dd id="health">100</dd></div>
         <div><dt>Armor</dt><dd id="armor">40</dd></div>
@@ -35,7 +36,7 @@
       <section class="controls" aria-label="Controls">
         <p id="ammo-notice" role="status" hidden>Ammo collected</p>
         <p id="vehicle-message" role="status" hidden></p>
-        <p id="vehicle-prompt" hidden>Press <kbd>F</kbd> to enter</p>
+        <p id="vehicle-prompt" hidden>Press <kbd>F</kbd> to <span id="vehicle-action">enter</span></p>
         <div id="entry">
           <button type="button" id="capture" disabled>Loading city…</button>
           <p id="entry-message" role="status" hidden></p>

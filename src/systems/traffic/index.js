@@ -288,7 +288,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     let obstacle = Infinity, siren = false, avoid = 0;
     let playerBlocked = false;
     for (const other of nearby) {
-      if (other.role === 'police' && car.role === 'civilian') siren = true;
+      if (other.role === 'police' && !other.stationary && car.role === 'civilian') siren = true;
       if (!other.obstacle && other.kind !== 'pedestrian') continue;
       const at = other.kind === 'pedestrian' ? other.agent.position : other.pose;
       const dx = at.x - car.pose.x, dz = at.z - car.pose.z;
@@ -462,20 +462,22 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       return lane?.kind === 'lane' ? create(lane, Math.min(lane.length, Math.max(0, s)), options) : null;
     },
     dispatch(position, target, role = 'police') {
+      const goal = target && this.nearestLane(target);
       const candidates = network.lanes.filter(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const distance = dist(at, position);
-        return distance > 29 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
+        return distance > 32 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
           !network.isClosed(lane.id) && !scheduler.spatial.query(at.x, at.z, 8, ordinary).length;
-      });
-      candidates.sort((a, b) => {
-        const ideal = role === 'roadblock' ? 51 : 41;
-        return Math.abs(dist(sampleArc(a, a.length * 0.52), position) - ideal) -
-          Math.abs(dist(sampleArc(b, b.length * 0.52), position) - ideal);
-      });
-      const lane = candidates[0];
+      }).map(lane => {
+        const at = sampleArc(lane, lane.length * 0.52);
+        const radial = dist(at, position);
+        if (role === 'roadblock') return { lane, score: Math.abs(radial - 51) + (target ? dist(at, target) * 0.65 : 0) };
+        const direct = goal && lane.next.some(id => network.byId.get(id).outgoing === goal.id);
+        return { lane, score: Math.abs(radial - 41) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) };
+      }).sort((a, b) => a.score - b.score);
+      const lane = candidates[0]?.lane;
       if (!lane) return null;
-      const car = create(lane, lane.length * 0.52, { role, goal: target ? this.nearestLane(target)?.id : null });
+      const car = create(lane, lane.length * 0.52, { role, goal: goal?.id });
       if (role === 'roadblock' && car) network.setClosed(car.edge);
       return car;
     },

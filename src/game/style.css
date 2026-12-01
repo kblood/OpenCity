@@ -136,3 +136,18 @@ kbd { color: var(--accent); font: 700 0.79rem ui-monospace, Consolas, monospace;
 @media (max-width: 390px) {
   .telemetry { top: calc(var(--inset) + 52px); }
 }
+#wanted {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inset) + 52px);
+  right: var(--inset);
+  color: #e4e9e7;
+  font-size: 1.15rem;
+  letter-spacing: 0.19em;
+  text-shadow: 0 1px 5px #111b22;
+  pointer-events: none;
+}
+
+#wanted[data-state="pursuit"] { color: #ffcb65; }
+#wanted[data-state="search"] { color: #a9d8fa; }
+#wanted[data-state="cooling"] { color: #c7dce5; }

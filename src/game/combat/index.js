@@ -31,7 +31,8 @@ export function nearestHospital(spawns, position) {
   return chosen;
 }
 
-export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake }) {
+export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake,
+  scheduler, visibleAt, canCross, ambientTrace, ambientDamage }) {
   const states = WEAPONS.map(createWeaponState);
   const audio = createWeaponAudio();
   const view = createWeaponView(scene);
@@ -140,7 +141,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       if (car.id === id) push(1, [0, 1, 0]);
       else affect(at, push);
     }
-    pedestrians.hear(position, 70, now);
+    pedestrians.hear(position, 70, now, 'explosion');
     audio.play('explosion', { position });
     fxRunning = true;
     host.emit('combat:explosion', { id, position, radius });
@@ -153,7 +154,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
   function trace(from, to) {
     const wall = environment(from, to);
-    return nearestHit(wall, vehicles.trace(from, to), pedestrians.trace(from, to));
+    return nearestHit(wall, vehicles.trace(from, to), ambientTrace?.(from, to), pedestrians.trace(from, to));
   }
 
   function fireShot(profile) {
@@ -175,7 +176,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     shots++;
     audio.play(profile.id === 'tern' ? 'rifle' : 'shot');
     view.shot(muzzle, end, profile, now, blocked, quality.people > 2);
-    pedestrians.hear(chest.toArray(), profile.id === 'tern' ? 45 : 35, now);
+    const witnesses = pedestrians.hear(chest.toArray(), profile.id === 'tern' ? 45 : 35, now);
 
     function hard(target) {
       const glass = target.surface === 'glass';
@@ -195,6 +196,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         },
         vehicle(target, amount) {
           const car = vehicles.combatCars.find(car => car.id === target.id);
+          if (!car) {
+            hard(target);
+            const damaged = ambientDamage?.(target, amount);
+            if (damaged && hitsFuelTank(target.localPoint)) fire.leak(target.id);
+            return damaged;
+          }
           if (!car.destroyed && hitsFuelTank(target.localPoint)) fire.leak(target.id);
           hard(target);
           return vehicles.damage(target.id, target, amount);
@@ -203,7 +210,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       });
       if (damaged) hitUntil = now + 0.12;
     }
-    host.emit('combat:shot', { weapon: profile.id, ...lastShot });
+    host.emit('combat:shot', { weapon: profile.id, ...lastShot, position: chest.toArray(), witnesses });
   }
 
   function collect(observer) {
@@ -236,7 +243,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   }
 
   try {
-    pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit, wake });
+    pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit,
+      wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer });
     fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit });
   } catch (error) {
     dispose();
@@ -251,6 +259,10 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       pedestrians.hit({ id, point: detail.point, direction }, Math.min(115, detail.speed * 4.9),
         Math.max(12, detail.speed * 1.6), clock(), 'car');
     }),
+    host.on('vehicle:break-in', detail => audio.play('glass', { position: detail.position })),
+    host.on('vehicle:removed', ({ id }) => fire.forget(id)),
+    host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: [pose.x, pose.y ?? 0, pose.z] })),
+    host.on('police:siren', ({ pose }) => audio.play('siren', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
     host.on('vehicle:engine-fire', detail => { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }),
     host.on('vehicle:destroyed', detail => {
@@ -277,6 +289,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
     },
     unlock: audio.unlock,
+    pedestrians,
     action(code) {
       if (vehicles.driving || deadAt !== null) return;
       if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {
@@ -323,7 +336,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         dirty = true;
       }
       const observer = vehicles.target;
-      dirty = pedestrians.tick(now, observer, input.locked && deadAt === null, vehicles.combatCars, dt) || dirty;
+      dirty = pedestrians.tick(now, dt) || dirty;
       collect(observer);
       dirty = fire.tick(dt) || dirty;
       if (gore && gore.stats().particles > 0) { gore.update(Math.min(dt, 0.1)); dirty = true; }
@@ -353,7 +366,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fx.update(dt, now);
         fxRunning = fx.stats().particles.live > 0 || fire.active;
       }
-      if (aiming || fire.active) audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
+      audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
       const state = weapon.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);

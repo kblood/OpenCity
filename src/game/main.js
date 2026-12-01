@@ -8,12 +8,14 @@ import { createPlayer } from './player.js';
 import { createFollowCamera } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
 import { createCombat } from './combat/index.js';
+import { createCityLife, createVisibility } from './city/life.js';
+import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import './style.css';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice']
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
@@ -56,9 +58,12 @@ async function start() {
   const assetsURL = new URL('avatar-assets/', document.baseURI).href;
   const startLevel = qualityLevel(params.get('quality'));
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
+  const scheduler = createSimulationScheduler();
+  const visibleAt = createVisibility(camera);
+  const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat;
+  let player, vehicles, combat, life;
   let dirty = true;
   let raf = 0;
   let idleTimer = 0;
@@ -97,6 +102,9 @@ async function start() {
     shadowDraw = null;
     player.setShadows(settings.shadows);
     combat.setQuality(tier);
+    vehicles.updateLOD(vehicles.target, tier);
+    scheduler.setQuality(tier);
+    life.setQuality(tier);
     resize();
   }
 
@@ -151,6 +159,13 @@ async function start() {
     elements['drive-hud'].hidden = elements['drive-keys'].hidden = !drive;
     elements['walk-keys'].hidden = Boolean(drive);
     elements['vehicle-prompt'].hidden = !hud.nearby || aiming || combat.dead;
+    if (hud.nearby) elements['vehicle-action'].textContent = hud.nearby;
+    const wanted = life.wanted;
+    elements.wanted.dataset.state = wanted.state;
+    elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
+    const stars = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
+    if (elements.wanted.textContent !== stars) elements.wanted.textContent = stars;
+    life.render(position);
     if (drive) {
       elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
       elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
@@ -180,9 +195,10 @@ async function start() {
   function frame(now) {
     raf = 0;
     const movedCamera = !vehicles.driving && player.readInput();
-    vehicles.updateLOD(vehicles.target, QUALITY_NAMES[level]);
+    const lifeChanged = life.tick(now / 1000, { observer: vehicles.target, enabled: ambientEnabled,
+      running: input.locked && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
-    const simulate = player.active || vehicles.active || combat.physical;
+    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
@@ -198,9 +214,9 @@ async function start() {
     }
 
     const active = player.active || player.settling || vehicles.active || combat.continuous;
-    const idleHz = Math.max(settings.idleHz, combat.idleHz);
+    const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (dirty || combatChanged || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
+    if (dirty || lifeChanged || combatChanged || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     if (active || orbit.settling) wake();
@@ -251,8 +267,10 @@ async function start() {
     stopClock();
     clearTimeout(messageTimer);
     input.dispose();
+    life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
+    scheduler.dispose();
     player?.dispose();
     host.dispose();
     physics.dispose();
@@ -297,8 +315,13 @@ async function start() {
     });
     combat = await createCombat({
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
-      player, vehicles, input, hud: elements, wake,
+      player, vehicles, input, hud: elements, wake, scheduler, visibleAt,
+      canCross: id => life?.canCross(id),
+      ambientTrace: (from, to) => life?.trace(from, to),
+      ambientDamage: (hit, amount) => life?.damage(hit, amount),
     });
+    life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
+      assetsURL, signal: events.signal, visibleAt });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
@@ -307,6 +330,8 @@ async function start() {
       window.__opencity = {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
+        life: { getState: life.debug, spawnStopped: life.spawnStopped },
+        getFrameCount: () => renders,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         combat: { getState: combat.stats, aimAt: combat.aimAt },
         getState() {
@@ -320,6 +345,7 @@ async function start() {
             player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
             vehicles: vehicles.debug(),
             combat: combat.stats(),
+            traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps, fov: camera.fov },

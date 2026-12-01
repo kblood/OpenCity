@@ -1,0 +1,373 @@
+import * as THREE from 'three';
+import { createRng } from '../../vendor/extensions/ai/math.js';
+import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem } from '../../systems/traffic/index.js';
+import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
+import { COLLISION } from '../physics.js';
+import { centeredBox, nearestHit, traceBox } from '../combat/resolve.js';
+import { createLifeView, trafficPaint } from './life-view.js';
+
+const asPoint = ([x, y, z]) => ({ x, y, z });
+const asArray = ({ x, y = 0, z }) => [x, y, z];
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const sedan = centeredBox([0, 0.63, 0], [1.94, 1.0, 4.65]);
+const cabin = centeredBox([0, 1.26, 0.05], [1.50, 0.40, 2.1]);
+const direction = new THREE.Vector3();
+const origin = new THREE.Vector3();
+const orientation = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+
+export function createVisibility(camera) {
+  return point => {
+    const dx = point.x - camera.position.x, dz = point.z - camera.position.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 8) return true;
+    camera.getWorldDirection(direction);
+    const facing = Math.hypot(direction.x, direction.z);
+    const horizontal = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect);
+    return (dx * direction.x + dz * direction.z) >= Math.cos(horizontal / 2 + 0.23) * length * facing;
+  };
+}
+
+export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt }) {
+  const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
+  const pedestrians = combat.pedestrians;
+  const traffic = createTrafficSystem({
+    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit,
+    laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
+    adapter: {
+      idAvailable: vehicles.trafficIdAvailable,
+      visible: visibleAt,
+      attach: (car, tier) => vehicles.attachTraffic(car, tier, trafficPaint(car)),
+      detach: (car, reason) => reason === 'abandon' ? vehicles.abandonTraffic(car) : vehicles.detachTraffic(car),
+      read: vehicles.trafficPose,
+      control: vehicles.controlTraffic,
+      held: vehicles.holdTraffic,
+      crossing: pedestrians.crossing,
+    },
+  });
+  const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
+  const units = new Map(), roadblocks = new Set(), blockers = new Map(), policeBodies = new Map();
+  let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
+  let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
+  let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
+
+  function lineOfSight(a, b) {
+    return !physics.raycast([a.x, (a.y ?? 0) + 1.55, a.z], [b.x, (b.y ?? 0) + 1.15, b.z], { mask: COLLISION.city });
+  }
+
+  function witnesses(position, exclude, radius = 30) {
+    return scheduler.spatial.query(position.x, position.z, radius, person =>
+      person.kind === 'pedestrian' && !person.agent.dead && person.id !== exclude && lineOfSight(person.agent.position, position))
+      .map(person => ({ id: person.id, delay: person.guard ? 0.35 : 1.25 + person.rng.next() * 0.65 }));
+  }
+
+  function crime(type, position, candidates, exclude) {
+    if (!enabled) return;
+    const at = asPoint(position);
+    const observer = vehicles.target;
+    const nearPolice = [
+      ...pedestrians.officers,
+      ...[...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
+    ].filter(unit => dist(unit.position, at) < 33 && lineOfSight(unit.position, at))
+      .map(unit => ({ id: unit.id, delay: 0.32, official: true }));
+    const reports = [...nearPolice, ...(candidates ?? witnesses(at, exclude))];
+    // The occupied victim is the witness once safely out of the car.
+    if (type !== 'gunshot' && type !== 'breakIn' && type !== 'killing' && dist(at, observer) < 5 && exclude) {
+      reports.push({ id: exclude, delay: 2.05 });
+    }
+    wanted.crime(type, at, reports, time);
+  }
+
+  function removePolice() {
+    for (const id of units.keys()) traffic.remove(id, 'stand-down');
+    for (const id of roadblocks) traffic.remove(id, 'stand-down');
+    units.clear();
+    roadblocks.clear();
+    pedestrians.clearOfficers();
+    nextDispatch = 0;
+  }
+
+  function updatePolice(observer, now, dt) {
+    const positions = pedestrians.officers;
+    for (const [id, unit] of units) {
+      if (!traffic.get(id)) { units.delete(id); continue; }
+      if (!unit.onFoot) positions.push({ id, position: unit.actor.pose, range: 48 });
+    }
+    wanted.tick(now, { position: observer, units: positions, visible: (unit, at) => lineOfSight(unit.position, at),
+      validWitness: witness => witness.official || pedestrians.validWitness(witness.id) });
+    const stars = wanted.stars;
+    if (!stars) {
+      if (units.size || roadblocks.size) removePolice();
+      return;
+    }
+    const config = WANTED_QUALITY[quality];
+    const target = wanted.lastSeen ?? observer;
+    if (wanted.state !== 'cooling' && now >= nextDispatch) {
+      const ideal = Math.min(config.units, stars + (stars > 2 ? 1 : 0));
+      if (units.size < ideal) {
+        const actor = traffic.dispatch(target, target);
+        if (actor) {
+          units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now });
+          host.emit('police:dispatched', { id: actor.id, stars, position: asArray(actor.pose) });
+        }
+      }
+      if (stars >= 3 && roadblocks.size < config.roadblocks) {
+        const drive = vehicles.current;
+        const projected = drive && Math.abs(drive.speed) > 2
+          ? { x: target.x + drive.linear[0] / Math.abs(drive.speed) * 55, z: target.z + drive.linear[2] / Math.abs(drive.speed) * 55 }
+          : target;
+        const roadblock = traffic.dispatch(target, projected, 'roadblock') ?? traffic.dispatch(target, target, 'roadblock');
+        if (roadblock) {
+          roadblocks.add(roadblock.id);
+          host.emit('police:roadblock', { id: roadblock.id, lane: roadblock.edge, position: asArray(roadblock.pose) });
+        }
+      }
+      nextDispatch = now + (units.size > 1 ? 2.5 : 1);
+    }
+    let siren;
+    for (const unit of units.values()) {
+      if (unit.onFoot) continue;
+      const car = unit.actor;
+      const distance = dist(car.pose, observer);
+      if (distance < 70 && (!siren || distance < dist(siren.pose, observer))) siren = car;
+      if (wanted.state === 'cooling') continue;
+      if (unit.retargetAt == null || now >= unit.retargetAt) {
+        const ahead = wanted.state === 'pursuit' && vehicles.current;
+        const goal = ahead ? { x: target.x + ahead.linear[0] * 1.5, z: target.z + ahead.linear[2] * 1.5 } : target;
+        const lane = traffic.nearestLane(goal);
+        if (lane) traffic.retarget(car.id, lane.id);
+        unit.retargetAt = now + 1.2;
+      }
+      const closeToScene = Math.min(distance, dist(car.pose, target)) < 22 || now - unit.dispatchedAt > 6 &&
+        Math.min(distance, dist(car.pose, target)) < 32 && lineOfSight(car.pose, target);
+      if (!unit.deployed && closeToScene) {
+        unit.deployed = true;
+        arrived++;
+        host.emit('police:arrived', { id: car.id, position: asArray(car.pose), distance, stars });
+      }
+      if (unit.deployed && !vehicles.driving && (car.speed < 3.2 || now - unit.dispatchedAt > 16) &&
+          pedestrians.officers.length < config.officers && distance < 35) {
+        const { pose } = car;
+        const point = [pose.x - Math.cos(pose.yaw) * 1.84, 0.1, pose.z + Math.sin(pose.yaw) * 1.84];
+        const id = pedestrians.occupant(point, now, 'officer', asArray(target));
+        if (id) {
+          traffic.makeStationary(car.id);
+          unit.onFoot = true;
+          host.emit('police:on-foot', { id, vehicleId: car.id, position: point });
+        }
+      }
+    }
+    if (siren && now >= nextSiren) {
+      nextSiren = now + 1.3;
+      host.emit('police:siren', { id: siren.id, pose: siren.pose, dt });
+    }
+  }
+
+  const offs = [
+    scheduler.register('wanted', {
+      rate: () => wanted.active || units.size ? WANTED_QUALITY[quality].hz : 0,
+      update: (dt, now, { observer }) => updatePolice(observer, now, dt),
+    }),
+    scheduler.register('parked-cars', {
+      rate: context => context.lodDirty || context.active || vehicles.active ? (context.active ? 10 : 5) : 0,
+      update(dt, now, context) {
+        vehicles.updateLOD(context.observer, quality);
+        context.didLOD = true;
+      },
+    }),
+    host.on('combat:shot', detail => {
+      crime('gunshot', detail.position, detail.witnesses);
+      const at = asPoint(detail.position);
+      for (const car of scheduler.spatial.query(at.x, at.z, 42,
+        item => item.kind === 'traffic' && item.role === 'civilian')) {
+        if (detail.id === car.id || dist(at, car.pose) < 24 && lineOfSight(at, car.pose)) traffic.react(car.id, 'flee');
+      }
+      if (detail.id && traffic.get(detail.id)?.role === 'police') {
+        crime('policeAssault', detail.position, [{ id: detail.id, official: true, delay: 0.5 }]);
+      }
+    }),
+    host.on('combat:pedestrian-hit', detail => {
+      if (detail.cause !== 'shot' && detail.cause !== 'car' && detail.cause !== 'explosion') return;
+      if (detail.cause === 'car') return;
+      const at = vehicles.target;
+      const candidates = detail.police ? [{ id: detail.id, official: true, delay: 0.45 }] : undefined;
+      crime(detail.police ? 'policeAssault' : detail.health ? 'assault' : 'killing', asArray(at), candidates, detail.id);
+    }),
+    host.on('vehicle:pedestrian-hit', detail => {
+      if (detail.id !== vehicles.current?.id || !detail.other?.userData.pedestrianId) return;
+      const id = detail.other.userData.pedestrianId;
+      const actor = pedestrians.stats(time).actors.find(person => person.id === id);
+      if (!actor) return;
+      crime(actor.police ? 'policeAssault' : actor.health ? 'assault' : 'killing', asArray(vehicles.target),
+        actor.police ? [{ id, official: true, delay: 0.5 }] : undefined, id);
+    }),
+    host.on('vehicle:impact', detail => {
+      traffic.collision(detail.id, time + 2.4);
+      if (detail.point && detail.speed > 5.2) pedestrians.hear(detail.point, Math.min(37, detail.speed * 2.9), time, 'impact');
+    }),
+    host.on('combat:fuel-leak', ({ id }) => traffic.collision(id, time + 7)),
+    host.on('vehicle:engine-fire', detail => traffic.react(detail.id, 'abandon')),
+    host.on('vehicle:destroyed', detail => traffic.react(detail.id, 'abandon')),
+    host.on('vehicle:tire-punctured', detail => traffic.react(detail.id, 'abandon')),
+    host.on('vehicle:tire-rim', detail => { if (detail.cause === 'shot') traffic.react(detail.id, 'abandon'); }),
+    host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
+    host.on('vehicle:abandoned', detail => {
+      pedestrians.occupant(detail.exit, time, 'flee', detail.position);
+      if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
+    }),
+    host.on('vehicle:carjacked', detail => {
+      traffic.remove(detail.id, 'carjack');
+      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position);
+      if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
+      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
+    }),
+    host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
+    host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
+  ];
+
+  vehicles.setAmbientEntry((from, range) => {
+    let best;
+    const location = asPoint(from);
+    for (const car of scheduler.spatial.query(location.x, location.z, 5,
+      item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' && item.speed <= CARJACK_SPEED)) {
+      const { x, z, yaw } = car.pose;
+      const entry = { x: x - 1.42 * Math.cos(yaw) + 0.374 * Math.sin(yaw),
+        z: z + 1.42 * Math.sin(yaw) + 0.374 * Math.cos(yaw) };
+      const distance = dist(location, entry);
+      if (distance >= range || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
+      best = { actor: car, paint: trafficPaint(car), distance };
+    }
+    return best;
+  });
+
+  function syncObstacles(observer) {
+    const current = vehicles.current?.id;
+    const live = new Set();
+    if (!vehicles.driving) {
+      live.add('city:player');
+      scheduler.spatial.set('city:player', observer.x, observer.z, { kind: 'player', obstacle: true, pose: observer });
+    }
+    for (const car of vehicles.obstacles) {
+      const { id } = car;
+      const pose = asPoint(car.position);
+      live.add(id);
+      let item = blockers.get(id);
+      if (!item) blockers.set(id, item = { kind: '', obstacle: true, pose, speed: 0 });
+      Object.assign(item, { kind: id === current ? 'player-car' : 'parked', pose, speed: Math.abs(car.speed) });
+      scheduler.spatial.set(id, pose.x, pose.z, item);
+    }
+    if (!live.has('city:player')) scheduler.spatial.remove('city:player');
+    for (const [id] of blockers) {
+      if (live.has(id)) continue;
+      blockers.delete(id);
+      scheduler.spatial.remove(id);
+    }
+  }
+
+  function syncPoliceBodies(observer) {
+    for (const [id, body] of policeBodies) {
+      const car = traffic.get(id);
+      if (car && dist(car.pose, observer) < 52) continue;
+      physics.remove(body);
+      policeBodies.delete(id);
+    }
+    for (const id of [...roadblocks, ...[...units].filter(([, unit]) => unit.onFoot).map(([id]) => id)]) {
+      const car = traffic.get(id);
+      if (!car || policeBodies.has(id) || dist(car.pose, observer) > 38) continue;
+      const { x, y = 0, z, yaw } = car.pose;
+      const body = physics.addBody({ type: 'box', size: [1.87, 1.24, 4.52] }, 0,
+        { position: [x, y + 0.63, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] },
+        { group: COLLISION.vehicle, userData: { vehicleId: id, surface: 'police-car' } });
+      policeBodies.set(id, body);
+    }
+  }
+
+  return {
+    activePhysics: () => active && traffic.physical,
+    get wanted() { return wanted; },
+    get active() { return active; },
+    get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
+    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); },
+    phase(id) { return traffic.phase(id); },
+    canCross(id) {
+      const phase = traffic.phase(id);
+      if (phase && !phase.pedestrian) return false;
+      for (const car of traffic.cars) if (traffic.network.byId.get(car.edge).intersection === id) return false;
+      return true;
+    },
+    tick(now, { running, enabled: ambient, observer, lodDirty }) {
+      time = now;
+      enabled = ambient;
+      active = enabled && running;
+      const wasActive = lastWasActive;
+      if (wasActive !== active) nextGraphics = -Infinity;
+      if (wasActive && !active) traffic.suspend();
+      const moved = dist(observer, previousObserver) > 0.4;
+      if (active || moved || lodDirty || vehicles.active || wasActive) syncObstacles(observer);
+      if (lodDirty || moved) scheduler.invalidate('parked-cars');
+      const context = { active, observer, lodDirty: lodDirty || moved,
+        population: pedestrians.prepare(now, observer, running) };
+      scheduler.tick(now, context);
+      if (wanted.active || policeBodies.size) syncPoliceBodies(observer);
+      if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
+      lastWasActive = active;
+      if (moved) nextGraphics = -Infinity;
+      return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
+    },
+    render(observer) {
+      if (time < nextGraphics) return;
+      const start = performance.now();
+      rendered = view.render(traffic, observer, quality, time, TRAFFIC_QUALITY[quality].draw);
+      visualCalls++;
+      visualMs += performance.now() - start;
+      nextGraphics = active ? time + 1 / TRAFFIC_QUALITY[quality].hz[0] - 0.002 : Infinity;
+    },
+    trace(from, to) {
+      let best = null;
+      for (const car of traffic.cars) {
+        if (car.physics || vehicles.trafficState(car.id)) continue;
+        const { x, y = 0, z, yaw } = car.pose;
+        origin.set(x, y, z);
+        orientation.setFromAxisAngle(UP, yaw);
+        const shell = traceBox(from, to, origin, orientation, sedan);
+        const glass = traceBox(from, to, origin, orientation, cabin);
+        const hit = nearestHit(shell, glass);
+        if (hit) best = nearestHit(best, { ...hit, id: car.id, kind: 'vehicle', surface: hit === glass ? 'glass' : 'metal' });
+      }
+      return best;
+    },
+    damage(hit, amount) {
+      const car = traffic.get(hit.id);
+      if (!car || !vehicles.attachTraffic(car, 'low', trafficPaint(car))) return false;
+      car.physics = 'low';
+      traffic.collision(car.id, time + 2.2);
+      return vehicles.damage(car.id, hit, amount);
+    },
+    debug() {
+      return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),
+        cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, edge: car.edge, position: asArray(car.pose),
+          yaw: car.pose.yaw, speed: car.speed, physics: car.physics, passenger: car.passenger, s: car.s })),
+        wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length } };
+    },
+    spawnStopped(laneId) {
+      const lane = traffic.network.byId.get(laneId);
+      if (!lane) return null;
+      const turn = lane.next.map(id => traffic.network.byId.get(id))
+        .find(edge => traffic.phase(edge.intersection)?.green !== edge.group);
+      if (!turn) return null;
+      const car = traffic.spawn(laneId, lane.length - 4.1, { speed: 0, goal: turn.outgoing });
+      if (!car) return null;
+      const { x, z, yaw } = car.pose;
+      const position = [x - Math.cos(yaw) * 1.94 + Math.sin(yaw) * 0.374, 0,
+        z + Math.sin(yaw) * 1.94 + Math.cos(yaw) * 0.374];
+      return { id: car.id, position, yaw: yaw + Math.PI / 2 };
+    },
+    dispose() {
+      for (const off of offs) off();
+      for (const body of policeBodies.values()) physics.remove(body);
+      policeBodies.clear();
+      traffic.dispose();
+      view.dispose();
+    },
+  };
+}
