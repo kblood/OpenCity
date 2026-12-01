@@ -69,6 +69,6 @@ export function damagePlayer(health, armor, damage) {
 export function routeHit(hit, weapon, { pedestrian, vehicle, world }) {
   if (!hit) return null;
   if (hit.kind === 'pedestrian') return pedestrian(hit, weapon.damage, weapon.impulse);
-  if (hit.kind === 'vehicle') return vehicle(hit, weapon.vehicleDamage);
+  if (hit.kind === 'vehicle') return vehicle(hit, weapon.vehicleDamage, weapon.tireDamage);
   return world(hit);
 }

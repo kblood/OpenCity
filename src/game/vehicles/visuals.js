@@ -61,7 +61,7 @@ export async function loadAsterModels(baseURL) {
       const binding = bindVehicleVisual(root, { THREE });
       const wheels = WHEELS.map(id => {
         const pivot = root.getObjectByName(`Steer_${id}`);
-        return { pivot, position: pivot.position.clone(), rotation: pivot.quaternion.clone() };
+        return { pivot, rotation: pivot.quaternion.clone() };
       });
       const inverse = new THREE.Quaternion();
       const rotation = new THREE.Quaternion();
@@ -73,17 +73,16 @@ export async function loadAsterModels(baseURL) {
           root.position.fromArray(state.position);
           root.quaternion.fromArray(state.quaternion);
           inverse.copy(root.quaternion).invert();
-          binding.update(core);
+          binding.update(core, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM });
           if (destroyed !== state.destroyed) {
             destroyed = state.destroyed;
             for (const [material, instance] of instances) {
               if (material.name.startsWith('Paint_')) instance.color.set(destroyed ? '#282726' : paint);
             }
           }
-          wheels.forEach(({ pivot, position, rotation: rest }, i) => {
+          wheels.forEach(({ pivot, rotation: rest }, i) => {
             const wheel = state.wheels[i];
             if (wheel) pivot.position.fromArray(wheel.position).sub(root.position).applyQuaternion(inverse);
-            else pivot.position.copy(position);
             if (i < 2) pivot.quaternion.copy(rest).multiply(rotation.setFromAxisAngle(up, state.steerRad));
           });
         },

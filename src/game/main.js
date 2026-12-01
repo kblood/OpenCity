@@ -15,7 +15,8 @@ import './style.css';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action']
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action',
+  'tire-status', 'vehicle-tires']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
@@ -61,6 +62,7 @@ async function start() {
   const scheduler = createSimulationScheduler();
   const visibleAt = createVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
+  const test = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1' ? {} : undefined;
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life;
@@ -74,6 +76,7 @@ async function start() {
   let fps = 0;
   let renders = 0;
   let steps = 0;
+  let onFrame = frame;
   let shadowDraw = null;
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
 
@@ -126,7 +129,7 @@ async function start() {
 
   function wake() {
     clearTimeout(idleTimer);
-    if (!raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(frame);
+    if (!raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(onFrame);
   }
 
   function vehicleMessage(text) {
@@ -171,6 +174,10 @@ async function start() {
       elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
       elements.fuel.textContent = `${hud.core.fuel.amountL.toFixed(1)} L`;
       elements['vehicle-health'].textContent = `${Math.round(drive.health * 100)}%`;
+      const tires = Object.entries(drive.tires).filter(([, tire]) => tire.state !== 'intact')
+        .map(([wheel, tire]) => `${wheel} ${tire.state === 'punctured' ? `${Math.ceil(tire.pressure * 100)}%` : tire.state}`);
+      elements['tire-status'].hidden = !tires.length;
+      if (tires.length) elements['vehicle-tires'].textContent = tires.join(' · ');
     }
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
@@ -242,6 +249,7 @@ async function start() {
       if (!combat || combat.dead) return;
       try {
         if (code === 'KeyF') vehicles.toggle();
+        if (code === 'KeyG') vehicles.recover();
         if (code === 'KeyK') vehicles.quickSave();
         if (code === 'KeyL') {
           vehicles.quickLoad();
@@ -305,7 +313,7 @@ async function start() {
       onTeleport() { orbit.reset(); dirty = true; wake(); },
     });
     vehicles = await createCityVehicles({
-      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, signal: events.signal,
+      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, signal: events.signal, test,
       stepWorld(dt) {
         player.beforeStep();
         physics.adapter.stepFixed(dt);
@@ -315,17 +323,36 @@ async function start() {
     });
     combat = await createCombat({
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
-      player, vehicles, input, hud: elements, wake, scheduler, visibleAt,
+      player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: id => life?.canCross(id),
       ambientTrace: (from, to) => life?.trace(from, to),
-      ambientDamage: (hit, amount) => life?.damage(hit, amount),
+      ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options),
     });
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
-      assetsURL, signal: events.signal, visibleAt });
+      assetsURL, signal: events.signal, visibleAt, test });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
     window.addEventListener('resize', resize, { signal: events.signal });
+    if (test) {
+      const { createTestScenarios } = await import('./scenarios.js');
+      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
+        wake, vehicleMessage, message: () => elements['vehicle-message'].textContent });
+      window.__opencityTest = scenarios.api;
+      const updateCamera = orbit.update;
+      orbit.update = (position, yaw, pitch, dt, drive, aiming) => {
+        if (aiming && scenarios.trackAim()) {
+          yaw = player.viewYaw;
+          pitch = player.viewPitch - combat.recoil;
+        }
+        updateCamera(position, yaw, pitch, dt, drive, aiming);
+      };
+      onFrame = now => {
+        const previous = renders;
+        frame(now);
+        if (renders !== previous) scenarios.recordFrame(now);
+      };
+    }
     if (params.get('debug') === '1') {
       window.__opencity = {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },

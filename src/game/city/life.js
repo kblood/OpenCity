@@ -3,18 +3,15 @@ import { createRng } from '../../vendor/extensions/ai/math.js';
 import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem } from '../../systems/traffic/index.js';
 import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
 import { COLLISION } from '../physics.js';
-import { centeredBox, nearestHit, traceBox } from '../combat/resolve.js';
+import { nearestHit } from '../combat/resolve.js';
+import { traceAster } from '../vehicles/trace.js';
+import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createLifeView, trafficPaint } from './life-view.js';
 
 const asPoint = ([x, y, z]) => ({ x, y, z });
 const asArray = ({ x, y = 0, z }) => [x, y, z];
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const sedan = centeredBox([0, 0.63, 0], [1.94, 1.0, 4.65]);
-const cabin = centeredBox([0, 1.26, 0.05], [1.50, 0.40, 2.1]);
 const direction = new THREE.Vector3();
-const origin = new THREE.Vector3();
-const orientation = new THREE.Quaternion();
-const UP = new THREE.Vector3(0, 1, 0);
 
 export function createVisibility(camera) {
   return point => {
@@ -28,7 +25,7 @@ export function createVisibility(camera) {
   };
 }
 
-export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt }) {
+export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
   const pedestrians = combat.pedestrians;
   const traffic = createTrafficSystem({
@@ -43,6 +40,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       control: vehicles.controlTraffic,
       held: vehicles.holdTraffic,
       crossing: pedestrians.crossing,
+      stopped: car => stopped(vehicles.trafficState(car.id)),
+      recover(car, now) {
+        const { tipped, ready } = updateTrafficRecovery(car, vehicles.trafficState(car.id), now);
+        if (!tipped) return false;
+        traffic.collision(car.id, now + 1);
+        if (ready) vehicles.recover(car.id);
+        return true;
+      },
     },
   });
   const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
@@ -128,6 +133,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     for (const unit of units.values()) {
       if (unit.onFoot) continue;
       const car = unit.actor;
+      if (car.abandoning) continue;
       const distance = dist(car.pose, observer);
       if (distance < 70 && (!siren || distance < dist(siren.pose, observer))) siren = car;
       if (wanted.state === 'cooling') continue;
@@ -206,10 +212,11 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (detail.point && detail.speed > 5.2) pedestrians.hear(detail.point, Math.min(37, detail.speed * 2.9), time, 'impact');
     }),
     host.on('combat:fuel-leak', ({ id }) => traffic.collision(id, time + 7)),
-    host.on('vehicle:engine-fire', detail => traffic.react(detail.id, 'abandon')),
-    host.on('vehicle:destroyed', detail => traffic.react(detail.id, 'abandon')),
-    host.on('vehicle:tire-punctured', detail => traffic.react(detail.id, 'abandon')),
-    host.on('vehicle:tire-rim', detail => { if (detail.cause === 'shot') traffic.react(detail.id, 'abandon'); }),
+    host.on('vehicle:engine-fire', detail => traffic.stopDamaged(detail.id)),
+    host.on('vehicle:destroyed', detail => traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-punctured', detail => traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-flat', detail => traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-rim', detail => traffic.stopDamaged(detail.id)),
     host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
     host.on('vehicle:abandoned', detail => {
       pedestrians.occupant(detail.exit, time, 'flee', detail.position);
@@ -282,6 +289,29 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     }
   }
 
+  if (test) test.life = {
+    wanted(stars) {
+      removePolice();
+      wanted.clear();
+      const { x, y, z } = vehicles.target;
+      const reports = [[], ['gunshot'], ...[1, 2, 3, 4].map(count => Array(count).fill('policeAssault'))][stars];
+      reports.forEach((type, i) => wanted.crime(type, { x, y, z },
+        [{ id: `scenario-witness-${i}`, delay: 0, official: true }], time));
+      wanted.tick(time, { position: vehicles.target });
+      return wanted.stats();
+    },
+    traffic(point, role) {
+      const lane = traffic.nearestLane(point);
+      const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed: role === 'police' ? 5 : 2 });
+      vehicles.attachTraffic(car, 'low', trafficPaint(car));
+      car.physics = 'low';
+      traffic.collision(car.id, Infinity);
+      if (role === 'police') units.set(car.id, { actor: car, onFoot: false, deployed: false, dispatchedAt: time });
+      return car.id;
+    },
+    remove(id) { traffic.remove(id, 'scenario'); },
+  };
+
   return {
     activePhysics: () => active && traffic.physical,
     get wanted() { return wanted; },
@@ -327,21 +357,17 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       for (const car of traffic.cars) {
         if (car.physics || vehicles.trafficState(car.id)) continue;
         const { x, y = 0, z, yaw } = car.pose;
-        origin.set(x, y, z);
-        orientation.setFromAxisAngle(UP, yaw);
-        const shell = traceBox(from, to, origin, orientation, sedan);
-        const glass = traceBox(from, to, origin, orientation, cabin);
-        const hit = nearestHit(shell, glass);
-        if (hit) best = nearestHit(best, { ...hit, id: car.id, kind: 'vehicle', surface: hit === glass ? 'glass' : 'metal' });
+        best = nearestHit(best, traceAster(from, to, { id: car.id, position: [x, y, z],
+          quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }));
       }
       return best;
     },
-    damage(hit, amount) {
+    damage(hit, amount, options) {
       const car = traffic.get(hit.id);
       if (!car || !vehicles.attachTraffic(car, 'low', trafficPaint(car))) return false;
       car.physics = 'low';
       traffic.collision(car.id, time + 2.2);
-      return vehicles.damage(car.id, hit, amount);
+      return vehicles.damage(car.id, hit, amount, options);
     },
     debug() {
       return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),

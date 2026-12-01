@@ -1,21 +1,20 @@
 import * as THREE from 'three';
 import { createVehicleSystem } from '../../vendor/extensions/vehicle/index.js';
-import { ASTER_DYNAMICS, createVehicleDynamicsSystem } from '../../vendor/extensions/vehicle-dynamics/index.js';
+import { ASTER_DYNAMICS, WHEEL_NAMES, createVehicleDynamicsSystem } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port.js';
 import seats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
 import { COLLISION, FIXED_STEP } from '../physics.js';
-import { centeredBox, nearestHit, traceBox } from '../combat/resolve.js';
+import { nearestHit } from '../combat/resolve.js';
 import { vehicleDamageEvents } from '../combat/vehicle-damage.js';
 import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
 import { parkedCars, vehicleLOD } from './parking.js';
-import { createVehicleInteraction } from './interaction.js';
+import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
+import { traceAster } from './trace.js';
 import { loadAsterModels } from './visuals.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
 const ALL = SOLIDS | COLLISION.player | COLLISION.pedestrian;
-const AsterBody = centeredBox(ASTER_DYNAMICS.chassisOffsetM, ASTER_DYNAMICS.chassisSizeM);
-const AsterCabin = centeredBox([0, 1.26, 0.05], [1.50, 0.40, 2.1]);
 const RADIUS = 0.34;
 const PARKED = { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: true };
 const FRONT_DOORS = ['door_fl', 'door_fr'];
@@ -32,7 +31,20 @@ function isMoving(state) {
     Math.abs(state.linear[1]) > 0.16 || Math.hypot(...state.angular) > 0.09;
 }
 
-export async function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, signal }) {
+function escapeAnchors(car) {
+  const yaw = heading(car.quaternion);
+  const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+  const at = new THREE.Vector3(car.position[0], car.position[1], car.position[2]);
+  const world = local => new THREE.Vector3().fromArray(local).applyQuaternion(q).add(at).toArray();
+  return [
+    { door: 'door_fl', entry: world([-1.1, 0, 0.374]), exit: world([-2.05, 0, 0.374]) },
+    { door: 'door_fr', entry: world([1.1, 0, 0.374]), exit: world([2.05, 0, 0.374]) },
+    { entry: world([0, 0, 2.2]), exit: world([0, 0, 2.95]) },
+    { entry: world([0, 0, -2.2]), exit: world([0, 0, -2.95]) },
+  ];
+}
+
+export async function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, signal, test }) {
   const models = await loadAsterModels(new URL('vehicle-assets/', document.baseURI));
   if (signal.aborted) {
     models.dispose();
@@ -63,6 +75,14 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
       if (events.length > 32) events.shift();
     }
+    if (name.startsWith('vehicle:tire-')) {
+      const car = lookup.get(detail.id);
+      if (car) car.dirty = true;
+      if (detail.cause === 'shot' || interaction.id === detail.id) {
+        const label = { FL: 'Front left', FR: 'Front right', RL: 'Rear left', RR: 'Rear right' }[detail.wheel];
+        message(`${label} tire · ${detail.state === 'rim' ? 'riding on the rim' : detail.state}`);
+      }
+    }
     if (name === 'vehicle:pedestrian-hit' && detail.other?.userData.player && detail.id !== interaction.protectedId) {
       player.hitByCar(detail.impulse);
       emit('player:knock-down', detail);
@@ -88,7 +108,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     const [x, y, z] = anchor.exit;
     const ignore = dynamics.body(id);
     const mask = COLLISION.city;
-    const floor = physics.raycast([x, y + 0.65, z], [x, y - 0.8, z], { mask });
+    const floor = physics.raycast([x, y + 0.65, z], [x, y - 1.6, z], { mask });
     if (!floor || floor.normal[1] < 0.65) return null;
     const ex = x - anchor.entry[0], ez = z - anchor.entry[2], length = Math.hypot(ex, ez);
     const dx = ex / length, dz = ez / length;
@@ -98,7 +118,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       const endX = x + shiftX, endZ = z + shiftZ;
       for (const height of [0.2, 0.87, 1.53]) {
         const py = ground + height;
-        if (physics.raycast([anchor.entry[0] + shiftX, py, anchor.entry[2] + shiftZ],
+        if (physics.raycast([anchor.entry[0] + shiftX - dx * 0.65, py, anchor.entry[2] + shiftZ - dz * 0.65],
           [endX + dx * RADIUS, py, endZ + dz * RADIUS], { mask: SOLIDS, ignore, skipBackfaces: false })) return null;
       }
       if (physics.raycast([endX, ground + 0.06, endZ], [endX, ground + 1.81, endZ],
@@ -115,7 +135,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
   }
 
   const interaction = createVehicleInteraction({
-    core, dynamics, exitTarget, message, emit,
+    core, dynamics, exitTarget, escapeAnchors, message, emit,
     clearEntry(entry, from) {
       const start = [from[0], from[1] + 0.65, from[2]];
       const end = [entry.entry[0], entry.entry[1] + 0.65, entry.entry[2]];
@@ -146,6 +166,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
   }
 
   function forget(car) {
+    interaction.forget(car.id);
     dynamics.remove(car.id);
     core.remove(car.id);
     for (const model of Object.values(car.visuals)) model.dispose();
@@ -154,26 +175,61 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     emit('vehicle:removed', { id: car.id });
   }
 
+  function recover(car) {
+    const state = dynamics.state(car.id);
+    if (state.destroyed || state.engineFire || upY(state) >= 0.75 || !stopped(state)) return false;
+    const [x, y, z] = state.position;
+    const floor = physics.raycast([x, y + 1, z], [x, y - 2, z], { mask: COLLISION.city });
+    if (!floor || floor.normal[1] < 0.85) return false;
+    const yaw = heading(state.quaternion);
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const at = new THREE.Vector3().fromArray(floor.point);
+    const world = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q).add(at).toArray();
+    const ignore = dynamics.body(car.id);
+    for (const height of [0.35, 1.2]) {
+      for (const lateral of [-1, 0, 1]) {
+        if (physics.raycast(world(lateral, height, -2.35), world(lateral, height, 2.35),
+          { mask: ALL, ignore, skipBackfaces: false })) return false;
+      }
+      for (const longitudinal of [-2.35, 0, 2.35]) {
+        if (physics.raycast(world(-1, height, longitudinal), world(1, height, longitudinal),
+          { mask: ALL, ignore, skipBackfaces: false })) return false;
+      }
+    }
+    const center = at.add(new THREE.Vector3(...ASTER_DYNAMICS.centerM)).toArray();
+    physics.hold(ignore, { position: center, quaternion: q.toArray() });
+    physics.release(ignore, [0, 0, 0], [0, 0, 0]);
+    car.state = dynamics.state(car.id);
+    car.dirty = true;
+    emit('vehicle:recovered', { id: car.id, position: floor.point });
+    return true;
+  }
+
   let ambientEntry = () => null;
   function nearby(from) {
     let best = interaction.nearby(from);
-    if (best && (lookup.get(best.vehicleId)?.ambient || core.state(best.vehicleId).parts.door_fl.locked)) best = null;
+    if (best) {
+      const car = lookup.get(best.vehicleId);
+      if (car.ambient || core.state(car.id).parts.door_fl.locked) best = null;
+      else best.refusal = entryRefusal(car.state);
+    }
     for (const car of cars) {
       const state = car.state;
       if (Math.hypot(state.position[0] - from[0], state.position[2] - from[2]) > 5) continue;
-      if (state.destroyed || state.engineFire || Math.hypot(state.linear[0], state.linear[2]) > CARJACK_SPEED) continue;
+      if (Math.hypot(state.linear[0], state.linear[2]) > CARJACK_SPEED) continue;
+      const refusal = entryRefusal(state);
       const occupied = car.ambient && car.driver;
       const parts = core.state(car.id).parts;
       for (const seat of occupied ? ['driver'] : ['driver', 'front-passenger']) {
         const anchor = dynamics.seatPose(car.id, seat);
         const locked = parts[anchor.door].locked;
-        if (!occupied && !locked) continue;
+        if (!occupied && !locked && !refusal) continue;
         const distance = Math.hypot(...anchor.entry.map((value, i) => value - from[i]));
         if (distance > 2.45 || distance >= (best?.distance ?? Infinity)) continue;
         if (physics.raycast([from[0], from[1] + 0.66, from[2]],
           [anchor.entry[0], anchor.entry[1] + 0.66, anchor.entry[2]],
           { mask: SOLIDS, ignore: dynamics.body(car.id), skipBackfaces: false })) continue;
-        best = { vehicleId: car.id, seat, distance, occupied, locked, ...anchor };
+        best = { vehicleId: car.id, seat, distance, occupied, locked, refusal, ...anchor };
       }
     }
     return best;
@@ -236,27 +292,31 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       passenger: actor.passenger ? dynamics.seatPose(car.id, 'front-passenger').exit : null, police: actor.role === 'police' });
   }
 
+  const deflating = state => WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'punctured');
+
   function refresh() {
     for (const car of cars) {
-      if (car.state.tier === 'minimal' && !car.dirty) continue;
       const old = car.state;
+      if (old.tier === 'minimal' && !car.dirty && !deflating(old)) continue;
       car.state = dynamics.state(car.id);
       car.dirty ||= old.position.some((value, i) => value !== car.state.position[i]) ||
-        old.quaternion.some((value, i) => value !== car.state.quaternion[i]) || car.id === interaction.id;
+        old.quaternion.some((value, i) => value !== car.state.quaternion[i]) || car.id === interaction.id ||
+        WHEEL_NAMES.some(wheel => old.tires[wheel].radiusScale !== car.state.tires[wheel].radiusScale);
     }
   }
 
-  function damage(id, hit, amount, destroy = false) {
+  function damage(id, hit, amount, { destroy = false, tireDamage } = {}) {
     const car = lookup.get(id);
     if (!car || car.state.destroyed) return false;
-    if (hit.kind === 'vehicle' && hit.surface !== 'glass' && hit.localPoint[1] < 0.65) {
-      const wheel = dynamics.wheelAt?.(id, hit.point, 0.38);
-      if (wheel && dynamics.damageTire) {
-        dynamics.damageTire(id, wheel, { point: hit.point, cause: 'shot' });
+    if (hit.surface === 'tire') {
+      const wheel = dynamics.wheelAt(id, hit.point);
+      if (wheel) {
+        dynamics.damageTire(id, wheel, { amount: tireDamage, point: hit.point, cause: 'shot' });
         car.state = dynamics.state(id);
         car.dirty = true;
         return true;
       }
+      return false;
     }
     // P1 exposes staged restore as its public damage-state write boundary.
     // Do not publish restore notifications for a shot, or reset the combat scene.
@@ -303,6 +363,56 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     },
   });
 
+  if (test) {
+    let sequence = 1_000_000;
+    test.vehicles = {
+      spawn(at, { yaw = 0, locked = false } = {}) {
+        const car = { id: `traffic-${++sequence}`, position: at, yaw, paint: '#396c6b' };
+        lookup.set(car.id, car);
+        cars.push(car);
+        addCar(car, 'low');
+        if (locked) for (const door of FRONT_DOORS) core.setLocked(car.id, door, true);
+        return car.id;
+      },
+      remove(id) { if (lookup.has(id)) forget(lookup.get(id)); },
+      entry(id, seat = 'driver') { return dynamics.seatPose(id, seat); },
+      pose(id, motion) {
+        const snapshot = dynamics.capture();
+        const saved = snapshot.vehicles.find(car => car.id === id);
+        Object.assign(saved.motion, motion);
+        dynamics.prepareRestore(snapshot).commit();
+        const car = lookup.get(id);
+        car.state = dynamics.state(id);
+        car.dirty = true;
+        syncMasks();
+      },
+      flatTire(id, wheel) {
+        const snapshot = dynamics.capture();
+        const saved = snapshot.vehicles.find(car => car.id === id);
+        const { deflateSeconds, punctureAmount } = saved.tuning.tireDamage;
+        saved.tires[WHEEL_NAMES.indexOf(wheel)] = {
+          state: 'flat', damage: punctureAmount, deflateSeconds, flatDriveSeconds: 0,
+        };
+        dynamics.prepareRestore(snapshot).commit();
+        const car = lookup.get(id);
+        car.state = dynamics.state(id);
+        car.dirty = true;
+        syncMasks();
+        vehicleEvent('vehicle:tire-flat', { id, wheel, ...car.state.tires[wheel], amount: 0, point: null, cause: 'scenario' });
+      },
+      read(id) {
+        const car = lookup.get(id);
+        return car && { ...dynamics.state(id), ambient: Boolean(car.ambient), driver: Boolean(car.driver),
+          running: core.state(id).running, controls: core.state(id).controls };
+      },
+      tireVisualScale(id, wheel) {
+        const car = lookup.get(id);
+        const root = car?.visuals[car.mesh]?.root;
+        return root?.getObjectByName(`Wheel_${wheel}__Rubber_Tire`)?.scale.x;
+      },
+    };
+  }
+
   return {
     toggle() {
       if (carjack.state) return false;
@@ -313,6 +423,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
         if (rail && attachTraffic(rail.actor, 'low', rail.paint)) rail.actor.physics = 'low';
         const entry = rail ? nearby(from) : first;
         if (!entry) return false;
+        if (entry.refusal || entryRefusal(lookup.get(entry.vehicleId).state)) return interaction.toggle(from, entry);
         if (entry.occupied || entry.locked) {
           selectedEntry = entry;
           if (carjack.begin({ id: entry.vehicleId, door: entry.door, occupied: entry.occupied, locked: entry.locked,
@@ -332,7 +443,8 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       if (changed) refresh();
       return changed;
     },
-    get active() { return interaction.active || carjack.state !== null || cars.some(car => !car.ambient && isMoving(car.state)); },
+    get active() { return interaction.active || carjack.state !== null ||
+      cars.some(car => !car.ambient && (isMoving(car.state) || deflating(car.state))); },
     get driving() { return interaction.id !== null; },
     get current() { return lookup.get(interaction.id)?.state; },
     get impacts() { return activeImpacts; },
@@ -346,6 +458,16 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     get curbLanes() { return curbLanes; },
     trafficIdAvailable: id => !lookup.has(id),
     get carjack() { return carjack.state; },
+    interruptEntry: () => carjack.abort(),
+    recover(id = interaction.id) {
+      const [x, , z] = player.getPose().position;
+      const car = id ? lookup.get(id) : cars.find(car => !car.ambient && upY(car.state) < 0.75 &&
+        Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < 4);
+      if (!car || upY(car.state) >= 0.75) return false;
+      const recovered = recover(car);
+      if (!id || id === interaction.id) message(recovered ? 'Vehicle upright.' : 'Wait for the vehicle to settle in a clear spot.');
+      return recovered;
+    },
     setAmbientEntry(find) { ambientEntry = find; },
     makeAmbientModel: (tier, paint) => models.create(tier, paint),
     attachTraffic,
@@ -371,18 +493,11 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     fuelPort: id => createVehicleFuelPort(core, id),
     trace(from, to) {
       let hit = null;
-      for (const car of cars) {
-        const origin = new THREE.Vector3().fromArray(car.state.position);
-        const orientation = new THREE.Quaternion().fromArray(car.state.quaternion);
-        const body = traceBox(from, to, origin, orientation, AsterBody);
-        const cabin = traceBox(from, to, origin, orientation, AsterCabin);
-        const target = nearestHit(body, cabin);
-        if (target) hit = nearestHit(hit, { ...target, kind: 'vehicle', id: car.id, surface: target === cabin ? 'glass' : 'metal' });
-      }
+      for (const car of cars) hit = nearestHit(hit, traceAster(from, to, car.state));
       return hit;
     },
     damage,
-    wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, true); },
+    wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, { destroy: true }); },
     impulse(id, impulse, point) {
       const car = lookup.get(id);
       if (!car) return;
@@ -403,7 +518,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       if (!interaction.id) {
         const from = player.getPose().position;
         const entry = nearby(from);
-        return { nearby: !carjack.state && (entry ? entry.occupied ? 'carjack' : entry.locked ? 'break in' : 'enter'
+        return { nearby: !carjack.state && (entry ? entry.refusal ? 'check vehicle' : entry.occupied ? 'carjack' : entry.locked ? 'break in' : 'enter'
           : ambientEntry(from, 2.45) ? 'carjack' : null) };
       }
       return { current: lookup.get(interaction.id).state, core: core.state(interaction.id) };
@@ -431,7 +546,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
         if (car.ambient) continue;
         const [x, , z] = car.state.position;
         const next = vehicleLOD({ distance: Math.hypot(x - observer.x, z - observer.z), quality,
-          occupied: interaction.id === car.id, moving: isMoving(car.state), currentTier: car.state.tier });
+          occupied: interaction.id === car.id, moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier });
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
             const body = dynamics.body(car.id).body;

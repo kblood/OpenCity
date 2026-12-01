@@ -208,7 +208,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       root.visible = shadow.mesh.visible = !seated;
       if (seated) physics.world.removeBody(body);
       else physics.world.addBody(body);
-      player.setInputEnabled(!seated);
+      move.set(0, 0);
+      bufferedJump = 0;
     },
     restorePose(pose) {
       teleport(pose);

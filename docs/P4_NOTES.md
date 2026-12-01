@@ -66,6 +66,6 @@ Earlier runs found a missing visual panel value on rail cars and an incorrect pe
 
 - Signal admission is deliberately conservative. A junction releases one vehicle at a time and uses a shared pedestrian phase. The seeded grid has limited parallel lanes and no dynamically generated road network.
 - The game uses a procedural seated pose. The player avatar still uses the existing hidden seated view. Break-in uses a timed interaction and an audio cue.
-- Tire hits use the P1b extension API when present. The P4 verification build uses OpenCity's current vendor snapshot, with the tire sync owned by the coordinator.
+- The original P4 verification used the previous vendor snapshot. [P4b records the tire integration and follow-up checks](P4B_NOTES.md).
 - Browser smoke covers one-star pursuit. The five-star heat range is covered in Node. Officer combat and roadblock collisions have no dedicated browser scenario in this run.
 - The tested browser uses ANGLE SwiftShader. Physical GPU, XR and headset performance await hardware measurements.

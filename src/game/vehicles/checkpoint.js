@@ -8,9 +8,11 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
   const parked = new Set(cars.map(car => car.id));
   checkpoint.register('driving', {
     capture() {
-      const saved = new Map(cars.filter(car => !car.ambient).map(car => [car.id, car]));
+      const saved = new Map(cars.filter(car => !car.ambient || Object.values(car.state.tires).some(tire => tire.state !== 'intact'))
+        .map(car => [car.id, car]));
       const carCore = core.capture(), carDynamics = dynamics.capture();
       carCore.vehicles = carCore.vehicles.filter(car => saved.has(car.id));
+      for (const car of carCore.vehicles) if (saved.get(car.id).ambient) car.running = false;
       carDynamics.vehicles = carDynamics.vehicles.filter(car => saved.has(car.id));
       const adopted = [...saved.values()].filter(car => !parked.has(car.id)).map(({ id, paint }) => ({ id, paint }));
       return { core: carCore, dynamics: carDynamics, adopted, pose: player.getPose(), interaction: interaction.capture() };

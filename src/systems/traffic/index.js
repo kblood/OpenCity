@@ -20,6 +20,7 @@ const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const STOP_MARGIN = CAR_LENGTH * 0.5 + 0.55;
 const BAND_INDEX = { near: 0, visible: 1, far: 2 };
 const ordinary = item => item.kind === 'traffic';
+const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random, emit = () => {}, adapter = {} }) {
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
@@ -274,6 +275,17 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       edge = currentPhysics(car, edge, next);
       next = nextEdge(car);
       if (adapter.held?.(car)) { index(car); return; }
+      if (car.abandoning) {
+        adapter.control?.(car, PARK);
+        if (adapter.stopped?.(car) ?? Math.abs(car.speed) <= 0.5) remove(car, 'abandon');
+        else index(car);
+        return;
+      }
+      if (adapter.recover?.(car, now)) {
+        adapter.control?.(car, PARK);
+        index(car);
+        return;
+      }
     }
     if (car.pathVersion !== network.version && car.route.slice(1).some(network.isClosed)) {
       car.route.length = 1;
@@ -370,7 +382,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     let live = civilians.length;
     for (const car of civilians) {
       const distance = dist(car.pose, observer);
-      if (adapter.held?.(car) || now < car.heldUntil) continue;
+      if (car.abandoning || adapter.held?.(car) || now < car.heldUntil) continue;
       if (distance > config.outer + 30 || (live > config.cars && (!adapter.visible?.(car.pose) || distance > config.draw))) {
         remove(car, 'density');
         live--;
@@ -406,7 +418,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     let attached = sorted.filter(car => car.physics).length;
     for (const car of sorted) {
       if (!car.physics) continue;
-      const held = now < car.heldUntil || adapter.held?.(car);
+      const held = car.abandoning || now < car.heldUntil || adapter.held?.(car);
       const target = trafficPhysicsTier(dist(car.pose, observer), car.physics, quality, held);
       if (!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25) && adapter.detach(car, 'lod') !== false) {
         car.physics = null;
@@ -511,6 +523,18 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       }
       return true;
     },
+    stopDamaged(id) {
+      const car = cars.get(id);
+      if (!car || car.abandoning) return false;
+      if (car.role === 'roadblock') network.setClosed(car.edge, false);
+      if (!car.physics || car.stationary) remove(car, 'abandon');
+      else {
+        car.abandoning = true;
+        scheduler.paths.cancel(id);
+        adapter.control?.(car, PARK);
+      }
+      return true;
+    },
     collision(id, until) { const car = cars.get(id); if (car) car.heldUntil = Math.max(car.heldUntil, until); },
     makeStationary(id) {
       const car = cars.get(id);
@@ -521,7 +545,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     },
     suspend() {
       for (const car of cars.values()) if (car.physics) {
-        adapter.control?.(car, { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true });
+        adapter.control?.(car, PARK);
       }
     },
     remove(id, reason = 'removed') {

@@ -9,6 +9,7 @@ import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
+import { smokeScenarios } from './scenario-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity');
@@ -132,7 +133,7 @@ async function smokeLife(base) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
     await page.goto(new URL(`?quality=${tier}&debug=1`, base).href, { waitUntil: 'load' });
-    await waitFor(() => window.__opencity?.getFrameCount() > 0);
+    await waitCity(() => window.__opencity?.getFrameCount() > 0);
     await page.click('#capture');
     await waitFor(() => window.__opencity.getState().pointerLocked);
   };
@@ -285,6 +286,12 @@ async function smoke() {
     }
   });
   const started = Date.now();
+  if (process.argv.includes('--scenarios-only')) {
+    await smokeScenarios({ page, waitFor, report, base });
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
   if (process.argv.includes('--life-only')) {
     await smokeLife(base);
     assert.deepEqual(report.errors, []);
@@ -306,6 +313,7 @@ async function smoke() {
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
   await waitFor(() => window.__opencity?.getState().frames > 0);
   assert.equal((await state()).quality, 'HIGH');
+  assert.equal(await page.evaluate(() => window.__opencityTest), undefined);
   report.loadSeconds = Number(((Date.now() - started) / 1000).toFixed(2));
   report.checks.push('Production build loaded with CharacterCreator and HIGH selected by query');
   for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) await captureTier(tier, tier === 'HIGH');
@@ -477,7 +485,10 @@ async function smoke() {
   await smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out });
   await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
-  if (!process.argv.includes('--legacy-only')) await smokeLife(base);
+  if (!process.argv.includes('--legacy-only')) {
+    await smokeLife(base);
+    await smokeScenarios({ page, waitFor, report, base });
+  }
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
 }

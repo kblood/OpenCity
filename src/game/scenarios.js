@@ -1,0 +1,220 @@
+import { Quaternion, Vector3 } from 'three';
+import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
+import { COLLISION } from './physics.js';
+import { wheelHub } from './vehicles/trace.js';
+
+const length = (value, min, max) => {
+  if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
+  return value;
+};
+
+export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, wake, vehicleMessage, message }) {
+  const { x, z } = city.blocks.find(block => block.plaza);
+  const ground = city.grid.curb;
+  const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
+  const fixtureIds = new Set();
+  const trafficIds = new Set();
+  const intervals = [];
+  let lastFrame, tracking;
+
+  function spawn(position = at(), options) {
+    const id = hooks.vehicles.spawn(position, options);
+    fixtureIds.add(id);
+    return id;
+  }
+
+  function approach(id, seat = 'driver', extra = 0.27) {
+    const { entry, exit } = hooks.vehicles.entry(id, seat);
+    const out = new Vector3().fromArray(exit).sub(new Vector3().fromArray(entry)).normalize();
+    player.teleport({ position: new Vector3().fromArray(entry).addScaledVector(out, extra).toArray(),
+      yaw: Math.atan2(-out.x, -out.z) });
+  }
+
+  function enter(id, side) {
+    approach(id, side);
+    if (!vehicles.toggle() || vehicles.current?.id !== id) throw new Error(`Could not seat the player in ${id}`);
+  }
+
+  function damage(id, amount) {
+    vehicles.damage(id, { point: hooks.vehicles.read(id).position, localPoint: [0, 0.85, 2.2], normal: [0, 0, 1] }, amount);
+  }
+
+  function tip(id, orientation) {
+    if (!['roof', 'side'].includes(orientation)) throw new RangeError('Expected roof or side');
+    const angle = orientation === 'roof' ? Math.PI : Math.PI / 2;
+    const [x, y, z] = hooks.vehicles.read(id).position;
+    hooks.vehicles.pose(id, { position: [x, y + (orientation === 'roof' ? 1.39 : 1.02), z],
+      quaternion: [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+  }
+
+  function reset() {
+    if (combat.dead) throw new Error('Wait for the hospital respawn before setting up another scenario');
+    vehicles.respawn(city.spawns.player);
+    for (const id of trafficIds) lifeTest.remove(id);
+    for (const id of [...fixtureIds, ...trafficIds]) hooks.vehicles.remove(id);
+    fixtureIds.clear();
+    trafficIds.clear();
+    lifeTest.wanted(0);
+    hooks.resetPeople();
+    hooks.combat.reset();
+    vehicleMessage('');
+    intervals.length = 0;
+    lastFrame = undefined;
+    tracking = undefined;
+    wake();
+  }
+
+  const lifeTest = hooks.life;
+  const setups = {
+    'wall-exit'() {
+      const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
+      const wall = building.x + building.width / 2;
+      const car = spawn([wall + 1.13, ground, building.z]);
+      enter(car, 'front-passenger');
+      return { car, wallX: wall };
+    },
+    'boxed-exit'({ both = false }) {
+      const car = spawn();
+      enter(car, 'front-passenger');
+      const blockers = [spawn(at(-2.27))];
+      if (both) blockers.push(spawn(at(2.27)));
+      return { car, blockers };
+    },
+    'burning-car'() {
+      const car = spawn();
+      approach(car);
+      damage(car, 0.61);
+      return { car };
+    },
+    'destroyed-car'() {
+      const car = spawn();
+      approach(car);
+      vehicles.wreck(car, at());
+      return { car };
+    },
+    'entry-under-fire'({ damage = 35 } = {}) {
+      if (!Number.isFinite(damage) || damage <= 0) throw new RangeError('Damage must be positive');
+      const car = spawn(at(), { locked: true });
+      approach(car);
+      if (!vehicles.toggle() || !vehicles.carjack) throw new Error('Could not start the break-in');
+      hooks.combat.hitPlayer(damage, 'shot');
+      return { car };
+    },
+    'tipped-car'({ orientation = 'roof', driver = 'player' }) {
+      if (!['player', 'civilian'].includes(driver)) throw new RangeError('Expected player or civilian');
+      if (driver === 'civilian') {
+        const car = setups['traffic-car']({}).car;
+        tip(car, orientation);
+        return { car };
+      }
+      const car = spawn();
+      enter(car);
+      tip(car, orientation);
+      return { car };
+    },
+    'explosion-chain'({ count = 4 }) {
+      const cars = Array.from({ length: length(count, 1, 12) }, (_, i) =>
+        spawn([x - 13 + 2.43 * i, ground, z + 4]));
+      player.teleport({ position: at(0, -9), yaw: 0 });
+      for (const id of cars.slice(1)) damage(id, 0.55);
+      damage(cars[0], 0.61);
+      return { cars };
+    },
+    'simultaneous-hits'({ count = 8 }) {
+      player.teleport({ position: at(0, -7), yaw: 0 });
+      const positions = Array.from({ length: length(count, 1, 12) }, (_, i) => at((i % 6 - 2.5) * 1.1, Math.floor(i / 6) * 1.4));
+      const people = hooks.hitPeople(positions, hooks.combat.clock());
+      return { people, effects: effects() };
+    },
+    'seated-death'() {
+      const car = spawn();
+      enter(car);
+      hooks.combat.hitPlayer(200, 'shot');
+      return { car };
+    },
+    'wanted-level'({ stars = 1 }) {
+      return { wanted: lifeTest.wanted(length(stars, 0, 5)) };
+    },
+    'traffic-car'({ role = 'civilian', flat = false, wheel = 'FL' }) {
+      if (!['civilian', 'police'].includes(role)) throw new RangeError('Expected civilian or police');
+      if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
+      if (role === 'police') lifeTest.wanted(1);
+      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role);
+      trafficIds.add(car);
+      const pose = hooks.vehicles.read(car);
+      const out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      const [px, py, pz] = new Vector3().fromArray(pose.position).addScaledVector(out, 4.7).toArray();
+      const floor = physics.raycast([px, py + 1, pz], [px, py - 1, pz], { mask: COLLISION.city });
+      const shootFrom = floor?.point ?? [px, py, pz];
+      player.teleport({ position: shootFrom, yaw: Math.atan2(-out.x, -out.z) });
+      if (flat) hooks.vehicles.flatTire(car, wheel);
+      return { car, role, wheel, shootFrom };
+    },
+    'traffic-flat'({ wheel = 'FL' }) {
+      return setups['traffic-car']({ flat: true, wheel });
+    },
+  };
+
+  function effects() {
+    const state = combat.stats();
+    return { ragdolls: state.pedestrians.ragdolls, particles: state.gore?.particles ?? 0,
+      bloodDecals: state.gore?.splats ?? 0, effects: state.effects, limits: state.quality };
+  }
+
+  function frameTimes() {
+    const ordered = [...intervals].sort((a, b) => a - b);
+    const at = quantile => ordered[Math.ceil(ordered.length * quantile) - 1] ?? null;
+    return { samples: ordered.length, medianMs: at(0.5), p95Ms: at(0.95), maxMs: at(1) };
+  }
+
+  function wheelPoint(id, wheel) {
+    const index = WHEEL_NAMES.indexOf(wheel);
+    const car = hooks.vehicles.read(id);
+    if (!car || index === -1) throw new RangeError('Unknown vehicle or wheel');
+    return wheelHub(car, index);
+  }
+
+  return {
+    api: {
+      run(name, options = {}) {
+        if (!Object.hasOwn(setups, name)) throw new RangeError(`Unknown scenario ${name}`);
+        reset();
+        return setups[name](options);
+      },
+      reset,
+      player() {
+        const { health, armor, dead, hospital } = combat.stats();
+        return { ...player.getPose(), health, armor, dead, hospital, car: vehicles.current?.id ?? null,
+          entry: vehicles.carjack, message: message() };
+      },
+      car: hooks.vehicles.read,
+      effects,
+      frameTimes,
+      wanted: () => life.debug().wanted,
+      wheelPoint,
+      tireVisualScale: hooks.vehicles.tireVisualScale,
+      aimAt(point) {
+        tracking = undefined;
+        combat.aimAt(point);
+      },
+      trackWheel(id, wheel) {
+        combat.aimAt(wheelPoint(id, wheel));
+        tracking = { id, wheel };
+      },
+    },
+    trackAim() {
+      if (!tracking) return false;
+      const car = hooks.vehicles.read(tracking.id);
+      if (!car) return false;
+      combat.aimAt(wheelHub(car, WHEEL_NAMES.indexOf(tracking.wheel)));
+      return true;
+    },
+    recordFrame(time) {
+      if (lastFrame !== undefined) {
+        if (intervals.length === 240) intervals.shift();
+        intervals.push(time - lastFrame);
+      }
+      lastFrame = time;
+    },
+  };
+}

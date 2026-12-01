@@ -7,6 +7,18 @@ const START_FAILURE = {
 };
 const DOOR_TIME = 0.64;
 const EXIT_TIME = 0.65;
+export const AI_RECOVERY_SECONDS = 3;
+export const upY = ({ quaternion: [x, , z] }) => 1 - 2 * (x * x + z * z);
+export const stopped = car => Math.hypot(...car.linear) <= 0.5 && Math.hypot(...car.angular) <= 0.6;
+export const entryRefusal = car => car.destroyed ? 'This vehicle is destroyed.'
+  : car.engineFire ? 'This vehicle is on fire.' : null;
+
+export function updateTrafficRecovery(actor, car, now) {
+  const tipped = upY(car) < 0.75;
+  if (!tipped || !stopped(car)) actor.tippedAt = undefined;
+  else actor.tippedAt ??= now;
+  return { tipped, ready: now - actor.tippedAt >= AI_RECOVERY_SECONDS };
+}
 
 export function drivingControls(input, speed, waiting) {
   if (waiting) return PARKED;
@@ -20,7 +32,8 @@ export function drivingControls(input, speed, waiting) {
   };
 }
 
-export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarget, placePlayer, message, emit = () => {} }) {
+export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarget, placePlayer, message, emit = () => {},
+  escapeAnchors = () => [] }) {
   let occupied = null;
   let doors = [];
   let protection = null;
@@ -34,42 +47,46 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     if (occupied) {
       const { id } = occupied;
       const car = dynamics.state(id);
-      if (Math.hypot(...car.linear) > 0.5 || Math.hypot(...car.angular) > 0.6 ||
-          1 - 2 * (car.quaternion[0] ** 2 + car.quaternion[2] ** 2) < 0.75) {
-        message('Stop on level ground to exit.');
+      if (!stopped(car)) {
+        message('Stop the vehicle to exit.');
         return false;
       }
-      const driver = dynamics.seatPose(id, 'driver');
-      const passenger = dynamics.seatPose(id, 'front-passenger');
-      const defaultExit = exitTarget(id, driver) && dynamics.exit(id, PLAYER);
-      let target = defaultExit?.ok ? defaultExit : null;
-      let door = driver.door;
-      if (!target) {
-        const alternate = exitTarget(id, passenger);
-        if (alternate && core.setPart(id, passenger.door, 1)) {
-          dynamics.releaseOccupant(id, PLAYER);
-          target = alternate;
-          door = passenger.door;
-        }
+      const tipped = upY(car) < 0.75;
+      const anchors = tipped ? escapeAnchors(car) :
+        ['driver', 'front-passenger'].map(seat => dynamics.seatPose(id, seat));
+      let target, door;
+      for (const anchor of anchors) {
+        const clear = exitTarget(id, anchor);
+        if (!clear || (!tipped && !core.setPart(id, anchor.door, 1))) continue;
+        if (tipped && anchor.door) core.setPart(id, anchor.door, 1);
+        target = clear;
+        door = anchor.door;
+        break;
       }
       if (!target) {
-        message('Both exits are blocked.');
+        message(tipped ? 'There’s no clear place to exit.' : 'Both exits are blocked.');
         return false;
       }
+      dynamics.releaseOccupant(id, PLAYER);
       core.setControls(id, PARKED);
       core.stop(id);
       if (occupied.door !== door) core.setPart(id, occupied.door, 0);
       occupied = null;
       protection = { id, remaining: EXIT_TIME };
-      doors.push({ id, door, remaining: DOOR_TIME });
+      if (door) doors.push({ id, door, remaining: DOOR_TIME });
       placePlayer(false, target.position, Math.atan2(target.facing[0], target.facing[2]), { id, door });
-      if (door !== driver.door) emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat: 'driver', ...target });
+      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat: 'driver', ...target });
       return true;
     }
 
     const entry = selected ?? nearby(position);
     if (!entry) return false;
     const id = entry.vehicleId;
+    const refusal = entryRefusal(dynamics.state(id));
+    if (refusal) {
+      message(refusal);
+      return false;
+    }
     const claim = dynamics.enter(id, PLAYER, 'driver');
     if (!claim.ok) {
       message('The driver’s seat is unavailable.');
@@ -91,6 +108,10 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
 
   return {
     nearby, toggle,
+    forget(id) {
+      doors = doors.filter(door => door.id !== id);
+      if (protection?.id === id) protection = null;
+    },
     release() {
       if (!occupied) return;
       const { id, door } = occupied;

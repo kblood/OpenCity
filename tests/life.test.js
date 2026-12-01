@@ -8,6 +8,38 @@ import { canSpawnTraffic, createCarjack, createTrafficGraph, createTrafficSystem
 import { createWantedSystem } from '../src/systems/wanted/index.js';
 
 const city = generateCity();
+
+test('damaged civilian and police chassis brake until stopped, then leave traffic', () => {
+  const scheduler = createSimulationScheduler();
+  const controls = new Map(), removed = new Map();
+  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: randomSeed(),
+    adapter: {
+      detach(car, reason) { removed.set(car.id, reason); },
+      control(car, input) { controls.set(car.id, input); },
+    },
+  });
+  const lane = traffic.network.lanes[0];
+  const cars = ['civilian', 'police'].map(role => traffic.spawn(lane.id, 12, { role, speed: 2 }));
+  for (const car of cars) {
+    car.physics = 'low';
+    assert.equal(traffic.stopDamaged(car.id), true);
+    assert.equal(controls.get(car.id).brake, 1);
+    assert.equal(controls.get(car.id).throttle, 0);
+    assert.equal(controls.get(car.id).handbrake, true);
+  }
+  const context = { active: true, observer: cars[0].pose };
+  scheduler.tick(0, context);
+  assert.ok(cars.every(car => traffic.get(car.id) === car));
+  for (const car of cars) car.speed = 0.3;
+  scheduler.tick(0.3, context);
+  for (const car of cars) {
+    assert.equal(traffic.get(car.id), undefined);
+    assert.equal(removed.get(car.id), 'abandon');
+  }
+  traffic.dispose();
+  scheduler.dispose();
+});
+
 function randomSeed(seed = 17) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;

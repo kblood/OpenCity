@@ -46,7 +46,7 @@ function lowGeometry() {
 }
 
 export async function createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit, wake,
-  scheduler, visibleAt, canCross, onDamagePlayer }) {
+  scheduler, visibleAt, canCross, onDamagePlayer, test }) {
   const graph = createSidewalkGraph(city.laneGraph, city.grid);
   const population = createPopulationSystem({ graph, scheduler, random: createRng(city.seed + 153).next, emit });
   const provider = ccCharacters({ assetsURL, quality: 'low' });
@@ -428,6 +428,35 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     }
     scheduler.invalidate('pedestrians');
     return spare.id;
+  }
+
+  if (test) {
+    let fixtures = [];
+    test.resetPeople = () => {
+      for (const [i, actor] of fixtures.entries()) {
+        const { position, edge } = starts[i];
+        recycle(actor, position, edge);
+        actor.expired = actor.reserved;
+        if (actor.expired) scheduler.spatial.remove(actor.id);
+      }
+      fixtures = [];
+      scheduler.invalidate('pedestrians');
+    };
+    test.hitPeople = (positions, now) => {
+      if (positions.length > actors.length) throw new RangeError(`At most ${actors.length} actors are available`);
+      fixtures = actors.slice(0, positions.length);
+      for (const [i, [x, y, z]] of positions.entries()) {
+        const actor = fixtures[i];
+        const position = makePoint(x, y, z);
+        recycle(actor, position, graph.nearest(position).edge);
+        if (actor.reserved) actor.protected = true;
+      }
+      return positions.map(([x, y, z], i) => {
+        const { id } = fixtures[i];
+        hit({ id, point: [x, y + 1.1, z], direction: [0, -0.75, 0.66] }, 110, 18, now, 'shot');
+        return id;
+      });
+    };
   }
 
   return {

@@ -32,7 +32,7 @@ export function nearestHospital(spawns, position) {
 }
 
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake,
-  scheduler, visibleAt, canCross, ambientTrace, ambientDamage }) {
+  scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test }) {
   const states = WEAPONS.map(createWeaponState);
   const audio = createWeaponAudio();
   const view = createWeaponView(scene);
@@ -96,6 +96,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     ({ health, armor } = damagePlayer(health, armor, amount));
     const time = clock();
     hitUntil = time + 0.28;
+    vehicles.interruptEntry();
     host.emit('combat:player-damaged', { health, armor, amount, cause });
     if (!health) {
       deadAt = time;
@@ -194,8 +195,14 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
           audio.play('impact-soft', { position: target.point });
           return pedestrians.hit(target, amount, impulse, now, 'shot');
         },
-        vehicle(target, amount) {
+        vehicle(target, amount, tireDamage) {
           const car = vehicles.combatCars.find(car => car.id === target.id);
+          if (target.surface === 'tire') {
+            const options = { tireDamage };
+            const damaged = car ? vehicles.damage(target.id, target, amount, options) : ambientDamage?.(target, amount, options);
+            if (damaged) audio.play('impact-soft', { position: target.point });
+            return damaged;
+          }
           if (!car) {
             hard(target);
             const damaged = ambientDamage?.(target, amount);
@@ -244,7 +251,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
   try {
     pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit,
-      wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer });
+      wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer, test });
     fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit });
   } catch (error) {
     dispose();
@@ -260,6 +267,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         Math.max(12, detail.speed * 1.6), clock(), 'car');
     }),
     host.on('vehicle:break-in', detail => audio.play('glass', { position: detail.position })),
+    host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point }); }),
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
     host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('police:siren', ({ pose }) => audio.play('siren', { position: [pose.x, pose.y ?? 0, pose.z] })),
@@ -398,6 +406,17 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       };
     },
     dispose,
+  };
+  if (test) test.combat = {
+    hitPlayer,
+    clock: () => now,
+    reset() {
+      health = HEALTH;
+      armor = ARMOR;
+      hitUntil = 0;
+      gore?.clear();
+      gore?.update(0.001);
+    },
   };
   return api;
 }

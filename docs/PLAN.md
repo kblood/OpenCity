@@ -40,8 +40,9 @@ built on **GameSystems**. Original city, characters, vehicles and names — noth
 | T0/T1 | Independent test & review of P0 and P1 (edge cases, perf numbers, determinism 30/60/90 FPS) | both | Luna |
 | P2 ✓ Complete | Ten Aster sedans, enter/exit, driving and chase camera, vehicle HUD, distance LOD, collision and knock-down events, local checkpoints. [Implementation and measurements](P2_NOTES.md) | OpenCity | Sol |
 | P3 ✓ Complete | On-foot aiming and two catalog weapons, pedestrian hearing and hit reactions, fuel leaks and vehicle explosions, health and hospital respawn. [Implementation and measurements](P3_NOTES.md) | OpenCity | Sol |
-| P1b | Per-wheel tire damage in `vehicle-dynamics`: shoot/puncture → deflating, flat (lower grip, radius, pull to one side), rim-only; checkpointed; wheel visual sag. Then hook bullet hits on wheels in OpenCity | GameSystems + OpenCity | Sol |
+| P1b ✓ Complete | Per-wheel tire damage, pressure loss and rim wear, wheel sag, saved tire condition, pistol and rifle tire hits, and civilian and police stop reactions. [Integration and verification](P4B_NOTES.md) | GameSystems + OpenCity | Sol |
 | P4 ✓ Complete | City traffic with visible seated drivers and passengers, carjacking and break-ins, sidewalk crowds and panic, wanted stars and police response. Shared simulation scheduler, spatial hash and path queue. [Implementation and measurements](P4_NOTES.md) | OpenCity | Sol |
+| P4b ✓ Complete | T2 and T2B follow-up covering blocked exits, unsafe entry, vehicle recovery, seated death, explosion chains and combat budgets. [Scenario API](TEST_SCENARIOS.md) and [verification](P4B_NOTES.md) | OpenCity | Sol |
 | P5 | Missions + saving (missions/checkpoint), minimap, phone/menu, first 3 missions | OpenCity | Sol |
 | T2..T5 | Test pass after each phase | | Luna |
 

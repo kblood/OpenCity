@@ -126,6 +126,7 @@ export function createWeaponAudio() {
     reload:[[.070,1240,.19,true,0,'bandpass'],[.038,390,.15,false,.12,'lowpass']],
     'impact-hard':[[.045,1430,.32,true,0,'bandpass'],[.038,290,.14,false,0,'lowpass']],
     'impact-soft':[[.055,490,.24,true,0,'lowpass']],
+    'tire-hiss':[[.22,2100,.43,true,0,'bandpass'],[.21,3400,.22,true,.17,'highpass']],
     glass:[[.062,3200,.34,true,0,'highpass'],[.045,1800,.13,false,.018,'bandpass']],
     honk:[[.36,455,.75,false,0,'lowpass'],[.31,337,.46,false,.04,'lowpass']],
     siren:[[.39,970,1.3,false,0,'lowpass'],[.39,1220,1.1,false,.36,'lowpass']],

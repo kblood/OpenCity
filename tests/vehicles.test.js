@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
-import { createVehicleInteraction, drivingControls } from '../src/game/vehicles/interaction.js';
+import { createVehicleInteraction, drivingControls, updateTrafficRecovery } from '../src/game/vehicles/interaction.js';
 
 test('seeded Asters occupy clear parking spots beside legal lanes', () => {
   for (const seed of [0, 1704, -12, 9331]) {
@@ -71,6 +71,7 @@ function fixture() {
       releaseOccupant(id, occupant) { log.push(['release', id, occupant]); },
     },
     clearEntry: () => approach,
+    escapeAnchors: () => [left, right],
     exitTarget: (_, anchor) => blocked.has(anchor.door) ? null : { position: anchor.exit, facing: [1, 0, 0] },
     placePlayer: (...args) => log.push(args),
     message: text => log.push(text),
@@ -124,4 +125,45 @@ test('direction changes brake before applying torque in the opposite gear', () =
   assert.equal(drivingControls(input, 0.1, false).gear, -1);
   assert.equal(drivingControls(input, 0.1, false).throttle, 0.6);
   assert.equal(drivingControls({ ...input, forward: true }, -2, false).brake, 1);
+});
+
+test('burning cars and wrecks refuse a selected door before claiming the seat', () => {
+  const { car, log, interact } = fixture();
+  car.engineFire = true;
+  assert.equal(interact.toggle([0, 0, 0]), false);
+  assert.deepEqual(log, ['This vehicle is on fire.']);
+  car.destroyed = true;
+  assert.equal(interact.toggle([0, 0, 0]), false);
+  assert.equal(log.at(-1), 'This vehicle is destroyed.');
+  assert.equal(interact.id, null);
+});
+
+test('a stopped overturned car releases its driver at the first clear escape', () => {
+  const { id, right, car, log, blocked, interact } = fixture();
+  assert.equal(interact.toggle([0, 0, 0]), true);
+  car.quaternion = [0, 0, 1, 0];
+  car.angular = [0, 0, 0.9];
+  assert.equal(interact.toggle(), false);
+  car.angular = [0, 0, 0];
+  blocked.add('door_fl');
+  assert.equal(interact.toggle(), true);
+  assert.deepEqual(log.at(-1).slice(0, 2), [false, right.exit]);
+  interact.forget(id);
+  assert.equal(interact.protectedId, null);
+  assert.equal(interact.active, false);
+});
+
+test('AI recovery waits for three continuous settled seconds and resets after movement', () => {
+  const { car } = fixture();
+  const actor = {};
+  car.quaternion = [0, 0, Math.SQRT1_2, Math.SQRT1_2];
+  assert.deepEqual(updateTrafficRecovery(actor, car, 1), { tipped: true, ready: false });
+  assert.equal(updateTrafficRecovery(actor, car, 3.99).ready, false);
+  car.linear = [0.6, 0, 0];
+  assert.equal(updateTrafficRecovery(actor, car, 4).ready, false);
+  car.linear = [0, 0, 0];
+  assert.equal(updateTrafficRecovery(actor, car, 5).ready, false);
+  assert.equal(updateTrafficRecovery(actor, car, 8).ready, true);
+  car.quaternion = [0, 0, 0, 1];
+  assert.deepEqual(updateTrafficRecovery(actor, car, 9), { tipped: false, ready: false });
 });
