@@ -2,7 +2,7 @@ import { Quaternion, Vector3 } from 'three';
 import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
-import { DEFAULT_MODEL, vehicleModel } from './vehicles/catalog.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
@@ -18,6 +18,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
+  let benchmark;
+  const drivingStart = [x - city.grid.pitch / 2 - city.grid.roadWidth / 4, 0.02, z - city.grid.pitch * 2.5 + 14];
+
+  function drivingLeg(car) {
+    hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
+  }
 
   function spawn(position = at(), options) {
     const id = hooks.vehicles.spawn(position, options);
@@ -64,6 +70,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     lastFrame = undefined;
     tracking = undefined;
     crossingStart = undefined;
+    benchmark = undefined;
     wake();
   }
 
@@ -72,6 +79,34 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     crossingStart ??= { id, intersection, phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection) };
   };
   const setups = {
+    'perf-idle'() { return { position: city.spawns.player.position }; },
+    'perf-walk'() {
+      const start = at(-4, -11);
+      player.teleport({ position: start, yaw: 0 });
+      benchmark = { walk: start };
+      return { position: start };
+    },
+    'perf-drive'() {
+      const car = spawn(drivingStart);
+      enter(car);
+      drivingLeg(car);
+      benchmark = { drive: car };
+      return { car, position: drivingStart };
+    },
+    'perf-firefight'() {
+      player.teleport({ position: at(0, -8), yaw: 0 });
+      const cars = [spawn(at(-2.8, 6)), spawn(at(3.2, 8), { modelId: 'vireo_coupe' })];
+      const wanted = lifeTest.wanted(3);
+      benchmark = { burn: [...cars] };
+      return { cars, wanted };
+    },
+    'perf-lineup'() {
+      const models = PARKING_WEIGHTS.map(([id]) => id);
+      const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 2.65, 1.9), { modelId, yaw: Math.PI - 0.25 }));
+      player.teleport({ position: at(0, -1), yaw: 0 });
+      benchmark = { lineup: true };
+      return { cars, models };
+    },
     'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0 }) {
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
@@ -230,6 +265,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return setups[name](options);
       },
       reset,
+      benchmarkAction() {
+        if (benchmark?.walk) player.teleport({ position: benchmark.walk, yaw: 0 });
+        else if (benchmark?.drive) drivingLeg(benchmark.drive);
+        else if (benchmark?.burn?.length) damage(benchmark.burn.shift(), 0.61);
+        else throw new Error('No action is available for this benchmark fixture');
+        wake();
+      },
       player() {
         const { health, armor, dead, hospital } = combat.stats();
         return { ...player.getPose(), health, armor, dead, hospital, car: vehicles.current?.id ?? null,
@@ -269,6 +311,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         combat.aimAt(wheelPoint(id, wheel));
         tracking = { id, wheel };
       },
+    },
+    get benchmarkRendersContinuously() { return benchmark?.lineup === true; },
+    updateBenchmarkCamera(camera) {
+      if (!benchmark?.lineup) return false;
+      camera.position.set(x - 1, ground + 3.4, z - 9.5);
+      camera.lookAt(x, ground + 0.8, z + 1.7);
+      return true;
     },
     trackAim() {
       if (!tracking) return false;

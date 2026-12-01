@@ -101,6 +101,14 @@ export function createSimulationScheduler({ clock = () => performance.now(), bud
   let ticks = 0, pathMs = 0, lastMs = 0;
   return {
     spatial, paths,
+    instrumentUpdates(wrap) {
+      const original = [...jobs].map(([id, job]) => {
+        const update = job.update;
+        job.update = wrap(id, update);
+        return [job, update];
+      });
+      return () => { for (const [job, update] of original) job.update = update; };
+    },
     register(id, { rate, update, maxDt = 0.25 }) {
       if (jobs.has(id)) throw new Error(`Duplicate simulation task: ${id}`);
       jobs.set(id, { rate, update, maxDt, next: -Infinity, last: null, calls: 0, ms: 0, maxMs: 0 });

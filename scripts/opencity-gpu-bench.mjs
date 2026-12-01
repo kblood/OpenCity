@@ -1,0 +1,343 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, readdir, rmdir, stat, utimes, writeFile } from 'node:fs/promises';
+import { hostname, release } from 'node:os';
+import { resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import puppeteer from 'puppeteer-core';
+import { build, preview } from 'vite';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const resultsDir = resolve(root, 'test-results/gpu');
+const options = parseArgs({ options: {
+  angles: { type: 'string', default: 'd3d11' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
+  scenarios: { type: 'string', default: 'idle,walk,drive,firefight,lineup' }, headed: { type: 'boolean' },
+  warmup: { type: 'string', default: '5' }, duration: { type: 'string', default: '30' },
+  seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
+} }).values;
+const warmupMs = Number(options.warmup) * 1000;
+const durationMs = Number(options.duration) * 1000;
+const seed = Number(options.seed);
+const selection = (value, allowed) => {
+  const names = [...new Set(value.toLowerCase().split(','))];
+  for (const name of names) assert.ok(allowed.includes(name), `Choose from ${allowed.join(', ')} (got ${name})`);
+  return names;
+};
+const angles = selection(options.angles, ['default', 'd3d11', 'vulkan']);
+const tiers = selection(options.tiers, ['high', 'medium', 'low', 'minimal']);
+const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup']);
+assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 60_000, 'Warm-up must be 0–60 seconds');
+assert.ok(Number.isFinite(durationMs) && durationMs >= 1_000 && durationMs <= 60_000, 'Duration must be 1–60 seconds');
+assert.ok(Number.isSafeInteger(seed), 'Seed must be an integer');
+
+const executablePath = options.chrome || process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+].find(existsSync);
+assert.ok(executablePath && existsSync(executablePath), 'Set CHROME_PATH or --chrome to the installed Chrome or Edge executable');
+
+const machine = hostname();
+const date = new Date().toISOString();
+const stop = new AbortController();
+const interrupt = () => stop.abort(new Error('Benchmark interrupted'));
+process.once('SIGINT', interrupt);
+process.once('SIGTERM', interrupt);
+const delay = ms => sleep(ms, undefined, { signal: stop.signal });
+const stem = resolve(resultsDir, `${machine.replace(/[^\w.-]/g, '_')}-${date.replaceAll(':', '-')}`);
+const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
+const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
+  headed: Boolean(options.headed), executablePath, backends: [], errors: [] };
+
+const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
+const sourcePaths = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js'];
+
+async function sourceIdentity() {
+  const commit = git('rev-parse', 'HEAD');
+  const dirtyPaths = git('status', '--porcelain', '--untracked-files=all', '--', ...sourcePaths);
+  const paths = git('ls-files', '-z', '-co', '--exclude-standard', '--', ...sourcePaths).split('\0').filter(Boolean);
+  const vendor = await readdir(resolve(root, 'src/vendor/extensions'));
+  const manifests = vendor.map(name => `src/vendor/extensions/${name}/SYNCED.json`);
+  paths.push(...manifests, 'public/avatar-assets/SYNCED.txt');
+  const hash = createHash('sha256');
+  const syncedExtensions = {};
+  for (const path of paths.sort()) {
+    hash.update(`${path}\0`);
+    try {
+      const data = await readFile(resolve(root, path));
+      hash.update(data);
+      if (manifests.includes(path)) syncedExtensions[path.split('/')[3]] = JSON.parse(data).gameSystemsCommit;
+    } catch (error) { if (error.code !== 'ENOENT') throw error; hash.update('(missing)'); }
+    hash.update('\0');
+  }
+  return { commit, dirtyPaths: dirtyPaths ? dirtyPaths.split('\n') : [], sourceSha256: hash.digest('hex'), syncedExtensions };
+}
+
+async function acquireLock() {
+  const lock = resolve(root, '.build-lock');
+  for (;;) {
+    stop.signal.throwIfAborted();
+    try { await mkdir(lock); break; }
+    catch (error) { if (error.code !== 'EEXIST') throw error; }
+    const info = await stat(lock).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    if (!info) continue;
+    if (Date.now() - info.mtimeMs > 30 * 60_000) {
+      try { await rmdir(lock); continue; }
+      catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error; }
+    }
+    console.log('Waiting 20 seconds for .build-lock');
+    await delay(20_000);
+  }
+  const owner = await stat(lock);
+  const heartbeat = setInterval(() => {
+    const now = new Date();
+    utimes(lock, now, now).catch(error => console.error(`Build lock heartbeat: ${error.message}`));
+  }, 60_000).unref();
+  return async () => {
+    clearInterval(heartbeat);
+    const info = await stat(lock);
+    if (info.ino === owner.ino && info.birthtimeMs === owner.birthtimeMs) await rmdir(lock);
+  };
+}
+
+function distribution(values) {
+  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+  const at = p => sorted[Math.ceil(sorted.length * p) - 1] ?? null;
+  return { n: sorted.length, p50: at(0.5), p95: at(0.95), p99: at(0.99), max: at(1) };
+}
+
+function summarize(capture, events) {
+  const { samples } = capture;
+  const keys = selector => [...new Set(samples.flatMap(row => Object.keys(selector(row) ?? {})))];
+  const group = selector => Object.fromEntries(keys(selector).map(key => [key, distribution(samples.map(row => selector(row)?.[key]))]));
+  const explosions = events.filter(event => event.type === 'combat:explosion' && event.atMs >= 0 && event.atMs <= capture.elapsedMs);
+  return {
+    frameMs: distribution(samples.map(row => row.frameMs)), callbackMs: distribution(samples.map(row => row.callbackMs)),
+    cpuMs: group(row => row.cpuMs), gpuMs: distribution(samples.map(row => row.gpuMs)), gpuPassesMs: group(row => row.gpuPassesMs),
+    renderer: group(row => row.renderer),
+    explosionWindows: explosions.map(event => {
+      const nearby = samples.filter(row => row.atMs >= event.atMs).slice(0, 6);
+      return { event, frameMs: distribution(nearby.map(row => row.frameMs)), callbackMs: distribution(nearby.map(row => row.callbackMs)),
+        effectsMs: distribution(nearby.map(row => row.cpuMs.effects)), gpuMs: distribution(nearby.map(row => row.gpuMs)) };
+    }),
+  };
+}
+
+async function benchmark(page, base, tier, scenario, backend) {
+  const url = new URL(base);
+  url.search = new URLSearchParams({ test: '1', perf: '1', debug: '1', quality: tier, seed,
+    ambient: scenario === 'lineup' ? 'off' : 'on' });
+  await page.goto(url.href, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
+    { timeout: 45_000, polling: 100 });
+  const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
+  assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
+  if (backend.angle !== 'default') assert.equal(device.backend?.toLowerCase(), backend.angle, `ANGLE fallback: ${device.renderer}`);
+  const adapter = backend.devices.find(item => item.deviceString && device.renderer.includes(item.deviceString));
+  assert.ok(adapter, `Chrome GPU inventory does not identify the WebGL renderer: ${device.renderer}`);
+  backend.device = { ...device, name: adapter.deviceString, driver: adapter.driverVersion, driverVendor: adapter.driverVendor };
+
+  const fixture = await page.evaluate(name => {
+    window.__gpuBench = { events: [], start: Infinity };
+    for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot']) {
+      window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
+        atMs: performance.now(), stars: detail.stars }));
+    }
+    return window.__opencityTest.run(`perf-${name}`);
+  }, scenario);
+
+  if (['walk', 'drive', 'firefight'].includes(scenario)) {
+    await page.click('#capture');
+    await page.waitForFunction(() => document.pointerLockElement?.tagName === 'CANVAS', { timeout: 10_000, polling: 100 });
+  }
+  if (scenario === 'walk') await page.keyboard.down('w');
+  if (scenario === 'drive') await page.keyboard.down('ArrowUp');
+  if (scenario === 'lineup') await page.waitForFunction(ids => ids.every(id => window.__opencityTest.car(id)?.lod != null),
+    { timeout: 30_000, polling: 100 }, fixture.cars);
+  if (scenario === 'firefight') {
+    await page.keyboard.press('2');
+    const auto = await page.evaluate(() => window.__opencity.combat.getState().weapons
+      .some(weapon => weapon.id === 'tern' && weapon.mode === 'auto'));
+    if (!auto) await page.keyboard.press('b');
+    await page.mouse.down({ button: 'right' });
+    await page.mouse.down({ button: 'left' });
+    await delay(800);
+    await page.mouse.up({ button: 'left' });
+    await page.keyboard.press('r');
+  }
+
+  await delay(warmupMs);
+  const state = ids => {
+    const { player, traffic, combat, steps, pointerLocked, camera } = window.__opencity.getState();
+    const car = window.__opencity.getDriveState().car;
+    return { player: player.position, steps, camera, pointerLocked, car: car && { position: car.position, speed: car.speed },
+      traffic: traffic.cars.length, wanted: traffic.wanted, shots: combat.shots, deaths: combat.deaths, health: combat.health,
+      cars: ids.map(id => { const { modelId, lod, destroyed } = window.__opencityTest.car(id); return { id, modelId, lod, destroyed }; }) };
+  };
+  const ids = fixture.cars ?? [];
+  const before = await page.evaluate(state, ids);
+  const action = () => page.evaluate(() => {
+    const atMs = performance.now();
+    window.__opencityTest.benchmarkAction();
+    window.__gpuBench.events.push({ type: 'fixture:action', atMs, elapsedMs: performance.now() - atMs });
+  });
+  if (scenario === 'walk' || scenario === 'drive') await action();
+  await page.evaluate(() => { window.__opencityPerf.beginCapture(); window.__gpuBench.start = performance.now(); });
+  const start = performance.now();
+  const until = offset => delay(Math.max(0, start + offset - performance.now()));
+  const legPeaks = [];
+
+  if (scenario === 'walk' || scenario === 'drive') {
+    for (let offset = 4000; offset < durationMs; offset += 4000) {
+      await until(offset);
+      legPeaks.push(await page.evaluate(() => {
+        const car = window.__opencity.getDriveState().car;
+        return car ? { position: car.position, speed: car.speed } : window.__opencity.player.getPose().position;
+      }));
+      if (offset % 8000 === 0) await action();
+    }
+  }
+  if (scenario === 'firefight') {
+    for (let offset = 0; offset + 800 < durationMs; offset += 5000) {
+      await until(offset);
+      if (offset === 0 || offset === 15_000) await action();
+      await page.mouse.down({ button: 'left' });
+      await until(offset + 800);
+      await page.mouse.up({ button: 'left' });
+      await page.keyboard.press('r');
+    }
+  }
+
+  await until(durationMs);
+  const capture = await page.evaluate(() => window.__opencityPerf.finishCapture());
+  const after = await page.evaluate(state, ids);
+  const events = await page.evaluate(() => window.__gpuBench.events.map(event => ({ ...event, atMs: event.atMs - window.__gpuBench.start })));
+  const summary = summarize(capture, events);
+  const checks = [];
+  if (scenario === 'idle' || scenario === 'lineup') checks.push([!after.pointerLocked, 'mouse stayed released']);
+  if (scenario === 'idle') checks.push([after.steps === before.steps, 'zero idle physics steps']);
+  if (scenario === 'walk') checks.push([[after.player, ...legPeaks].some(p => Math.hypot(p[0] - fixture.position[0], p[2] - fixture.position[2]) > 1), 'walked at least one metre']);
+  if (scenario === 'drive') checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic']);
+  if (scenario === 'lineup') checks.push([after.cars.length === 4 && after.cars.every(car => car.lod != null), 'all four model LODs streamed']);
+  if (scenario === 'firefight') {
+    checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
+      [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0, 'active police dispatch'],
+      [summary.explosionWindows.length > 0 || durationMs < 5000, 'explosion during capture']);
+  }
+  if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);
+  if (capture.timerQuery && capture.renderCount > 0) checks.push([summary.gpuMs.n > 0, 'received GPU query results']);
+  return { commit: report.build.commit, tier, scenario, fixture, before, after, events, legPeaks,
+    checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture };
+}
+
+const fmt = value => value == null ? '—' : value.toFixed(2);
+
+function markdown() {
+  const lines = [`# OpenCity GPU benchmark`, '', `${report.machine} · ${date} · ${report.os}`,
+    '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
+    '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
+  if (report.build?.dirtyPaths.length) lines.push('', 'Build included local changes listed in the JSON report.');
+  for (const { angle, browser, device, runs } of report.backends) {
+    lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
+      '', '| Tier | Scenario | Renders | Frame p50 / p95 / p99 ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
+      '|---|---|---:|---:|---:|---:|---:|---:|');
+    const percentiles = stats => [stats.p50, stats.p95, stats.p99].map(fmt).join(' / ');
+    for (const { tier, scenario, capture, summary: s } of runs) {
+      const shadow = s.gpuPassesMs.shadows;
+      lines.push(`| ${tier} | ${scenario} | ${capture.renderCount} | ${percentiles(s.frameMs)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
+    }
+    lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
+      '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Render submit |',
+      '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+    for (const { tier, scenario, summary: { cpuMs } } of runs) {
+      const columns = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation', 'trafficVisuals', 'renderSubmit'];
+      lines.push(`| ${tier} | ${scenario} | ${columns.map(name => fmt(cpuMs[name]?.p95)).join(' | ')} |`);
+    }
+  }
+  if (report.errors.length) lines.push('', '## Failures', '', ...report.errors.map(error => `- ${error.replaceAll('\n', ' ')}`));
+  return `${lines.join('\n')}\n`;
+}
+
+async function save() {
+  const json = JSON.stringify(report);
+  await Promise.all([writeFile(`${stem}.json`, json + '\n'), writeFile(`${stem}.md`, markdown())]);
+}
+
+async function runBackend(base, angle) {
+  const backend = { angle, runs: [] };
+  report.backends.push(backend);
+  const flags = ['--enable-gpu', '--enable-webgl', '--ignore-gpu-blocklist'];
+  if (angle !== 'default') flags.push(`--use-angle=${angle}`);
+  if (angle === 'vulkan') flags.push('--enable-features=Vulkan');
+  const browser = await puppeteer.launch({ executablePath, headless: !options.headed, defaultViewport: viewport,
+    protocolTimeout: 75_000, args: flags });
+  try {
+    backend.browser = await browser.version();
+    const cdp = await browser.target().createCDPSession();
+    const { gpu } = await cdp.send('SystemInfo.getInfo');
+    backend.devices = gpu.devices;
+    backend.featureStatus = gpu.featureStatus;
+    await cdp.detach();
+    for (const tier of tiers) for (const scenario of scenarios) {
+      stop.signal.throwIfAborted();
+      const label = `${angle} ${tier} ${scenario}`;
+      const context = await browser.createBrowserContext();
+      try {
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
+        page.on('requestfailed', request => errors.push(`${request.failure()?.errorText} ${request.url()}`));
+        page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
+        const result = await benchmark(page, base, tier, scenario, backend);
+        result.browserErrors = [...new Set(errors)];
+        backend.runs.push(result);
+        const { summary, capture } = result;
+        console.log(`${label}: ${capture.renderCount} renders, GPU p95 ${fmt(summary.gpuMs.p95)} ms, frame p95 ${fmt(summary.frameMs.p95)} ms`);
+        report.errors.push(...result.checks.filter(check => !check.pass).map(check => `${label}: ${check.name}`),
+          ...result.browserErrors.map(error => `${label}: ${error}`));
+      } catch (error) {
+        console.error(`${label}: ${error.message}`);
+        report.errors.push(`${label}: ${error.message}`);
+      } finally { await context.close(); }
+      await save();
+      if (!backend.device) return;
+    }
+  } finally { await browser.close(); }
+}
+
+let unlock, server;
+try {
+  await mkdir(resultsDir, { recursive: true });
+  unlock = await acquireLock();
+  execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
+  report.build = await sourceIdentity();
+  await build({ root });
+  const afterBuild = await sourceIdentity();
+  assert.deepEqual(afterBuild, report.build, 'Checkout changed during the build. Rerun to measure an identifiable snapshot.');
+  const files = await readdir(resolve(root, 'dist/assets'));
+  report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
+    createHash('sha256').update(await readFile(resolve(root, 'dist/assets', file))).digest('hex')])));
+  server = await preview({ root, preview: { host: '127.0.0.1', port: 5347 } });
+  for (const angle of angles) {
+    stop.signal.throwIfAborted();
+    try { await runBackend(server.resolvedUrls.local[0], angle); }
+    catch (error) { report.errors.push(`${angle}: ${error.message}`); console.error(error); }
+  }
+} catch (error) {
+  console.error(error);
+  report.errors.push(error.message);
+} finally {
+  try {
+    if (server) {
+      server.httpServer.closeAllConnections();
+      await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+    }
+  } finally { await unlock?.(); }
+  await save();
+  console.log(`Reports: ${stem}.json and .md`);
+  if (report.errors.length) process.exitCode = 1;
+}

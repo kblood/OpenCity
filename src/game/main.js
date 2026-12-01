@@ -69,6 +69,8 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life;
+  let perf;
+  let perfRequested = params.get('perf') === '1';
   let dirty = true;
   let raf = 0;
   let idleTimer = 0;
@@ -80,8 +82,30 @@ async function start() {
   let renders = 0;
   let steps = 0;
   let onFrame = frame;
+  let unprofiledFrame;
   let shadowDraw = null;
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
+
+  async function setPerf() {
+    if (perfRequested) {
+      const { createPerformanceMonitor } = await import('./perf.js');
+      if (!perfRequested || perf || events.signal.aborted) return;
+      perf = createPerformanceMonitor({ renderer, parent: elements.game, physics: physics.adapter,
+        player, vehicles, combat, life, scheduler,
+        getContext: () => ({ seed: city.seed, quality: QUALITY_NAMES[level] }) });
+      unprofiledFrame = onFrame;
+      onFrame = perf.wrapFrame(onFrame);
+    } else {
+      if (!perf) return;
+      onFrame = unprofiledFrame;
+      perf.dispose();
+      perf = undefined;
+    }
+    cancelAnimationFrame(raf);
+    raf = 0;
+    dirty = true;
+    wake();
+  }
 
   function resize() {
     const width = elements.game.clientWidth;
@@ -149,6 +173,7 @@ async function start() {
     raf = 0;
     lastFrame = lastRender = fpsSince = undefined;
     accumulator = fpsFrames = 0;
+    perf?.pause();
   }
 
   function render(now, alpha) {
@@ -210,7 +235,7 @@ async function start() {
     }
   }
 
-  function frame(now) {
+  function frame(now, forceRender = false) {
     raf = 0;
     const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: vehicles.target, enabled: ambientEnabled,
@@ -240,7 +265,7 @@ async function start() {
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (dirty || lifeChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
+    if (forceRender || dirty || lifeChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
@@ -302,6 +327,7 @@ async function start() {
 
   function dispose() {
     stopClock();
+    perf?.dispose();
     clearTimeout(messageTimer);
     input.dispose();
     life?.dispose();
@@ -372,6 +398,7 @@ async function start() {
       window.__opencityTest = scenarios.api;
       const updateCamera = orbit.update;
       orbit.update = (position, yaw, pitch, dt, drive, aiming) => {
+        if (scenarios.updateBenchmarkCamera(camera)) return;
         if (aiming && scenarios.trackAim()) {
           yaw = player.viewYaw;
           pitch = player.viewPitch - combat.recoil;
@@ -380,7 +407,9 @@ async function start() {
       };
       onFrame = now => {
         const previous = renders;
-        frame(now);
+        const forceRender = scenarios.benchmarkRendersContinuously;
+        frame(now, forceRender);
+        if (forceRender) wake();
         if (renders !== previous) scenarios.recordFrame(now);
       };
     }
@@ -413,6 +442,12 @@ async function start() {
         },
       };
     }
+    if (perfRequested) await setPerf();
+    window.addEventListener('keydown', event => {
+      if (event.code !== 'KeyP' || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      perfRequested = !perfRequested;
+      setPerf().catch(console.error);
+    }, { signal: events.signal });
     wake();
   } catch (error) {
     if (events.signal.aborted) return;
