@@ -18,10 +18,13 @@
         <div><dt>Position</dt><dd id="position">—</dd></div>
       </dl>
       <dl class="player-hud" aria-label="Player status">
-        <div><dt>Health</dt><dd>—</dd></div>
-        <div><dt>Weapon</dt><dd>—</dd></div>
-        <div><dt>Wanted</dt><dd>—</dd></div>
+        <div><dt>Health</dt><dd id="health">100</dd></div>
+        <div><dt>Armor</dt><dd id="armor">40</dd></div>
+        <div><dt>Weapon</dt><dd id="weapon">Holstered</dd></div>
+        <div><dt>Ammo</dt><dd id="ammo">—</dd></div>
       </dl>
+      <div id="crosshair" aria-hidden="true" hidden></div>
+      <div id="fade" role="status"></div>
       <dl class="drive-hud" id="drive-hud" aria-label="Vehicle status" hidden>
         <div><dt>km/h</dt><dd id="speed">0</dd></div>
         <div><dt>Gear</dt><dd id="gear">1</dd></div>
@@ -30,6 +33,7 @@
       </dl>
       <aside class="minimap" aria-label="Minimap placeholder"><span>Minimap</span></aside>
       <section class="controls" aria-label="Controls">
+        <p id="ammo-notice" role="status" hidden>Ammo collected</p>
         <p id="vehicle-message" role="status" hidden></p>
         <p id="vehicle-prompt" hidden>Press <kbd>F</kbd> to enter</p>
         <div id="entry">
@@ -40,6 +44,9 @@
           <span><kbd>WASD</kbd> Move</span>
           <span><kbd>Shift</kbd> Sprint</span>
           <span><kbd>Space</kbd> Jump</span>
+          <span><kbd>RMB / LMB</kbd> Aim / Fire</span>
+          <span><kbd>1 / 2</kbd> Weapon</span>
+          <span><kbd>R</kbd> Reload</span>
           <span><kbd>Q</kbd> Quality</span>
         </p>
         <p class="bindings" id="drive-keys" hidden>

@@ -17,7 +17,7 @@ const avatarAssets = join(root, 'public', 'avatar-assets');
 const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || join(root, '../GameSystems')));
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
-  'vehicle', 'vehicle-dynamics', 'checkpoint'];
+  'vehicle', 'vehicle-dynamics', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];
 const ASTER_FILES = ['aster_sedan.glb', 'aster_sedan_low.glb', 'aster_sedan.vehicle.json', 'aster_sedan.seats.json'];
 const check = process.argv.includes('--check');
 const checkLabel = check ? 'check' : 'sync';

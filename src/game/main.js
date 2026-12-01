@@ -7,11 +7,13 @@ import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
+import { createCombat } from './combat/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import './style.css';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
-  'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys']
+  'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
@@ -56,7 +58,7 @@ async function start() {
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles;
+  let player, vehicles, combat;
   let dirty = true;
   let raf = 0;
   let idleTimer = 0;
@@ -94,6 +96,7 @@ async function start() {
     shadowFocus.set(Infinity, Infinity);
     shadowDraw = null;
     player.setShadows(settings.shadows);
+    combat.setQuality(tier);
     resize();
   }
 
@@ -136,16 +139,18 @@ async function start() {
 
   function render(now, alpha) {
     const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
-    player.renderPose(alpha, dt, settings.idleHz > 0);
+    const aiming = combat.aiming;
+    player.renderPose(alpha, dt, settings.idleHz > 0, aiming, combat.aimPoint, combat.reloading);
     vehicles.render();
     const position = vehicles.target;
     const drive = vehicles.current;
     if (drive) orbit.update(position, vehicles.heading, 0.19, dt, { speed: drive.speed, back: input.lookBack });
-    else orbit.update(position, player.viewYaw, player.viewPitch, dt);
+    else orbit.update(position, player.viewYaw, player.viewPitch - (aiming ? combat.recoil : 0), dt, null, aiming);
+    combat.render(dt);
     const hud = vehicles.hud();
     elements['drive-hud'].hidden = elements['drive-keys'].hidden = !drive;
     elements['walk-keys'].hidden = Boolean(drive);
-    elements['vehicle-prompt'].hidden = !hud.nearby;
+    elements['vehicle-prompt'].hidden = !hud.nearby || aiming || combat.dead;
     if (drive) {
       elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
       elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
@@ -176,7 +181,8 @@ async function start() {
     raf = 0;
     const movedCamera = !vehicles.driving && player.readInput();
     vehicles.updateLOD(vehicles.target, QUALITY_NAMES[level]);
-    const simulate = player.active || vehicles.active;
+    const combatChanged = combat.tick(now);
+    const simulate = player.active || vehicles.active || combat.physical;
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
@@ -191,13 +197,14 @@ async function start() {
       lastFrame = undefined;
     }
 
-    const active = player.active || player.settling || vehicles.active;
-    const idleDelay = settings.idleHz > 0 ? 1000 / settings.idleHz : Infinity;
-    if (dirty || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
+    const active = player.active || player.settling || vehicles.active || combat.continuous;
+    const idleHz = Math.max(settings.idleHz, combat.idleHz);
+    const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
+    if (dirty || combatChanged || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     if (active || orbit.settling) wake();
-    else if (settings.idleHz) idleTimer = setTimeout(wake, Math.max(0, idleDelay - (performance.now() - lastRender) - 5));
+    else if (idleHz) idleTimer = setTimeout(wake, Math.max(0, idleDelay - (performance.now() - lastRender) - 5));
     else {
       fps = 0;
       fpsSince = undefined;
@@ -213,9 +220,10 @@ async function start() {
 
   const input = createDesktopInput({
     canvas: renderer.domElement, button: elements.capture, wake,
+    onGesture: () => combat?.unlock(),
     onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
     onAction(code) {
-      if (!vehicles) return;
+      if (!combat || combat.dead) return;
       try {
         if (code === 'KeyF') vehicles.toggle();
         if (code === 'KeyK') vehicles.quickSave();
@@ -224,6 +232,7 @@ async function start() {
           accumulator = 0;
           lastFrame = undefined;
         }
+        combat.action(code);
       } catch (error) {
         vehicleMessage(error.message);
       }
@@ -234,6 +243,7 @@ async function start() {
       elements.entry.hidden = locked || !enabled;
       if (locked) elements.capture.blur();
       showMessage(message);
+      dirty = true;
     },
   });
 
@@ -241,6 +251,7 @@ async function start() {
     stopClock();
     clearTimeout(messageTimer);
     input.dispose();
+    combat?.dispose();
     vehicles?.dispose();
     player?.dispose();
     host.dispose();
@@ -284,6 +295,10 @@ async function start() {
         host.update(dt);
       },
     });
+    combat = await createCombat({
+      camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
+      player, vehicles, input, hud: elements, wake,
+    });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
@@ -293,6 +308,7 @@ async function start() {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
+        combat: { getState: combat.stats, aimAt: combat.aimAt },
         getState() {
           const materials = new Set();
           scene.traverse(object => {
@@ -303,6 +319,7 @@ async function start() {
             seed: city.seed, quality: QUALITY_NAMES[level], frames: renders, steps, fps,
             player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
             vehicles: vehicles.debug(),
+            combat: combat.stats(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps, fov: camera.fov },

@@ -49,10 +49,39 @@ dt, .minimap > span {
 dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace; }
 .telemetry > div:last-child { min-width: 134px; }
 #quality { color: var(--accent); }
-.drive-hud { bottom: var(--inset); align-items: stretch; }
-#game:has(.drive-hud:not([hidden])) .player-hud { display: none; }
+.drive-hud { bottom: calc(var(--inset) + 60px); align-items: stretch; }
+#game:has(.drive-hud:not([hidden])) .player-hud > div:nth-child(n + 3) { display: none; }
 #speed { color: var(--accent); font-size: 1.15rem; }
-#vehicle-prompt, #vehicle-message { width: fit-content; margin: 0 auto 10px; padding: 6px 12px; background: var(--panel); }
+#vehicle-prompt, #vehicle-message, #ammo-notice { width: fit-content; margin: 0 auto 10px; padding: 6px 12px; background: var(--panel); }
+#crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  color: #fff7e2;
+  filter: drop-shadow(0 1px 2px #202020);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+#crosshair::before, #crosshair::after { content: ''; position: absolute; background: currentColor; }
+#crosshair::before { inset: 6px 0; }
+#crosshair::after { inset: 0 6px; }
+#crosshair.hit { color: #ffc573; transform: translate(-50%, -50%) rotate(45deg); }
+#fade {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #171315;
+  color: #f0c77e;
+  font-size: clamp(20px, 3vw, 37px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 400ms ease;
+}
+#fade.dead { opacity: 1; }
 
 .minimap {
   display: grid;
@@ -67,7 +96,14 @@ dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace
 }
 .minimap > span { padding: 4px 8px; background: #202c2f; }
 
-.controls { left: 50%; width: max-content; max-width: calc(100% - 24px); transform: translateX(-50%); text-align: center; }
+.controls {
+  left: 50%;
+  bottom: calc(var(--inset) + 60px);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+  text-align: center;
+}
 #entry { margin: 0 auto 15px; }
 #capture {
   padding: 10px 22px;

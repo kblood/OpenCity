@@ -1,15 +1,20 @@
 import * as THREE from 'three';
 import { createVehicleSystem } from '../../vendor/extensions/vehicle/index.js';
-import { createVehicleDynamicsSystem } from '../../vendor/extensions/vehicle-dynamics/index.js';
+import { ASTER_DYNAMICS, createVehicleDynamicsSystem } from '../../vendor/extensions/vehicle-dynamics/index.js';
+import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port.js';
 import seats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
 import { COLLISION, FIXED_STEP } from '../physics.js';
+import { centeredBox, nearestHit, traceBox } from '../combat/resolve.js';
+import { vehicleDamageEvents } from '../combat/vehicle-damage.js';
 import { parkedCars, vehicleLOD } from './parking.js';
 import { createVehicleInteraction } from './interaction.js';
 import { loadAsterModels } from './visuals.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
-const ALL = SOLIDS | COLLISION.player;
+const ALL = SOLIDS | COLLISION.player | COLLISION.pedestrian;
+const AsterBody = centeredBox(ASTER_DYNAMICS.chassisOffsetM, ASTER_DYNAMICS.chassisSizeM);
+const AsterCabin = centeredBox([0, 1.26, 0.05], [1.50, 0.40, 2.1]);
 const RADIUS = 0.34;
 const position = new THREE.Vector3();
 const forward = new THREE.Vector3();
@@ -45,33 +50,35 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
   const dynamics = createVehicleDynamicsSystem({
     vehicle: core, physics: { ...physics, raycast(...args) { rays++; return physics.raycast(...args); } },
     stepPhysics: stepWorld,
-    isPedestrian: handle => handle.userData.player === true,
-    emit(name, detail) {
-      if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
-        events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
-        if (events.length > 32) events.shift();
-      }
-      if (name === 'vehicle:pedestrian-hit' && detail.id !== interaction.protectedId) {
-        player.hitByCar(detail.impulse);
-        emit('player:knock-down', detail);
-        message('Hit by a car.');
-      }
-      if (interaction.id === detail.id) {
-        const now = performance.now();
-        if (name === 'vehicle:impact') {
-          activeImpacts++;
-          if (now >= priorityUntil && now - lastImpactAt > 450) {
-            lastImpactAt = now;
-            message(`Impact · ${Math.round(detail.speed * 3.6)} km/h`);
-          }
-        } else if (name === 'vehicle:engine-fire' || name === 'vehicle:destroyed') {
-          priorityUntil = now + 3800;
-          message(name === 'vehicle:destroyed' ? 'Vehicle destroyed.' : 'Engine fire!');
-        }
-      }
-      emit(name, detail);
-    },
+    isPedestrian: handle => handle.userData.player === true || Boolean(handle.userData.pedestrianId),
+    emit: vehicleEvent,
   });
+
+  function vehicleEvent(name, detail) {
+    if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
+      events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
+      if (events.length > 32) events.shift();
+    }
+    if (name === 'vehicle:pedestrian-hit' && detail.other?.userData.player && detail.id !== interaction.protectedId) {
+      player.hitByCar(detail.impulse);
+      emit('player:knock-down', detail);
+      message('Hit by a car.');
+    }
+    if (interaction.id === detail.id) {
+      const now = performance.now();
+      if (name === 'vehicle:impact') {
+        activeImpacts++;
+        if (now >= priorityUntil && now - lastImpactAt > 450) {
+          lastImpactAt = now;
+          message(`Impact · ${Math.round(detail.speed * 3.6)} km/h`);
+        }
+      } else if (name === 'vehicle:engine-fire' || name === 'vehicle:destroyed') {
+        priorityUntil = now + 3800;
+        message(name === 'vehicle:destroyed' ? 'Vehicle destroyed.' : 'Engine fire!');
+      }
+    }
+    emit(name, detail);
+  }
 
   function exitTarget(id, anchor) {
     const [x, y, z] = anchor.exit;
@@ -99,7 +106,7 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
   function syncMasks() {
     for (const { id } of cars) {
       const body = dynamics.body(id)?.body;
-      if (body) body.collisionFilterMask = id === interaction.protectedId ? SOLIDS : ALL;
+      if (body) body.collisionFilterMask = id === interaction.protectedId ? ALL & ~COLLISION.player : ALL;
     }
   }
 
@@ -140,6 +147,23 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
     }
   }
 
+  function damage(id, hit, amount, destroy = false) {
+    const car = lookup.get(id);
+    if (!car || car.state.destroyed) return false;
+    // P1 exposes staged restore as its public damage-state write boundary.
+    // Do not publish restore notifications for a shot, or reset the combat scene.
+    const snapshot = dynamics.capture();
+    const saved = snapshot.vehicles.find(vehicle => vehicle.id === id);
+    const changes = vehicleDamageEvents(saved, hit, amount, destroy);
+    dynamics.prepareRestore(snapshot).commit();
+    if (!saved.damage.health) core.stop(id, 'destroyed');
+    syncMasks();
+    car.dirty = true;
+    refresh();
+    for (const [name, detail] of changes) vehicleEvent(name, detail);
+    return true;
+  }
+
   const checkpoint = createDrivingCheckpoint({
     seed: city.seed, core, dynamics, player, interaction, cars,
     restored() {
@@ -167,6 +191,37 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       return current ? position.fromArray(current.position) : player.visual;
     },
     get heading() { return heading(lookup.get(interaction.id).state.quaternion); },
+    get combatCars() { return cars.map(car => car.state); },
+    fuelPort: id => createVehicleFuelPort(core, id),
+    trace(from, to) {
+      let hit = null;
+      for (const car of cars) {
+        const origin = new THREE.Vector3().fromArray(car.state.position);
+        const orientation = new THREE.Quaternion().fromArray(car.state.quaternion);
+        const body = traceBox(from, to, origin, orientation, AsterBody);
+        const cabin = traceBox(from, to, origin, orientation, AsterCabin);
+        const target = nearestHit(body, cabin);
+        if (target) hit = nearestHit(hit, { ...target, kind: 'vehicle', id: car.id, surface: target === cabin ? 'glass' : 'metal' });
+      }
+      return hit;
+    },
+    damage,
+    wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, true); },
+    impulse(id, impulse, point) {
+      const car = lookup.get(id);
+      if (!car) return;
+      if (!dynamics.body(id)) dynamics.setTier(id, 'low');
+      physics.applyImpulse(dynamics.body(id), impulse, point);
+      car.state = dynamics.state(id);
+      car.dirty = true;
+    },
+    respawn(spawn) {
+      interaction.release();
+      input.setDriving(false);
+      player.setSeated(false);
+      player.teleport(spawn);
+      syncMasks();
+    },
     hud() {
       if (!interaction.id) return { nearby: Boolean(interaction.nearby(player.getPose().position)) };
       return { current: lookup.get(interaction.id).state, core: core.state(interaction.id) };
@@ -218,7 +273,9 @@ export async function createCityVehicles({ city, scene, physics, player, input, 
       message('Checkpoint saved.');
     },
     quickLoad() {
-      message(checkpoint.load() ? 'Checkpoint loaded.' : 'No checkpoint saved for this city.');
+      const loaded = checkpoint.load();
+      if (loaded) emit('city:quick-load');
+      message(loaded ? 'Checkpoint loaded.' : 'No checkpoint saved for this city.');
     },
     debug() {
       return {

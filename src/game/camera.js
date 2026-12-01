@@ -2,6 +2,8 @@ import * as THREE from 'three';
 
 const RADIUS = 0.26;
 const BOOM = 4.65;
+export const AIM_SHOULDER = 0.82;
+export const AIM_HEIGHT = 1.49;
 
 function boxBounds({ center, size }) {
   const [x, y, z] = center;
@@ -23,7 +25,7 @@ export function createFollowCamera(camera, layout) {
   const hit = new THREE.Vector3();
   const previous = new THREE.Vector3(Infinity, Infinity, Infinity);
   const ray = new THREE.Ray();
-  let prevYaw, prevPitch, prevBoom, safe = 0, distance = 0, sweeps = 0, fullLength = 0;
+  let prevYaw, prevPitch, prevBoom, prevAim, safe = 0, distance = 0, sweeps = 0, fullLength = 0;
   let chaseSpeed = 0;
   let reset = true;
 
@@ -45,18 +47,18 @@ export function createFollowCamera(camera, layout) {
   }
 
   return {
-    update(position, yaw, pitch, dt, drive = null) {
+    update(position, yaw, pitch, dt, drive = null, aim = false) {
       chaseSpeed = drive ? THREE.MathUtils.lerp(chaseSpeed, Math.min(1, Math.abs(drive.speed) / 26),
         1 - Math.exp(-5 * dt)) : 0;
-      const fov = drive ? 59 + 13 * chaseSpeed : 59;
+      const fov = drive ? 59 + 13 * chaseSpeed : aim ? 46 : 59;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }
-      const boom = drive ? 6.7 + 3.2 * chaseSpeed : BOOM;
+      const boom = drive ? 6.7 + 3.2 * chaseSpeed : aim ? 2.45 : BOOM;
       if (drive?.back) yaw += Math.PI;
       const changed = reset || previous.distanceToSquared(position) > 0.000001 ||
-        yaw !== prevYaw || pitch !== prevPitch || Math.abs(boom - prevBoom) > 0.001;
+        yaw !== prevYaw || pitch !== prevPitch || aim !== prevAim || Math.abs(boom - prevBoom) > 0.001;
       const settling = distance < safe - 0.005;
       sweeps = 0;
       if (!changed && !settling) return;
@@ -65,12 +67,13 @@ export function createFollowCamera(camera, layout) {
         prevYaw = yaw;
         prevPitch = pitch;
         prevBoom = boom;
+        prevAim = aim;
         const x = Math.sin(yaw);
         const z = Math.cos(yaw);
         const back = Math.cos(pitch) * boom;
-        pivot.set(position.x, position.y + 1.28, position.z);
-        const shoulder = drive ? 0 : 0.82;
-        offset.set(-x * back - z * shoulder, Math.sin(pitch) * boom + 0.38, -z * back + x * shoulder);
+        pivot.set(position.x, position.y + (aim ? AIM_HEIGHT : 1.28), position.z);
+        const shoulder = drive ? 0 : aim ? AIM_SHOULDER : 0.82;
+        offset.set(-x * back - z * shoulder, Math.sin(pitch) * boom + (aim ? 0 : 0.38), -z * back + x * shoulder);
         fullLength = offset.length();
         ray.set(pivot, offset.normalize());
         safe = sweep();
@@ -83,6 +86,10 @@ export function createFollowCamera(camera, layout) {
       else distance = THREE.MathUtils.lerp(distance, safe, 1 - Math.exp(-13 * dt));
       reset = false;
       ray.at(distance, camera.position);
+      if (aim) {
+        target.copy(camera.position).add(hit.set(Math.sin(yaw) * Math.cos(pitch),
+          -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)));
+      }
       camera.lookAt(target);
     },
     reset() { reset = true; },

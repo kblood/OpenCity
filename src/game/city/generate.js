@@ -64,9 +64,11 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {})
 
   const { graph: laneGraph, spawns: vehicleSpawns } = createLaneGraph(coordinates, roadWidth);
   const center = Math.floor(blocks / 2);
+  const hospitals = [...new Set([center * blocks + center, 0, blocks - 1, (blocks - 1) * blocks, blocks ** 2 - 1])]
+    .map((index, i) => ({ ...sidewalkSpawns[index], id: `hospital-${i + 1}` }));
   return {
     seed, grid: { ...GRID, blocks }, coordinates, cityEdge, blocks: plan, chunks, laneGraph,
-    spawns: { player: sidewalkSpawns[center * blocks + center], sidewalks: sidewalkSpawns, vehicles: vehicleSpawns },
+    spawns: { player: sidewalkSpawns[center * blocks + center], sidewalks: sidewalkSpawns, vehicles: vehicleSpawns, hospitals },
   };
 }
 

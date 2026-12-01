@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CLIPS } from '../vendor/extensions/avatar/clips.js';
+import { createNPCAnimator, localAimPoint, measureCharacter } from '../vendor/extensions/avatar/index.js';
 import { ccCharacters } from '../vendor/extensions/character-cc/index.js';
 import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/animation/animator.js';
 import { PLAYER_AVATAR } from './avatar-config.js';
@@ -84,13 +85,16 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let idleFor = 0;
   let seated = false;
   let stagger = 0;
+  let aimAnimator;
+  let wasAiming = false;
+  const hand = character.humanoid.bones.rightHand;
   animator.play('idle', { fade: 0 });
   animator.update(0);
 
   function readInput() {
     input.takeLook(look);
     cameraYaw = THREE.MathUtils.euclideanModulo(cameraYaw - look.x * LOOK_GAIN, Math.PI * 2);
-    pitch = THREE.MathUtils.clamp(pitch + look.y * LOOK_GAIN, -0.07, 0.95);
+    pitch = THREE.MathUtils.clamp(pitch + look.y * LOOK_GAIN, input.aiming ? -0.70 : -0.07, 0.95);
     move.set(input.side, input.forward).clampLength(0, 1);
     if (input.takeJump()) bufferedJump = 0.13;
     return look.x !== 0 || look.y !== 0;
@@ -102,7 +106,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       stagger -= FIXED_STEP;
       return;
     }
-    const speed = input.sprint ? RUN_SPEED : WALK_SPEED;
+    const speed = input.aiming ? 1.55 : input.sprint ? RUN_SPEED : WALK_SPEED;
     const sin = Math.sin(cameraYaw);
     const cos = Math.cos(cameraYaw);
     const vx = (move.y * sin - move.x * cos) * speed;
@@ -137,7 +141,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     }
   }
 
-  function renderPose(alpha, dt, animateIdle) {
+  function renderPose(alpha, dt, animateIdle, aim = false, aimPoint = null, reloading = false) {
     if (seated) return;
     const { previousPosition: before, position, velocity } = body;
     visual.set(
@@ -146,8 +150,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       THREE.MathUtils.lerp(before.z, position.z, alpha),
     );
     const speed = Math.hypot(velocity.x, velocity.z);
-    if (speed > 0.13) {
-      const direction = Math.atan2(velocity.x, velocity.z);
+    if (aim || speed > 0.13) {
+      const direction = aim ? cameraYaw : Math.atan2(velocity.x, velocity.z);
       const turn = Math.atan2(Math.sin(direction - yaw), Math.cos(direction - yaw));
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
@@ -159,7 +163,15 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       animator.setSpeed(gait === 'run' ? 1.65 : gait === 'walk' ? 1.4 : 1);
       animator.play(gait, { fade: IDLE_FADE });
     }
-    if (gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE) animator.update(dt);
+    if (aim) {
+      aimAnimator ??= createNPCAnimator(measureCharacter(character, { skin: false }), { id: 'player-combat' });
+      if (!wasAiming) aimAnimator.reset();
+      const result = aimAnimator.update({ position: visual.toArray(), yaw, speed,
+        moving: speed > 0.13, state: reloading ? 'reload' : 'attack',
+        aimPoint: localAimPoint(aimPoint, visual.toArray(), yaw) }, dt);
+      character.applyPose(result.pose);
+    } else if (wasAiming || gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE) animator.update(dt);
+    wasAiming = aim;
     if (gait === 'idle') idleFor += dt;
     const shadowY = grounded ? visual.y : groundY;
     shadow.mesh.position.set(visual.x, shadowY + 0.013, visual.z);
@@ -235,6 +247,9 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     get visual() { return visual; },
     get viewYaw() { return cameraYaw; },
     get viewPitch() { return pitch; },
+    setView(yaw, nextPitch) { cameraYaw = yaw; pitch = nextPitch; },
+    placeImpulse(impulse) { player.hitByCar(impulse); },
+    handPosition(out) { return hand.getWorldPosition(out); },
     setShadows(enabled) {
       for (const mesh of character.meshes) mesh.receiveShadow = enabled;
     },

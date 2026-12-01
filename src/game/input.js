@@ -2,7 +2,7 @@ const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight',
 const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'KeyR', 'KeyC', 'Space']);
 
-export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus }) {
+export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus, onGesture }) {
   const keys = new Set();
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -12,11 +12,16 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   let dx = 0;
   let dy = 0;
   let jump = false;
+  let aiming = false;
+  let firing = false;
+  let pressed = false;
+  const locked = () => document.pointerLockElement === canvas;
 
   function clear() {
     keys.clear();
     dx = dy = 0;
     jump = false;
+    aiming = firing = pressed = false;
   }
 
   function status() {
@@ -25,6 +30,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   }
 
   function lock() {
+    onGesture?.();
     if (!enabled || document.pointerLockElement === canvas) return;
     message = '';
     const rejected = () => {
@@ -46,6 +52,28 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     status();
   }, options);
   window.addEventListener('blur', () => { clear(); wake(); }, options);
+  document.addEventListener('contextmenu', event => {
+    if (locked() || event.target === canvas) event.preventDefault();
+  }, options);
+  document.addEventListener('mousedown', event => {
+    if (!locked() || !enabled || driving) return;
+    if (event.button === 2) aiming = true;
+    else if (event.button === 0 && aiming) pressed = firing = true;
+    else return;
+    onGesture?.();
+    wake();
+  }, options);
+  document.addEventListener('mouseup', event => {
+    if (event.button === 2) aiming = firing = pressed = false;
+    else if (event.button === 0) firing = false;
+    else return;
+    wake();
+  }, options);
+  document.addEventListener('wheel', event => {
+    if (!locked() || !enabled || driving || !event.deltaY) return;
+    event.preventDefault();
+    onAction('SwitchWeapon');
+  }, { ...options, passive: false });
   document.addEventListener('mousemove', event => {
     if (!enabled || document.pointerLockElement !== canvas) return;
     dx += event.movementX;
@@ -56,6 +84,10 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyQ' && !event.repeat) onQuality();
     if (['KeyF', 'KeyK', 'KeyL'].includes(event.code)) {
+      if (!event.repeat) onAction(event.code);
+      return;
+    }
+    if (!driving && enabled && ['Digit1', 'Digit2', 'KeyR', 'KeyB'].includes(event.code)) {
       if (!event.repeat) onAction(event.code);
       return;
     }
@@ -80,6 +112,10 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       };
     },
     get lookBack() { return keys.has('KeyC'); },
+    get locked() { return locked(); },
+    get aiming() { return aiming; },
+    get firing() { return firing; },
+    takeFire() { const value = pressed; pressed = false; return value; },
     setDriving(value) { driving = value; clear(); },
     get forward() { return Number(keys.has('KeyW')) - Number(keys.has('KeyS')); },
     get side() { return Number(keys.has('KeyD')) - Number(keys.has('KeyA')); },

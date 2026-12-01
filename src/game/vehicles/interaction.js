@@ -91,6 +91,16 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
 
   return {
     nearby, toggle,
+    release() {
+      if (!occupied) return;
+      const { id, door } = occupied;
+      dynamics.releaseOccupant(id, PLAYER);
+      core.setControls(id, PARKED);
+      core.stop(id);
+      core.setPart(id, door, 0);
+      occupied = null;
+      protection = null;
+    },
     get id() { return occupied?.id ?? null; },
     get protectedId() { return protection?.id ?? null; },
     get active() { return Boolean(occupied || doors.length || protection); },

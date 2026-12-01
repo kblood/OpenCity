@@ -2,7 +2,7 @@ import { createCannonPhysics } from '../vendor/extensions/adapters/physics-canno
 import { cityCollisionLayout } from './city/generate.js';
 
 export const FIXED_STEP = 1 / 120;
-export const COLLISION = { city: 1, player: 2, vehicle: 8 };
+export const COLLISION = { city: 1, player: 2, pedestrian: 4, vehicle: 8 };
 
 export function createCityPhysics(city) {
   const adapter = createCannonPhysics(undefined, {

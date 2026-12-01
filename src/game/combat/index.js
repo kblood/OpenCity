@@ -1,0 +1,390 @@
+import * as THREE from 'three';
+import { createFireFX } from '../../vendor/extensions/fire-fx/index.js';
+import { createGoreEffects } from '../../vendor/extensions/gore/effects.js';
+import { effectiveConfig, resolveGoreConfig } from '../../vendor/extensions/gore/config.js';
+import { AIM_HEIGHT, AIM_SHOULDER } from '../camera.js';
+import { COLLISION } from '../physics.js';
+import { createWeaponAudio } from './audio.js';
+import { createPedestrians } from './pedestrians.js';
+import { WEAPONS } from './profiles.js';
+import { COMBAT_QUALITY } from './quality.js';
+import { damagePlayer, explosionFalloff, nearestHit, resolveShot, routeHit } from './resolve.js';
+import { createWeaponState } from './state.js';
+import { hitsFuelTank } from './vehicle-damage.js';
+import { createVehicleFire } from './vehicle-fire.js';
+import { createWeaponView } from './weapon-view.js';
+
+const HEALTH = 100;
+const ARMOR = 40;
+const DEATH_DELAY = 1.8;
+const clock = () => performance.now() / 1000;
+
+export function nearestHospital(spawns, position) {
+  let distance = Infinity;
+  let chosen = null;
+  for (const spawn of spawns) {
+    const here = Math.hypot(spawn.position[0] - position[0], spawn.position[2] - position[2]);
+    if (here >= distance) continue;
+    distance = here;
+    chosen = spawn;
+  }
+  return chosen;
+}
+
+export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake }) {
+  const states = WEAPONS.map(createWeaponState);
+  const audio = createWeaponAudio();
+  const view = createWeaponView(scene);
+  const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });
+  const grip = new THREE.Vector3();
+  const direction = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  const aim = new THREE.Vector3();
+  const chest = new THREE.Vector3();
+  const x = new THREE.Vector3();
+  const y = new THREE.Vector3();
+  const feedback = new THREE.Vector3();
+  const pickupGeometry = new THREE.BoxGeometry(0.35, 0.19, 0.29);
+  const pickupMaterial = new THREE.MeshStandardMaterial({ color: '#b89241', emissive: '#63491d', emissiveIntensity: 0.55 });
+  const [spawnX, spawnY, spawnZ] = city.spawns.player.position;
+  const pickups = [[spawnX, spawnY, spawnZ + 3], [spawnX, spawnY, spawnZ - 15], [spawnX + 33, spawnY, spawnZ + 19]]
+    .map((position, i) => {
+      const mesh = new THREE.Mesh(pickupGeometry, pickupMaterial);
+      mesh.name = 'Ammo pickup';
+      mesh.position.fromArray(position);
+      mesh.position.y += 0.12;
+      mesh.rotation.y = i * 0.71;
+      scene.add(mesh);
+      return { mesh, position, collected: false };
+    });
+  const offs = [];
+  let quality = COMBAT_QUALITY.MEDIUM;
+  let gore;
+  let pedestrians;
+  let fire;
+  let health = HEALTH, armor = ARMOR;
+  let selected = 0, drawn = false;
+  let wasAiming = false, recoil = 0;
+  let deadAt = null, revivedAt = -Infinity, hospital = null, deaths = 0;
+  let last = clock(), now = last, aidUntil = 0, hitUntil = 0;
+  let fxRunning = false;
+  let shots = 0, lastShot = null, collected = 0;
+  let randomSeed = city.seed >>> 0;
+
+  function random() {
+    randomSeed = (Math.imul(randomSeed, 1664525) + 1013904223) >>> 0;
+    return randomSeed / 4294967296;
+  }
+
+  function goreConfig(tier) {
+    return effectiveConfig(resolveGoreConfig({
+      goreLevel: tier.gore, particles: { max: tier.blood }, decals: { max: tier.decals, wounds: 0 },
+    }));
+  }
+
+  function blood(point, dir) {
+    if (!quality.blood) return;
+    gore ??= createGoreEffects(THREE, scene, { config: goreConfig(COMBAT_QUALITY.HIGH) });
+    if (gore.stats().particles === 0) gore.setConfig(goreConfig(quality));
+    const count = Math.min(24, quality.blood - gore.stats().particles);
+    if (count > 0) gore.spray(feedback.fromArray(point), new THREE.Vector3().fromArray(dir), { count });
+  }
+
+  function hitPlayer(amount, cause) {
+    if (deadAt !== null || amount <= 0) return;
+    ({ health, armor } = damagePlayer(health, armor, amount));
+    const time = clock();
+    hitUntil = time + 0.28;
+    host.emit('combat:player-damaged', { health, armor, amount, cause });
+    if (!health) {
+      deadAt = time;
+      const position = vehicles.target.toArray();
+      hospital = nearestHospital(city.spawns.hospitals, position);
+      player.setInputEnabled(false);
+      for (const state of states) state.cancelReload();
+      drawn = false;
+      deaths++;
+      host.emit('combat:player-died', { position, cause, hospital: hospital.id });
+    }
+    wake();
+  }
+
+  function burst({ id, position, radius }) {
+    function affect(at, apply) {
+      const offset = new THREE.Vector3().fromArray(at).sub(feedback.fromArray(position));
+      const distance = offset.length();
+      const force = explosionFalloff(distance, radius);
+      if (!force) return;
+      if (physics.raycast(position, at, { mask: COLLISION.city })) return;
+      offset.y = Math.max(offset.y, 0.36);
+      apply(force, offset.normalize().toArray());
+    }
+    const playerAt = vehicles.target.toArray();
+    playerAt[1] += 0.85;
+    affect(playerAt, (force, away) => {
+      if (!vehicles.driving) player.placeImpulse(away.map(value => value * force * 860));
+      hitPlayer(force * 290, 'explosion');
+    });
+    for (const person of pedestrians.people) {
+      const point = [person.position[0], person.position[1] + 1, person.position[2]];
+      affect(point, (force, away) => pedestrians.hit({ ...person, point, direction: away },
+        force * 210, force * 35, now, 'explosion'));
+    }
+    for (const car of vehicles.combatCars) {
+      const at = [car.position[0], car.position[1] + 0.85, car.position[2]];
+      const push = (force, away) => {
+        vehicles.impulse(car.id, away.map(value => value * force * 2700), at);
+        if (car.id !== id && !car.destroyed) vehicles.damage(car.id,
+          { point: at, localPoint: [0, 0.8, 2], normal: away }, force * 0.58);
+      };
+      if (car.id === id) push(1, [0, 1, 0]);
+      else affect(at, push);
+    }
+    pedestrians.hear(position, 70, now);
+    audio.play('explosion', { position });
+    fxRunning = true;
+    host.emit('combat:explosion', { id, position, radius });
+  }
+
+  function environment(from, to) {
+    const hit = physics.raycast(from.toArray(), to.toArray(), { mask: COLLISION.city, skipBackfaces: false });
+    return hit && { ...hit, kind: 'world' };
+  }
+
+  function trace(from, to) {
+    const wall = environment(from, to);
+    return nearestHit(wall, vehicles.trace(from, to), pedestrians.trace(from, to));
+  }
+
+  function fireShot(profile) {
+    const muzzle = view.muzzle;
+    const spread = profile.spread * (0.25 + 2.8 * recoil / profile.recoil);
+    x.setFromMatrixColumn(camera.matrixWorld, 0);
+    y.setFromMatrixColumn(camera.matrixWorld, 1);
+    const angle = random() * Math.PI * 2;
+    const offset = Math.sqrt(random()) * spread;
+    camera.getWorldDirection(direction).addScaledVector(x, Math.cos(angle) * offset)
+      .addScaledVector(y, Math.sin(angle) * offset).normalize();
+    chest.copy(player.visual).y += 1.32;
+    const outcome = resolveShot({ eye: camera.position, direction, grip: chest, muzzle, range: profile.range,
+      trace, cover: (a, b) => nearestHit(environment(a, b), vehicles.trace(a, b)) });
+    const { hit, blocked, end } = outcome;
+    recoil = Math.min(0.075, recoil + profile.recoil);
+    if (hit && !blocked) hit.direction = direction.copy(end).sub(muzzle).normalize().toArray();
+    lastShot = { kind: hit?.kind ?? null, id: hit?.id ?? null, surface: hit?.surface ?? null, blocked, end: end.toArray() };
+    shots++;
+    audio.play(profile.id === 'tern' ? 'rifle' : 'shot');
+    view.shot(muzzle, end, profile, now, blocked, quality.people > 2);
+    pedestrians.hear(chest.toArray(), profile.id === 'tern' ? 45 : 35, now);
+
+    function hard(target) {
+      const glass = target.surface === 'glass';
+      audio.play(glass ? 'glass' : 'impact-hard', { position: target.point });
+      fx.spark(target.point, target.normal, glass ? 9 : 6,
+        glass ? { speed: 2.9, spread: 0.85, size: 0.05 } : undefined);
+      if (quality.decals && target.kind === 'world') fx.scorch(target.point, target.normal, 0.065);
+      fxRunning = true;
+    }
+    if (blocked) {
+      if (hit?.kind === 'world') hard(hit);
+    } else {
+      const damaged = routeHit(hit, profile, {
+        pedestrian(target, amount, impulse) {
+          audio.play('impact-soft', { position: target.point });
+          return pedestrians.hit(target, amount, impulse, now, 'shot');
+        },
+        vehicle(target, amount) {
+          const car = vehicles.combatCars.find(car => car.id === target.id);
+          if (!car.destroyed && hitsFuelTank(target.localPoint)) fire.leak(target.id);
+          hard(target);
+          return vehicles.damage(target.id, target, amount);
+        },
+        world: hard,
+      });
+      if (damaged) hitUntil = now + 0.12;
+    }
+    host.emit('combat:shot', { weapon: profile.id, ...lastShot });
+  }
+
+  function collect(observer) {
+    for (const pickup of pickups) {
+      const [x, y, z] = pickup.position;
+      pickup.mesh.visible = !pickup.collected && Math.hypot(x - observer.x, z - observer.z) <= quality.far;
+      if (pickup.collected || vehicles.driving || deadAt !== null ||
+          Math.hypot(x - observer.x, y - observer.y, z - observer.z) > 0.83) continue;
+      const rounds = states.map((state, index) => state.pickup(WEAPONS[index].capacity));
+      if (!rounds.some(Boolean)) continue;
+      pickup.collected = true;
+      pickup.mesh.visible = false;
+      collected++;
+      aidUntil = now + 2.4;
+      host.emit('combat:ammo-pickup', { rounds });
+    }
+  }
+
+  function dispose() {
+    for (const off of offs) off();
+    pedestrians?.dispose();
+    fire?.dispose();
+    gore?.dispose();
+    fx.dispose();
+    view.dispose();
+    audio.dispose();
+    for (const pickup of pickups) pickup.mesh.removeFromParent();
+    pickupGeometry.dispose();
+    pickupMaterial.dispose();
+  }
+
+  try {
+    pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit, wake });
+    fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit });
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+
+  offs.push(
+    host.on('vehicle:pedestrian-hit', detail => {
+      const id = detail.other?.userData.pedestrianId;
+      if (!id) return;
+      const direction = new THREE.Vector3().fromArray(detail.impulse).normalize().toArray();
+      pedestrians.hit({ id, point: detail.point, direction }, Math.min(115, detail.speed * 4.9),
+        Math.max(12, detail.speed * 1.6), clock(), 'car');
+    }),
+    host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
+    host.on('vehicle:engine-fire', detail => { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }),
+    host.on('vehicle:destroyed', detail => {
+      if (detail.cause !== 'explosion') { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }
+    }),
+    host.on('city:quick-load', () => {
+      fire.clear();
+      for (const car of vehicles.combatCars) if (car.engineFire && !car.destroyed) fire.fire(car.id);
+    }),
+  );
+
+  const api = {
+    setQuality(tier) {
+      quality = COMBAT_QUALITY[tier];
+      pedestrians.setQuality(quality);
+      fire.setQuality(quality);
+      fx.setQuality(quality.fire);
+      if (gore) {
+        if (gore.stats().particles > quality.blood) {
+          gore.clear();
+          gore.update(0.001);
+        }
+        gore.setConfig(goreConfig(quality));
+      }
+    },
+    unlock: audio.unlock,
+    action(code) {
+      if (vehicles.driving || deadAt !== null) return;
+      if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {
+        selected = code === 'SwitchWeapon' ? 1 - selected : Number(code.at(-1)) - 1;
+        recoil = 0;
+        drawn = true;
+      } else if (code === 'KeyB') states[selected].toggleMode();
+      else if (code === 'KeyR' && drawn && states[selected].reload(clock())) audio.play('reload');
+    },
+    get aiming() { return input.aiming && !vehicles.driving && deadAt === null; },
+    get recoil() { return recoil; },
+    get dead() { return deadAt !== null; },
+    get aimPoint() { return aim.toArray(); },
+    get reloading() { return states[selected].snapshot().reloadAt !== null; },
+    get physical() { return pedestrians.physical; },
+    get continuous() {
+      return api.aiming || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting ||
+        fire.active || fxRunning || now < hitUntil || view.active || (gore?.stats().particles ?? 0) > 0;
+    },
+    get idleHz() {
+      return Math.max(pedestrians.moving ? quality.hz : 0,
+        now < aidUntil || states.some(state => state.snapshot().reloadAt !== null) ? 10 : 0);
+    },
+    tick(time) {
+      now = time / 1000;
+      const dt = Math.min(0.25, Math.max(0, now - last));
+      last = now;
+      let dirty = api.aiming !== wasAiming;
+      recoil = Math.max(0, recoil - WEAPONS[selected].recovery * dt);
+      for (const [i, state] of states.entries()) {
+        if (state.update(now)) {
+          if (selected === i && !vehicles.driving) audio.play('magazine-inserted');
+          dirty = true;
+        }
+      }
+      if (deadAt !== null && now - deadAt >= DEATH_DELAY) {
+        vehicles.respawn(hospital);
+        player.setInputEnabled(true);
+        health = HEALTH;
+        armor = ARMOR;
+        deadAt = null;
+        revivedAt = now;
+        host.emit('combat:player-respawned', { id: hospital.id, position: hospital.position });
+        dirty = true;
+      }
+      const observer = vehicles.target;
+      dirty = pedestrians.tick(now, observer, input.locked && deadAt === null, vehicles.combatCars, dt) || dirty;
+      collect(observer);
+      dirty = fire.tick(dt) || dirty;
+      if (gore && gore.stats().particles > 0) { gore.update(Math.min(dt, 0.1)); dirty = true; }
+      return view.tick(now) || dirty;
+    },
+    render(dt) {
+      const aiming = api.aiming;
+      const weapon = states[selected], profile = WEAPONS[selected];
+      if (aiming) drawn = true;
+      camera.updateMatrixWorld();
+      camera.getWorldDirection(direction);
+      aim.copy(camera.position).addScaledVector(direction, 20);
+      const visible = drawn && !vehicles.driving && deadAt === null;
+      if (visible) {
+        player.handPosition(grip);
+        if (aiming) eye.copy(aim);
+        else eye.copy(grip).add(direction.set(Math.sin(player.viewYaw), -0.46, Math.cos(player.viewYaw)));
+      }
+      view.place(selected, grip, eye, visible);
+      const pressed = input.takeFire();
+      if (aiming && (input.firing || pressed)) {
+        const fired = weapon.fire(now, pressed);
+        if (fired === 'shot') fireShot(profile);
+        if (fired === 'empty') audio.play('dry-fire');
+      }
+      if (fire.active || fxRunning) {
+        fx.update(dt, now);
+        fxRunning = fx.stats().particles.live > 0 || fire.active;
+      }
+      if (aiming || fire.active) audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
+      const state = weapon.snapshot();
+      hud.health.textContent = Math.ceil(health);
+      hud.armor.textContent = Math.ceil(armor);
+      hud.weapon.textContent = visible ? profile.name : 'Holstered';
+      hud.ammo.textContent = visible ? state.reloadAt !== null ? 'Reloading…' : `${state.rounds} / ${state.reserve} · ${state.mode}` : '—';
+      hud.crosshair.hidden = !aiming;
+      hud.crosshair.classList.toggle('hit', now < hitUntil);
+      hud.fade.classList.toggle('dead', deadAt !== null);
+      hud.fade.textContent = deadAt !== null ? 'Hospital transport' : '';
+      hud['ammo-notice'].hidden = now >= aidUntil;
+      wasAiming = aiming;
+    },
+    aimAt(point) {
+      const [x, y, z] = point;
+      const offset = new THREE.Vector3(x, y, z).sub(player.visual);
+      const distance = Math.hypot(offset.x, offset.z);
+      const yaw = Math.atan2(offset.x, offset.z) + Math.asin(Math.min(0.99, AIM_SHOULDER / distance));
+      const pitch = Math.atan2(AIM_HEIGHT - offset.y, Math.sqrt(Math.max(0.04, distance ** 2 - AIM_SHOULDER ** 2)));
+      player.setView(yaw, pitch);
+      wake();
+    },
+    stats() {
+      return {
+        selected: WEAPONS[selected].id, drawn, aiming: api.aiming, shots, lastShot,
+        weapons: states.map((state, i) => ({ id: WEAPONS[i].id, ...state.snapshot() })),
+        health, armor, dead: api.dead, deaths, hospital: hospital?.id ?? null, collected, quality,
+        pedestrians: pedestrians.stats(now), vehicles: fire.stats(), audio: audio.stats(),
+        gore: gore?.stats() ?? null, effects: fx.stats(),
+      };
+    },
+    dispose,
+  };
+  return api;
+}

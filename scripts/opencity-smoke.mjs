@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { smokeDriving } from './driving-smoke.mjs';
+import { smokeCombat } from './combat-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity');
@@ -148,6 +149,12 @@ async function smoke() {
     }
   });
   const started = Date.now();
+  if (process.argv.includes('--combat-only')) {
+    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
   await waitFor(() => window.__opencity?.getState().frames > 0);
   assert.equal((await state()).quality, 'HIGH');
@@ -320,6 +327,7 @@ async function smoke() {
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out });
+  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
 }

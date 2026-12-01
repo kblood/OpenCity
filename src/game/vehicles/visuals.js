@@ -66,6 +66,7 @@ export async function loadAsterModels(baseURL) {
       const inverse = new THREE.Quaternion();
       const rotation = new THREE.Quaternion();
       const up = new THREE.Vector3(0, 1, 0);
+      let destroyed;
       return {
         root,
         update(state, core) {
@@ -73,6 +74,12 @@ export async function loadAsterModels(baseURL) {
           root.quaternion.fromArray(state.quaternion);
           inverse.copy(root.quaternion).invert();
           binding.update(core);
+          if (destroyed !== state.destroyed) {
+            destroyed = state.destroyed;
+            for (const [material, instance] of instances) {
+              if (material.name.startsWith('Paint_')) instance.color.set(destroyed ? '#282726' : paint);
+            }
+          }
           wheels.forEach(({ pivot, position, rotation: rest }, i) => {
             const wheel = state.wheels[i];
             if (wheel) pivot.position.fromArray(wheel.position).sub(root.position).applyQuaternion(inverse);

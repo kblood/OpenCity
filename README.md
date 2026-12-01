@@ -1,6 +1,6 @@
 # OpenCity
 
-OpenCity is an original open-world action game in development. The seeded city supports on-foot exploration, drivable Aster sedans, four quality tiers, and a local quick-save slot.
+OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, drivable Aster sedans, four quality tiers, and a local driving quick-save slot.
 
 ## Run and test
 
@@ -15,7 +15,7 @@ Use Node.js 24 and keep the two source checkouts beside OpenCity. The Contracts 
 ```sh
 npm install
 npm run dev                 # Sync, then start Vite at http://localhost:5173/
-npm test                    # Run the city, quality and vehicle unit tests
+npm test                    # Run the city, quality, driving and combat unit tests
 npm run build               # Sync, then build dist/
 npm run test:browser        # Test that build and write test-results/opencity/
 npm run sync -- --check     # Compare generated copies against their sources without writes
@@ -32,6 +32,10 @@ npm run sync -- --check     # Compare generated copies against their sources wit
 | W, A, S, D | Move relative to the camera |
 | Shift | Sprint |
 | Space | Jump |
+| Hold right mouse, then left mouse | Aim over the shoulder and fire |
+| 1 / 2 or mouse wheel | Draw the Kestrel pistol or Tern carbine |
+| R on foot | Reload |
+| B | Switch the Tern between semi and auto |
 | F | Enter a nearby Aster, or exit when stopped |
 | W/S or ↑/↓ while driving | Accelerate and brake |
 | A/D or ←/→ while driving | Steer |
@@ -44,4 +48,6 @@ npm run sync -- --check     # Compare generated copies against their sources wit
 
 Use `?quality=high|medium|low|minimal` to choose a starting tier. MEDIUM is the default. `?seed=1704` selects the default city seed. The FPS readout counts game renders and drops to zero when LOW or MINIMAL sleeps. `?debug=1` exposes the controller and frame counters used by the smoke.
 
-See the [phase plan](docs/PLAN.md), [P0 implementation notes](docs/P0_NOTES.md), and [P2 driving notes](docs/P2_NOTES.md) for measurements and integration contracts.
+Walk over gold ammo packs to replenish your reserves. The nearest hospital restores health and armor after death.
+
+See the [phase plan](docs/PLAN.md), [P0 implementation notes](docs/P0_NOTES.md), [P2 driving notes](docs/P2_NOTES.md), and [P3 combat notes](docs/P3_NOTES.md) for measurements and integration contracts.

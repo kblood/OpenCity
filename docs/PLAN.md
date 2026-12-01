@@ -39,7 +39,7 @@ built on **GameSystems**. Original city, characters, vehicles and names — noth
 | P1 | `extensions/vehicle-dynamics`: rigid-body raycast-suspension car driven by the existing `vehicle` core (its throttle/fuel/battery gates); tire slip model; tiers HIGH (full slip, substeps) → MINIMAL (existing kinematic model for distant/AI cars); collision events + damage/health; seat & door anchors for enter/exit | GameSystems | Sol |
 | T0/T1 | Independent test & review of P0 and P1 (edge cases, perf numbers, determinism 30/60/90 FPS) | both | Luna |
 | P2 ✓ Complete | Ten Aster sedans, enter/exit, driving and chase camera, vehicle HUD, distance LOD, collision and knock-down events, local checkpoints. [Implementation and measurements](P2_NOTES.md) | OpenCity | Sol |
-| P3 | Combat on foot: third-person aiming, pistol + one rifle from catalog data, NPC hits via `hitreact` + `gore`, shooting cars (damage, fuel leak → fire → explosion), drive-by later | OpenCity (+ small GameSystems additions) | Sol |
+| P3 ✓ Complete | On-foot aiming and two catalog weapons, pedestrian hearing and hit reactions, fuel leaks and vehicle explosions, health and hospital respawn. [Implementation and measurements](P3_NOTES.md) | OpenCity | Sol |
 | P4 | Life in the city: `extensions/traffic` (lane-graph AI cars on MINIMAL tier), pedestrians (ai + character-cc LOD), `extensions/wanted` (heat stars, police response, escape) | GameSystems + OpenCity | Sol |
 | P5 | Missions + saving (missions/checkpoint), minimap, phone/menu, first 3 missions | OpenCity | Sol |
 | T2..T5 | Test pass after each phase | | Luna |
