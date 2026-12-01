@@ -201,6 +201,7 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
       events.carjacks[event.id] = { ...event, speed: window.__opencityTest.car(event.id).speed,
         driverId: at(event.exit), passengerId: at(event.passenger) };
     });
+    debug.on('vehicle:entry-started', event => { events.entry = event; });
     debug.on('vehicle:break-in', ({ id }) => events.breakIns.push(id));
     debug.on('combat:player-damaged', ({ cause }) => events.playerHits.push(cause));
     debug.on('combat:explosion', event => { events.blasts[event.id] = event; });
@@ -236,7 +237,15 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
     assert.equal((await carState(car)).driver, variant !== 'locked');
     assert.equal((await carState(car)).locked, variant === 'locked');
     await page.keyboard.press('f');
-    await waitFor(id => window.__opencityTest.player().car === id, car);
+    try {
+      await waitFor(id => window.__opencityTest.player().car === id, car);
+    } catch (error) {
+      measured.failedCarjack = await page.evaluate(id => ({
+        ...window.__scenarioEvents, target: window.__opencityTest.car(id), wanted: window.__opencityTest.wanted(),
+      }), car);
+      measured.failedCarjack.variant = variant;
+      throw error;
+    }
     const seated = await carState(car);
     assert.equal(seated.occupants.driver, 'player');
     assert.equal(seated.driver, false);

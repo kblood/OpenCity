@@ -16,3 +16,14 @@ The first SwiftShader re-run passed all 55 checks in 10m 33s, including the MINI
 The rebuilt hardware run passed all 55 checks in 8m 18s. Its parked MINIMAL sample took 1,006 ms and recorded 60 renders, 120 physics steps, and 1,380 suspension rays at effectively zero speed.
 
 The next SwiftShader run exposed a checkpoint/LOD fixture race after 13 checks. The stationary FOV predicate could already be true when quick-load restored the saved medium dynamics tier. The scheduled LOD update had yet to promote it to high. The fixture now waits for the expected dynamics tier and the settled baseline before sampling, while retaining the tier and FOV assertions.
+
+## Final verification
+
+| Renderer | Result | Elapsed | Parked MINIMAL sample |
+| --- | --- | --- | --- |
+| Hardware GPU | 55 of 55 checks | 8m 27s | 60 renders, 120 physics steps, 1,380 suspension rays in 1,002 ms |
+| SwiftShader | 55 of 55 checks | 10m 29s | 7 renders, 84 physics steps, 966 suspension rays in 1,002 ms |
+
+The preceding hardware attempt still timed out on the police carjack after 41 checks, despite reserving the dispatch slot. The report showed one deployed officer and player damage, but it did not capture the order of entry, deployment, and damage. That remaining intermittent failure is unclassified. The scenario now retains those events and the target state if the wait fails again. The hardware run with those diagnostics passed without triggering them.
+
+All 49 unit tests passed. The build lock was released after each run batch.
