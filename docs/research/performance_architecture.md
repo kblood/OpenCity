@@ -1,6 +1,6 @@
 # OpenCity: cross-cutting performance architecture (browser)
 
-Status: research and proposal. No code changed. All ms budgets below are **proposed targets, not measurements**. The P0-P3 smokes ran on SwiftShader (66-226 ms/frame while driving), so they say nothing about GPU cost. Real numbers come from the profiling plan in section 6.
+The budgets below are proposed targets. The P0–P3 SwiftShader timings describe the earlier browser smokes. For measured frame, render submission, and GPU times on desktop hardware, see the [PG desktop GPU baseline](../PG_GPU_RESULTS.md).
 
 ## 1. Context and constraints
 
