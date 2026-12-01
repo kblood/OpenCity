@@ -5,6 +5,7 @@ import { effectiveConfig, resolveGoreConfig } from '../../vendor/extensions/gore
 import { AIM_HEIGHT, AIM_SHOULDER } from '../camera.js';
 import { COLLISION } from '../physics.js';
 import { createWeaponAudio } from './audio.js';
+import { BLUNT_MIN_SPEED, bluntGore, createBluntCooldown } from './impact-gore.js';
 import { createPedestrians } from './pedestrians.js';
 import { WEAPONS } from './profiles.js';
 import { COMBAT_QUALITY } from './quality.js';
@@ -62,6 +63,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       return { mesh, position, collected: false };
     });
   const offs = [];
+  const bluntCooldown = createBluntCooldown();
   let quality = COMBAT_QUALITY.MEDIUM;
   let gore;
   let pedestrians;
@@ -86,12 +88,28 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     }));
   }
 
-  function blood(point, dir) {
-    if (!quality.blood) return;
+  function readyGore() {
     gore ??= createGoreEffects(THREE, scene, { config: goreConfig(COMBAT_QUALITY.HIGH) });
     if (gore.stats().particles === 0) gore.setConfig(goreConfig(quality));
-    const count = Math.min(24, quality.blood - gore.stats().particles);
-    if (count > 0) gore.spray(feedback.fromArray(point), new THREE.Vector3().fromArray(dir), { count });
+    return gore;
+  }
+
+  function blood(point, dir) {
+    if (!quality.blood) return;
+    const effects = readyGore();
+    const count = Math.min(24, quality.blood - effects.stats().particles);
+    if (count > 0) effects.spray(feedback.fromArray(point), new THREE.Vector3().fromArray(dir), { count });
+  }
+
+  // Blunt (vehicle) impact: wide low mist plus a floor splat, both scaled by closing speed and capped by the tier.
+  function bluntBlood(point, dir, speed) {
+    if (!quality.blood || speed < BLUNT_MIN_SPEED) return;
+    const effects = readyGore();
+    const response = bluntGore(speed, quality, { particles: effects.stats().particles });
+    if (!response) return;
+    const { spray, splat } = response;
+    if (spray.count > 0) effects.spray(feedback.fromArray(point), new THREE.Vector3().fromArray(dir), spray);
+    if (splat) effects.splat(new THREE.Vector3(point[0], 0, point[2]), new THREE.Vector3(0, 1, 0), splat.size);
   }
 
   function hitPlayer(amount, cause) {
@@ -272,8 +290,10 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const id = detail.other?.userData.pedestrianId;
       if (!id) return;
       const direction = new THREE.Vector3().fromArray(detail.impulse).normalize().toArray();
-      pedestrians.hit({ id, point: detail.point, direction }, Math.min(115, detail.speed * 4.9),
-        Math.max(12, detail.speed * 1.6), clock(), 'car');
+      const time = clock();
+      const struck = pedestrians.hit({ id, point: detail.point, direction }, Math.min(115, detail.speed * 4.9),
+        Math.max(12, detail.speed * 1.6), time, 'car');
+      if (struck && detail.speed >= BLUNT_MIN_SPEED && bluntCooldown.ready(id, time)) bluntBlood(detail.point, direction, detail.speed);
     }),
     host.on('vehicle:break-in', detail => audio.play('glass', { position: detail.position })),
     host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point }); }),
