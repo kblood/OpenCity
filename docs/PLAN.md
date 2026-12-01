@@ -43,7 +43,60 @@ built on **GameSystems**. Original city, characters, vehicles and names — noth
 | P1b ✓ Complete | Per-wheel tire damage, pressure loss and rim wear, wheel sag, saved tire condition, pistol and rifle tire hits, and civilian and police stop reactions. [Integration and verification](P4B_NOTES.md) | GameSystems + OpenCity | Sol |
 | P4 ✓ Complete | City traffic with visible seated drivers and passengers, carjacking and break-ins, sidewalk crowds and panic, wanted stars and police response. Shared simulation scheduler, spatial hash and path queue. [Implementation and measurements](P4_NOTES.md) | OpenCity | Sol |
 | P4b ✓ Complete | T2 and T2B follow-up covering blocked exits, unsafe entry, vehicle recovery, seated death, explosion chains and combat budgets. [Scenario API](TEST_SCENARIOS.md) and [verification](P4B_NOTES.md) | OpenCity | Sol |
-| P5 | Missions + saving (missions/checkpoint), minimap, phone/menu, first 3 missions | OpenCity | Sol |
-| T2..T5 | Test pass after each phase | | Luna |
+| P4c ✓ Complete | Blast-spike fixes and city-life edge cases from the T4 report. [Notes](P4C_NOTES.md) · [T4 report](T4_TEST_REPORT.md) | OpenCity | Sol |
+| P5 ✓ Complete | Four schema-2 car models (Aster, Vireo, Mote, Halden) in traffic, parking and police; doors, hood and trunk; seat choice; trunk ammo storage. [Implementation and measurements](P5_NOTES.md) | GameSystems + OpenCity | Opus (models) + Sol |
+| T0..T4 ✓ | Test pass after each phase | | Luna |
 
 Waves run at most 3 agents in parallel. P0 and P1 are independent (different repos) and run first.
+
+## Roadmap after P5 (planned 2026-12-01, not started)
+
+Built from the playtest feedback on 2026-12-01 and four research documents:
+[GTA gap analysis](research/gap_analysis.md) ·
+[character interaction](research/character_interaction.md) (car entry/exit/pull-out, pedestrians, melee, mugging) ·
+[vehicle destruction](research/vehicle_destruction.md) ·
+[audio, economy and driving camera](research/audio_economy_camera.md).
+Sizes: S = focused change, M = one system plus integration, L = multi-system or asset work.
+Every phase keeps the rules above: four tiers, ~0 idle cost, GameSystems code via sync only, a Luna test pass after it.
+
+### Findings that drive the order
+
+- **Character animation is the main blocker.** Only idle/walk/run/fall exist; the player is hidden while seated and
+  carjack victims are knocked out by a hit reaction instead of being pulled out. Entry/exit, carjack, boxing,
+  mugging and pedestrian reactions all need one shared action-clip runner with hand/foot targets.
+- **Pedestrians don't walk because of four bugs, not missing content:** hidden walkers stop updating but are too
+  close to be recycled; only four ambient slots spawn near the player at MEDIUM, all on one sidewalk; no
+  destinations; the centerline clamp cancels avoidance while the walk animation keeps playing (sliding).
+- **The driving camera ignores the mouse** (`main.js` locks the chase camera to the car heading).
+- **Engine smoke already fires as an event** at 38 % engine damage, but nothing listens. Glass, lamps and panels
+  show no damage; the glass/bullet-hole work exists only for Godot (BlenderShared) and must be ported.
+- **Sound is thin** (a few synthesized weapon cues); the GameSystems `audio` extension (271 samples, tiers) is unused.
+- **Missing entirely:** money, mugging, store holdups, melee, lock-on, minimap/GPS, pause map, settings, gamepad,
+  day/night, a mission runner, being arrested (busted).
+
+### Phases
+
+| # | Deliverable | Size | Where | Source |
+|---|---|---|---|---|
+| **P6a** Quick wins (3 parallel agents) | (1) Mouse orbit camera while driving or riding, timed recenter, look-back kept. (2) Vehicle damage state + staged engine smoke on the existing cars, saved in checkpoints. (3) Pedestrian baseline repair: fix hidden-slot stalls, spread spawns over several routes, real displacement so feet match movement, debug counters. | M + M + M | OpenCity (+ GameSystems vehicle for 2) | C1 · destruction ph.1 · character ph.1 |
+| **P6** Car occupancy animations | Shared action runner and one original pose set; visible seated player; animated normal entry/exit; pulling out the driver **and** front/rear passengers, synced to each car's door clips; all four models and every seat. **Review gate:** you look at the first Aster entry + pull-out before the rest is built. Then P6b: bail out at speed, escape a tipped car, NPC carjacks, police extraction, interrupted actions, save/load mid-action. | L + M | GameSystems + OpenCity | character ph.2–3 |
+| **P7** Destructible cars | Blender-generated damage manifests and hit proxies (Vireo first, then all four); per-pane glass (intact → cracked → shattered, bullet holes), breakable lamps, body bullet marks; then automatic bends of doors, hood, bumpers and other panels via per-panel deformation cages, loose panels on spring hinges and short-lived detached parts; scrape marks; tuning on hardware. | L + L + M | GameSystems (assets, runtime) + OpenCity | destruction ph.2–5 |
+| **P8** Sound | Shared mixer on the GameSystems `audio` extension and existing cues migrated; engine synth (RPM/load), tyre squeal, crash by material, doors/locks, indicators, horn, siren; then footsteps by surface, punches, bullet impacts/ricochets, city ambience, voices. Radio later. | M + M + L | both | A1–A3 |
+| **P9** Living pedestrians | Sidewalk and crossing routes generated from geometry, scheduled destinations, bounded avoidance, crossings that respect signals, cheap animated distant pedestrians, higher density per tier (target 40/24/12/6, to be measured on a real GPU), idle activities (benches, phones, talking). | L | OpenCity (+ helpers in GameSystems) | character ph.4, gap §pedestrians |
+| **P10** Melee and better gunplay | Jab/cross, kick, block, dodge, soft lock-on, pistol-whip; stamina and guard break; civilians who fight back or flee and get up again; police melee. Reuses BladeArena's animator timing and fight AI, not its ragdoll. Then headshots, weapon wheel, aiming from a car (drive-by). | L + M | GameSystems + OpenCity | character ph.5 · C3 |
+| **P11** Money and robbery | Wallet, bank and ATM, cash HUD, money in saves; hospital fee; ammo shop. Mugging: demand → hand over / flee / fight / report, wallet drop and pickup, witness-based wanted heat. Then store holdups, respray/repair shops, vehicle ownership, arrest and bail. | M + M + L | OpenCity | B1–B3 · character ph.6 |
+| **P12** Map, HUD and settings | Minimap, GPS route, police search area, pause map, settings menu (tiers, controls, audio), gamepad, hood/first-person car cameras, day/night. | L | OpenCity | gap analysis · C2 |
+| **P13** Missions and saves | Mission runner on the `missions` and `checkpoint` extensions, three original missions, one side activity, save slots, safehouse. | L | OpenCity | gap analysis |
+
+Mugging appears in two documents (R3 owns the confrontation flow, R4 the wallet, transfer and wanted heat);
+P11 implements them as one feature. Polishing the animations (character ph.7) runs as a measured pass at the end of P10.
+
+### Open decisions
+
+1. **Left-hand drive before P6?** The pull-out animations depend on which door is the driver's. Doing
+   [BACKLOG_LHD_FLEET.md](BACKLOG_LHD_FLEET.md) (~½ day) at the start of P6 avoids redoing them later. Recommended.
+2. **Animation source.** Procedural/authored original poses (current plan, fully clean) or a licensed motion
+   library for higher quality. Affects P6, P10 and P9.
+3. **Voice and ambience audio.** Needs an original or clean-licence source before P8's voice work.
+4. **Hardware measurements.** All performance numbers so far are software-rendered; P7 and P9 budgets need a real
+   GPU (and a headset if XR stays a target).
