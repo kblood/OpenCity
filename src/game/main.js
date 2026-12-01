@@ -420,13 +420,13 @@ async function start() {
       telemetry: Boolean(telemetry),
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    window.addEventListener('resize', resize, { signal: events.signal });
     if (!test || params.get('activationWarmup') !== 'off') {
       await warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots],
         vehicles.warmRoots(QUALITY_NAMES[level], events.signal), events.signal);
     }
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
-    window.addEventListener('resize', resize, { signal: events.signal });
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
