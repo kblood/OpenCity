@@ -23,6 +23,14 @@ const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const city = generateCity();
 const [spawnX, , spawnZ] = city.spawns.player.position;
+const buildingVolumes = city.blocks.flatMap(block => block.buildings);
+
+function cameraInsideBuilding(position) {
+  return buildingVolumes.some(building =>
+    Math.abs(position[0] - building.x) < building.width / 2 &&
+    Math.abs(position[2] - building.z) < building.depth / 2 &&
+    position[1] > city.grid.curb && position[1] < city.grid.curb + building.height);
+}
 
 async function newestFile(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -81,6 +89,33 @@ async function captureTier(tier, first) {
   await page.screenshot({ path: resolve(out, `opencity-${tier.toLowerCase()}.png`) });
 }
 
+async function sampleFrameTimes(durationMs = 900) {
+  return page.evaluate(async durationMs => {
+    const samples = [];
+    let previousFrame = -1;
+    let previousTime;
+    const end = performance.now() + durationMs;
+    while (performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      const { frames } = window.__opencity.getState();
+      const now = performance.now();
+      if (frames !== previousFrame) {
+        if (previousTime !== undefined) samples.push(now - previousTime);
+        previousFrame = frames;
+        previousTime = now;
+      }
+    }
+    samples.sort((a, b) => a - b);
+    const percentile = p => samples[Math.min(samples.length - 1, Math.floor(samples.length * p))] ?? 0;
+    return {
+      renders: samples.length + 1,
+      medianMs: Number(percentile(0.5).toFixed(2)),
+      p95Ms: Number(percentile(0.95).toFixed(2)),
+      maxMs: Number((samples.at(-1) ?? 0).toFixed(2)),
+    };
+  }, durationMs);
+}
+
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to the Chrome or Edge executable');
   const index = resolve(root, 'dist/index.html');
@@ -120,6 +155,40 @@ async function smoke() {
   assert.ok(report.tiers.HIGH.calls > report.tiers.MINIMAL.calls);
   assert.ok(report.tiers.HIGH.triangles > report.tiers.MINIMAL.triangles);
   report.checks.push('Q switched all tiers at runtime and idle physics stayed stopped');
+
+  const resourceBaseline = (await state()).memory;
+  for (let index = 0; index < 24; index++) {
+    const previous = await state();
+    await page.keyboard.press('q');
+    await waitFor((tier, frames) => {
+      const now = window.__opencity.getState();
+      return now.quality !== tier && now.frames > frames;
+    }, previous.quality, previous.frames);
+  }
+  await teleport(city.spawns.player);
+  const repeatedResources = (await state()).memory;
+  report.qualityResources = { baseline: resourceBaseline, after24Switches: repeatedResources };
+  assert.deepEqual(repeatedResources, resourceBaseline, 'tier switching must not leak geometries, textures or materials');
+  report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
+
+  report.frameTimesByTier = {};
+  let measuredTier = (await state()).quality;
+  for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
+    if (measuredTier !== tier) {
+      const beforeSwitch = await state();
+      await page.keyboard.press('q');
+      await waitFor((quality, frames) => {
+        const now = window.__opencity.getState();
+        return now.quality === quality && now.frames > frames;
+      }, tier, beforeSwitch.frames);
+      measuredTier = tier;
+    }
+    await page.keyboard.down('w');
+    report.frameTimesByTier[tier] = await sampleFrameTimes(900);
+    await page.keyboard.up('w');
+  }
+  await teleport(city.spawns.player);
+  report.checks.push('Frame intervals sampled during active walking in every quality tier');
 
   await page.click('#capture');
   await waitFor(() => window.__opencity.getState().pointerLocked);
@@ -178,8 +247,10 @@ async function smoke() {
   const wallSpawn = { position: [wall + 0.54, city.grid.curb, building.z], yaw: Math.PI / 2 };
   await teleport(wallSpawn);
   await waitFor(() => window.__opencity.getState().camera.obstructed);
-  report.movement.obstructedCameraMetres = Number((await state()).camera.distance.toFixed(2));
+  const wallCameraState = await state();
+  report.movement.obstructedCameraMetres = Number(wallCameraState.camera.distance.toFixed(2));
   assert.ok(report.movement.obstructedCameraMetres < 1);
+  assert.equal(cameraInsideBuilding(wallCameraState.camera.position), false, 'obstructed camera must remain outside the test building');
   await teleport({ ...wallSpawn, yaw: -Math.PI / 2 });
   await page.keyboard.down('w');
   const beforeWall = await state();
@@ -198,7 +269,54 @@ async function smoke() {
   await page.keyboard.up('w');
   assert.ok(Math.abs((await state()).player.position[2] - spawnZ) < 0.01);
   await page.evaluate(() => window.__opencity.player.setInputEnabled(true));
+  const poseContract = (await state()).player;
+  assert.deepEqual(Object.keys(poseContract).sort(), ['cameraYaw', 'gait', 'grounded', 'pitch', 'position', 'velocity', 'yaw'].sort());
+  assert.equal(poseContract.position.length, 3);
+  assert.equal(poseContract.velocity.length, 3);
+  assert.equal(await page.evaluate(() => {
+    try { window.__opencity.player.teleport({ position: [1, 2], yaw: 0 }); return false; }
+    catch (error) { return error instanceof TypeError && /teleport needs/.test(error.message); }
+  }), true, 'teleport must reject malformed poses');
   report.checks.push('Controller toggled input and teleported in world coordinates');
+
+  await page.keyboard.down('w');
+  const beforeBlur = await state();
+  await waitFor(z => window.__opencity.getState().player.position[2] < z - 0.25, beforeBlur.player.position[2]);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await page.keyboard.up('w');
+  const afterBlur = await state();
+  await delay(500);
+  const settledAfterBlur = await state();
+  assert.ok(Math.abs(settledAfterBlur.player.position[2] - afterBlur.player.position[2]) < 0.16,
+    'window blur must clear held movement');
+  report.focusLoss = {
+    coastMetres: Number(Math.abs(settledAfterBlur.player.position[2] - afterBlur.player.position[2]).toFixed(3)),
+    pointerLocked: settledAfterBlur.pointerLocked,
+  };
+  await page.click('#capture');
+  await waitFor(() => window.__opencity.getState().pointerLocked);
+  await page.keyboard.down('w');
+  await waitFor(z => window.__opencity.getState().player.position[2] < z - 0.15,
+    (await state()).player.position[2]);
+  await page.evaluate(() => document.exitPointerLock());
+  await waitFor(() => !window.__opencity.getState().pointerLocked);
+  await page.keyboard.up('w');
+  report.checks.push('Window blur and pointer-lock loss cleared held movement');
+
+  await page.evaluate(spawn => {
+    window.__opencity.player.teleport({ position: [spawn[0], 2.2, spawn[1]], yaw: 0 });
+    const until = performance.now() + 550;
+    while (performance.now() < until) { /* simulate a long main-thread frame */ }
+  }, [spawnX, spawnZ]);
+  await waitFor(() => window.__opencity.getState().player.grounded);
+  report.longFrameLandingY = Number((await state()).player.position[1].toFixed(3));
+  assert.ok(report.longFrameLandingY > 0.13 && report.longFrameLandingY < 0.19,
+    'a long frame must not let the player fall through the ground');
+  report.checks.push('Player landed after a 550 ms main-thread stall');
+
+  const finalPose = await state();
+  assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
+  report.checks.push('Follow camera stayed outside building volumes');
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
 }

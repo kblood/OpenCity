@@ -242,9 +242,15 @@ async function start() {
       window.__opencity = {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         getState() {
+          const materials = new Set();
+          scene.traverse(object => {
+            if (Array.isArray(object.material)) object.material.forEach(material => materials.add(material));
+            else if (object.material) materials.add(object.material);
+          });
           return {
             seed: city.seed, quality: QUALITY_NAMES[level], frames: renders, steps, fps,
             player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
+            memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps },
             pointerLocked: document.pointerLockElement === renderer.domElement,
