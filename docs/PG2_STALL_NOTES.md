@@ -48,3 +48,7 @@ A separate cold LOW driving callback added 58 geometries, three textures and fou
 A follow-up LOW drive captured the Chrome timeline with `--browser-timeline`. It reproduced a 183.4 ms frame interval with a run-wide maximum render submission of 11.7 ms. The renderer main thread had no recorded task over 0.5 ms during approximately 170 ms between animation callbacks. In the same window, Chrome's GPU process spent 169.4 ms of wall time and 0.46 ms of thread CPU time in `gpu/command_buffer/service/scheduler.cc::RunNextTask`. This locates the wait in Chrome's GPU command processing. The trace leaves the underlying GPU command unresolved. [Timeline capture](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-01T23-18-39.050Z-d3d11-low-drive.trace.json)
 
 Prewarming moves GPU residency and asset loading earlier in the session. It adds no recurring warmup task. The initial quality determines the warmed shader configuration, so switching to HIGH after starting with shadows off can still introduce shadow variants. Sharing immutable NPC texture sources across cloned characters would lower both the startup upload cost and GPU residency. That change belongs in the CharacterCreator extension and its resource ownership tests.
+
+## Verification
+
+`npm test` passed 74 tests in the shared checkout. The first fresh hardware smoke hit its 14-second HIGH startup deadline. The follow-up overlaps vehicle fetch and decode with rig uploads and yields between staged draws. The 55-check hardware smoke remains unverified for that revision.
