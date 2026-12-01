@@ -99,13 +99,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     await waitFor((tier, frames) => window.__opencity.getState().quality === tier &&
       window.__opencity.getState().frames > frames, tier, previous.frames);
     await page.keyboard.press('l');
-    await waitFor(() => {
+    const dynamicsTier = tier === 'HIGH' ? 'high' : 'medium';
+    await waitFor(expected => {
       const { camera } = window.__opencity.getState();
       const { car } = window.__opencity.getDriveState();
-      return Math.abs(car.speed) < 0.08 && camera.fov < 59.05;
-    });
+      return car.tier === expected && Math.abs(car.speed) < 0.08 && camera.fov < 59.05;
+    }, dynamicsTier);
     const before = await state();
-    assert.equal(current(before).tier, tier === 'HIGH' ? 'high' : 'medium');
+    assert.equal(current(before).tier, dynamicsTier);
     assert.equal(current(before).mesh, 0);
     await page.keyboard.down('ArrowUp');
     const times = await sampleFrameTimes(1900);

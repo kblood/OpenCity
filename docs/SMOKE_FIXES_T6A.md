@@ -12,3 +12,7 @@ The parked occupied car keeps the vehicle step loop active through the interacti
 The first hardware re-run passed both tire scenarios, then stopped at the police carjack after 41 checks in 6m 30s. The report showed that the player took damage and an officer deployed before the fixture seated the player. The test patrol was excluded from dispatch capacity until the player pressed F, allowing a second unit to dispatch at the same time. The pending test patrol now reserves its dispatch slot before the entry action, then transfers it to the active units list.
 
 The first SwiftShader re-run passed all 55 checks in 10m 33s, including the MINIMAL FOV check and tire-triggered driver bail-out on all four models. Its parked MINIMAL sample took 1,003 ms and recorded 7 renders, 84 physics steps, and 966 suspension rays at effectively zero speed.
+
+The rebuilt hardware run passed all 55 checks in 8m 18s. Its parked MINIMAL sample took 1,006 ms and recorded 60 renders, 120 physics steps, and 1,380 suspension rays at effectively zero speed.
+
+The next SwiftShader run exposed a checkpoint/LOD fixture race after 13 checks. The stationary FOV predicate could already be true when quick-load restored the saved medium dynamics tier. The scheduled LOD update had yet to promote it to high. The fixture now waits for the expected dynamics tier and the settled baseline before sampling, while retaining the tier and FOV assertions.
