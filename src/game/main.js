@@ -6,10 +6,12 @@ import { createCityPhysics, FIXED_STEP } from './physics.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera } from './camera.js';
+import { createCityVehicles } from './vehicles/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import './style.css';
 
-const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message']
+const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
+  'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
@@ -54,10 +56,11 @@ async function start() {
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player;
+  let player, vehicles;
   let dirty = true;
   let raf = 0;
   let idleTimer = 0;
+  let messageTimer = 0;
   let lastFrame, lastRender, fpsSince;
   let accumulator = 0;
   let fpsFrames = 0;
@@ -82,7 +85,7 @@ async function start() {
   function setTier(tier) {
     settings = QUALITY[tier];
     elements.quality.textContent = tier;
-    const { x, z } = player.visual;
+    const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
     camera.far = settings.distance + 9;
     scene.fog.near = settings.distance * 0.46;
@@ -112,7 +115,15 @@ async function start() {
 
   function wake() {
     clearTimeout(idleTimer);
-    if (!raf && !document.hidden && player && !events.signal.aborted) raf = requestAnimationFrame(frame);
+    if (!raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(frame);
+  }
+
+  function vehicleMessage(text) {
+    const element = elements['vehicle-message'];
+    clearTimeout(messageTimer);
+    element.textContent = text;
+    element.hidden = !text;
+    if (text) messageTimer = setTimeout(() => { element.hidden = true; }, 3800);
   }
 
   function stopClock() {
@@ -126,8 +137,21 @@ async function start() {
   function render(now, alpha) {
     const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
     player.renderPose(alpha, dt, settings.idleHz > 0);
-    const position = player.visual;
-    orbit.update(position, player.viewYaw, player.viewPitch, dt);
+    vehicles.render();
+    const position = vehicles.target;
+    const drive = vehicles.current;
+    if (drive) orbit.update(position, vehicles.heading, 0.19, dt, { speed: drive.speed, back: input.lookBack });
+    else orbit.update(position, player.viewYaw, player.viewPitch, dt);
+    const hud = vehicles.hud();
+    elements['drive-hud'].hidden = elements['drive-keys'].hidden = !drive;
+    elements['walk-keys'].hidden = Boolean(drive);
+    elements['vehicle-prompt'].hidden = !hud.nearby;
+    if (drive) {
+      elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
+      elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
+      elements.fuel.textContent = `${hud.core.fuel.amountL.toFixed(1)} L`;
+      elements['vehicle-health'].textContent = `${Math.round(drive.health * 100)}%`;
+    }
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
@@ -150,25 +174,24 @@ async function start() {
 
   function frame(now) {
     raf = 0;
-    const movedCamera = player.readInput();
-    const simulate = player.active;
+    const movedCamera = !vehicles.driving && player.readInput();
+    vehicles.updateLOD(vehicles.target, QUALITY_NAMES[level]);
+    const simulate = player.active || vehicles.active;
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
       while (accumulator >= FIXED_STEP) {
-        player.beforeStep();
-        physics.adapter.step(FIXED_STEP);
-        player.afterStep();
-        host.update(FIXED_STEP);
+        vehicles.step();
         accumulator -= FIXED_STEP;
         steps++;
       }
+      vehicles.refresh();
     } else {
       accumulator = 0;
       lastFrame = undefined;
     }
 
-    const active = player.active || player.settling;
+    const active = player.active || player.settling || vehicles.active;
     const idleDelay = settings.idleHz > 0 ? 1000 / settings.idleHz : Infinity;
     if (dirty || movedCamera || simulate || active || orbit.settling || now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
@@ -191,6 +214,22 @@ async function start() {
   const input = createDesktopInput({
     canvas: renderer.domElement, button: elements.capture, wake,
     onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
+    onAction(code) {
+      if (!vehicles) return;
+      try {
+        if (code === 'KeyF') vehicles.toggle();
+        if (code === 'KeyK') vehicles.quickSave();
+        if (code === 'KeyL') {
+          vehicles.quickLoad();
+          accumulator = 0;
+          lastFrame = undefined;
+        }
+      } catch (error) {
+        vehicleMessage(error.message);
+      }
+      dirty = true;
+      wake();
+    },
     onStatus({ locked, enabled, message }) {
       elements.entry.hidden = locked || !enabled;
       if (locked) elements.capture.blur();
@@ -200,7 +239,9 @@ async function start() {
 
   function dispose() {
     stopClock();
+    clearTimeout(messageTimer);
     input.dispose();
+    vehicles?.dispose();
     player?.dispose();
     host.dispose();
     physics.dispose();
@@ -234,6 +275,15 @@ async function start() {
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { orbit.reset(); dirty = true; wake(); },
     });
+    vehicles = await createCityVehicles({
+      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, signal: events.signal,
+      stepWorld(dt) {
+        player.beforeStep();
+        physics.adapter.stepFixed(dt);
+        player.afterStep();
+        host.update(dt);
+      },
+    });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
@@ -241,6 +291,8 @@ async function start() {
     if (params.get('debug') === '1') {
       window.__opencity = {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
+        on: host.on,
+        getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         getState() {
           const materials = new Set();
           scene.traverse(object => {
@@ -250,9 +302,10 @@ async function start() {
           return {
             seed: city.seed, quality: QUALITY_NAMES[level], frames: renders, steps, fps,
             player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
+            vehicles: vehicles.debug(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
-            camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps },
+            camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed, sweeps: orbit.sweeps, fov: camera.fov },
             pointerLocked: document.pointerLockElement === renderer.domElement,
           };
         },

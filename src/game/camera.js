@@ -23,7 +23,8 @@ export function createFollowCamera(camera, layout) {
   const hit = new THREE.Vector3();
   const previous = new THREE.Vector3(Infinity, Infinity, Infinity);
   const ray = new THREE.Ray();
-  let prevYaw, prevPitch, safe = 0, distance = 0, sweeps = 0, fullLength = 0;
+  let prevYaw, prevPitch, prevBoom, safe = 0, distance = 0, sweeps = 0, fullLength = 0;
+  let chaseSpeed = 0;
   let reset = true;
 
   function sweep() {
@@ -44,8 +45,18 @@ export function createFollowCamera(camera, layout) {
   }
 
   return {
-    update(position, yaw, pitch, dt) {
-      const changed = reset || previous.distanceToSquared(position) > 0.000001 || yaw !== prevYaw || pitch !== prevPitch;
+    update(position, yaw, pitch, dt, drive = null) {
+      chaseSpeed = drive ? THREE.MathUtils.lerp(chaseSpeed, Math.min(1, Math.abs(drive.speed) / 26),
+        1 - Math.exp(-5 * dt)) : 0;
+      const fov = drive ? 59 + 13 * chaseSpeed : 59;
+      if (camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      const boom = drive ? 6.7 + 3.2 * chaseSpeed : BOOM;
+      if (drive?.back) yaw += Math.PI;
+      const changed = reset || previous.distanceToSquared(position) > 0.000001 ||
+        yaw !== prevYaw || pitch !== prevPitch || Math.abs(boom - prevBoom) > 0.001;
       const settling = distance < safe - 0.005;
       sweeps = 0;
       if (!changed && !settling) return;
@@ -53,16 +64,20 @@ export function createFollowCamera(camera, layout) {
         previous.copy(position);
         prevYaw = yaw;
         prevPitch = pitch;
+        prevBoom = boom;
         const x = Math.sin(yaw);
         const z = Math.cos(yaw);
-        const back = Math.cos(pitch) * BOOM;
+        const back = Math.cos(pitch) * boom;
         pivot.set(position.x, position.y + 1.28, position.z);
-        offset.set(-x * back - z * 0.82, Math.sin(pitch) * BOOM + 0.38, -z * back + x * 0.82);
+        const shoulder = drive ? 0 : 0.82;
+        offset.set(-x * back - z * shoulder, Math.sin(pitch) * boom + 0.38, -z * back + x * shoulder);
         fullLength = offset.length();
         ray.set(pivot, offset.normalize());
         safe = sweep();
         sweeps = 1;
-        target.set(pivot.x - z * 0.47 + x * 0.65, pivot.y + 0.08, pivot.z + x * 0.47 + z * 0.65);
+        const ahead = drive ? 1.55 : 0.65;
+        const lean = drive ? 0 : 0.47;
+        target.set(pivot.x - z * lean + x * ahead, pivot.y + 0.08, pivot.z + x * lean + z * ahead);
       }
       if (reset || distance > safe) distance = safe;
       else distance = THREE.MathUtils.lerp(distance, safe, 1 - Math.exp(-13 * dt));

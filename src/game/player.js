@@ -82,6 +82,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let bufferedJump = 0;
   let gait = 'idle';
   let idleFor = 0;
+  let seated = false;
+  let stagger = 0;
   animator.play('idle', { fade: 0 });
   animator.update(0);
 
@@ -95,6 +97,11 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   }
 
   function beforeStep() {
+    if (seated) return;
+    if (stagger > 0) {
+      stagger -= FIXED_STEP;
+      return;
+    }
     const speed = input.sprint ? RUN_SPEED : WALK_SPEED;
     const sin = Math.sin(cameraYaw);
     const cos = Math.cos(cameraYaw);
@@ -116,6 +123,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   }
 
   function afterStep() {
+    if (seated) return;
     grounded = false;
     if (body.velocity.y < 0.8) {
       for (const contact of physics.world.contacts) {
@@ -130,6 +138,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   }
 
   function renderPose(alpha, dt, animateIdle) {
+    if (seated) return;
     const { previousPosition: before, position, velocity } = body;
     visual.set(
       THREE.MathUtils.lerp(before.x, position.x, alpha),
@@ -175,12 +184,34 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     visual.fromArray(position);
     grounded = false;
     groundY = position[1];
-    grace = bufferedJump = 0;
+    grace = bufferedJump = stagger = 0;
     onTeleport?.();
   }
   teleport(spawn);
 
   const player = {
+    setSeated(value) {
+      if (seated === value) return;
+      seated = value;
+      root.visible = shadow.mesh.visible = !seated;
+      if (seated) physics.world.removeBody(body);
+      else physics.world.addBody(body);
+      player.setInputEnabled(!seated);
+    },
+    restorePose(pose) {
+      teleport(pose);
+      body.velocity.set(...pose.velocity);
+      cameraYaw = pose.cameraYaw;
+      pitch = pose.pitch;
+    },
+    hitByCar(impulse) {
+      if (seated) return;
+      const length = Math.hypot(...impulse);
+      physics.applyImpulse(handle, [impulse[0], Math.max(0, impulse[1]) + length * 0.12, impulse[2]]
+        .map(value => value * Math.min(0.35, 185 / Math.max(length, 1))));
+      stagger = 0.28;
+    },
+    get isSeated() { return seated; },
     setInputEnabled(enabled) {
       input.setEnabled(enabled);
       move.set(0, 0);
@@ -197,9 +228,10 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     teleport,
     readInput, beforeStep, afterStep, renderPose,
     get active() {
-      return !grounded || move.lengthSq() > 0 || bufferedJump > 0 || Math.hypot(body.velocity.x, body.velocity.z) > 0.015;
+      return !seated && (!grounded || stagger > 0 || move.lengthSq() > 0 || bufferedJump > 0 ||
+        Math.hypot(body.velocity.x, body.velocity.z) > 0.015);
     },
-    get settling() { return gait !== 'idle' || idleFor <= IDLE_FADE; },
+    get settling() { return !seated && (gait !== 'idle' || idleFor <= IDLE_FADE); },
     get visual() { return visual; },
     get viewYaw() { return cameraYaw; },
     get viewPitch() { return pitch; },

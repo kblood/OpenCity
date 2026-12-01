@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
+import { smokeDriving } from './driving-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity');
@@ -74,8 +75,9 @@ async function captureTier(tier, first) {
   const sample = await state();
   assert.ok(sample.calls > 0 && sample.triangles > 0);
   assert.equal(sample.staticBodies, 11);
-  assert.equal(sample.bodies, 12);
+  assert.equal(sample.bodies, 12 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
+  assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);
   if (tier === 'LOW' || tier === 'MINIMAL') assert.equal(sample.frames - baseline.frames, 0, 'idle rendering must stop');
   if (tier === 'HIGH') assert.ok(sample.shadowDraw.calls > sample.calls, 'include the shadow-map refresh in the report');
@@ -127,7 +129,7 @@ async function smoke() {
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5328 } });
   const base = server.resolvedUrls.local[0];
   browser = await puppeteer.launch({
-    executablePath: chrome, headless: true, protocolTimeout: 25_000,
+    executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     defaultViewport: viewport,
   });
@@ -317,6 +319,7 @@ async function smoke() {
   const finalPose = await state();
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
+  await smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out });
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
 }

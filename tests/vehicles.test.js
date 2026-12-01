@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { generateCity } from '../src/game/city/generate.js';
+import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
+import { createVehicleInteraction, drivingControls } from '../src/game/vehicles/interaction.js';
+
+test('seeded Asters occupy clear parking spots beside legal lanes', () => {
+  for (const seed of [0, 1704, -12, 9331]) {
+    const city = generateCity({ seed });
+    const cars = parkedCars(city);
+    assert.equal(cars.length, 10);
+    assert.deepEqual(cars, parkedCars(city));
+    assert.ok(new Set(cars.map(car => car.paint)).size > 1);
+    cars.forEach((car, index) => {
+      const [x, y, z] = car.position;
+      const sidewaysX = Math.abs(Math.cos(car.yaw));
+      const halfX = sidewaysX > 0.5 ? 1.14 : 2.41;
+      const halfZ = sidewaysX > 0.5 ? 2.41 : 1.14;
+      assert.equal(y, 0);
+      assert.ok(Math.abs(x) + halfX < city.cityEdge && Math.abs(z) + halfZ < city.cityEdge);
+      assert.ok(city.spawns.vehicles.some(spawn => spawn.lane === car.lane));
+      const across = sidewaysX > 0.5 ? x : z;
+      assert.ok(city.coordinates.some(line => Math.abs(across - line) + 1.14 < city.grid.roadWidth / 2));
+      for (const building of city.blocks.flatMap(block => block.buildings)) {
+        assert.ok(Math.abs(x - building.x) >= halfX + building.width / 2 ||
+          Math.abs(z - building.z) >= halfZ + building.depth / 2);
+      }
+      for (const previous of cars.slice(0, index)) {
+        assert.ok(Math.hypot(x - previous.position[0], z - previous.position[2]) >= 30);
+      }
+    });
+  }
+});
+
+test('vehicle tiers and mesh distance vary independently with hysteresis', () => {
+  const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', ...extras });
+  assert.deepEqual(at(10), { tier: 'low', mesh: 'high' });
+  assert.deepEqual(at(22), { tier: 'low', mesh: 'low' });
+  assert.deepEqual(at(31), { tier: 'minimal', mesh: 'low' });
+  assert.deepEqual(at(31, { currentTier: 'low' }), { tier: 'low', mesh: 'low' });
+  assert.deepEqual(at(80), { tier: 'minimal', mesh: null });
+  assert.deepEqual(at(80, { moving: true }), { tier: 'low', mesh: null });
+  assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 'high' });
+  for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
+    assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 'low' });
+  }
+});
+
+function fixture() {
+  const id = 'aster-1';
+  const left = { door: 'door_fl', vehicleId: id, entry: [-1.4, 0, 0], exit: [-1.8, 0, 0] };
+  const right = { door: 'door_fr', entry: [1.4, 0, 0], exit: [1.8, 0, 0] };
+  const car = { speed: 0, linear: [0, 0, 0], angular: [0, 0, 0], quaternion: [0, 0, 0, 1] };
+  const log = [];
+  const controls = [];
+  let approach = true;
+  const blocked = new Set();
+  const interact = createVehicleInteraction({
+    core: {
+      setPart(id, door, target) { log.push([id, door, target]); return true; },
+      setControls(id, input) { controls.push(input); },
+      start() { return { started: false, reason: 'battery-flat' }; },
+      stop(id) { log.push(['stop', id]); },
+    },
+    dynamics: {
+      nearestEntry: () => left,
+      enter(id, occupant, seat) { log.push(['enter', id, occupant, seat]); return { ok: true, door: left.door }; },
+      state: () => car,
+      seatPose: (_, name) => name === 'driver' ? left : right,
+      exit() { return { ok: true, position: left.exit, facing: [-1, 0, 0] }; },
+      releaseOccupant(id, occupant) { log.push(['release', id, occupant]); },
+    },
+    clearEntry: () => approach,
+    exitTarget: (_, anchor) => blocked.has(anchor.door) ? null : { position: anchor.exit, facing: [1, 0, 0] },
+    placePlayer: (...args) => log.push(args),
+    message: text => log.push(text),
+  });
+  return { id, left, right, car, log, controls, blocked, interact, obstructEntry() { approach = false; } };
+}
+
+test('entry requires a clear door, seats the player and reports a failed starter', () => {
+  const { id, left, log, interact, controls } = fixture();
+  assert.equal(interact.toggle([0, 0, 0]), true);
+  assert.equal(interact.id, id);
+  assert.deepEqual(log[0], ['enter', id, 'player', 'driver']);
+  assert.deepEqual(log[1].slice(0, 2), [true, left.entry]);
+  assert.equal(log[2], 'The battery is flat.');
+  interact.controls({ forward: true, steer: 0 });
+  assert.equal(controls.at(-1).throttle, 0);
+  interact.step(0.7);
+  assert.deepEqual(log.at(-1), [id, 'door_fl', 0]);
+  interact.controls({ forward: true, steer: 0 });
+  assert.equal(controls.at(-1).throttle, 1);
+  const blocked = fixture();
+  blocked.obstructEntry();
+  assert.equal(blocked.interact.toggle([0, 0, 0]), false);
+  assert.equal(blocked.interact.id, null);
+});
+
+test('exit preserves occupancy when moving or blocked and uses the clear opposite door', () => {
+  const { id, right, car, log, blocked, interact } = fixture();
+  interact.toggle([0, 0, 0]);
+  car.linear = [0.8, 0, 0];
+  assert.equal(interact.toggle(), false);
+  car.linear = [0, 0, 0];
+  blocked.add('door_fl');
+  blocked.add('door_fr');
+  assert.equal(interact.toggle(), false);
+  assert.equal(interact.id, id);
+  blocked.delete('door_fr');
+  assert.equal(interact.toggle(), true);
+  assert.ok(log.some(item => Array.isArray(item) && item[0] === 'release'));
+  assert.deepEqual(log.at(-1).slice(0, 2), [false, right.exit]);
+  assert.equal(interact.id, null);
+  assert.equal(interact.protectedId, id);
+  interact.step(0.7);
+  assert.equal(interact.protectedId, null);
+  assert.deepEqual(log.at(-1), [id, 'door_fr', 0]);
+});
+
+test('direction changes brake before applying torque in the opposite gear', () => {
+  const input = { forward: false, reverse: true, brake: false, steer: 0, handbrake: false };
+  assert.deepEqual(drivingControls(input, 3, false), { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: false });
+  assert.equal(drivingControls(input, 0.1, false).gear, -1);
+  assert.equal(drivingControls(input, 0.1, false).throttle, 0.6);
+  assert.equal(drivingControls({ ...input, forward: true }, -2, false).brake, 1);
+});

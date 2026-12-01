@@ -22,17 +22,32 @@
         <div><dt>Weapon</dt><dd>—</dd></div>
         <div><dt>Wanted</dt><dd>—</dd></div>
       </dl>
+      <dl class="drive-hud" id="drive-hud" aria-label="Vehicle status" hidden>
+        <div><dt>km/h</dt><dd id="speed">0</dd></div>
+        <div><dt>Gear</dt><dd id="gear">1</dd></div>
+        <div><dt>Fuel</dt><dd id="fuel">—</dd></div>
+        <div><dt>Condition</dt><dd id="vehicle-health">—</dd></div>
+      </dl>
       <aside class="minimap" aria-label="Minimap placeholder"><span>Minimap</span></aside>
       <section class="controls" aria-label="Controls">
+        <p id="vehicle-message" role="status" hidden></p>
+        <p id="vehicle-prompt" hidden>Press <kbd>F</kbd> to enter</p>
         <div id="entry">
           <button type="button" id="capture" disabled>Loading city…</button>
           <p id="entry-message" role="status" hidden></p>
         </div>
-        <p class="bindings">
+        <p class="bindings" id="walk-keys">
           <span><kbd>WASD</kbd> Move</span>
           <span><kbd>Shift</kbd> Sprint</span>
           <span><kbd>Space</kbd> Jump</span>
           <span><kbd>Q</kbd> Quality</span>
+        </p>
+        <p class="bindings" id="drive-keys" hidden>
+          <span><kbd>WASD</kbd> Drive</span>
+          <span><kbd>R</kbd> Reverse</span>
+          <span><kbd>Space</kbd> Handbrake</span>
+          <span><kbd>C</kbd> Look back</span>
+          <span><kbd>F</kbd> Exit</span>
         </p>
       </section>
     </main>
