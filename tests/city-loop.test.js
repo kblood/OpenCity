@@ -31,3 +31,16 @@ test('city watchdog distinguishes a recycled pedestrian from a teleport and acce
   assert.deepEqual(records.map(event => [event.agentId, event.extra.rule, event.extra.severity]),
     [['a', 'teleport', 'hard'], ['incident-2', 'incident-timeout', 'soft']]);
 });
+
+test('incident unit arrival and resolution clear their watchdog timers', () => {
+  const telemetry = createCityTelemetry(generateCity());
+  telemetry.sampleFrame(0, () => [], counts, 'LOW');
+  telemetry.hostEvent('crime:committed', { incidentId: 'incident-1', suspectId: 'npc' });
+  telemetry.hostEvent('incident:dispatched', { incidentId: 'incident-1', unitIds: ['unit-1', 'unit-2'] });
+  telemetry.hostEvent('incident:unit-arrived', { incidentId: 'incident-1', unitId: 'unit-1' });
+  telemetry.sampleFrame(95, () => [], counts, 'LOW');
+  telemetry.hostEvent('incident:resolved', { incidentId: 'incident-1', unitIds: ['unit-1', 'unit-2'] });
+  telemetry.sampleFrame(160, () => [], counts, 'LOW');
+  assert.deepEqual(telemetry.drain().events.filter(event => event.type === 'anomaly')
+    .map(event => [event.agentId, event.extra.rule]), [['unit-2', 'dispatch-timeout']]);
+});

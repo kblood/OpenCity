@@ -1,6 +1,6 @@
 import { SIMULATION_TIERS, simulationBand } from '../scheduler/index.js';
 import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
-import { CAR_LENGTH, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier } from './model.js';
+import { CAR_LENGTH, IDM_DEFAULTS, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier } from './model.js';
 import { gapAccepted, signalOffset, signalPhase } from './signals.js';
 
 export * from './graph.js';
@@ -363,8 +363,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
     const cap = Math.sqrt(Math.max(0, 2 * 3.6 * (gap.gap - 0.65) + gap.speed ** 2));
-    if (telemetry) car.telemetryMotion = !next ? 'routing' :
-      !permit && stop < 3 ? 'wait-gate' : cap < 2 ? 'wait-queue' : 'moving';
+    if (telemetry) {
+      // IDM can settle at minGap even when the braking cap still permits movement.
+      const queued = gap.speed < 0.8 && gap.gap <= IDM_DEFAULTS.minGap + 0.25;
+      car.telemetryMotion = !next ? 'routing' :
+        !permit && stop < 3 ? 'wait-gate' : queued || cap < 2 ? 'wait-queue' : 'moving';
+      car.telemetryTraffic = { edge: edge.id, gap: Number.isFinite(gap.gap) ? gap.gap : null,
+        leaderSpeed: gap.speed, permitted: permit, stop };
+    }
     if (car.physics) {
       steer(car, edge, next, acceleration, Math.min(target, cap), permit);
     } else {

@@ -647,13 +647,18 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     *telemetryAgents() {
       for (const actor of actors) {
         if (actor.expired) continue;
-        const reaction = actor.reactor?.state;
-        const state = actor.agent.dead ? 'dead' : reaction && reaction !== 'standing' ? reaction : actor.mode;
-        yield { id: actor.id, kind: actor.guard ? 'police' : 'pedestrian', state,
-          generation: actor.generation, pos: asArray(actor.agent.position),
+        const script = actor.scripted;
+        const kind = actor.guard || script?.role === 'officer' ? 'police' :
+          script?.role === 'criminal' ? 'criminal' : 'pedestrian';
+        const state = actor.agent.dead ? 'dead' : reaction && reaction !== 'standing' ? reaction :
+          script?.hold ? 'held' : script?.arrived ? 'arrived' : actor.mode;
+        const responding = Boolean(script?.goal && !script.arrived && !script.hold);
+        yield { id: actor.id, kind, state, generation: actor.generation, pos: asArray(actor.agent.position),
           rotation: [actor.yaw, ...actor.root.quaternion.toArray()], speed: actor.groundSpeed ?? 0,
-          moving: ['wander', 'cross', 'flee'].includes(state),
-          crossing: Boolean(actor.crossing || actor.edge.crossing || actor.entry || actor.agent.dead) };
+          moving: ['wander', 'cross', 'flee'].includes(state) || responding,
+          crossing: Boolean(actor.crossing || actor.edge.crossing || actor.entry || actor.agent.dead),
+          // Arrest and escape scripts can intentionally run across the road.
+          intentionalRoadUse: responding && kind !== 'pedestrian' };
       }
     },
     get warmRoots() { return actors.map(actor => actor.root); },

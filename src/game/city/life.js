@@ -420,6 +420,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         yield { id: car.id, kind: car.role === 'civilian' ? 'car' : 'police',
           state: unit ? `${unit.deployed ? 'arrived' : 'dispatched'}:${state}` : state,
           pos: physical?.position ?? asArray(car.pose), speed: physical?.speed ?? car.speed, rotation,
+          extra: car.telemetryTraffic,
           vehicle: true, moving: !car.stationary && !car.abandoning && state === 'moving',
           flipped: Boolean(physical && 1 - 2 * (rotation[0] ** 2 + rotation[2] ** 2) < 0.5) };
       }

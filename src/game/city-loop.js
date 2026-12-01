@@ -9,7 +9,9 @@ export const CITY_LOOP_RULES = {
   stuckSeconds: 10, stuckDistance: 1.2,
   stateSeconds: 85, flippedSeconds: 8,
   overlapDistance: 1.35, overlapSeconds: 2,
-  roadwaySeconds: 3, dispatchSeconds: 65, pursuitSeconds: 150, incidentSeconds: 150,
+  roadwaySeconds: 3,
+  dispatchSeconds: 90, // A unit can sit through multiple signal phases en route.
+  pursuitSeconds: 150, incidentSeconds: 150,
   // Absolute growth allowances above the warmed scene, including transient actors and effects.
   growth: { HIGH: [180, 4000], MEDIUM: [120, 3000], LOW: [80, 2000], MINIMAL: [55, 1500] },
   // Episodes per observed agent-hour. Zero-exposure rules remain visible in the report.
@@ -28,6 +30,7 @@ export function createCityTelemetry(city) {
   const buildings = city.blocks.flatMap(block => block.buildings);
   let written = 0, read = 0, origin, t = 0, lastSample = -Infinity, baseline;
   let lastFrame, frameTimes = [];
+  const drift = new Set();
   bus.on('record', event => { ring[written++ % ring.length] = event; });
 
   function emit(type, { agentId = null, kind = null, state = null, pos = null, extra = {} } = {}) {
@@ -37,17 +40,42 @@ export function createCityTelemetry(city) {
   function hostEvent(type, detail = {}) {
     if (!/^(police|wanted|crime|incident):/.test(type) && !['traffic:trip', 'traffic:despawned'].includes(type)) return;
     if (type === 'police:siren') return;
-    const { id, agentId = id, incidentId, state, reason, stars, distance, goal, role, position, pos = position } = detail;
+    const { id, incidentId, suspectId, agentId = suspectId ?? id, state, reason, stars, distance, goal,
+      role, position, pos = position, type: crimeType, outcome, victimId, unitId, unitIds } = detail;
     const kind = detail.kind ?? (type.startsWith('incident:') ? 'incident' :
-      /^(police|wanted):/.test(type) ? 'police' : type.startsWith('crime:') ? 'criminal' : role === 'civilian' ? 'car' : 'police');
+      /^(police|wanted):/.test(type) ? 'police' :
+      type.startsWith('crime:') ? 'criminal' : role && role !== 'civilian' ? 'police' : 'car');
     const key = type.startsWith('incident:') ? incidentId ?? agentId : agentId;
-    emit(type, { agentId: key, kind, state, pos: point(pos), extra: { ...detail.extra, incidentId, reason, stars, distance, goal } });
-    const timer = { 'police:dispatched': 'dispatch-timeout', 'incident:opened': 'incident-timeout' }[type];
-    if (timer && key != null) pending.set(key, { t, kind, rule: timer, pos: point(pos) });
-    if (['police:arrived', 'incident:closed'].includes(type)) pending.delete(key);
-    if (type === 'wanted:state' && state === 'pursuit') pending.set('pursuit', { t, kind, rule: 'pursuit-timeout' });
+    emit(type, { agentId: key, kind, state, pos: point(pos), extra: {
+      ...detail.extra, incidentId, reason, stars, distance, goal, crimeType, outcome, suspectId, victimId, unitId, unitIds,
+    } });
+    const incidentKey = incidentId ?? key;
+    if (['crime:committed', 'incident:opened'].includes(type) && incidentKey != null && !pending.has(incidentKey)) {
+      pending.set(incidentKey, { t, kind: 'incident', rule: 'incident-timeout', pos: point(pos), actorId: suspectId });
+    }
+    if (type === 'incident:dispatched') {
+      for (const id of unitIds ?? []) {
+        pending.set(id, { t, kind: 'police', rule: 'dispatch-timeout', pos: point(pos) });
+      }
+    }
+    const pursuitKey = `pursuit:${incidentKey}`;
+    if (type === 'incident:pursuit' && !pending.has(pursuitKey)) {
+      pending.set(pursuitKey, { t, kind: 'police', rule: 'pursuit-timeout', pos: point(pos), actorId: suspectId });
+    }
+    if (['incident:closed', 'incident:resolved', 'incident:cancelled'].includes(type)) {
+      pending.delete(incidentKey);
+      pending.delete(pursuitKey);
+      for (const id of unitIds ?? []) pending.delete(id);
+    }
+    if (type === 'police:dispatched' && key != null) {
+      pending.set(key, { t, kind, rule: 'dispatch-timeout', pos: point(pos) });
+    }
+    if (type === 'police:arrived' || type === 'police:resolved') pending.delete(key);
+    if (type === 'incident:unit-arrived' || type === 'incident:unit-released') pending.delete(unitId);
+    if (type === 'wanted:state' && state === 'pursuit' && !pending.has('pursuit')) {
+      pending.set('pursuit', { t, kind, rule: 'pursuit-timeout' });
+    }
     if (type === 'wanted:escaped' || type === 'wanted:stars' && stars === 0) pending.delete('pursuit');
-    if (type === 'police:resolved') pending.delete(key);
   }
 
   function anomaly(rule, severity, sample, history, extra) {
@@ -80,9 +108,12 @@ export function createCityTelemetry(city) {
         record = { generation, kind, history: [], checks: new Map(), since: t, anchor: pos, progress: t };
         agents.set(id, record);
         emit('agent:spawn', { agentId: id, kind, state, pos, extra: { generation } });
+      } else if (record.kind !== kind) {
+        emit('agent:role', { agentId: id, kind, state, pos, extra: { generation, from: record.kind } });
+        record.kind = kind;
       }
       const previous = record.history.at(-1);
-      const current = { t, pos, speed, state };
+      const current = { t, pos, speed, state, ...sample.extra };
       record.history.push(current);
       if (record.history.length > rules.historySamples) record.history.shift();
       exposure[kind] = (exposure[kind] ?? 0) + 1;
@@ -118,18 +149,18 @@ export function createCityTelemetry(city) {
       check('flipped', flipped, rules.flippedSeconds);
       check('overlap', vehicle && cars.some(other => other.id > id && distance(pos, other.pos) < rules.overlapDistance),
         rules.overlapSeconds);
-      const road = !vehicle && !crossing && city.coordinates.some(coordinate =>
+      const road = !vehicle && !crossing && !sample.intentionalRoadUse && city.coordinates.some(coordinate =>
         Math.abs(pos[0] - coordinate) < city.grid.roadWidth / 2 - 0.45 ||
         Math.abs(pos[2] - coordinate) < city.grid.roadWidth / 2 - 0.45);
       check('roadway', road, rules.roadwaySeconds);
-      emit('agent:sample', { agentId: id, kind, state, pos, extra: { speed, generation } });
+      emit('agent:sample', { agentId: id, kind, state, pos, extra: { speed, generation, ...sample.extra } });
     }
     for (const [id, task] of pending) {
       const limit = { 'dispatch-timeout': rules.dispatchSeconds, 'pursuit-timeout': rules.pursuitSeconds,
         'incident-timeout': rules.incidentSeconds }[task.rule];
       if (!task.reported && t - task.t >= limit) {
-        anomaly(task.rule, 'soft', { id, kind: task.kind, pos: agents.get(id)?.history.at(-1)?.pos ?? task.pos },
-          agents.get(id)?.history ?? []);
+        const history = agents.get(task.actorId ?? id)?.history ?? [];
+        anomaly(task.rule, 'soft', { id, kind: task.kind, pos: history.at(-1)?.pos ?? task.pos }, history);
         task.reported = true;
       }
     }
@@ -137,7 +168,9 @@ export function createCityTelemetry(city) {
     baseline ??= stats;
     const [bodyGrowth, objectGrowth] = rules.growth[tier];
     for (const [key, cap] of [['bodies', bodyGrowth], ['objects', objectGrowth]]) {
-      if (stats[key] > baseline[key] + cap) {
+      if (stats[key] <= baseline[key] + cap) drift.delete(key);
+      else if (!drift.has(key)) {
+        drift.add(key);
         anomaly(`${key}-drift`, 'hard', { id: 'city', kind: 'city' }, [], { count: stats[key], cap: baseline[key] + cap });
       }
     }

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rmdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, rmdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -43,29 +43,33 @@ for (;;) {
 const timestamp = new Date().toISOString().replaceAll(':', '-');
 const out = resolve(root, 'test-results/city-loop', timestamp);
 const events = [], anomalies = [], errors = [];
-let server, browser, page, elapsed = 0, dropped = 0, softScreenshots = 0;
+const eventFile = resolve(out, 'events.jsonl');
+let server, browser, page, renderer, elapsed = 0, dropped = 0, softScreenshots = 0;
 const deadline = Date.now() + 405_000;
 let timer;
 
 async function capture(event, index) {
   const name = `anomaly-${index + 1}.png`;
   try {
+    const focus = [event.pos, ...event.extra.history.map(sample => sample.pos).reverse()]
+      .find(pos => pos?.every(Number.isFinite));
     await page.evaluate(async pos => {
       window.__opencityTest.cityLoop.focus(pos);
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
-    }, event.pos);
+    }, focus ?? null);
     await page.screenshot({ path: resolve(out, name) });
-    await page.evaluate(() => window.__opencityTest.cityLoop.focus(null));
     event.screenshot = name;
   } catch (error) {
     errors.push(`Screenshot ${name}: ${error.message}`);
+  } finally {
+    await page.evaluate(() => window.__opencityTest.cityLoop.focus(null)).catch(() => {});
   }
 }
 
 async function run() {
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5431, strictPort: true } });
   browser = await puppeteer.launch({
-    executablePath: chrome, headless: true, protocolTimeout: 10_000, timeout: 15_000,
+    executablePath: chrome, headless: true, protocolTimeout: 45_000, timeout: 15_000,
     args: values.swiftshader
       ? ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
@@ -73,9 +77,29 @@ async function run() {
   });
   page = await browser.newPage();
   page.on('pageerror', error => errors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') errors.push(message.text());
+  });
   const query = new URLSearchParams({ test: '1', telemetry: '1', seed: String(seed), quality: tier });
   await page.goto(`${server.resolvedUrls.local[0]}?${query}`, { timeout: 30_000 });
-  await page.waitForFunction(() => window.__opencityTest?.cityLoop, { timeout: 45_000 });
+  const readyBy = Date.now() + 55_000;
+  for (;;) {
+    const status = await page.evaluate(() => ({
+      ready: Boolean(window.__opencityTest?.cityLoop),
+      entry: document.getElementById('entry-message')?.textContent,
+      capture: document.getElementById('capture')?.textContent,
+    }));
+    if (status.ready) break;
+    if (status.capture === 'OpenCity failed to load' || Date.now() >= readyBy) {
+      throw new Error(`City loop did not initialize (${status.capture}): ${status.entry || 'no startup message'}`);
+    }
+    await delay(250);
+  }
+  renderer = await page.evaluate(() => {
+    const context = document.querySelector('#game canvas').getContext('webgl2');
+    const info = context.getExtension('WEBGL_debug_renderer_info');
+    return context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER);
+  });
   await page.evaluate(() => window.__opencityTest.cityLoop.start());
   const end = performance.now() + seconds * 1000;
   do {
@@ -89,18 +113,27 @@ async function run() {
       if (event.extra.severity === 'hard' || softScreenshots < softLimit) {
         if (event.extra.severity === 'soft') softScreenshots++;
         if (Date.now() < deadline - 12_000) await capture(event, index);
+        else errors.push(`No time to capture anomaly ${index + 1}`);
       }
     }
-    if (performance.now() >= end || errors.length) break;
+    if (batch.events.length) {
+      await appendFile(eventFile, batch.events.map(event => JSON.stringify(event)).join('\n') + '\n');
+    }
+    if (performance.now() >= end || Date.now() >= deadline - 12_000) break;
     await delay(150);
   } while (true);
 }
 
 function summarize() {
   const counts = {}, agentHours = {}, eventCounts = {}, frameTimes = [];
+  const lifetimes = new Set();
   for (const event of events) {
     eventCounts[event.type] = (eventCounts[event.type] ?? 0) + 1;
-    if (event.type === 'agent:spawn') counts[event.kind] = (counts[event.kind] ?? 0) + 1;
+    if (event.type === 'agent:spawn' || event.type === 'agent:role') {
+      const key = JSON.stringify([event.kind, event.agentId, event.extra.generation]);
+      if (!lifetimes.has(key)) counts[event.kind] = (counts[event.kind] ?? 0) + 1;
+      lifetimes.add(key);
+    }
     if (event.type === 'city:sample') {
       for (const [kind, count] of Object.entries(event.extra.exposure)) {
         agentHours[kind] = (agentHours[kind] ?? 0) + count * event.extra.dt / 3600;
@@ -109,16 +142,24 @@ function summarize() {
     }
   }
   const totalHours = Object.values(agentHours).reduce((sum, hours) => sum + hours, 0);
-  agentHours.incident = events.filter(event => event.type === 'incident:opened').reduce((sum, event) => {
-    const close = events.find(other => other.type === 'incident:closed' && other.agentId === event.agentId && other.t >= event.t);
-    return sum + ((close?.t ?? elapsed) - event.t) / 3600;
-  }, 0);
+  const opened = new Map(), closed = new Map();
+  for (const event of events) {
+    const id = event.extra.incidentId ?? event.agentId;
+    if (event.type === 'incident:opened' || event.type === 'crime:committed') {
+      if (!opened.has(id)) opened.set(id, event.t);
+    }
+    if (['incident:closed', 'incident:resolved', 'incident:cancelled'].includes(event.type)) {
+      if (!closed.has(id)) closed.set(id, event.t);
+    }
+  }
+  counts.incident = opened.size;
+  agentHours.incident = [...opened].reduce((sum, [id, t]) => sum + ((closed.get(id) ?? elapsed) - t) / 3600, 0);
   const rules = {};
   for (const rule of new Set([...Object.keys(CITY_LOOP_RULES.rates), ...anomalies.map(event => event.extra.rule)])) {
     const matching = anomalies.filter(event => event.extra.rule === rule);
     const hard = matching.some(event => event.extra.severity === 'hard');
     const scope = {
-      flipped: ['car', 'police'], overlap: ['car', 'police'], roadway: ['pedestrian', 'police'],
+      flipped: ['car', 'police'], overlap: ['car', 'police'], roadway: ['pedestrian', 'police', 'criminal'],
       'dispatch-timeout': ['police'], 'pursuit-timeout': ['police'], 'incident-timeout': ['incident'],
     }[rule];
     const hours = scope ? scope.reduce((sum, kind) => sum + (agentHours[kind] ?? 0), 0) : totalHours;
@@ -129,11 +170,15 @@ function summarize() {
   }
   frameTimes.sort((a, b) => a - b);
   const percentile = p => frameTimes[Math.floor((frameTimes.length - 1) * p)] ?? null;
-  return { tier, seed, requestedSeconds: seconds, elapsed, renderer: values.swiftshader ? 'SwiftShader' : 'hardware requested',
+  return { tier, seed, requestedSeconds: seconds, elapsed, renderer, rendererMode: values.swiftshader ? 'SwiftShader' : 'hardware requested',
     counts, agentHours, rules, dropped, errors,
     tripsCompleted: eventCounts['traffic:trip'] ?? 0,
-    police: { dispatches: eventCounts['police:dispatched'] ?? 0, arrivals: eventCounts['police:arrived'] ?? 0,
-      resolutions: (eventCounts['police:resolved'] ?? 0) + (eventCounts['wanted:escaped'] ?? 0) },
+    police: {
+      dispatches: (eventCounts['police:dispatched'] ?? 0) + (eventCounts['incident:dispatched'] ?? 0),
+      arrivals: (eventCounts['police:arrived'] ?? 0) + (eventCounts['incident:unit-arrived'] ?? 0),
+      resolutions: (eventCounts['police:resolved'] ?? 0) + (eventCounts['wanted:escaped'] ?? 0) +
+        (eventCounts['incident:resolved'] ?? 0),
+    },
     incidents: Object.fromEntries(Object.entries(eventCounts).filter(([type]) => /^(crime|incident):/.test(type))),
     perf: { frameMsP50: percentile(0.5), frameMsP95: percentile(0.95) },
     passed: !dropped && !errors.length && elapsed >= seconds - 1 && Object.values(rules).every(rule => rule.passed) };
@@ -153,6 +198,8 @@ async function report(summary) {
 
 try {
   await mkdir(out, { recursive: true });
+  await writeFile(eventFile, '');
+  console.log(`Recording ${tier}, seed ${seed}, to ${out}`);
   await Promise.race([run(), new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('City loop exceeded its execution deadline')), deadline - Date.now());
   })]);
@@ -164,7 +211,6 @@ try {
     await browser?.close();
     await server?.close();
     const summary = summarize();
-    await writeFile(resolve(out, 'events.jsonl'), events.map(event => JSON.stringify(event)).join('\n') + '\n');
     await writeFile(resolve(out, 'anomalies.json'), JSON.stringify(anomalies, null, 2));
     await writeFile(resolve(out, 'summary.json'), JSON.stringify(summary, null, 2));
     await writeFile(resolve(out, 'report.html'), await report(summary));
