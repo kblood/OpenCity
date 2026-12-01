@@ -91,12 +91,29 @@ Every phase keeps the rules above: four tiers, ~0 idle cost, GameSystems code vi
 Mugging appears in two documents (R3 owns the confrontation flow, R4 the wallet, transfer and wanted heat);
 P11 implements them as one feature. Polishing the animations (character ph.7) runs as a measured pass at the end of P10.
 
-### Open decisions
+### Decisions (user, 2026-12-01)
 
-1. **Left-hand drive before P6?** The pull-out animations depend on which door is the driver's. Doing
-   [BACKLOG_LHD_FLEET.md](BACKLOG_LHD_FLEET.md) (~½ day) at the start of P6 avoids redoing them later. Recommended.
-2. **Animation source.** Procedural/authored original poses (current plan, fully clean) or a licensed motion
-   library for higher quality. Affects P6, P10 and P9.
-3. **Voice and ambience audio.** Needs an original or clean-licence source before P8's voice work.
-4. **Hardware measurements.** All performance numbers so far are software-rendered; P7 and P9 budgets need a real
-   GPU (and a headset if XR stays a target).
+1. **Left-hand drive:** late backlog only, a possible future goal, not scheduled. P6 animations are built for
+   the current driver side. [BACKLOG_LHD_FLEET.md](BACKLOG_LHD_FLEET.md) stays as a note.
+2. **Animation source:** original animations authored by Opus/Astra agents (procedural/keyed poses). No motion
+   library.
+3. **Voices:** generated offline with local AI voice models — Kokoro (Apache-2.0 weights, preset voices) for
+   barks and ambient lines, Chatterbox (MIT, outputs carry a Resemble watermark) for named characters. Original
+   scripts only; no cloning of real people without their consent; record model, version, voice, seed and hash per
+   clip in the audio manifest; no runtime TTS dependency.
+4. **Real GPU is a goal:** new phase **PG** below.
+
+### PG — real GPU measurement and GPU path
+
+Browsers cannot use Vulkan directly. The game already renders on the GPU through WebGL2 (the browser translates
+it to Direct3D 11/Vulkan/Metal via ANGLE); only the headless smoke tests used the SwiftShader software renderer.
+WebGPU is the browser API that maps onto Vulkan/Direct3D 12/Metal.
+
+1. **Measure on the real GPU (first):** hardware-accelerated Chrome runner for the smoke/soak scenarios,
+   GPU timer queries (`EXT_disjoint_timer_query_webgl2`) per pass, CPU marks per system, an in-game perf HUD,
+   and a results file per machine. Replace every software-rendered budget in the docs with measured numbers.
+   Quest browser numbers via the same HUD when a headset session is available.
+2. **Fix what the numbers show** (draw calls, shadows, skinned NPCs, overdraw) before P7/P9 raise the load.
+3. **WebGPU experiment (later, opt-in desktop):** three.js `WebGPURenderer` behind `?renderer=webgpu`, keeping
+   WebGL2 as the default and for WebXR. Custom shaders (paint, liquid, cloth, glass) need TSL ports, so start
+   with the city, cars and characters and compare measured frame times before committing to it.
