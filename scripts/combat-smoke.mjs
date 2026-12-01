@@ -40,6 +40,18 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   const chest = [target.position[0], target.position[1] + 1.18, target.position[2]];
   await aimAt(chest);
   await capture('pistol');
+  await page.evaluate(id => {
+    const combat = window.__opencity.combat;
+    const track = () => {
+      const state = combat.getState();
+      const actor = state.pedestrians.actors.find(person => person.id === id);
+      if (state.shots > 0 || !actor?.visible) return;
+      const [x, y, z] = actor.position;
+      combat.aimAt([x, y + 1.18, z]);
+      requestAnimationFrame(track);
+    };
+    track();
+  }, target.id);
   await clickTrigger();
   await waitFor(() => window.__opencity.combat.getState().shots === 1);
   const hit = await snapshot();

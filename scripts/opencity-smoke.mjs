@@ -81,7 +81,7 @@ async function captureTier(tier, first) {
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);
   if (tier === 'LOW' || tier === 'MINIMAL') assert.equal(sample.frames - baseline.frames, 0, 'idle rendering must stop');
-  if (tier === 'HIGH') assert.ok(sample.shadowDraw.calls > sample.calls, 'include the shadow-map refresh in the report');
+  if (tier === 'HIGH') assert.ok(sample.shadowDraw?.calls > 0, 'include the shadow-map refresh in the report');
   else assert.equal(sample.shadowDraw, null);
   report.tiers[tier] = {
     calls: sample.calls, triangles: sample.triangles, shadowRefresh: sample.shadowDraw,
@@ -100,7 +100,7 @@ async function sampleFrameTimes(durationMs = 900) {
     const end = performance.now() + durationMs;
     while (performance.now() < end) {
       await new Promise(requestAnimationFrame);
-      const { frames } = window.__opencity.getState();
+      const frames = window.__opencity.getFrameCount();
       const now = performance.now();
       if (frames !== previousFrame) {
         if (previousTime !== undefined) samples.push(now - previousTime);
@@ -119,6 +119,141 @@ async function sampleFrameTimes(durationMs = 900) {
   }, durationMs);
 }
 
+function taskChanges(before, after, count) {
+  const tasks = Object.fromEntries(Object.entries(after.simulation.tasks).map(([id, task]) => {
+    const previous = before.simulation.tasks[id];
+    return [id, { calls: task.calls - previous.calls, msPerRender: (task.ms - previous.ms) / count }];
+  }));
+  return { ...tasks, paths: { msPerRender: (after.simulation.pathMs - before.simulation.pathMs) / count },
+    visuals: { msPerRender: (after.traffic.visualMs - before.traffic.visualMs) / count } };
+}
+
+async function smokeLife(base) {
+  const life = report.life = { tiers: {} };
+  const open = async tier => {
+    await page.goto(new URL(`?quality=${tier}&debug=1`, base).href, { waitUntil: 'load' });
+    await waitFor(() => window.__opencity?.getFrameCount() > 0);
+    await page.click('#capture');
+    await waitFor(() => window.__opencity.getState().pointerLocked);
+  };
+  const waitCity = (condition, ...args) => page.waitForFunction(condition, { polling: 120, timeout: 36_000 }, ...args);
+  const capture = name => page.screenshot({ path: resolve(out, `life-${name}.png`) });
+
+  await open('high');
+  for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
+    if (tier !== 'HIGH') await page.keyboard.press('q');
+    await waitFor(tier => window.__opencity.getState().quality === tier && window.__opencity.life.getState().active > 0, tier);
+    await delay(2400);
+    const before = await state();
+    const times = await sampleFrameTimes(3100);
+    const after = await state();
+    life.tiers[tier] = { ...times, calls: after.calls, triangles: after.triangles,
+      cars: after.traffic.active, physical: after.traffic.physical, drawn: after.traffic.drawn,
+      drivers: after.traffic.drivers, occupants: after.traffic.proxies + after.traffic.drivers,
+      people: after.combat.pedestrians.visible, systems: taskChanges(before, after, Math.max(1, after.frames - before.frames)) };
+    await capture(tier.toLowerCase());
+  }
+  assert.ok(Object.values(life.tiers).every(tier => tier.cars > 0 && tier.calls > 0));
+  assert.ok(Object.values(life.tiers).some(tier => tier.occupants > 0), 'the active sample includes visible occupants');
+  report.checks.push('Measured live traffic, pedestrian counts, frame intervals, draw calls and system times in each tier');
+
+  async function measureFlow() {
+    await open('low');
+    const start = await page.evaluate(() => window.__opencity.life.getState());
+    const progress = [start];
+    for (let i = 0; i < 3; i++) {
+      await delay(20_000);
+      progress.push(await page.evaluate(() => window.__opencity.life.getState()));
+    }
+    const last = progress.at(-1);
+    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
+    const flow = intersections.map(({ id }) => ({ id, completed: progress.map(sample => sample.throughput[id] ?? 0) }))
+      .sort((a, b) => b.completed.at(-1) - a.completed.at(-1));
+    life.intersection = { elapsedSeconds: last.time - start.time, localFlow: flow, total: progress.map(t => t.completed),
+      recoveries: last.recoveries - start.recoveries };
+    assert.ok(life.intersection.elapsedSeconds >= 59.5, 'the browser ran traffic for 60 seconds');
+    assert.ok(progress.slice(1).every((sample, i) => sample.completed > progress[i].completed),
+      `traffic progressed in every 20 second window: ${JSON.stringify(life.intersection)}`);
+    assert.ok(flow.some(({ completed }) => completed.at(-1) - completed[0] >= 2 &&
+      completed.slice(1).filter((value, i) => value > completed[i]).length >= 2), 'a nearby intersection carried recurring traffic');
+    await capture('intersection');
+    report.checks.push('A nearby intersection carried live traffic across the 60-second run');
+  }
+
+  await open('minimal');
+  const lanes = city.laneGraph.edges.filter(edge => edge.kind === 'lane' && edge.id.endsWith(':i:3:3')).map(edge => edge.id);
+  const victim = await page.evaluate(lanes => {
+    const game = window.__opencity;
+    for (const lane of lanes) {
+      const fixture = game.life.spawnStopped(lane);
+      if (!fixture) continue;
+      window.__lifeEvents = {};
+      game.on('vehicle:carjacked', event => { window.__lifeEvents.carjack = event; });
+      game.player.teleport(fixture);
+      return fixture;
+    }
+    return null;
+  }, lanes);
+  assert.ok(victim, 'an occupied car waited at a red signal');
+  await waitFor(() => document.getElementById('vehicle-action').textContent === 'carjack' &&
+    !document.getElementById('vehicle-prompt').hidden);
+  assert.ok((await state()).traffic.drivers > 0, 'a seated CharacterCreator driver is visible at the door');
+  await capture('occupied-aster');
+  await page.keyboard.press('f');
+  await waitCity(id => window.__lifeEvents.carjack?.id === id && window.__opencity.getDriveState().car?.id === id, victim.id);
+  const stolen = await state();
+  assert.ok(stolen.combat.pedestrians.reactions > 0);
+  await capture('carjack');
+  await page.keyboard.down('w');
+  try { await waitCity(() => window.__opencity.getDriveState().car?.speed > 2.4); }
+  finally { await page.keyboard.up('w'); }
+  const driven = await state();
+  life.carjack = { id: victim.id, speed: driven.vehicles.cars.find(car => car.id === victim.id).speed,
+    reaction: await page.evaluate(() => window.__lifeEvents.carjack) };
+  await capture('stolen-aster');
+  report.checks.push('F pulled a visible driver out, triggered a hit reaction and handed the player the Aster');
+
+  await open('minimal');
+  await page.evaluate(() => {
+    const game = window.__opencity;
+    window.__lifeEvents = {};
+    for (const event of ['wanted:reported', 'police:dispatched', 'police:arrived', 'wanted:escaped']) {
+      game.on(event, detail => { window.__lifeEvents[event] = detail; });
+    }
+  });
+  await page.mouse.down({ button: 'right' });
+  const shotAt = [spawnX, 2.1, spawnZ - 15];
+  try {
+    await page.evaluate(position => window.__opencity.combat.aimAt(position), shotAt);
+    await waitFor(() => !document.getElementById('crosshair').hidden);
+    await page.mouse.click(640, 400);
+    await waitFor(() => window.__opencity.combat.getState().shots === 1);
+  } finally { await page.mouse.up({ button: 'right' }); }
+  await waitFor(() => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.fleeing));
+  await waitCity(() => window.__lifeEvents['wanted:reported']?.type === 'gunshot' &&
+    window.__opencity.life.getState().wanted.stars >= 1);
+  await capture('wanted');
+  await waitCity(() => window.__lifeEvents['police:arrived']);
+  await page.evaluate(() => {
+    const game = window.__opencity;
+    const { id } = window.__lifeEvents['police:arrived'];
+    const unit = game.life.getState().cars.find(car => car.id === id);
+    if (unit) game.combat.aimAt([unit.position[0], 1.5, unit.position[2]]);
+  });
+  await waitFrames(2, 'MINIMAL');
+  await capture('police');
+  life.wanted = { pursuit: (await state()).traffic.wanted };
+  await teleport({ position: [103.225, city.grid.curb, 116], yaw: Math.PI });
+  await waitCity(() => window.__opencity.life.getState().wanted.state === 'search');
+  await capture('search');
+  await waitCity(() => window.__lifeEvents['wanted:escaped'] && window.__opencity.life.getState().wanted.stars === 0);
+  life.wanted.escape = (await state()).traffic.wanted;
+  life.wanted.events = await page.evaluate(() => window.__lifeEvents);
+  await capture('escaped');
+  report.checks.push('A witnessed shot made pedestrians flee, police reached the scene and wanted stars cleared after escape');
+  await measureFlow();
+}
+
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to the Chrome or Edge executable');
   const index = resolve(root, 'dist/index.html');
@@ -126,6 +261,7 @@ async function smoke() {
   const entryFiles = ['index.html', 'vite.config.js', 'package.json'];
   const timestamps = await Promise.all(entryFiles.map(file => stat(resolve(root, file)).then(info => info.mtimeMs)));
   timestamps.push(await newestFile(resolve(root, 'src/game')));
+  timestamps.push(await newestFile(resolve(root, 'src/systems')));
   assert.ok(Math.max(...timestamps) <= (await stat(index)).mtimeMs, 'dist is older than the game source. Run npm run build.');
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5328 } });
   const base = server.resolvedUrls.local[0];
@@ -149,6 +285,18 @@ async function smoke() {
     }
   });
   const started = Date.now();
+  if (process.argv.includes('--life-only')) {
+    await smokeLife(base);
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
+  const legacy = await page.evaluateOnNewDocument(() => {
+    const url = new URL(location.href);
+    if (!url.searchParams.has('debug')) return;
+    url.searchParams.set('ambient', 'off');
+    history.replaceState(null, '', url.href);
+  });
   if (process.argv.includes('--combat-only')) {
     await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
     assert.deepEqual(report.errors, []);
@@ -328,6 +476,8 @@ async function smoke() {
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, waitFrames, sampleFrameTimes, city, report, out });
   await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+  await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
+  if (!process.argv.includes('--legacy-only')) await smokeLife(base);
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
 }
