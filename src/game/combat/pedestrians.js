@@ -86,6 +86,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       proxy.add(mesh);
       return { mesh, hip: new THREE.Vector3(x, 0.89, 0), foot: new THREE.Vector3(x, 0.085, 0) };
     });
+    const cap = i >= AMBIENT_SLOTS ? new THREE.Mesh(capGeometry, capMaterial) : null;
+    if (cap) {
+      cap.position.y = 1.68;
+      root.add(cap);
+    }
     root.add(character.root, proxy);
     scene.add(root);
     const rig = measureCharacter(character, { skin: false });
@@ -95,7 +100,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       intent: { velocity: { x: 0, z: 0 }, speed: 0, moving: false, face: 0 },
     };
     return {
-      id, kind: 'pedestrian', root, proxy, legs, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
+      id, kind: 'pedestrian', root, proxy, legs, cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
       edge: initial.edge, visible: false, near: false, expired: true, reserved: i >= AMBIENT_SLOTS, deathAt: Infinity,
       fleeUntil: 0, reportUntil: 0, fightUntil: 0, nextHit: 0, crossing: null, fixture: null,
       perception: createPerceptionState(), rng: createRng((city.seed + i * 19) >>> 0), pose: { joints: {} },
@@ -567,11 +572,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     spare.protected = true;
     spare.near = spare.visible = spare.root.visible = true;
     if (kind === 'officer') {
-      if (!spare.cap) {
-        spare.cap = new THREE.Mesh(capGeometry, capMaterial);
-        spare.cap.position.y = 1.68;
-        spare.root.add(spare.cap);
-      }
+      spare.cap.visible = true;
       spare.guard = guards.addAgent(createGuardBrain({ route: [sidewalk.position], sightRange: 47 }),
         { position, get yaw() { return spare.yaw; } }, { id: spare.id });
       guards.stimulus({ type: 'gunshot', position: makePoint(...from), radius: 65, occlude: false });
@@ -643,6 +644,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
 
   return {
+    get warmRoots() { return actors.map(actor => actor.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active) {
       context = { observer, active, refresh: context?.refresh || context?.active !== active };

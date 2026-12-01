@@ -48,8 +48,8 @@ function escapeAnchors(car, model) {
   ];
 }
 
-export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI));
+export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD }) {
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD);
   const cars = parkedCars(city);
   const retired = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
@@ -617,6 +617,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     setAmbientEntry(find) { ambientEntry = find; },
     makeAmbientModel: (modelId, paint) => models.create(modelId, paint, scene, invalidate),
+    warmRoots: models.warmRoots,
     attachTraffic,
     abandonTraffic,
     detachTraffic(actor) {

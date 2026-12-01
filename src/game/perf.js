@@ -34,6 +34,8 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   let hudTimer;
 
   const restore = [];
+  let previousRenderer;
+  const seenPrograms = new Set(renderer.info.programs?.map(program => program.id));
   function instrument(object, key, wrap) {
     const original = object[key];
     object[key] = wrap(original);
@@ -60,6 +62,26 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     };
   }
 
+  if (new URLSearchParams(location.search).get('activationTrace') === '1') {
+    for (const name of ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texStorage2D',
+      'compressedTexImage2D', 'compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
+      'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'useProgram',
+      'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      instrument(gl, name, run => function (...args) {
+        if (!frame) return run.apply(this, args);
+        const stat = frame.webgl[name] ??= { count: 0, ms: 0, maxMs: 0 };
+        const start = performance.now();
+        try { return run.apply(this, args); }
+        finally {
+          const ms = performance.now() - start;
+          stat.count++;
+          stat.ms += ms;
+          stat.maxMs = Math.max(stat.maxMs, ms);
+        }
+      });
+    }
+  }
+
   function updateHud() {
     if (disposed) return;
     gpu.poll(true);
@@ -74,6 +96,8 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
       lastGpu ? `GPU passes ${Object.entries(lastGpu.gpuPassesMs).map(([name, time]) => `${name} ${ms(time)}`).join(' · ')}` : '',
       row ? CPU_SYSTEMS.map(name => `${name} ${ms(row.cpuMs[name])}`).join(' · ') : '',
       row ? `${row.renderer.calls} draws · ${row.renderer.triangles.toLocaleString()} tris · ${row.renderer.geometries} geo · ${row.renderer.textures} tex · ${row.renderer.programs ?? '—'} programs` : '',
+      row ? Object.entries(row.resourceDelta).filter(([, delta]) => delta)
+        .map(([name, delta]) => `${name} ${delta > 0 ? '+' : ''}${delta}`).join(' · ') : '',
       `JS heap ${heap == null ? 'unavailable' : (heap / 1048576).toFixed(1) + ' MiB'} · P toggles HUD`,
     ].filter(Boolean).join('\n');
   }
@@ -85,6 +109,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     samples = [];
     rafCount = renderCount = 0;
     lastRender = undefined;
+    previousRenderer = renderStats(renderer);
   }
 
   function snapshot() {
@@ -141,8 +166,15 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
       gpu.begin();
       try { return submit.call(this, scene, camera); }
       finally {
+        const stats = renderStats(renderer);
+        const resourceDelta = Object.fromEntries(['geometries', 'textures', 'programs']
+          .map(key => [key, stats[key] - (previousRenderer?.[key] ?? stats[key])]));
+        const newPrograms = (renderer.info.programs ?? []).filter(program => !seenPrograms.has(program.id))
+          .map(({ id, name }) => ({ id, name }));
+        for (const { id } of newPrograms) seenPrograms.add(id);
+        previousRenderer = stats;
         frame.sample = { atMs: performance.now() - startTime, frameMs: lastRender === undefined ? null : frame.now - lastRender,
-          cpuMs: frame.cpuMs, gpuMs: null, gpuPassesMs: null, renderer: renderStats(renderer) };
+          cpuMs: frame.cpuMs, gpuMs: null, gpuPassesMs: null, renderer: stats, resourceDelta, newPrograms, webgl: frame.webgl };
         lastRender = frame.now;
         gpu.finish(frame.sample);
       }
@@ -169,7 +201,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   return {
     wrapFrame(callback) {
       return now => {
-        frame = { now, start: performance.now(), cpuMs: Object.fromEntries(CPU_SYSTEMS.map(name => [name, 0])) };
+        frame = { now, start: performance.now(), webgl: {}, cpuMs: Object.fromEntries(CPU_SYSTEMS.map(name => [name, 0])) };
         try { callback(now); }
         finally { endFrame(); }
       };

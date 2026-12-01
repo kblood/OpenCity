@@ -12,6 +12,7 @@ import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
+import { warmActivation } from './activation.js';
 import './style.css';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
@@ -68,12 +69,14 @@ async function start() {
   const visibleAt = createVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
   const test = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1' ? {} : undefined;
+  const traceActivation = test && params.get('activationTrace') === '1';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life;
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
+  let starting = true;
   let raf = 0;
   let idleTimer = 0;
   let messageTimer = 0;
@@ -158,7 +161,7 @@ async function start() {
 
   function wake() {
     clearTimeout(idleTimer);
-    if (!raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(onFrame);
+    if (!starting && !raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(onFrame);
   }
 
   function vehicleMessage(text) {
@@ -376,6 +379,7 @@ async function start() {
     });
     vehicles = createCityVehicles({
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test,
+      onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       invalidate() { dirty = true; wake(); },
       stepWorld(dt) {
         player.beforeStep();
@@ -393,8 +397,13 @@ async function start() {
     });
     vehicles.setInventory(combat.inventory);
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
-      assetsURL, signal: events.signal, visibleAt, test });
+      assetsURL, signal: events.signal, visibleAt, test,
+      onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    if (!test || params.get('activationWarmup') !== 'off') {
+      await warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots],
+        vehicles.warmRoots(QUALITY_NAMES[level], events.signal), events.signal);
+    }
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
     window.addEventListener('resize', resize, { signal: events.signal });
@@ -455,6 +464,7 @@ async function start() {
       perfRequested = !perfRequested;
       setPerf().catch(console.error);
     }, { signal: events.signal });
+    starting = false;
     wake();
   } catch (error) {
     if (events.signal.aborted) return;

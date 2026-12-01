@@ -22,7 +22,8 @@ const BAND_INDEX = { near: 0, visible: 1, far: 2 };
 const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
-export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random, emit = () => {}, adapter = {} }) {
+export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
+  emit = () => {}, adapter = {}, onRoute }) {
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
   const cars = new Map(), laneCars = new Map(), crossing = new Map(), waits = new Map();
   const throughput = new Map();
@@ -96,7 +97,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     const version = network.version;
     scheduler.paths.request(car.id, () => network.route(from, to), path => {
       if (!cars.has(car.id) || car.edge !== from || version !== network.version) return;
-      if (path?.length > 1) car.route = path;
+      if (path?.length > 1) {
+        car.route = path;
+        onRoute?.(car.id, from, to);
+      }
       car.pathVersion = version;
     }, car.role === 'police' ? 3 : 1);
   }

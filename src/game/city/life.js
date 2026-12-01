@@ -26,11 +26,11 @@ export function createVisibility(camera) {
   };
 }
 
-export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test }) {
+export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
   const pedestrians = combat.pedestrians;
   const traffic = createTrafficSystem({
-    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit,
+    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute,
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
     adapter: {
       idAvailable: vehicles.trafficIdAvailable,
@@ -351,6 +351,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   };
 
   return {
+    get warmRoots() { return view.warmRoots; },
     activePhysics: () => active && traffic.physical,
     get wanted() { return wanted; },
     get active() { return active; },

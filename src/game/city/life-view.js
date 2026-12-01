@@ -136,6 +136,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   }
 
   return {
+    get warmRoots() { return drivers.map(({ character }) => character.root); },
     render(traffic, observer, quality, time, draw) {
       display.length = 0;
       for (const car of traffic.cars) {

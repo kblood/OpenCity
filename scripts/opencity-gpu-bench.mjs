@@ -17,7 +17,8 @@ const options = parseArgs({ options: {
   scenarios: { type: 'string', default: 'idle,walk,drive,firefight,lineup' }, headed: { type: 'boolean' },
   warmup: { type: 'string', default: '5' }, duration: { type: 'string', default: '30' },
   seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
-  'existing-dist': { type: 'boolean' },
+  'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
+  'cold-activation': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
@@ -117,10 +118,22 @@ function summarize(capture, events) {
   const keys = selector => [...new Set(samples.flatMap(row => Object.keys(selector(row) ?? {})))];
   const group = selector => Object.fromEntries(keys(selector).map(key => [key, distribution(samples.map(row => selector(row)?.[key]))]));
   const explosions = events.filter(event => event.type === 'combat:explosion' && event.atMs >= 0 && event.atMs <= capture.elapsedMs);
+  const activationEvents = new Set(['police:on-foot', 'vehicle:lod', 'traffic:route']);
   return {
     frameMs: distribution(samples.map(row => row.frameMs)), callbackMs: distribution(samples.map(row => row.callbackMs)),
     cpuMs: group(row => row.cpuMs), gpuMs: distribution(samples.map(row => row.gpuMs)), gpuPassesMs: group(row => row.gpuPassesMs),
     renderer: group(row => row.renderer),
+    activationWindows: options['activation-trace'] ? events.filter(event => activationEvents.has(event.type))
+      .flatMap(event => {
+        if (event.atMs < 0 || event.atMs > capture.elapsedMs) return [];
+        const index = samples.findIndex(row => row.atMs >= event.atMs);
+        if (index < 0) return [];
+        const before = samples.slice(Math.max(0, index - 6), index);
+        const baseline = distribution(before.map(row => row.cpuMs.renderSubmit)).p50;
+        const row = samples[index];
+        return [{ event, sample: index, precedingRenderSubmitP50Ms: baseline,
+          renderSubmitDeltaMs: baseline == null ? null : row.cpuMs.renderSubmit - baseline }];
+      }) : [],
     explosionWindows: explosions.map(event => {
       const nearby = samples.filter(row => row.atMs >= event.atMs).slice(0, 6);
       return { event, frameMs: distribution(nearby.map(row => row.frameMs)), callbackMs: distribution(nearby.map(row => row.callbackMs)),
@@ -131,7 +144,9 @@ function summarize(capture, events) {
 
 async function benchmark(page, base, tier, scenario, backend) {
   const url = new URL(base);
-  url.search = new URLSearchParams({ test: '1', perf: '1', debug: '1', quality: tier, seed,
+  if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
+  if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
+  url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
@@ -145,9 +160,9 @@ async function benchmark(page, base, tier, scenario, backend) {
 
   const fixture = await page.evaluate(name => {
     window.__gpuBench = { events: [], start: Infinity };
-    for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot']) {
+    for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot', 'vehicle:lod', 'traffic:route']) {
       window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
-        atMs: performance.now(), stars: detail.stars }));
+        atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to }));
     }
     return window.__opencityTest.run(`perf-${name}`);
   }, scenario);
@@ -345,7 +360,8 @@ try {
   const files = await readdir(resolve(root, 'dist/assets'));
   report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
     createHash('sha256').update(await readFile(resolve(root, 'dist/assets', file))).digest('hex')])));
-  server = await preview({ root, preview: { host: '127.0.0.1', port: existingDist ? 5403 : 5347, strictPort: existingDist } });
+  server = await preview({ root, preview: { host: '127.0.0.1',
+    port: options.port ? Number(options.port) : existingDist ? 5403 : 5347, strictPort: Boolean(options.port || existingDist) } });
   for (const angle of angles) {
     stop.signal.throwIfAborted();
     try { await runBackend(server.resolvedUrls.local[0], angle); }

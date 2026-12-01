@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createVehicleVisualLOD } from '../../vendor/extensions/vehicle/visuals.js';
+import { createVehicleVisualLOD, vehicleModelFile } from '../../vendor/extensions/vehicle/visuals.js';
 import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
-import { vehicleModel } from './catalog.js';
+import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 
-export function cacheVehicleModels(baseURL) {
+export function cacheVehicleModels(baseURL, onLOD) {
   const loader = new GLTFLoader();
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
   let disposed = false;
@@ -44,6 +44,24 @@ export function cacheVehicleModels(baseURL) {
   }
 
   return {
+    async *warmRoots(quality, signal) {
+      const files = new Set(PARKING_WEIGHTS.flatMap(([id]) => {
+        const { definition } = vehicleModel(id);
+        const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
+        return lods.map(lod => vehicleModelFile(definition, lod));
+      }));
+      for (const file of files) {
+        signal.throwIfAborted();
+        let root;
+        try { root = await source(file); }
+        catch {
+          // Leave normal LOD selection free to retry a failed speculative load.
+          sources.delete(file);
+          continue;
+        }
+        yield root;
+      }
+    },
     create(modelId, paint, parent, onReady) {
       const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
@@ -89,10 +107,12 @@ export function cacheVehicleModels(baseURL) {
           requested = lod;
           for (let candidate = lod; candidate <= 2; candidate++) {
             try {
+              const previous = visual.lod;
               const changed = await visual.setLOD(candidate);
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
               pose();
+              if (previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
             } catch (error) {
