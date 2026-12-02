@@ -1,6 +1,10 @@
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const CAR_LENGTH = 4.65;
 export const IDM_DEFAULTS = Object.freeze({ timeGap: 1.05, minGap: 1.8, acceleration: 2.2, braking: 3.2, exponent: 4 });
+// Per-vehicle driving profile. Hosts can supply longer, slower profiles (trucks) through the adapter.
+export const DEFAULT_TRAFFIC_PROFILE = Object.freeze({ length: CAR_LENGTH, idm: IDM_DEFAULTS, wheelbase: 2.68, maxSteer: 0.51,
+  lookahead: 2.5, politeness: 0.28, paceScale: 1 });
+export const trafficSpan = (a, b) => ((a?.length ?? CAR_LENGTH) + (b?.length ?? CAR_LENGTH)) / 2;
 
 export function idmAcceleration(speed, target, gap = Infinity, leaderSpeed = speed, tuning = IDM_DEFAULTS) {
   const { timeGap, minGap, acceleration, braking, exponent } = tuning;

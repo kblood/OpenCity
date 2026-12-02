@@ -7,6 +7,9 @@ import mote from '../../vendor/vehicles/mote_hatch.vehicle.json' with { type: 'j
 import moteSeats from '../../vendor/vehicles/mote_hatch.seats.json' with { type: 'json' };
 import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 'json' };
 import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
+import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
+import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
+import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
 
 export const DEFAULT_MODEL = 'aster_sedan';
 const POLICE_MODEL = 'halden_suv';
@@ -22,7 +25,18 @@ const models = [
   [vireo, vireoSeats, 'Vireo Coupé'],
   [mote, moteSeats, 'Mote Hatch'],
   [halden, haldenSeats, 'Halden SUV'],
+  [tolvan, tolvanSeats, 'Tolvan Box Truck'],
 ];
+
+// Traffic driving profiles: body length for gaps and stop lines, IDM car-following, pure-pursuit geometry and MOBIL
+// politeness. The truck accelerates and brakes gently, keeps a longer time gap, looks further ahead through turns
+// (its 4.2 m wheelbase cuts corners with a short look-ahead) and changes lanes reluctantly.
+const TRAFFIC_PROFILES = {
+  tolvan_box: { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
+    idm: Object.freeze({ timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 }) },
+};
+// Fuel leak points that differ from the car layout (the truck's tank hangs on the right frame rail).
+const LEAKS = { tolvan_box: [0.8, 0.42, 0.55] };
 
 const catalog = new Map(models.map(([raw, layout, label]) => {
   const definition = loadVehicleDefinition(raw, layout);
@@ -39,19 +53,23 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
     anchors: Object.fromEntries(Object.entries(definition.parts).map(([id, part]) => {
       const pivot = raw.parts[id].pivot;
       const seat = seats.find(seat => seat.door === id);
-      const point = seat?.entry ?? (part.side === 'front' ? [0, 0, length / 2 + 0.4] :
-        part.side === 'rear' ? [0, 0, -length / 2 - 0.4] :
+      // Long-overhang bodies (the truck's box) put the rear opening behind the bounding-box midpoint.
+      const point = seat?.entry ?? (part.side === 'front' ? [0, 0, Math.max(length / 2, pivot[2] + 0.2) + 0.4] :
+        part.side === 'rear' ? [0, 0, Math.min(-length / 2, pivot[2] - 0.2) - 0.4] :
           [Math.sign(pivot[0]) * (width / 2 + 0.4), 0, pivot[2]]);
       return [id, point];
     })),
     engine: [hoodX, hoodY - (definition.schema === 1 ? 0.10 : 0.08), length * 0.31],
-    leak: definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30],
+    leak: LEAKS[definition.id] ?? (definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30]),
+    traffic: Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 1, ...TRAFFIC_PROFILES[definition.id] }),
     roofHeight: definition.schema === 1 ? 1.53 : height,
+    // Chase camera: cars use the default boom; long or tall bodies (the truck) pull it back and up to keep the road visible.
+    chase: Object.freeze({ boom: length > 5.5 ? length / 4.1 : 1, lift: height > 2.2 ? (height - 1.6) * 1.15 : 0 }),
   }];
 }));
 
-const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17]];
-export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21]];
+const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17], ['tolvan_box', 6]];
+export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21], ['tolvan_box', 7]];
 
 export function chooseModel(table, roll) {
   let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);
@@ -67,6 +85,8 @@ export function vehicleModel(id = DEFAULT_MODEL) {
   if (!model) throw new RangeError(`Unknown vehicle model: ${id}`);
   return model;
 }
+
+export const trafficProfile = actor => vehicleModel(trafficModel(actor)).traffic;
 
 export function trafficModel(actor) {
   if (actor.modelId) return actor.modelId;

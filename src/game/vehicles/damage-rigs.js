@@ -58,4 +58,23 @@ export const vehicleDamageRigs = {
       ...wheels.map(label => [`Glass_Door_${label}`, side(label)])],
     lamps: modernLamps,
   }),
+  // The truck authors every breakable as its own node. The cab dents in Paint, the box in Box_Skin, the
+  // bumpers in Bumper_Steel. A hit roll-up door jams part-way up; mirrors fold back on their arms.
+  tolvan_box: (() => {
+    const truck = rig({
+      body: ['Body_Exterior', 'Door_FL', 'Door_FR', 'Hood', 'RollDoor', 'Bumper_Front', 'Bumper_Rear'],
+      doors: frontDoors, rear: 'RollDoor',
+      panes: [['Glass_Windshield', 'front'], ['Glass_Rear', 'rear'], ...frontDoors.map(label => [`Glass_Door_${label}`, side(label)])],
+      lamps: [...modernLamps, ...['FL', 'FR', 'RL', 'RR'].map(label => [`Lamp_Indicator_${label}`,
+        [label.startsWith('F') ? 'front' : 'rear', side(label)]])],
+    });
+    truck.bodyMaterials = ['Paint', 'Box_Skin', 'Bumper_Steel'];
+    const rollDoor = truck.parts.find(part => part.node === 'RollDoor');
+    Object.assign(rollDoor, { angle: -0.28, detach: Infinity });
+    truck.parts.push(
+      { node: 'Mirror_L', zone: ['front', 'left'], axis: [0, 1, 0], angle: -1.1, kind: 'panel', open: 0.2, detach: 0.55 },
+      { node: 'Mirror_R', zone: ['front', 'right'], axis: [0, 1, 0], angle: 1.1, kind: 'panel', open: 0.2, detach: 0.55 },
+    );
+    return truck;
+  })(),
 };

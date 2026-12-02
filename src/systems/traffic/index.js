@@ -1,6 +1,7 @@
 import { SIMULATION_TIERS, simulationBand } from '../scheduler/index.js';
 import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
-import { CAR_LENGTH, IDM_DEFAULTS, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier } from './model.js';
+import { DEFAULT_TRAFFIC_PROFILE, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier,
+  trafficSpan as span } from './model.js';
 import { gapAccepted, signalOffset, signalPhase } from './signals.js';
 
 export * from './graph.js';
@@ -17,7 +18,8 @@ export const TRAFFIC_QUALITY = Object.freeze({
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
-const STOP_MARGIN = CAR_LENGTH * 0.5 + 0.55;
+// Distance from the stop line to a waiting car's centre.
+const stopMargin = car => car.length * 0.5 + 0.55;
 const BAND_INDEX = { near: 0, visible: 1, far: 2 };
 const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
@@ -59,6 +61,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       lateral, changeAt: 0, honkAt: 0, escapeUntil: 0,
     };
     if (modelId) car.modelId = modelId;
+    const profile = { ...DEFAULT_TRAFFIC_PROFILE, ...adapter.profile?.(car) };
+    Object.assign(car, { length: profile.length, idm: profile.idm, wheelbase: profile.wheelbase, maxSteer: profile.maxSteer,
+      lookahead: profile.lookahead, politeness: profile.politeness, pace: car.pace * profile.paceScale });
     updatePose(car);
     index(car);
     cars.set(id, car);
@@ -142,7 +147,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
 
   function clearance(car, lane, s) {
     const { leader } = neighbors(lane.id, s, car);
-    if (leader) return { gap: leader.s - s - CAR_LENGTH, speed: leader.speed };
+    if (leader) return { gap: leader.s - s - span(car, leader), speed: leader.speed };
     return { gap: Infinity, speed: car.speed };
   }
 
@@ -156,7 +161,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (remaining > 21) return true;
     if (crossing.has(intersection.id) && crossing.get(intersection.id) !== car) return false;
     const outgoing = next.next[0];
-    if (network.isClosed(outgoing) || (laneCars.get(outgoing)?.[0]?.s ?? Infinity) < CAR_LENGTH + 2.5) return false;
+    const first = laneCars.get(outgoing)?.[0];
+    if (network.isClosed(outgoing) || (first ? first.s - span(car, first) : Infinity) < 2.5) return false;
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
       const phase = signalPhase(now, signalOffset(intersection));
@@ -168,7 +174,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.waited = now;
       car.gate = intersection.id;
     }
-    const first = waits.get(intersection.id);
+    const firstWaiting = waits.get(intersection.id);
     let approaching = Infinity;
     if (next.turn === 'left' && now - car.waited < 4) {
       for (const candidate of cars.values()) {
@@ -179,7 +185,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         }
       }
     }
-    return gapAccepted({ turn: next.turn, occupied: false, first: !first || first === car,
+    return gapAccepted({ turn: next.turn, occupied: false, first: !firstWaiting || firstWaiting === car,
       stop: intersection.mode === 'stop', stoppedFor: car.stoppedAt == null ? 0 : now - car.stoppedAt, approaching });
   }
 
@@ -215,19 +221,21 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const { follower } = neighbors(id, car.s, car);
       const { leader, follower: oldFollower } = neighbors(edge.id, car.s, car);
       const candidate = clearance(car, lane, car.s);
-      const before = idmAcceleration(car.speed, pole, leader ? leader.s - car.s - CAR_LENGTH : Infinity, leader?.speed);
-      const after = idmAcceleration(car.speed, pole, candidate.gap, candidate.speed);
-      if (candidate.gap < 2.2 || (follower && car.s - follower.s < CAR_LENGTH + 2.3)) continue;
+      const before = idmAcceleration(car.speed, pole, leader ? leader.s - car.s - span(car, leader) : Infinity, leader?.speed, car.idm);
+      const after = idmAcceleration(car.speed, pole, candidate.gap, candidate.speed, car.idm);
+      if (candidate.gap < 2.2 || (follower && car.s - follower.s < span(car, follower) + 2.3)) continue;
       const followerTarget = follower ? lane.speedLimit * follower.pace : 0;
       const oldTarget = oldFollower ? edge.speedLimit * oldFollower.pace : 0;
       const signedBias = yieldToPolice ? (lane.index > edge.index ? 1.5 : -1.5) : 0;
-      if (!mobilLaneChange({ before, after, bias: signedBias + (playerBlocked ? 2 : 0),
-        newFollowerAfter: follower ? idmAcceleration(follower.speed, followerTarget, car.s - follower.s - CAR_LENGTH, car.speed) : 0,
+      if (!mobilLaneChange({ before, after, bias: signedBias + (playerBlocked ? 2 : 0), politeness: car.politeness,
+        newFollowerAfter: follower ? idmAcceleration(follower.speed, followerTarget, car.s - follower.s - span(car, follower), car.speed,
+          follower.idm) : 0,
         newFollowerBefore: follower ? idmAcceleration(follower.speed, followerTarget,
-          candidate.gap + car.s - follower.s, candidate.speed) : 0,
-        oldFollowerBefore: oldFollower ? idmAcceleration(oldFollower.speed, oldTarget, car.s - oldFollower.s - CAR_LENGTH, car.speed) : 0,
+          candidate.gap + car.s - follower.s, candidate.speed, follower.idm) : 0,
+        oldFollowerBefore: oldFollower ? idmAcceleration(oldFollower.speed, oldTarget, car.s - oldFollower.s - span(car, oldFollower),
+          car.speed, oldFollower.idm) : 0,
         oldFollowerAfter: oldFollower ? idmAcceleration(oldFollower.speed, oldTarget,
-          leader ? leader.s - oldFollower.s - CAR_LENGTH : Infinity, leader?.speed) : 0 })) continue;
+          leader ? leader.s - oldFollower.s - span(oldFollower, leader) : Infinity, leader?.speed, oldFollower.idm) : 0 })) continue;
       const beforePose = sampleArc(edge, car.s), afterPose = sampleArc(lane, car.s);
       car.lateral = (afterPose.x - beforePose.x) * Math.cos(afterPose.yaw) -
         (afterPose.z - beforePose.z) * Math.sin(afterPose.yaw);
@@ -259,7 +267,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   }
 
   function steer(car, edge, next, acceleration, cap, permitted) {
-    const length = Math.min(8, 2.5 + car.speed * 0.55);
+    const length = Math.min(8 + car.lookahead - 2.5, car.lookahead + car.speed * 0.55);
     const approach = car.s + length;
     let target = sampleArc(edge, approach);
     if (next && permitted && approach > edge.length) target = sampleArc(next, approach - edge.length);
@@ -275,7 +283,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     adapter.control?.(car, {
       gear: 1, throttle: lateralBrake || stopped ? 0 : Math.min(1, Math.max(0, error * 0.42 + 0.08)),
       brake: stopped ? 1 : Math.min(1, Math.max(lateralBrake ? 0.32 : 0, -error * 0.41)),
-      steer: pursuitSteering(car.pose, target), handbrake: stopped,
+      steer: pursuitSteering(car.pose, target, car.wheelbase, car.maxSteer), handbrake: stopped,
     });
   }
 
@@ -325,7 +333,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const signedSide = dx * along - dz * forward;
       const side = Math.abs(signedSide);
       if (front < 0 || front >= 19 || side > (other.kind === 'pedestrian' ? 1.15 : 2.05)) continue;
-      const gap = Math.max(0, front - (other.kind === 'pedestrian' || other.kind === 'player' ? 2.65 : CAR_LENGTH));
+      const gap = Math.max(0, front - (other.kind === 'pedestrian' || other.kind === 'player' ? car.length / 2 + 0.325 : span(car, other)));
       obstacle = Math.min(obstacle, gap);
       if (other.kind === 'player' && gap < 12) {
         playerBlocked = true;
@@ -346,7 +354,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       edge = changed;
       next = nextEdge(car);
     }
-    if (car.speed < 0.48 && edge.length - car.s < STOP_MARGIN + 3) car.stoppedAt ??= now;
+    if (car.speed < 0.48 && edge.length - car.s < stopMargin(car) + 3) car.stoppedAt ??= now;
     else car.stoppedAt = null;
     const permit = roadAhead(car, edge, next);
     const ahead = clearance(car, edge, car.s);
@@ -354,14 +362,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (next && permit) {
       const limit = next.speedLimit * pace;
       if (edge.length - car.s < 13) target = Math.min(target, Math.sqrt(limit * limit + 2 * 1.1 * (edge.length - car.s)));
-      if (edge.kind === 'lane' && edge.length - car.s < STOP_MARGIN + 1.8) car.committed = next.id;
+      if (edge.kind === 'lane' && edge.length - car.s < stopMargin(car) + 1.8) car.committed = next.id;
       const beyond = laneCars.get(next.id)?.[0];
-      if (beyond && edge.length - car.s + beyond.s - CAR_LENGTH < gap.gap) {
-        gap.gap = edge.length - car.s + beyond.s - CAR_LENGTH;
+      if (beyond && edge.length - car.s + beyond.s - span(car, beyond) < gap.gap) {
+        gap.gap = edge.length - car.s + beyond.s - span(car, beyond);
         gap.speed = beyond.speed;
       }
     }
-    const stop = edge.length - car.s - STOP_MARGIN;
+    const stop = edge.length - car.s - stopMargin(car);
     if (!permit && stop < gap.gap) {
       gap.gap = stop;
       gap.speed = 0;
@@ -371,12 +379,12 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       gap.gap = Math.min(gap.gap, Math.max(0.5, car.speed * car.speed / 9));
       gap.speed = 0;
     }
-    const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
-    const cap = Math.sqrt(Math.max(0, 2 * 3.6 * (gap.gap - 0.65) + gap.speed ** 2));
+    const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed, car.idm);
+    const cap = Math.sqrt(Math.max(0, 2 * (car.idm.braking + 0.4) * (gap.gap - 0.65) + gap.speed ** 2));
     if (telemetry) {
       // A physical car can settle slightly farther back than the kinematic IDM minimum.
       const queueSlack = car.physics ? 0.6 : 0.25;
-      const queued = gap.speed < 0.8 && gap.gap <= IDM_DEFAULTS.minGap + queueSlack;
+      const queued = gap.speed < 0.8 && gap.gap <= car.idm.minGap + queueSlack;
       car.telemetryMotion = !next ? 'routing' :
         !permit && stop < 3 ? 'wait-gate' : queued || cap < 2 ? 'wait-queue' : 'moving';
       car.telemetryTraffic = { edge: edge.id, gap: Number.isFinite(gap.gap) ? gap.gap : null,

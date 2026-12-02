@@ -242,3 +242,35 @@ test('wanted requires a delayed valid witness, escalates to five stars and cools
   assert.equal(wanted.state, 'clear');
   assert.equal(events.filter(name => name === 'wanted:escaped').length, 1);
 });
+
+test('traffic profiles give long, gentle vehicles more room and a slower launch behind a stopped leader', () => {
+  const truck = { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
+    idm: { timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 } };
+  function queue(modelId) {
+    const scheduler = createSimulationScheduler({ clock: () => 0 });
+    const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: randomSeed(),
+      adapter: { profile: car => car.modelId === 'truck' ? truck : undefined } });
+    const lane = traffic.network.lanes.filter(lane => lane.kind === 'lane').sort((a, b) => b.length - a.length)[0];
+    const leader = traffic.spawn(lane.id, lane.length - 12, { role: 'roadblock' });
+    const follower = traffic.spawn(lane.id, 4, { modelId, speed: 0 });
+    const context = { active: true, observer: follower.pose };
+    let launch = Infinity;
+    for (let i = 0; i <= 1800; i++) {
+      scheduler.tick(i / 60, context);
+      if (follower.speed >= 2.5 && launch === Infinity) launch = i / 60;
+    }
+    const result = { gap: leader.s - follower.s, speed: follower.speed, launch, length: follower.length, pace: follower.pace };
+    traffic.dispose();
+    scheduler.dispose();
+    return result;
+  }
+  const car = queue('car'), lorry = queue('truck');
+  assert.equal(car.length, 4.65);
+  assert.equal(lorry.length, 7.75);
+  assert.ok(car.speed < 0.1 && lorry.speed < 0.1);
+  // Centre-to-centre gaps include half of each body; the truck also keeps a larger standstill gap.
+  assert.ok(lorry.gap - car.gap > (7.75 - 4.65) / 2 + 0.5, JSON.stringify({ car, lorry }));
+  assert.ok(lorry.gap - (7.75 + 4.65) / 2 > 2.2, 'the truck does not nose into the leader');
+  assert.ok(lorry.launch > car.launch * 1.6, JSON.stringify({ car: car.launch, truck: lorry.launch }));
+  assert.ok(lorry.pace < car.pace);
+});

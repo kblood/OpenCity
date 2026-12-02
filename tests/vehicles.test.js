@@ -2,27 +2,32 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
+import { PARKING_WEIGHTS, vehicleModel } from '../src/game/vehicles/catalog.js';
 import { createVehicleInteraction, drivingControls, updateTrafficRecovery } from '../src/game/vehicles/interaction.js';
 
-test('all four models occupy deterministic clear parking spots beside legal lanes', () => {
+test('every parking model occupies deterministic clear parking spots beside legal lanes', () => {
   for (const seed of [0, 1704, -12, 9331]) {
     const city = generateCity({ seed });
     const cars = parkedCars(city);
     assert.equal(cars.length, 10);
     assert.deepEqual(cars, parkedCars(city));
     assert.ok(new Set(cars.map(car => car.paint)).size > 1);
-    assert.equal(new Set(cars.map(car => car.modelId)).size, 4);
+    assert.equal(new Set(cars.map(car => car.modelId)).size, PARKING_WEIGHTS.length);
     assert.equal(cars[0].modelId, 'aster_sedan');
     cars.forEach((car, index) => {
       const [x, y, z] = car.position;
       const sidewaysX = Math.abs(Math.cos(car.yaw));
-      const halfX = sidewaysX > 0.5 ? 1.14 : 2.41;
-      const halfZ = sidewaysX > 0.5 ? 2.41 : 1.14;
+      // Half extents of the body (without mirrors); the truck's long rear overhang sets its half length.
+      const [width, , length] = vehicleModel(car.modelId).definition.dimensionsM;
+      const halfWidth = Math.min(width, vehicleModel(car.modelId).definition.dynamics.chassisSizeM[0] + 0.3) / 2;
+      const halfLength = Math.max(2.41, car.modelId === 'tolvan_box' ? 4.15 : length / 2);
+      const halfX = sidewaysX > 0.5 ? halfWidth : halfLength;
+      const halfZ = sidewaysX > 0.5 ? halfLength : halfWidth;
       assert.equal(y, 0);
       assert.ok(Math.abs(x) + halfX < city.cityEdge && Math.abs(z) + halfZ < city.cityEdge);
       assert.ok(city.spawns.vehicles.some(spawn => spawn.lane === car.lane));
       const across = sidewaysX > 0.5 ? x : z;
-      assert.ok(city.coordinates.some(line => Math.abs(across - line) + 1.14 < city.grid.roadWidth / 2));
+      assert.ok(city.coordinates.some(line => Math.abs(across - line) + halfWidth < city.grid.roadWidth / 2));
       for (const building of city.blocks.flatMap(block => block.buildings)) {
         assert.ok(Math.abs(x - building.x) >= halfX + building.width / 2 ||
           Math.abs(z - building.z) >= halfZ + building.depth / 2);

@@ -7,6 +7,7 @@ import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
+import { vehicleModel } from './vehicles/catalog.js';
 import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
@@ -201,7 +202,7 @@ async function start() {
     vehicles.render();
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive);
+    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false, vehicleModel(drive.modelId).chase);
     else orbit.update(position, player.viewYaw, player.viewPitch - (aiming ? combat.recoil : 0), dt, null, aiming);
     combat.render(dt);
     const hud = vehicles.hud();
@@ -448,7 +449,7 @@ async function start() {
       };
       window.__opencityTest = scenarios.api;
       const updateCamera = orbit.update;
-      orbit.update = (position, yaw, pitch, dt, drive, aiming) => {
+      orbit.update = (position, yaw, pitch, dt, drive, aiming, framing) => {
         if (spectator) {
           const time = (performance.now() - spectator.since) / 1000;
           const angle = time * 0.12;
@@ -465,7 +466,7 @@ async function start() {
           yaw = player.viewYaw;
           pitch = player.viewPitch - combat.recoil;
         }
-        updateCamera(position, yaw, pitch, dt, drive, aiming);
+        updateCamera(position, yaw, pitch, dt, drive, aiming, framing);
       };
       onFrame = now => {
         const previous = renders;

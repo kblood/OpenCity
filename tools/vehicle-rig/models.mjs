@@ -63,9 +63,13 @@ const HALDEN = [regionBumpers('Body_Exterior', [
   { group: 'Bumper_Rear', planes: [plane([0, 0, -1], 1.80), plane([0, -0.45, -1], 1.665), plane([0, -1, 0], -0.795)] },
 ])];
 
+// ---- Tolvan box truck: bumpers, mirrors, glass panes and lamps are authored as separate nodes ----
+const TOLVAN = [];
+
 export const vehicleSplitRules = {
   aster_sedan: ASTER, aster_sedan_low: ASTER,
   vireo_coupe: VIREO, vireo_coupe_lod1: VIREO_LOD, vireo_coupe_lod2: VIREO_LOD,
   mote_hatch: MOTE, mote_hatch_lod1: MOTE, mote_hatch_lod2: MOTE,
   halden_suv: HALDEN, halden_suv_lod1: HALDEN, halden_suv_lod2: HALDEN,
+  tolvan_box: TOLVAN, tolvan_box_lod1: TOLVAN, tolvan_box_lod2: TOLVAN,
 };

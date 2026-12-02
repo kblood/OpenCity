@@ -6,7 +6,7 @@ import { CRIME_QUALITY, createCrimeSystem, playerDemand } from '../../systems/cr
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { traceVehicle } from '../vehicles/trace.js';
-import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
+import { trafficModel, trafficPaint, trafficProfile, vehicleModel } from '../vehicles/catalog.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
@@ -36,6 +36,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
     adapter: {
       idAvailable: vehicles.trafficIdAvailable,
+      profile: trafficProfile,
       visible: visibleAt,
       attach: (car, tier) => vehicles.attachTraffic(car, tier, trafficPaint(car)),
       detach: (car, reason) => reason === 'abandon' ? vehicles.abandonTraffic(car) : vehicles.detachTraffic(car),
