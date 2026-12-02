@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
-import { appendFile, mkdir, readFile, rmdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
 import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { CITY_LOOP_RULES } from '../src/game/city-loop.js';
 
@@ -30,15 +31,7 @@ const chrome = process.env.CHROME_PATH || [
 if (!chrome) throw new Error('Set CHROME_PATH to Chrome or Edge');
 if (!existsSync(resolve(root, 'dist/index.html'))) throw new Error('Build dist before running city-loop');
 
-const lock = resolve(root, '.build-lock');
-const lockDeadline = Date.now() + 20 * 60_000;
-for (;;) {
-  try { await mkdir(lock); break; }
-  catch (error) {
-    if (error.code !== 'EEXIST' || Date.now() >= lockDeadline) throw error;
-    await delay(2000);
-  }
-}
+const unlock = await acquireBuildLock(root);
 
 const timestamp = new Date().toISOString().replaceAll(':', '-');
 const out = resolve(root, 'test-results/city-loop', timestamp);
@@ -238,7 +231,7 @@ try {
     console.log(JSON.stringify({ out, ...summary }, null, 2));
     if (!summary.passed) process.exitCode = 1;
   } finally {
-    await rmdir(lock);
+    unlock();
     process.removeListener('SIGINT', interrupt);
     process.removeListener('SIGTERM', interrupt);
   }

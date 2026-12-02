@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, readdir, rmdir, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { hostname, release } from 'node:os';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -79,33 +80,6 @@ async function sourceIdentity() {
     hash.update('\0');
   }
   return { commit, dirtyPaths: dirtyPaths ? dirtyPaths.split('\n') : [], sourceSha256: hash.digest('hex'), syncedExtensions };
-}
-
-async function acquireLock() {
-  const lock = resolve(root, '.build-lock');
-  for (;;) {
-    stop.signal.throwIfAborted();
-    try { await mkdir(lock); break; }
-    catch (error) { if (error.code !== 'EEXIST') throw error; }
-    const info = await stat(lock).catch(error => { if (error.code !== 'ENOENT') throw error; });
-    if (!info) continue;
-    if (Date.now() - info.mtimeMs > 30 * 60_000) {
-      try { await rmdir(lock); continue; }
-      catch (error) { if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY') throw error; }
-    }
-    console.log('Waiting 20 seconds for .build-lock');
-    await delay(20_000);
-  }
-  const owner = await stat(lock);
-  const heartbeat = setInterval(() => {
-    const now = new Date();
-    utimes(lock, now, now).catch(error => console.error(`Build lock heartbeat: ${error.message}`));
-  }, 60_000).unref();
-  return async () => {
-    clearInterval(heartbeat);
-    const info = await stat(lock);
-    if (info.ino === owner.ino && info.birthtimeMs === owner.birthtimeMs) await rmdir(lock);
-  };
 }
 
 function distribution(values) {
@@ -362,7 +336,7 @@ try {
     assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Existing dist/index.html required');
     report.build = { existingDist: true };
   } else {
-    unlock = await acquireLock();
+    unlock = await acquireBuildLock(root, { signal: stop.signal });
     execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
     report.build = await sourceIdentity();
     await build({ root });

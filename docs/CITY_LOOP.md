@@ -1,6 +1,6 @@
 # City loop
 
-Build the game first. In a shared checkout, acquire the repository's `.build-lock` directory before building and remove it in a finally block. The harness acquires the same lock for its preview and Chrome session. It waits up to 20 minutes for the lock and starts its execution deadline once the lock is acquired.
+Build the game first. In a shared checkout, use `acquireBuildLock` from `scripts/build-lock.mjs` to hold `.build-lock` across the build and browser run. If that wrapper already owns the lock, set `OPENCITY_LOCK_HELD=1` in the child environment and release the lock in the wrapper's `finally` block. Standalone city-loop acquires the lock itself, retries for up to 20 minutes, and reclaims locks whose recorded owner PID is dead. The owner file records the PID and acquisition time. The city-loop execution deadline starts after acquisition.
 
 ```powershell
 npm run city-loop -- --tier MEDIUM --seconds 300 --seed 1704
