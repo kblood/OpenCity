@@ -308,7 +308,8 @@ async function trafficCase() {
     await wait(id => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === id), role === 'rammer' ? other : traffic);
     await settle([traffic, other]);
     const log = run.events = await events();
-    const hits = { traffic: firstDamage(log, traffic), other: firstDamage(log, other) };
+    const pairDamage = (id, partner) => log.find(item => item.event === 'vehicle:damaged' && item.id === id && item.other === partner);
+    const hits = { traffic: pairDamage(traffic, other), other: pairDamage(other, traffic) };
     assert.ok(hits.traffic && hits.other, `${role}: both cars report vehicle:damaged (traffic ${Boolean(hits.traffic)}, other ${Boolean(hits.other)})`);
     run.impactSpeedKmh = Math.round(Math.max(...log.filter(item => item.event === 'vehicle:impact').map(item => item.speed)) * 3.6 * 10) / 10;
     const contacts = { traffic: localOf(hits.traffic.pose, hits.traffic.point), other: localOf(hits.other.pose, hits.other.point) };
@@ -330,7 +331,16 @@ async function trafficCase() {
             { distance: 3.0, lateral: 0.9, lift: 0.9 }, [ids[key === 'traffic' ? 'other' : 'traffic']]);
         } catch (error) { (run.unphotographed ??= []).push(`${name}: ${error.message}`); }
       }
-      after[key] = await inspect(ids[key], ['Bumper_Front', 'Bumper_Rear', 'Hood', 'Trunk']);
+      const parts = ['Bumper_Front', 'Bumper_Rear', 'Hood', 'Trunk'];
+      after[key] = await inspect(ids[key], parts);
+      // A rolling car can outrun the observer's detailed model radius during the settle window.
+      // Follow its current pose long enough for the accumulated dent to replay on LOD0.
+      for (let chase = 0; chase < 6 && !after[key].dent; chase++) {
+        const pose = await inspect(ids[key]);
+        await frame(worldOf(pose, contacts[key]), outward(pose, contacts[key]), { distance: 3, lateral: 0.5, lift: 0.9 });
+        await page.waitForFunction(id => window.__opencityTest.visualLod(id) === 0, { polling: 80, timeout: 4_000 }, ids[key]).catch(() => {});
+        after[key] = await inspect(ids[key], parts);
+      }
     }
     run.after = { traffic: summary(after.traffic), other: summary(after.other) };
     for (const key of ['traffic', 'other']) {
@@ -341,7 +351,8 @@ async function trafficCase() {
       } else checkDent(`${role}/${key}`, after[key], contacts[key], (key === 'traffic' ? hits.traffic : hits.other).localNormal);
     }
     // Traffic against traffic: a car shoved into the ambient traffic ahead of it.
-    const secondaryHit = log.find(item => item.event === 'vehicle:damaged' && ![traffic, other].includes(item.id));
+    const secondaryHit = log.find(item => item.event === 'vehicle:damaged' &&
+      ![traffic, other].includes(item.id) && [traffic, other].includes(item.other));
     if (secondaryHit) {
       const secondary = secondaryHit.id, contact = localOf(secondaryHit.pose, secondaryHit.point);
       const pose = await inspect(secondary);
