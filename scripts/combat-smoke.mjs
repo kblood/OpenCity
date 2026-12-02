@@ -32,6 +32,10 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   await page.evaluate(() => {
     window.__combatEvents = {};
     window.__opencity.on('combat:player-died', event => { window.__combatEvents.death = event; });
+    window.__opencity.on('combat:shot', () => {
+      // Panic can expire before Puppeteer polls the page on a busy GPU host.
+      window.__combatEvents.firstShot ??= window.__opencity.combat.getState();
+    });
   });
   await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
@@ -53,8 +57,8 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
     track();
   }, target.id);
   await clickTrigger();
-  await waitFor(() => window.__opencity.combat.getState().shots === 1);
-  const hit = await snapshot();
+  await waitFor(() => Boolean(window.__combatEvents.firstShot));
+  const hit = await page.evaluate(() => window.__combatEvents.firstShot);
   assert.equal(hit.lastShot.id, target.id, JSON.stringify(hit.lastShot));
   assert.equal(hit.weapons[0].rounds, 14);
   assert.equal(hit.pedestrians.reactions, 1);
