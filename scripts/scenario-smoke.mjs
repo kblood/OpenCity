@@ -194,7 +194,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   }
 
   await open('minimal');
-  await page.evaluate(() => {
+  const trackScenarioEvents = () => page.evaluate(() => {
     const debug = window.__opencity;
     const events = window.__scenarioEvents = { carjacks: {}, breakIns: [], playerHits: [], police: [], blasts: {} };
     debug.on('vehicle:carjacked', event => {
@@ -212,6 +212,8 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       debug.on(name, event => events.police.push({ name, ...event }));
     }
   });
+
+  await trackScenarioEvents();
 
   const blast = await setup('explosion-blast');
   const before = await page.evaluate(ids => ids.map(window.__opencityTest.person), blast.people);
@@ -237,6 +239,12 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   await capture();
   measured.carjacks = {};
   for (const variant of ['moving', 'passenger', 'fighting', 'locked', 'police']) {
+    if (variant === 'police') {
+      // The ejected fighter is a live ambient NPC and can interrupt a later entry.
+      await open('minimal');
+      await trackScenarioEvents();
+      await capture();
+    }
     const { car, initialSpeed } = await setup('carjack', { variant });
     assert.equal((await carState(car)).driver, variant !== 'locked');
     assert.equal((await carState(car)).locked, variant === 'locked');
