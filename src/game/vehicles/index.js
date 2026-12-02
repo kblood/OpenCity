@@ -745,6 +745,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     // Kerb slots (the original parking spots). A slot is occupied while any car stands within the clearance radius.
     parkedSlots,
+    kerbVehicleIds() { return cars.filter(car => car.slot !== undefined && !car.ambient).map(car => car.id); },
     // Parks a fresh car in a free kerb slot (ambient refill after one was driven off). Returns the new id or null.
     addParked(slot, { modelId, paint }) {
       const spot = slots[slot];
