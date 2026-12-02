@@ -8,7 +8,7 @@ import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
 import { PARKED_SLOT_POOL, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
-import { cacheVehicleModels, visibleDent } from './visuals.js';
+import { cacheVehicleModels } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
@@ -95,10 +95,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (car) {
         const previous = car.state.engineStage;
         refreshDamage(car);
-        alignContact(car, detail);
         reportDamage(emit, detail, previous);
-        const dent = recordImpact(car, detail);
-        (car.visual ?? ambientVisuals.get(car.id))?.impact({ ...detail, damage: dent }, car.state);
+        recordImpact(car, detail);
+        (car.visual ?? ambientVisuals.get(car.id))?.impact(detail, car.state);
         invalidate();
       }
     }
@@ -135,28 +134,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     emit(name, detail);
   }
 
-  // Contact damage reports its point in the physics body's frame, which sits `centerM` above the model origin the damage
-  // visual dents in, so a dent from a crash lands ~0.6 m too low. The world point is exact: take the model-space point from it.
-  const toLocal = { point: new THREE.Vector3(), rotation: new THREE.Quaternion() };
-  function alignContact(car, detail) {
-    if (detail.cause !== undefined || !detail.point) return;
-    const { point, rotation } = toLocal;
-    point.fromArray(detail.point).sub(position.fromArray(car.state.position));
-    detail.localPoint = point.applyQuaternion(rotation.fromArray(car.state.quaternion).invert()).toArray();
-  }
-
-  // Every hit of a crash reaches the visual as its own dent; a rebuilt visual (LOD change) replays them. Hits that land within
-  // ~0.4 m of each other add up in one entry, so the strongest of a crash's follow-up reports does not replace the first.
-  // Returns the dent depth this hit adds on top of what is already there, which keeps live increments and the replay consistent.
+  // Every hit of a crash reaches the visual as its own dent (the damage extension reports model-frame contact points, files them by
+  // the contact normal and curves the dent depth); a rebuilt visual (LOD change) replays them. Hits that land within ~0.4 m of each
+  // other add up in one entry, like the visual's own accumulation, so the replay rebuilds the same dent.
   const MAX_IMPACTS = 24;
   function recordImpact(car, { zone, localPoint, localNormal, damage }) {
     car.impacts ??= new Map();
     const key = `${zone}:${localPoint.map(value => Math.round(value / 0.4)).join(',')}`;
-    const before = car.impacts.get(key)?.damage ?? 0, merged = Math.min(1, before + damage);
+    const merged = Math.min(1, (car.impacts.get(key)?.damage ?? 0) + damage);
     car.impacts.delete(key);
     car.impacts.set(key, { zone, localPoint, localNormal, damage: merged });
     if (car.impacts.size > MAX_IMPACTS) car.impacts.delete(car.impacts.keys().next().value);
-    return visibleDent(merged) - visibleDent(before);
   }
 
   function refreshDamage(car) {

@@ -46,12 +46,6 @@ function measureDents(THREE, root, pristine) {
     push: vertices ? push.map(value => round(value / vertices, 1e6)) : null };
 }
 
-// The damage visual dents `0.4 * damage` deep, but crush damage grows with the square of the speed change, so a 40 km/h crash
-// (~1% damage) would leave a sub-centimetre mark. Perceived dent depth grows far slower than crush energy: the dent the eye should
-// see is a square-root curve of the accumulated damage that saturates for hard hits.
-const DENT_GAIN = 2.5;
-export const visibleDent = damage => Math.min(1, DENT_GAIN * Math.sqrt(damage));
-
 export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const debris = createDamageDebris(options);
   const loader = new GLTFLoader();
@@ -153,7 +147,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         }
         if (!damage) {
           damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
-          for (const impact of impacts?.()?.values() ?? []) damage.dent({ ...impact, damage: visibleDent(impact.damage) });
+          for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
         damage.enforce();

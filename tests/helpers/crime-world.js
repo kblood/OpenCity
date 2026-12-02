@@ -13,9 +13,9 @@ const toward = (from, to, meters) => {
 // complete incidents deterministically without three.js.
 export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity = 4, playerDemand = 0, playerHeld = 0,
   officersAvailable = true, policeSpeed = 16, criminalSpeed = 11, witnessCount = 1, supportedUnits = 8, parked = false,
-  predictive = true } = {}) {
+  predictive = true, physical = null, heavy = false, physicalSeconds = 4 } = {}) {
   const rng = createCrimeRng(seed);
-  const people = new Map(), cars = new Map(), units = new Map();
+  const people = new Map(), cars = new Map(), units = new Map(), maneuvers = new Map();
   const log = [];
   let clock = 0, pid = 0, uid = 0;
   const state = { capacity, playerDemand, playerHeld, observer, ended: [], reported: [] };
@@ -61,7 +61,18 @@ export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity 
     },
     car(id) {
       const car = cars.get(id);
-      return car && { position: { ...car.position }, speed: car.speed, alive: car.alive, disabled: Boolean(car.disabled) };
+      return car && { position: { ...car.position }, speed: car.speed, alive: car.alive, disabled: Boolean(car.disabled), heavy };
+    },
+    // Physical stops (null: unsupported, like the low tiers): 'succeed' reports success after `physicalSeconds`, 'stall' never
+    // finishes, 'fail' fails at once.
+    ...physical && {
+      startManeuver(kind, suspectId, unitIds) { maneuvers.set(suspectId, { kind, unitIds, at: clock }); mark('maneuver', kind, suspectId, unitIds.length); return true; },
+      maneuverState(suspectId) {
+        const m = maneuvers.get(suspectId);
+        if (!m) return null;
+        return { kind: m.kind, state: physical === 'fail' ? 'failed' : physical === 'succeed' && clock - m.at >= physicalSeconds ? 'success' : 'active' };
+      },
+      endManeuver(suspectId) { if (maneuvers.delete(suspectId)) mark('maneuver-end', suspectId, clock); },
     },
     // Where the car will be in a few seconds along its current heading.
     predict: predictive ? (id, seconds) => {

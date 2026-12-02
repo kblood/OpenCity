@@ -415,3 +415,52 @@ test('the incident event schema stays stable for the watchdog', () => {
   const resolved = events.at(-1).detail;
   assert.ok(resolved.time - extras(events, 'crime:committed')[0].time < 135);
 });
+
+const maneuvers = world => world.log.filter(([name]) => name === 'maneuver');
+
+test('a physical stop replaces the state machine while it works: one unit PITs, two units box, and the stop follows its success', () => {
+  const lone = harness({ capacity: 1, physical: 'succeed' });
+  const first = lone.system.trigger('carjack', { seed: 11 });
+  runUntil(lone.system, lone.world, () => lone.system.incident(first.id).state === 'resolved');
+  assert.equal(lone.system.incident(first.id).outcome, 'arrested');
+  assert.deepEqual(maneuvers(lone.world).map(([, kind, , units]) => [kind, units]), [['pit', 1]]);
+  assert.equal(extras(lone.events, 'incident:suspect-stopped')[0].method, 'pit');
+  const started = lone.world.log.findIndex(([name]) => name === 'maneuver'), halted = lone.world.log.findIndex(([name]) => name === 'halt');
+  assert.ok(started >= 0 && halted > started, 'the car is halted after the maneuver was started');
+
+  const pair = harness({ capacity: 4, physical: 'succeed' }, { config: { pitRange: 0 } });
+  const second = pair.system.trigger('carjack', { seed: 11 });
+  runUntil(pair.system, pair.world, () => pair.system.incident(second.id).state === 'resolved');
+  assert.equal(pair.system.incident(second.id).outcome, 'arrested');
+  assert.deepEqual(maneuvers(pair.world).map(([, kind, , units]) => [kind, units]), [['box', 2]]);
+  assert.equal(extras(pair.events, 'incident:suspect-stopped')[0].method, 'box');
+});
+
+test('a physical attempt that stalls or fails hands the stop back to the state machine', () => {
+  for (const mode of ['stall', 'fail']) {
+    const { world, system, events } = harness({ capacity: 1, physical: mode });
+    const { id } = system.trigger('carjack', { seed: 11 });
+    runUntil(system, world, () => system.incident(id).state === 'resolved');
+    assert.equal(system.incident(id).outcome, 'arrested', mode);
+    assert.equal(maneuvers(world).length, 1, `${mode}: one attempt only`);
+    assert.ok(world.log.some(([name]) => name === 'maneuver-end'), `${mode}: the attempt is ended`);
+    assert.equal(extras(events, 'incident:suspect-stopped')[0].method, 'pit', mode);
+    assert.ok(world.log.findIndex(([name]) => name === 'maneuver-end') < world.log.findIndex(([name]) => name === 'halt'),
+      `${mode}: the state machine stops it after the attempt ended`);
+  }
+});
+
+test('a heavy suspect (the box truck) is never PIT-ed by a lone unit; two units box it', () => {
+  const lone = harness({ capacity: 1, physical: 'succeed', heavy: true });
+  const first = lone.system.trigger('carjack', { seed: 11 });
+  runUntil(lone.system, lone.world, () => lone.system.incident(first.id).state === 'resolved');
+  assert.equal(maneuvers(lone.world).length, 0, 'no PIT attempted');
+  assert.equal(extras(lone.events, 'incident:suspect-stopped').length, 0, 'the lone unit does not stop a truck while it drives');
+  assert.notEqual(lone.system.incident(first.id).outcome, 'arrested');
+
+  const pair = harness({ capacity: 4, physical: 'succeed', heavy: true });
+  const second = pair.system.trigger('carjack', { seed: 11 });
+  runUntil(pair.system, pair.world, () => pair.system.incident(second.id).state === 'resolved');
+  assert.deepEqual(maneuvers(pair.world).map(([, kind]) => kind), ['box']);
+  assert.equal(pair.system.incident(second.id).outcome, 'arrested');
+});

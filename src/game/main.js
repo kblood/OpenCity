@@ -287,7 +287,7 @@ async function start() {
   function frame(now, forceRender = false) {
     raf = 0;
     const movedOnFoot = !vehicles.driving && player.readInput();
-    const lifeChanged = life.tick(now / 1000, { observer: vehicles.target, enabled: ambientEnabled,
+    const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled,
       running: Boolean(spectator) || input.locked && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();

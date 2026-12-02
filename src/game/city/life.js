@@ -57,6 +57,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
   const units = new Map(), roadblocks = new Set(), blockers = new Map(), policeBodies = new Map();
   const testPatrols = test && new Set();
+  let observedCar = null;
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
   let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
   let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
@@ -395,6 +396,25 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       incidents: () => crimes.incidents(),
       setRate: value => crimes.setRate(value),
       stats: () => crimes.stats(),
+      maneuvers: () => crimeWorld.maneuverReport(),
+      // Test hook: the observer (traffic bodies, culling) follows a traffic car instead of the player, so a pursuit that drives
+      // away stays within physics range the way it does when the player watches it.
+      observe(id) { observedCar = id; },
+      // Test hooks for the physical PIT: `stagePit` takes a civilian car that is rolling with a physics body, puts a police car on its
+      // lane 17 m behind and returns both ids (null while no car qualifies); `startPit` hands them to the stop controller, which
+      // then drives the unit into the car's rear quarter exactly as it does for a pursuit.
+      stagePit(minSpeed = 6) {
+        for (const car of traffic.cars) {
+          if (car.role !== 'civilian' || car.criminal || car.stationary || !car.physics || car.speed < minSpeed || car.s < 20) continue;
+          const unit = traffic.spawn(car.edge, car.s - 17, { role: 'police', speed: car.speed });
+          if (!unit) continue;
+          traffic.setPriority(unit.id, true);
+          traffic.setPriority(car.id, true);
+          return { suspect: car.id, unit: unit.id };
+        }
+        return null;
+      },
+      startPit: (suspectId, unitId) => crimeWorld.startManeuver('pit', suspectId, [unitId]),
       abandonAll: () => crimes.abandonAll(),
       // Test hooks: harm the suspect the way the game would. `hurtPerson` uses melee so the player's wanted state stays out of it.
       hurtPerson: id => { const at = crimeWorld.person(id)?.position; return Boolean(at && pedestrians.hit({ id, point: [at.x, (at.y ?? 0) + 1.1, at.z],
@@ -411,6 +431,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },
     get crime() { return crimes; },
+    observerOverride() {
+      const car = observedCar && traffic.get(observedCar);
+      return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
+    },
     phase(id) { return traffic.phase(id); },
     canCross(id) {
       const phase = traffic.phase(id);

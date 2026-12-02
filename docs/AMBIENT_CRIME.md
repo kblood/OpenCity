@@ -123,6 +123,18 @@ happened after the save disappears with the load, and the refill timer is re-che
    does when the suspect is wedged in traffic (≤ 2.5 m/s)
    (≥ 2.4 s). The suspect car is halted, an officer gets out (a reserved pedestrian rig) and walks up. At 2 m the
    suspect surrenders (62 %) → `arrested`, or bails out and runs (then the foot chase below applies).
+
+   **Physical stops** (HIGH and MEDIUM, `CRIME_QUALITY.physicalStops`): where the suspect and a unit have physics bodies (within
+   the traffic physics range of the observer) the stop is a real manoeuvre instead of the timer. One unit PITs: it runs up
+   beside the suspect's rear quarter, lines up (nose just past the rear bumper), commits at ~3 m/s over the suspect's speed and
+   the nose meets the flank at the rear wheel arch so the tail swings round. Two units box: the front unit passes, cuts in
+   ~6 m ahead and brakes, the rear unit follows ~5.6 m behind and closes up. The first `vehicle:impact` between a unit and the
+   suspect starts a 0.7 s push, scrapes both cars (`cause: 'pit'`, light and by mass: the lighter car loses more), and the
+   stop completes (`suspect-stopped`, `method` `pit`/`box`) when the car has been turned or the cars are boxed in. A manoeuvre that
+   has not succeeded after 16 s (`physicalSeconds`), a suspect that is slower than 1.2 m/s, or a lost body, hands the stop back
+   to the logical state machine above, which is also the only path on LOW/MINIMAL. A heavy suspect (≥ 3000 kg, the Tolvan box
+   truck) is never PIT-ed by a single unit: it needs two units to box it (or the state machine's roadblock path).
+   A lone unit waits `boxWaitSeconds` (5 s) for a second one before it commits to a PIT.
 4. Foot suspect: officers deploy from units within 34 m and run at 4.3 m/s. A suspect runs for 14–22 s then gives up
    and cowers; a police car within 3 m also ends the chase → `arrested`.
 5. `escaped`: no unit has had sight (or the dispatcher's tracking) for 34 s, or the suspect is more than 175 m from the
@@ -176,8 +188,9 @@ player and prefer spots outside the camera view; a forced incident with `near` s
 findCarjackTarget({ near, rng }) → { carId, position, door, doorName, exit } | null, findMuggingTarget({ near, rng }) →
 { victimId, position } | null, spawnCriminal({ near, distance, goal, speed, rng }) → id | null,
 person(id) → { position, alive, stuck, speed } | null, walkTo, flee, holdPerson, surrender, scuffle,
-ejectDriver(carId, from) → { id } | null, car(id) → { position, speed, alive } | null, holdCar, openDoor, takeCar,
-haltCar, routeCar(id, { awayFrom, rng }), bailOut(carId, { from }) → id | null,
+ejectDriver(carId, from) → { id } | null, car(id) → { position, speed, alive, physical?, heavy? } | null, holdCar, openDoor, takeCar,
+haltCar, routeCar(id, { awayFrom, rng }), startManeuver?(kind, suspectId, unitIds) → boolean, maneuverState?(suspectId) →
+{ kind, state: 'active' | 'success' | 'failed' } | null, endManeuver?(suspectId), bailOut(carId, { from }) → id | null,
 dispatchUnit(target, { avoid }) → id | null, unit(id), retargetUnit, deployOfficer(unitId, goal, speed) → id | null,
 releaseUnit(id, { reason }), witnesses(position, exclude), reportWitness(id, until), validWitness(id),
 endIncident(snapshot, info)`.
@@ -193,6 +206,8 @@ The game adapter uses only existing spawn and control APIs plus small additive h
 - Parked targets are kerb cars; they are refilled over time (see *Parked cars come back*), but only at
   the 24 pool spots, one car per refill. An incident in flight when a quick-load restores its car loses the car and ends
   `abandoned` (`suspect-gone`).
-- Boxing and PIT are logical (units in range for a few seconds, then the car is halted); there is no physical ram.
+- Physical PIT and boxing only run where both cars have physics bodies (traffic attaches them within 60 m of the observer, at most
+  5/3/2/0 per tier); further away, on LOW/MINIMAL, or after a failed attempt the stop is the logical state machine. Contacts
+  are lighter than the physics' own damage knee, so the stop's damage is applied explicitly (`vehicles.damageBodies`).
 - Pedestrian scripted walking is straight-line with a wall raycast; a criminal stuck for > 3 s cancels the approach.
 - Money, wallet loss and mugging loot are not modelled yet (P11).
