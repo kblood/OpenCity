@@ -10,6 +10,48 @@ import { vehicleDamageRigs } from './damage-rigs.js';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 
+// Compares a dented clone with its pristine source node by node. Returns the displaced vertices' centroid and mean
+// displacement in the clone's own (model) space; dents leave untouched geometry shared with the source.
+function measureDents(THREE, root, pristine) {
+  root.updateWorldMatrix(true, true);
+  const toModel = root.matrixWorld.clone().invert();
+  const normal = new THREE.Matrix3();
+  const sum = [0, 0, 0], push = [0, 0, 0], at = new THREE.Vector3(), delta = new THREE.Vector3();
+  let vertices = 0, peak = 0;
+  const meshes = [];
+  root.traverse(node => {
+    if (!node.isMesh) return;
+    const original = pristine.getObjectByName(node.name);
+    if (!original?.isMesh || original.geometry === node.geometry) return;
+    const after = node.geometry.attributes.position, before = original.geometry.attributes.position;
+    if (after.count !== before.count) return;
+    const matrix = toModel.clone().multiply(node.matrixWorld);
+    normal.setFromMatrix4(matrix);
+    let count = 0;
+    for (let i = 0; i < after.count; i++) {
+      delta.set(after.getX(i) - before.getX(i), after.getY(i) - before.getY(i), after.getZ(i) - before.getZ(i));
+      if (delta.lengthSq() < 1e-10) continue;
+      at.fromBufferAttribute(before, i).applyMatrix4(matrix);
+      delta.applyMatrix3(normal);
+      for (let k = 0; k < 3; k++) { sum[k] += at.getComponent(k); push[k] += delta.getComponent(k); }
+      peak = Math.max(peak, delta.length());
+      count++;
+    }
+    vertices += count;
+    if (count) meshes.push(node.name);
+  });
+  const round = (value, scale = 1000) => Math.round(value * scale) / scale;
+  return { vertices, peak: round(peak, 1e6), meshes,
+    centroid: vertices ? sum.map(value => round(value / vertices)) : null,
+    push: vertices ? push.map(value => round(value / vertices, 1e6)) : null };
+}
+
+// The damage visual dents `0.4 * damage` deep, but crush damage grows with the square of the speed change, so a 40 km/h crash
+// (~1% damage) would leave a sub-centimetre mark. Perceived dent depth grows far slower than crush energy: the dent the eye should
+// see is a square-root curve of the accumulated damage that saturates for hard hits.
+const DENT_GAIN = 2.5;
+export const visibleDent = damage => Math.min(1, DENT_GAIN * Math.sqrt(damage));
+
 export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const debris = createDamageDebris(options);
   const loader = new GLTFLoader();
@@ -78,7 +120,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file) {
-          const root = (await source(file)).clone(true);
+          pristine = await source(file);
+          const root = pristine.clone(true);
           if (definition.schema === 1) {
             // Legacy lamps are written in place by the binding.
             const copies = new Map();
@@ -97,7 +140,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
-      let requested, state, destroyed, wheelPivots = [];
+      let requested, state, destroyed, wheelPivots = [], pristine;
 
       function syncDamage() {
         pose();
@@ -110,7 +153,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         }
         if (!damage) {
           damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
-          for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
+          for (const impact of impacts?.()?.values() ?? []) damage.dent({ ...impact, damage: visibleDent(impact.damage) });
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
         damage.enforce();
@@ -149,6 +192,18 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           damage?.apply(detail, state.zones, true, state.tires);
         },
         get damageStats() { return damage?.stats; },
+        // Test probe: where the body mesh vertices moved, in model space (the dent's centre and push direction).
+        partCentres(names) {
+          const { root } = visual;
+          if (!root) return {};
+          root.updateWorldMatrix(true, true);
+          const toModel = root.matrixWorld.clone().invert(), box = new THREE.Box3(), at = new THREE.Vector3();
+          return Object.fromEntries(names.flatMap(name => {
+            const node = root.getObjectByName(name);
+            return node ? [[name, box.setFromObject(node).getCenter(at).applyMatrix4(toModel).toArray().map(v => Math.round(v * 100) / 100)]] : [];
+          }));
+        },
+        dentField() { return pristine && visual.root && measureDents(THREE, visual.root, pristine); },
         get lod() { return visual.lod; },
         async setLOD(lod) {
           if (requested === lod) return;

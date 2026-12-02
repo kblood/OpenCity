@@ -155,9 +155,10 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         const { definition, driver, passenger, roofHeight } = vehicleModel(modelId);
         let model = props.get(car.id);
         if (!model) {
-          model = vehicles.makeAmbientModel(modelId, trafficPaint(car));
+          model = vehicles.makeAmbientModel(modelId, trafficPaint(car), car.id, quality);
           props.set(car.id, model);
         }
+        model.setQuality(quality);
         model.setLOD(visualLOD(distance, quality, { currentLOD: model.lod, limit: draw }));
         const physical = vehicles.trafficState(car.id);
         const { x, y = 0, z, yaw } = car.pose;

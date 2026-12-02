@@ -18,7 +18,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
-  let benchmark;
+  let benchmark, view;
   // Short straight legs between junctions keep normal traffic in view without crossing its path.
   const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
@@ -71,7 +71,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     lastFrame = undefined;
     tracking = undefined;
     crossingStart = undefined;
-    benchmark = undefined;
+    benchmark = view = undefined;
     wake();
   }
 
@@ -121,6 +121,28 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       player.teleport({ position: at(0, distance), yaw: Math.PI });
       for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
       return { cars };
+    },
+    // Cars parked on the plaza for a crash, e.g. { modelId, at: [dx, dz], yaw }; the player waits a few metres off.
+    'vehicle-crash'({ cars, watch = [-9, -9], tuning }) {
+      if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
+      const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
+      player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
+      return { cars: ids, origin: at() };
+    },
+    // A civilian traffic car on its lane and a plain test car on the same lane, `gap` metres ahead of it (role 'rammer': the traffic
+    // car drives into the parked car's tail) or behind it (role 'victim': the test car is launched into the traffic car's tail).
+    'traffic-crash'({ role = 'rammer', trafficModel = DEFAULT_MODEL, testModel = 'vireo_coupe', gap = 10, speed = 12 }) {
+      if (!['rammer', 'victim'].includes(role)) throw new RangeError('Expected rammer or victim');
+      vehicleModel(trafficModel);
+      vehicleModel(testModel);
+      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, 'civilian', { modelId: trafficModel, speed });
+      trafficIds.add(car);
+      const pose = hooks.vehicles.read(car);
+      const heading = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      const yaw = Math.atan2(heading.x, heading.z);
+      const place = new Vector3().fromArray(pose.position).addScaledVector(heading, role === 'rammer' ? gap : -gap);
+      const other = spawn([place.x, pose.position[1] + 0.05, place.z], { modelId: testModel, yaw });
+      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
     },
     'wall-exit'() {
       const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
@@ -291,6 +313,27 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       car: hooks.vehicles.read,
       damageDebris: hooks.vehicles.damageDebris,
       impactDamage: hooks.vehicles.impactDamage,
+      // Crash fixtures: cars are only placed and given a velocity; contacts and damage are the physics' own.
+      // Test photography: a fixed camera that ignores the follow rig (the avatar can stand behind it, out of shot).
+      lookAt(eye, target) {
+        view = { eye, target };
+        wake();
+      },
+      clearLookAt() {
+        view = undefined;
+        wake();
+      },
+      launchCar(id, speed) {
+        const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);
+        const forward = new Vector3(0, 0, speed).applyQuaternion(new Quaternion(qx, qy, qz, qw));
+        hooks.vehicles.pose(id, { position, quaternion: [qx, qy, qz, qw], linear: forward.toArray(), angular: [0, 0, 0] });
+        hooks.vehicles.setControls(id, { throttle: 0, brake: 0, handbrake: false, gear: 1, steer: 0 });
+      },
+      visualStats: hooks.vehicles.visualStats,
+      dentField: hooks.vehicles.dentField,
+      partCentres: hooks.vehicles.partCentres,
+      setHidden: hooks.vehicles.setHidden,
+      visualLod: hooks.vehicles.visualLod,
       setDamageStage: hooks.vehicles.setDamageStage,
       seat: hooks.vehicles.entry,
       approachSeat(id, seat) { approach(id, seat); },
@@ -334,6 +377,11 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     },
     get benchmarkRendersContinuously() { return benchmark?.lineup === true; },
     updateBenchmarkCamera(camera) {
+      if (view) {
+        camera.position.set(...view.eye);
+        camera.lookAt(...view.target);
+        return true;
+      }
       if (!benchmark?.lineup) return false;
       camera.position.set(x - 1, ground + 3.4, z - 9.5);
       camera.lookAt(x, ground + 0.8, z + 1.7);
