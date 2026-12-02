@@ -55,6 +55,7 @@ const stem = resolve(resultsDir, `${existingDist ? 'gpu-bench-' : ''}${machine.r
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
+  physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
   headed: Boolean(options.headed), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], executablePath, backends: [], errors: [] };
 
@@ -253,6 +254,7 @@ function markdown() {
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
   if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
+  if (report.physicsBackend) lines.push('', `Physics engine ${report.physicsBackend}`);
   if (report.build?.dirtyPaths?.length) lines.push('', 'Build included local changes listed in the JSON report.');
   for (const { angle, browser, device, runs } of report.backends) {
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
