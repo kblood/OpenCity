@@ -16,7 +16,15 @@ const src = join(root, 'src');
 const vendor = join(src, 'vendor');
 const extensions = join(vendor, 'extensions');
 const avatarAssets = join(root, 'public', 'avatar-assets');
-const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || join(root, '../GameSystems')));
+async function defaultGameSystems() {
+  try {
+    return await realpath(join(root, '../temp/gs-main'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return join(root, '../GameSystems');
+  }
+}
+const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || await defaultGameSystems()));
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];

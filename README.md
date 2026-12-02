@@ -8,7 +8,7 @@ Use Node.js 24 and keep the two source checkouts beside OpenCity. The Contracts 
 
 | Environment variable | Default |
 |---|---|
-| `GAMESYSTEMS_DIR` | `../GameSystems` |
+| `GAMESYSTEMS_DIR` | `../temp/gs-main` if present, otherwise `../GameSystems` |
 | `CONTRACTS_DIR` | `../NightfallContractsWebXR-interaction` |
 | `CHROME_PATH` | Auto-detected Chrome or Edge for the browser smoke |
 
@@ -20,6 +20,8 @@ npm run build               # Sync, then build dist/
 npm run test:browser        # Test that build and write test-results/opencity/
 npm run sync -- --check     # Compare generated copies against their sources without writes
 ```
+
+Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`.
 
 `npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each extension has a generated `SYNCED.json` with its source revision and file hashes. The tool checks the game's relative import graph, including transitive imports, and copies the Aster sedan assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts. The generated copies and browser results are Git-ignored.
 
