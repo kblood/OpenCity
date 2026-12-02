@@ -1,0 +1,53 @@
+const panel = (node, zone, axis, angle) => ({ node, zone, axis, angle, kind: 'panel', open: 0.30, detach: 0.79 });
+const glass = (node, zone) => ({ node, zone, kind: 'glass', open: 0.26, detach: 0.58 });
+const light = (node, zone) => ({ node, zone, kind: 'light', detach: 0.44 });
+const wheels = ['FL', 'FR', 'RL', 'RR'];
+const side = label => label.endsWith('L') ? 'left' : 'right';
+
+function rig({ body, doors, rear, panes, lamps }) {
+  return {
+    body,
+    parts: [
+      ...wheels.map(wheel => ({ node: `Wheel_${wheel}`, wheel, kind: 'wheel' })),
+      ...doors.map(door => panel(`Door_${door}`, side(door), [0, 1, 0], door.endsWith('L') ? -0.75 : 0.75)),
+      panel('Hood', 'front', [1, 0, 0], -0.55),
+      panel(rear, 'rear', [1, 0, 0], 0.60),
+      ...panes.map(([node, zone]) => glass(node, zone)),
+      ...lamps.map(([node, zone]) => light(node, zone)),
+    ],
+  };
+}
+
+const modernLamps = ['L', 'R'].flatMap(label => [
+  [`Lamp_Head_${label}`, 'front'], [`Lamp_Tail_${label}`, 'rear'], [`Lamp_Brake_${label}`, 'rear'],
+]);
+const fixedPanes = [['Glass_Windshield', 'front'], ['Glass_Quarter_L', 'left'], ['Glass_Quarter_R', 'right']];
+const frontDoors = wheels.slice(0, 2);
+const modernBody = ['Body_Mesh', 'Hood_Mesh', 'Trunk_Mesh', 'Hatch_Mesh', 'Door_FL_Mesh', 'Door_FR_Mesh'];
+export const vehicleDamageRigs = {
+  aster_sedan: rig({
+    body: ['Aster_Sedan__Paint_DeepPetrol_MetallicClearcoat', 'Hood__Paint_DeepPetrol_MetallicClearcoat',
+      'Trunk__Paint_DeepPetrol_MetallicClearcoat', ...wheels.map(label => `Door_${label}__Paint_DeepPetrol_MetallicClearcoat`)],
+    doors: wheels, rear: 'Trunk',
+    panes: [['Aster_Sedan__Glass_Laminated_Smoke', ['front', 'rear']],
+      ...wheels.map(label => [`Door_${label}__Glass_Laminated_Smoke`, side(label)])],
+    lamps: [['Aster_Sedan__Lamp_LED_White', 'front'], ['Aster_Sedan__Lamp_LED_Red', 'rear']],
+  }),
+  vireo_coupe: rig({
+    body: modernBody, doors: frontDoors, rear: 'Trunk',
+    panes: [...fixedPanes, ['Glass_Rear', 'rear'], ...frontDoors.map(label => [`Glass_Door_${label}`, side(label)])],
+    lamps: modernLamps,
+  }),
+  mote_hatch: rig({
+    body: modernBody, doors: frontDoors, rear: 'Hatch',
+    panes: [...fixedPanes, ['Glass_Hatch', 'rear'], ['Glass_Door_L', 'left'], ['Glass_Door_R', 'right']],
+    lamps: modernLamps,
+  }),
+  halden_suv: rig({
+    body: ['Body_Exterior', 'Hood_Shell', 'Tailgate_Shell', ...wheels.map(label => `Door_${label}_Shell`)],
+    doors: wheels, rear: 'Tailgate',
+    panes: [...fixedPanes, ['Glass_Tailgate', 'rear'], ['Glass_Sunroof', ['front', 'rear', 'left', 'right']],
+      ...wheels.map(label => [`Glass_Door_${label}`, side(label)])],
+    lamps: modernLamps,
+  }),
+};

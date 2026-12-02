@@ -12,6 +12,7 @@ import { cacheVehicleModels } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
+import { reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
@@ -49,7 +50,7 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD);
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
   const retired = new Map();
@@ -85,7 +86,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   });
 
   function vehicleEvent(name, detail) {
-    if (name === 'vehicle:damaged') refreshDamage(lookup.get(detail.id));
+    if (name === 'vehicle:damaged') {
+      const car = lookup.get(detail.id);
+      if (car) {
+        const previous = car.state.engineStage;
+        refreshDamage(car);
+        reportDamage(emit, detail, previous);
+        car.impacts ??= new Map();
+        car.impacts.set(detail.zone, { zone: detail.zone, localPoint: detail.localPoint, damage: detail.damage });
+        car.visual?.impact(detail, car.state);
+      }
+    }
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
       events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
       if (events.length > 32) events.shift();
@@ -434,8 +445,13 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     restored(ids, stages) {
       carjack.clear();
+      models.clearDebris();
       retired.clear();
       for (const car of [...cars]) {
+        if (ids.has(car.id)) {
+          car.impacts?.clear();
+          car.visual?.resetDamage();
+        }
         if (ids.has(car.id) && !car.lane) {
           emit('vehicle:traffic-restored', { id: car.id });
           car.traffic = null;
@@ -514,6 +530,21 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           .add(new THREE.Vector3().fromArray(at)).toArray();
       },
       setPart: setPanel,
+      damageDebris: () => models.debrisCount,
+      impactDamage(id, amount, localPoint, wheel) {
+        const car = lookup.get(id);
+        const state = dynamics.state(id);
+        const q = new THREE.Quaternion().fromArray(state.quaternion);
+        const center = new THREE.Vector3().fromArray(state.position);
+        if (wheel) {
+          const hub = state.wheels[WHEEL_NAMES.indexOf(wheel)].position;
+          localPoint = new THREE.Vector3().fromArray(hub).sub(center).applyQuaternion(q.clone().invert()).toArray();
+        }
+        const point = new THREE.Vector3().fromArray(localPoint).applyQuaternion(q).add(center).toArray();
+        const started = performance.now();
+        damage(id, { point, localPoint }, amount);
+        return { ms: performance.now() - started, visual: car.visual?.damageStats };
+      },
       setDamageStage(id, stage) {
         const car = lookup.get(id);
         if (!car || !Object.hasOwn(DAMAGE_STAGES, stage) || car.state.destroyed) {
@@ -765,6 +796,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (interaction.protectedId !== protectedId) syncMasks();
       interaction.controls(input.drivingControls());
       dynamics.step(FIXED_STEP);
+      models.stepDebris(FIXED_STEP);
       for (const id of movingPanels) {
         const { parts } = core.state(id);
         if (!Object.values(parts).some(part => !part.locked && part.fraction !== part.target)) movingPanels.delete(id);
@@ -798,9 +830,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           car.visual = null;
         } else {
           if (!car.visual) {
-            car.visual = models.create(car.modelId, car.paint, scene, invalidate);
+            car.visual = models.create(car.modelId, car.paint, scene, invalidate, quality, () => car.impacts);
             car.dirty = true;
           }
+          car.visual.setQuality(quality);
           car.visual.setLOD(next.mesh);
         }
       }
@@ -823,7 +856,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     debug() {
       return {
         currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts,
-        events: [...events],
+        events: [...events], debris: models.debrisCount,
         cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, core: core.state(car.id) })),
       };
     },

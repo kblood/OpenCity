@@ -5,7 +5,7 @@ import { createSmokeSystem } from '../../vendor/extensions/smoke/index.js';
 import { createFlowSystem } from '../../vendor/extensions/flow/index.js';
 import { COLLISION } from '../physics.js';
 import { vehicleModel } from '../vehicles/catalog.js';
-import { ENGINE_FIRE_FUSE } from '../vehicles/damage.js';
+import { captureEngineFuse, startEngineFuse } from '../../vendor/extensions/vehicle-damage/index.js';
 import { createEngineSmoke } from './engine-smoke.js';
 
 const OUTDOORS = 'city-outdoors';
@@ -25,7 +25,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   thermal.addVent('sky', { a: OUTDOORS, open: 1, flow: 200 });
   const pools = createPoolsSystem({ thermal, maxPools: MAX_POOLS, mergeDistance: 0.6 });
   const smoke = createSmokeSystem({ THREE, scene, thermal });
-  const engineSmoke = createEngineSmoke({ scene, vehicles, visibleAt });
+  const engineSmoke = createEngineSmoke({ THREE, scene, vehicles, visibleAt, engineOffset: car => vehicleModel(car.modelId).engine });
   smoke.addRoomBounds(OUTDOORS, { min: [-size, 0, -size], max: [size, 16, size] });
   const geometry = new THREE.CircleGeometry(1, 15).rotateX(-Math.PI / 2);
   const material = new THREE.MeshStandardMaterial({ color: '#3e3628', transparent: true, opacity: 0.67,
@@ -94,13 +94,11 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     entry.burning = true;
     activeSources.add(entry);
     const position = localPoint(car, ...vehicleModel(car.modelId).engine);
-    thermal.add(entry.fireId, {
+    startEngineFuse(thermal, entry.fireId, {
       position, roomId: OUTDOORS, fuelJ: 150_000, ignition: 140, burnPower: 7500,
       heatCapacity: 900, smokeYield: 0.0004,
-      blast: { fuseSeconds: ENGINE_FIRE_FUSE, radius: BLAST_RADIUS, strength: 22 },
+      fuse, radius: BLAST_RADIUS, strength: 22,
     });
-    thermal.ignite(entry.fireId);
-    if (fuse !== undefined) thermal.arm(entry.fireId, fuse);
     fx.addFlame({ id: entry.fireId, position, normal: UP, size: 1.03, intensity: 1.17 });
     emit('combat:engine-fire', { id, point: point ?? position });
   }
@@ -173,8 +171,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       const fuses = new Map();
       for (const entry of activeSources) {
         if (!entry.burning) continue;
-        const { blast } = thermal.state(entry.fireId);
-        fuses.set(entry.id, blast.spent ? 0 : blast.armed ? blast.clock : ENGINE_FIRE_FUSE);
+        fuses.set(entry.id, captureEngineFuse(thermal, entry.fireId));
       }
       return fuses;
     },

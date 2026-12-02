@@ -59,8 +59,10 @@ async function capture(event, index) {
   }
 }
 
+let debrisPeak = 0, debrisFinal = 0;
+
 async function run() {
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5431, strictPort: true } });
+  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CITY_LOOP_PORT ?? 5431), strictPort: true } });
   if (stopping) { await server.close(); return; }
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 45_000, timeout: 15_000,
@@ -99,7 +101,13 @@ async function run() {
   await page.evaluate(() => window.__opencityTest.cityLoop.start());
   const end = performance.now() + seconds * 1000;
   do {
-    const batch = await page.evaluate(() => window.__opencityTest.cityLoop.drain());
+    const batch = await page.evaluate(() => {
+      const fixture = window.__opencityTest;
+      return { ...fixture.cityLoop.drain(), debris: fixture.damageDebris() };
+    });
+    debrisFinal = batch.debris;
+    debrisPeak = Math.max(debrisPeak, debrisFinal);
+    if (debrisPeak > 10 && tier === 'MEDIUM') throw new Error('Vehicle debris exceeds the medium-tier cap');
     dropped += batch.dropped;
     events.push(...batch.events);
     elapsed = events.at(-1)?.t ?? 0;
@@ -170,7 +178,7 @@ function summarize() {
   frameTimes.sort((a, b) => a - b);
   const percentile = p => frameTimes[Math.floor((frameTimes.length - 1) * p)] ?? null;
   return { tier, seed, requestedSeconds: seconds, elapsed, renderer, rendererMode: values.swiftshader ? 'SwiftShader' : 'hardware requested',
-    counts, agentHours, rules, dropped, errors,
+    counts, agentHours, rules, dropped, errors, debris: { peak: debrisPeak, final: debrisFinal },
     tripsCompleted: eventCounts['traffic:trip'] ?? 0,
     police: {
       dispatches: (eventCounts['police:dispatched'] ?? 0) + incidentDispatches.size,

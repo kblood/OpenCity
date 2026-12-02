@@ -21,7 +21,7 @@ let server, browser, page;
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to a Chrome or Edge executable');
   assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Run npm run build first');
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5331 } });
+  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_DAMAGE_PORT ?? 5441), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -133,6 +133,44 @@ async function smoke() {
   assert.ok(await page.evaluate(() => document.querySelector('.controls').getBoundingClientRect().bottom
     <= document.querySelector('#drive-hud').getBoundingClientRect().top));
   await shot('driver-hud');
+
+  while (await page.$eval('#quality', node => node.textContent) !== 'HIGH') {
+    const current = await page.$eval('#quality', node => node.textContent);
+    await page.keyboard.press('q');
+    await wait(current => document.querySelector('#quality').textContent !== current, current);
+  }
+  const visible = await fixture('vehicle-damage', { distance: 4.7 });
+  await wait(ids => ids.every(id => window.__opencityTest.car(id)?.lod === 0), visible.cars);
+  const impact = (id, amount, localPoint, wheel) => page.evaluate(
+    args => window.__opencityTest.impactDamage(...args), [id, amount, localPoint, wheel]);
+  async function frameCar(id) {
+    const frame = await page.evaluate(id => {
+      const [x, y, z] = window.__opencityTest.car(id).position;
+      const frame = window.__opencity.getFrameCount();
+      window.__opencity.player.teleport({ position: [x - 2.8, y, z + 3.7], yaw: Math.atan2(2.8, -3.7) });
+      return frame;
+    }, id);
+    await wait(frame => window.__opencity.getFrameCount() > frame, frame);
+  }
+  const vireo = visible.cars[1];
+  await frameCar(vireo);
+  report.visible = {};
+  report.visible.dent = await impact(vireo, 0.24, [-0.88, 0.53, 0.5]);
+  assert.ok(report.visible.dent.visual.dentedMeshes > 0);
+  assert.equal(report.visible.dent.visual.parts.Door_FL, 'open');
+  await shot('dent-open-door');
+  report.visible.glass = await impact(vireo, 0.20, [-0.86, 0.94, 0.45]);
+  assert.equal(report.visible.glass.visual.parts.Glass_Door_FL, 'detached');
+  await shot('shattered-glass');
+  const halden = visible.cars[3];
+  await frameCar(halden);
+  report.visible.wheel = await impact(halden, 0.65, null, 'FL');
+  assert.equal((await carsAt([halden]))[0].tires.FL.state, 'detached');
+  await shot('detached-wheel');
+  report.visible.peakDebris = await page.evaluate(() => window.__opencityTest.damageDebris());
+  assert.ok(report.visible.peakDebris > 0 && report.visible.peakDebris <= 24);
+  await wait(() => window.__opencityTest.damageDebris() === 0);
+  report.visible.finalDebris = 0;
 
   const chain = await fixture('explosion-chain', { count: 4, models: report.stages.fire.models });
   await wait(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed) &&

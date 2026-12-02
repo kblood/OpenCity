@@ -17,7 +17,7 @@ const avatarAssets = join(root, 'public', 'avatar-assets');
 const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || join(root, '../GameSystems')));
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
-  'vehicle', 'vehicle-dynamics', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];
+  'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];
 const VEHICLE_FILES = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv'].flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
   ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),

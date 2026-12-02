@@ -115,10 +115,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },
-    'vehicle-damage'({ stage = 'clean' }) {
+    'vehicle-damage'({ stage = 'clean', distance = 9.5 }) {
       const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
       const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 3.1), { modelId }));
-      player.teleport({ position: at(0, 9.5), yaw: Math.PI });
+      player.teleport({ position: at(0, distance), yaw: Math.PI });
       for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
       return { cars };
     },
@@ -289,6 +289,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           entry: vehicles.carjack, message: message() };
       },
       car: hooks.vehicles.read,
+      damageDebris: hooks.vehicles.damageDebris,
+      impactDamage: hooks.vehicles.impactDamage,
       setDamageStage: hooks.vehicles.setDamageStage,
       seat: hooks.vehicles.entry,
       approachSeat(id, seat) { approach(id, seat); },

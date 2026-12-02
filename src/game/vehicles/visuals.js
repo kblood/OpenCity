@@ -4,10 +4,14 @@ import { createVehicleVisualLOD, vehicleModelFile } from '../../vendor/extension
 import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
+import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
+import { vehicleDamageRigs } from './damage-rigs.js';
+
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 
-export function cacheVehicleModels(baseURL, onLOD) {
+export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
+  const debris = createDamageDebris(options);
   const loader = new GLTFLoader();
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
   let disposed = false;
@@ -44,6 +48,9 @@ export function cacheVehicleModels(baseURL, onLOD) {
   }
 
   return {
+    stepDebris: debris.step,
+    clearDebris: debris.clear,
+    get debrisCount() { return debris.active; },
     warmRoots(quality, signal) {
       const files = new Set(PARKING_WEIGHTS.flatMap(([id]) => {
         const { definition } = vehicleModel(id);
@@ -64,9 +71,10 @@ export function cacheVehicleModels(baseURL, onLOD) {
         }
       })();
     },
-    create(modelId, paint, parent, onReady) {
+    create(modelId, paint, parent, onReady, quality, impacts) {
       const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
+      let damage;
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file) {
@@ -84,10 +92,29 @@ export function cacheVehicleModels(baseURL, onLOD) {
           return root;
         },
         release(root) {
+          damage?.dispose();
+          damage = null;
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
       let requested, state, destroyed, wheelPivots = [];
+
+      function syncDamage() {
+        pose();
+        if (!visual.root || !state || quality === 'MINIMAL') return;
+        const damaged = state.health < 1;
+        if (!damaged) {
+          damage?.dispose();
+          damage = null;
+          return;
+        }
+        if (!damage) {
+          damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
+          for (const impact of impacts()?.values() ?? []) damage.dent(impact);
+          damage.apply({ health: state.health }, state.zones, false, state.tires);
+        }
+        damage.enforce();
+      }
 
       function pose() {
         const { root } = visual;
@@ -103,6 +130,25 @@ export function cacheVehicleModels(baseURL, onLOD) {
 
       return {
         get root() { return visual.root; },
+        resetDamage() {
+          damage?.dispose();
+          damage = null;
+        },
+        setQuality(next) {
+          if (quality === next) return;
+          quality = next;
+          damage?.dispose();
+          damage = null;
+          syncDamage();
+        },
+        impact(detail, next) {
+          if (quality === 'MINIMAL') return;
+          state = next;
+          pose();
+          if (!damage && visual.root) damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
+          damage?.apply(detail, state.zones, true, state.tires);
+        },
+        get damageStats() { return damage?.stats; },
         get lod() { return visual.lod; },
         async setLOD(lod) {
           if (requested === lod) return;
@@ -113,7 +159,7 @@ export function cacheVehicleModels(baseURL, onLOD) {
               const changed = await visual.setLOD(candidate);
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
-              pose();
+              syncDamage();
               if (previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
@@ -131,7 +177,7 @@ export function cacheVehicleModels(baseURL, onLOD) {
             destroyed = state.destroyed;
             visual.setPaintTint(destroyed ? '#282726' : paint);
           }
-          pose();
+          syncDamage();
         },
         dispose() {
           requested = undefined;
@@ -141,6 +187,7 @@ export function cacheVehicleModels(baseURL, onLOD) {
     },
     dispose() {
       disposed = true;
+      debris.dispose();
       for (const resource of resources) resource.dispose();
       resources.clear();
       sources.clear();

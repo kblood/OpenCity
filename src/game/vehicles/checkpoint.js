@@ -1,6 +1,7 @@
+import { restoreDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
-import { DAMAGE_LABELS, ENGINE_FIRE_FUSE, engineStage, hasChassisDamage } from './damage.js';
+import { DAMAGE_LABELS, hasChassisDamage } from './damage.js';
 
 const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 
@@ -13,9 +14,9 @@ function prepareEngineStages(records, vehicles) {
     const { id, stage, fuse } = record ?? {};
     const damage = damageById.get(id);
     if (!damage || stages.has(id) || !Object.hasOwn(DAMAGE_LABELS, stage) || stage === 'clean' ||
-        engineStage(damage.engine, damage.health === 0, stage) !== stage ||
-        (fuse !== undefined && (!Number.isFinite(fuse) || fuse < 0 || fuse > ENGINE_FIRE_FUSE ||
-          (stage !== 'fire' && stage !== 'wreck')))) throw new Error('Invalid saved engine effects');
+        (fuse !== undefined && stage !== 'fire' && stage !== 'wreck')) throw new Error('Invalid saved engine effects');
+    try { restoreDamage({ damage, stage, fuse }); }
+    catch (error) { throw new Error('Invalid saved engine effects', { cause: error }); }
     stages.set(id, { stage, fuse });
   }
   return stages;
