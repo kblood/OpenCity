@@ -259,6 +259,21 @@ async function smokeLife(base) {
   await measureFlow();
 }
 
+async function openSmokePage(context) {
+  const page = await context.newPage();
+  page.setDefaultTimeout(14_000);
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  page.on('response', response => {
+    const url = new URL(response.url());
+    const asset = extname(url.pathname);
+    if (response.status() >= 400 || asset && asset !== '.html' && response.headers()['content-type']?.includes('text/html')) {
+      report.errors.push(`Invalid response ${response.status()} for ${response.url()}`);
+    }
+  });
+  return page;
+}
+
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to the Chrome or Edge executable');
   const index = resolve(root, 'dist/index.html');
@@ -281,17 +296,7 @@ async function smoke() {
   report.browser = await browser.version();
   report.viewport = viewport;
   report.renderer = process.env.OPENCITY_SMOKE_GPU === '1' ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader';
-  page = await browser.newPage();
-  page.setDefaultTimeout(14_000);
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  page.on('response', response => {
-    const url = new URL(response.url());
-    const asset = extname(url.pathname);
-    if (response.status() >= 400 || asset && asset !== '.html' && response.headers()['content-type']?.includes('text/html')) {
-      report.errors.push(`Invalid response ${response.status()} for ${response.url()}`);
-    }
-  });
+  page = await openSmokePage(browser);
   const started = Date.now();
   if (process.argv.includes('--camera-only')) {
     await smokeVehicleCamera({ page, state, waitFor, report, base });
@@ -508,6 +513,8 @@ async function smoke() {
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
     await smokeScenarios({ page, waitFor, report, base });
+    await page.close();
+    page = await openSmokePage(await browser.createBrowserContext());
     await smokeVehicleModels({ page, waitFor, report, base });
     await smokeVehicleCamera({ page, state, waitFor, report, base });
   }
