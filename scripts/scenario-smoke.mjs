@@ -324,6 +324,8 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   const geometries = [];
   try {
     await open('high');
+    // Measure LOD reuse after the unrelated background uploads have settled.
+    await page.evaluate(() => window.__opencity.waitForActivation());
     const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(generateCity())[0];
     for (const offset of [25, 4, 25, 4]) {
       await page.evaluate(position => {
