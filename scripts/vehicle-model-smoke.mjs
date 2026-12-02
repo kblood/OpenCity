@@ -22,13 +22,16 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     return Math.hypot(...car.linear) < 0.35 && Math.hypot(...car.angular) < 0.4;
   }, id);
 
-  await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
-    { polling: 120, timeout: startupTimeout });
-  await page.click('#capture');
-  await waitFor(() => Boolean(document.pointerLockElement));
+  const open = async () => {
+    await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
+      { polling: 120, timeout: startupTimeout });
+    await page.click('#capture');
+    await waitFor(() => Boolean(document.pointerLockElement));
+  };
   const results = report.vehicleModels = {};
   for (const modelId of MODELS) {
+    await open();
     const { car, cargoPart } = await run('vehicle', { modelId });
     const initial = await carState(car);
     const driver = await seat(car, 'driver');
