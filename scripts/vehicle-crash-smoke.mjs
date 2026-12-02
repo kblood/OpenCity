@@ -122,6 +122,13 @@ async function settle(ids, limit = 9000) {
 }
 const lod0 = ids => wait(ids => ids.every(id => window.__opencityTest.visualLod(id) === 0), ids);
 
+// Unit world vector (x, z) from a car's centre out towards the struck point, for looking at it from outside the car.
+const outward = (pose, local) => {
+  const [x, , z] = rotate(pose.quaternion, [local[0], 0, local[2] * 0.6]);
+  const length = Math.hypot(x, z);
+  return [x / length, z / length];
+};
+
 // Frame a car's struck spot in its present pose and photograph it once the detailed model is up. `hide` lists the other participants
 // whose models are hidden for the exposure (the struck flank is otherwise behind the car that hit it; physics is untouched).
 async function photograph(name, record, id, pose, local, from, options, hide = []) {
@@ -130,6 +137,7 @@ async function photograph(name, record, id, pose, local, from, options, hide = [
   const toggle = hidden => page.evaluate((ids, hidden) => ids.forEach(id => window.__opencityTest.setHidden(id, hidden)), hide, hidden);
   await toggle(true);
   await frames(8);
+  await toggle(true);
   await shot(name, record);
   await toggle(false);
 }
@@ -196,8 +204,8 @@ async function sideCase() {
   assert.equal(victimHit.zone, 'left');
   assert.equal(rammerHit.zone, 'front');
   const now = { victim: await inspect(victim), rammer: await inspect(rammer) };
-  await photograph('side-2-after-victim', record, victim, now.victim, victimContact, [0.55, 0.84], { distance: 3.4, lateral: 1.0, lift: 0.9 }, [rammer]);
-  await photograph('side-3-after-rammer', record, rammer, now.rammer, rammerContact, [0.3, 0.95], { distance: 3.4, lateral: 1.0, lift: 0.9 }, [victim]);
+  await photograph('side-2-after-victim', record, victim, now.victim, victimContact, outward(now.victim, victimContact), { distance: 3.4, lateral: 1.0, lift: 0.9 }, [rammer]);
+  await photograph('side-3-after-rammer', record, rammer, now.rammer, rammerContact, outward(now.rammer, rammerContact), { distance: 3.4, lateral: 1.0, lift: 0.9 }, [victim]);
   const after = { victim: await inspect(victim, ['Door_FL', 'Door_FR', 'Door_RL', 'Door_RR']), rammer: await inspect(rammer, ['Bumper_Front', 'Hood']) };
   record.after = { victim: summary(after.victim), rammer: summary(after.rammer) };
   checkDent('victim', after.victim, victimContact, victimHit.localNormal);
@@ -278,13 +286,6 @@ async function headOnCase() {
   assert.ok(loosened(after.a.parts.Hood) || loosened(after.b.parts.Hood), 'no hood opened');
   record.passed = true;
 }
-
-// Unit world vector (x, z) from a car's centre out towards the struck point, for looking at it from outside the car.
-const outward = (pose, local) => {
-  const [x, , z] = rotate(pose.quaternion, [local[0], 0, local[2] * 0.6]);
-  const length = Math.hypot(x, z);
-  return [x / length, z / length];
-};
 
 // ---- Case 3: AI traffic cars are dynamics bodies and crash like any other (rammer and victim) ----
 async function trafficCase() {
