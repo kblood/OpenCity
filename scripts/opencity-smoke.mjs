@@ -236,7 +236,9 @@ async function smokeLife(base) {
   await waitCity(() => window.__lifeEvents['wanted:reported']?.type === 'gunshot' &&
     window.__opencity.life.getState().wanted.stars >= 1);
   await capture('wanted');
-  await waitCity(() => window.__lifeEvents['police:arrived']);
+  // The responding unit obeys the 44.5 s signal cycle. In the hardware
+  // reproduction it reached the stop line but its green started after 36 s.
+  await page.waitForFunction(() => window.__lifeEvents['police:arrived'], { polling: 120, timeout: 50_000 });
   await page.evaluate(() => {
     const game = window.__opencity;
     const { id } = window.__lifeEvents['police:arrived'];
