@@ -27,3 +27,16 @@ for (const backend of ['cannon', 'jolt']) {
     assert.ok(adapter.pose(player).position.every((value, i) => Math.abs(value - pose.position[i]) < 1e-4));
   });
 }
+
+test('Jolt enables CCD for a fast body at a live MEDIUM tier', async t => {
+  const physics = await createCityPhysics(generateCity({ seed: 1704 }), { backend: 'jolt', tier: 'low' });
+  t.after(() => physics.dispose());
+  const { adapter } = physics;
+  adapter.addBody({ type: 'box', size: [0.02, 4, 10] }, 0, { position: [0, 30, 0] });
+  const fast = adapter.addBody({ type: 'sphere', radius: 0.06 }, 1, { position: [-0.3, 30, 0] }, {
+    velocity: [72, 0, 0], linearDamping: 0,
+  });
+  physics.setTier('MEDIUM');
+  adapter.stepFixed(FIXED_STEP);
+  assert.ok(adapter.pose(fast).position[0] < 0);
+});
