@@ -533,7 +533,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       return best.actor;
     },
     unitPositions: () => [...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
-    get busy() { return units.size > 0 || retiring.size > 0 || scenes.length > 0; },
+    get busy() { return refillDirty || units.size > 0 || retiring.size > 0 || scenes.length > 0; },
     tick(now) {
       if (refillDirty && now >= refillAt && refill(now)) {
         refillDirty = false;
