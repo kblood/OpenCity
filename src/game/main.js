@@ -371,6 +371,7 @@ async function start() {
     cityView.dispose();
     sun.shadow.dispose();
     renderer.dispose();
+    renderer.forceContextLoss();
   }
 
   window.addEventListener('pagehide', event => {

@@ -6,6 +6,8 @@ function createActivationStage(renderer, scene, camera) {
   stage.fog = scene.fog;
   for (const light of scene.children.filter(object => object.isLight)) {
     const copy = light.clone();
+    // Shadow shader variants do not need a full-resolution staging map.
+    copy.shadow?.mapSize.set(16, 16);
     stage.add(copy);
     if (copy.target) stage.add(copy.target);
   }
