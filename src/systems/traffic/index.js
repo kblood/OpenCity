@@ -3,11 +3,13 @@ import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
 import { DEFAULT_TRAFFIC_PROFILE, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier,
   trafficSpan as span } from './model.js';
 import { gapAccepted, signalOffset, signalPhase } from './signals.js';
+import { interceptControls } from './intercept.js';
 
 export * from './graph.js';
 export * from './model.js';
 export * from './signals.js';
 export * from './carjack.js';
+export * from './intercept.js';
 
 export const TRAFFIC_QUALITY = Object.freeze({
   HIGH: { cars: 22, bodies: 5, inner: 28, outer: 105, draw: 84, hz: [20, 12, 4], change: true },
@@ -311,6 +313,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         index(car);
         return;
       }
+      // A police unit carrying out a physical stop is steered to a goal instead of along its lane (see intercept.js).
+      const goal = car.intercept?.(car);
+      if (goal) {
+        if (telemetry) car.telemetryMotion = 'intercept';
+        adapter.control?.(car, interceptControls(car, goal));
+        index(car);
+        return;
+      }
     }
     if (car.pathVersion !== network.version && car.route.slice(1).some(network.isClosed)) {
       car.route.length = 1;
@@ -453,13 +463,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
 
   function bodies(config) {
     if (!adapter.attach) return;
-    const sorted = [...cars.values()].sort((a, b) => dist(a.pose, observer) - dist(b.pose, observer));
+    // Cars in a pursuit (the suspect and its units) get a body before the rest, so a stop can be physical.
+    const sorted = [...cars.values()].sort((a, b) => Boolean(b.priority) - Boolean(a.priority) || dist(a.pose, observer) - dist(b.pose, observer));
     let attached = sorted.filter(car => car.physics).length;
     for (const car of sorted) {
       if (!car.physics) continue;
       const held = car.abandoning || now < car.heldUntil || adapter.held?.(car);
       const target = trafficPhysicsTier(dist(car.pose, observer), car.physics, quality, held);
-      if (!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25) && adapter.detach(car, 'lod') !== false) {
+      if (!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25 && !car.priority) && adapter.detach(car, 'lod') !== false) {
         car.physics = null;
         attached--;
       } else if (target && target !== car.physics && adapter.attach(car, target) !== false) {
@@ -467,7 +478,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       }
     }
     for (const car of sorted) {
-      if (attached >= config.bodies) break;
+      if (attached >= config.bodies && !car.priority) break;
       if (car.physics || car.stationary) continue;
       const target = trafficPhysicsTier(dist(car.pose, observer), null, quality);
       if (target && adapter.attach(car, target) !== false) {
@@ -587,6 +598,20 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       if (!car || car.role !== 'civilian') return false;
       car.criminal = options ? { pace: 1.2, reckless: true, ...options } : null;
       car.heldUntil = options ? Infinity : now + 2;
+      return true;
+    },
+    // Physical stops: `intercept(car)` returns a goal { x, z, speed } the car is steered to (or null to drive its lane), and a
+    // `priority` car gets a physics body ahead of ordinary traffic and keeps it while it is near enough.
+    setIntercept(id, fn) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.intercept = fn || null;
+      return true;
+    },
+    setPriority(id, on) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.priority = Boolean(on);
       return true;
     },
     // A police unit in pursuit: faster and it runs signals (lights and siren). `null` stands it back down.

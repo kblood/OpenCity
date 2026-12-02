@@ -8,13 +8,15 @@ export const RESPONSE = Object.freeze({
   haltSeconds: 90, stopSpeed: 0.8, arrestRange: 2.1, surrender: 0.62, deployRange: 34, maxOfficers: 2,
   officerSpeed: 4.3, runSeconds: [14, 22], carCatch: 3, escapeAfter: 34, escapeRange: 60, noOfficerArrest: 3.5, maxAge: 125, evadeEvery: 3.4,
   officerRetry: 2, reportDeadline: 45,
+  // A physical stop (PIT with one unit, box with two) that has not stopped the car after this long hands over to the state machine.
+  physicalSeconds: 16, physicalMinSpeed: 1.2, physicalRange: 30, boxWaitSeconds: 5,
 });
 
 export function createResponse(now, position) {
   return {
     units: new Map(), nextDispatch: 0, box: 0, haltedAt: null, officers: new Map(), officerTries: 0, nextEvade: 0,
     lastSeen: now, lastKnown: { x: position.x, z: position.z }, noOfficerSince: null, bailed: false, arrestedAt: null,
-    footSince: null, runLimit: Infinity, surrendered: false, disabledAt: null, stopMethod: null,
+    footSince: null, runLimit: Infinity, surrendered: false, disabledAt: null, stopMethod: null, maneuver: null, physicalDone: false, physicalSince: null,
     aim: { chase: { x: position.x, z: position.z }, cut: { x: position.x, z: position.z } },
   };
 }
@@ -30,7 +32,8 @@ function suspectState(entry, world) {
   const { incident } = entry;
   if (entry.mode === 'vehicle') {
     const car = world.car(incident.suspectVehicleId);
-    return car ? { position: car.position, speed: car.speed ?? 0, alive: car.alive !== false, disabled: Boolean(car.disabled) } : { gone: true };
+    return car ? { position: car.position, speed: car.speed ?? 0, alive: car.alive !== false, disabled: Boolean(car.disabled),
+      heavy: Boolean(car.heavy) } : { gone: true };
   }
   const person = world.person(incident.suspectActorId);
   return person ? { position: person.position, speed: person.speed ?? 0, alive: person.alive } : { gone: true };
@@ -143,16 +146,18 @@ function stepVehicleSuspect(entry, suspect, engaged, { world, rng, now, dt, conf
   const { incident, r } = entry;
   const near = engaged.filter(unit => unit.distance <= config.boxRange);
   if (!r.haltedAt) {
-    // Two units alongside box the car in; a single unit has to hold a tight PIT position.
-    const pit = near.some(unit => unit.distance <= config.pitRange);
+    const stopped = physicalStop(entry, suspect, near, { world, now, config });
+    // Two units alongside box the car in; a single unit has to hold a tight PIT position. A heavy suspect (a truck) is never
+    // PIT-ed by a lone car: it takes two units, or it has to be stuck in traffic.
+    const pit = !suspect.heavy && near.some(unit => unit.distance <= config.pitRange);
     // A suspect wedged in traffic (queue, signal) is caught by a single unit on its tail as well.
     const stuck = suspect.speed <= config.stuckSpeed && near.length >= 1;
-    const rate = near.length >= 2 ? 2 : pit || stuck ? 1 : 0;
+    const rate = r.maneuver ? 0 : near.length >= 2 ? 2 : pit || stuck ? 1 : 0;
     r.box = rate ? r.box + dt * rate : Math.max(0, r.box - dt * 0.5);
-    if (r.box >= config.boxSeconds) {
+    if (stopped || r.box >= config.boxSeconds) {
       world.haltCar(incident.suspectVehicleId, config.haltSeconds);
       r.haltedAt = now;
-      r.stopMethod = near.length >= 2 ? 'box' : 'pit';
+      r.stopMethod = stopped ?? (near.length >= 2 ? 'box' : 'pit');
       incident.phase = 'stopped';
       emit(INCIDENT_EXTRA_EVENTS.suspectStopped, eventDetail(incident, now, { method: r.stopMethod }));
     }
@@ -182,6 +187,37 @@ function stepVehicleSuspect(entry, suspect, engaged, { world, rng, now, dt, conf
   const actor = world.bailOut(incident.suspectVehicleId, { from: [...r.officers.values()][0] ?? null });
   if (!actor) return 'arrested';
   toFoot(entry, actor, now, config, emit, 'bailed');
+  return null;
+}
+
+// The physical version of the stop: the world drives the units into the suspect (PIT for one unit, box for two) and reports
+// how it went. While it runs the state machine waits; a failed or overdue attempt, or a world that cannot do it (low tier, cars
+// without bodies), leaves the stop to the state machine. Returns the method once the physical stop worked.
+function physicalStop(entry, suspect, near, { world, now, config }) {
+  const { incident, r } = entry;
+  if (!world.startManeuver || r.physicalDone) return null;
+  if (r.maneuver) {
+    const state = world.maneuverState(incident.suspectVehicleId);
+    const kind = r.maneuver.kind;
+    if (state?.state === 'success') {
+      world.endManeuver(incident.suspectVehicleId);
+      r.maneuver = null;
+      r.physicalDone = true;
+      return kind;
+    }
+    if (state?.state === 'active' && now - r.maneuver.since < config.physicalSeconds) return null;
+    world.endManeuver(incident.suspectVehicleId);
+    r.maneuver = null;
+    r.physicalDone = true;
+    return null;
+  }
+  const units = near.filter(unit => unit.distance <= config.physicalRange);
+  if (!units.length || suspect.speed < config.physicalMinSpeed || suspect.disabled) return null;
+  // With a second unit on its way a lone PIT waits a few seconds for it to arrive and box instead.
+  r.physicalSince ??= now;
+  if (units.length < 2 && r.units.size >= 2 && now - r.physicalSince < config.boxWaitSeconds) return null;
+  const kind = units.length >= 2 ? 'box' : suspect.heavy ? null : 'pit';
+  if (kind && world.startManeuver(kind, incident.suspectVehicleId, units.map(unit => unit.id))) r.maneuver = { kind, since: now };
   return null;
 }
 

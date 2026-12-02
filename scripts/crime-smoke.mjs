@@ -1,9 +1,10 @@
 // Browser check for ambient crime: forces incidents and waits for each to resolve.
 // Needs an existing dist/ build. OPENCITY_SMOKE_GPU=1 uses the hardware GPU (same flags as opencity-smoke.mjs).
-//   node scripts/crime-smoke.mjs [--types=carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car,refill] [--seed=21] [--attempts=4]
+//   node scripts/crime-smoke.mjs [--types=carjack,mugging,pursuit,pit,parked,tyre,killed-foot,killed-car,refill] [--seed=21] [--attempts=4]
 //
 // carjack / mugging  one forced incident each (any outcome)
 // pursuit            a traffic carjack that reaches `incident:pursuit`, is stopped (box or PIT) and ends `arrested`
+// pit                a traffic carjack stopped physically: a unit's body touches the suspect car's (PIT or box) and both cars are dented
 // parked             a parked, driverless car is broken into and driven off
 // tyre               a traffic carjack whose car is shot out: the suspect bails and the incident becomes a foot chase
 // killed-foot        a mugger killed during the foot chase: `suspect-killed`
@@ -20,7 +21,7 @@ import { preview } from 'vite';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/crime');
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const types = arg('types', 'carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car,refill').split(',');
+const types = arg('types', 'carjack,mugging,pursuit,pit,parked,tyre,killed-foot,killed-car,refill').split(',');
 const seed = Number(arg('seed', '21'));
 const attempts = Number(arg('attempts', '4'));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
@@ -73,7 +74,7 @@ async function finish(label, id, incident, extra = {}) {
   assert.ok(OUTCOMES.includes(incident.outcome));
   assert.equal(sequence[0], 'crime:committed');
   assert.equal(sequence.at(-1), 'incident:resolved');
-  assert.equal(wanted.stars, 0, 'NPC crime must not raise the player wanted level');
+  assert.equal(wanted.stars, 0, `NPC crime must not raise the player wanted level (${JSON.stringify(wanted)}; ${events.filter(event => /wanted|combat|killing/.test(event.event)).map(event => event.event).join(', ')})`);
   assert.equal(wanted.heat, 0, 'NPC crime must not add player heat');
   assert.ok(!events.some(event => event.event.startsWith('wanted:')), 'no wanted events from an NPC incident');
   const resolved = events.find(event => event.event === 'incident:resolved');
@@ -201,6 +202,62 @@ const scenarios = {
   pursuit: () => until('pursuit', 'carjack', { variant: 'traffic' }, (record, incident) =>
     !record.sequence.includes('incident:pursuit') ? 'police never reached pursuit' :
       incident.outcome !== 'arrested' ? 'not arrested' : !hasEvent(record, 'incident:suspect-stopped') ? 'never stopped' : null),
+  // A physical stop: a rolling civilian car gets a police car 17 m behind it and the stop controller drives that unit into its rear
+  // quarter. The unit's body must touch the car's (the crime world records the contact), both cars take the stop's light damage
+  // (cause 'pit') and the dents show on both models whenever they are close enough to be rendered in detail. (Free-running
+  // pursuits end in this stop only where a clean approach lines up; the pursuit scenario covers the logical fallback.)
+  pit: async () => {
+    const test = expr => page.evaluate(expr);
+    const probe = suspect => page.evaluate(suspect => {
+      const test = window.__opencityTest, log = window.__stops;
+      const attempt = test.crime.maneuvers().attempts.findLast(item => item.suspect === suspect);
+      const damaged = [...new Set(log.filter(item => item.event === 'vehicle:damaged' && item.cause === 'pit').map(item => item.id))];
+      const dents = damaged.map(id => ({ id, dentedMeshes: test.visualStats(id)?.dentedMeshes ?? null, vertices: test.dentField(id)?.vertices ?? null }));
+      return { attempt, damaged, dents, zones: Object.fromEntries(log.filter(item => item.cause === 'pit').map(item => [item.id, item.zone])),
+        impact: log.findLast(item => item.event === 'vehicle:impact' && (item.id === suspect || item.other === suspect) && item.id && item.other) ?? null };
+    }, suspect);
+    let staged = null, proof = null;
+    const failures = [];
+    for (let attempt = 0; attempt < attempts + 2; attempt++) {
+      staged = null;
+      // Prefer a car that is really driving; settle for a slower one when the traffic around the player is crawling.
+      for (let n = 0; n < 300 && !staged; n++) {
+        staged = await page.evaluate(speed => window.__opencityTest.crime.stagePit(speed), n < 60 ? 6 : 3);
+        if (!staged) await sleep(500);
+      }
+      assert.ok(staged, 'pit: no rolling car with a physics body to stage a stop on');
+      await page.evaluate(id => window.__opencityTest.crime.observe(id), staged.suspect);
+      let started = false;
+      for (let n = 0; n < 40 && !started; n++) {
+        started = await page.evaluate(([suspect, unit]) => window.__opencityTest.crime.startPit(suspect, unit), [staged.suspect, staged.unit]);
+        if (!started) await sleep(300);
+      }
+      if (!started) { failures.push(`attempt ${attempt + 1}: the stop never started`); continue; }
+      for (let n = 0; n < 90; n++) {
+        proof = await probe(staged.suspect);
+        if (proof.attempt?.contact && proof.damaged.length >= 2) break;
+        if (proof.attempt?.state === 'failed') break;
+        await sleep(500);
+      }
+      if (proof.attempt?.contact) break;
+      failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact`);
+      console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}`);
+    }
+    assert.ok(proof?.attempt?.contact, `pit: ${failures.join('; ')}`);
+    // The visual applies a dent on its next frame, and a car beyond the detail range gets it when its model loads: give both a moment.
+    for (let n = 0; n < 16 && proof.dents.some(item => item.dentedMeshes === 0); n++) { await sleep(500); proof = await probe(staged.suspect); }
+    await page.evaluate(() => window.__opencityTest.crime.observe(null));
+    await page.screenshot({ path: resolve(out, 'pit-1.png') });
+    // Measured dents are only a requirement for cars the page could see in detail (null otherwise).
+    const dents = proof.dents.filter(item => item.dentedMeshes !== null);
+    const physical = { suspect: staged.suspect, unit: staged.unit, state: proof.attempt?.state, contactKmh: proof.impact ? Math.round(proof.impact.speed * 36) / 10 : null,
+      damaged: proof.damaged, zones: proof.zones, dents };
+    assert.ok(proof.attempt?.contact, `pit: no police-suspect contact (${JSON.stringify(proof)})`);
+    assert.ok(proof.damaged.includes(staged.suspect) && proof.damaged.includes(staged.unit), `pit: damage on ${proof.damaged.join(',') || 'no car'}`);
+    assert.ok(dents.every(item => item.dentedMeshes > 0), `pit: a damaged car shows no dent ${JSON.stringify(dents)}`);
+    report.checks.push({ label: 'pit-1', type: 'pit', variant: 'staged', ...physical });
+    console.log(`PASS pit-1: unit ${staged.unit} touched ${staged.suspect} (${physical.state}, ${physical.contactKmh} km/h), zones ${JSON.stringify(physical.zones)}, dents ${JSON.stringify(dents)}`);
+  },
   parked: async () => {
     // Stand next to a parked car other than the player's own, so the forced incident has a driverless target.
     const target = await page.evaluate(() => {
@@ -263,6 +320,14 @@ try {
   await page.evaluate(() => {
     window.__crimeEvents = [];
     window.__despawns = [];
+    window.__stops = [];
+    for (const type of ['vehicle:impact', 'vehicle:damaged']) {
+      window.__opencity.on(type, detail => {
+        window.__stops.push({ event: type, id: detail.id, other: detail.other?.userData?.vehicleId ?? null, cause: detail.cause, zone: detail.zone,
+          speed: detail.speed, time: window.__opencity.time?.() });
+        if (window.__stops.length > 4000) window.__stops.shift();
+      });
+    }
     window.__opencity.on('traffic:despawned', detail => window.__despawns.push({ ...detail, at: window.__opencity.time?.() }));
     for (const type of ['crime:committed', 'incident:reported', 'incident:dispatched', 'incident:pursuit', 'incident:resolved',
       'incident:cancelled', 'incident:unit-arrived', 'incident:unit-released', 'incident:suspect-stopped', 'incident:foot-chase',

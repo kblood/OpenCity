@@ -1,10 +1,12 @@
 // Shared police pool. The player's wanted state always wins: incidents only get
 // what is left after the larger of the player's current units and their demand.
+// `physicalStops`: PIT and boxing are carried out with the cars' bodies (src/systems/traffic/intercept.js). LOW and MINIMAL
+// keep the logical stop (the response state machine); so does any stop whose cars have no physics body.
 export const CRIME_QUALITY = Object.freeze({
-  HIGH: { concurrent: 2, hz: 5, spawnInner: 38, spawnOuter: 95 },
-  MEDIUM: { concurrent: 1, hz: 4, spawnInner: 34, spawnOuter: 85 },
-  LOW: { concurrent: 1, hz: 3, spawnInner: 30, spawnOuter: 70 },
-  MINIMAL: { concurrent: 0, hz: 2, spawnInner: 28, spawnOuter: 60 },
+  HIGH: { concurrent: 2, hz: 5, spawnInner: 38, spawnOuter: 95, physicalStops: true },
+  MEDIUM: { concurrent: 1, hz: 4, spawnInner: 34, spawnOuter: 85, physicalStops: true },
+  LOW: { concurrent: 1, hz: 3, spawnInner: 30, spawnOuter: 70, physicalStops: false },
+  MINIMAL: { concurrent: 0, hz: 2, spawnInner: 28, spawnOuter: 60, physicalStops: false },
 });
 
 export const UNITS_WANTED = Object.freeze({ carjack: 2, mugging: 1 });

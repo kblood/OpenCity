@@ -61,7 +61,7 @@ async function installLog() {
         window.__crash.push({
           event: name, id: detail.id, speed: detail.speed === undefined ? undefined : Math.round(detail.speed * 100) / 100,
           zone: detail.zone, damage: detail.damage, health: detail.health, point: near(detail.point), localPoint: near(detail.localPoint),
-          localNormal: near(detail.localNormal), deltaV: detail.deltaV, other: detail.other?.userData?.vehicleId ?? null,
+          localNormal: near(detail.localNormal), deltaV: detail.deltaV, other: detail.other?.userData?.vehicleId ?? null, cause: detail.cause,
           part: detail.part, state: detail.state, wheel: detail.wheel, frame: window.__opencity.getFrameCount(),
           pose: state && { position: near(state.position), quaternion: near(state.quaternion) } });
       });
@@ -225,8 +225,10 @@ async function bumpCase() {
   const pose = { position: origin, quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
   await photograph('bump-1-before', record, victim, pose, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 4.2, lateral: 1.1 });
   await launch(bumper, 1.2);
-  // Rolls ~4.5 m at 1.2 m/s and touches the flank, then stops against it.
-  await sleep(7000);
+  // Rolls ~4.5 m at 1.2 m/s and touches the flank, then stops against it. Wall-clock time buys less simulation on a slow renderer,
+  // so wait for the car to arrive (bounded) instead of for a fixed time, then let it settle against the flank.
+  await page.waitForFunction((id, limit) => window.__opencityTest.car(id).position[2] < limit, { polling: 100, timeout: 45_000 }, bumper, origin[2] + 3.6).catch(() => {});
+  await sleep(2000);
   const log = record.events = await events();
   record.finalBumperZ = await page.evaluate(id => window.__opencityTest.car(id).position[2], bumper);
   const now = await inspect(victim);
@@ -274,8 +276,9 @@ async function headOnCase() {
   }
   record.after = { a: summary(after.a), b: summary(after.b) };
   for (const key of ['a', 'b']) {
-    // A flat nose is reported at a box corner, which the extension can file under a side zone (see the report's zoneMismatch).
-    (record.zoneMismatch ??= {})[key] = hits[key].zone !== 'front' ? hits[key].zone : null;
+    // A flat nose is reported at a box corner; the extension files it by the contact normal, so a head-on is the front zone.
+    assert.equal(hits[key].zone, 'front', `${key}: a head-on crash is filed under zone ${hits[key].zone} (normal ${hits[key].localNormal}, point ${contacts[key]})`);
+    assert.ok(Math.abs(hits[key].localNormal?.[2]) > 0.7, `${key}: the contact normal ${hits[key].localNormal} is not along the car`);
     assert.ok(contacts[key][2] > 1.2, `${key} contact z ${contacts[key][2]} is not at its nose`);
     checkDent(key, after[key], contacts[key], hits[key].localNormal);
   }
@@ -356,8 +359,8 @@ async function trafficCase() {
 }
 
 // ---- Case 4: police against an ambient-crime suspect (PIT / box) ----
-// The stop is a state machine (`pitRange`, `boxSeconds`, `haltCar`) rather than rammed bodies, so physical contact between police
-// and suspect is incidental. This case records every contact of the suspect's car during a pursuit, photographs the suspect where
+// Near the observer a stop is a physical PIT or box (units steer into the suspect, `crime.maneuvers()` reports them); elsewhere, or
+// after a failed attempt, it is the state machine (`pitRange`, `boxSeconds`, `haltCar`). This case records every contact of the suspect's car during a pursuit, photographs the suspect where
 // it stops, and reports whether any police contact dented it.
 async function pursuitCase() {
   const record = caseRecord('pursuit');
@@ -402,6 +405,10 @@ async function pursuitCase() {
     run.contacts = log.filter(item => item.event === 'vehicle:impact').map(item => ({ id: item.id, other: item.other, speedKmh: Math.round(item.speed * 36) / 10 }));
     run.damagedCars = [...new Set(log.filter(item => item.event === 'vehicle:damaged').map(item => item.id))];
     run.policeContact = run.contacts.some(item => run.units.includes(item.id) && item.other === run.suspect || item.id === run.suspect && run.units.includes(item.other));
+    // A stop's contact scrapes both cars (light, mass-aware damage reported as cause 'pit'): the suspect and a unit each report a dent.
+    run.stops = await page.evaluate(() => window.__opencityTest.crime.maneuvers());
+    run.pitDamage = [...new Set(log.filter(item => item.event === 'vehicle:damaged' && item.cause === 'pit').map(item => item.id))];
+    run.pitZones = Object.fromEntries(log.filter(item => item.event === 'vehicle:damaged' && item.cause === 'pit').map(item => [item.id, item.zone]));
     const suspectHit = run.suspect && firstDamage(log, run.suspect);
     // Where the suspect ended up: photograph it (its first struck spot when it was hit, otherwise its flank).
     const now = run.suspect && await inspect(run.suspect, ['Bumper_Front', 'Bumper_Rear', 'Hood', 'Trunk']).catch(() => null);
@@ -420,6 +427,14 @@ async function pursuitCase() {
   }
   assert.ok(record.attempts.some(run => run.sequence.includes('incident:pursuit')), 'no attempt reached a police pursuit');
   record.physicalContact = record.attempts.some(run => run.policeContact);
+  // Free-running pursuits only sometimes end in a clean physical stop (crime-smoke stages one deterministically). When a unit did
+  // touch the suspect, both cars must show it: damage on the suspect and on a unit (the stop's light 'pit' damage or the physics').
+  const touched = record.attempts.filter(run => run.policeContact);
+  for (const run of touched) {
+    assert.ok(run.damagedCars.includes(run.suspect) && run.damagedCars.some(id => run.units.includes(id)),
+      `a police-suspect contact left damage on ${run.damagedCars.join(', ') || 'no car'}, not on the suspect and a unit`);
+  }
+  record.physicalAttempt = touched.length ? record.attempts.indexOf(touched[0]) + 1 : null;
   record.passed = true;
 }
 
