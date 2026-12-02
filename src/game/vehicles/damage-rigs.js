@@ -4,9 +4,10 @@ const light = (node, zone) => ({ node, zone, kind: 'light', detach: 0.44 });
 const wheels = ['FL', 'FR', 'RL', 'RR'];
 const side = label => label.endsWith('L') ? 'left' : 'right';
 
-function rig({ body, doors, rear, panes, lamps }) {
+function rig({ body, doors, rear, panes, lamps, paint = 'Paint' }) {
   return {
     body,
+    bodyMaterials: [paint],
     parts: [
       ...wheels.map(wheel => ({ node: `Wheel_${wheel}`, wheel, kind: 'wheel' })),
       ...doors.map(door => panel(`Door_${door}`, side(door), [0, 1, 0], door.endsWith('L') ? -0.75 : 0.75)),
@@ -28,7 +29,7 @@ export const vehicleDamageRigs = {
   aster_sedan: rig({
     body: ['Aster_Sedan__Paint_DeepPetrol_MetallicClearcoat', 'Hood__Paint_DeepPetrol_MetallicClearcoat',
       'Trunk__Paint_DeepPetrol_MetallicClearcoat', ...wheels.map(label => `Door_${label}__Paint_DeepPetrol_MetallicClearcoat`)],
-    doors: wheels, rear: 'Trunk',
+    doors: wheels, rear: 'Trunk', paint: 'Paint_DeepPetrol_MetallicClearcoat',
     panes: [['Aster_Sedan__Glass_Laminated_Smoke', ['front', 'rear']],
       ...wheels.map(label => [`Door_${label}__Glass_Laminated_Smoke`, side(label)])],
     lamps: [['Aster_Sedan__Lamp_LED_White', 'front'], ['Aster_Sedan__Lamp_LED_Red', 'rear']],
