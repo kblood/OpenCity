@@ -216,7 +216,8 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   const blast = await setup('explosion-blast');
   const before = await page.evaluate(ids => ids.map(window.__opencityTest.person), blast.people);
   assert.ok(before.every(person => person.health === 100));
-  await waitFor(id => Boolean(window.__scenarioEvents.blasts[id]), blast.car);
+  await page.waitForFunction(id => Boolean(window.__scenarioEvents.blasts[id]),
+    { polling: 120, timeout: 55_000 }, blast.car);
   measured.blast = await page.evaluate(({ car, people }) => {
     const { position, radius } = window.__scenarioEvents.blasts[car];
     return people.map(id => {
