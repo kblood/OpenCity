@@ -166,8 +166,8 @@ const scenarios = {
       assert.ok(waited < 150, 'the parked population never recovered to nine cars');
       await sleep(2000);
     }
-    const first = await steal('refill-1');
     const earlier = await refilled();
+    const first = await steal('refill-1');
     const far = await standAwayFrom(first.slot, (await parked()).targets);
     const fresh = await waitForRefill(earlier);
     const after = await parked();
@@ -181,9 +181,10 @@ const scenarios = {
     // Save the topped-up set, steal another car, let it refill, then quick-load.
     const saved = (await parked()).targets;
     await page.evaluate(() => window.__opencityTest.quickSave());
+    const beforeSecond = await refilled();
     const second = await steal('refill-2', [fresh, far]);
     await standAwayFrom(second.slot, (await parked()).targets);
-    const next = await waitForRefill([...earlier, fresh]);
+    const next = await waitForRefill(beforeSecond);
     const changed = (await parked()).targets;
     assert.ok(!same(changed, saved), 'the parked set changed after the save');
     await page.evaluate(() => window.__opencityTest.quickLoad());

@@ -15,12 +15,12 @@ const PHYSICS_QUALITY = {
 };
 
 export async function createCityPhysics(city, { backend, tier }) {
-  const { iterations, ...quality } = PHYSICS_QUALITY[tier];
+  const quality = backend === 'jolt' ? joltQuality(tier) : {};
   const adapter = await createPhysics({
-    backend, tier: tier === 'minimal' ? 'low' : tier, ...quality,
-    fixedStep: FIXED_STEP, allowSleep: true, sleepTimeLimit: 0.5, friction: 0.65, restitution: 0,
+    backend, ...quality,
+    fixedStep: FIXED_STEP, allowSleep: true, friction: 0.65, restitution: 0,
   });
-  if (backend === 'cannon') configureCannon(adapter, iterations, quality.sleepSpeedLimit);
+  if (backend === 'cannon') configureCannon(adapter);
   const layout = cityCollisionLayout(city);
   const handles = [];
 
@@ -45,22 +45,24 @@ export async function createCityPhysics(city, { backend, tier }) {
     staticBodies: handles.length,
     setTier(name) {
       const tier = name.toLowerCase();
-      adapter.setWorldQuality({ ...PHYSICS_QUALITY[tier], tier: tier === 'minimal' ? 'low' : tier });
+      if (backend === 'jolt') adapter.setWorldQuality(joltQuality(tier));
     },
     dispose() { adapter.dispose(); },
   };
 }
 
-function configureCannon(adapter, iterations, initialSleepSpeedLimit) {
+function joltQuality(tier) {
+  return { ...PHYSICS_QUALITY[tier], tier: tier === 'minimal' ? 'low' : tier, sleepTimeLimit: 0.5 };
+}
+
+function configureCannon(adapter) {
   const { world, CANNON } = adapter;
   world.broadphase = new CANNON.SAPBroadphase(world);
   world.broadphase.useBoundingBoxes = true;
-  world.solver.iterations = iterations;
+  world.solver.iterations = 8;
   const addBody = adapter.addBody.bind(adapter);
-  let currentSleepSpeedLimit = initialSleepSpeedLimit;
   adapter.addBody = (shape, mass, pose, options) => {
     const handle = addBody(shape, mass, pose, options);
-    handle.body.sleepSpeedLimit = currentSleepSpeedLimit;
     if (options?.fixedRotation) {
       handle.body.fixedRotation = true;
       handle.body.updateMassProperties();
@@ -71,10 +73,5 @@ function configureCannon(adapter, iterations, initialSleepSpeedLimit) {
   adapter.setVelocity = (handle, linear, angular) => {
     handle.body.velocity.set(...linear);
     handle.body.angularVelocity.set(...angular);
-  };
-  adapter.setWorldQuality = ({ iterations, sleepSpeedLimit }) => {
-    world.solver.iterations = iterations;
-    currentSleepSpeedLimit = sleepSpeedLimit;
-    for (const body of world.bodies) body.sleepSpeedLimit = sleepSpeedLimit;
   };
 }
