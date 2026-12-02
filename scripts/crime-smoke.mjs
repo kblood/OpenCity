@@ -300,12 +300,17 @@ const scenarios = {
     await page.evaluate(id => window.__opencityTest.flatTire(id, 'FL'), incident.suspectVehicleId);
     return true;
   }),
-  'killed-foot': () => until('killed-foot', 'mugging', {}, (record, incident) =>
-    incident.outcome !== 'suspect-killed' ? 'not suspect-killed' : null,
-  async incident => {
-    if (incident.phase !== 'foot' || incident.state === 'planned') return false;
-    return page.evaluate(id => window.__opencityTest.crime.hurtPerson(id), incident.suspectActorId);
-  }),
+  'killed-foot': async () => {
+    // Earlier fixtures move the player to the kerb. Return to the populated starting area
+    // so the forced mugging can use a pedestrian from the active simulation.
+    await page.evaluate(() => window.__opencity.player.teleport(window.__crimeStartPose));
+    return until('killed-foot', 'mugging', {}, (record, incident) =>
+      incident.outcome !== 'suspect-killed' ? 'not suspect-killed' : null,
+    async incident => {
+      if (incident.phase !== 'foot' || incident.state === 'planned') return false;
+      return page.evaluate(id => window.__opencityTest.crime.hurtPerson(id), incident.suspectActorId);
+    });
+  },
   'killed-car': () => until('killed-car', 'carjack', { variant: 'traffic' }, (record, incident) =>
     incident.outcome !== 'suspect-killed' ? 'not suspect-killed' : null,
   async incident => {
@@ -335,6 +340,7 @@ try {
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 });
   await page.evaluate(() => {
+    window.__crimeStartPose = window.__opencity.player.getPose();
     window.__crimeEvents = [];
     window.__despawns = [];
     window.__stops = [];
