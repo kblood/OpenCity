@@ -315,17 +315,14 @@ async function trafficCase() {
     const ids = { traffic, other };
     const after = {};
     for (const key of ['traffic', 'other']) {
-      // The traffic AI carries on driving once it is free of the wreck (or waits at a red light), so look where the car is now,
-      // and skip the exposure when it is still rolling or its detailed model is not up in time: the stats below still count.
+      // Move the observer to each car even if it is still rolling. Its detailed mesh may have
+      // left the visual radius during the settle window, while its physics and damage remain live.
       const now = await inspect(ids[key]);
       const name = `traffic-${role}-${key === 'traffic' ? 2 : 3}-after-${key}`;
-      if (now.speed > 1) (run.unphotographed ??= []).push(`${name}: still moving (${now.speed.toFixed(1)} m/s)`);
-      else {
-        try {
-          await photograph(name, record, ids[key], now, contacts[key], outward(now, contacts[key]),
-            { distance: 3.0, lateral: 0.9, lift: 0.9 }, [ids[key === 'traffic' ? 'other' : 'traffic']]);
-        } catch (error) { (run.unphotographed ??= []).push(`${name}: ${error.message}`); }
-      }
+      try {
+        await photograph(name, record, ids[key], now, contacts[key], outward(now, contacts[key]),
+          { distance: 3.0, lateral: 0.9, lift: 0.9 }, [ids[key === 'traffic' ? 'other' : 'traffic']]);
+      } catch (error) { (run.unphotographed ??= []).push(`${name}: ${error.message}`); }
       after[key] = await inspect(ids[key], ['Bumper_Front', 'Bumper_Rear', 'Hood', 'Trunk']);
     }
     run.after = { traffic: summary(after.traffic), other: summary(after.other) };
@@ -447,7 +444,9 @@ try {
   const open = async name => {
     const live = Boolean(ambient[name]);
     if (loaded === live) return;
-    await page.goto(new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}`, server.resolvedUrls.local[0]).href);
+    const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}`, server.resolvedUrls.local[0]);
+    if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+    await page.goto(url.href);
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
     await page.click('#capture');
     await wait(() => Boolean(document.pointerLockElement));
