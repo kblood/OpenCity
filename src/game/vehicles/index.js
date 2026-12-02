@@ -192,8 +192,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
 
   function syncMasks() {
     for (const { id } of cars) {
-      const body = dynamics.body(id)?.body;
-      if (body) body.collisionFilterMask = id === interaction.protectedId ? ALL & ~COLLISION.player : ALL;
+      const body = dynamics.body(id);
+      if (body) physics.setCollisionMask(body, id === interaction.protectedId ? ALL & ~COLLISION.player : ALL);
     }
   }
 
@@ -637,7 +637,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         const car = lookup.get(id);
         const state = car && core.state(id);
         return car && { ...stateOf(car), ambient: Boolean(car.ambient), driver: Boolean(car.driver), lod: car.visual?.lod,
-          physicalMassKg: dynamics.body(id)?.body.mass,
+          physicalMassKg: dynamics.body(id)?.mass,
           parts: state.parts, cargo: core.cargoState(id), running: state.running, controls: state.controls,
           locked: modelFor(id).doors.every(door => state.parts[door].locked) };
       },
@@ -891,9 +891,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           currentTier: car.state.tier, currentLOD: car.visual?.lod });
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
-            const body = dynamics.body(car.id).body;
-            body.velocity.setZero();
-            body.angularVelocity.setZero();
+            physics.setVelocity(dynamics.body(car.id), [0, 0, 0], [0, 0, 0]);
           }
           dynamics.setTier(car.id, next.tier);
           car.state = stateOf(car);

@@ -3,7 +3,7 @@ import { DEFAULT_MODEL } from '../src/game/vehicles/catalog.js';
 
 const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 
-export async function smokeVehicleModels({ page, waitFor, report, base }) {
+export async function smokeVehicleModels({ page, waitFor, report, base, startupTimeout = 36_000 }) {
   const run = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
   const carState = id => page.evaluate(id => window.__opencityTest.car(id), id);
   const inventory = () => page.evaluate(() => window.__opencityTest.inventory());
@@ -22,13 +22,16 @@ export async function smokeVehicleModels({ page, waitFor, report, base }) {
     return Math.hypot(...car.linear) < 0.35 && Math.hypot(...car.angular) < 0.4;
   }, id);
 
-  await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
-    { polling: 120, timeout: 36_000 });
-  await page.click('#capture');
-  await waitFor(() => Boolean(document.pointerLockElement));
+  const open = async () => {
+    await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
+      { polling: 120, timeout: startupTimeout });
+    await page.click('#capture');
+    await waitFor(() => Boolean(document.pointerLockElement));
+  };
   const results = report.vehicleModels = {};
   for (const modelId of MODELS) {
+    await open();
     const { car, cargoPart } = await run('vehicle', { modelId });
     const initial = await carState(car);
     const driver = await seat(car, 'driver');

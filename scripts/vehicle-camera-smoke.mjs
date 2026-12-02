@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-export async function smokeVehicleCamera({ page, state, waitFor, report, base }) {
+export async function smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout = 36_000 }) {
   await page.goto(new URL('?test=1&debug=1&quality=minimal&ambient=off', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
-    { polling: 120, timeout: 36_000 });
+    { polling: 120, timeout: startupTimeout });
   await page.click('#capture');
   await waitFor(() => window.__opencity.getState().pointerLocked);
   await page.mouse.move(640, 400);

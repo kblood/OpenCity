@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
-import { createCityPhysics, FIXED_STEP } from './physics.js';
+import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
@@ -24,6 +24,17 @@ const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entr
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
+const requestedBackend = params.get('physics');
+const preferredBackend = localStorage.getItem('opencity.physics');
+const backend = [requestedBackend, preferredBackend].find(isPhysicsBackend) ?? DEFAULT_PHYSICS;
+const physicsSetting = document.getElementById('physics-backend');
+physicsSetting.value = backend;
+physicsSetting.addEventListener('change', () => {
+  localStorage.setItem('opencity.physics', physicsSetting.value);
+  const url = new URL(location.href);
+  url.searchParams.delete('physics');
+  location.assign(url);
+});
 const seed = Number(params.get('seed') ?? DEFAULT_SEED);
 const events = new AbortController();
 const SKY = '#b7c9cd';
@@ -34,6 +45,9 @@ function showMessage(message) {
 }
 
 async function start() {
+  const preloadStart = performance.now();
+  const physicsPreload = preloadPhysics(backend).then(() => performance.now() - preloadStart);
+  const startLevel = qualityLevel(params.get('quality'));
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
@@ -61,12 +75,15 @@ async function start() {
   scene.add(sun, sun.target);
 
   const cityView = createCityView(scene, city);
-  const physics = createCityPhysics(city);
+  const preloadMs = await physicsPreload;
+  const physicsStart = performance.now();
+  const physics = await createCityPhysics(city, { backend, tier: QUALITY_NAMES[startLevel].toLowerCase() });
+  performance.measure('OpenCity physics preload', { start: preloadStart, duration: preloadMs });
+  performance.measure('OpenCity physics setup', { start: physicsStart, end: performance.now() });
   const orbit = createFollowCamera(camera, physics.layout);
   const vehicleOrbit = createVehicleOrbit();
   const vehicleLook = new THREE.Vector2();
   const assetsURL = new URL('avatar-assets/', document.baseURI).href;
-  const startLevel = qualityLevel(params.get('quality'));
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
   const scheduler = createSimulationScheduler();
   const visibleAt = createVisibility(camera);
@@ -139,6 +156,7 @@ async function start() {
   }
 
   function setTier(tier) {
+    physics.setTier(tier);
     settings = QUALITY[tier];
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
@@ -243,6 +261,7 @@ async function start() {
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     renderer.render(scene, camera);
+    if (!renders) performance.measure('OpenCity first frame', { start: 0, end: performance.now() });
     if (refresh) shadowDraw = drawStats();
     dirty = false;
     lastRender = now;
@@ -262,7 +281,7 @@ async function start() {
   function telemetryCounts() {
     let objects = 0;
     scene.traverse(() => objects++);
-    return { bodies: physics.adapter.world.bodies.length, objects, ...renderer.info.memory };
+    return { bodies: physics.adapter.bodyCount, objects, ...renderer.info.memory };
   }
 
   function frame(now, forceRender = false) {
@@ -493,7 +512,7 @@ async function start() {
           });
           return {
             seed: city.seed, quality: QUALITY_NAMES[level], frames: renders, steps, fps,
-            player: player.getPose(), bodies: physics.adapter.world.bodies.length, staticBodies: physics.staticBodies,
+            player: player.getPose(), bodies: physics.adapter.bodyCount, staticBodies: physics.staticBodies,
             vehicles: vehicles.debug(),
             combat: combat.stats(),
             traffic: life.debug(), simulation: scheduler.stats(),

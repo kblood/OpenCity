@@ -395,13 +395,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return;
     }
     const pose = { position: [position.x, position.y + 0.86, position.z] };
-    actor.body ??= physics.addBody({ type: 'cylinder', radius: 0.30, height: 1.63, segments: 8 }, 0, pose, {
+    actor.body ??= physics.addBody({ type: 'cylinder', radius: 0.30, height: 1.63, segments: 8 }, 0, pose, { kinematic: true,
       group: COLLISION.pedestrian, mask: COLLISION.vehicle, contacts: false,
       userData: { pedestrianId: actor.id, surface: 'pedestrian' },
     });
     physics.hold(actor.body, pose);
-    actor.body.body.aabbNeedsUpdate = true;
-    physics.world.broadphase.dirty = true;
   }
 
   function flee(actor, from, now) {

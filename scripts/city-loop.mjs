@@ -79,6 +79,7 @@ async function run() {
     if (message.type() === 'error') errors.push(message.text());
   });
   const query = new URLSearchParams({ test: '1', telemetry: '1', seed: String(seed), quality: tier });
+  if (process.env.OPENCITY_PHYSICS) query.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(`${server.resolvedUrls.local[0]}?${query}`, { timeout: 30_000 });
   const readyBy = Date.now() + 55_000;
   for (;;) {

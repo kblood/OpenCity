@@ -109,10 +109,17 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     assert.equal(current(before).tier, dynamicsTier);
     assert.equal(current(before).mesh, 0);
     await page.keyboard.down('ArrowUp');
-    const times = await sampleFrameTimes(1900);
-    await page.keyboard.up('ArrowUp');
-    const after = await state();
-    assert.ok(Math.abs(current(after).speed) > 0.55, `${tier} Aster drove under throttle`);
+    let times, after;
+    try {
+      // The simulation caps catch-up after slow frames. Hold throttle for at least 1.5 seconds of physics.
+      times = await sampleFrameTimes(1900);
+      await waitFor(steps => window.__opencity.getDriveState().steps >= steps + 180, before.steps);
+      after = await state();
+    } finally {
+      await page.keyboard.up('ArrowUp');
+    }
+    assert.ok(Math.abs(current(after).speed) > 0.55,
+      `${tier} Aster drove under throttle (speed ${current(after).speed} m/s after ${after.steps - before.steps} steps)`);
     assert.ok(after.camera.fov > before.camera.fov, 'chase FOV widens under acceleration');
     driving.tiers[tier] = {
       ...times, calls: after.calls, triangles: after.triangles, bodies: after.bodies,

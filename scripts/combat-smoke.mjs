@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 
-export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base }) {
+export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000 }) {
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   const combat = report.combat = { tiers: {} };
   const snapshot = () => page.evaluate(() => window.__opencity.combat.getState());
   const teleport = async position => {
@@ -32,6 +32,10 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   await page.evaluate(() => {
     window.__combatEvents = {};
     window.__opencity.on('combat:player-died', event => { window.__combatEvents.death = event; });
+    window.__opencity.on('combat:shot', () => {
+      // Panic can expire before Puppeteer polls the page on a busy GPU host.
+      window.__combatEvents.firstShot ??= window.__opencity.combat.getState();
+    });
   });
   await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
@@ -53,8 +57,8 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
     track();
   }, target.id);
   await clickTrigger();
-  await waitFor(() => window.__opencity.combat.getState().shots === 1);
-  const hit = await snapshot();
+  await waitFor(() => Boolean(window.__combatEvents.firstShot));
+  const hit = await page.evaluate(() => window.__combatEvents.firstShot);
   assert.equal(hit.lastShot.id, target.id, JSON.stringify(hit.lastShot));
   assert.equal(hit.weapons[0].rounds, 14);
   assert.equal(hit.pedestrians.reactions, 1);
@@ -158,7 +162,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(({ seed, id }) => {
     const key = `opencity:quicksave:${seed}`;
     const original = localStorage.getItem(key);

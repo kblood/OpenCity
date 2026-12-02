@@ -55,6 +55,7 @@ const stem = resolve(resultsDir, `${existingDist ? 'gpu-bench-' : ''}${machine.r
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
+  physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
   headed: Boolean(options.headed), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], executablePath, backends: [], errors: [] };
 
@@ -123,9 +124,14 @@ async function benchmark(page, base, tier, scenario, backend) {
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
+  if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
     { timeout: 45_000, polling: 100 });
+  const startupMs = await page.evaluate(() => Object.fromEntries(
+    performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('OpenCity '))
+      .map(entry => [entry.name, entry.duration]),
+  ));
   await page.evaluate(() => window.__opencity.waitForActivation());
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
@@ -237,7 +243,7 @@ async function benchmark(page, base, tier, scenario, backend) {
   }
   if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);
   if (capture.timerQuery && capture.renderCount > 0) checks.push([summary.gpuMs.n > 0, 'received GPU query results']);
-  return { commit: report.build.commit, tier, scenario, fixture, before, after, events, legPeaks,
+  return { commit: report.build.commit, tier, scenario, startupMs, fixture, before, after, events, legPeaks,
     checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture };
 }
 
@@ -248,6 +254,7 @@ function markdown() {
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
   if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
+  if (report.physicsBackend) lines.push('', `Physics engine ${report.physicsBackend}`);
   if (report.build?.dirtyPaths?.length) lines.push('', 'Build included local changes listed in the JSON report.');
   for (const { angle, browser, device, runs } of report.backends) {
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,

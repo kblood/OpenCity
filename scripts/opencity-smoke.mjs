@@ -23,6 +23,7 @@ const chrome = process.env.CHROME_PATH || [
   '/usr/bin/chromium',
 ].find(existsSync);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
+const startupTimeout = 60_000;
 const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
@@ -136,7 +137,7 @@ async function smokeLife(base) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
     await page.goto(new URL(`?quality=${tier}&debug=1`, base).href, { waitUntil: 'load' });
-    await waitCity(() => window.__opencity?.getFrameCount() > 0);
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
     await page.click('#capture');
     await waitFor(() => window.__opencity.getState().pointerLocked);
   };
@@ -163,6 +164,12 @@ async function smokeLife(base) {
 
   async function measureFlow() {
     await open('low');
+    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
+    // Initial spawn and a signal cycle can consume most of the first window. Measure established flow.
+    await page.waitForFunction(ids => {
+      const { throughput } = window.__opencity.life.getState();
+      return ids.some(id => (throughput[id] ?? 0) > 0);
+    }, { polling: 120, timeout: 60_000 }, intersections.map(({ id }) => id));
     const start = await page.evaluate(() => window.__opencity.life.getState());
     const progress = [start];
     for (let i = 0; i < 3; i++) {
@@ -170,7 +177,6 @@ async function smokeLife(base) {
       progress.push(await page.evaluate(() => window.__opencity.life.getState()));
     }
     const last = progress.at(-1);
-    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
     const flow = intersections.map(({ id }) => ({ id, completed: progress.map(sample => sample.throughput[id] ?? 0) }))
       .sort((a, b) => b.completed.at(-1) - a.completed.at(-1));
     life.intersection = { elapsedSeconds: last.time - start.time, localFlow: flow, total: progress.map(t => t.completed),
@@ -261,7 +267,11 @@ async function smokeLife(base) {
 
 async function openSmokePage(context) {
   const page = await context.newPage();
+  if (process.env.OPENCITY_PHYSICS) {
+    await page.evaluateOnNewDocument(backend => localStorage.setItem('opencity.physics', backend), process.env.OPENCITY_PHYSICS);
+  }
   page.setDefaultTimeout(14_000);
+  page.setDefaultNavigationTimeout(startupTimeout);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => {
@@ -299,19 +309,19 @@ async function smoke() {
   page = await openSmokePage(browser);
   const started = Date.now();
   if (process.argv.includes('--camera-only')) {
-    await smokeVehicleCamera({ page, state, waitFor, report, base });
+    await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   if (process.argv.includes('--vehicles-only')) {
-    await smokeVehicleModels({ page, waitFor, report, base });
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   if (process.argv.includes('--scenarios-only')) {
-    await smokeScenarios({ page, waitFor, report, base });
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
@@ -329,13 +339,13 @@ async function smoke() {
     history.replaceState(null, '', url.href);
   });
   if (process.argv.includes('--combat-only')) {
-    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   assert.equal((await state()).quality, 'HIGH');
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);
   report.loadSeconds = Number(((Date.now() - started) / 1000).toFixed(2));
@@ -508,15 +518,15 @@ async function smoke() {
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
-  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
-    await smokeScenarios({ page, waitFor, report, base });
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
     await page.close();
     page = await openSmokePage(await browser.createBrowserContext());
-    await smokeVehicleModels({ page, waitFor, report, base });
-    await smokeVehicleCamera({ page, state, waitFor, report, base });
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
+    await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
   }
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');
