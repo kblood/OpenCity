@@ -45,6 +45,8 @@ async function start() {
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false; // Include shadow-pass draws when the cache refreshes.
   elements.game.prepend(renderer.domElement);
+  // Debug-only leak tracing (scripts/t6a-b-leak-trace.mjs installs a setter first); no cost otherwise.
+  if (params.get('trace') === '1') window.__opencityTrace = { scene, renderer, BufferGeometry: THREE.BufferGeometry, Texture: THREE.Texture, Material: THREE.Material, Object3D: THREE.Object3D };
 
   const camera = new THREE.PerspectiveCamera(59, 1, 0.11, 140);
   scene.add(new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15));

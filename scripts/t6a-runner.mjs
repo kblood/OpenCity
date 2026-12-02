@@ -83,7 +83,7 @@ export async function run(lane, name, exercise) {
       '/usr/bin/google-chrome', '/usr/bin/chromium',
     ].find(existsSync);
     assert.ok(executablePath, 'Set CHROME_PATH to Chrome or Edge');
-    server = await preview({ root, preview: { host: '127.0.0.1', port: lane === 'b' ? 5402 : 5403, strictPort: true } });
+    server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.T6A_PORT) || (lane === 'b' ? 5402 : 5403), strictPort: true } });
     browser = await puppeteer.launch({ executablePath, headless: true, timeout: 15_000, protocolTimeout: 15_000,
       args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
       defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
