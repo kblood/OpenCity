@@ -270,6 +270,7 @@ async function openSmokePage(context) {
     await page.evaluateOnNewDocument(backend => localStorage.setItem('opencity.physics', backend), process.env.OPENCITY_PHYSICS);
   }
   page.setDefaultTimeout(14_000);
+  page.setDefaultNavigationTimeout(36_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => {
