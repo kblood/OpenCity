@@ -149,13 +149,17 @@ async function smoke() {
     await wait(frame => window.__opencity.getFrameCount() > frame, frame);
     await shot(name);
   }
-  async function frameCar(id) {
-    const frame = await page.evaluate(id => {
+  async function frameCar(id, rear = false, { scale = 1, turn = 0 } = {}) {
+    const frame = await page.evaluate((id, rear, scale, turn) => {
       const [x, y, z] = window.__opencityTest.car(id).position;
       const frame = window.__opencity.getFrameCount();
-      window.__opencity.player.teleport({ position: [x - 4.3, y, z + 1.8], yaw: Math.atan2(4.3, -1.8) - 0.23 });
+      const sign = rear ? -1 : 1;
+      window.__opencity.player.teleport({
+        position: [x - 4.3 * sign * scale, y, z + 1.8 * sign * scale],
+        yaw: Math.atan2(4.3, -1.8) - 0.23 + turn + (rear ? Math.PI : 0),
+      });
       return frame;
-    }, id);
+    }, id, rear, scale, turn);
     await wait(frame => window.__opencity.getFrameCount() > frame, frame);
   }
   const { car: vireo } = await fixture('vehicle', { modelId: 'vireo_coupe' });
@@ -181,6 +185,46 @@ async function smoke() {
   assert.ok(report.visible.peakDebris > 0 && report.visible.peakDebris <= 24);
   await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
   report.visible.finalDebris = 0;
+
+  // Split bumpers, per-pane glass and per-lamp breakage on every model: the left flank takes one
+  // head and one tail lamp, a frontal hit takes the front bumper and windshield, a rear hit the rest.
+  const rearGlass = { aster_sedan: 'Glass_Rear', vireo_coupe: 'Glass_Rear', mote_hatch: 'Glass_Hatch', halden_suv: 'Glass_Tailgate' };
+  report.split = {};
+  for (const modelId of ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv']) {
+    const record = report.split[modelId] = {};
+    // Damage subtracts health (a wreck ignores further hits), so each hit gets a fresh car.
+    const fresh = async rear => {
+      const { car } = await fixture('vehicle', { modelId });
+      // Closer than the other shots, turned so the avatar does not cover the car.
+      await frameCar(car, rear, { scale: 0.75, turn: Number(process.env.OPENCITY_SPLIT_TURN ?? 0.4) * (rear ? -1 : 1) });
+      await wait(id => window.__opencityTest.car(id)?.lod === 0, car);
+      return car;
+    };
+    let subject = await fresh(false);
+    record.lamp = await impact(subject, 0.34, [-0.9, 0.5, 0.4]);
+    assert.equal(record.lamp.visual.parts.Lamp_Head_L, 'detached', `${modelId} left head lamp`);
+    assert.equal(record.lamp.visual.parts.Lamp_Tail_L, 'detached', `${modelId} left tail lamp`);
+    assert.equal(record.lamp.visual.parts.Lamp_Head_R, undefined, `${modelId} right head lamp survives`);
+    assert.equal(record.lamp.visual.parts.Lamp_Tail_R, undefined, `${modelId} right tail lamp survives`);
+    await shotAfterFrame(`split-${modelId}-lamp-left`, record.lamp.frame + 8);
+    await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
+    subject = await fresh(false);
+    record.front = await impact(subject, 0.5, [0, 0.5, 2.2]);
+    assert.equal(record.front.visual.parts.Bumper_Front, 'detached', `${modelId} front bumper`);
+    assert.equal(record.front.visual.parts.Glass_Windshield, 'detached', `${modelId} windshield`);
+    assert.equal(record.front.visual.parts.Lamp_Head_R, 'detached', `${modelId} right head lamp`);
+    assert.equal(record.front.visual.parts[rearGlass[modelId]], undefined, `${modelId} rear glass survives`);
+    assert.equal(record.front.visual.parts.Bumper_Rear, undefined, `${modelId} rear bumper survives`);
+    await shotAfterFrame(`split-${modelId}-bumper-front`, record.front.frame + 14);
+    await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
+    subject = await fresh(true);
+    record.rear = await impact(subject, 0.5, [0, 0.5, -2.2]);
+    assert.equal(record.rear.visual.parts.Bumper_Rear, 'detached', `${modelId} rear bumper`);
+    assert.equal(record.rear.visual.parts[rearGlass[modelId]], 'detached', `${modelId} rear glass`);
+    assert.equal(record.rear.visual.parts.Lamp_Tail_R, 'detached', `${modelId} right tail lamp`);
+    await shotAfterFrame(`split-${modelId}-bumper-rear`, record.rear.frame + 14);
+    await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
+  }
 
   const chain = await fixture('explosion-chain', { count: 4, models: report.stages.fire.models });
   await wait(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed) &&

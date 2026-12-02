@@ -8,6 +8,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { init, parse } from 'es-module-lexer';
 import { avatarAssetFiles } from '../src/game/avatar-config.js';
+import { splitVehicle } from './vehicle-rig/split.mjs';
+import { vehicleSplitRules } from './vehicle-rig/models.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const src = join(root, 'src');
@@ -122,8 +124,18 @@ async function plan() {
   const vehicleAssets = join(root, 'public', 'vehicle-assets');
   await assertOwned(vehicleSpecs);
   await assertOwned(vehicleAssets);
+  // The GameSystems export fuses bumpers into the body and groups Aster glass/lamps by material.
+  // Split them here (deterministically) so the damage rigs can address bumpers, panes and lamps.
+  const glbFiles = VEHICLE_FILES.filter(file => file.endsWith('.glb'));
+  const glbContents = new Map();
+  for (const file of glbFiles) {
+    const id = file.replace(/.glb$/, '');
+    const rules = vehicleSplitRules[id];
+    if (!rules) throw new Error(`No vehicle split rules for ${file}`);
+    glbContents.set(file, splitVehicle(await readFile(joinRelative(vehicles, file)), rules).buffer);
+  }
   copies.push(
-    { name: 'Vehicle visual assets', from: vehicles, to: vehicleAssets, files: VEHICLE_FILES.filter(file => file.endsWith('.glb')) },
+    { name: 'Vehicle visual assets', from: vehicles, to: vehicleAssets, files: glbFiles, contents: glbContents },
     { name: 'Vehicle sidecars', from: vehicles, to: vehicleSpecs, files: VEHICLE_FILES.filter(file => file.endsWith('.json')) },
   );
 
