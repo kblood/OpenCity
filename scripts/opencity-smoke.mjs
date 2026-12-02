@@ -338,7 +338,7 @@ async function smoke() {
     return;
   }
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: 36_000 });
   assert.equal((await state()).quality, 'HIGH');
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);
   report.loadSeconds = Number(((Date.now() - started) / 1000).toFixed(2));

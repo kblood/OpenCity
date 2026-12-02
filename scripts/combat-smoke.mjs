@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 
 export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base }) {
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: 36_000 });
   const combat = report.combat = { tiers: {} };
   const snapshot = () => page.evaluate(() => window.__opencity.combat.getState());
   const teleport = async position => {
@@ -158,7 +158,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await waitFor(() => window.__opencity?.getState().frames > 0);
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: 36_000 });
   await page.evaluate(({ seed, id }) => {
     const key = `opencity:quicksave:${seed}`;
     const original = localStorage.getItem(key);
