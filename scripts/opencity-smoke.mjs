@@ -163,6 +163,12 @@ async function smokeLife(base) {
 
   async function measureFlow() {
     await open('low');
+    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
+    // Initial spawn and a signal cycle can consume most of the first window. Measure established flow.
+    await page.waitForFunction(ids => {
+      const { throughput } = window.__opencity.life.getState();
+      return ids.some(id => (throughput[id] ?? 0) > 0);
+    }, { polling: 120, timeout: 60_000 }, intersections.map(({ id }) => id));
     const start = await page.evaluate(() => window.__opencity.life.getState());
     const progress = [start];
     for (let i = 0; i < 3; i++) {
@@ -170,7 +176,6 @@ async function smokeLife(base) {
       progress.push(await page.evaluate(() => window.__opencity.life.getState()));
     }
     const last = progress.at(-1);
-    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
     const flow = intersections.map(({ id }) => ({ id, completed: progress.map(sample => sample.throughput[id] ?? 0) }))
       .sort((a, b) => b.completed.at(-1) - a.completed.at(-1));
     life.intersection = { elapsedSeconds: last.time - start.time, localFlow: flow, total: progress.map(t => t.completed),
