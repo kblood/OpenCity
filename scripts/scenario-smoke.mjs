@@ -55,6 +55,9 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   report.checks.push('Burning and wrecked Asters refused entry and a shot interrupted a break-in');
 
   const roof = await setup('tipped-car');
+  const tipSteps = await page.evaluate(() => window.__opencity.getDriveState().steps);
+  // The fixture releases the car in the air with zero initial velocity.
+  await waitFor(steps => window.__opencity.getDriveState().steps >= steps + 12, tipSteps);
   await stopped(roof.car);
   await page.keyboard.press('f');
   assert.equal((await player()).car, null);
