@@ -19,7 +19,7 @@ All outputs are under `test-results/t6a/b/` or `test-results/t6a/c/`. Each runne
 
 The pedestrian soak expects at least three completed walks with six MEDIUM slots and at least two with four LOW slots. Both tiers use the same stall, crossing, recycling, and planted-foot limits.
 
-Run the 300-second leak command twice for 10 minutes of aggregate exposure. Each invocation starts a fresh page and has its own baseline. A continuous leak across the five-minute boundary requires a longer single-session test. The runner reports raw and post-GC JS heap, renderer counts, and fitted trends. The five-minute run fits samples after 120 seconds and projects growth over another five minutes. Flat or bounded results pass. A growing or insufficient series fails the check. Shorter runs keep at least two samples for the fit.
+Each 300-second invocation starts a fresh page. The gate excludes the first 120 seconds and fits the remaining samples as a whole and in two overlapping halves. A metric is growing when all three slopes meet its tolerance, expressed as growth over five minutes. The tolerances are 8 geometries, 8 textures, 4 programs, 32 MiB raw heap, and 2 MiB post-GC heap. The raw heap threshold allows for allocator noise between collections. Flat or bounded results pass. Growing or insufficient series fail. The report JSON records the samples, fit windows, slopes, tolerances, and verdicts even when the assertion fails. Shorter runs use a shorter warm-up and sample every 10 seconds below 120 seconds. Use `scripts/t6a-b-leak-trace.mjs` when you need continuous exposure beyond five minutes.
 
 ### Observed during validation
 
@@ -44,3 +44,7 @@ Each command prints PASS or FAIL per check, exits nonzero on failure, and has a 
 Both commands passed on an NVIDIA GeForce RTX 3080 Ti. Recenter began at 3.03 s at rest and 1.53 s at road speed. The clean Aster reached 15 m/s in 3.77 s of simulation time. The dark-stage Aster took 7.68 s.
 
 No Lane A game defects were observed. To reproduce the destruction coverage limit, enter the vehicle fixture and set its engine stage to fire. The explosion kills the driver and clears mouse capture, so the script checks the camera at destruction and verifies orbit after hospital respawn and entry into another car.
+
+### Shared build lock
+
+Use `acquireBuildLock` from `scripts/build-lock.mjs` in a wrapper that spans a build and browser run. Set `OPENCITY_LOCK_HELD=1` only in children of a wrapper that already owns `.build-lock`, and release it in the wrapper's `finally` block. City-loop, the activation benchmark, and the rebuilding GPU benchmark use this helper directly. It waits up to 20 minutes and reclaims a lock whose owner file records a dead PID. The owner file records the PID and acquisition time. Existing-dist GPU runs and Lane B preview commands can be covered by the same wrapper. Set `T6A_PORT` to a free port when sharing the checkout.

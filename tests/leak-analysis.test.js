@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chunkMeans, classify, slopePerMinute } from '../scripts/leak-analysis.mjs';
+import { chunkMeans, classify, classifyPersistent, slopePerMinute } from '../scripts/leak-analysis.mjs';
 
 const series = (values, step = 30) => values.map((value, index) => ({ seconds: index * step, value }));
 
@@ -39,4 +39,16 @@ test('noise within tolerance is flat', () => {
 
 test('a run shorter than the warm-up window cannot be judged', () => {
   assert.equal(classify(series([1, 2, 3, 4]), { warmupSeconds: 300 }).verdict, 'insufficient');
+});
+
+test('the five-minute gate flags persistent growth and accepts a late upload step', () => {
+  const options = { warmupSeconds: 120, projectSeconds: 300, tolerance: 8 };
+  const leak = classifyPersistent(series(Array.from({ length: 11 }, (_, i) => 100 + 2 * i)), options);
+  assert.equal(leak.verdict, 'growing');
+  assert.equal(leak.tail.slopePerMinute, 4);
+  assert.deepEqual(leak.persistenceWindows.map(window => window.slopePerMinute), [4, 4]);
+
+  const upload = series([442, 442, 442, 442, 471, 471, 471, 500, 500, 500, 500]);
+  assert.equal(classify(upload, options).verdict, 'growing');
+  assert.equal(classifyPersistent(upload, options).verdict, 'bounded');
 });

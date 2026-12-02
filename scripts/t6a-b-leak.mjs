@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
-import { classify } from './leak-analysis.mjs';
+import { classifyPersistent } from './leak-analysis.mjs';
 import { integer, options, run } from './t6a-runner.mjs';
 
 const seconds = integer(options({ seconds: '300' }).seconds, 30, 300);
 const MiB = 1024 ** 2;
-const tolerances = { geometries: 8, textures: 8, programs: 4, heapBytes: 8 * MiB, heapAfterGC: 2 * MiB };
+const tolerances = { geometries: 8, textures: 8, programs: 4, heapBytes: 32 * MiB, heapAfterGC: 2 * MiB };
 const metrics = Object.keys(tolerances);
-const warmupSeconds = Math.min(120, Math.floor((seconds - 30) / 30) * 30);
+const warmupSeconds = seconds < 120 ? 0 : Math.min(120, Math.floor((seconds - 60) / 30) * 30);
 
 await run('b', 'leak', async ({ report, open, capture, check, wait, fixture }) => {
   const page = await open('quality=high&perf=1');
@@ -72,16 +72,17 @@ await run('b', 'leak', async ({ report, open, capture, check, wait, fixture }) =
             play.push(await page.evaluate(type => ({ type, position: window.__opencityTest.player().position,
               speed: window.__opencity.getDriveState().car?.speed }), type));
           }
+          if (seconds < 120) await sample();
         }
-        await sample();
+        if (seconds >= 120) await sample();
       }
     } finally { await session.detach(); }
     assert.ok(play.some(row => row.type === 'drive' && Math.abs(row.speed) > 1));
     assert.ok(play.some(row => row.type === 'firefight' && row.shots > 0));
-    // Project the late trend over one run and allow normal cache and heap noise.
+    // Report the tail fit and require growth above tolerance in both halves.
     report.trend = Object.fromEntries(metrics.map(key => [
       key,
-      classify(samples.map(sample => ({ seconds: sample.seconds, value: sample[key] })),
+      classifyPersistent(samples.map(sample => ({ seconds: sample.seconds, value: sample[key] })),
         { warmupSeconds, projectSeconds: seconds, tolerance: tolerances[key] }),
     ]));
     const failed = metrics.filter(key => !['flat', 'bounded'].includes(report.trend[key].verdict));

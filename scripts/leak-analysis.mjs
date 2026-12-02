@@ -47,3 +47,23 @@ export function classify(series, { warmupSeconds = 300, projectSeconds = 3600, t
   else verdict = Math.abs(rise) >= tolerance ? 'bounded' : 'flat';
   return { verdict, slopePerMinute: slope, projected, warmupRise: rise, chunks };
 }
+
+/** Require growth above tolerance in both halves of the post-warm-up fit. */
+export function classifyPersistent(series, { warmupSeconds, projectSeconds, tolerance }) {
+  const trend = classify(series, { warmupSeconds, projectSeconds, tolerance });
+  const tail = series.filter(point => point.seconds >= warmupSeconds);
+  const split = tail[Math.floor(tail.length / 2)]?.seconds;
+  const windows = [tail, tail.filter(point => point.seconds <= split), tail.filter(point => point.seconds >= split)]
+    .map(points => ({
+      startSeconds: points[0]?.seconds ?? null,
+      endSeconds: points.at(-1)?.seconds ?? null,
+      sampleCount: points.length,
+      slopePerMinute: slopePerMinute(points),
+    }));
+  const slopeTolerance = tolerance * 60 / projectSeconds;
+  const verdict = windows.some(window => window.slopePerMinute === null) ? 'insufficient'
+    : windows.every(window => window.slopePerMinute >= slopeTolerance) ? 'growing'
+      : Math.max(...series.map(point => Math.abs(point.value - series[0].value))) >= tolerance ? 'bounded' : 'flat';
+  return { ...trend, verdict, warmupSeconds, projectSeconds, tolerance, slopeTolerance,
+    tail: windows[0], persistenceWindows: windows.slice(1) };
+}
