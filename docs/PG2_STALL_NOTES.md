@@ -52,3 +52,5 @@ Prewarming moves GPU residency and asset loading earlier in the session. It adds
 ## Verification
 
 `npm test` passed 74 tests in the shared checkout. The first fresh hardware smoke hit its 14-second HIGH startup deadline. The follow-up overlaps vehicle fetch and decode with rig uploads and yields between staged draws. The 55-check hardware smoke remains unverified for that revision.
+
+The startup path now schedules its first city frame before loading speculative vehicle LODs or warming pooled actors. It submits one staged upload per task, with at least 32 ms between submissions. Staged draws use a private framebuffer, and each live object returns to its parent before gameplay can run again. Blood particles and splats get one staged draw on tiers that enable them. The GPU benchmark and the smoke's renderer resource comparison still wait for the background uploads to settle. Scenario readiness checks use the first city frame and keep their original deadlines.

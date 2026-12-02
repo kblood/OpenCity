@@ -65,7 +65,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   const offs = [];
   const bluntCooldown = createBluntCooldown();
   let quality = COMBAT_QUALITY.MEDIUM;
-  let gore;
+  let gore, goreRoot;
   let pedestrians;
   let fire;
   let health = HEALTH, armor = ARMOR;
@@ -89,7 +89,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   }
 
   function readyGore() {
-    gore ??= createGoreEffects(THREE, scene, { config: goreConfig(COMBAT_QUALITY.HIGH) });
+    if (!gore) {
+      goreRoot = new THREE.Group();
+      scene.add(goreRoot);
+      gore = createGoreEffects(THREE, goreRoot, { config: goreConfig(COMBAT_QUALITY.HIGH) });
+    }
     if (gore.stats().particles === 0) gore.setConfig(goreConfig(quality));
     return gore;
   }
@@ -267,6 +271,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     pedestrians?.dispose();
     fire?.dispose();
     gore?.dispose();
+    goreRoot?.removeFromParent();
     fx.dispose();
     view.dispose();
     audio.dispose();
@@ -319,6 +324,24 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   );
 
   const api = {
+    warmGore(draw) {
+      if (!quality.blood || gore) return;
+      readyGore();
+      const blood = goreRoot.getObjectByName('gore-blood');
+      const splats = goreRoot.getObjectByName('gore-splats');
+      // Upload one vertex and one instance without changing the pool or its random seed.
+      const visible = blood.visible;
+      blood.visible = true;
+      blood.geometry.setDrawRange(0, 1);
+      splats.count = 1;
+      try {
+        draw(goreRoot);
+      } finally {
+        blood.visible = visible;
+        blood.geometry.setDrawRange(0, 0);
+        splats.count = 0;
+      }
+    },
     setQuality(tier) {
       quality = COMBAT_QUALITY[tier];
       pedestrians.setQuality(quality);

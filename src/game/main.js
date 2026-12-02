@@ -89,6 +89,7 @@ async function start() {
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
   let starting = true;
+  let activationReady = Promise.resolve();
   let raf = 0;
   let idleTimer = 0;
   let messageTimer = 0;
@@ -423,10 +424,6 @@ async function start() {
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     window.addEventListener('resize', resize, { signal: events.signal });
-    if (!test || params.get('activationWarmup') !== 'off') {
-      await warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots],
-        vehicles.warmRoots(QUALITY_NAMES[level], events.signal), events.signal);
-    }
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
     if (test) {
@@ -483,6 +480,7 @@ async function start() {
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         getFrameCount: () => renders,
+        waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         combat: { getState: combat.stats, aimAt: combat.aimAt },
         getState() {
@@ -514,6 +512,17 @@ async function start() {
     }, { signal: events.signal });
     starting = false;
     wake();
+    if (!test || params.get('activationWarmup') !== 'off') {
+      // The first game frame takes priority over speculative model loads and uploads.
+      activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+        .then(() => {
+          events.signal.throwIfAborted();
+          return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots],
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal);
+        }).catch(error => {
+          if (!events.signal.aborted) console.error(error);
+        });
+    }
   } catch (error) {
     if (events.signal.aborted) return;
     events.abort();

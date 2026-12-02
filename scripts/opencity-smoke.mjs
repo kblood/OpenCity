@@ -266,7 +266,7 @@ async function smoke() {
   timestamps.push(await newestFile(resolve(root, 'src/game')));
   timestamps.push(await newestFile(resolve(root, 'src/systems')));
   assert.ok(Math.max(...timestamps) <= (await stat(index)).mtimeMs, 'dist is older than the game source. Run npm run build.');
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5328 } });
+  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5328), strictPort: true } });
   const base = server.resolvedUrls.local[0];
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
@@ -333,6 +333,7 @@ async function smoke() {
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);
   report.loadSeconds = Number(((Date.now() - started) / 1000).toFixed(2));
   report.checks.push('Production build loaded with CharacterCreator and HIGH selected by query');
+  await page.evaluate(() => window.__opencity.waitForActivation());
   for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) await captureTier(tier, tier === 'HIGH');
   assert.ok(report.tiers.HIGH.calls > report.tiers.MINIMAL.calls);
   assert.ok(report.tiers.HIGH.triangles > report.tiers.MINIMAL.triangles);

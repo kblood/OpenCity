@@ -152,6 +152,7 @@ async function benchmark(page, base, tier, scenario, backend) {
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
     { timeout: 45_000, polling: 100 });
+  await page.evaluate(() => window.__opencity.waitForActivation());
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
   if (backend.angle !== 'default') assert.equal(device.backend?.toLowerCase(), backend.angle, `ANGLE fallback: ${device.renderer}`);
