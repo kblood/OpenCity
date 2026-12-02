@@ -54,3 +54,16 @@ Prewarming moves GPU residency and asset loading earlier in the session. It adds
 `npm test` passed 74 tests in the shared checkout. The first fresh hardware smoke hit its 14-second HIGH startup deadline. The follow-up overlaps vehicle fetch and decode with rig uploads and yields between staged draws. The 55-check hardware smoke remains unverified for that revision.
 
 The startup path now schedules its first city frame before loading speculative vehicle LODs or warming pooled actors. It submits one staged upload per task, with at least 32 ms between submissions. Staged draws use a private framebuffer, and each live object returns to its parent before gameplay can run again. Blood particles and splats get one staged draw on tiers that enable them. The GPU benchmark and the smoke's renderer resource comparison still wait for the background uploads to settle. Scenario readiness checks use the first city frame and keep their original deadlines.
+
+The hardware readiness probe measured seconds from the browser load event through the first city frame. Each cell has one sample per mode. The enabled query ran before the disabled query in each pair. The pre-prewarm build ignores that query, so its measurements show the size of the order effect.
+
+| Tier | Pre-prewarm enabled / disabled | c043b56 enabled / disabled | Background warmup enabled / disabled |
+|---|---:|---:|---:|
+| HIGH | 8.16 / 6.14 | 12.50 / 6.02 | 8.03 / 6.10 |
+| MEDIUM | 7.22 / 5.10 | 11.93 / 5.37 | 6.99 / 5.18 |
+| LOW | 6.58 / 4.55 | 11.59 / 4.74 | 6.50 / 4.59 |
+| MINIMAL | 4.21 / 4.36 | 9.17 / 4.55 | 4.35 / 4.20 |
+
+The original staged uploads added roughly 4–7 seconds to readiness in the paired c043b56 samples. The background implementation's differences are comparable to the order effect in the pre-prewarm build. Navigation also releases the old WebGL context, and the staging light uses a 16×16 shadow map because the warmup only needs the shader variant.
+
+The historical hardware smoke at fc3d284^ reached 30 checks. The overturned car began at rest in midair, so the first stopped sample could qualify before gravity advanced. The revised fixture waits for physics to advance. The f0f1baa smoke passed 55/55. The c043b56 smoke reached 26 checks before timing out on police arrival. Wanted registered and the responding unit was at a red light. The next green began 0.7 seconds after the 36-second deadline. That fixture now allows 50 seconds for the 44.5-second signal cycle and the remaining travel.
