@@ -5,7 +5,7 @@ export const FIXED_STEP = 1 / 120;
 export const COLLISION = { city: 1, player: 2, pedestrian: 4, vehicle: 8 };
 
 export { preloadPhysics };
-export const DEFAULT_PHYSICS = 'cannon';
+export const DEFAULT_PHYSICS = 'jolt';
 export const isPhysicsBackend = value => value === 'cannon' || value === 'jolt';
 const PHYSICS_QUALITY = {
   high: { iterations: 16, ccdSpeedThreshold: 16, sleepSpeedLimit: 0.08 },
