@@ -307,6 +307,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       effects,
       frameTimes,
       wanted: () => life.debug().wanted,
+      crime: lifeTest.crime,
       crossing(intersection) {
         return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
       },

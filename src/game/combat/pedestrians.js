@@ -151,7 +151,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       fleeUntil: 0, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, nextHit: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
-      sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0,
+      sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null,
       groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       generation: (actor.generation ?? 0) + 1 });
     plan(actor);
@@ -251,7 +251,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.root.visible = actor.visible;
       actor.character.root.visible = actor.near;
       actor.proxy.visible = actor.visible && !actor.near;
-      if (actor.cap) actor.cap.visible = Boolean(actor.guard && actor.near);
+      if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
       if (!actor.agent.dead && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
     }
@@ -281,6 +281,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   function move(actor, dt, now) {
     const { agent } = actor;
     const position = agent.position;
+    if (actor.scripted?.goal) return scriptedMove(actor, dt);
     if (!actor.guard && !actor.edge.crossing && actor.reportUntil > now && actor.reportUntil - now < 0.55) {
       actor.mode = 'report';
       return false;
@@ -345,6 +346,44 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (flatDistance(position, next) > 1e-6 &&
       !blocked({ ...position, y: position.y + 0.65 }, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
     return true;
+  }
+
+  // Ambient-crime actors (criminals and arresting officers) walk straight to a goal the crime system sets.
+  function scriptedMove(actor, dt) {
+    const { agent, scripted } = actor;
+    const position = agent.position;
+    const distance = flatDistance(position, scripted.goal);
+    if (distance <= scripted.reach) {
+      scripted.arrived = true;
+      actor.mode = 'idle';
+      return false;
+    }
+    scripted.arrived = false;
+    actor.mode = scripted.speed > 3 ? 'flee' : 'wander';
+    pushToward(agent, steer, scripted.goal, scripted.speed);
+    const { velocity } = agent.intent;
+    const ahead = { x: position.x + velocity.x * (dt + 0.14), y: position.y + 0.65, z: position.z + velocity.z * (dt + 0.14) };
+    if (blocked({ ...position, y: position.y + 0.65 }, ahead)) {
+      scripted.stuck += dt;
+      return true;
+    }
+    scripted.stuck = 0;
+    scripted.moved = true;
+    stepBody(position, agent.intent, Math.min(dt, distance / Math.max(0.01, agent.intent.speed)));
+    return true;
+  }
+
+  // After a scripted walk the actor is off the sidewalk graph it was spawned on. Rejoin the graph at the nearest
+  // sidewalk point by walking there, so the normal steering never resumes from a stale edge (which snaps the body).
+  function rejoinGraph(actor) {
+    if (!actor.scripted?.moved) return;
+    actor.scripted.moved = false;
+    const { x, y, z } = actor.agent.position;
+    const near = graph.nearest(makePoint(x, y, z));
+    if (!near) return;
+    Object.assign(actor, { edge: near.edge, goal: near.edge.to, route: [], escape: [], destination: null, idleUntil: 0, crossing: null,
+      entry: flatDistance(near.position, actor.agent.position) > 0.06 ? near.position : null });
+    scheduler.paths.cancel(`sidewalk:${actor.id}`);
   }
 
   function updateBody(actor) {
@@ -527,7 +566,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         const position = actor.agent.position;
         const before = { ...position };
         present(actor, now);
-        const attempted = elapsed > 0 && moving && actor.fixture !== 'hold' &&
+        const attempted = elapsed > 0 && moving && actor.fixture !== 'hold' && !actor.scripted?.hold &&
           (!reaction || reaction === 'standing' || reaction === 'recovering') && move(actor, elapsed, now);
         const motion = pedestrianMotion(before, position, elapsed, actor.yaw);
         actor.yaw = actor.guard ? actor.guard.intent.face : motion.yaw;
@@ -593,6 +632,86 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     return spare.id;
   }
 
+  // --- Ambient crime API (additive): scripted actors for criminals and arresting officers. ---
+  function script(point, now, { role = 'criminal', cap = false, speed = 2.6, goal = null, reach = 0.35 } = {}) {
+    let spare = actors.find(actor => actor.expired && actor.reserved);
+    if (!spare && !cap) spare = ambient.find(actor => recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+    if (!spare) return null;
+    const sidewalk = graph.nearest(makePoint(...point));
+    if (!sidewalk) return null;
+    const { x, y, z } = sidewalk.position;
+    recycle(spare, makePoint(x, y, z), sidewalk.edge);
+    spare.protected = true;
+    spare.scripted = { role, cap: cap && Boolean(spare.cap), speed, reach, arrived: false, stuck: 0, hold: false,
+      goal: goal && { x: goal.x, z: goal.z } };
+    scheduler.invalidate('pedestrians');
+    return spare.id;
+  }
+
+  function walk(id, goal, speed) {
+    const actor = byId.get(id);
+    if (!actor?.scripted || actor.expired || actor.agent.dead) return false;
+    const s = actor.scripted;
+    s.goal = { x: goal.x, z: goal.z };
+    if (speed) s.speed = speed;
+    s.hold = false;
+    actor.fleeUntil = 0;
+    return true;
+  }
+
+  function holdActor(id, hold, mode = 'idle') {
+    const actor = byId.get(id);
+    if (!actor || actor.expired || actor.agent.dead || actor.guard) return false;
+    actor.scripted ??= { role: 'held', cap: false, speed: 0, reach: 0.35, arrived: false, stuck: 0, hold: false, goal: null };
+    actor.scripted.hold = hold;
+    actor.scripted.goal = null;
+    actor.protected = true;
+    if (!hold) rejoinGraph(actor);
+    if (hold) {
+      actor.mode = mode;
+      actor.fleeUntil = 0;
+    } else if (actor.scripted.role === 'held') {
+      actor.scripted = null;
+    }
+    return true;
+  }
+
+  function fleeScripted(id, from, now) {
+    const actor = byId.get(id);
+    if (!actor || actor.expired || actor.agent.dead) return false;
+    if (actor.scripted) { actor.scripted.goal = null; actor.scripted.hold = false; rejoinGraph(actor); }
+    flee(actor, makePoint(from.x, actor.agent.position.y, from.z), now);
+    return true;
+  }
+
+  function release(id, mode = 'expire') {
+    const actor = byId.get(id);
+    if (!actor) return false;
+    if (mode !== 'expire') rejoinGraph(actor);
+    actor.scripted = null;
+    if (mode === 'expire') expire(actor);
+    else {
+      actor.protected = false;
+      actor.mode = 'wander';
+    }
+    scheduler.invalidate('pedestrians');
+    return true;
+  }
+
+  function personState(id) {
+    const actor = byId.get(id);
+    if (!actor || actor.expired) return null;
+    const { x, y, z } = actor.agent.position;
+    return { position: { x, y, z }, alive: !actor.agent.dead, speed: actor.groundSpeed, arrived: Boolean(actor.scripted?.arrived),
+      stuck: actor.scripted?.stuck ?? 0, visible: actor.visible, mode: actor.mode, health: actor.health };
+  }
+
+  // Ambient pedestrians that a mugger may pick: alive, free, not police and not part of another scene.
+  function candidates(x, z, radius) {
+    return scheduler.spatial.query(x, z, radius, person => person.kind === 'pedestrian' && !person.agent.dead &&
+      !person.expired && !person.guard && !person.protected && !person.fixture && !person.crossing && !person.scripted && !person.reserved);
+  }
+
   if (test) {
     let fixtures = [];
     function place(positions, kind) {
@@ -647,6 +766,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     *telemetryAgents() {
       for (const actor of actors) {
         if (actor.expired) continue;
+        const reaction = actor.reactor?.state;
         const script = actor.scripted;
         const kind = actor.guard || script?.role === 'officer' ? 'police' :
           script?.role === 'criminal' ? 'criminal' : 'pedestrian';
@@ -674,6 +794,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     hit,
     occupant,
+    crime: { script, walk, hold: holdActor, flee: (id, from, now) => fleeScripted(id, from, now), release, state: personState, candidates },
     get officers() { return actors.filter(actor => actor.guard && !actor.agent.dead)
       .map(actor => ({ id: actor.id, position: actor.agent.position, range: 48 })); },
     clearOfficers() {
@@ -722,7 +843,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       let dirty = changed;
       changed = false;
       for (const actor of actors) {
-        if (actor.protected && !actor.guard && !actor.fixture && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
+        if (actor.protected && !actor.guard && !actor.fixture && !actor.scripted && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
           actor.protected = false;
           if (actor.reserved) actor.deathAt = now;
         }

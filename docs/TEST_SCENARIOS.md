@@ -60,3 +60,24 @@ test.car(cars[1]).engineStage;
 ```
 
 After building, run `node scripts/vehicle-damage-smoke.mjs` to check the four stages and capture the lineup and HUD in `test-results/opencity-damage/`.
+
+## Ambient crime
+
+`window.__opencityTest.crime` drives the NPC crime system described in `docs/AMBIENT_CRIME.md`.
+
+- `trigger(type, { seed, near })` forces an incident now, ignoring the frequency timer and the tier cap. `type` is `'carjack'` or `'mugging'`; `seed` fixes the incident's random choices; `near` is `{ x, z }` or `[x, z]` (default: the player). It returns `{ id }` or `{ error }` (for example when no stopped car or pedestrian is available yet, in which case retry a moment later).
+- `incidents()` returns snapshots of every open incident plus the most recent finished ones, with `state`, `phase`, `outcome`, ids, `unitIds` and timestamps.
+- `setRate(x)` scales the ambient frequency (`1` = about one incident per 80 s, `0` = none; forced incidents still work).
+- `stats()` and `abandonAll()` report counters and close every open incident as `abandoned`.
+
+```js
+const test = window.__opencityTest;
+const { id } = test.crime.trigger('carjack', { seed: 21 });
+// ...wait; then:
+test.crime.incidents().find(item => item.id === id).outcome; // 'arrested' | 'escaped' | 'suspect-killed' | 'abandoned'
+test.wanted().stars; // stays 0: NPC crimes never raise the player's wanted level
+```
+
+Events go out on `window.__opencity.on(...)`: `crime:committed`, `incident:reported`, `incident:dispatched`, `incident:pursuit`, `incident:resolved`.
+
+After building, run `OPENCITY_SMOKE_GPU=1 node scripts/crime-smoke.mjs` (port 5441) to force a carjack and a mugging and wait for both to resolve; it writes `test-results/crime/`.

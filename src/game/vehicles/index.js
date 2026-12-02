@@ -634,6 +634,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return true;
     },
     holdTraffic(actor) { return carjack.state?.id === actor.id; },
+    // Opens or closes a panel on a rail-or-physics traffic car (ambient crime carjacks).
+    setTrafficPart(id, part, fraction) {
+      const car = lookup.get(id);
+      if (!car?.ambient) return false;
+      const changed = core.setPart(id, part, fraction);
+      if (changed) { movingPanels.add(id); invalidate(); }
+      return changed;
+    },
     trafficPose(actor) {
       const car = lookup.get(actor.id);
       if (!car) return null;

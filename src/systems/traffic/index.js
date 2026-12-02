@@ -157,7 +157,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
       const phase = signalPhase(now, signalOffset(intersection));
-      return phase.green === next.group || car.committed === next.id;
+      return phase.green === next.group || car.committed === next.id || Boolean(car.criminal?.reckless);
     }
     if (car.waited === null || car.gate !== intersection.id) {
       car.waited = now;
@@ -334,7 +334,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.honkAt = now + 3 + random() * 2;
       emit('traffic:honk', car);
     }
-    const pace = car.role === 'police' ? 1.12 : car.escapeUntil > now ? 1.14 : car.pace;
+    const pace = car.role === 'police' ? 1.12 : car.criminal?.pace ?? (car.escapeUntil > now ? 1.14 : car.pace);
     let target = edge.speedLimit * pace * (siren ? 0.53 : 1);
     const changed = laneChange(car, edge, target, playerBlocked, siren);
     if (changed) {
@@ -359,6 +359,11 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     const stop = edge.length - car.s - STOP_MARGIN;
     if (!permit && stop < gap.gap) {
       gap.gap = stop;
+      gap.speed = 0;
+    }
+    // A halted car (boxed in by police, or held for an ambient crime) brakes to a stop in place.
+    if (car.haltUntil > now) {
+      gap.gap = Math.min(gap.gap, Math.max(0.5, car.speed * car.speed / 9));
       gap.speed = 0;
     }
     const acceleration = idmAcceleration(car.speed, target, gap.gap, gap.speed);
@@ -494,13 +499,13 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const lane = network.byId.get(laneId);
       return lane?.kind === 'lane' ? create(lane, Math.min(lane.length, Math.max(0, s)), options) : null;
     },
-    dispatch(position, target, role = 'police') {
+    dispatch(position, target, role = 'police', { avoid } = {}) {
       const goal = target && this.nearestLane(target);
       const candidates = network.lanes.filter(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const distance = dist(at, position);
         return distance > 32 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
-          !network.isClosed(lane.id) && !scheduler.spatial.query(at.x, at.z, 8, ordinary).length;
+          !network.isClosed(lane.id) && !scheduler.spatial.query(at.x, at.z, 8, ordinary).length && !avoid?.(at);
       }).map(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const radial = dist(at, position);
@@ -554,6 +559,21 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         scheduler.paths.cancel(id);
         adapter.control?.(car, PARK);
       }
+      return true;
+    },
+    // Ambient crime hooks: stop a car in place, or mark it as a fleeing criminal (faster, runs signals, never culled).
+    halt(id, seconds) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.haltUntil = seconds > 0 ? now + seconds : 0;
+      if (seconds > 0) car.heldUntil = Math.max(car.heldUntil, car.haltUntil);
+      return true;
+    },
+    setCriminal(id, options) {
+      const car = cars.get(id);
+      if (!car || car.role !== 'civilian') return false;
+      car.criminal = options ? { pace: 1.2, reckless: true, ...options } : null;
+      car.heldUntil = options ? Infinity : now + 2;
       return true;
     },
     collision(id, until) { const car = cars.get(id); if (car) car.heldUntil = Math.max(car.heldUntil, until); },

@@ -5,7 +5,7 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const RESPONSE = Object.freeze({
   dispatchSpacing: 1.4, retarget: 1.2, trackWindow: 18, sightRange: 55, engageRange: 26, boxRange: 15, boxSeconds: 2.8,
   haltSeconds: 90, stopSpeed: 0.8, arrestRange: 2.1, surrender: 0.62, deployRange: 34, maxOfficers: 2,
-  officerSpeed: 4.3, runSeconds: [14, 22], carCatch: 3, escapeAfter: 34, escapeRange: 60, noOfficerArrest: 3.5, maxAge: 260, evadeEvery: 3.4,
+  officerSpeed: 4.3, runSeconds: [14, 22], carCatch: 3, escapeAfter: 34, escapeRange: 60, noOfficerArrest: 3.5, maxAge: 125, evadeEvery: 3.4,
   officerRetry: 2, reportDeadline: 45,
 });
 
@@ -199,6 +199,6 @@ export function evade(entry, { world, now, config = RESPONSE }) {
   for (const unit of r.units.values()) {
     if (unit.position && unit.distance < best) { best = unit.distance; from = unit.position; }
   }
-  if (entry.mode === 'vehicle') world.routeCar(incident.suspectVehicleId, { awayFrom: from });
+  if (entry.mode === 'vehicle') world.routeCar(incident.suspectVehicleId, { awayFrom: from, rng: entry.rng });
   else world.flee(incident.suspectActorId, from);
 }

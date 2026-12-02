@@ -2,11 +2,13 @@ import * as THREE from 'three';
 import { createRng } from '../../vendor/extensions/ai/math.js';
 import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem, signalOffset, signalPhase } from '../../systems/traffic/index.js';
 import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
+import { CRIME_QUALITY, createCrimeSystem, playerDemand } from '../../systems/crime/index.js';
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { traceVehicle } from '../vehicles/trace.js';
 import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
+import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
 
 const asPoint = ([x, y, z]) => ({ x, y, z });
@@ -68,15 +70,39 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       .map(person => ({ id: person.id, delay: person.guard ? 0.35 : 1.25 + person.rng.next() * 0.65 }));
   }
 
+  // Officers and police cars (the player's pursuit and ambient incident units) who can see a point.
+  function officerReports(at) {
+    return [
+      ...pedestrians.officers,
+      ...[...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
+      ...crimeWorld.unitPositions(),
+    ].filter(unit => dist(unit.position, at) < 33 && lineOfSight(unit.position, at))
+      .map(unit => ({ id: unit.id, delay: 0.32, official: true }));
+  }
+
+  // Ambient crime: NPC criminals, witnesses and a share of the police pool. It never calls wanted.crime().
+  let watched = { x: 0, z: 0 };
+  const crimeWorld = createCrimeWorld({
+    city, traffic, pedestrians, vehicles, host, visibleAt, lineOfSight, witnesses, officerReports,
+    time: () => time, observer: () => watched, quality: () => quality,
+    pool() {
+      const capacity = WANTED_QUALITY[quality].units;
+      return { capacity, playerDemand: playerDemand(wanted.stars, capacity), playerHeld: units.size + (testPatrols?.size ?? 0) };
+    },
+    // Called when the player's wanted level takes a unit back; false when nobody wants it.
+    release(actor) {
+      if (!wanted.stars) return false;
+      units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: time });
+      return true;
+    },
+  });
+  const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality });
+
   function crime(type, position, candidates, exclude) {
     if (!enabled) return;
     const at = asPoint(position);
     const observer = vehicles.target;
-    const nearPolice = [
-      ...pedestrians.officers,
-      ...[...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
-    ].filter(unit => dist(unit.position, at) < 33 && lineOfSight(unit.position, at))
-      .map(unit => ({ id: unit.id, delay: 0.32, official: true }));
+    const nearPolice = officerReports(at);
     const reports = [...nearPolice, ...(candidates ?? witnesses(at, exclude))];
     // The occupied victim is the witness once safely out of the car.
     if (type !== 'gunshot' && type !== 'breakIn' && type !== 'killing' && dist(at, observer) < 5 && exclude) {
@@ -113,7 +139,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const ideal = Math.min(config.units, stars + (stars > 2 ? 1 : 0));
       // A test patrol reserves this slot until entry starts and it joins units.
       if (units.size + (testPatrols?.size ?? 0) < ideal) {
-        const actor = traffic.dispatch(target, target);
+        const actor = crimeWorld.lend(target) ?? traffic.dispatch(target, target);
         if (actor) {
           units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now });
           host.emit('police:dispatched', { id: actor.id, modelId: trafficModel(actor), stars, position: asArray(actor.pose) });
@@ -178,6 +204,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     scheduler.register('wanted', {
       rate: () => wanted.active || units.size ? WANTED_QUALITY[quality].hz : 0,
       update: (dt, now, { observer }) => updatePolice(observer, now, dt),
+    }),
+    scheduler.register('crime', {
+      rate: context => crimes.active || crimeWorld.busy ? CRIME_QUALITY[quality].hz
+        : context.active && CRIME_QUALITY[quality].concurrent && crimes.rate > 0 ? 1 : 0,
+      update(dt, now, context) {
+        crimes.tick(now, { running: context.active });
+        crimeWorld.tick(now);
+      },
     }),
     scheduler.register('parked-cars', {
       rate: context => context.lodDirty || context.active || vehicles.active ? (context.active ? 10 : 5) : 0,
@@ -348,6 +382,17 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return [...traffic.cars].filter(car => traffic.network.byId.get(car.edge).intersection === id).map(car => car.id);
     },
     remove(id) { testPatrols.delete(id); traffic.remove(id, 'scenario'); },
+    // Force and inspect ambient incidents. `near` is [x, z], [x, y, z] or { x, z }.
+    crime: {
+      trigger(type, { seed, near } = {}) {
+        const at = Array.isArray(near) ? { x: near[0], z: near.at(-1) } : near;
+        return crimes.trigger(type, { seed, near: at });
+      },
+      incidents: () => crimes.incidents(),
+      setRate: value => crimes.setRate(value),
+      stats: () => crimes.stats(),
+      abandonAll: () => crimes.abandonAll(),
+    },
   };
 
   return {
@@ -356,7 +401,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     get wanted() { return wanted; },
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
-    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); },
+    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },
+    get crime() { return crimes; },
     phase(id) { return traffic.phase(id); },
     canCross(id) {
       const phase = traffic.phase(id);
@@ -366,6 +412,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     tick(now, { running, enabled: ambient, observer, lodDirty }) {
       time = now;
+      watched = observer;
       enabled = ambient;
       active = enabled && running;
       const wasActive = lastWasActive;
@@ -436,7 +483,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),
         cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
           yaw: car.pose.yaw, speed: car.speed, physics: car.physics, passenger: car.passenger, s: car.s })),
-        wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length } };
+        wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length },
+        crime: crimes.stats() };
     },
     spawnStopped(laneId) {
       const lane = traffic.network.byId.get(laneId);
@@ -455,6 +503,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     dispose() {
       for (const off of offs) off();
+      crimes.dispose();
+      crimeWorld.cleanup();
       for (const body of policeBodies.values()) physics.remove(body);
       policeBodies.clear();
       traffic.dispose();
