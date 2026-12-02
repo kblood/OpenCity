@@ -19,7 +19,7 @@ export function integer(value, min, max) {
   return number;
 }
 
-export async function run(lane, name, exercise) {
+export async function run(lane, name, exercise, { watchdogSeconds = 410 } = {}) {
   const started = Date.now();
   const out = resolve(root, 'test-results/t6a', lane, name + '-' + new Date().toISOString().replaceAll(':', '-'));
   await mkdir(out, { recursive: true });
@@ -28,14 +28,14 @@ export async function run(lane, name, exercise) {
   const save = () => writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   const watchdog = setTimeout(() => {
     report.elapsedMs = Date.now() - started;
-    report.failure = 'Runtime exceeded 410 seconds';
+    report.failure = 'Runtime exceeded ' + watchdogSeconds + ' seconds';
     console.log('FAIL harness ' + report.failure);
     try { writeFileSync(resolve(out, 'timeout.json'), JSON.stringify(report, null, 2) + '\n'); }
     finally {
       browser?.process()?.kill();
       process.exit(1);
     }
-  }, 410_000);
+  }, watchdogSeconds * 1000);
   const screenshot = label => page.screenshot({ path: resolve(out, label + '.png') });
   const check = async (label, action) => {
     const start = Date.now();

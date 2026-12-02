@@ -1,23 +1,17 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { classify } from './leak-analysis.mjs';
 import { integer, options, run } from './t6a-runner.mjs';
 
 const seconds = integer(options({ seconds: '300' }).seconds, 30, 300);
-const metrics = ['geometries', 'textures', 'programs', 'heapBytes', 'heapAfterGC'];
-
-function trend(samples, key) {
-  const x = samples.map(sample => sample.seconds / 60);
-  const y = samples.map(sample => sample[key]);
-  const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
-  const xMean = average(x), yMean = average(y);
-  const variance = x.reduce((sum, value) => sum + (value - xMean) ** 2, 0);
-  const covariance = x.reduce((sum, value, index) => sum + (value - xMean) * (y[index] - yMean), 0);
-  return { min: Math.min(...y), max: Math.max(...y), delta: y.at(-1) - y[0],
-    perMinute: variance ? covariance / variance : null };
-}
+const MiB = 1024 ** 2;
+const tolerances = { geometries: 8, textures: 8, programs: 4, heapBytes: 8 * MiB, heapAfterGC: 2 * MiB };
+const metrics = Object.keys(tolerances);
+const warmupSeconds = Math.min(120, Math.floor((seconds - 30) / 30) * 30);
 
 await run('b', 'leak', async ({ report, open, capture, check, wait, fixture }) => {
   const page = await open('quality=high&perf=1');
+  await page.evaluate(() => window.__opencity.waitForActivation());
   await capture();
   await check('mixed-play-memory', async () => {
     const samples = report.samples = [];
@@ -84,8 +78,15 @@ await run('b', 'leak', async ({ report, open, capture, check, wait, fixture }) =
     } finally { await session.detach(); }
     assert.ok(play.some(row => row.type === 'drive' && Math.abs(row.speed) > 1));
     assert.ok(play.some(row => row.type === 'firefight' && row.shots > 0));
-    const warmed = samples.slice(samples.length >= 5 ? 2 : 0);
-    report.trend = Object.fromEntries(metrics.map(key => [key, trend(warmed, key)]));
+    // Project the late trend over one run and allow normal cache and heap noise.
+    report.trend = Object.fromEntries(metrics.map(key => [
+      key,
+      classify(samples.map(sample => ({ seconds: sample.seconds, value: sample[key] })),
+        { warmupSeconds, projectSeconds: seconds, tolerance: tolerances[key] }),
+    ]));
+    const failed = metrics.filter(key => !['flat', 'bounded'].includes(report.trend[key].verdict));
+    assert.deepEqual(failed, [], 'Unacceptable memory trends: ' +
+      failed.map(key => key + ' (' + report.trend[key].verdict + ')').join(', '));
     return report.trend;
   });
 });

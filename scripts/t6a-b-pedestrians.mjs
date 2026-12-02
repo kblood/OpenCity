@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
+import { COMBAT_QUALITY } from '../src/game/combat/quality.js';
 import { generateCity } from '../src/game/city/generate.js';
 import { integer, options, run } from './t6a-runner.mjs';
 
@@ -10,66 +11,73 @@ const seconds = integer(args.seconds, 1, 300);
 const city = generateCity();
 
 await run('b', 'pedestrians-' + tier.toLowerCase(), async ({ report, open, capture, check, wait, fixture, screenshot }) => {
-  const collisionPage = await open('quality=high');
-  await capture();
-  await check('car-hits-pedestrian', async () => {
-    const { car, people } = await fixture('explosion-blast', { distances: [12] });
-    await collisionPage.evaluate(id => {
-      const test = window.__opencityTest;
-      test.setDamageStage(id, 'clean');
-      window.__t6aHits = [];
-      window.__opencity.on('combat:pedestrian-hit', event => {
-        window.__t6aHits.push({ ...event, effects: test.effects() });
-        if (event.cause !== 'car' || window.__t6aGore) return;
-        const start = performance.now();
-        const peaks = window.__t6aGore = { particles: 0, bloodDecals: 0, done: false };
-        function sample(now) {
-          const effects = test.effects();
-          for (const key of ['particles', 'bloodDecals']) peaks[key] = Math.max(peaks[key], effects[key]);
-          peaks.done = now - start >= 1500;
-          if (!peaks.done) requestAnimationFrame(sample);
-        }
-        sample(start);
-      });
-    }, car);
-    // The blast fixture holds pedestrians east of the car. Rotate the saved
-    // chassis toward them and restore it through the normal checkpoint path.
-    await collisionPage.keyboard.press('k');
-    await collisionPage.evaluate(id => {
-      const key = 'opencity:quicksave:1704';
-      const saved = JSON.parse(localStorage.getItem(key));
-      const { core, dynamics } = saved.state.driving;
-      const yaw = Math.PI / 2;
-      core.vehicles.find(car => car.id === id).heading = yaw;
-      const car = dynamics.vehicles.find(car => car.id === id);
-      car.coreMotion.heading = yaw;
-      car.motion.quaternion = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-      localStorage.setItem(key, JSON.stringify(saved));
-    }, car);
-    await collisionPage.keyboard.press('l');
-    await collisionPage.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
-    await collisionPage.keyboard.press('f');
-    await wait(id => window.__opencityTest.player().car === id, car);
-    await collisionPage.keyboard.down('w');
-    try {
-      await wait(ids => window.__t6aHits.some(hit => ids.includes(hit.id) && hit.cause === 'car'), people);
-    } finally {
-      await collisionPage.keyboard.up('w');
-      report.collision = await collisionPage.evaluate((id, people) => ({
-        hits: window.__t6aHits, car: window.__opencityTest.car(id),
-        people: people.map(window.__opencityTest.person), effects: window.__opencityTest.effects(),
-      }), car, people);
-    }
-    assert.ok(report.collision.hits.some(hit => people.includes(hit.id) && hit.cause === 'car' && hit.reaction !== 'none'));
-    return report.collision;
-  });
-  await check('car-hit-gore', async () => {
-    assert.ok(report.collision?.hits.some(hit => hit.cause === 'car'), 'Collision prerequisite failed');
-    await wait(() => window.__t6aGore?.done);
-    const peaks = report.collisionGore = await collisionPage.evaluate(() => window.__t6aGore);
-    assert.ok(peaks.particles > 0 || peaks.bloodDecals > 0, 'No blood particles or decals after a confirmed car hit');
-    return peaks;
-  });
+  for (const [quality, caps] of Object.entries(COMBAT_QUALITY)) {
+    const collisionPage = await open('quality=' + quality.toLowerCase());
+    await capture();
+    await check('car-hits-pedestrian-' + quality.toLowerCase(), async () => {
+      const { car, people } = await fixture('explosion-blast', { distances: [12] });
+      await collisionPage.evaluate((id, people) => {
+        const test = window.__opencityTest;
+        test.setDamageStage(id, 'clean');
+        window.__t6aHits = [];
+        window.__opencity.on('combat:pedestrian-hit', event => {
+          window.__t6aHits.push(event);
+          if (event.cause !== 'car' || !people.includes(event.id) || window.__t6aGore) return;
+          const start = performance.now();
+          const peaks = window.__t6aGore = { particles: 0, bloodDecals: 0, done: false };
+          function sample(now) {
+            const effects = test.effects();
+            for (const key of ['particles', 'bloodDecals']) peaks[key] = Math.max(peaks[key], effects[key]);
+            peaks.done = now - start >= 1500;
+            if (!peaks.done) requestAnimationFrame(sample);
+          }
+          requestAnimationFrame(sample);
+        });
+      }, car, people);
+      // The blast fixture holds pedestrians east of the car. Rotate the saved
+      // chassis toward them and restore it through the normal checkpoint path.
+      await collisionPage.keyboard.press('k');
+      await collisionPage.evaluate(id => {
+        const key = 'opencity:quicksave:1704';
+        const saved = JSON.parse(localStorage.getItem(key));
+        const { core, dynamics } = saved.state.driving;
+        const yaw = Math.PI / 2;
+        core.vehicles.find(car => car.id === id).heading = yaw;
+        const car = dynamics.vehicles.find(car => car.id === id);
+        car.coreMotion.heading = yaw;
+        car.motion.quaternion = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+        localStorage.setItem(key, JSON.stringify(saved));
+      }, car);
+      await collisionPage.keyboard.press('l');
+      await collisionPage.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
+      await collisionPage.keyboard.press('f');
+      await wait(id => window.__opencityTest.player().car === id, car);
+      await collisionPage.keyboard.down('w');
+      try {
+        await wait(ids => window.__t6aHits.some(hit => ids.includes(hit.id) && hit.cause === 'car'), people);
+      } finally {
+        await collisionPage.keyboard.up('w');
+        report.collisions ??= {};
+        report.collisions[quality] = await collisionPage.evaluate((id, people) => ({
+          hits: window.__t6aHits, car: window.__opencityTest.car(id),
+          people: people.map(window.__opencityTest.person), effects: window.__opencityTest.effects(),
+        }), car, people);
+      }
+      assert.ok(report.collisions[quality].hits.some(hit => people.includes(hit.id) && hit.cause === 'car' && hit.reaction !== 'none'));
+      return report.collisions[quality];
+    });
+    await check('car-hit-gore-' + quality.toLowerCase(), async () => {
+      assert.ok(report.collisions?.[quality]?.hits.some(hit => hit.cause === 'car'), 'Collision prerequisite failed');
+      await wait(() => window.__t6aGore?.done);
+      report.collisionGore ??= {};
+      const peaks = report.collisionGore[quality] = await collisionPage.evaluate(() => window.__t6aGore);
+      for (const [effect, cap] of [['particles', caps.blood], ['bloodDecals', caps.decals]]) {
+        assert.ok(peaks[effect] >= (cap > 0 ? 1 : 0) && peaks[effect] <= cap,
+          quality + ' ' + effect + ' peak ' + peaks[effect] + ' outside cap ' + cap);
+      }
+      return peaks;
+    });
+  }
   const tiersPage = await open('quality=high');
   await capture();
   await check('runtime-tier-caps', async () => {
@@ -117,4 +125,4 @@ await run('b', 'pedestrians-' + tier.toLowerCase(), async ({ report, open, captu
       final.footSlide.maxMeters < 0.01, JSON.stringify(final.footSlide));
     return final;
   });
-});
+}, { watchdogSeconds: 470 });
