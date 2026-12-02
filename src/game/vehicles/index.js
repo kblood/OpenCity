@@ -95,7 +95,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         refreshDamage(car);
         reportDamage(emit, detail, previous);
         car.impacts ??= new Map();
-        car.impacts.set(detail.zone, { zone: detail.zone, localPoint: detail.localPoint, damage: detail.damage });
+        car.impacts.set(detail.zone, { zone: detail.zone, localPoint: detail.localPoint, localNormal: detail.localNormal, damage: detail.damage });
         car.visual?.impact(detail, car.state);
         invalidate();
       }
