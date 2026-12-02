@@ -71,7 +71,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         }
       })();
     },
-    create(modelId, paint, parent, onReady, quality, impacts) {
+    create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts) {
       const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
       let damage;
@@ -110,7 +110,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         }
         if (!damage) {
           damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
-          for (const impact of impacts()?.values() ?? []) damage.dent(impact);
+          for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
         damage.enforce();
