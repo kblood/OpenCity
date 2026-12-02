@@ -251,13 +251,16 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (detail.point && detail.speed > 5.2) pedestrians.hear(detail.point, Math.min(37, detail.speed * 2.9), time, 'impact');
     }),
     host.on('combat:fuel-leak', ({ id }) => traffic.collision(id, time + 7)),
-    host.on('vehicle:engine-fire', detail => traffic.stopDamaged(detail.id)),
+    // A shot-out or burning ambient suspect car stops and its driver bails: the incident turns into a foot chase.
+    host.on('vehicle:engine-fire', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:destroyed', detail => traffic.stopDamaged(detail.id)),
-    host.on('vehicle:tire-punctured', detail => traffic.stopDamaged(detail.id)),
-    host.on('vehicle:tire-flat', detail => traffic.stopDamaged(detail.id)),
-    host.on('vehicle:tire-rim', detail => traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-punctured', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-flat', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
+    host.on('vehicle:tire-rim', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
     host.on('vehicle:abandoned', detail => {
+      // The driver of a stolen car is the incident's suspect; no second driver steps out.
+      if (crimeWorld.isSuspectCar(detail.id)) return;
       pedestrians.occupant(detail.exit, time, 'flee', detail.position);
       if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
     }),
@@ -384,14 +387,18 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     remove(id) { testPatrols.delete(id); traffic.remove(id, 'scenario'); },
     // Force and inspect ambient incidents. `near` is [x, z], [x, y, z] or { x, z }.
     crime: {
-      trigger(type, { seed, near } = {}) {
+      trigger(type, { seed, near, variant } = {}) {
         const at = Array.isArray(near) ? { x: near[0], z: near.at(-1) } : near;
-        return crimes.trigger(type, { seed, near: at });
+        return crimes.trigger(type, { seed, near: at, variant });
       },
       incidents: () => crimes.incidents(),
       setRate: value => crimes.setRate(value),
       stats: () => crimes.stats(),
       abandonAll: () => crimes.abandonAll(),
+      // Test hooks: harm the suspect the way the game would. `hurtPerson` uses melee so the player's wanted state stays out of it.
+      hurtPerson: id => { const at = crimeWorld.person(id)?.position; return Boolean(at && pedestrians.hit({ id, point: [at.x, (at.y ?? 0) + 1.1, at.z],
+        direction: [0, 0, 1], region: 'chest' }, 999, 10, time, 'melee')); },
+      destroyVehicle: id => { const state = vehicles.trafficState(id); return Boolean(state && vehicles.wreck(id, state.position)); },
     },
   };
 

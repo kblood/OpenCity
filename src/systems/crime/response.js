@@ -3,7 +3,8 @@ import { INCIDENT_EXTRA_EVENTS, transition, eventDetail, INCIDENT_EVENTS } from 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export const RESPONSE = Object.freeze({
-  dispatchSpacing: 1.4, retarget: 1.2, trackWindow: 18, sightRange: 55, engageRange: 26, boxRange: 15, boxSeconds: 2.8,
+  dispatchSpacing: 1.4, retarget: 1.2, trackWindow: 40, sightRange: 55, engageRange: 26, boxRange: 24, boxSeconds: 2.4, stuckSpeed: 2.5,
+  pitRange: 12, chaseAhead: 3, cutAhead: 8, outOfRangeLost: 12, disabledBail: 2.5, disabledSpeed: 3.5,
   haltSeconds: 90, stopSpeed: 0.8, arrestRange: 2.1, surrender: 0.62, deployRange: 34, maxOfficers: 2,
   officerSpeed: 4.3, runSeconds: [14, 22], carCatch: 3, escapeAfter: 34, escapeRange: 60, noOfficerArrest: 3.5, maxAge: 125, evadeEvery: 3.4,
   officerRetry: 2, reportDeadline: 45,
@@ -13,7 +14,8 @@ export function createResponse(now, position) {
   return {
     units: new Map(), nextDispatch: 0, box: 0, haltedAt: null, officers: new Map(), officerTries: 0, nextEvade: 0,
     lastSeen: now, lastKnown: { x: position.x, z: position.z }, noOfficerSince: null, bailed: false, arrestedAt: null,
-    footSince: null, runLimit: Infinity, surrendered: false,
+    footSince: null, runLimit: Infinity, surrendered: false, disabledAt: null, stopMethod: null,
+    aim: { chase: { x: position.x, z: position.z }, cut: { x: position.x, z: position.z } },
   };
 }
 
@@ -28,10 +30,16 @@ function suspectState(entry, world) {
   const { incident } = entry;
   if (entry.mode === 'vehicle') {
     const car = world.car(incident.suspectVehicleId);
-    return car ? { position: car.position, speed: car.speed ?? 0, alive: car.alive !== false } : { gone: true };
+    return car ? { position: car.position, speed: car.speed ?? 0, alive: car.alive !== false, disabled: Boolean(car.disabled) } : { gone: true };
   }
   const person = world.person(incident.suspectActorId);
   return person ? { position: person.position, speed: person.speed ?? 0, alive: person.alive } : { gone: true };
+}
+
+// Where to send a unit: the suspect's position projected along their route, when the world can say.
+function aimAhead(entry, at, seconds, world) {
+  const ahead = entry.mode === 'vehicle' && world.predict?.(entry.incident.suspectVehicleId, seconds);
+  return ahead ? { x: ahead.x, z: ahead.z } : { x: at.x, z: at.z };
 }
 
 // One tick of police response for a reported incident. `grant` is the unit
@@ -57,11 +65,13 @@ export function stepResponse(entry, { world, rng, now, dt, grant, emit, config =
     seen ||= unit.sees;
     live.push(unit);
   }
-  if (seen) {
+  // While dispatch still has the suspect (radio, cameras, witnesses) or a unit sees them, contact is not lost.
+  const tracked = seen || now - incident.times.reported < config.trackWindow;
+  if (tracked) {
     r.lastSeen = now;
     r.lastKnown = { x: at.x, z: at.z };
-  } else if (now - incident.times.reported < config.trackWindow) {
-    r.lastKnown = { x: at.x, z: at.z };
+    r.aim.chase = aimAhead(entry, at, config.chaseAhead, world);
+    r.aim.cut = aimAhead(entry, at, config.cutAhead, world);
   }
 
   // Shared pool: the player's wanted state may have shrunk this incident's budget.
@@ -75,9 +85,10 @@ export function stepResponse(entry, { world, rng, now, dt, grant, emit, config =
   }
   if (r.units.size < grant && now >= r.nextDispatch) {
     r.nextDispatch = now + config.dispatchSpacing;
-    const id = world.dispatchUnit(r.lastKnown, { incidentId: incident.id, avoid: view });
+    const id = world.dispatchUnit(r.aim.chase, { incidentId: incident.id, avoid: view });
     if (id) {
-      r.units.set(id, { id, engaged: false, position: null, distance: Infinity, sees: false, retargetAt: 0 });
+      r.units.set(id, { id, engaged: false, position: null, distance: Infinity, sees: false, retargetAt: 0,
+        role: [...r.units.values()].some(unit => unit.role === 'chase') ? 'cut' : 'chase' });
       incident.unitIds.push(id);
       if (incident.state === 'reported') {
         transition(incident, 'dispatched', now);
@@ -89,7 +100,9 @@ export function stepResponse(entry, { world, rng, now, dt, grant, emit, config =
   for (const unit of r.units.values()) {
     if (now >= unit.retargetAt) {
       unit.retargetAt = now + config.retarget;
-      world.retargetUnit(unit.id, r.lastKnown);
+      // The chasing unit follows the suspect's predicted path, the second one cuts in further ahead.
+      const aim = tracked ? r.aim[unit.engaged ? 'chase' : unit.role] : r.lastKnown;
+      world.retargetUnit(unit.id, aim, { incidentId: incident.id, engaged: unit.engaged });
     }
     if (!unit.position) continue;
     const engaged = unit.distance <= config.engageRange && (unit.sees || unit.distance <= 12);
@@ -105,29 +118,37 @@ export function stepResponse(entry, { world, rng, now, dt, grant, emit, config =
   }
   if (incident.state === 'pursuit') {
     const outcome = entry.mode === 'vehicle'
-      ? stepVehicleSuspect(entry, suspect, engagedUnits, { world, rng, now, dt, config })
+      ? stepVehicleSuspect(entry, suspect, engagedUnits, { world, rng, now, dt, config, emit })
       : stepFootSuspect(entry, suspect, [...r.units.values()], { world, now, config });
     if (outcome) return outcome;
   }
 
   if (incident.state === 'dispatched' || incident.state === 'pursuit') {
-    const far = ![...r.units.values()].some(unit => unit.position && unit.distance < config.escapeRange);
-    if (now - r.lastSeen > config.escapeAfter && far) return 'escaped';
-    if (flat(view, at) > (config.range ?? 175)) return 'escaped';
+    // Escaping takes a sustained loss of sight, never just distance.
+    const lost = now - r.lastSeen;
+    if (lost > config.escapeAfter) return 'escaped';
+    if (flat(view, at) > (config.range ?? 175) && lost > config.outOfRangeLost) return 'escaped';
   }
-  if (now - incident.times.reported > config.maxAge) return 'abandoned';
+  if (now - incident.times.reported > config.maxAge) return incident.state === 'pursuit' ? 'escaped' : 'abandoned';
   return null;
 }
 
-function stepVehicleSuspect(entry, suspect, engaged, { world, rng, now, dt, config }) {
+function stepVehicleSuspect(entry, suspect, engaged, { world, rng, now, dt, config, emit }) {
   const { incident, r } = entry;
   const near = engaged.filter(unit => unit.distance <= config.boxRange);
   if (!r.haltedAt) {
-    r.box = near.length ? r.box + dt * Math.min(2, near.length) : Math.max(0, r.box - dt * 0.5);
+    // Two units alongside box the car in; a single unit has to hold a tight PIT position.
+    const pit = near.some(unit => unit.distance <= config.pitRange);
+    // A suspect wedged in traffic (queue, signal) is caught by a single unit on its tail as well.
+    const stuck = suspect.speed <= config.stuckSpeed && near.length >= 1;
+    const rate = near.length >= 2 ? 2 : pit || stuck ? 1 : 0;
+    r.box = rate ? r.box + dt * rate : Math.max(0, r.box - dt * 0.5);
     if (r.box >= config.boxSeconds) {
       world.haltCar(incident.suspectVehicleId, config.haltSeconds);
       r.haltedAt = now;
+      r.stopMethod = near.length >= 2 ? 'box' : 'pit';
       incident.phase = 'stopped';
+      emit(INCIDENT_EXTRA_EVENTS.suspectStopped, eventDetail(incident, now, { method: r.stopMethod }));
     }
     return null;
   }
@@ -154,16 +175,43 @@ function stepVehicleSuspect(entry, suspect, engaged, { world, rng, now, dt, conf
   if (r.bailed || rng.chance(config.surrender)) return 'arrested';
   const actor = world.bailOut(incident.suspectVehicleId, { from: [...r.officers.values()][0] ?? null });
   if (!actor) return 'arrested';
+  toFoot(entry, actor, now, config, emit, 'bailed');
+  return null;
+}
+
+// The suspect leaves the car and runs: after a failed stop, or because the car was disabled.
+function toFoot(entry, actor, now, config, emit, reason) {
+  const { incident, r } = entry;
   r.bailed = true;
   incident.suspectActorId = actor;
   incident.phase = 'foot';
   entry.mode = 'foot';
   startFoot(entry, now, config);
-  return null;
+  emit(INCIDENT_EXTRA_EVENTS.footChase, eventDetail(incident, now, { reason, actorId: actor }));
+}
+
+// A suspect car that was shot out or otherwise disabled brakes to a stop, then the driver bails and runs: the
+// incident turns into a foot chase instead of ending with the car. Returns true once the hand-over happened.
+export function stepDisabled(entry, { world, now, emit, config = RESPONSE }) {
+  const { incident, r } = entry;
+  if (entry.mode !== 'vehicle' || r.bailed || incident.state === 'planned' || incident.state === 'resolved') return false;
+  const car = world.car(incident.suspectVehicleId);
+  if (!car?.disabled || car.alive === false) return false;
+  r.disabledAt ??= now;
+  if ((car.speed ?? 0) > config.disabledSpeed && now - r.disabledAt < config.disabledBail) return false;
+  const actor = world.bailOut(incident.suspectVehicleId, { from: null, disabled: true });
+  if (!actor) {
+    // No rig to run with: the stranded car counts as halted and the arrest goes on as for a boxed car.
+    r.haltedAt ??= now;
+    incident.phase = 'stopped';
+    return false;
+  }
+  toFoot(entry, actor, now, config, emit, 'disabled');
+  return true;
 }
 
 function stepFootSuspect(entry, suspect, units, { world, now, config }) {
-  const { incident, r } = entry;
+  const { r } = entry;
   for (const unit of units) {
     if (r.officers.size >= config.maxOfficers) break;
     if (r.officers.has(unit.id) || !unit.position || unit.distance > config.deployRange) continue;
@@ -199,6 +247,8 @@ export function evade(entry, { world, now, config = RESPONSE }) {
   for (const unit of r.units.values()) {
     if (unit.position && unit.distance < best) { best = unit.distance; from = unit.position; }
   }
-  if (entry.mode === 'vehicle') world.routeCar(incident.suspectVehicleId, { awayFrom: from, rng: entry.rng });
-  else world.flee(incident.suspectActorId, from);
+  if (entry.mode === 'vehicle') {
+    // A disabled car cannot drive off any more.
+    if (!world.car(incident.suspectVehicleId)?.disabled) world.routeCar(incident.suspectVehicleId, { awayFrom: from, rng: entry.rng });
+  } else world.flee(incident.suspectActorId, from);
 }

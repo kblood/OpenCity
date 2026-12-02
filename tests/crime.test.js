@@ -261,3 +261,153 @@ test('setRate changes the cadence and rejects bad values', () => {
   assert.throws(() => system.setRate(-1), RangeError);
   assert.match(system.trigger('arson').error, /Unknown incident type/);
 });
+
+const extras = (events, name) => events.filter(item => item.name === name).map(item => item.detail);
+const firstState = (system, id, state) => system.incident(id).state === state;
+
+test('a parked carjack breaks in, is reported by the alarm, then drives off and is pursued', () => {
+  const { world, system, events } = harness({ parked: true, witnessCount: 0 });
+  const { id } = system.trigger('carjack', { seed: 11 });
+  runUntil(system, world, () => system.incident(id).state === 'resolved');
+  const incident = system.incident(id);
+  assert.equal(incident.variant, 'parked');
+  assert.equal(incident.victimId, null, 'nobody was pulled out of the car');
+  assert.equal(incident.suspectVehicleId, incident.victimVehicleId);
+  assert.deepEqual(names(events), CORE_EVENTS);
+  const order = world.log.map(([name]) => name);
+  assert.ok(order.indexOf('breakin') >= 0 && order.indexOf('breakin') < order.indexOf('take'), 'the glass breaks before the seat is taken');
+  assert.equal(order.includes('eject'), false, 'a parked car has no driver to eject');
+  assert.ok(world.log.some(([name, , open]) => name === 'door' && open === true));
+  assert.match(extras(events, 'incident:reported')[0].witnessId, /^alarm-/);
+  assert.equal(extras(events, 'crime:committed')[0].variant, 'parked');
+  assert.notEqual(incident.outcome, 'abandoned');
+  assert.equal(system.active, false);
+});
+
+test('a parked carjack can also be reported by a bystander and replays the same from the same seed', () => {
+  const run = () => {
+    const { world, system, events } = harness({ parked: true, seed: 9 });
+    const { id } = system.trigger('carjack', { seed: 3 });
+    runUntil(system, world, () => system.incident(id).state === 'resolved');
+    return events.map(({ name, detail }) => [name, detail.time, detail.outcome]);
+  };
+  const first = run();
+  assert.deepEqual(first, run());
+  assert.equal(first.some(([name]) => name === 'incident:reported'), true);
+});
+
+test('police are routed to where the suspect car is going, not where it was', () => {
+  const sample = options => {
+    const { world, system } = harness(options);
+    const targets = [];
+    const original = world.retargetUnit;
+    world.retargetUnit = (unit, target, info) => {
+      const car = [...world.cars.values()][0];
+      if (car.criminal && !car.halted) targets.push(Math.hypot(target.x - car.position.x, target.z - car.position.z));
+      original(unit, target, info);
+    };
+    const { id } = system.trigger('carjack', { seed: 11 });
+    runUntil(system, world, () => system.incident(id).state === 'resolved');
+    return Math.max(...targets);
+  };
+  assert.ok(sample({ predictive: true }) > 10, 'units aim well ahead of the moving suspect');
+  assert.ok(sample({ predictive: false }) < 2, 'without a prediction they aim at the suspect');
+});
+
+test('two units box the suspect car and a lone unit performs a PIT; both end in an arrest', () => {
+  const boxed = harness({ capacity: 4 }, { config: { pitRange: 0 } });
+  const first = boxed.system.trigger('carjack', { seed: 11 });
+  runUntil(boxed.system, boxed.world, () => boxed.system.incident(first.id).state === 'resolved');
+  assert.equal(boxed.system.incident(first.id).outcome, 'arrested');
+  assert.equal(extras(boxed.events, 'incident:suspect-stopped')[0].method, 'box');
+
+  const lone = harness({ capacity: 1 });
+  const second = lone.system.trigger('carjack', { seed: 11 });
+  runUntil(lone.system, lone.world, () => lone.system.incident(second.id).state === 'resolved');
+  assert.equal(lone.system.incident(second.id).unitIds.length, 1);
+  assert.equal(lone.system.incident(second.id).outcome, 'arrested');
+  assert.equal(extras(lone.events, 'incident:suspect-stopped')[0].method, 'pit');
+});
+
+test('a suspect only escapes after a sustained loss of sight, never early', () => {
+  const { world, system, events } = harness({ policeSpeed: 3 });
+  const { id } = system.trigger('carjack', { seed: 2 });
+  runUntil(system, world, () => system.incident(id).state === 'resolved', { limit: 400 });
+  const incident = system.incident(id);
+  assert.equal(incident.outcome, 'escaped');
+  assert.equal(names(events).includes('incident:pursuit'), false, 'the police never got the car in range');
+  const held = incident.times.resolved - incident.times.reported;
+  // Dispatch tracks the suspect for 40 s; far from the player, 12 s of lost sight after that is enough.
+  assert.ok(held >= 40 + 12 - 1.5, `escaped after only ${held.toFixed(1)} s`);
+});
+
+test('a disabled suspect car turns into a foot chase instead of being abandoned', () => {
+  const { world, system, events } = harness();
+  const { id } = system.trigger('carjack', { seed: 11 });
+  runUntil(system, world, () => firstState(system, id, 'pursuit'));
+  const vehicle = world.cars.get(system.incident(id).suspectVehicleId);
+  vehicle.disabled = true;
+  runUntil(system, world, () => system.incident(id).state === 'resolved');
+  const incident = system.incident(id);
+  assert.equal(incident.outcome, 'arrested');
+  assert.ok(world.log.some(([name]) => name === 'bail-disabled'));
+  assert.notEqual(incident.suspectActorId, incident.suspectId, 'a new actor runs');
+  assert.equal(incident.phase, 'foot');
+  const chase = extras(events, 'incident:foot-chase');
+  assert.equal(chase.length, 1);
+  assert.equal(chase[0].reason, 'disabled');
+  assert.deepEqual(names(events), CORE_EVENTS);
+  assert.ok(world.log.some(([name]) => name === 'officer'), 'officers follow on foot');
+});
+
+test('a car disabled before anybody reports it still ends as a foot chase', () => {
+  const { world, system, events } = harness();
+  const { id } = system.trigger('carjack', { seed: 11 });
+  runUntil(system, world, () => system.incident(id).suspectVehicleId && system.incident(id).state === 'committed');
+  world.cars.get(system.incident(id).suspectVehicleId).disabled = true;
+  runUntil(system, world, () => system.incident(id).state === 'resolved');
+  assert.ok(extras(events, 'incident:foot-chase').length >= 1);
+  assert.notEqual(system.incident(id).outcome, 'abandoned');
+});
+
+test('a suspect who dies from any cause closes the incident as suspect-killed', () => {
+  // On foot, before anyone has reported it.
+  const early = harness({ witnessCount: 0 });
+  early.world.validWitness = () => false;
+  const mugging = early.system.trigger('mugging', { seed: 8 });
+  runUntil(early.system, early.world, () => firstState(early.system, mugging.id, 'committed'));
+  early.world.people.get(early.system.incident(mugging.id).suspectActorId).alive = false;
+  runUntil(early.system, early.world, () => early.system.incident(mugging.id).state === 'resolved', { limit: 10 });
+  assert.equal(early.system.incident(mugging.id).outcome, 'suspect-killed');
+
+  // In the car, before the report.
+  const driving = harness();
+  const jack = driving.system.trigger('carjack', { seed: 11 });
+  runUntil(driving.system, driving.world, () => driving.system.incident(jack.id).suspectVehicleId && firstState(driving.system, jack.id, 'committed'));
+  driving.world.cars.get(driving.system.incident(jack.id).suspectVehicleId).alive = false;
+  runUntil(driving.system, driving.world, () => driving.system.incident(jack.id).state === 'resolved', { limit: 10 });
+  assert.equal(driving.system.incident(jack.id).outcome, 'suspect-killed');
+
+  // During the foot chase after a bail-out.
+  const chase = harness();
+  const third = chase.system.trigger('carjack', { seed: 11 });
+  runUntil(chase.system, chase.world, () => firstState(chase.system, third.id, 'pursuit'));
+  chase.world.cars.get(chase.system.incident(third.id).suspectVehicleId).disabled = true;
+  runUntil(chase.system, chase.world, () => chase.system.incident(third.id).phase === 'foot');
+  chase.world.people.get(chase.system.incident(third.id).suspectActorId).alive = false;
+  runUntil(chase.system, chase.world, () => chase.system.incident(third.id).state === 'resolved', { limit: 10 });
+  assert.equal(chase.system.incident(third.id).outcome, 'suspect-killed');
+});
+
+test('the incident event schema stays stable for the watchdog', () => {
+  const { world, system, events } = harness({ parked: true });
+  const { id } = system.trigger('carjack', { seed: 5 });
+  runUntil(system, world, () => system.incident(id).state === 'resolved');
+  const keys = ['incidentId', 'type', 'state', 'time', 'suspectId', 'victimId', 'unitIds', 'position', 'outcome', 'suspectVehicleId', 'victimVehicleId'];
+  for (const { name, detail } of events.filter(item => CORE_EVENTS.includes(item.name))) {
+    for (const key of keys) assert.ok(key in detail, `${name} lacks ${key}`);
+    assert.equal(detail.position.length, 3);
+  }
+  const resolved = events.at(-1).detail;
+  assert.ok(resolved.time - extras(events, 'crime:committed')[0].time < 135);
+});

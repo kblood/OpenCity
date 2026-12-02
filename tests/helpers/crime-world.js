@@ -12,7 +12,8 @@ const toward = (from, to, meters) => {
 // A flat kinematic world that satisfies the crime world contract. Good enough to run
 // complete incidents deterministically without three.js.
 export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity = 4, playerDemand = 0, playerHeld = 0,
-  officersAvailable = true, policeSpeed = 16, criminalSpeed = 11, witnessCount = 1, supportedUnits = 8 } = {}) {
+  officersAvailable = true, policeSpeed = 16, criminalSpeed = 11, witnessCount = 1, supportedUnits = 8, parked = false,
+  predictive = true } = {}) {
   const rng = createCrimeRng(seed);
   const people = new Map(), cars = new Map(), units = new Map();
   const log = [];
@@ -29,9 +30,10 @@ export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity 
     findCarjackTarget() {
       const id = `car-${++uid}`;
       const position = { x: 60, z: 10 };
-      cars.set(id, { id, position, speed: 0, alive: true, halted: false, target: null, speedLimit: criminalSpeed });
-      return { carId: id, position, door: { x: 58.5, z: 10 }, doorName: 'door_fl', exit: { x: 58, z: 10 } };
+      cars.set(id, { id, position, speed: 0, alive: true, halted: false, target: null, speedLimit: criminalSpeed, parked });
+      return { carId: id, position, door: { x: 58.5, z: 10 }, doorName: 'door_fl', exit: { x: 58, z: 10 }, parked };
     },
+    breakIn(id, door) { mark('breakin', id, door); const car = cars.get(id); if (car) car.brokenInto = true; },
     findMuggingTarget() {
       const victimId = `ped-${++pid}`;
       people.set(victimId, { id: victimId, position: { x: 50, z: -20 }, goal: null, speed: 1.2, alive: true, stuck: 0, role: 'victim' });
@@ -59,21 +61,31 @@ export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity 
     },
     car(id) {
       const car = cars.get(id);
-      return car && { position: { ...car.position }, speed: car.speed, alive: car.alive };
+      return car && { position: { ...car.position }, speed: car.speed, alive: car.alive, disabled: Boolean(car.disabled) };
     },
+    // Where the car will be in a few seconds along its current heading.
+    predict: predictive ? (id, seconds) => {
+      const car = cars.get(id);
+      if (!car) return null;
+      if (!car.target || car.halted) return { ...car.position };
+      const d = dist(car.position, car.target) || 1;
+      const m = Math.max(car.speed, 4) * seconds;
+      return { x: car.position.x + (car.target.x - car.position.x) / d * m, z: car.position.z + (car.target.z - car.position.z) / d * m };
+    } : undefined,
     holdCar(id, seconds) { const car = cars.get(id); if (car) car.hold = seconds; },
     openDoor(id, open) { mark('door', id, open); },
-    takeCar(id, personId) { mark('take', id, personId); people.delete(personId); const car = cars.get(id); if (car) car.criminal = true; },
+    takeCar(id, personId) { mark('take', id, personId); people.delete(personId); const car = cars.get(id); if (car) car.criminal = true; return { vehicleId: id }; },
     haltCar(id, seconds) { const car = cars.get(id); if (car) { car.halted = true; car.target = null; } mark('halt', id, seconds); },
     routeCar(id, { awayFrom }) {
       const car = cars.get(id);
-      if (!car || car.halted) return;
+      if (!car || car.halted || car.disabled) return;
       const d = dist(car.position, awayFrom) || 1;
       car.target = { x: car.position.x + (car.position.x - awayFrom.x) / d * 200, z: car.position.z + (car.position.z - awayFrom.z) / d * 200 };
     },
-    bailOut(carId) {
+    bailOut(carId, options = {}) {
       const car = cars.get(carId);
       if (!car) return null;
+      if (options.disabled) mark('bail-disabled', carId);
       const id = `ped-${++pid}`;
       people.set(id, { id, position: { ...car.position }, goal: null, speed: 3.4, alive: true, stuck: 0, role: 'criminal',
         flee: { x: car.position.x - 5, z: car.position.z } });
@@ -118,7 +130,7 @@ export function createFakeWorld({ seed = 3, observer = { x: 0, z: 0 }, capacity 
       }
       for (const car of cars.values()) {
         if (!car.alive) continue;
-        if (car.halted) car.speed = Math.max(0, car.speed - 9 * dt);
+        if (car.halted || car.disabled) car.speed = Math.max(0, car.speed - 9 * dt);
         else if (car.target) { car.speed = Math.min(car.speedLimit, car.speed + 4 * dt); toward(car.position, car.target, car.speed * dt); }
         else if (car.hold) car.speed = Math.max(0, car.speed - 9 * dt);
       }

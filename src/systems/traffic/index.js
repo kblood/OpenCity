@@ -46,18 +46,19 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     scheduler.spatial.set(car.id, x, z, car);
   }
 
-  function create(lane, s, { role = 'civilian', speed, goal = null, id } = {}) {
+  function create(lane, s, { role = 'civilian', speed, goal = null, id, modelId, paint, lateral = 0 } = {}) {
     if (!id) {
       do { id = `traffic-${++sequence}`; } while (adapter.idAvailable?.(id) === false || cars.has(id));
     }
     if (cars.has(id) || network.isClosed(lane.id)) return null;
     const car = {
       id, kind: 'traffic', role, edge: lane.id, s, speed: speed ?? lane.speedLimit * (0.28 + random() * 0.25),
-      pace: 0.82 + random() * 0.22, paint: random(), passenger: role === 'civilian' && random() < 0.23,
+      pace: 0.82 + random() * 0.22, paint: paint ?? random(), passenger: role === 'civilian' && random() < 0.23,
       physics: null, route: [lane.id], goal, pathVersion: network.version,
       last: now, due: now, waited: null, gate: null, stuck: null, heldUntil: 0,
-      lateral: 0, changeAt: 0, honkAt: 0, escapeUntil: 0,
+      lateral, changeAt: 0, honkAt: 0, escapeUntil: 0,
     };
+    if (modelId) car.modelId = modelId;
     updatePose(car);
     index(car);
     cars.set(id, car);
@@ -145,6 +146,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     return { gap: Infinity, speed: car.speed };
   }
 
+  const reckless = car => Boolean(car.criminal?.reckless || car.pursuit?.reckless);
+
   function roadAhead(car, edge, next) {
     const remaining = edge.length - car.s;
     if (!next) return false;
@@ -157,8 +160,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
       const phase = signalPhase(now, signalOffset(intersection));
-      return phase.green === next.group || car.committed === next.id || Boolean(car.criminal?.reckless);
+      return phase.green === next.group || car.committed === next.id || reckless(car);
     }
+    // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
+    if (reckless(car)) return true;
     if (car.waited === null || car.gate !== intersection.id) {
       car.waited = now;
       car.gate = intersection.id;
@@ -334,7 +339,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.honkAt = now + 3 + random() * 2;
       emit('traffic:honk', car);
     }
-    const pace = car.role === 'police' ? 1.12 : car.criminal?.pace ?? (car.escapeUntil > now ? 1.14 : car.pace);
+    const pace = car.pursuit?.pace ?? (car.role === 'police' ? 1.12 : car.criminal?.pace ?? (car.escapeUntil > now ? 1.14 : car.pace));
     let target = edge.speedLimit * pace * (siren ? 0.53 : 1);
     const changed = laneChange(car, edge, target, playerBlocked, siren);
     if (changed) {
@@ -394,7 +399,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (!jammed) car.stuck = null;
     else {
       car.stuck ??= now;
-      if (now - car.stuck > 13 && (!car.physics || now >= car.heldUntil) &&
+      if (now - car.stuck > 13 && !car.criminal && now >= car.heldUntil &&
           (edge.kind === 'connector' || !adapter.visible?.(car.pose))) {
         recoveries++;
         remove(car, 'gridlock');
@@ -575,6 +580,29 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.criminal = options ? { pace: 1.2, reckless: true, ...options } : null;
       car.heldUntil = options ? Infinity : now + 2;
       return true;
+    },
+    // A police unit in pursuit: faster and it runs signals (lights and siren). `null` stands it back down.
+    setPursuit(id, options) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.pursuit = options ? { pace: 1.3, reckless: true, ...options } : null;
+      return true;
+    },
+    // Where a car will be after `seconds` if it keeps to its route, so units can cut it off.
+    predict(id, seconds) {
+      const car = cars.get(id);
+      if (!car) return null;
+      let edge = network.byId.get(car.edge), s = car.s, meters = Math.max(car.speed, 6) * seconds, index = 0;
+      while (meters > edge.length - s) {
+        const next = network.byId.get(car.route[index + 1]);
+        if (!next) { meters = edge.length - s; break; }
+        meters -= edge.length - s;
+        edge = next;
+        s = 0;
+        index++;
+      }
+      const { x, z } = sampleArc(edge, s + meters);
+      return { x, z };
     },
     collision(id, until) { const car = cars.get(id); if (car) car.heldUntil = Math.max(car.heldUntil, until); },
     makeStationary(id) {

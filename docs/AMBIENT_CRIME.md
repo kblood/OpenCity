@@ -10,12 +10,12 @@ wired in `city/life.js`). Tests: `tests/crime.test.js` with a kinematic fake wor
 ## Incident model
 
 ```
-{ id, type, state, phase, outcome, seed,
+{ id, type, variant, state, phase, outcome, seed,
   suspectId, suspectActorId, suspectVehicleId, victimId, victimVehicleId,
   unitIds, position: [x, y, z], times: { created, committed, reported, dispatched, pursuit, resolved }, reportedBy }
 ```
 
-- `type`: `carjack` or `mugging`.
+- `type`: `carjack` or `mugging`. `variant` (added later, additive): `traffic` or `parked` for a carjack, `null` for a mugging.
 - `state`: `planned → committed → reported → dispatched → pursuit → resolved`. `planned` is the approach before the
   crime happens and never appears on the bus. Any open state can jump to `resolved`.
 - `outcome` (set when resolved): `arrested`, `escaped`, `suspect-killed`, `abandoned`.
@@ -48,7 +48,9 @@ Payload of every one of them:
 
 Extra events (not part of the core contract): `incident:cancelled` (the criminal died or lost the target before the
 crime, `reason` field; no `crime:committed` was sent), `incident:unit-arrived` (`unitId`, `distance`),
-`incident:unit-released` (`unitId`, `reason: 'player-priority'`).
+`incident:unit-released` (`unitId`, `reason: 'player-priority'`), `incident:suspect-stopped` (`method: 'box' | 'pit'`:
+the suspect car was stopped) and `incident:foot-chase` (`reason: 'bailed' | 'disabled'`, `actorId`: the suspect left
+the car and runs). Every payload also carries `variant`.
 
 Invariants a watchdog can check: every `crime:committed` is followed by exactly one `incident:resolved`; core events
 arrive in the order above (some may be skipped, e.g. no `incident:reported` when nobody saw it → `abandoned`);
@@ -57,12 +59,22 @@ and its units should produce `incident:unit-arrived` unless the outcome is `esca
 
 ## Behaviours
 
-- **Carjack.** Picks a stopped civilian car (speed ≤ `CARJACK_SPEED`, stopped at a light or in a queue, not the
+- **Carjack.** About 35 % of the time (`CRIMINAL.parkedShare`) the target is a parked, driverless car (see below).
+  Otherwise it picks a stopped civilian car (speed ≤ `CARJACK_SPEED`, stopped at a light or in a queue, not the
   player's), holds it, and spawns a criminal on foot 6–9 m away (out of view when possible). The criminal walks to the
   driver's door and runs `traffic/carjack.js`: door opens, the driver is pulled out through the existing pedestrian
   `carjack` occupant flow (they are knocked down, flee, and become the main witness; a passenger flees too), the
-  criminal takes the seat and drives off at pace 1.16 with `reckless` set (runs signals) through normal traffic routing.
-  The car is marked `criminal`, so it is never density-culled.
+  criminal takes the seat and drives off with `reckless` set (runs signals and stop signs) through normal traffic routing.
+  The criminal's pace is rolled per incident in 1.04–1.20× the speed limit, so some outrun a unit. The car is marked
+  `criminal`, so it is never density-culled.
+- **Parked carjack** (`variant: 'parked'`). The target is one of the parked cars (`vehicles.parkedTargets()`: intact,
+  stopped, upright, tyres intact, not the player's starting car, not in use). The criminal walks to the driver's door
+  and runs the same `traffic/carjack.js` flow with `locked: true, occupied: false`: window smashed (`breakIn`; this
+  is the NPC version, it does **not** emit `vehicle:break-in`, which would add heat to the player), door opens, seat
+  taken. `crime:committed` fires when the glass breaks, `victimId` is `null`. Nobody is pulled out, so a witness or
+  the car alarm (5–9 s later, `witnessId` `alarm-<incident>`) reports it. The parked car is then handed to traffic
+  under the same id, model, paint and place (`vehicles.takeParked` + `traffic.spawn`), and drives off like any
+  carjacked car.
 - **Mugging.** Picks an ambient pedestrian, spawns a criminal 7–11 m away that approaches, holds the victim, strikes
   twice with `hitreact` (cause `melee`, which the wanted logic ignores), then flees on foot along the sidewalks.
 
@@ -72,18 +84,37 @@ witness reports after their delay; with nobody left to report for 45 s the incid
 ## Police response
 
 1. `reported`: dispatch from the shared pool via `traffic.dispatch`, preferring spawn lanes outside the view.
-2. Units retarget the suspect's last known position every 1.2 s. The dispatcher tracks the suspect exactly for 18 s
-   after the report; afterwards only while a unit has sight (≤ 55 m with line of sight).
-3. Vehicle suspect: two units box it (≥ 2.8 unit-seconds within 15 m). The suspect car is halted, an officer gets out
-   (a reserved pedestrian rig) and walks up. At 2 m the suspect surrenders (62 %) → `arrested`, or bails out and runs
-   (then the foot chase below applies).
+2. Units retarget every 1.2 s. Units are dispatched with lights and siren (`traffic.setPursuit`: pace 1.3× instead
+   of 1.12×, and they run signals and stop signs), so they can close on a suspect that drives at 1.04–1.2×. The first
+   unit heads for the suspect's *predicted* position 3 s ahead along its route (`traffic.predict`), the second one
+   cuts in 8 s ahead; once a unit is engaged it follows the 3 s point. The dispatcher tracks the suspect exactly for
+   40 s after the report (radio, cameras, witnesses count as contact); afterwards only while a unit has sight (≤ 55 m
+   with line of sight).
+3. Vehicle suspect: two units within 24 m box it (≥ 2.4 s, counted double), or a single unit within 12 m performs a PIT, or a single unit within 24 m
+   does when the suspect is wedged in traffic (≤ 2.5 m/s)
+   (≥ 2.4 s). The suspect car is halted, an officer gets out (a reserved pedestrian rig) and walks up. At 2 m the
+   suspect surrenders (62 %) → `arrested`, or bails out and runs (then the foot chase below applies).
 4. Foot suspect: officers deploy from units within 34 m and run at 4.3 m/s. A suspect runs for 14–22 s then gives up
    and cowers; a police car within 3 m also ends the chase → `arrested`.
-5. `escaped`: no sight for 34 s and no unit within 60 m, or the suspect is more than 175 m from the player.
-   `suspect-killed`: the suspect actor is dead or the car is destroyed. `abandoned`: unreported, the suspect car
-   vanished (despawned, abandoned after tire damage, stolen by the player), or the incident is older than 125 s since the report.
+5. `escaped`: no unit has had sight (or the dispatcher's tracking) for 34 s, or the suspect is more than 175 m from the
+   player and has been out of sight for 12 s. Distance alone never ends it. A chase still going 125 s after the report
+   is called off as `escaped`. `suspect-killed`: the suspect actor is dead (any cause: shot, run over, explosion,
+   melee; the world remembers it even after the rig is recycled) or the suspect car was destroyed, in any open state
+   including before the report and during the approach after the crime. `abandoned`: unreported, the suspect car
+   vanished (despawned, stolen by the player), or the incident is older than 125 s since the report without a pursuit.
+   A suspect car that is shot out or on fire is **not** abandoned: see *Disabled suspect car*.
 6. Cleanup (`endIncident`): arrested suspects and officers walk to the unit and vanish, or vanish at once when unseen;
    the stolen car is parked or removed; units stand down by driving off, removed once unseen.
+
+### Disabled suspect car
+
+A tyre shot, flat or rim (`vehicle:tire-punctured/-flat/-rim`) or an engine fire on the suspect car goes to
+`crimeWorld.disable` before the generic damaged-car handling. The car brakes to a stop in place (`traffic.halt`) and,
+once it is below 3.5 m/s or 2.5 s have passed, the suspect bails out (`bailOut`, scripted rig, runs from the nearest
+unit), `incident:foot-chase` (`reason: 'disabled'`) is emitted and the normal foot chase applies (officers deploy,
+`arrested` or the suspect gives up). The empty car is parked after 3.5 s. No second driver steps out of the abandoned
+car (`vehicle:abandoned` ignores cars driven off by a criminal). Without a free rig the stranded car counts as halted
+and the arrest goes on as for a boxed car.
 
 ### Shared police pool
 
@@ -128,10 +159,10 @@ The game adapter uses only existing spawn and control APIs plus small additive h
 
 ## Known gaps
 
-- Parked (driverless) cars are not carjacked; only stopped traffic with a driver.
 - Rig-limited: with every rig busy, a criminal cannot spawn (the start retries after 7 s), an officer falls back to
   the unit-alongside arrest, and a victim may be missing (`victimId: null`).
-- If the player shoots the tires of a fleeing suspect car, the car is abandoned and the incident closes `abandoned`
-  rather than turning into a foot chase.
+- Parked targets are the ten kerb cars (`aster-*`); they are taken permanently (the slot stays empty), and a quick-load
+  checkpoint does not restore one that an incident took.
+- Boxing and PIT are logical (units in range for a few seconds, then the car is halted); there is no physical ram.
 - Pedestrian scripted walking is straight-line with a wall raycast; a criminal stuck for > 3 s cancels the approach.
 - Money, wallet loss and mugging loot are not modelled yet (P11).

@@ -1,10 +1,13 @@
-import { CARJACK_SPEED, sampleArc } from '../../systems/traffic/index.js';
+import { CARJACK_SPEED, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
-import { trafficModel, vehicleModel } from '../vehicles/catalog.js';
+import { paintRoll, trafficModel, vehicleModel } from '../vehicles/catalog.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const flat = ({ x, z }) => ({ x, z });
-const ARREST_SCENE = 3.4, SCENE_WALK = 7, STAND_DOWN_MAX = 45;
+const ARREST_SCENE = 3.4, SCENE_WALK = 7, STAND_DOWN_MAX = 45, DISABLED_PARK = 3.5;
+// Police that answer an ambient incident run with lights and siren: faster than traffic and through signals.
+// The fleeing suspect's own pace is rolled per incident (CRIMINAL.pace), so some outrun a unit and some do not.
+export const PURSUIT = Object.freeze({ pace: 1.3, reckless: true });
 
 // Game-side implementation of the crime world contract (docs/AMBIENT_CRIME.md). It only calls
 // existing spawn and control APIs: traffic cars, scripted pedestrians and the police pool.
@@ -14,6 +17,9 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   const ground = city.grid.curb;
   const claimedCars = new Set(), claimedPeople = new Set();
   const units = new Map(), lent = new Set(), destroyed = new Set(), retiring = new Map(), scenes = [], routes = new Map();
+  // Suspect cars shot out or on fire, the cars ever driven off by a criminal (bounded), and what is remembered about
+  // a suspect that died or vanished so the outcome can still be told.
+  const disabled = new Set(), parking = new Set(), suspectCars = new Set(), lastCar = new Map(), deadPeople = new Map();
   const offs = [host.on('vehicle:destroyed', ({ id }) => destroyed.add(id))];
 
   const driverPoint = (car, local) => {
@@ -28,8 +34,61 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     const car = traffic.get(id);
     if (!car) return;
     units.delete(id);
+    traffic.setPursuit(id, null);
     traffic.halt(id, 0);
     retiring.set(id, { since: time() });
+  }
+
+  // Candidate carjack targets. Both kinds use the same scoring: outside the camera view, around the middle of the
+  // spawn annulus (or near a forced \`near\` point).
+  function pick(candidates, near, rng) {
+    const origin = near ?? observer();
+    const config = CRIME_QUALITY[quality()];
+    let best, bestScore = Infinity;
+    for (const item of candidates) {
+      const fromOrigin = dist(item.position, origin);
+      if (near ? fromOrigin > 70 : fromOrigin < config.spawnInner || fromOrigin > config.spawnOuter) continue;
+      const score = (seenFrom(item.position, near) ? 500 : 0) + Math.abs(fromOrigin - (near ? 0 : (config.spawnInner + config.spawnOuter) / 2)) + rng.next() * 25;
+      if (score < bestScore) { best = item; bestScore = score; }
+    }
+    return best;
+  }
+
+  function trafficTarget(near, rng) {
+    const candidates = [];
+    for (const car of traffic.cars) {
+      if (car.role !== 'civilian' || car.criminal || car.abandoning || car.stationary || car.speed > CARJACK_SPEED ||
+          claimedCars.has(car.id) || parking.has(car.id) || vehicles.carjack?.id === car.id || vehicles.current?.id === car.id) continue;
+      candidates.push({ car, position: car.pose });
+    }
+    const best = pick(candidates, near, rng)?.car;
+    if (!best) return null;
+    const { driver } = model(best);
+    return { carId: best.id, position: flat(best.pose), door: driverPoint(best, driver.entry), exit: driverPoint(best, driver.exit),
+      doorName: driver.door };
+  }
+
+  function parkedTarget(near, rng) {
+    const best = pick((vehicles.parkedTargets?.() ?? []).filter(info => !claimedCars.has(info.id)), near, rng);
+    return best && { carId: best.id, position: best.position, door: best.door, doorName: best.doorName, exit: best.exit, parked: true };
+  }
+
+  // A parked car taken from the kerb becomes an ordinary traffic car with the same id, model, paint and place, so
+  // the existing carjack/drive-off flow (criminal pace, signal running, routing) applies unchanged.
+  function adoptParked(id) {
+    const info = vehicles.parkedTarget?.(id);
+    const lane = info && traffic.network.byId.get(info.lane);
+    if (!lane || traffic.network.isClosed(lane.id)) return false;
+    const at = projectArc(lane, info.position);
+    const base = sampleArc(lane, at.s);
+    const lateral = (base.x - info.position.x) * Math.cos(base.yaw) + (info.position.z - base.z) * Math.sin(base.yaw);
+    if (!vehicles.takeParked(id)) return false;
+    return Boolean(traffic.spawn(lane.id, at.s, { id, modelId: info.modelId, paint: paintRoll(info.paint), speed: 0, lateral }));
+  }
+
+  function remember(id, map, value) {
+    map.set(id, value);
+    if (map.size > 24) map.delete(map.keys().next().value);
   }
 
   const world = {
@@ -38,22 +97,9 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     policePool: pool,
     sees: (a, b) => lineOfSight(a, b),
 
-    findCarjackTarget({ near, rng }) {
-      const origin = near ?? observer();
-      const config = CRIME_QUALITY[quality()];
-      let best, bestScore = Infinity;
-      for (const car of traffic.cars) {
-        if (car.role !== 'civilian' || car.criminal || car.abandoning || car.stationary || car.speed > CARJACK_SPEED ||
-            claimedCars.has(car.id) || vehicles.carjack?.id === car.id || vehicles.current?.id === car.id) continue;
-        const fromOrigin = dist(car.pose, origin);
-        if (near ? fromOrigin > 70 : fromOrigin < config.spawnInner || fromOrigin > config.spawnOuter) continue;
-        const score = (seenFrom(car.pose, near) ? 500 : 0) + Math.abs(fromOrigin - (near ? 0 : (config.spawnInner + config.spawnOuter) / 2)) + rng.next() * 25;
-        if (score < bestScore) { best = car; bestScore = score; }
-      }
-      if (!best) return null;
-      const { driver } = model(best);
-      return { carId: best.id, position: flat(best.pose), door: driverPoint(best, driver.entry), exit: driverPoint(best, driver.exit),
-        doorName: driver.door };
+    findCarjackTarget({ near, rng, prefer = 'traffic', strict = false }) {
+      const [first, second] = prefer === 'parked' ? [parkedTarget, trafficTarget] : [trafficTarget, parkedTarget];
+      return first(near, rng) ?? (strict ? null : second(near, rng));
     },
     findMuggingTarget({ near, rng }) {
       const origin = near ?? observer();
@@ -82,7 +128,17 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       }
       return null;
     },
-    person: id => crime.state(id),
+    // A suspect or officer that died stays known as dead even after the rig is recycled, so the outcome is
+    // 'suspect-killed' whatever killed them (shot, run over, explosion, melee).
+    person(id) {
+      const state = crime.state(id);
+      if (state) {
+        if (!state.alive) remember(id, deadPeople, state.position);
+        return state;
+      }
+      const position = deadPeople.get(id);
+      return position ? { position, alive: false, stuck: 0, speed: 0 } : null;
+    },
     walkTo: (id, goal, speed) => crime.walk(id, goal, speed),
     flee: (id, from) => crime.flee(id, from, time()),
     holdPerson: (id, hold, mode) => crime.hold(id, hold, mode),
@@ -113,9 +169,22 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     },
     car(id) {
       const car = traffic.get(id);
-      if (!car) return null;
-      return { position: flat(car.pose), speed: Math.abs(car.speed), alive: !destroyed.has(id) };
+      if (car) {
+        const position = flat(car.pose);
+        if (claimedCars.has(id)) remember(id, lastCar, position);
+        return { position, speed: Math.abs(car.speed), alive: !destroyed.has(id), disabled: disabled.has(id) };
+      }
+      // Before the thief has taken it a parked car is the target; afterwards a vanished car is a vanished suspect.
+      const parked = !suspectCars.has(id) && vehicles.parkedTarget?.(id);
+      if (parked) {
+        remember(id, lastCar, parked.position);
+        return { position: parked.position, speed: 0, alive: true, disabled: false };
+      }
+      // Gone from traffic after being destroyed: still known as a dead suspect car, not a vanished one.
+      return destroyed.has(id) && lastCar.has(id) ? { position: lastCar.get(id), speed: 0, alive: false, disabled: false } : null;
     },
+    // Where the suspect car will be in a few seconds along its route.
+    predict: (id, seconds) => traffic.predict(id, seconds),
     holdCar(id, seconds) {
       claimedCars.add(id);
       return traffic.halt(id, seconds);
@@ -123,17 +192,30 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     openDoor(id, open) {
       const car = traffic.get(id);
       if (car) vehicles.setTrafficPart(id, model(car).driver.door, open ? 1 : 0);
+      else {
+        const parked = vehicles.parkedTarget?.(id);
+        if (parked) vehicles.setParkedPart(id, parked.doorName, open ? 1 : 0);
+      }
     },
-    takeCar(carId, personId) {
+    // The thief smashes a parked car's window. This is the NPC version of the player's break-in: it unlocks the
+    // doors but does not raise \`vehicle:break-in\` (that one adds heat to the player's wanted level).
+    breakIn(id) {
+      vehicles.breakInParked?.(id);
+    },
+    takeCar(carId, personId, { pace = 1.16 } = {}) {
       crime.release(personId, 'expire');
+      if (!traffic.get(carId) && !adoptParked(carId)) return false;
       world.openDoor(carId, false);
       traffic.halt(carId, 0);
-      traffic.setCriminal(carId, { pace: 1.16 });
+      traffic.setCriminal(carId, { pace });
+      suspectCars.add(carId);
+      if (suspectCars.size > 8) suspectCars.delete(suspectCars.keys().next().value);
+      return { vehicleId: carId };
     },
     haltCar: (id, seconds) => traffic.halt(id, seconds),
     routeCar(id, { awayFrom, rng }) {
       const car = traffic.get(id);
-      if (!car) return;
+      if (!car || disabled.has(id)) return;
       const previous = routes.get(id);
       const now = time();
       if (previous && now - previous.at < 9 && car.route.length > 2) return;
@@ -151,7 +233,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       traffic.retarget(id, choice.id);
       routes.set(id, { at: now });
     },
-    bailOut(carId, { from }) {
+    bailOut(carId, { from, disabled: wasDisabled = false } = {}) {
       const car = traffic.get(carId);
       if (!car) return null;
       const exit = driverPoint(car, model(car).driver.exit);
@@ -161,13 +243,30 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       claimedPeople.add(id);
       const danger = from && crime.state(from)?.position;
       crime.flee(id, danger ?? flat(car.pose), time());
+      // A shot-out car stays where it stopped.
+      if (wasDisabled || disabled.has(carId)) parkLater(carId, time() + DISABLED_PARK);
       return id;
     },
+
+    // The suspect car was shot out (tyre, engine fire). A suspect car stops in place and the incident turns into a
+    // foot chase; any other car is left to the generic damaged-car handling. Returns true when handled here.
+    disable(id) {
+      const car = traffic.get(id);
+      if (!car?.criminal || !claimedCars.has(id) || destroyed.has(id)) return false;
+      if (!disabled.has(id)) {
+        disabled.add(id);
+        traffic.halt(id, 120);
+      }
+      return true;
+    },
+    // A car a criminal drove away (recent ones): its driver is handled by the incident, not by the abandon flow.
+    isSuspectCar: id => suspectCars.has(id),
 
     dispatchUnit(target, { avoid }) {
       const hidden = at => visibleAt(at) || dist(at, avoid) < 26;
       const car = traffic.dispatch(target, target, 'police', { avoid: hidden }) ?? traffic.dispatch(target, target, 'police');
       if (!car) return null;
+      traffic.setPursuit(car.id, PURSUIT);
       units.set(car.id, { actor: car, dispatchedAt: time() });
       return car.id;
     },
@@ -213,18 +312,24 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       claimedCars.delete(vehicleId);
       claimedCars.delete(incident.victimVehicleId);
       for (const id of [actorId, victimId, incident.suspectId, ...officers]) claimedPeople.delete(id);
+      for (const id of [actorId, incident.suspectId]) deadPeople.delete(id);
+      lastCar.delete(vehicleId);
       const car = vehicleId && traffic.get(vehicleId);
       if (car) {
         traffic.setCriminal(vehicleId, null);
         world.openDoor(vehicleId, false);
-        if (outcome === 'arrested' && incident.phase !== 'foot') {
+        // The suspect left the car (bailed or was shot out): it is empty whatever the outcome, so it is parked.
+        const empty = incident.phase === 'foot';
+        if (disabled.has(vehicleId) && !empty) traffic.stopDamaged(vehicleId);
+        else if (outcome === 'arrested' && !empty) {
           traffic.halt(vehicleId, 30);
-          scenes.push({ at: now + ARREST_SCENE + SCENE_WALK, run: () => parkCar(vehicleId) });
-        } else if (outcome === 'arrested' || outcome === 'suspect-killed') {
+          parkLater(vehicleId, now + ARREST_SCENE + SCENE_WALK);
+        } else if (outcome === 'arrested' || outcome === 'suspect-killed' || empty) {
           traffic.halt(vehicleId, 25);
-          scenes.push({ at: now + 12, run: () => parkCar(vehicleId) });
+          parkLater(vehicleId, now + 12);
         } else traffic.halt(vehicleId, 0);
       }
+      disabled.delete(vehicleId);
       const suspect = crime.state(actorId);
       if (outcome === 'arrested') {
         if (suspect) {
@@ -255,6 +360,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       if (!best) return null;
       lent.add(best.actor.id);
       units.delete(best.actor.id);
+      traffic.setPursuit(best.actor.id, null);
       return best.actor;
     },
     unitPositions: () => [...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
@@ -287,9 +393,17 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     },
   };
 
+  // A car waiting to be parked is not a carjack target, and is left alone if another incident has claimed it by then.
+  function parkLater(id, at) {
+    parking.add(id);
+    scenes.push({ at, run: () => parkCar(id) });
+  }
+
   function parkCar(id) {
+    parking.delete(id);
     const car = traffic.get(id);
-    if (!car) return;
+    // Another incident may have taken the car meanwhile: leave it alone.
+    if (!car || claimedCars.has(id)) return;
     traffic.halt(id, 0);
     if (visibleAt(car.pose)) traffic.makeStationary(id);
     else traffic.remove(id, 'stand-down');

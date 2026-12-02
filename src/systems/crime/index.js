@@ -3,7 +3,7 @@ import { BEHAVIORS } from './behaviors.js';
 import { CRIME_QUALITY, UNITS_WANTED, allocateUnits } from './dispatch.js';
 import { createDirector } from './director.js';
 import { INCIDENT_EVENTS, INCIDENT_EXTRA_EVENTS, INCIDENT_SEVERITY, createIncident, eventDetail, snapshot, transition } from './incident.js';
-import { RESPONSE, createResponse, evade, startFoot, stepResponse } from './response.js';
+import { RESPONSE, createResponse, evade, startFoot, stepDisabled, stepResponse } from './response.js';
 import { createCrimeRng } from './rng.js';
 
 export * from './behaviors.js';
@@ -28,12 +28,12 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
   let sequence = 0, now = 0, tier = quality;
   const counts = { started: 0, committed: 0, resolved: 0, cancelled: 0, failedStarts: 0, outcomes: {} };
 
-  function start(type, { seed: incidentSeed, near } = {}) {
+  function start(type, { seed: incidentSeed, near, variant } = {}) {
     const behavior = BEHAVIORS[type];
     if (!behavior) return { error: `Unknown incident type: ${type}` };
     const seedValue = incidentSeed ?? Math.floor(rng.next() * 2 ** 32);
     const local = createCrimeRng(seedValue);
-    const plan = behavior.begin({ world, rng: local, near, now, config: settings });
+    const plan = behavior.begin({ world, rng: local, near, variant, now, config: settings });
     if (!plan) {
       counts.failedStarts++;
       return { error: 'No valid target for this incident type' };
@@ -41,6 +41,7 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
     const incident = createIncident({ id: `incident-${++sequence}`, type, seed: seedValue, now, suspectId: plan.suspectId,
       victimId: plan.victimId ?? null, position: plan.position });
     incident.victimVehicleId = plan.victimVehicleId ?? null;
+    incident.variant = plan.variant ?? null;
     const entry = { incident, behavior, data: plan.data, rng: local, mode: 'approach', r: createResponse(now, plan.position),
       witnesses: [], committedAt: null, reportPending: null };
     active.set(incident.id, entry);
@@ -63,6 +64,8 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
     if (incident.victimId && !list.some(witness => witness.id === incident.victimId)) {
       list.push({ id: incident.victimId, delay: 2.05 });
     }
+    // A broken-in car has no driver to call it in: its alarm (or the owner) does, a few seconds later.
+    if (extra.alarm) list.push({ id: `alarm-${incident.id}`, delay: entry.rng.range(...extra.alarm), official: true });
     entry.witnesses = list.filter(witness => witness?.id != null).sort((a, b) => a.delay - b.delay);
     if (entry.witnesses[0]) world.reportWitness(entry.witnesses[0].id, now + entry.witnesses[0].delay);
     emit(INCIDENT_EVENTS.committed, eventDetail(incident, now));
@@ -131,17 +134,23 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
           if (mode === 'foot') startFoot(entry, now, settings);
           if (incident.state === 'planned') commit(entry);
         },
-        cancel: reason => cancel(entry, reason),
+        // Before the crime this is a quiet cancel. After it, the incident still has to close with an outcome.
+        cancel: reason => incident.state === 'planned' ? cancel(entry, reason)
+          : finish(entry, reason === 'suspect-down' ? 'suspect-killed' : 'abandoned'),
       };
       entry.behavior.step(ctx);
       return;
     }
+    // A suspect car that was shot out or disabled becomes a foot chase, in any open state.
+    if (entry.mode === 'vehicle') stepDisabled(entry, { world, now, emit, config: settings });
     if (incident.state === 'reported' || incident.state === 'dispatched' || incident.state === 'pursuit') {
       const outcome = stepResponse(entry, { world, rng: entry.rng, now, dt, grant: grants.get(incident.id) ?? 0, emit, config: settings });
       if (outcome) return finish(entry, outcome);
     } else if (incident.state === 'committed') {
-      const gone = entry.mode === 'vehicle' ? !world.car(incident.suspectVehicleId) : !world.person(incident.suspectActorId);
-      if (gone) return finish(entry, 'abandoned');
+      // Nobody has reported it yet: a suspect who died (any cause) still ends it as killed, a vanished one as abandoned.
+      const suspect = entry.mode === 'vehicle' ? world.car(incident.suspectVehicleId) : world.person(incident.suspectActorId);
+      if (!suspect) return finish(entry, 'abandoned');
+      if (suspect.alive === false) return finish(entry, 'suspect-killed');
     }
     evade(entry, { world, now, config: settings });
   }

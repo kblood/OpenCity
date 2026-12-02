@@ -14,6 +14,8 @@ export const INCIDENT_EXTRA_EVENTS = Object.freeze({
   cancelled: 'incident:cancelled',
   unitArrived: 'incident:unit-arrived',
   unitReleased: 'incident:unit-released',
+  suspectStopped: 'incident:suspect-stopped',
+  footChase: 'incident:foot-chase',
 });
 export const INCIDENT_SEVERITY = Object.freeze({ carjack: 2, mugging: 1 });
 
@@ -32,7 +34,7 @@ export function canTransition(from, to) { return NEXT[from]?.includes(to) ?? fal
 export function createIncident({ id, type, seed, now, suspectId = null, victimId = null, position }) {
   if (!INCIDENT_TYPES.includes(type)) throw new RangeError(`Unknown incident type: ${type}`);
   return {
-    id, type, seed, state: 'planned', phase: 'approach', outcome: null,
+    id, type, seed, variant: null, state: 'planned', phase: 'approach', outcome: null,
     suspectId, suspectActorId: suspectId, suspectVehicleId: null, victimId, victimVehicleId: null,
     position: { x: position.x, y: position.y ?? 0, z: position.z }, unitIds: [],
     times: { created: now, committed: null, reported: null, dispatched: null, pursuit: null, resolved: null },
@@ -55,13 +57,13 @@ export function eventDetail(incident, now, extra = {}) {
     incidentId: incident.id, type: incident.type, state: incident.state, time: now,
     suspectId: incident.suspectId, victimId: incident.victimId, unitIds: [...incident.unitIds],
     position: point(incident.position), outcome: incident.outcome,
-    suspectVehicleId: incident.suspectVehicleId, victimVehicleId: incident.victimVehicleId, ...extra,
+    suspectVehicleId: incident.suspectVehicleId, victimVehicleId: incident.victimVehicleId, variant: incident.variant, ...extra,
   };
 }
 
 export function snapshot(incident) {
   return {
-    id: incident.id, type: incident.type, state: incident.state, phase: incident.phase, outcome: incident.outcome,
+    id: incident.id, type: incident.type, variant: incident.variant, state: incident.state, phase: incident.phase, outcome: incident.outcome,
     seed: incident.seed, suspectId: incident.suspectId, suspectActorId: incident.suspectActorId,
     suspectVehicleId: incident.suspectVehicleId, victimId: incident.victimId, victimVehicleId: incident.victimVehicleId,
     unitIds: [...incident.unitIds], position: point(incident.position), times: { ...incident.times },

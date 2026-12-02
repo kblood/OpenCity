@@ -317,6 +317,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       },
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,
+      flatTire: hooks.vehicles.flatTire,
       aimAt(point) {
         tracking = undefined;
         combat.aimAt(point);

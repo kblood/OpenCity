@@ -1,6 +1,13 @@
-// Browser check for ambient crime: forces a carjack and a mugging and waits for each to resolve.
+// Browser check for ambient crime: forces incidents and waits for each to resolve.
 // Needs an existing dist/ build. OPENCITY_SMOKE_GPU=1 uses the hardware GPU (same flags as opencity-smoke.mjs).
-//   node scripts/crime-smoke.mjs [--types=carjack,mugging] [--seed=21]
+//   node scripts/crime-smoke.mjs [--types=carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car] [--seed=21] [--attempts=4]
+//
+// carjack / mugging  one forced incident each (any outcome)
+// pursuit            a traffic carjack that reaches `incident:pursuit`, is stopped (box or PIT) and ends `arrested`
+// parked             a parked, driverless car is broken into and driven off
+// tyre               a traffic carjack whose car is shot out: the suspect bails and the incident becomes a foot chase
+// killed-foot        a mugger killed during the foot chase: `suspect-killed`
+// killed-car         a carjacker whose car is destroyed: `suspect-killed`
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -12,25 +19,159 @@ import { preview } from 'vite';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/crime');
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const types = arg('types', 'carjack,mugging').split(',');
+const types = arg('types', 'carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car').split(',');
 const seed = Number(arg('seed', '21'));
+const attempts = Number(arg('attempts', '4'));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const CORE = ['crime:committed', 'incident:reported', 'incident:dispatched', 'incident:pursuit', 'incident:resolved'];
+const OUTCOMES = ['arrested', 'escaped', 'suspect-killed', 'abandoned'];
 const report = { renderer: hardware ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader', checks: [], errors: [] };
-let server, browser;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+let server, browser, page;
+
+const incidentOf = id => page.evaluate(id => window.__opencityTest.crime.incidents().find(item => item.id === id), id);
+const eventsOf = id => page.evaluate(id => window.__crimeEvents.filter(event => event.incidentId === id), id);
+
+// Force an incident near the player, retrying while the ambient world has no suitable target yet.
+async function start(type, options, attempt) {
+  let started;
+  for (let tries = 0; tries < 40 && !started?.id; tries++) {
+    started = await page.evaluate((type, options) => {
+      const [x, , z] = window.__opencityTest.player().position;
+      return window.__opencityTest.crime.trigger(type, { near: options.near ?? [x, z], seed: options.seed, variant: options.variant });
+    }, type, { ...options, seed: seed + attempt * 7 + tries });
+    if (!started.id) await sleep(1500);
+  }
+  assert.ok(started?.id, `${type}: no incident could start (${started?.error})`);
+  return started.id;
+}
+
+// Wait for the incident to close. `act(incident)` runs on every poll until it returns true (for example, to hurt the suspect).
+async function resolve_(id, act, timeout = 240_000) {
+  const until = Date.now() + timeout;
+  let acted = !act;
+  for (;;) {
+    const incident = await incidentOf(id);
+    if (incident.state === 'resolved' || incident.phase === 'cancelled') return incident;
+    assert.ok(Date.now() < until, `${id} did not resolve in time (state ${incident.state}, phase ${incident.phase})`);
+    if (!acted) acted = Boolean(await act(incident).catch(() => false));
+    await sleep(300);
+  }
+}
+
+async function finish(label, id, incident, extra = {}) {
+  const events = await eventsOf(id);
+  const wanted = await page.evaluate(() => window.__opencityTest.wanted());
+  const sequence = events.map(event => event.event).filter(name => CORE.includes(name));
+  const extras = events.filter(event => event.event === 'incident:foot-chase' || event.event === 'incident:suspect-stopped')
+    .map(event => `${event.event.split(':')[1]}${event.reason ? `(${event.reason})` : ''}${event.method ? `(${event.method})` : ''}`);
+  await page.screenshot({ path: resolve(out, `${label}.png`) });
+  assert.equal(incident.state, 'resolved', `${label} did not resolve: ${incident.phase}`);
+  assert.ok(OUTCOMES.includes(incident.outcome));
+  assert.equal(sequence[0], 'crime:committed');
+  assert.equal(sequence.at(-1), 'incident:resolved');
+  assert.equal(wanted.stars, 0, 'NPC crime must not raise the player wanted level');
+  assert.equal(wanted.heat, 0, 'NPC crime must not add player heat');
+  assert.ok(!events.some(event => event.event.startsWith('wanted:')), 'no wanted events from an NPC incident');
+  const resolved = events.find(event => event.event === 'incident:resolved');
+  const span = resolved.time - events.find(event => event.event === 'crime:committed').time;
+  assert.ok(span < 150, `${label} took ${span.toFixed(1)} s, over the watchdog's 150 s`);
+  // Why an abandoned incident lost its car: the traffic system says why a car despawned.
+  const despawn = incident.outcome === 'abandoned' && incident.suspectVehicleId
+    ? await page.evaluate(car => window.__despawns.filter(item => item.id === car).map(item => item.reason), incident.suspectVehicleId) : [];
+  if (despawn.length) console.log('  events:', events.map(event => `${event.time.toFixed(1)} ${event.event}`).join(' | '));
+  const record = { label, id, type: incident.type, variant: incident.variant, outcome: incident.outcome, phase: incident.phase, seconds: span,
+    sequence, extras, units: resolved.unitIds, ...(despawn.length ? { despawn } : {}), ...extra };
+  report.checks.push(record);
+  console.log(`PASS ${label} ${id}: ${sequence.join(' → ')} (${incident.outcome}${extras.length ? `; ${extras.join(', ')}` : ''}, ${span.toFixed(0)} s${despawn.length ? `; car despawned: ${despawn.join(',')}` : ''})`);
+  return { ...record, events };
+}
+
+// Force an incident of a type, wait it out, and return the check record.
+async function plain(type) {
+  const id = await start(type, {}, 0);
+  const incident = await resolve_(id);
+  return finish(type, id, incident);
+}
+
+// `ok(record)` says whether this attempt shows what the scenario is about; try a few seeds, as outcomes are random.
+async function until(label, type, options, ok, act) {
+  const failures = [];
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const id = await start(type, options, attempt);
+    const incident = await resolve_(id, act);
+    if (incident.phase === 'cancelled') { failures.push(`attempt ${attempt + 1}: cancelled`); continue; }
+    const record = await finish(`${label}-${attempt + 1}`, id, incident);
+    const reason = ok(record, incident);
+    if (!reason) return record;
+    failures.push(`attempt ${attempt + 1}: ${reason} (${incident.outcome})`);
+    console.log(`  ${label} attempt ${attempt + 1} did not show it: ${reason}`);
+  }
+  assert.fail(`${label}: no attempt showed the behaviour. ${failures.join('; ')}`);
+}
+
+const hasEvent = (record, name, check = () => true) => record.events.some(event => event.event === name && check(event));
+
+const scenarios = {
+  carjack: () => plain('carjack'),
+  mugging: () => plain('mugging'),
+  pursuit: () => until('pursuit', 'carjack', { variant: 'traffic' }, (record, incident) =>
+    !record.sequence.includes('incident:pursuit') ? 'police never reached pursuit' :
+      incident.outcome !== 'arrested' ? 'not arrested' : !hasEvent(record, 'incident:suspect-stopped') ? 'never stopped' : null),
+  parked: async () => {
+    // Stand next to a parked car other than the player's own, so the forced incident has a driverless target.
+    const target = await page.evaluate(() => {
+      for (let n = 2; n <= 10; n++) {
+        const car = window.__opencityTest.car(`aster-${n}`);
+        if (car && !car.ambient && !car.destroyed) return `aster-${n}`;
+      }
+      return null;
+    });
+    assert.ok(target, 'no parked car to steal');
+    await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), target);
+    return until('parked', 'carjack', { variant: 'parked' }, (record, incident) => {
+    if (incident.variant !== 'parked') return 'not a parked carjack';
+    if (!incident.suspectVehicleId) return 'the car was never driven off';
+    if (incident.victimId) return 'a parked car has no victim';
+    return incident.outcome === 'abandoned' ? 'abandoned' : null;
+    });
+  },
+  tyre: () => until('tyre', 'carjack', { variant: 'traffic' }, (record, incident) =>
+    !hasEvent(record, 'incident:foot-chase', event => event.reason === 'disabled') ? 'no foot chase from the shot-out car' :
+      incident.outcome === 'abandoned' ? 'abandoned' : null,
+  // Shoot a front tyre once the car is rolling and physical.
+  async incident => {
+    if (!incident.suspectVehicleId || incident.phase !== 'drive') return false;
+    await page.evaluate(id => window.__opencityTest.flatTire(id, 'FL'), incident.suspectVehicleId);
+    return true;
+  }),
+  'killed-foot': () => until('killed-foot', 'mugging', {}, (record, incident) =>
+    incident.outcome !== 'suspect-killed' ? 'not suspect-killed' : null,
+  async incident => {
+    if (incident.phase !== 'foot' || incident.state === 'planned') return false;
+    return page.evaluate(id => window.__opencityTest.crime.hurtPerson(id), incident.suspectActorId);
+  }),
+  'killed-car': () => until('killed-car', 'carjack', { variant: 'traffic' }, (record, incident) =>
+    incident.outcome !== 'suspect-killed' ? 'not suspect-killed' : null,
+  async incident => {
+    if (!incident.suspectVehicleId || incident.phase !== 'drive') return false;
+    return page.evaluate(id => window.__opencityTest.crime.destroyVehicle(id), incident.suspectVehicleId);
+  }),
+};
 
 try {
   assert.ok(chrome, 'Set CHROME_PATH');
   assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Run npm run build first');
+  for (const type of types) assert.ok(scenarios[type], `Unknown scenario ${type}`);
   await mkdir(out, { recursive: true });
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5441, strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
-  const page = await browser.newPage();
+  page = await browser.newPage();
   page.setDefaultTimeout(30_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
@@ -40,39 +181,16 @@ try {
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 });
   await page.evaluate(() => {
     window.__crimeEvents = [];
+    window.__despawns = [];
+    window.__opencity.on('traffic:despawned', detail => window.__despawns.push({ ...detail, at: window.__opencity.time?.() }));
     for (const type of ['crime:committed', 'incident:reported', 'incident:dispatched', 'incident:pursuit', 'incident:resolved',
-      'incident:cancelled', 'incident:unit-arrived', 'incident:unit-released', 'wanted:stars', 'wanted:reported']) {
+      'incident:cancelled', 'incident:unit-arrived', 'incident:unit-released', 'incident:suspect-stopped', 'incident:foot-chase',
+      'wanted:stars', 'wanted:reported']) {
       window.__opencity.on(type, detail => window.__crimeEvents.push({ ...detail, event: type }));
     }
   });
   report.baselineWanted = await page.evaluate(() => window.__opencityTest.wanted());
-  for (const type of types) {
-    // Wait for the ambient world to have a suitable victim, then force the incident.
-    let started;
-    for (let attempt = 0; attempt < 40 && !started?.id; attempt++) {
-      started = await page.evaluate((type, seed) => window.__opencityTest.crime.trigger(type, { seed: seed + 0 }), type, seed + attempt);
-      if (!started.id) await new Promise(done => setTimeout(done, 1500));
-    }
-    assert.ok(started?.id, `${type}: no incident could start (${started?.error})`);
-    const started_at = Date.now();
-    await page.waitForFunction(id => window.__opencityTest.crime.incidents().find(item => item.id === id)?.state === 'resolved' ||
-      window.__opencityTest.crime.incidents().find(item => item.id === id)?.phase === 'cancelled', { polling: 250, timeout: 240_000 }, started.id);
-    const incident = await page.evaluate(id => window.__opencityTest.crime.incidents().find(item => item.id === id), started.id);
-    const events = await page.evaluate(id => window.__crimeEvents.filter(event => event.incidentId === id), started.id);
-    const wanted = await page.evaluate(() => window.__opencityTest.wanted());
-    const sequence = events.map(event => event.event).filter(name => CORE.includes(name));
-    await page.screenshot({ path: resolve(out, `${type}.png`) });
-    report.checks.push({ type, id: started.id, wallSeconds: (Date.now() - started_at) / 1000, incident, sequence, wanted,
-      units: events.at(-1)?.unitIds });
-    assert.equal(incident.state, 'resolved', `${type} did not resolve: ${incident.phase}`);
-    assert.ok(['arrested', 'escaped', 'suspect-killed', 'abandoned'].includes(incident.outcome));
-    assert.equal(sequence[0], 'crime:committed');
-    assert.equal(sequence.at(-1), 'incident:resolved');
-    assert.equal(wanted.stars, 0, 'NPC crime must not raise the player wanted level');
-    assert.equal(wanted.heat, 0, 'NPC crime must not add player heat');
-    assert.ok(!events.some(event => event.event.startsWith('wanted:')), 'no wanted events from an NPC incident');
-    console.log(`PASS ${type} ${started.id}: ${sequence.join(' → ')} (${incident.outcome})`);
-  }
+  for (const type of types) await scenarios[type]();
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } catch (error) {

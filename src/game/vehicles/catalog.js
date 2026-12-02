@@ -12,6 +12,8 @@ export const DEFAULT_MODEL = 'aster_sedan';
 const POLICE_MODEL = 'halden_suv';
 const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
 export const trafficPaint = actor => actor.role === 'civilian' ? PAINT[Math.floor(actor.paint * PAINT.length)] : '#27364f';
+// The traffic paint roll that reproduces a parked car's paint, so a car taken from the kerb keeps its colour.
+export const paintRoll = paint => PAINT.indexOf(paint) < 0 ? 0.5 : (PAINT.indexOf(paint) + 0.5) / PAINT.length;
 export const parkingPaints = random => PAINT.map(paint => ({ paint, order: random() }))
   .sort((a, b) => a.order - b.order).map(({ paint }) => paint);
 

@@ -51,6 +51,7 @@ function escapeAnchors(car, model) {
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD);
   const cars = parkedCars(city);
+  const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
   const retired = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
   const lookup = new Map(cars.map(car => [car.id, car]));
@@ -325,6 +326,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     }
     core.start(car.id);
     return true;
+  }
+
+  function parkedInfo(car) {
+    if (!car?.state || car.ambient || car.driver || car.id === ownCar || interaction.id === car.id || carjack.state?.id === car.id) return null;
+    const { state } = car;
+    if (state.destroyed || state.engineFire || car.state.engineStage !== 'clean' || !stopped(state) || upY(state) < 0.75) return null;
+    if (WHEEL_NAMES.some(wheel => state.tires[wheel].state !== 'intact')) return null;
+    const model = modelFor(car.id);
+    const seat = dynamics.seatPose(car.id, model.driver.id);
+    return { id: car.id, lane: car.lane, modelId: car.modelId, paint: car.paint, position: { x: state.position[0], z: state.position[2] },
+      yaw: heading(state.quaternion), door: { x: seat.entry[0], z: seat.entry[2] }, exit: { x: seat.exit[0], z: seat.exit[2] },
+      doorName: model.driver.door };
   }
 
   function abandonTraffic(actor) {
@@ -634,6 +647,31 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return true;
     },
     holdTraffic(actor) { return carjack.state?.id === actor.id; },
+    // Ambient crime on parked, driverless cars. A parked car is a valid target while it is intact, stopped and nobody
+    // (the player included) is using it.
+    parkedTargets() { return cars.map(parkedInfo).filter(Boolean); },
+    parkedTarget(id) { const car = lookup.get(id); return car ? parkedInfo(car) : null; },
+    // The thief smashes the window: unlock without the player-facing break-in event (it would raise the player's wanted level).
+    breakInParked(id) {
+      if (!parkedInfo(lookup.get(id) ?? {})) return false;
+      lockDoors(id, false);
+      return true;
+    },
+    setParkedPart(id, part, fraction) {
+      const car = lookup.get(id);
+      if (!car || car.ambient || interaction.id === id) return false;
+      const changed = core.setPart(id, part, fraction);
+      if (changed) { movingPanels.add(id); car.dirty = true; invalidate(); }
+      return changed;
+    },
+    // Removes the parked car so the traffic system can drive the same car away; returns what it needs to match it.
+    takeParked(id) {
+      const car = lookup.get(id);
+      const info = car && parkedInfo(car);
+      if (!info) return null;
+      forget(car);
+      return info;
+    },
     // Opens or closes a panel on a rail-or-physics traffic car (ambient crime carjacks).
     setTrafficPart(id, part, fraction) {
       const car = lookup.get(id);
