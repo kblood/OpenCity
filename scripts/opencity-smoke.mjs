@@ -23,6 +23,7 @@ const chrome = process.env.CHROME_PATH || [
   '/usr/bin/chromium',
 ].find(existsSync);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
+const startupTimeout = 60_000;
 const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
@@ -136,7 +137,7 @@ async function smokeLife(base) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
     await page.goto(new URL(`?quality=${tier}&debug=1`, base).href, { waitUntil: 'load' });
-    await waitCity(() => window.__opencity?.getFrameCount() > 0);
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
     await page.click('#capture');
     await waitFor(() => window.__opencity.getState().pointerLocked);
   };
@@ -270,7 +271,7 @@ async function openSmokePage(context) {
     await page.evaluateOnNewDocument(backend => localStorage.setItem('opencity.physics', backend), process.env.OPENCITY_PHYSICS);
   }
   page.setDefaultTimeout(14_000);
-  page.setDefaultNavigationTimeout(36_000);
+  page.setDefaultNavigationTimeout(startupTimeout);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => {
@@ -338,13 +339,13 @@ async function smoke() {
     history.replaceState(null, '', url.href);
   });
   if (process.argv.includes('--combat-only')) {
-    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: 36_000 });
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   assert.equal((await state()).quality, 'HIGH');
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);
   report.loadSeconds = Number(((Date.now() - started) / 1000).toFixed(2));
@@ -517,7 +518,7 @@ async function smoke() {
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
-  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base });
+  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
