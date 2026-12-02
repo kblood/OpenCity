@@ -10,7 +10,7 @@ function rig({ body, doors, rear, panes, lamps, paint = 'Paint' }) {
     bodyMaterials: [paint],
     parts: [
       ...wheels.map(wheel => ({ node: `Wheel_${wheel}`, wheel, kind: 'wheel' })),
-      ...doors.map(door => panel(`Door_${door}`, side(door), [0, 1, 0], door.endsWith('L') ? -0.75 : 0.75)),
+      ...doors.map(door => panel(`Door_${door}`, side(door), [0, 1, 0], door.endsWith('L') ? 0.75 : -0.75)),
       panel('Hood', 'front', [1, 0, 0], -0.55),
       panel(rear, 'rear', [1, 0, 0], 0.60),
       ...panes.map(([node, zone]) => glass(node, zone)),
