@@ -123,9 +123,14 @@ async function benchmark(page, base, tier, scenario, backend) {
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
+  if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
     { timeout: 45_000, polling: 100 });
+  const startupMs = await page.evaluate(() => Object.fromEntries(
+    performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('OpenCity '))
+      .map(entry => [entry.name, entry.duration]),
+  ));
   await page.evaluate(() => window.__opencity.waitForActivation());
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
@@ -237,7 +242,7 @@ async function benchmark(page, base, tier, scenario, backend) {
   }
   if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);
   if (capture.timerQuery && capture.renderCount > 0) checks.push([summary.gpuMs.n > 0, 'received GPU query results']);
-  return { commit: report.build.commit, tier, scenario, fixture, before, after, events, legPeaks,
+  return { commit: report.build.commit, tier, scenario, startupMs, fixture, before, after, events, legPeaks,
     checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture };
 }
 

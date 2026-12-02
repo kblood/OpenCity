@@ -18,7 +18,7 @@ const AIR_CLIP = {
   ...CLIPS.fall,
   sample(t, context) {
     const pose = CLIPS.fall.sample(t, context);
-    pose.root[1] = 0; // The Cannon body owns jump height.
+    pose.root[1] = 0; // The physics body owns jump height.
     return pose;
   },
 };
@@ -52,18 +52,13 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   root.name = 'On-foot player';
   root.add(character.root);
   const shadow = createShadow(scene);
-  // Cannon has no capsule primitive. The two hemispheres and overlapping Y-up
-  // cylinder share one rotation-locked dynamic body.
-  const handle = physics.addBody([
-    { type: 'cylinder', radius: RADIUS, height: STEM, segments: 12 },
-    { type: 'sphere', radius: RADIUS, offset: [0, -STEM / 2, 0] },
-    { type: 'sphere', radius: RADIUS, offset: [0, STEM / 2, 0] },
-  ], 75, {}, { linearDamping: 0, group: COLLISION.player, userData: { player: true } });
-  physics.setFriction(handle, 0);
-  const { body } = handle;
-  body.fixedRotation = true;
-  body.allowSleep = false;
-  body.updateMassProperties();
+  const handle = physics.addBody({ type: 'capsule', radius: RADIUS, height: STEM, segments: 12 }, 75, {}, {
+    linearDamping: 0, friction: 0, fixedRotation: true, allowSleep: false,
+    group: COLLISION.player, userData: { player: true },
+  });
+  let before = physics.pose(handle).position;
+  let lastVelocity = [0, 0, 0];
+  let seatedPose;
   scene.add(root);
 
   const animator = createAnimator(character.humanoid, {
@@ -102,6 +97,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
 
   function beforeStep() {
     if (seated) return;
+    before = physics.pose(handle).position;
     if (stagger > 0) {
       stagger -= FIXED_STEP;
       return;
@@ -111,17 +107,18 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     const cos = Math.cos(cameraYaw);
     const vx = (move.y * sin - move.x * cos) * speed;
     const vz = (move.y * cos + move.x * sin) * speed;
-    const dvx = vx - body.velocity.x;
-    const dvz = vz - body.velocity.z;
+    const [x, , z] = physics.velocity(handle).linear;
+    const dvx = vx - x;
+    const dvz = vz - z;
     const delta = Math.hypot(dvx, dvz);
     const blend = delta > 0 ? Math.min(1, (grounded ? 36 : 13) * FIXED_STEP / delta) : 0;
-    body.velocity.x += dvx * blend;
-    body.velocity.z += dvz * blend;
+    let jump = 0;
     if (bufferedJump > 0 && (grounded || grace > 0)) {
-      body.velocity.y = 5.2;
+      jump = 5.2 - physics.velocity(handle).linear[1];
       grounded = false;
       bufferedJump = grace = 0;
     }
+    if (delta || jump) physics.applyImpulse(handle, [dvx * blend * 75, jump * 75, dvz * blend * 75]);
     bufferedJump = Math.max(0, bufferedJump - FIXED_STEP);
     grace = Math.max(0, grace - FIXED_STEP);
   }
@@ -129,29 +126,32 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   function afterStep() {
     if (seated) return;
     grounded = false;
-    if (body.velocity.y < 0.8) {
-      for (const contact of physics.world.contacts) {
-        const normal = contact.bi === body ? -contact.ni.y : contact.bj === body ? contact.ni.y : 0;
-        if (normal <= 0.64) continue;
-        grounded = true;
-        grace = 0.085;
-        groundY = body.position.y - HALF_HEIGHT;
-        break;
-      }
+    lastVelocity = physics.velocity(handle).linear;
+    if (lastVelocity[1] >= 0.8) return;
+    const [x, y, z] = physics.pose(handle).position;
+    for (const [dx, dz] of [[0, 0], [0.19, 0], [-0.19, 0], [0, 0.19], [0, -0.19]]) {
+      const hit = physics.raycast([x + dx, y, z + dz], [x + dx, y - HALF_HEIGHT - 0.035, z + dz],
+        { group: COLLISION.player, mask: ~COLLISION.player });
+      if (!(hit?.normal[1] > 0.64)) continue;
+      grounded = true;
+      grace = 0.085;
+      groundY = hit.point[1];
+      break;
     }
   }
 
   function renderPose(alpha, dt, animateIdle, aim = false, aimPoint = null, reloading = false) {
     if (seated) return;
-    const { previousPosition: before, position, velocity } = body;
+    const [x, y, z] = physics.pose(handle).position;
+    const [vx, , vz] = lastVelocity;
     visual.set(
-      THREE.MathUtils.lerp(before.x, position.x, alpha),
-      THREE.MathUtils.lerp(before.y, position.y, alpha) - HALF_HEIGHT,
-      THREE.MathUtils.lerp(before.z, position.z, alpha),
+      THREE.MathUtils.lerp(before[0], x, alpha),
+      THREE.MathUtils.lerp(before[1], y, alpha) - HALF_HEIGHT,
+      THREE.MathUtils.lerp(before[2], z, alpha),
     );
-    const speed = Math.hypot(velocity.x, velocity.z);
+    const speed = Math.hypot(vx, vz);
     if (aim || speed > 0.13) {
-      const direction = aim ? cameraYaw : Math.atan2(velocity.x, velocity.z);
+      const direction = aim ? cameraYaw : Math.atan2(vx, vz);
       const turn = Math.atan2(Math.sin(direction - yaw), Math.cos(direction - yaw));
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
@@ -183,14 +183,14 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite) || !Number.isFinite(facing)) {
       throw new TypeError('teleport needs { position: [x, y, z], yaw } in world metres and radians');
     }
-    body.position.set(position[0], position[1] + HALF_HEIGHT + 0.012, position[2]);
-    body.previousPosition.copy(body.position);
-    body.interpolatedPosition.copy(body.position);
-    body.velocity.setZero();
-    body.force.setZero();
-    body.aabbNeedsUpdate = true;
-    physics.world.broadphase.dirty = true;
-    body.wakeUp();
+    before = [position[0], position[1] + HALF_HEIGHT + 0.012, position[2]];
+    lastVelocity = [0, 0, 0];
+    const pose = { position: before };
+    if (seated) seatedPose = pose;
+    else {
+      physics.suspendBody(handle);
+      physics.resumeBody(handle, pose);
+    }
     yaw = cameraYaw = facing;
     root.rotation.y = yaw;
     visual.fromArray(position);
@@ -206,14 +206,19 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       if (seated === value) return;
       seated = value;
       root.visible = shadow.mesh.visible = !seated;
-      if (seated) physics.world.removeBody(body);
-      else physics.world.addBody(body);
+      if (seated) {
+        seatedPose = physics.pose(handle);
+        physics.suspendBody(handle);
+      } else {
+        physics.resumeBody(handle, seatedPose, lastVelocity);
+      }
       move.set(0, 0);
       bufferedJump = 0;
     },
     restorePose(pose) {
       teleport(pose);
-      body.velocity.set(...pose.velocity);
+      lastVelocity = pose.velocity.slice();
+      if (!seated) physics.applyImpulse(handle, lastVelocity.map(value => value * 75));
       cameraYaw = pose.cameraYaw;
       pitch = pose.pitch;
     },
@@ -231,10 +236,10 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       bufferedJump = 0;
     },
     getPose() {
-      const { position, velocity } = body;
+      const { position } = seated ? seatedPose : physics.pose(handle);
       return {
-        position: [position.x, position.y - HALF_HEIGHT, position.z],
-        velocity: velocity.toArray(),
+        position: [position[0], position[1] - HALF_HEIGHT, position[2]],
+        velocity: lastVelocity.slice(),
         yaw, cameraYaw, pitch, grounded, gait,
       };
     },
@@ -242,7 +247,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     readInput, beforeStep, afterStep, renderPose,
     get active() {
       return !seated && (!grounded || stagger > 0 || move.lengthSq() > 0 || bufferedJump > 0 ||
-        Math.hypot(body.velocity.x, body.velocity.z) > 0.015);
+        Math.hypot(lastVelocity[0], lastVelocity[2]) > 0.015);
     },
     get settling() { return !seated && (gait !== 'idle' || idleFor <= IDLE_FADE); },
     get visual() { return visual; },

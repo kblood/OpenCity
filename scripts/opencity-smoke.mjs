@@ -261,6 +261,9 @@ async function smokeLife(base) {
 
 async function openSmokePage(context) {
   const page = await context.newPage();
+  if (process.env.OPENCITY_PHYSICS) {
+    await page.evaluateOnNewDocument(backend => localStorage.setItem('opencity.physics', backend), process.env.OPENCITY_PHYSICS);
+  }
   page.setDefaultTimeout(14_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });

@@ -247,7 +247,7 @@ try {
   assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Run npm run build first');
   for (const type of types) assert.ok(scenarios[type], `Unknown scenario ${type}`);
   await mkdir(out, { recursive: true });
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5441, strictPort: true } });
+  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? 5441), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -256,7 +256,9 @@ try {
   page.setDefaultTimeout(30_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  await page.goto(new URL('?test=1&debug=1&seed=1704&quality=high', server.resolvedUrls.local[0]).href);
+  const url = new URL('?test=1&debug=1&seed=1704&quality=high', server.resolvedUrls.local[0]);
+  if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+  await page.goto(url.href);
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100 });
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 });

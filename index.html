@@ -47,6 +47,11 @@
         </p>
         <p class="interaction-prompt" id="passenger-prompt" hidden><kbd>F</kbd> Exit seat</p>
         <div id="entry">
+          <label for="physics-backend">Physics engine</label>
+          <select id="physics-backend">
+            <option value="cannon">Cannon</option>
+            <option value="jolt">Jolt</option>
+          </select>
           <button type="button" id="capture" disabled>Loading city…</button>
           <p id="entry-message" role="status" hidden></p>
         </div>
