@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { lane } from './t6a-a-runner.mjs';
 
-await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
-  const key = page.keyboard;
+await lane('camera', async ({ open, test, enter, wait, shot, check }) => {
+  let page;
   const camera = () => page.evaluate(() => window.__opencity.getState().camera);
   const move = (x, y = 0) => page.evaluate((movementX, movementY) => {
     document.pointerLockElement.dispatchEvent(new MouseEvent('mousemove', { movementX, movementY, bubbles: true }));
@@ -16,7 +16,7 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
     return vehicleYaw === 0 && vehiclePitch === 0.19;
   });
   const driver = async () => {
-    await open();
+    page = await open();
     const { car } = await test('run', 'vehicle');
     await enter(car);
     return car;
@@ -38,11 +38,12 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
 
   for (const fast of [false, true]) {
     await check('Recenter starts ' + (fast ? 'at road speed' : 'at rest'), async () => {
-      await open();
+      page = await open();
+      await page.evaluate(() => window.__opencity.waitForActivation());
       if (fast) {
         const { car } = await test('run', 'perf-drive');
         await wait(id => window.__opencityTest.player().car === id, car);
-        await key.down('w');
+        await page.keyboard.down('w');
       } else {
         const { car } = await test('run', 'vehicle');
         await enter(car);
@@ -69,31 +70,31 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
         if (fast) assert.ok(timing.speedAtRecenter >= 11.5, JSON.stringify(timing));
         await neutral();
         return timing;
-      } finally { if (fast) await key.up('w'); }
+      } finally { if (fast) await page.keyboard.up('w'); }
     });
   }
 
   await check('Passenger orbit and held look-back restore previous yaw', async () => {
     const car = await driver();
-    await key.press('f');
+    await page.keyboard.press('f');
     await wait(() => !window.__opencityTest.player().car);
     await test('approachSeat', car, 'front-passenger');
-    await key.down('Shift');
-    try { await enter(car); } finally { await key.up('Shift'); }
+    await page.keyboard.down('Shift');
+    try { await enter(car); } finally { await page.keyboard.up('Shift'); }
     assert.equal((await test('car', car)).occupants['front-passenger'], 'player');
     await orbit();
     const before = await camera();
-    await key.down('c');
+    await page.keyboard.down('c');
     try {
       await wait(() => window.__opencity.getState().camera.vehicleYaw === Math.PI);
       await shot('passenger-look-back');
-    } finally { await key.up('c'); }
+    } finally { await page.keyboard.up('c'); }
     await wait(yaw => Math.abs(window.__opencity.getState().camera.vehicleYaw - yaw) < 0.003, before.vehicleYaw);
     return { before, restored: await camera() };
   });
 
   await check('Building-side orbit shortens the boom and stays outside buildings', async () => {
-    await open();
+    page = await open();
     await test('run', 'wall-exit');
     const samples = [];
     for (let step = 0; step < 16; step++) {
@@ -113,7 +114,7 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
   await check('Exit and re-entry reset orbit', async () => {
     const car = await driver();
     await orbit();
-    await key.press('f');
+    await page.keyboard.press('f');
     await wait(() => !window.__opencityTest.player().car);
     await test('approachSeat', car, 'driver');
     await enter(car);
@@ -122,9 +123,9 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
 
   await check('Checkpoint load resets orbit and restores the driver', async () => {
     const car = await driver();
-    await key.press('k');
+    await page.keyboard.press('k');
     await orbit();
-    await key.press('l');
+    await page.keyboard.press('l');
     await neutral();
     assert.equal((await test('player')).car, car);
     await shot('checkpoint');
@@ -134,7 +135,7 @@ await lane('camera', async ({ page, open, test, enter, wait, shot, check }) => {
     await check('Finite camera during ' + condition + ' vehicle orbit', async () => {
       let car;
       if (condition === 'tipped') {
-        await open();
+        page = await open();
         ({ car } = await test('run', 'tipped-car'));
       } else {
         car = await driver();

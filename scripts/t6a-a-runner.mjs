@@ -20,10 +20,12 @@ export async function lane(name, suite) {
       const evidence = await run();
       report.checks.push({ label, passed: true, evidence });
       console.log('PASS ' + label);
+      return true;
     } catch (error) {
       report.checks.push({ label, passed: false, error: error.stack });
       console.log('FAIL ' + label + ' ' + error.message.split('\n')[0]);
       try { await shot('failure-' + report.checks.length); } catch { /* Browser may be unavailable. */ }
+      return false;
     }
   };
 
@@ -35,7 +37,7 @@ export async function lane(name, suite) {
   }, 360_000);
 
   try {
-    await check('Hardware Chrome and existing preview build', async () => {
+    const hardwareReady = await check('Hardware Chrome and existing preview build', async () => {
       const chrome = process.env.CHROME_PATH || [
         'C:/Program Files/Google/Chrome/Application/chrome.exe',
         'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -44,7 +46,7 @@ export async function lane(name, suite) {
       ].find(existsSync);
       assert.ok(chrome, 'Set CHROME_PATH to Chrome or Edge');
       assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Existing dist/index.html required');
-      server = await preview({ root, preview: { host: '127.0.0.1', port: 5401, strictPort: true } });
+      server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.T6A_PORT) || 5401, strictPort: true } });
       browser = await puppeteer.launch({
         executablePath: chrome, headless: true, protocolTimeout: 25_000,
         args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
@@ -55,20 +57,26 @@ export async function lane(name, suite) {
       report.renderer = gpu.auxAttributes?.glRenderer;
       assert.ok(report.renderer && !/swiftshader|llvmpipe|software|basic render/i.test(report.renderer),
         'Expected hardware GPU, got ' + report.renderer);
-      page = await browser.newPage();
-      page.on('pageerror', error => report.pageErrors.push(error.message));
       return { browser: await browser.version(), renderer: report.renderer };
     });
-    if (page) {
+    if (hardwareReady) {
       const wait = async (fn, ...args) => {
         const handle = await page.waitForFunction(fn, { polling: 'raf', timeout: 14_000 }, ...args);
         await handle.dispose();
       };
       const open = async (tier = 'minimal') => {
-        await page.goto('http://127.0.0.1:5401/?test=1&debug=1&ambient=off&quality=' + tier);
+        await page?.close();
+        page = await browser.newPage();
+        page.on('pageerror', error => report.pageErrors.push(error.message));
+        await page.goto(new URL('?test=1&debug=1&ambient=off&quality=' + tier, server.resolvedUrls.local[0]).href);
+        const load = { tier, readyMs: null };
+        (report.loads ??= []).push(load);
+        const loaded = performance.now();
         await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+        load.readyMs = Math.round(performance.now() - loaded);
         await page.click('#capture');
         await wait(() => Boolean(document.pointerLockElement));
+        return page;
       };
       const test = (method, ...args) => page.evaluate(
         (method, args) => window.__opencityTest[method](...args), method, args);
@@ -76,7 +84,7 @@ export async function lane(name, suite) {
         await page.keyboard.press('f');
         await wait(id => window.__opencityTest.player().car === id, car);
       };
-      await suite({ page, check, wait, open, test, enter, shot });
+      await suite({ check, wait, open, test, enter, shot });
       await check('No uncaught game exceptions', () => assert.deepEqual(report.pageErrors, []));
     }
   } catch (error) {

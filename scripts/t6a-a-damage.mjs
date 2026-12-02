@@ -5,10 +5,10 @@ import { lane } from './t6a-a-runner.mjs';
 const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 const tiers = { high: 4, medium: 3, low: 2, minimal: 1 };
 
-await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
-  const key = page.keyboard;
+await lane('damage', async ({ open, test, enter, wait, shot, check }) => {
+  let page;
   const lineup = async tier => {
-    await open(tier);
+    page = await open(tier);
     const { cars } = await test('run', 'vehicle-damage');
     await wait(ids => ids.every(id => Number.isInteger(window.__opencityTest.car(id)?.lod)), cars);
     return cars;
@@ -42,7 +42,7 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   }
 
   await check('Real front collision damages the chassis and engine', async () => {
-    await open();
+    page = await open();
     const seed = await page.evaluate(() => window.__opencity.getState().seed);
     const city = generateCity({ seed });
     const plaza = city.blocks.find(block => block.plaza);
@@ -51,13 +51,13 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
     const yaw = Math.atan2(closest.x - plaza.x, closest.z - plaza.z);
     const { car } = await test('run', 'vehicle', { yaw });
     await enter(car);
-    await key.down('w');
+    await page.keyboard.down('w');
     try {
       await wait(id => {
         const car = window.__opencityTest.car(id);
         return car.health < 1 && car.engineHealth < 1 && window.__opencity.getDriveState().impacts > 0;
       }, car);
-    } finally { await key.up('w'); }
+    } finally { await page.keyboard.up('w'); }
     await shot('collision');
     return await test('car', car);
   });
@@ -65,12 +65,12 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   await check('Dark engine takes longer to accelerate from rest to 15 m/s', async () => {
     const samples = {};
     for (const stage of ['clean', 'dark']) {
-      await open();
+      page = await open();
       const { car } = await test('run', 'perf-drive');
-      await key.down('Space');
+      await page.keyboard.down('Space');
       try {
         await wait(() => Math.abs(window.__opencity.getDriveState().car.speed) < 0.15);
-      } finally { await key.up('Space'); }
+      } finally { await page.keyboard.up('Space'); }
       await apply([car], stage);
       samples[stage] = await page.evaluate(async () => {
         const game = window.__opencity;
@@ -99,6 +99,7 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   for (const [tier, cap] of Object.entries(tiers)) {
     await check(tier + ' smoke, fire and four-burning-car frame times', async () => {
       const cars = await lineup(tier);
+      await page.evaluate(() => window.__opencity.waitForActivation());
       await apply(cars, 'dark');
       await wait(cap => {
         const smoke = window.__opencityTest.effects().vehicleEffects.engineSmoke;
@@ -134,7 +135,7 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   }
 
   await check('Quick-load restores the remaining fuse and the car explodes', async () => {
-    await open();
+    page = await open();
     const { car } = await test('run', 'vehicle');
     const storage = () => page.evaluate(id => {
       const key = 'opencity:quicksave:' + window.__opencity.getState().seed;
@@ -143,14 +144,14 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
     await apply([car], 'fire');
     await wait(() => window.__opencityTest.effects().vehicleEffects.smoke > 0);
     await new Promise(resolve => setTimeout(resolve, 750));
-    await key.press('k');
+    await page.keyboard.press('k');
     const saved = await storage();
     assert.ok(saved?.stage === 'fire' && saved.fuse > 0 && saved.fuse < 2.9, JSON.stringify(saved));
     await apply([car], 'clean');
     assert.equal((await test('car', car)).engineStage, 'clean');
-    await key.press('l');
+    await page.keyboard.press('l');
     await wait(id => window.__opencityTest.car(id)?.engineStage === 'fire', car);
-    await key.press('k');
+    await page.keyboard.press('k');
     const loaded = await storage();
     assert.ok(loaded?.stage === 'fire' && loaded.fuse <= saved.fuse && loaded.fuse > saved.fuse - 0.5,
       JSON.stringify({ saved, loaded }));
@@ -162,11 +163,11 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   });
 
   await check('NPC traffic keeps engine damage and its tire can still be shot', async () => {
-    await open();
+    page = await open();
     const { car } = await test('run', 'traffic-car');
     assert.ok((await test('car', car)).driver);
     await apply([car], 'dark');
-    await key.press('1');
+    await page.keyboard.press('1');
     await page.mouse.down({ button: 'right' });
     try {
       await test('trackWheel', car, 'FL');
@@ -188,7 +189,7 @@ await lane('damage', async ({ page, open, test, enter, wait, shot, check }) => {
   });
 
   await check('Damage follows a carjacked vehicle into player ownership', async () => {
-    await open();
+    page = await open();
     const { car } = await test('run', 'carjack', { variant: 'passenger' });
     await apply([car], 'light');
     const before = await test('car', car);
