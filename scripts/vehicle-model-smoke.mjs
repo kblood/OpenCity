@@ -121,9 +121,13 @@ export async function smokeVehicleModels({ page, waitFor, report, base }) {
     assert.equal((await carState(target.car)).tires.FL.damage, 0.28, JSON.stringify(lastShot));
     await waitFor(id => !window.__opencityTest.car(id).driver, target.car);
 
-    const theft = await run('carjack', { modelId, variant: 'moving' });
+    const theft = await page.evaluate(modelId => {
+      const fixture = window.__opencityTest.run('carjack', { modelId, variant: 'moving' });
+      // Dispatch the same input action before the moving fixture can drive away.
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f' }));
+      return fixture;
+    }, modelId);
     assert.ok(theft.initialSpeed > 0.5);
-    await page.keyboard.press('f');
     await waitFor(id => window.__opencityTest.car(id).occupants.driver === 'player', theft.car);
     assert.equal((await carState(theft.car)).driver, false);
     results[modelId] = { driverDoor: driver.door, entryLocalX: driver.entry[0] - initial.position[0],
