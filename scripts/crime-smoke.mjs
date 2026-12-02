@@ -93,13 +93,6 @@ async function finish(label, id, incident, extra = {}) {
   return { ...record, events };
 }
 
-// Force an incident of a type, wait it out, and return the check record.
-async function plain(type) {
-  const id = await start(type, {}, 0);
-  const incident = await resolve_(id);
-  return finish(type, id, incident);
-}
-
 // `ok(record)` says whether this attempt shows what the scenario is about; try a few seeds, as outcomes are random.
 async function until(label, type, options, ok, act) {
   const failures = [];
@@ -212,8 +205,8 @@ const scenarios = {
     console.log(`PASS refill quick-load: ${second.id} restored, ${next} removed, set ${loaded.length} cars`);
     report.checks.push({ label: 'refill', first: first.id, fresh, second: second.id, next, restored: loaded });
   },
-  carjack: () => plain('carjack'),
-  mugging: () => plain('mugging'),
+  carjack: () => until('carjack', 'carjack', {}, () => null),
+  mugging: () => until('mugging', 'mugging', {}, () => null),
   pursuit: () => until('pursuit', 'carjack', { variant: 'traffic' }, (record, incident) =>
     !record.sequence.includes('incident:pursuit') ? 'police never reached pursuit' :
       incident.outcome !== 'arrested' ? 'not arrested' : !hasEvent(record, 'incident:suspect-stopped') ? 'never stopped' : null),
