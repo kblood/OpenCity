@@ -159,22 +159,33 @@ async function waitForRefill(known, timeout = 300_000) {
   }
 }
 
+async function waitForParkedCap() {
+  for (let waited = 0; waited < 150; waited++) {
+    const state = await parked();
+    if (state.targets.length >= 9) return state;
+    await sleep(2000);
+  }
+  assert.fail('the parked population never recovered to nine cars');
+}
+
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
 
 const scenarios = {
   // A stolen parked car is replaced at a free kerb slot out of view, and a quick-load puts the saved parked set back:
   // the stolen car returns to its kerb and the car refilled since the save is gone again.
   refill: async () => {
-    // Earlier scenarios may have taken cars: wait until the city has topped itself up to nine again.
-    for (let waited = 0; (await parked()).targets.length < 9; waited++) {
-      assert.ok(waited < 150, 'the parked population never recovered to nine cars');
-      await sleep(2000);
-    }
+    // Keep scheduled incidents from stealing a second kerb car during the checkpoint fixture.
+    await page.evaluate(() => {
+      const crime = window.__opencityTest.crime;
+      crime.setRate(0);
+      crime.abandonAll();
+    });
+    await waitForParkedCap();
     const earlier = await refilled();
     const first = await steal('refill-1');
     const far = await standAwayFrom(first.slot, (await parked()).targets);
     const fresh = await waitForRefill(earlier);
-    const after = await parked();
+    const after = await waitForParkedCap();
     assert.match(fresh, /^aster-(1[1-9]|[2-9]\d)$/, 'a refill takes a new id, never a reused one');
     assert.equal(after.targets.length, 9, 'the population is topped up to the tier cap');
     assert.ok(after.kerb.includes(fresh) && !after.kerb.includes(first.id));
@@ -189,7 +200,7 @@ const scenarios = {
     const second = await steal('refill-2', [fresh, far]);
     await standAwayFrom(second.slot, (await parked()).targets);
     const next = await waitForRefill(beforeSecond);
-    const changed = (await parked()).kerb;
+    const changed = (await waitForParkedCap()).kerb;
     assert.ok(!same(changed, saved), 'the parked set changed after the save');
     await page.evaluate(() => window.__opencityTest.quickLoad());
     await sleep(1500);
