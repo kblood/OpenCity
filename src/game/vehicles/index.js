@@ -8,7 +8,7 @@ import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
 import { PARKED_SLOT_POOL, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
-import { cacheVehicleModels } from './visuals.js';
+import { cacheVehicleModels, visibleDent } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
@@ -54,6 +54,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
   const retired = new Map();
+  // Ambient traffic cars are drawn by the life view; keep their visuals reachable so contact damage dents them too.
+  const ambientVisuals = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
   const lookup = new Map(cars.map(car => [car.id, car]));
   const slots = parkedCars(city, PARKED_SLOT_POOL).map(({ slot, lane, anchor, yaw }) => ({ slot, lane, anchor, yaw }));
@@ -93,10 +95,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (car) {
         const previous = car.state.engineStage;
         refreshDamage(car);
+        alignContact(car, detail);
         reportDamage(emit, detail, previous);
-        car.impacts ??= new Map();
-        car.impacts.set(detail.zone, { zone: detail.zone, localPoint: detail.localPoint, localNormal: detail.localNormal, damage: detail.damage });
-        car.visual?.impact(detail, car.state);
+        const dent = recordImpact(car, detail);
+        (car.visual ?? ambientVisuals.get(car.id))?.impact({ ...detail, damage: dent }, car.state);
         invalidate();
       }
     }
@@ -131,6 +133,30 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
     }
     emit(name, detail);
+  }
+
+  // Contact damage reports its point in the physics body's frame, which sits `centerM` above the model origin the damage
+  // visual dents in, so a dent from a crash lands ~0.6 m too low. The world point is exact: take the model-space point from it.
+  const toLocal = { point: new THREE.Vector3(), rotation: new THREE.Quaternion() };
+  function alignContact(car, detail) {
+    if (detail.cause !== undefined || !detail.point) return;
+    const { point, rotation } = toLocal;
+    point.fromArray(detail.point).sub(position.fromArray(car.state.position));
+    detail.localPoint = point.applyQuaternion(rotation.fromArray(car.state.quaternion).invert()).toArray();
+  }
+
+  // Every hit of a crash reaches the visual as its own dent; a rebuilt visual (LOD change) replays them. Hits that land within
+  // ~0.4 m of each other add up in one entry, so the strongest of a crash's follow-up reports does not replace the first.
+  // Returns the dent depth this hit adds on top of what is already there, which keeps live increments and the replay consistent.
+  const MAX_IMPACTS = 24;
+  function recordImpact(car, { zone, localPoint, localNormal, damage }) {
+    car.impacts ??= new Map();
+    const key = `${zone}:${localPoint.map(value => Math.round(value / 0.4)).join(',')}`;
+    const before = car.impacts.get(key)?.damage ?? 0, merged = Math.min(1, before + damage);
+    car.impacts.delete(key);
+    car.impacts.set(key, { zone, localPoint, localNormal, damage: merged });
+    if (car.impacts.size > MAX_IMPACTS) car.impacts.delete(car.impacts.keys().next().value);
+    return visibleDent(merged) - visibleDent(before);
   }
 
   function refreshDamage(car) {
@@ -200,7 +226,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     const { definition } = vehicleModel(car.modelId);
     core.add(car.id, { position: car.position, heading: car.yaw, definition });
     core.setControls(car.id, PARKED);
-    dynamics.add(car.id, { tier, motion, group: COLLISION.vehicle, mask: ALL,
+    dynamics.add(car.id, { tier, motion, tuning: car.tuning, group: COLLISION.vehicle, mask: ALL,
       terrainMask: COLLISION.city, exitMask: SOLIDS });
     car.state = stateOf(car);
   }
@@ -335,6 +361,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     if (parkedDamage) {
       retired.delete(car.id);
       dynamics.setBodyDamage(car.id, parkedDamage.dynamics.damage);
+      car.impacts = parkedDamage.impacts;
       car.state = stateOf(car, parkedDamage.stage);
       emit('vehicle:engine-stage', { id: car.id, stage: car.state.engineStage });
     }
@@ -522,11 +549,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   if (test) {
     let sequence = 1_000_000;
     test.vehicles = {
-      spawn(at, { yaw = 0, locked = false, modelId = DEFAULT_MODEL } = {}) {
+      spawn(at, { yaw = 0, locked = false, modelId = DEFAULT_MODEL, tuning } = {}) {
         vehicleModel(modelId);
         let id;
         do { id = `traffic-${++sequence}`; } while (lookup.has(id));
-        const car = { id, position: at, yaw, modelId, paint: '#396c6b' };
+        const car = { id, position: at, yaw, modelId, paint: '#396c6b', tuning };
         lookup.set(car.id, car);
         cars.push(car);
         addCar(car, 'low');
@@ -542,6 +569,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       },
       setPart: setPanel,
       damageDebris: () => models.debrisCount,
+      partCentres(id, names) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.partCentres(names); },
+      dentField(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.dentField(); },
+      setControls(id, controls) { core.setControls(id, controls); },
+      // Test photography: hide a car's model so the struck car's flank can be seen behind it. Physics and damage are untouched.
+      setHidden(id, hidden) {
+        const root = (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.root;
+        if (root) root.visible = !hidden;
+        invalidate();
+      },
+      visualLod(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.lod ?? null; },
+      visualStats(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.damageStats; },
       impactDamage(id, amount, localPoint, wheel) {
         const car = lookup.get(id);
         const state = dynamics.state(id);
@@ -672,7 +710,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return recovered;
     },
     setAmbientEntry(find) { ambientEntry = find; },
-    makeAmbientModel: (modelId, paint) => models.create(modelId, paint, scene, invalidate),
+    makeAmbientModel(modelId, paint, id, quality) {
+      const visual = models.create(modelId, paint, scene, invalidate, quality, () => lookup.get(id)?.impacts);
+      if (id === undefined) return visual;
+      ambientVisuals.set(id, visual);
+      const dispose = visual.dispose;
+      visual.dispose = () => {
+        if (ambientVisuals.get(id) === visual) ambientVisuals.delete(id);
+        dispose();
+      };
+      return visual;
+    },
     warmRoots: models.warmRoots,
     attachTraffic,
     abandonTraffic,
@@ -682,7 +730,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (car?.ambient && hasChassisDamage(car.state)) {
         const savedCore = core.capture().vehicles.find(entry => entry.id === car.id);
         const savedDrive = dynamics.capture().vehicles.find(entry => entry.id === car.id);
-        retired.set(car.id, { id: car.id, paint: car.paint, core: savedCore, dynamics: savedDrive, stage: car.state.engineStage });
+        retired.set(car.id, { id: car.id, paint: car.paint, core: savedCore, dynamics: savedDrive, stage: car.state.engineStage,
+          impacts: car.impacts });
         if (retired.size > 16) retired.delete(retired.keys().next().value);
       }
       if (car?.ambient) forget(car);
