@@ -142,10 +142,10 @@ async function smoke() {
     await wait(current => document.querySelector('#quality').textContent !== current, current);
   }
 
-  const impact = (id, amount, localPoint, wheel) => page.evaluate(
-    args => window.__opencityTest.impactDamage(...args), [id, amount, localPoint, wheel]);
-  async function shotAfterFrame(name) {
-    const frame = await page.evaluate(() => window.__opencity.getFrameCount());
+  const impact = (id, amount, localPoint, wheel) => page.evaluate(args => ({
+    frame: window.__opencity.getFrameCount(), ...window.__opencityTest.impactDamage(...args),
+  }), [id, amount, localPoint, wheel]);
+  async function shotAfterFrame(name, frame) {
     await wait(frame => window.__opencity.getFrameCount() > frame, frame);
     await shot(name);
   }
@@ -165,17 +165,18 @@ async function smoke() {
   report.visible.dent = await impact(vireo, 0.30, [-0.88, 0.53, 0.5]);
   assert.ok(report.visible.dent.visual.dentedMeshes > 0);
   assert.equal(report.visible.dent.visual.parts.Door_FL, 'open');
-  await shotAfterFrame('dent-open-door');
+  await shotAfterFrame('dent-open-door', report.visible.dent.frame);
   report.visible.glass = await impact(vireo, 0.14, [-0.86, 0.94, 0.45]);
   assert.equal(report.visible.glass.visual.parts.Glass_Door_FL, 'detached');
-  await shotAfterFrame('shattered-glass');
+  await shotAfterFrame('shattered-glass', report.visible.glass.frame);
   await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
   const { car: halden } = await fixture('vehicle', { modelId: 'halden_suv' });
   await frameCar(halden);
   await wait(id => window.__opencityTest.car(id)?.lod === 0, halden);
   report.visible.wheel = await impact(halden, 0.65, null, 'FL');
   assert.equal((await carsAt([halden]))[0].tires.FL.state, 'detached');
-  await shotAfterFrame('detached-wheel');
+  assert.equal(report.visible.wheel.visual.parts.Wheel_FL, 'detached');
+  await shotAfterFrame('detached-wheel', report.visible.wheel.frame);
   report.visible.peakDebris = await page.evaluate(() => window.__opencityTest.damageDebris());
   assert.ok(report.visible.peakDebris > 0 && report.visible.peakDebris <= 24);
   await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
