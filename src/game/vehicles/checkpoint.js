@@ -23,9 +23,10 @@ function prepareEngineStages(records, vehicles) {
 }
 
 export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, retired = new Map(),
-  inventory, fireFuses = () => undefined, provision, refreshed, restored }) {
+  inventory, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
+  // Without `kerbSlots` the parked cars are the ones present now; saves that list no parked set assume them all.
   const parked = new Set(cars.map(car => car.id));
   checkpoint.register('driving', {
     capture() {
@@ -48,19 +49,30 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
         engineEffects.push({ id, stage, ...(fuse === undefined ? {} : { fuse }) });
       }
       for (const { id, stage } of retired.values()) if (stage !== 'clean') engineEffects.push({ id, stage });
-      const adopted = [...saved.values(), ...retired.values()].filter(car => !parked.has(car.id))
+      // With kerb slots the parked set is explicit: kerb cars come and go (a thief drives one off, the city parks a fresh one).
+      const slotted = kerbSlots ? [...saved.values()].filter(car => car.slot !== undefined && !car.ambient) : [];
+      const known = kerbSlots ? new Set(slotted.map(car => car.id)) : parked;
+      const adopted = [...saved.values(), ...retired.values()].filter(car => !known.has(car.id))
         .map(({ id, paint }) => ({ id, paint }));
-      return { core: carCore, dynamics: carDynamics, adopted, engineEffects, pose: player.getPose(), interaction: interaction.capture(),
+      return { core: carCore, dynamics: carDynamics, adopted, engineEffects,
+        ...(kerbSlots ? { parked: slotted.map(({ id, slot, lane, paint }) => ({ id, slot, lane, paint })) } : {}), pose: player.getPose(), interaction: interaction.capture(),
         ...(inventory() ? { inventory: inventory().capture() } : {}) };
     },
     prepareRestore(saved) {
       const { pose, interaction: state } = saved;
       const adopted = saved.adopted ?? [];
-      if (!Array.isArray(adopted) || adopted.some(car => !/^traffic-\d+$/.test(car?.id) || !/^#[\da-f]{6}$/i.test(car.paint))) {
+      if (!Array.isArray(adopted) || adopted.some(car => !/^(traffic|aster)-\d+$/.test(car?.id) || !/^#[\da-f]{6}$/i.test(car.paint))) {
         throw new Error('Invalid saved traffic vehicle');
       }
-      const ids = new Set([...parked, ...adopted.map(car => car.id)]);
-      if (ids.size !== parked.size + adopted.length || ![saved.core, saved.dynamics].every(data =>
+      const records = saved.parked;
+      if (records !== undefined && (!Array.isArray(records) || records.some(car => !/^aster-\d+$/.test(car?.id) ||
+          !Number.isInteger(car.slot) || car.slot < 0 || typeof car.lane !== 'string' || !/^#[\da-f]{6}$/i.test(car.paint)))) {
+        throw new Error('Invalid saved parked vehicle');
+      }
+      const slotIds = records ? records.map(car => car.id) : [...parked];
+      const meta = new Map((records ?? []).map(car => [car.id, car]));
+      const ids = new Set([...slotIds, ...adopted.map(car => car.id)]);
+      if (ids.size !== slotIds.length + adopted.length || ![saved.core, saved.dynamics].every(data =>
         Array.isArray(data?.vehicles) && data.vehicles.length === ids.size && new Set(data.vehicles.map(car => car.id)).size === ids.size &&
         data.vehicles.every(car => ids.has(car.id)))) throw new Error('Saved driving vehicle topology differs');
       const stages = prepareEngineStages(saved.engineEffects, saved.dynamics.vehicles);
@@ -89,7 +101,8 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       const restoreInventory = saved.inventory === undefined ? null : inventory().prepareRestore(saved.inventory);
       const entries = saved.core.vehicles.map(({ id, position, heading }) => {
         if (!triple(position) || !Number.isFinite(heading)) throw new Error('Invalid saved vehicle pose');
-        return { id, paint: paints.get(id), modelId: models.get(id).definition.id, position, yaw: heading };
+        const { lane, slot, paint } = meta.get(id) ?? {};
+        return { id, paint: paints.get(id) ?? paint, modelId: models.get(id).definition.id, position, yaw: heading, lane, slot };
       });
       let corePlan, drivePlan;
       return {
@@ -132,7 +145,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
             corePlan.notify();
             drivePlan.notify();
           } finally {
-            restored(ids, stages);
+            restored(ids, stages, new Map([...meta].map(([id, { lane, slot }]) => [id, { lane, slot }])));
           }
         },
       };

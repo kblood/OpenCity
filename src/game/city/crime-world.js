@@ -1,10 +1,11 @@
 import { CARJACK_SPEED, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
 import { paintRoll, trafficModel, vehicleModel } from '../vehicles/catalog.js';
+import { freshParked, PARKED_REFILL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const flat = ({ x, z }) => ({ x, z });
-const ARREST_SCENE = 3.4, SCENE_WALK = 7, STAND_DOWN_MAX = 45, DISABLED_PARK = 3.5;
+const ARREST_SCENE = 3.4, SCENE_WALK = 7, STAND_DOWN_MAX = 45, DISABLED_PARK = 3.5, REFILL_RETRY = 8, REFILL_AFTER_LOAD = 3;
 // Police that answer an ambient incident run with lights and siren: faster than traffic and through signals.
 // The fleeing suspect's own pace is rolled per incident (CRIMINAL.pace), so some outrun a unit and some do not.
 export const PURSUIT = Object.freeze({ pace: 1.3, reckless: true });
@@ -20,7 +21,20 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // Suspect cars shot out or on fire, the cars ever driven off by a criminal (bounded), and what is remembered about
   // a suspect that died or vanished so the outcome can still be told.
   const disabled = new Set(), parking = new Set(), suspectCars = new Set(), lastCar = new Map(), deadPeople = new Map();
-  const offs = [host.on('vehicle:destroyed', ({ id }) => destroyed.add(id))];
+  // Kerb refill: a parked car driven off is replaced, in time, by a fresh one at a free slot out of the player's view.
+  let refillDirty = false, refillAt = Infinity, refillSeed = (city.seed + 7011) >>> 0;
+  const refillRandom = () => {
+    refillSeed = (Math.imul(refillSeed, 1664525) + 1013904223) >>> 0;
+    return refillSeed / 2 ** 32;
+  };
+  const refillDelay = () => PARKED_REFILL[quality()].delay * (0.7 + refillRandom() * 0.6);
+  const markRefill = soon => {
+    refillDirty = true;
+    refillAt = Math.min(refillAt, time() + (soon ?? refillDelay()));
+  };
+  const offs = [host.on('vehicle:destroyed', ({ id }) => destroyed.add(id)),
+    // A quick-load restores the saved parked set: re-check it against the tier's population.
+    host.on('city:quick-load', () => markRefill(REFILL_AFTER_LOAD))];
 
   const driverPoint = (car, local) => {
     const { x, z, yaw } = car.pose;
@@ -69,7 +83,8 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   }
 
   function parkedTarget(near, rng) {
-    const best = pick((vehicles.parkedTargets?.() ?? []).filter(info => !claimedCars.has(info.id)), near, rng);
+    // Only cars at a kerb slot (a lane to rejoin) qualify; an abandoned traffic car has none.
+    const best = pick((vehicles.parkedTargets?.() ?? []).filter(info => info.lane && !claimedCars.has(info.id)), near, rng);
     return best && { carId: best.id, position: best.position, door: best.door, doorName: best.doorName, exit: best.exit, parked: true };
   }
 
@@ -83,7 +98,29 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     const base = sampleArc(lane, at.s);
     const lateral = (base.x - info.position.x) * Math.cos(base.yaw) + (info.position.z - base.z) * Math.sin(base.yaw);
     if (!vehicles.takeParked(id)) return false;
+    markRefill();
     return Boolean(traffic.spawn(lane.id, at.s, { id, modelId: info.modelId, paint: paintRoll(info.paint), speed: 0, lateral }));
+  }
+
+  // Parks one fresh car at a free kerb slot the player cannot see. Returns true once the tier's population is met
+  // (or refilling is off), false while another try is needed.
+  function refill(now) {
+    const config = PARKED_REFILL[quality()];
+    const have = vehicles.parkedTargets?.().filter(info => info.lane).length ?? Infinity;
+    if (!config.max || have >= config.max || !vehicles.addParked) return true;
+    const viewer = observer();
+    const free = vehicles.parkedSlots().filter(({ occupied, position }) =>
+      !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && !visibleAt(position) &&
+      !traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2));
+    const spot = free[Math.floor(refillRandom() * free.length)];
+    const id = spot && vehicles.addParked(spot.slot, freshParked(refillRandom));
+    if (!id) {
+      refillAt = now + REFILL_RETRY;
+      return false;
+    }
+    host.emit('city:parked-refilled', { id, slot: spot.slot, position: spot.position, parked: have + 1 });
+    refillAt = now + refillDelay();
+    return have + 1 >= config.max;
   }
 
   function remember(id, map, value) {
@@ -366,6 +403,10 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     unitPositions: () => [...units.values()].map(({ actor }) => ({ id: actor.id, position: actor.pose })),
     get busy() { return units.size > 0 || retiring.size > 0 || scenes.length > 0; },
     tick(now) {
+      if (refillDirty && now >= refillAt && refill(now)) {
+        refillDirty = false;
+        refillAt = Infinity;
+      }
       for (let i = scenes.length - 1; i >= 0; i--) {
         if (now < scenes[i].at) continue;
         const [{ run }] = scenes.splice(i, 1);

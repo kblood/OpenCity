@@ -84,10 +84,11 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
       return;
     }
     // Nobody saw or survived to call it in.
-    if (now - entry.committedAt > settings.reportDeadline) finish(entry, 'abandoned');
+    if (now - entry.committedAt > settings.reportDeadline) finish(entry, 'abandoned', 'unreported');
   }
 
-  function finish(entry, outcome) {
+  // `reason` says why an incident ended 'abandoned' (additive on incident:resolved): unreported, suspect-gone, expired, cancelled, shutdown.
+  function finish(entry, outcome, reason = null) {
     const { incident } = entry;
     if (incident.state === 'resolved') return;
     if (incident.state === 'planned') return cancel(entry, outcome);
@@ -100,7 +101,7 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
     if (history.length > HISTORY) history.shift();
     world.endIncident(snapshot(incident), { outcome, officers: [...entry.r.officers.values()], units: [...entry.r.units.keys()],
       vehicleId: incident.suspectVehicleId, actorId: incident.suspectActorId, victimId: incident.victimId });
-    emit(INCIDENT_EVENTS.resolved, eventDetail(incident, now));
+    emit(INCIDENT_EVENTS.resolved, eventDetail(incident, now, outcome === 'abandoned' ? { reason: reason ?? entry.r.endReason ?? 'unknown' } : {}));
   }
 
   function cancel(entry, reason) {
@@ -136,7 +137,7 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
         },
         // Before the crime this is a quiet cancel. After it, the incident still has to close with an outcome.
         cancel: reason => incident.state === 'planned' ? cancel(entry, reason)
-          : finish(entry, reason === 'suspect-down' ? 'suspect-killed' : 'abandoned'),
+          : finish(entry, reason === 'suspect-down' ? 'suspect-killed' : 'abandoned', reason),
       };
       entry.behavior.step(ctx);
       return;
@@ -149,7 +150,7 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
     } else if (incident.state === 'committed') {
       // Nobody has reported it yet: a suspect who died (any cause) still ends it as killed, a vanished one as abandoned.
       const suspect = entry.mode === 'vehicle' ? world.car(incident.suspectVehicleId) : world.person(incident.suspectActorId);
-      if (!suspect) return finish(entry, 'abandoned');
+      if (!suspect) return finish(entry, 'abandoned', 'suspect-gone');
       if (suspect.alive === false) return finish(entry, 'suspect-killed');
     }
     evade(entry, { world, now, config: settings });
@@ -197,7 +198,7 @@ export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, 
       return entry ? snapshot(entry.incident) : history.find(item => item.id === id) ?? null;
     },
     // Called when something outside the system ends an incident, e.g. the player respawned.
-    abandonAll() { for (const entry of [...active.values()]) finish(entry, 'abandoned'); },
+    abandonAll() { for (const entry of [...active.values()]) finish(entry, 'abandoned', 'shutdown'); },
     stats() {
       return { ...counts, outcomes: { ...counts.outcomes }, open: active.size, rate: director.rate, quality: tier,
         cap: CRIME_QUALITY[tier].concurrent, nextAt: director.nextAt };

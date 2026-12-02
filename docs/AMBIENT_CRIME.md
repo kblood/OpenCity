@@ -50,7 +50,10 @@ Extra events (not part of the core contract): `incident:cancelled` (the criminal
 crime, `reason` field; no `crime:committed` was sent), `incident:unit-arrived` (`unitId`, `distance`),
 `incident:unit-released` (`unitId`, `reason: 'player-priority'`), `incident:suspect-stopped` (`method: 'box' | 'pit'`:
 the suspect car was stopped) and `incident:foot-chase` (`reason: 'bailed' | 'disabled'`, `actorId`: the suspect left
-the car and runs). Every payload also carries `variant`.
+the car and runs). Every payload also carries `variant`. An `abandoned` `incident:resolved` also carries `reason`:
+`unreported` (nobody called it in), `suspect-gone` (the suspect or their car vanished from the world), `expired` (125 s
+after the report without a pursuit), `shutdown` (`abandonAll`) or the cancel reason of the behaviour. The host also sends
+`city:parked-refilled` (`id`, `slot`, `position`, `parked`) when a fresh parked car replaces a stolen one.
 
 Invariants a watchdog can check: every `crime:committed` is followed by exactly one `incident:resolved`; core events
 arrive in the order above (some may be skipped, e.g. no `incident:reported` when nobody saw it → `abandoned`);
@@ -80,6 +83,32 @@ and its units should produce `incident:unit-arrived` unless the outcome is `esca
 
 Both reuse the life.js witness logic (`witnesses()` plus officers within 33 m with line of sight). The first valid
 witness reports after their delay; with nobody left to report for 45 s the incident is `abandoned`.
+
+### Parked cars come back
+
+The city starts with ten parked cars at the first ten kerb spots (`parkedCars`: `slot`, `anchor`, `lane`); `PARKED_SLOT_POOL`
+(24) lists those ten plus fourteen more spots at the same spacing for refills. A stolen car stays with traffic under its own
+id, often standing near its slot after the arrest, so a refill may use any free spot, not only the one just emptied. `crime-world` refills: after a parked car is taken it waits one refill delay
+(`PARKED_REFILL[tier].delay`, jittered 0.7–1.3×), then parks a fresh car (`vehicles.addParked`, id `aster-11`, `aster-12`, …,
+never reused; weighted model and paint from the seeded refill generator) at a free slot. A slot qualifies when no car (parked or in traffic) stands
+within 6.5 m of it (8.5 m for traffic), it is at least 30 m from the player and it is out of the camera view; otherwise the refill retries every 8 s.
+Refilling stops once the tier's `max` carjackable parked cars exist again, so the population never grows past the cap.
+
+| Tier | Population kept (max) | Mean delay |
+|---|---|---|
+| HIGH | 9 | 45 s |
+| MEDIUM | 9 | 75 s |
+| LOW | 7 | 120 s |
+| MINIMAL | no refill (no ambient crime) | |
+
+Cost: nothing while no parked car has been taken. After a take or a quick-load the crime tick compares a timer, and a refill
+check reads the ten slots once per attempt.
+
+**Quick-load.** The driving save now lists its parked set (`driving.parked`: id, slot, lane, paint), so the saved set no
+longer has to be the original ten. On load, parked cars missing from the save are removed, saved ones that are gone (stolen,
+or not yet refilled) are recreated at their slot with their model and paint, and a stolen car that is still on the road is
+taken back from traffic and parked at its slot again. Saves without a parked set still assume the original ten. A refill that
+happened after the save disappears with the load, and the refill timer is re-checked three seconds after the load.
 
 ## Police response
 
@@ -161,8 +190,9 @@ The game adapter uses only existing spawn and control APIs plus small additive h
 
 - Rig-limited: with every rig busy, a criminal cannot spawn (the start retries after 7 s), an officer falls back to
   the unit-alongside arrest, and a victim may be missing (`victimId: null`).
-- Parked targets are the ten kerb cars (`aster-*`); they are taken permanently (the slot stays empty), and a quick-load
-  checkpoint does not restore one that an incident took.
+- Parked targets are kerb cars; they are refilled over time (see *Parked cars come back*), but only at
+  the 24 pool spots, one car per refill. An incident in flight when a quick-load restores its car loses the car and ends
+  `abandoned` (`suspect-gone`).
 - Boxing and PIT are logical (units in range for a few seconds, then the car is halted); there is no physical ram.
 - Pedestrian scripted walking is straight-line with a wall raycast; a criminal stuck for > 3 s cancels the approach.
 - Money, wallet loss and mugging loot are not modelled yet (P11).

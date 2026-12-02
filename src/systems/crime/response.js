@@ -47,7 +47,10 @@ function aimAhead(entry, at, seconds, world) {
 export function stepResponse(entry, { world, rng, now, dt, grant, emit, config = RESPONSE }) {
   const { incident, r } = entry;
   const suspect = suspectState(entry, world);
-  if (suspect.gone) return 'abandoned';
+  if (suspect.gone) {
+    r.endReason = 'suspect-gone';
+    return 'abandoned';
+  }
   if (!suspect.alive) return 'suspect-killed';
   const at = suspect.position;
   const view = world.observer();
@@ -129,7 +132,10 @@ export function stepResponse(entry, { world, rng, now, dt, grant, emit, config =
     if (lost > config.escapeAfter) return 'escaped';
     if (flat(view, at) > (config.range ?? 175) && lost > config.outOfRangeLost) return 'escaped';
   }
-  if (now - incident.times.reported > config.maxAge) return incident.state === 'pursuit' ? 'escaped' : 'abandoned';
+  if (now - incident.times.reported > config.maxAge) {
+    r.endReason = 'expired';
+    return incident.state === 'pursuit' ? 'escaped' : 'abandoned';
+  }
   return null;
 }
 

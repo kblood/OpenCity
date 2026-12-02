@@ -175,6 +175,7 @@ test('an incident nobody reports is abandoned, and a vanished suspect abandons i
   assert.equal(quiet.system.incident(id).outcome, 'abandoned');
   assert.equal(quiet.system.incident(id).times.reported, null);
   assert.deepEqual(names(quiet.events), ['crime:committed', 'incident:resolved']);
+  assert.equal(quiet.events.find(event => event.name === 'incident:resolved').detail.reason, 'unreported');
 
   const gone = harness();
   const car = gone.system.trigger('carjack', { seed: 1 });
@@ -182,6 +183,9 @@ test('an incident nobody reports is abandoned, and a vanished suspect abandons i
   gone.world.cars.delete(gone.system.incident(car.id).suspectVehicleId);
   runUntil(gone.system, gone.world, () => gone.system.incident(car.id).state === 'resolved', { limit: 20 });
   assert.equal(gone.system.incident(car.id).outcome, 'abandoned');
+  const resolved = gone.events.find(event => event.name === 'incident:resolved').detail;
+  assert.equal(resolved.reason, 'suspect-gone');
+  assert.ok(gone.events.some(event => event.name === 'incident:dispatched'), 'a dispatched incident whose suspect vanished');
 });
 
 test('an incident whose suspect dies before the crime is cancelled and never committed', () => {

@@ -310,6 +310,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       frameTimes,
       wanted: () => life.debug().wanted,
       crime: lifeTest.crime,
+      parked: () => ({ targets: vehicles.parkedTargets().map(({ id }) => id), slots: vehicles.parkedSlots() }),
+      quickSave: () => vehicles.quickSave(),
+      quickLoad: () => vehicles.quickLoad(),
       crossing(intersection) {
         return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
       },

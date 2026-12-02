@@ -5,7 +5,7 @@ import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port
 import { COLLISION, FIXED_STEP } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
-import { parkedCars, vehicleLOD } from './parking.js';
+import { PARKED_SLOT_POOL, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
@@ -56,6 +56,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const retired = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
   const lookup = new Map(cars.map(car => [car.id, car]));
+  const slots = parkedCars(city, PARKED_SLOT_POOL).map(({ slot, lane, anchor, yaw }) => ({ slot, lane, anchor, yaw }));
+  let serial = cars.length; // fresh kerb cars take the next aster-N id, never a reused one
   const modelFor = id => vehicleModel(lookup.get(id).modelId);
   const stateOf = (car, previous = car.state?.engineStage ?? 'clean') => {
     const state = dynamics.state(car.id);
@@ -340,6 +342,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     return true;
   }
 
+  function parkedSlots() {
+    return slots.map(({ slot, anchor: [x, , z] }) => ({ slot, position: { x, z },
+      occupied: cars.some(car => Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < REFILL_CLEARANCE) }));
+  }
+
   function parkedInfo(car) {
     if (!car?.state || car.ambient || car.driver || car.id === ownCar || interaction.id === car.id || carjack.state?.id === car.id) return null;
     const { state } = car;
@@ -404,9 +411,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   const checkpoint = createDrivingCheckpoint({
-    seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory,
+    seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory, kerbSlots: true,
     fireFuses: () => fireFuses?.(),
     provision(car) {
+      serial = Math.max(serial, Number(/^aster-(\d+)$/.exec(car.id)?.[1] ?? 0));
       const existing = lookup.get(car.id);
       if (existing) {
         const { modelId, paint, ambient, driver } = existing;
@@ -444,7 +452,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         car.dirty = true;
       }
     },
-    restored(ids, stages) {
+    restored(ids, stages, slotted = new Map()) {
       carjack.clear();
       models.clearDebris();
       retired.clear();
@@ -456,6 +464,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         if (ids.has(car.id) && !car.lane) {
           emit('vehicle:traffic-restored', { id: car.id });
           car.traffic = null;
+          // A parked car that a thief had driven off is back at its kerb slot.
+          if (slotted.has(car.id)) Object.assign(car, slotted.get(car.id));
         } else if (!car.ambient && !ids.has(car.id)) forget(car);
       }
       emit('city:quick-load', { stages });
@@ -695,6 +705,21 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const changed = core.setPart(id, part, fraction);
       if (changed) { movingPanels.add(id); car.dirty = true; invalidate(); }
       return changed;
+    },
+    // Kerb slots (the original parking spots). A slot is occupied while any car stands within the clearance radius.
+    parkedSlots,
+    // Parks a fresh car in a free kerb slot (ambient refill after one was driven off). Returns the new id or null.
+    addParked(slot, { modelId, paint }) {
+      const spot = slots[slot];
+      if (!spot || !vehicleModel(modelId) || parkedSlots()[slot].occupied) return null;
+      let id;
+      do id = `aster-${++serial}`; while (lookup.has(id));
+      const car = { id, lane: spot.lane, modelId, paint, slot, anchor: spot.anchor, ...placeParked(spot, modelId) };
+      lookup.set(id, car);
+      cars.push(car);
+      addCar(car);
+      if (serial % 3 === 1) lockDoors(id, true);
+      return id;
     },
     // Removes the parked car so the traffic system can drive the same car away; returns what it needs to match it.
     takeParked(id) {

@@ -1,6 +1,6 @@
 // Browser check for ambient crime: forces incidents and waits for each to resolve.
 // Needs an existing dist/ build. OPENCITY_SMOKE_GPU=1 uses the hardware GPU (same flags as opencity-smoke.mjs).
-//   node scripts/crime-smoke.mjs [--types=carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car] [--seed=21] [--attempts=4]
+//   node scripts/crime-smoke.mjs [--types=carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car,refill] [--seed=21] [--attempts=4]
 //
 // carjack / mugging  one forced incident each (any outcome)
 // pursuit            a traffic carjack that reaches `incident:pursuit`, is stopped (box or PIT) and ends `arrested`
@@ -8,6 +8,7 @@
 // tyre               a traffic carjack whose car is shot out: the suspect bails and the incident becomes a foot chase
 // killed-foot        a mugger killed during the foot chase: `suspect-killed`
 // killed-car         a carjacker whose car is destroyed: `suspect-killed`
+// refill             a stolen parked car is replaced by a fresh one out of view; a quick-load restores the saved parked set
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -19,7 +20,7 @@ import { preview } from 'vite';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/crime');
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const types = arg('types', 'carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car').split(',');
+const types = arg('types', 'carjack,mugging,pursuit,parked,tyre,killed-foot,killed-car,refill').split(',');
 const seed = Number(arg('seed', '21'));
 const attempts = Number(arg('attempts', '4'));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
@@ -114,7 +115,87 @@ async function until(label, type, options, ok, act) {
 
 const hasEvent = (record, name, check = () => true) => record.events.some(event => event.event === name && check(event));
 
+const parked = () => page.evaluate(() => window.__opencityTest.parked());
+const carAt = id => page.evaluate(id => window.__opencityTest.car(id), id);
+const refilled = () => page.evaluate(() => window.__crimeEvents.filter(event => event.event === 'city:parked-refilled').map(event => event.id));
+
+// Steal one parked car (not `exclude`): stand beside it and force a parked carjack. Returns the stolen car id.
+async function steal(label, exclude = []) {
+  const { targets } = await parked();
+  const target = targets.find(id => !exclude.includes(id));
+  assert.ok(target, `${label}: no parked car to steal`);
+  const slot = (await carAt(target)).position;
+  await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), target);
+  const record = await until(label, 'carjack', { variant: 'parked' }, (item, incident) =>
+    incident.variant !== 'parked' ? 'not a parked carjack' : !incident.suspectVehicleId ? 'the car was never driven off' : null);
+  const incident = await incidentOf(record.id);
+  assert.ok(!(await parked()).targets.includes(incident.suspectVehicleId), 'the stolen car is no longer a parked target');
+  return { id: incident.suspectVehicleId, slot };
+}
+
+// Stand beside the parked car farthest from `from`, so the freed slot is far from the player and out of view.
+async function standAwayFrom(from, targets) {
+  let far, best = -1;
+  for (const id of targets) {
+    const { position } = await carAt(id);
+    const distance = Math.hypot(position[0] - from[0], position[2] - from[2]);
+    if (distance > best) { far = id; best = distance; }
+  }
+  await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), far);
+  return far;
+}
+
+async function waitForRefill(known, timeout = 300_000) {
+  const until = Date.now() + timeout;
+  for (;;) {
+    const fresh = (await refilled()).filter(id => !known.includes(id));
+    if (fresh.length) return fresh[0];
+    assert.ok(Date.now() < until, 'no parked car was refilled in time');
+    await sleep(2000);
+  }
+}
+
+const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+
 const scenarios = {
+  // A stolen parked car is replaced at a free kerb slot out of view, and a quick-load puts the saved parked set back:
+  // the stolen car returns to its kerb and the car refilled since the save is gone again.
+  refill: async () => {
+    // Earlier scenarios may have taken cars: wait until the city has topped itself up to nine again.
+    for (let waited = 0; (await parked()).targets.length < 9; waited++) {
+      assert.ok(waited < 150, 'the parked population never recovered to nine cars');
+      await sleep(2000);
+    }
+    const first = await steal('refill-1');
+    const earlier = await refilled();
+    const far = await standAwayFrom(first.slot, (await parked()).targets);
+    const fresh = await waitForRefill(earlier);
+    const after = await parked();
+    assert.match(fresh, /^aster-(1[1-9]|[2-9]\d)$/, 'a refill takes a new id, never a reused one');
+    assert.equal(after.targets.length, 9, 'the population is topped up to the tier cap');
+    assert.ok(after.targets.includes(fresh) && !after.targets.includes(first.id));
+    const freshCar = await carAt(fresh);
+    assert.equal(freshCar.ambient, false);
+    console.log(`PASS refill: ${first.id} stolen, ${fresh} parked by the kerb (stood by ${far})`);
+
+    // Save the topped-up set, steal another car, let it refill, then quick-load.
+    const saved = (await parked()).targets;
+    await page.evaluate(() => window.__opencityTest.quickSave());
+    const second = await steal('refill-2', [fresh, far]);
+    await standAwayFrom(second.slot, (await parked()).targets);
+    const next = await waitForRefill([...earlier, fresh]);
+    const changed = (await parked()).targets;
+    assert.ok(!same(changed, saved), 'the parked set changed after the save');
+    await page.evaluate(() => window.__opencityTest.quickLoad());
+    await sleep(1500);
+    const loaded = (await parked()).targets;
+    assert.deepEqual([...loaded].sort(), [...saved].sort(), 'quick-load restores the saved parked set');
+    assert.ok(loaded.includes(second.id), 'the stolen car is back at its kerb');
+    assert.equal((await carAt(second.id)).ambient, false);
+    assert.ok(!(await carAt(next)), 'the car refilled after the save is gone');
+    console.log(`PASS refill quick-load: ${second.id} restored, ${next} removed, set ${loaded.length} cars`);
+    report.checks.push({ label: 'refill', first: first.id, fresh, second: second.id, next, restored: loaded });
+  },
   carjack: () => plain('carjack'),
   mugging: () => plain('mugging'),
   pursuit: () => until('pursuit', 'carjack', { variant: 'traffic' }, (record, incident) =>
@@ -185,6 +266,7 @@ try {
     window.__opencity.on('traffic:despawned', detail => window.__despawns.push({ ...detail, at: window.__opencity.time?.() }));
     for (const type of ['crime:committed', 'incident:reported', 'incident:dispatched', 'incident:pursuit', 'incident:resolved',
       'incident:cancelled', 'incident:unit-arrived', 'incident:unit-released', 'incident:suspect-stopped', 'incident:foot-chase',
+      'city:parked-refilled',
       'wanted:stars', 'wanted:reported']) {
       window.__opencity.on(type, detail => window.__crimeEvents.push({ ...detail, event: type }));
     }

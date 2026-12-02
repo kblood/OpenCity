@@ -17,6 +17,9 @@ img { max-width: 100% }
 <p id="legend"></p>
 <h2>Watchdog rules</h2>
 <table id="rules"></table>
+<h2>Incident outcomes</h2>
+<p id="incident-note"></p>
+<table id="incidents"></table>
 <h2>Event timeline</h2>
 <label>Event type <select id="filter"></select></label>
 <div id="timeline"></div>
@@ -92,6 +95,20 @@ row(get('rules'), ['Rule', 'Severity', 'Episodes', 'Agent-hours', 'Rate', 'Limit
 for (const [rule, result] of Object.entries(summary.rules)) {
   row(get('rules'), [rule, result.severity, result.count, result.hours.toFixed(3), result.rate?.toFixed(2) ?? '—',
     result.threshold, result.passed ? 'Pass' : 'Fail'], 'td');
+}
+const breakdown = summary.incidentBreakdown;
+if (breakdown) {
+  const outcomes = ['arrested', 'escaped', 'suspect-killed', 'abandoned'];
+  const split = (table, key, names) => names.map(name => table[key]?.[name] ?? 0).join(' / ');
+  row(get('incidents'), ['Incident (type/variant)', 'Committed', ...outcomes, 'Stopped box / pit', 'Foot chase bailed / disabled'], 'th');
+  for (const key of [...new Set([...Object.keys(breakdown.committed), ...Object.keys(breakdown.outcomes)])].sort()) {
+    row(get('incidents'), [key, breakdown.committed[key] ?? 0, ...outcomes.map(name => breakdown.outcomes[key]?.[name] ?? 0),
+      split(breakdown.stopped, key, ['box', 'pit']), split(breakdown.footChase, key, ['bailed', 'disabled'])], 'td');
+  }
+  const { abandoned } = breakdown;
+  get('incident-note').textContent = [breakdown.pursued + ' reached a pursuit',
+    'abandoned after a pursuit ' + abandoned.afterPursuit + ', after dispatch only ' + abandoned.afterDispatch,
+    'abandon reasons ' + (JSON.stringify(abandoned.reasons) || '{}'), 'parked cars refilled ' + breakdown.parkedRefilled].join(' · ');
 }
 const timeline = events.filter(event => !['agent:sample', 'city:sample'].includes(event.type));
 for (const type of ['anomaly', 'all', ...new Set(timeline.map(event => event.type).filter(type => type !== 'anomaly'))]) {

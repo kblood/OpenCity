@@ -17,8 +17,49 @@ export const CITY_LOOP_RULES = {
   hardRules: ['nonfinite', 'below-ground', 'inside-building', 'teleport', 'bodies-drift', 'objects-drift'],
   // Episodes per observed agent-hour. Zero-exposure rules remain visible in the report.
   rates: { stuck: 12, 'state-duration': 12, flipped: 1, overlap: 6, roadway: 5,
-    'dispatch-timeout': 4, 'pursuit-timeout': 2, 'incident-timeout': 2 },
+    'dispatch-timeout': 4, 'pursuit-timeout': 2, 'incident-timeout': 2,
+    // An incident that reached a pursuit but ended 'abandoned' (the suspect or car vanished, or nobody closed it): rare and
+    // soft. Per incident-hour: one in a five-minute window (about 0.1 incident-hours) stays within the limit, a recurrence fails.
+    'abandoned-after-pursuit': 8 },
 };
+
+const incidentGroup = (type, variant) => type ? variant ? `${type}/${variant}` : type : 'unknown';
+const bump = (table, key, sub) => {
+  table[key] ??= {};
+  table[key][sub] = (table[key][sub] ?? 0) + 1;
+};
+
+// Outcome mix of the incidents in an event stream, split by type and variant (carjack/traffic, carjack/parked, mugging).
+export function summarizeIncidents(events) {
+  const kinds = new Map(), committed = {}, outcomes = {}, stopped = {}, footChase = {};
+  const out = { committed, outcomes, stopped, footChase, pursued: 0, abandoned: { afterPursuit: 0, afterDispatch: 0, reasons: {} },
+    parkedRefilled: 0 };
+  const pursuits = new Set(), dispatched = new Set();
+  const incidents = events.filter(event => event.type.startsWith('incident:') || event.type === 'crime:committed');
+  for (const event of incidents) {
+    const { incidentId, crimeType, variant } = event.extra;
+    if (incidentId != null && crimeType && !kinds.has(incidentId)) kinds.set(incidentId, incidentGroup(crimeType, variant));
+  }
+  for (const event of incidents) {
+    const id = event.extra.incidentId ?? event.agentId;
+    const key = kinds.get(id) ?? incidentGroup(event.extra.crimeType, event.extra.variant);
+    if (event.type === 'crime:committed') committed[key] = (committed[key] ?? 0) + 1;
+    if (event.type === 'incident:pursuit' && !pursuits.has(id)) { pursuits.add(id); out.pursued++; }
+    if (event.type === 'incident:dispatched') dispatched.add(id);
+    if (event.type === 'incident:suspect-stopped') bump(stopped, key, event.extra.method ?? 'unknown');
+    if (event.type === 'incident:foot-chase') bump(footChase, key, event.extra.reason ?? 'unknown');
+    if (event.type !== 'incident:resolved') continue;
+    const outcome = event.extra.outcome ?? 'unknown';
+    bump(outcomes, key, outcome);
+    if (outcome !== 'abandoned') continue;
+    if (pursuits.has(id)) out.abandoned.afterPursuit++;
+    else if (dispatched.has(id)) out.abandoned.afterDispatch++;
+    const reason = event.extra.reason ?? 'unknown';
+    out.abandoned.reasons[reason] = (out.abandoned.reasons[reason] ?? 0) + 1;
+  }
+  out.parkedRefilled = events.filter(event => event.type === 'city:parked-refilled').length;
+  return out;
+}
 
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const point = p => Array.isArray(p) ? [...p] : p ? [p.x, p.y ?? 0, p.z] : null;
@@ -27,7 +68,7 @@ export function createCityTelemetry(city) {
   const rules = CITY_LOOP_RULES;
   const bus = createEventBus();
   const ring = new Array(32768);
-  const agents = new Map(), pending = new Map();
+  const agents = new Map(), pending = new Map(), pursued = new Set();
   const buildings = city.blocks.flatMap(block => block.buildings);
   let written = 0, read = 0, origin, t = 0, lastSample = -Infinity, baseline;
   let lastFrame, frameTimes = [];
@@ -39,16 +80,16 @@ export function createCityTelemetry(city) {
   }
 
   function hostEvent(type, detail = {}) {
-    if (!/^(police|wanted|crime|incident):/.test(type) && !['traffic:trip', 'traffic:despawned'].includes(type)) return;
+    if (!/^(police|wanted|crime|incident):/.test(type) && !['traffic:trip', 'traffic:despawned', 'city:parked-refilled'].includes(type)) return;
     if (type === 'police:siren') return;
     const { id, incidentId, suspectId, agentId = suspectId ?? id, state, reason, stars, distance, goal,
-      role, position, pos = position, type: crimeType, outcome, victimId, unitId, unitIds } = detail;
+      role, position, pos = position, type: crimeType, variant, method, outcome, victimId, unitId, unitIds } = detail;
     const kind = detail.kind ?? (type.startsWith('incident:') ? 'incident' :
       /^(police|wanted):/.test(type) ? 'police' :
       type.startsWith('crime:') ? 'criminal' : role && role !== 'civilian' ? 'police' : 'car');
     const key = type.startsWith('incident:') ? incidentId ?? agentId : agentId;
     emit(type, { agentId: key, kind, state, pos: point(pos), extra: {
-      ...detail.extra, incidentId, reason, stars, distance, goal, crimeType, outcome, suspectId, victimId, unitId, unitIds,
+      ...detail.extra, incidentId, reason, stars, distance, goal, crimeType, variant, method, outcome, suspectId, victimId, unitId, unitIds,
     } });
     const incidentKey = incidentId ?? key;
     if (['crime:committed', 'incident:opened'].includes(type) && incidentKey != null && !pending.has(incidentKey)) {
@@ -63,7 +104,14 @@ export function createCityTelemetry(city) {
     if (type === 'incident:pursuit' && !pending.has(pursuitKey)) {
       pending.set(pursuitKey, { t, kind: 'police', rule: 'pursuit-timeout', pos: point(pos), actorId: suspectId });
     }
+    if (type === 'incident:pursuit') pursued.add(incidentKey);
+    if (type === 'incident:resolved' && outcome === 'abandoned' && pursued.has(incidentKey)) {
+      const history = agents.get(suspectId)?.history ?? [];
+      anomaly('abandoned-after-pursuit', 'soft', { id: incidentKey, kind: 'incident', state: type,
+        pos: history.at(-1)?.pos ?? point(pos) }, history, { incidentId: incidentKey, crimeType, variant, reason, suspectId, unitIds });
+    }
     if (['incident:closed', 'incident:resolved', 'incident:cancelled'].includes(type)) {
+      pursued.delete(incidentKey);
       pending.delete(incidentKey);
       pending.delete(pursuitKey);
       for (const id of unitIds ?? []) pending.delete(id);

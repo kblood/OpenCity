@@ -33,9 +33,31 @@ export function parkedCars(city, count = 10) {
     const { lane, position: [x, y, z], yaw } = candidate;
     const shift = (vehicleModel(modelId).definition.dimensionsM[0] - vehicleModel().definition.dimensionsM[0]) / 2;
     const position = [x + Math.cos(yaw) * shift, y, z - Math.sin(yaw) * shift];
-    cars.push({ id: `aster-${cars.length + 1}`, lane, position, yaw, modelId, paint: paints[cars.length % paints.length] });
+    cars.push({ id: `aster-${cars.length + 1}`, lane, position, yaw, modelId, paint: paints[cars.length % paints.length],
+      slot: cars.length, anchor: [x, y, z] });
   }
   return cars;
+}
+
+// Kerb spots are refilled with fresh parked cars while a crime-capable tier keeps stealing them. `max` is the
+// population of carjackable parked cars a tier maintains (the city starts with 9), `delay` the mean seconds between
+// refills. MINIMAL runs no ambient crime, so its kerbs are never topped up.
+export const PARKED_REFILL = Object.freeze({
+  HIGH: { max: 9, delay: 45 }, MEDIUM: { max: 9, delay: 75 }, LOW: { max: 7, delay: 120 }, MINIMAL: { max: 0, delay: Infinity },
+});
+export const REFILL_CLEARANCE = 6.5, REFILL_MIN_DISTANCE = 30;
+// Kerb spots a refill can use: the ten starting spots first, then more at the same spacing, so a stolen car left standing
+// near its own slot does not stop the city parking a replacement elsewhere.
+export const PARKED_SLOT_POOL = 24;
+
+// A fresh kerb car: weighted model and shuffled paint. `placeParked` then shifts it along the kerb so its length fits.
+export function freshParked(random) {
+  return { modelId: chooseModel(PARKING_WEIGHTS, random()), paint: parkingPaints(random)[0] };
+}
+
+export function placeParked({ anchor: [x, y, z], yaw }, modelId) {
+  const shift = (vehicleModel(modelId).definition.dimensionsM[0] - vehicleModel().definition.dimensionsM[0]) / 2;
+  return { position: [x + Math.cos(yaw) * shift, y, z - Math.sin(yaw) * shift], yaw };
 }
 
 export function visualLOD(distance, quality, { occupied = false, currentLOD, limit = VIEW_RADIUS[quality] } = {}) {

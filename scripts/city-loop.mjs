@@ -8,7 +8,7 @@ import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
-import { CITY_LOOP_RULES } from '../src/game/city-loop.js';
+import { CITY_LOOP_RULES, summarizeIncidents } from '../src/game/city-loop.js';
 
 const { values } = parseArgs({ options: {
   tier: { type: 'string', default: 'MEDIUM' }, seconds: { type: 'string', default: '300' },
@@ -168,6 +168,7 @@ function summarize() {
     const scope = {
       flipped: ['car', 'police'], overlap: ['car', 'police'], roadway: ['pedestrian', 'police', 'criminal'],
       'dispatch-timeout': ['police'], 'pursuit-timeout': ['police'], 'incident-timeout': ['incident'],
+      'abandoned-after-pursuit': ['incident'],
     }[rule];
     const hours = scope ? scope.reduce((sum, kind) => sum + (agentHours[kind] ?? 0), 0) : totalHours;
     const rate = hours ? matching.length / hours : null;
@@ -187,6 +188,7 @@ function summarize() {
         (eventCounts['incident:resolved'] ?? 0),
     },
     incidents: Object.fromEntries(Object.entries(eventCounts).filter(([type]) => /^(crime|incident):/.test(type))),
+    incidentBreakdown: summarizeIncidents(events),
     perf: { frameMsP50: percentile(0.5), frameMsP95: percentile(0.95) },
     passed: !dropped && !errors.length && elapsed >= seconds - 1 && Object.values(rules).every(rule => rule.passed) };
 }
