@@ -95,6 +95,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         car.impacts ??= new Map();
         car.impacts.set(detail.zone, { zone: detail.zone, localPoint: detail.localPoint, damage: detail.damage });
         car.visual?.impact(detail, car.state);
+        invalidate();
       }
     }
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
@@ -632,7 +633,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (changed) refresh();
       return changed;
     },
-    get active() { return interaction.active || carjack.state !== null || movingPanels.size > 0 ||
+    get active() { return interaction.active || carjack.state !== null || movingPanels.size > 0 || models.debrisCount > 0 ||
       cars.some(car => !car.ambient && (isMoving(car.state) || deflating(car.state))); },
     get driving() { return interaction.id !== null; },
     get driver() { return interaction.id && interaction.seat === modelFor(interaction.id).driver.id; },
