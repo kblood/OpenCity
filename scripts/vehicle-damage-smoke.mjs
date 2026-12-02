@@ -176,7 +176,7 @@ async function smoke() {
   report.visible.wheel = await impact(halden, 0.65, null, 'FL');
   assert.equal((await carsAt([halden]))[0].tires.FL.state, 'detached');
   assert.equal(report.visible.wheel.visual.parts.Wheel_FL, 'detached');
-  await shotAfterFrame('detached-wheel', report.visible.wheel.frame);
+  await shotAfterFrame('detached-wheel', report.visible.wheel.frame + 14);
   report.visible.peakDebris = await page.evaluate(() => window.__opencityTest.damageDebris());
   assert.ok(report.visible.peakDebris > 0 && report.visible.peakDebris <= 24);
   await page.waitForFunction(() => window.__opencityTest.damageDebris() === 0, { polling: 120, timeout: 90_000 });
