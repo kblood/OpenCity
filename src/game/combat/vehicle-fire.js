@@ -86,12 +86,13 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     emit('combat:fuel-leak', { id, ml: entry.leakMl });
   }
 
-  function startFire(id, point, fuse) {
+  function startFire(id, point, fuse, causedByPlayer = false) {
     const car = vehicles.combatCar(id);
     if (!car) return;
     const entry = record(id);
     if (entry.burning) return;
     entry.burning = true;
+    entry.causedByPlayer = causedByPlayer;
     activeSources.add(entry);
     const position = localPoint(car, ...vehicleModel(car.modelId).engine);
     startEngineFuse(thermal, entry.fireId, {
@@ -157,7 +158,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     }
     fx.spark(position, UP, 56, { speed: 9, spread: 0.95, life: 0.7, size: 0.16 });
     fx.spark(position, UP, 28, { kind: 'puff', speed: 3.2, spread: 1, life: 1.4, size: 0.95 });
-    onBlast({ id: entry.id, position, radius: event.radius });
+    onBlast({ id: entry.id, position, radius: event.radius, causedByPlayer: entry.causedByPlayer });
   }
 
   return {
@@ -171,7 +172,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       const fuses = new Map();
       for (const entry of activeSources) {
         if (!entry.burning) continue;
-        fuses.set(entry.id, captureEngineFuse(thermal, entry.fireId));
+        fuses.set(entry.id, { fuse: captureEngineFuse(thermal, entry.fireId), causedByPlayer: entry.causedByPlayer });
       }
       return fuses;
     },

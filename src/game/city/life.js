@@ -234,8 +234,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
     }),
     host.on('combat:pedestrian-hit', detail => {
-      if (detail.cause !== 'shot' && detail.cause !== 'car' && detail.cause !== 'explosion') return;
-      if (detail.cause === 'car') return;
+      if (!detail.causedByPlayer) return;
       const at = vehicles.target;
       const candidates = detail.police ? [{ id: detail.id, official: true, delay: 0.45 }] : undefined;
       crime(detail.police ? 'policeAssault' : detail.health ? 'assault' : 'killing', asArray(at), candidates, detail.id);

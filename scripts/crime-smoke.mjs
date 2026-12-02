@@ -65,6 +65,7 @@ async function resolve_(id, act, timeout = 240_000) {
 
 async function finish(label, id, incident, extra = {}) {
   const events = await eventsOf(id);
+  const wantedEvents = await page.evaluate(() => window.__crimeEvents.filter(event => /^(wanted|combat):/.test(event.event)));
   const wanted = await page.evaluate(() => window.__opencityTest.wanted());
   const sequence = events.map(event => event.event).filter(name => CORE.includes(name));
   const extras = events.filter(event => event.event === 'incident:foot-chase' || event.event === 'incident:suspect-stopped')
@@ -74,9 +75,9 @@ async function finish(label, id, incident, extra = {}) {
   assert.ok(OUTCOMES.includes(incident.outcome));
   assert.equal(sequence[0], 'crime:committed');
   assert.equal(sequence.at(-1), 'incident:resolved');
-  assert.equal(wanted.stars, 0, `NPC crime must not raise the player wanted level (${JSON.stringify(wanted)}; ${events.filter(event => /wanted|combat|killing/.test(event.event)).map(event => event.event).join(', ')})`);
+  assert.equal(wanted.stars, 0, `NPC crime must not raise the player wanted level (${JSON.stringify(wanted)}; ${JSON.stringify(wantedEvents)})`);
   assert.equal(wanted.heat, 0, 'NPC crime must not add player heat');
-  assert.ok(!events.some(event => event.event.startsWith('wanted:')), 'no wanted events from an NPC incident');
+  assert.ok(!wantedEvents.some(event => event.event.startsWith('wanted:')), 'no wanted events from an NPC incident');
   const resolved = events.find(event => event.event === 'incident:resolved');
   const span = resolved.time - events.find(event => event.event === 'crime:committed').time;
   assert.ok(span < 150, `${label} took ${span.toFixed(1)} s, over the watchdog's 150 s`);
@@ -335,7 +336,7 @@ try {
     for (const type of ['crime:committed', 'incident:reported', 'incident:dispatched', 'incident:pursuit', 'incident:resolved',
       'incident:cancelled', 'incident:unit-arrived', 'incident:unit-released', 'incident:suspect-stopped', 'incident:foot-chase',
       'city:parked-refilled',
-      'wanted:stars', 'wanted:reported']) {
+      'wanted:stars', 'wanted:reported', 'combat:pedestrian-hit', 'combat:shot']) {
       window.__opencity.on(type, detail => window.__crimeEvents.push({ ...detail, event: type }));
     }
   });

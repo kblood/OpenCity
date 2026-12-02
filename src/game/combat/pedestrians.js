@@ -426,7 +426,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.fleeUntil = now + 5.2;
   }
 
-  function hit({ id, point, normal, direction, region = 'chest' }, damage, impulse, now, cause) {
+  function hit({ id, point, normal, direction, region = 'chest' }, damage, impulse, now, cause, causedByPlayer = cause === 'shot') {
     const actor = byId.get(id);
     if (!actor || actor.expired || actor.agent.dead) return false;
     actor.health = Math.max(0, actor.health - damage * (region === 'head' ? 1.6 : 1));
@@ -449,7 +449,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     } else {
       flee(actor, makePoint(point[0] - direction[0], point[1], point[2] - direction[2]), now);
     }
-    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor.state, cause,
+    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor.state, cause, causedByPlayer,
       police: Boolean(actor.guard), position: asArray(actor.agent.position) });
     wake();
     return true;

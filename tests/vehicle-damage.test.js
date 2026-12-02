@@ -55,7 +55,7 @@ test('driving checkpoints restore zone damage, latched smoke and a burning wreck
     player: { getPose: () => pose, restorePose() {}, setSeated() {} },
     interaction: { capture: () => state, restore() {} },
     inventory: () => null,
-    fireFuses: () => new Map([[cars[2].id, 1.4], [cars[3].id, 0.6]]),
+    fireFuses: () => new Map([[cars[2].id, { fuse: 1.4, causedByPlayer: true }], [cars[3].id, { fuse: 0.6, causedByPlayer: false }]]),
     refreshed(stages) {
       for (const car of cars) {
         const fresh = dynamics.state(car.id);
@@ -75,8 +75,8 @@ test('driving checkpoints restore zone damage, latched smoke and a burning wreck
       assert.equal(car.state.health, damage[i].health);
       assert.deepEqual(car.state.zones, zones);
     }
-    assert.equal(restored.get(cars[2].id).fuse, 1.4);
-    assert.equal(restored.get(cars[3].id).fuse, 0.6);
+    assert.deepEqual(restored.get(cars[2].id), { stage: 'fire', fuse: 1.4, causedByPlayer: true });
+    assert.deepEqual(restored.get(cars[3].id), { stage: 'wreck', fuse: 0.6, causedByPlayer: false });
 
     const invalid = JSON.parse(encoded);
     invalid.state.driving.engineEffects[0].stage = 'fire';

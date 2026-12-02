@@ -11,13 +11,14 @@ function prepareEngineStages(records, vehicles) {
   if (!Array.isArray(records) || records.length > vehicles.length) throw new Error('Invalid saved engine effects');
   const damageById = new Map(vehicles.map(({ id, damage }) => [id, damage]));
   for (const record of records) {
-    const { id, stage, fuse } = record ?? {};
+    const { id, stage, fuse, causedByPlayer } = record ?? {};
     const damage = damageById.get(id);
     if (!damage || stages.has(id) || !Object.hasOwn(DAMAGE_LABELS, stage) || stage === 'clean' ||
-        (fuse !== undefined && stage !== 'fire' && stage !== 'wreck')) throw new Error('Invalid saved engine effects');
+        (fuse !== undefined && stage !== 'fire' && stage !== 'wreck') ||
+        (causedByPlayer !== undefined && (typeof causedByPlayer !== 'boolean' || fuse === undefined))) throw new Error('Invalid saved engine effects');
     try { restoreDamage({ damage, stage, fuse }); }
     catch (error) { throw new Error('Invalid saved engine effects', { cause: error }); }
-    stages.set(id, { stage, fuse });
+    stages.set(id, { stage, fuse, causedByPlayer });
   }
   return stages;
 }
@@ -45,8 +46,8 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       const engineEffects = [];
       for (const { id, state: { engineStage: stage } } of saved.values()) {
         if (stage === 'clean') continue;
-        const fuse = fuses?.get(id);
-        engineEffects.push({ id, stage, ...(fuse === undefined ? {} : { fuse }) });
+        const activeFire = fuses?.get(id);
+        engineEffects.push({ id, stage, ...(activeFire ?? {}) });
       }
       for (const { id, stage } of retired.values()) if (stage !== 'clean') engineEffects.push({ id, stage });
       // With kerb slots the parked set is explicit: kerb cars come and go (a thief drives one off, the city parks a fresh one).

@@ -136,7 +136,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     wake();
   }
 
-  function burst({ id, position, radius }) {
+  function burst({ id, position, radius, causedByPlayer }) {
     function affect(at, apply) {
       const offset = new THREE.Vector3().fromArray(at).sub(feedback.fromArray(position));
       const distance = offset.length();
@@ -155,7 +155,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     for (const person of pedestrians.people) {
       const point = [person.position[0], person.position[1] + 1, person.position[2]];
       affect(point, (force, away) => pedestrians.hit({ ...person, point, direction: away },
-        force * 210, force * 35, now, 'explosion'));
+        force * 210, force * 35, now, 'explosion', causedByPlayer));
     }
     const hits = [{ id, hit: { point: position, localPoint: [0, 1, 2], normal: [0, 1, 0] }, amount: 1, destroy: true }];
     for (const car of vehicles.combatCars) {
@@ -165,7 +165,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         if (car.id !== id && !car.destroyed) {
           const localPoint = new THREE.Vector3(-away[0], 0, -away[2])
             .applyQuaternion(blastRotation.fromArray(car.quaternion).invert()).toArray();
-          hits.push({ id: car.id, hit: { point: at, localPoint }, amount: force * 0.58, cause: 'blast' });
+          hits.push({ id: car.id, hit: { point: at, localPoint }, amount: force * 0.58, cause: causedByPlayer ? 'player-blast' : 'blast' });
         }
       };
       if (car.id === id) push(1, [0, 1, 0]);
@@ -290,6 +290,16 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     throw error;
   }
 
+  function startVehicleFire(detail) {
+    const drivenId = vehicles.current?.id;
+    const causedByPlayer = detail.cause === 'shot' || detail.cause === 'player-blast' ||
+      (drivenId != null && detail.cause === undefined &&
+        (detail.id === drivenId || detail.other?.userData?.vehicleId === drivenId));
+    fire.fire(detail.id, detail.point, undefined, causedByPlayer);
+    fxRunning = true;
+    wake();
+  }
+
   offs.push(
     host.on('vehicle:pedestrian-hit', detail => {
       const id = detail.other?.userData.pedestrianId;
@@ -307,17 +317,17 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     host.on('police:siren', ({ pose }) => audio.play('siren', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
     host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
-    host.on('vehicle:engine-fire', detail => { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }),
+    host.on('vehicle:engine-fire', startVehicleFire),
     host.on('vehicle:destroyed', detail => {
-      if (detail.cause !== 'explosion') { fire.fire(detail.id, detail.point); fxRunning = true; wake(); }
+      if (detail.cause !== 'explosion') startVehicleFire(detail);
     }),
     host.on('city:quick-load', ({ stages }) => {
       fire.clear();
       for (const car of vehicles.combatCars) {
         const { id, engineStage } = car;
-        const fuse = stages.get(id)?.fuse;
+        const { fuse, causedByPlayer } = stages.get(id) ?? {};
         fire.setStage(id, engineStage);
-        if (fuse !== undefined || engineStage === 'fire') fire.fire(id, undefined, fuse);
+        if (fuse !== undefined || engineStage === 'fire') fire.fire(id, undefined, fuse, causedByPlayer);
       }
       wake();
     }),
