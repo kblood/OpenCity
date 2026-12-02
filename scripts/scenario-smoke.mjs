@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
 
-export async function smokeScenarios({ page, waitFor, report, base }) {
+export async function smokeScenarios({ page, waitFor, report, base, startupTimeout = 36_000 }) {
   const setup = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
   const player = () => page.evaluate(() => window.__opencityTest.player());
   const carState = id => page.evaluate(id => window.__opencityTest.car(id), id);
@@ -13,7 +13,7 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   const open = async tier => {
     await page.goto(new URL(`?test=1&debug=1&quality=${tier}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
-      { polling: 120, timeout: 36_000 });
+      { polling: 120, timeout: startupTimeout });
   };
   const capture = async () => {
     if (await page.evaluate(() => Boolean(document.pointerLockElement))) return;
@@ -100,7 +100,7 @@ export async function smokeScenarios({ page, waitFor, report, base }) {
   report.checks.push('A single ignition propagated through a four-car explosion chain on separate frames');
 
   await open('high');
-  await page.waitForFunction(() => window.__opencity.getFrameCount() >= 3, { polling: 120, timeout: 36_000 });
+  await page.waitForFunction(() => window.__opencity.getFrameCount() >= 3, { polling: 120, timeout: startupTimeout });
   const hits = await page.evaluate(async () => {
     const test = window.__opencityTest;
     const result = test.run('simultaneous-hits', { count: 12 });

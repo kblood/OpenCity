@@ -309,19 +309,19 @@ async function smoke() {
   page = await openSmokePage(browser);
   const started = Date.now();
   if (process.argv.includes('--camera-only')) {
-    await smokeVehicleCamera({ page, state, waitFor, report, base });
+    await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   if (process.argv.includes('--vehicles-only')) {
-    await smokeVehicleModels({ page, waitFor, report, base });
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
   if (process.argv.includes('--scenarios-only')) {
-    await smokeScenarios({ page, waitFor, report, base });
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
@@ -522,11 +522,11 @@ async function smoke() {
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
-    await smokeScenarios({ page, waitFor, report, base });
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
     await page.close();
     page = await openSmokePage(await browser.createBrowserContext());
-    await smokeVehicleModels({ page, waitFor, report, base });
-    await smokeVehicleCamera({ page, state, waitFor, report, base });
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
+    await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
   }
   assert.deepEqual(report.errors, []);
   report.checks.push('No console, page or asset errors');

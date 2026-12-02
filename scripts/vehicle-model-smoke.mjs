@@ -3,7 +3,7 @@ import { DEFAULT_MODEL } from '../src/game/vehicles/catalog.js';
 
 const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 
-export async function smokeVehicleModels({ page, waitFor, report, base }) {
+export async function smokeVehicleModels({ page, waitFor, report, base, startupTimeout = 36_000 }) {
   const run = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
   const carState = id => page.evaluate(id => window.__opencityTest.car(id), id);
   const inventory = () => page.evaluate(() => window.__opencityTest.inventory());
@@ -24,7 +24,7 @@ export async function smokeVehicleModels({ page, waitFor, report, base }) {
 
   await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
-    { polling: 120, timeout: 36_000 });
+    { polling: 120, timeout: startupTimeout });
   await page.click('#capture');
   await waitFor(() => Boolean(document.pointerLockElement));
   const results = report.vehicleModels = {};
