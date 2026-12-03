@@ -79,7 +79,8 @@ export function createMapView(city, navigation, settings) {
   }
   const labels = [...districts].map(([district, blocks]) => {
     const average = key => blocks.reduce((sum, block) => sum + block[key], 0) / blocks.length;
-    return { name: district.name, x: average('x'), z: average('z') };
+    const [dx, dz] = district === DISTRICTS.downtown ? [-24, -77] : district === DISTRICTS.industrial ? [-45, 18] : [0, 0];
+    return { name: district.name, x: average('x') + dx, z: average('z') + dz };
   });
   if (city.highway) labels.push({ name: DISTRICTS.highway.name, x: 0, z: -city.highway.edge - 19 });
 

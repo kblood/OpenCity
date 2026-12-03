@@ -15,7 +15,7 @@ const city = generateCity({ seed: 1704, expanded: true });
 const legacyParking = parkedCars(city);
 const curbLanes = new Set([...legacyParking, ...districtParking(city, legacyParking.length + 1)].map(car => car.lane));
 const graph = createTrafficGraph(city.laneGraph, { parallelSpacing: 2.65, laneOffsets: edge => curbLanes.has(edge.id) ? [-1.25] : undefined });
-const out = resolve('test-results/c2-districts');
+const out = resolve(process.env.OPENCITY_C2_OUTPUT ?? 'test-results/c2-districts');
 const port = Number(process.env.OPENCITY_C2_PORT ?? 5663);
 const outDir = process.env.OPENCITY_C2_BUILD ?? 'dist';
 const executablePath = process.env.CHROME_PATH || [
@@ -115,10 +115,10 @@ async function capture(name) {
 
 async function photos() {
   const shots = [
-    ['ledger', [16, 0, -26], [[19, 5, 39], [-38, 29, 34]]],
+    ['ledger', [16, 30, -26], [[19, 5, 47], [-48, 29, 55]]],
     ['alderbank', [-215, 0, -72], [[-188, 3.9, -42], [-231, 15, -29]]],
-    ['brindle-quay', [216, 0, 24], [[181, 4.2, 1], [263, 21, 69]]],
-    ['cinderworks', [75, 0, -213], [[44, 5, -188], [112, 22, -252]]],
+    ['brindle-quay', [216, 14, 24], [[170, 4.2, -10], [268, 21, 77]]],
+    ['cinderworks', [75, 18, -213], [[36, 5, -177], [132, 22, -256]]],
     ['mallowmere', [24, 0, 168], [[4, 4.2, 139], [47, 21, 205]]],
     ['outer-reach', [35, 5.4, -296], [[-43, 9.5, -294], [69, 25, -315]]],
   ];
@@ -126,7 +126,7 @@ async function photos() {
     for (const [i, eye] of eyes.entries()) {
       await page.evaluate(({ at, eye }) => {
         window.__opencity.player.teleport({ position: [eye[0], eye[1] > 4 ? 0.16 : 0, eye[2]], yaw: 0 });
-        window.__opencityTest.lookAt(eye, [at[0], at[1] + Math.max(2.4, eye[1] * 0.22), at[2]]);
+        window.__opencityTest.lookAt(eye, [at[0], at[1] + 2.4, at[2]]);
       }, { at, eye });
       await delay(700);
       await capture(`${name}-${i + 1}`);
@@ -149,10 +149,24 @@ async function drive() {
   await page.evaluate(() => {
     let last = performance.now();
     window.__c2Frames = [];
+    window.__c2SlowFrames = [];
+    window.__c2LongTasks = [];
+    const observer = new PerformanceObserver(list => {
+      for (const entry of list.getEntries()) window.__c2LongTasks.push([entry.startTime, entry.duration]);
+    });
+    observer.observe({ type: 'longtask' });
+    window.__c2Observer = observer;
     window.__c2Capture = true;
     function frame(now) {
       if (!window.__c2Capture) return;
-      window.__c2Frames.push(now - last);
+      const interval = now - last;
+      window.__c2Frames.push(interval);
+      if (interval > 40) {
+        const debug = window.__opencity;
+        const car = debug.getDriveState().car;
+        window.__c2SlowFrames.push({ start: last, end: now, position: car?.position, speed: car?.speed,
+          district: document.querySelector('.district-label')?.textContent, streaming: debug.getStreaming?.() });
+      }
       last = now;
       requestAnimationFrame(frame);
     }
@@ -215,9 +229,11 @@ async function drive() {
   report.checks.reachedGoal = progress > end - 3;
   report.checks.frames = await page.evaluate(() => {
     window.__c2Capture = false;
+    window.__c2Observer.disconnect();
     const ordered = window.__c2Frames.slice(1).sort((a, b) => a - b);
     return { samples: ordered.length, p95: ordered[Math.ceil(ordered.length * 0.95) - 1],
-      max: ordered.at(-1), over50: ordered.filter(ms => ms > 50).length };
+      max: ordered.at(-1), over50: ordered.filter(ms => ms > 50).length,
+      slow: window.__c2SlowFrames, longTasks: window.__c2LongTasks };
   });
   report.checks.streaming = await page.evaluate(() => window.__opencity.getState().streaming);
   await capture('keyboard-drive-finish');

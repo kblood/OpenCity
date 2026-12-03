@@ -86,10 +86,25 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
 
 export async function warmCityTiles(renderer, scene, camera, roots, signal) {
   const stage = createActivationStage(renderer, scene, camera);
+  const bundle = new THREE.Group();
+  const entries = roots.map(root => ({ root, parent: root.parent, visible: root.visible,
+    hidden: root.children.filter(child => !child.visible) }));
   try {
-    for (const root of roots) {
-      signal.throwIfAborted();
-      stage.draw(root);
+    signal.throwIfAborted();
+    try {
+      for (const { root, hidden } of entries) {
+        bundle.add(root);
+        root.visible = true;
+        for (const child of hidden) child.visible = true;
+      }
+      stage.draw(bundle);
+    } finally {
+      for (const { root, parent, visible, hidden } of entries) {
+        root.removeFromParent();
+        parent?.add(root);
+        root.visible = visible;
+        for (const child of hidden) child.visible = false;
+      }
     }
     await renderer.compileAsync(scene, camera);
   } finally {

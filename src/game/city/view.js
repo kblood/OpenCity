@@ -155,7 +155,12 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
       );
       if (cap) roofs.push(box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'));
     }
-    for (const prop of block.props ?? []) (prop.shape === 'disc' ? ponds : masses).push({ yaw: 0, pitch: 0, ...prop });
+    for (const prop of block.props ?? []) {
+      if (prop.shape === 'disc') ponds.push({ yaw: 0, pitch: 0, ...prop });
+      else if (prop.height <= 0.08 && !prop.pitch && !prop.yaw) {
+        markings.push(plane(prop.x, prop.y + prop.height / 2, prop.z, prop.width, prop.depth, prop.color));
+      } else masses.push({ yaw: 0, pitch: 0, ...prop });
+    }
     if (!block.plaza) {
       for (const { x: tx, z: tz } of block.trees) {
         masses.push(box(tx, curb + 1.32, tz, 0.29, 2.64, 0.29, '#6d5943'));
@@ -229,10 +234,26 @@ export function createCityView(scene, city) {
     markings: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     facade: facadeMaterial(),
     asphalt: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
-    landmark: new THREE.MeshStandardMaterial({ roughness: 0.84, fog: false }),
+    landmark: new THREE.MeshStandardMaterial({ roughness: 0.84 }),
     pole: new THREE.MeshStandardMaterial({ color: '#414952' }),
     bulb: new THREE.MeshStandardMaterial({ color: '#e5c597', emissive: '#ffcb81', emissiveIntensity: 0 }),
     pool: new THREE.MeshBasicMaterial({ color: '#ffce80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }),
+  };
+  materials.landmark.onBeforeCompile = shader => {
+    // Keep silhouettes in the same depth buffer while the city camera culls
+    // ordinary geometry at the tier's normal far plane.
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+      #include <project_vertex>
+      if (gl_Position.w > 0.0 && gl_Position.z >= gl_Position.w) {
+        float distanceDepth = 0.999998 - 0.00022 / max(1.0, -mvPosition.z);
+        gl_Position.z = gl_Position.w * distanceDepth;
+      }
+    `);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+      #ifdef USE_FOG
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(95.0, 620.0, vFogDepth));
+      #endif
+    `);
   };
   const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
     plane(0, -0.035, 0, Math.max(950, city.cityEdge * 3), Math.max(950, city.cityEdge * 3), '#858b7b'),
@@ -252,8 +273,10 @@ export function createCityView(scene, city) {
   const chimney = geometries.chimney = new THREE.CylinderGeometry(0.43, 0.5, 1, 10);
   for (const { name, parts } of city.landmarks ?? []) {
     const instances = parts.map(part => ({ yaw: 0, pitch: 0, ...part }));
-    buildBatch(root, name, geometries.box, materials.landmark, instances.filter(p => !p.shape));
-    buildBatch(root, name, chimney, materials.landmark, instances.filter(p => p.shape === 'chimney'));
+    const boxes = buildBatch(root, name, geometries.box, materials.landmark, instances.filter(p => !p.shape));
+    const stacks = buildBatch(root, name, chimney, materials.landmark, instances.filter(p => p.shape === 'chimney'));
+    if (boxes) boxes.frustumCulled = false;
+    if (stacks) stacks.frustumCulled = false;
   }
   const poles = [], heads = [], bulbs = [], pools = [];
   const { pitch, roadWidth } = city.grid;
@@ -293,7 +316,7 @@ export function createCityView(scene, city) {
     ...tile, ...makeChunk(city, tile, geometries, materials, root, separateRoofs),
   }));
   const stream = city.expanded && createTileStream(chunks,
-    ({ group }) => root.add(group), ({ group }) => group.removeFromParent());
+    ({ group }) => { group.visible = false; root.add(group); }, ({ group }) => group.removeFromParent());
   if (stream) for (const { group } of chunks) group.removeFromParent();
   const focus = new THREE.Vector3();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
@@ -313,7 +336,7 @@ export function createCityView(scene, city) {
     }
     nearby.sort((a, b) => a.distance - b.distance);
     const facadeDistance = settings.facade || (night ? settings.distance * 0.4 : 0);
-    let shadowChanged = Boolean(streamed);
+    let shadowChanged = false;
     visibleChunks = 0;
     for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
       if (!group.parent) continue;

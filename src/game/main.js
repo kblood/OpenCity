@@ -186,7 +186,7 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
-    camera.far = city.cityEdge * 2.45;
+    camera.far = settings.distance + 9;
     scene.fog.near = settings.distance * 0.46;
     scene.fog.far = settings.distance;
     sun.castShadow = renderer.shadowMap.enabled = settings.shadows;
@@ -692,6 +692,7 @@ async function start() {
       };
     }
     if (params.get('debug') === '1') {
+      const streaming = () => ({ view: cityView.streaming, physics: physics.streaming });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE,
@@ -701,6 +702,7 @@ async function start() {
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         missions: missions.inspect,
         getFrameCount: () => renders,
+        getStreaming: streaming,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
@@ -719,7 +721,7 @@ async function start() {
             traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
-            streaming: { view: cityView.streaming, physics: physics.streaming },
+            streaming: streaming(),
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
               sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },
             pointerLocked: document.pointerLockElement === renderer.domElement,

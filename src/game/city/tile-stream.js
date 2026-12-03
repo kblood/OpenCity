@@ -8,7 +8,7 @@ export function createTileStream(tiles, enter, leave) {
   const active = new Set();
   let additions = [], removals = [];
   let lastX = Infinity, lastZ = Infinity, radius;
-  let loaded = 0, unloaded = 0, peakMs = 0;
+  let loaded = 0, unloaded = 0, peakMs = 0, lastWorkAt;
 
   function load(tile) {
     enter(tile);
@@ -41,6 +41,7 @@ export function createTileStream(tiles, enter, leave) {
       }
       if (!additions.length && !removals.length) return false;
       const start = performance.now();
+    lastWorkAt = start;
       // Teleports and checkpoint loads need an immediate safe landing zone.
       // Ordinary motion maintains a margin ahead of the visible/physical area.
       if (force || travelled >= 45) {
@@ -60,6 +61,6 @@ export function createTileStream(tiles, enter, leave) {
       }
       return false;
     },
-    stats: () => ({ active: active.size, loaded, unloaded, pending: additions.length + removals.length, peakMs }),
+    stats: () => ({ active: active.size, loaded, unloaded, pending: additions.length + removals.length, peakMs, lastWorkAt }),
   };
 }
