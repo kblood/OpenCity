@@ -20,9 +20,20 @@ const angles = { front: 0, side: Math.PI / 2, 'three-quarter': Math.PI / 4 };
 const tiers = ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'];
 const requested = new Set(process.argv.slice(2));
 const baseline = process.env.OPENCITY_B3_BASELINE === '1';
+const captureClock = process.env.OPENCITY_B3_CAPTURE_CLOCK === '1';
+if (captureClock) report.frameIntervalCapMs = 50;
 let server, browser, page;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 8000 }, ...args);
+const settle = ms => captureClock ? page.evaluate(ms => new Promise(done => {
+  requestAnimationFrame(start => {
+    function tick(now) {
+      if (now - start >= ms) done();
+      else requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  });
+}), ms) : delay(ms);
 async function click() {
   await page.mouse.down({ button: 'left' });
   await page.mouse.up({ button: 'left' });
@@ -35,6 +46,10 @@ async function stage(tier) {
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   await page.evaluate(origin => {
+    window.__b3bSwings = [];
+    window.__opencity.on('combat:melee-swing', ({ kind, source }) => {
+      if (source === 'player') window.__b3bSwings.push(kind);
+    });
     window.__opencity.player.teleport({ position: origin, yaw: 0 });
     const [x, y, z] = origin;
     window.__opencityTest.lookAt([x + 3.4, y + 1.4, z + .25], [x, y + .85, z + .25]);
@@ -51,10 +66,10 @@ async function opponent(type, distance, x = 0) {
   return id;
 }
 
-const awaitMove = (move, at) => wait((move, at) => {
+const awaitMove = (move, at) => page.waitForFunction((move, at) => {
   const state = window.__opencity.combat.getState().melee;
   return state.move === move && state.elapsed >= at;
-}, move, at);
+}, { timeout: 3500 }, move, at);
 
 async function capture(tier, move, at, person) {
   if (at !== undefined) await awaitMove(move, at);
@@ -72,8 +87,15 @@ async function capture(tier, move, at, person) {
     return Object.entries(angles).map(([view, angle]) => {
       camera.position.set(fx + Math.sin(yaw + angle) * 3.35, y + 1.42, fz + Math.cos(yaw + angle) * 3.35);
       camera.lookAt(fx, y + .86, fz);
-      renderer.render(scene, camera);
-      return [view, renderer.domElement.toDataURL('image/png').split(',')[1]];
+      const foreground = subject && view === 'front' && scene.getObjectByName('On-foot player');
+      const visible = foreground?.visible;
+      if (foreground) foreground.visible = false;
+      try {
+        renderer.render(scene, camera);
+        return [view, renderer.domElement.toDataURL('image/png').split(',')[1]];
+      } finally {
+        if (foreground) foreground.visible = visible;
+      }
     });
   }, { angles, person });
   for (const [view, png] of shots) {
@@ -84,10 +106,26 @@ async function capture(tier, move, at, person) {
 }
 
 const idle = () => wait(() => !window.__opencity.combat.getState().melee.move);
-async function nextPunch(move) {
-  await awaitMove(move, .03);
-  await idle();
+async function queuePunch(move, at) {
+  await awaitMove(move, at);
   await click();
+}
+
+async function capturePunch(tier, move, at, index) {
+  // Each camera set uses a fresh combo. A retry allows for a late input on a busy GPU host.
+  for (let attempt = 0; ; attempt++) {
+    await idle();
+    await settle(1150);
+    try {
+      await click();
+      if (index >= 1) await queuePunch('jab', .27);
+      if (index >= 2) await queuePunch('cross', .37);
+      await capture(tier, move, at);
+      return;
+    } catch (error) {
+      if (attempt === 2 || error.name !== 'TimeoutError') throw error;
+    }
+  }
 }
 const reaction = (id, name) => wait((id, name) => window.__opencity.combat.getState().pedestrians.actors
   .some(actor => actor.id === id && actor.reaction === name), id, name);
@@ -106,6 +144,17 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
   page = await browser.newPage();
+  if (captureClock) await page.evaluateOnNewDocument(() => {
+    const request = window.requestAnimationFrame.bind(window);
+    let wall, clock;
+    window.requestAnimationFrame = callback => request(now => {
+      if (now !== wall) {
+        clock = clock === undefined ? now : clock + Math.min(50, now - wall);
+        wall = now;
+      }
+      callback(clock);
+    });
+  });
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('response', response => {
     if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
@@ -121,21 +170,19 @@ try {
         return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
       });
       assert.doesNotMatch(report.renderer, /swiftshader|llvmpipe|basic render/i);
+      // The fixture clears nearby pedestrians. Its shopper stays beyond striking and camera range.
+      await opponent(3, 8);
       phase = 'guard';
       await page.mouse.down({ button: 'right' });
       await wait(() => window.__opencity.combat.getState().melee.blocking);
-      await delay(165);
+      await settle(165);
       await capture(tier, 'guard');
       await page.mouse.up({ button: 'right' });
       for (const [index, [move, at]] of [['jab', .165], ['cross', .224], ['hook', .29]].entries()) {
         phase = move;
-        // Take each picture in its own combo, so screenshot latency cannot make the next input late.
-        await delay(1150);
-        await click();
-        if (index >= 1) await nextPunch('jab');
-        if (index >= 2) await nextPunch('cross');
-        await capture(tier, move, at);
+        await capturePunch(tier, move, at, index);
         await idle();
+        if (index === 0) await capture(tier, 'ready');
       }
       phase = 'kick';
       await wait(() => window.__opencity.combat.getState().melee.stamina >= 88);
@@ -173,7 +220,7 @@ try {
       if (!baseline) assert.ok(Math.abs(contactDistance - 1.11) < .06, `takedown contact spacing was ${contactDistance.toFixed(2)} m`);
       phase = 'get-up';
       await reaction(victim, 'recovering');
-      await delay(320);
+      await settle(320);
       await capture(tier, 'get-up', undefined, victim);
 
       phase = 'block';
@@ -189,7 +236,8 @@ try {
       await capture(tier, 'opponent', undefined, fighter);
       await page.mouse.up({ button: 'right' });
     } catch (error) {
-      const state = await page.evaluate(() => window.__opencity?.combat.getState().melee).catch(() => null);
+      const state = await page.evaluate(() => ({ melee: window.__opencity?.combat.getState().melee,
+        swings: window.__b3bSwings })).catch(() => null);
       report.errors.push(`${tier} ${phase}: ${error.stack}\n${JSON.stringify(state)}`);
       await page.mouse.up({ button: 'right' }).catch(() => {});
       console.error(tier, phase, error.message, state);
