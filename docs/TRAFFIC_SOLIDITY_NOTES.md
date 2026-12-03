@@ -6,7 +6,7 @@
 60 m of the player. Every other traffic car is a *rail car*: a pose along its lane with no collider at all. The player's car drove
 through them. Parked cars were never affected (they own minimal/low bodies) and neither were the few bodied traffic cars.
 
-**Fix.** `src/game/vehicles/traffic-proxy.js` gives each rail car within `PROXY_RANGE` (90 m, `src/systems/traffic/model.js`) a
+**Fix.** `src/game/vehicles/traffic-proxy.js` gives each rail car within `PROXY_RANGE` (75 m, `src/systems/traffic/model.js`) a
 kinematic box collider on the vehicle layer. It costs one box per nearby car, is eased to the car's pose every physics step
 (the traffic list only refreshes at the tier rate) and is removed as soon as the car gets a real body (`attach` releases it first),
 leaves range (with 14 m hysteresis) or is removed. A rail car the player hits is held for 2.4 s like any collision, so its stand-in
@@ -22,6 +22,21 @@ tier and judges the overlap of the two car footprints from the cars' live physic
 Dynamic-vs-dynamic (a bodied traffic car hit by the player) is solid too: a node run of two real vehicle-dynamics cars on Jolt
 shows <= 0.46 m transient overlap into a stopped car at 60 km/h. A violent head-on (closing ~90 km/h) rides the noses up and can
 overlap in plan for a moment, then separates.
+
+**Late proxies.** The traffic scheduler asks for proxies at its own rate (10 to 20 Hz) and a car can enter reach between two updates, so
+the proxy set also runs a physics-rate sweep (every 12 steps) over rail cars within `PROXY_RANGE - 15` (60 m) of the player. A refused body
+attach hands the car its proxy back. The proxy box runs from the ground to the roof (a ramp-free face), not from the sills.
+
+## Struck cars flip, the rammer rides over (side impacts)
+
+**Root cause.** The chassis collider is two boxes: a short belly and an upper box that starts at `chassisClearance` = 55 % of the
+height. A side impact is a hit by the other car's upper box on the upper box, above the centre of mass, with only the short belly under
+it. In a plan-view overlap test the 45 km/h T-bone rolls the struck car onto its roof (upright -1.00, 1.6 m) or lifts the rammer 0.5 m
+on every road model and tier (Jolt, vehicle-dynamics directly). Rear-end and oncoming hits barely show it.
+
+**Fix.** `src/game/vehicles/collider-tuning.js` lowers the clearance to 27 % through the per-car `tuning` of `dynamics.add` (the vendor
+definitions are untouched; the box truck ships 20 %). Upright >= 0.97 and lift <= 0.11 m in every case (`tests/collider-tuning.test.js`).
+Cannon still rolls a T-boned car (its contact solver differs); that backend is the fallback.
 
 ## Cars with no visible driver
 

@@ -16,9 +16,13 @@ const MASK = COLLISION.vehicle | COLLISION.player;
 const FOLLOW = 9; // 1/s: how fast the proxy eases toward the rail pose between traffic updates
 const SNAP = 4; // m: a rail pose further than this (a respawn, a route change) teleports the proxy
 const SETTLE = 0.002; // m: below this and with the car stopped the proxy is left alone
+const CHECK = 12; // steps between two nearby checks (0.1 s)
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
-export function createTrafficProxies({ physics }) {
+// `nearby()` lists rail cars close to the player that have no proxy yet. The traffic system asks for proxies at its own rate; this is a
+// second, physics-rate check, so a car the player reaches between two traffic updates (or while the scheduler is busy) is solid anyway.
+export function createTrafficProxies({ physics, nearby }) {
+  let steps = 0;
   const proxies = new Map();
   const offset = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
@@ -34,9 +38,13 @@ export function createTrafficProxies({ physics }) {
     if (proxies.has(actor.id)) return true;
     const { chassisSizeM, chassisOffsetM } = vehicleModel(trafficModel(actor)).definition.dynamics;
     const { x, y = 0, z, yaw } = actor.pose;
-    const proxy = { actor, id: actor.id, x, y, z, yaw, offset: chassisOffsetM, moved: true };
+    // The box runs from the ground to the roof (the car's own box starts at the sills): a ramp-free face, so a car that runs into the
+    // proxy at speed hits a wall instead of riding up its nose.
+    const top = chassisOffsetM[1] + chassisSizeM[1] / 2;
+    const size = [chassisSizeM[0], top, chassisSizeM[2]];
+    const proxy = { actor, id: actor.id, x, y, z, yaw, offset: [chassisOffsetM[0], top / 2, chassisOffsetM[2]], moved: true };
     // Jolt and cannon both take a mass 0 kinematic body; the car's mass is irrelevant (it is never pushed).
-    proxy.body = physics.addBody({ type: 'box', size: chassisSizeM }, 0, pose(proxy), {
+    proxy.body = physics.addBody({ type: 'box', size }, 0, pose(proxy), {
       kinematic: true, group: COLLISION.vehicle, mask: MASK, contacts: true, allowSleep: false,
       userData: { vehicleId: actor.id, trafficProxy: true, surface: 'vehicle' },
     });
@@ -52,6 +60,7 @@ export function createTrafficProxies({ physics }) {
   }
 
   const off = physics.onStep(dt => {
+    if (nearby && ++steps % CHECK === 0) for (const actor of nearby()) if (!proxies.has(actor.id)) { add(actor); actor.proxy = true; }
     for (const proxy of proxies.values()) {
       const { actor } = proxy;
       // The car was given a body of its own (a carjack or a pursuit): the stand-in must not overlap it for another step.

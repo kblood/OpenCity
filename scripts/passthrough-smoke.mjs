@@ -84,7 +84,7 @@ const PAGE = () => {
     sampler: null,
     start(playerId, targetId) {
       const s = this.sampler = { playerId, targetId, max: -Infinity, min: Infinity, minCenter: Infinity, samples: 0, contact: false,
-        playerSpeedAtContact: 0, firstContactSpeed: null, targetPhysics: new Set(), targetBody: new Set(), trace: [], series: [], stop: false };
+        playerSpeedAtContact: 0, firstContactSpeed: null, targetPhysics: new Set(), targetBody: new Set(), trace: [], life: [], series: [], stop: false };
       const frame = () => {
         if (s.stop) return;
         const p = T.car(playerId), q = pose(targetId);
@@ -97,7 +97,17 @@ const PAGE = () => {
           // The target's real vehicle body, as the vehicle system reports it: tier and whether a physics body (and what mass) exists.
           const tb = T.car(targetId);
           if (tb) if (!s.frozen) s.targetBody.add(`${tb.tier}/${tb.physicalMassKg === undefined ? 'no-body' : Math.round(tb.physicalMassKg) + 'kg'}`);
+          if (s.samples % 8 === 1 && s.life.length < 14) {
+            const L = O.life.getState(), c = L.cars.find(c => c.id === targetId);
+            s.life.push(c && { proxy: c.proxy, proxyBody: c.proxyBody, observer: L.observer?.map(Math.round), pos: c.position.map(Math.round), physics: c.physics, stationary: c.stationary, dist: +Math.hypot(c.position[0] - p.position[0], c.position[2] - p.position[2]).toFixed(1), proxies: L.proxies, cars: L.cars.length });
+          }
           if (d > 0.6 && !s.deepAt) s.deepAt = { d: +d.toFixed(2), playerV: +p.speed.toFixed(1), body: tb && { tier: tb.tier, kg: tb.physicalMassKg, ambient: tb.ambient, speed: +tb.speed.toFixed(1) } };
+          // Riding over (one car lifted well clear of the ground while their footprints overlap) and flipping count as failures too.
+          if (d > 0) {
+            s.lift = Math.max(s.lift ?? 0, p.position[1], tb?.position?.[1] ?? 0);
+            const up = qq => 1 - 2 * (qq[0] ** 2 + qq[2] ** 2);
+            s.upright = Math.min(s.upright ?? 1, up(p.quaternion), tb?.quaternion ? up(tb.quaternion) : 1);
+          }
           if (d > -0.15 && !s.contact) { s.contact = true; s.firstContactSpeed = p.speed; }
           if (s.series.length < 4000 && center < 25) s.series.push([+d.toFixed(2), +p.speed.toFixed(1), +q.speed.toFixed(1)]);
           s.trace.push([+p.position[0].toFixed(2), +p.position[2].toFixed(2), +q.x.toFixed(2), +q.z.toFixed(2), +d.toFixed(2), +p.speed.toFixed(1), +q.speed.toFixed(1), tb ? tb.tier : null, performance.now() | 0]);
@@ -301,7 +311,7 @@ async function main() {
         await releaseAll().catch(() => {});
         r.label = `proxies-${proxies}/${r.label ?? `${physics}/${tier}/${kind}@${kmh}`}`;
         report.trials.push(r);
-        const verdict = r.result === 'contact' ? (r.max > MAX_DEPTH ? 'PASS-THROUGH' : r.max > SOLID_DEPTH ? 'crushed' : 'solid') : r.result;
+        const verdict = r.result === 'contact' ? (r.max > MAX_DEPTH ? 'PASS-THROUGH' : r.lift > 0.55 ? 'ROSE-OVER' : r.upright < 0.2 ? 'FLIPPED' : r.max > SOLID_DEPTH ? 'crushed' : 'solid') : r.result;
         console.log(`${verdict.padEnd(13)} ${r.label} #${index} target=${r.target?.id}/${r.target?.model} body=${(r.targetPhysics ?? []).join(',')}`
           + ` bodyState=${(r.targetBody ?? []).join('|')} depth=${r.max?.toFixed?.(2)} minCentre=${r.minCenter?.toFixed?.(1)} v@contact=${r.firstContactSpeed?.toFixed?.(1)}`);
         await page.screenshot({ path: resolve(out, `${proxies}-${physics}-${tier}-${kind}-${kmh}-${index}.png`) }).catch(() => {});
@@ -309,7 +319,7 @@ async function main() {
     }
     for (const mode of proxiesList) {
       const judged = report.trials.filter(item => item.label.startsWith(`proxies-${mode}/`));
-      const through = judged.filter(item => item.result === 'contact' && item.max > MAX_DEPTH);
+      const through = judged.filter(item => item.result === 'contact' && (item.max > MAX_DEPTH || item.lift > 0.55 || item.upright < 0.2));
       const inconclusive = judged.filter(item => item.result !== 'contact');
       console.log(`SUMMARY proxies-${mode}: ${judged.length} trials, ${judged.length - through.length - inconclusive.length} solid, `
         + `${through.length} PASS-THROUGH, ${inconclusive.length} inconclusive (${inconclusive.map(item => item.result).join(',')})`);

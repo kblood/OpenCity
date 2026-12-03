@@ -10,6 +10,7 @@ import { traceVehicle } from '../vehicles/trace.js';
 import { trafficModel, trafficPaint, trafficProfile, vehicleModel } from '../vehicles/catalog.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createTrafficProxies } from '../vehicles/traffic-proxy.js';
+import { PROXY_RANGE } from '../../systems/traffic/model.js';
 import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
 import { createEmergencyDispatch } from '../emergency/dispatch.js';
@@ -33,7 +34,8 @@ export function createVisibility(camera) {
 
 export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute, telemetry }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
-  const trafficProxies = createTrafficProxies({ physics });
+  const trafficProxies = createTrafficProxies({ physics, nearby: () => proxiesOff || !active ? [] : [...traffic.cars].filter(car =>
+    !car.physics && !car.proxy && dist(car.pose, watched) < PROXY_RANGE - 15) });
   const proxiesOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('trafficProxies') === 'off';
   const pedestrians = combat.pedestrians;
   // A car that is about to get a body of its own drops its proxy collider first (the two would overlap).
@@ -656,9 +658,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       yield* pedestrians.telemetryAgents();
     },
     debug() {
-      return { time, running: active, visualMs, visualCalls, proxies: trafficProxies.count, ...rendered, ...traffic.stats(),
+      return { time, running: active, visualMs, visualCalls, proxies: trafficProxies.count, observer: [watched.x, watched.z], ...rendered, ...traffic.stats(),
         cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
-          yaw: car.pose.yaw, speed: car.speed, physics: car.physics, proxy: Boolean(car.proxy), passenger: car.passenger, s: car.s, stationary: Boolean(car.stationary),
+          yaw: car.pose.yaw, speed: car.speed, physics: car.physics, proxy: Boolean(car.proxy), proxyBody: trafficProxies.has(car.id), passenger: car.passenger, s: car.s, stationary: Boolean(car.stationary),
           occupants: view.occupancy.get(car.id) ?? null })),
         wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length },
         crime: crimes.stats() };

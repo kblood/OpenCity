@@ -28,7 +28,7 @@ export function pursuitSteering(pose, target, wheelbase = 2.68, maxSteer = 0.51)
 }
 
 // Cars within this distance of the player are solid on every tier, with a full body or a proxy collider.
-export const PROXY_RANGE = 90; // a margin over the 60 m body range: the list refreshes at the tier rate, a car does 17 m/s
+export const PROXY_RANGE = 75; // a margin over the 60 m body range: the list refreshes at the tier rate, a car does 17 m/s
 
 export function trafficPhysicsTier(distance, current, quality, held = false) {
   if (held && current) return current;
