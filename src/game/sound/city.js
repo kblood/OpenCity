@@ -71,6 +71,12 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       if (audio.audible() && range && distance(listener, xyz(position)) < range) stepCue(xyz(position), .35, id);
     }),
     host.on('pedestrian:panic', ({ position }) => audio.play('scream', { position, bus: 'voice', gain: .57, minGap: .7 })),
+    host.on('combat:melee-contact', ({ position, surface, kind }) => {
+      const cue = surface === 'body' ? 'melee-body' : surface === 'guard' ? 'melee-guard' :
+        surface === 'glass' ? 'glass_shatter_small' : surface === 'metal' ? 'contact_metal_light' :
+        surface === 'wood' ? 'contact_wood_light' : 'contact_concrete_light';
+      audio.play(cue, { position, priority: 7, gain: kind === 'kick' || kind === 'takedown' ? .95 : .7 });
+    }),
     host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: xyz(pose), bus: 'vehicles', gain: .8 })),
     host.on('traffic:audio', ({ id, pose, speed, modelId }) => {
       if (!audio.audible()) return;

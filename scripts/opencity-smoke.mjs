@@ -17,7 +17,7 @@ import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
-const out = resolve(root, 'test-results/opencity');
+const out = resolve(root, process.env.OPENCITY_SMOKE_OUT ?? 'test-results/opencity');
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',

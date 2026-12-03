@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { CLIPS } from '../vendor/extensions/avatar/clips.js';
 import { createNPCAnimator, localAimPoint, measureCharacter } from '../vendor/extensions/avatar/index.js';
 import { ccCharacters } from '../vendor/extensions/character-cc/index.js';
+import { createMeleePose } from '../vendor/extensions/melee/index.js';
 import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/animation/animator.js';
 import { PLAYER_AVATAR } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
@@ -82,6 +83,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let stagger = 0;
   let aimAnimator;
   let wasAiming = false;
+  let melee, meleePose, wasMelee = false;
   const hand = character.humanoid.bones.rightHand;
   animator.play('idle', { fade: 0 });
   animator.update(0);
@@ -102,18 +104,22 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       stagger -= FIXED_STEP;
       return;
     }
-    const speed = input.aiming ? 1.55 : input.sprint ? RUN_SPEED : WALK_SPEED;
-    const sin = Math.sin(cameraYaw);
-    const cos = Math.cos(cameraYaw);
-    const vx = (move.y * sin - move.x * cos) * speed;
-    const vz = (move.y * cos + move.x * sin) * speed;
+    const speed = melee?.immobilized ? 0 : melee?.dodge ? 3.25 : melee?.slowed ? .85 :
+      input.aiming ? 1.55 : input.sprint ? RUN_SPEED : WALK_SPEED;
+    const heading = melee?.dodge ? melee.yaw : cameraYaw;
+    const sin = Math.sin(heading);
+    const cos = Math.cos(heading);
+    const side = melee?.dodge ? -melee.dodge : move.x;
+    const forward = melee?.dodge ? 0 : move.y;
+    const vx = (forward * sin - side * cos) * speed;
+    const vz = (forward * cos + side * sin) * speed;
     const [x, , z] = physics.velocity(handle).linear;
     const dvx = vx - x;
     const dvz = vz - z;
     const delta = Math.hypot(dvx, dvz);
     const blend = delta > 0 ? Math.min(1, (grounded ? 36 : 13) * FIXED_STEP / delta) : 0;
     let jump = 0;
-    if (bufferedJump > 0 && (grounded || grace > 0)) {
+    if (!melee?.immobilized && !melee?.dodge && bufferedJump > 0 && (grounded || grace > 0)) {
       jump = 5.2 - physics.velocity(handle).linear[1];
       grounded = false;
       bufferedJump = grace = 0;
@@ -150,8 +156,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       THREE.MathUtils.lerp(before[2], z, alpha),
     );
     const speed = Math.hypot(vx, vz);
-    if (aim || speed > 0.13) {
-      const direction = aim ? cameraYaw : Math.atan2(vx, vz);
+    if (melee || aim || speed > 0.13) {
+      const direction = melee?.yaw ?? (aim ? cameraYaw : Math.atan2(vx, vz));
       const turn = Math.atan2(Math.sin(direction - yaw), Math.cos(direction - yaw));
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
@@ -163,15 +169,26 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       animator.setSpeed(gait === 'run' ? 1.65 : gait === 'walk' ? 1.4 : 1);
       animator.play(gait, { fade: IDLE_FADE });
     }
-    if (aim) {
+    if (aim && !melee) {
       aimAnimator ??= createNPCAnimator(measureCharacter(character, { skin: false }), { id: 'player-combat' });
       if (!wasAiming) aimAnimator.reset();
       const result = aimAnimator.update({ position: visual.toArray(), yaw, speed,
         moving: speed > 0.13, state: reloading ? 'reload' : 'attack',
         aimPoint: localAimPoint(aimPoint, visual.toArray(), yaw) }, dt);
       character.applyPose(result.pose);
-    } else if (wasAiming || gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE) animator.update(dt);
-    wasAiming = aim;
+    } else if (melee || wasMelee || wasAiming || gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE) {
+      animator.update(dt);
+      if (melee || wasMelee) {
+        meleePose ??= createMeleePose(measureCharacter(character, { skin: false }));
+        const layer = meleePose(animator.lastPose(), melee ?? {}, dt, melee?.tier ?? 'MEDIUM');
+        if (layer) {
+          character.applyPose(layer);
+          character.root.position.fromArray(layer.root);
+        }
+        wasMelee = Boolean(layer);
+      }
+    }
+    wasAiming = aim && !melee;
     if (gait === 'idle') idleFor += dt;
     const shadowY = grounded ? visual.y : groundY;
     shadow.mesh.position.set(visual.x, shadowY + 0.013, visual.z);
@@ -246,10 +263,12 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     teleport,
     readInput, beforeStep, afterStep, renderPose,
     get active() {
-      return !seated && (!grounded || stagger > 0 || move.lengthSq() > 0 || bufferedJump > 0 ||
+      return !seated && (!grounded || stagger > 0 || melee?.dodge || move.lengthSq() > 0 || bufferedJump > 0 ||
         Math.hypot(lastVelocity[0], lastVelocity[2]) > 0.015);
     },
-    get settling() { return !seated && (gait !== 'idle' || idleFor <= IDLE_FADE); },
+    get settling() { return !seated && (wasMelee || gait !== 'idle' || idleFor <= IDLE_FADE); },
+    get facing() { return yaw; },
+    setMelee(value) { melee = value; },
     get visual() { return visual; },
     replayPose(visit) {
       if (root.visible) visit('player', 0, root, null, null, gait === 'run' ? 4 : gait === 'walk' ? 1.65 : 0, gait);

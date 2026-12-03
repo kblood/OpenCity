@@ -89,3 +89,7 @@ After building, run `OPENCITY_SMOKE_GPU=1 node scripts/crime-smoke.mjs` (port 54
 `test.emergency()` reports the current dispatch cap, active units, call phases and recent outcomes. `test.activities().emergency` reports the active shift, its timed objective and its map targets.
 
 Run `node scripts/c3-emergency-smoke.mjs` against the production build on a hardware GPU. It uses port 5593 and writes `test-results/c3-emergency/`. Optional case arguments are `medium`, `high`, `low`, `minimal`, `paramedic`, `firefighter` and `compatibility`. Responders run with ordinary ambient traffic enabled. The shift cases stage the straight approaches, then use the normal controls to drive, stop and complete the objectives.
+
+## B3 melee hardware check
+
+After building, run `node scripts/b3-melee-smoke.mjs`. The script stages civilian archetypes and uses captured mouse and keyboard input to check default fists, each quality tier, fight-back, guard and sidestep, knockdown and recovery, the punched-victim wallet demand, firearm transitions, and one-star arrest. It records the actual WebGL renderer and saves captures in `test-results/b3-melee/`. Set `OPENCITY_SMOKE_BUILD` for a separate build directory.

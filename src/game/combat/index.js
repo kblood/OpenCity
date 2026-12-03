@@ -17,6 +17,7 @@ import { hitsFuelTank } from './vehicle-damage.js';
 import { createVehicleFire } from './vehicle-fire.js';
 import { ENGINE_FIRE_FUSE } from '../vehicles/damage.js';
 import { createWeaponView } from './weapon-view.js';
+import { createCityMelee } from './melee.js';
 
 const HEALTH = 100;
 const ARMOR = 40;
@@ -35,7 +36,8 @@ export function nearestHospital(spawns, position) {
 }
 
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator, rain = () => 0,
-  scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, gameTime = () => performance.now() }) {
+  scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, wanted = () => 0, gamepadActive = () => false,
+  gameTime = () => performance.now() }) {
   const states = WEAPONS.map(createWeaponState);
   let owned = states.map((state, i) => {
     if (i !== 0) state.restoreAmmo({ rounds: 0, reserve: 0 });
@@ -81,13 +83,16 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   let pedestrians;
   let fire;
   let health = HEALTH, armor = ARMOR;
-  let selected = 0, drawn = false;
+  let selected = -1, drawn = false;
+  let releaseTrigger = false;
   let wasAiming = false, recoil = 0;
   let deadAt = null, revivedAt = -Infinity, hospital = null, deaths = 0;
   let last = clock(), now = last, aidUntil = 0, hitUntil = 0;
   let fxRunning = false;
   let shots = 0, lastShot = null, collected = 0;
   let randomSeed = city.seed >>> 0;
+  const melee = createCityMelee({ player, physics, vehicles, ambientTrace, input, pedestrians: () => pedestrians,
+    damagePlayer: hitPlayer, emit: host.emit });
 
   function random() {
     randomSeed = (Math.imul(randomSeed, 1664525) + 1013904223) >>> 0;
@@ -141,6 +146,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       hospital = nearestHospital(city.spawns.hospitals, position);
       player.setInputEnabled(false);
       for (const state of states) state.cancelReload();
+      melee.reset();
       drawn = false;
       deaths++;
       host.emit('combat:player-died', { position, cause, hospital: hospital.id });
@@ -302,7 +308,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
   try {
     pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit,
-      wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer, test });
+      wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer, test,
+      meleeOpponent: melee, policeMelee: () => melee.assault && wanted() === 1 && !vehicles.driving && !spectator?.(),
+      meleeEnabled: () => !vehicles.driving && deadAt === null && !spectator?.() && (input.locked || gamepadActive()) });
     fire = createVehicleFire({ scene, city, vehicles, physics, fx, onBlast: burst, emit: host.emit, visibleAt });
     vehicles.setFireFuses(fire.captureFuses);
   } catch (error) {
@@ -322,6 +330,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   }
 
   offs.push(
+    host.on('vehicle:entry-started', melee.interrupt),
     host.on('vehicle:pedestrian-hit', detail => {
       const id = detail.other?.userData.pedestrianId;
       if (!id) return;
@@ -342,6 +351,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       if (detail.cause !== 'explosion') startVehicleFire(detail);
     }),
     host.on('city:quick-load', ({ stages }) => {
+      melee.reset();
+      pedestrians.melee.reset();
       fire.clear();
       for (const car of vehicles.combatCars) {
         const { id, engineStage } = car;
@@ -374,6 +385,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     setQuality(tier) {
       audio.setQuality(tier);
+      melee.setQuality(tier);
+      pedestrians.melee.setQuality(tier);
       quality = COMBAT_QUALITY[tier];
       pedestrians.setQuality(quality);
       fire.setQuality(quality);
@@ -395,6 +408,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     extinguish: fire.extinguish,
     inventory: {
       selectedBox() {
+        if (selected < 0) return { weapon: 'fists', rounds: 0 };
         const { id: weapon, capacity } = WEAPONS[selected];
         return { weapon, rounds: Math.min(capacity, states[selected].snapshot().reserve) };
       },
@@ -406,18 +420,20 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       receive({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].pickup(rounds); },
       withdraw({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].spendReserve(rounds); },
       capture() {
-        return { selected: WEAPONS[selected].id, owned: [...owned], health, armor, ammo: states.map(state => {
+        return { selected: api.selectedWeapon, owned: [...owned], health, armor, ammo: states.map(state => {
           const { rounds, reserve } = state.snapshot();
           return { rounds, reserve };
         }), collected: pickups.map(pickup => pickup.collected) };
       },
       prepareRestore(saved) {
-        const selectedIndex = saved?.selected === undefined ? selected : WEAPONS.findIndex(weapon => weapon.id === saved.selected);
+        const selectedIndex = saved?.selected === undefined ? selected : saved.selected === 'fists' ? -1 :
+          WEAPONS.findIndex(weapon => weapon.id === saved.selected);
+        const unarmed = saved?.selected === 'fists' || saved?.selected === undefined && selected < 0;
         const access = saved?.owned === undefined ? WEAPONS.map(() => true) : saved.owned;
         const vitality = saved?.health ?? HEALTH;
         const protection = saved?.armor ?? ARMOR;
         if (!Array.isArray(access) || access.length !== WEAPONS.length ||
-            !access.every(value => typeof value === 'boolean') || !access[selectedIndex] ||
+            !access.every(value => typeof value === 'boolean') || !unarmed && !access[selectedIndex] ||
             !Number.isFinite(vitality) || vitality <= 0 || vitality > HEALTH ||
             !Number.isFinite(protection) || protection < 0 || protection > ARMOR ||
             !Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
@@ -428,6 +444,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
             !saved.collected.every(value => typeof value === 'boolean')) throw new Error('Invalid saved ammunition inventory');
         return () => {
           selected = selectedIndex;
+          drawn = selected >= 0;
           owned = [...access];
           health = vitality;
           armor = protection;
@@ -463,25 +480,37 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
       if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
-      if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {
-        const next = code === 'SwitchWeapon' ? 1 - selected : Number(code.at(-1)) - 1;
-        if (owned[next]) selected = next;
-        else if (code !== 'SwitchWeapon') return;
+      if (['Digit1', 'Digit2', 'Digit3', 'SwitchWeapon'].includes(code)) {
+        const slots = [-1, ...states.keys()].filter(slot => slot < 0 || owned[slot]);
+        const next = code === 'SwitchWeapon' ? slots[(slots.indexOf(selected) + 1) % slots.length] :
+          code === 'Digit3' ? -1 : Number(code.at(-1)) - 1;
+        if (!slots.includes(next)) return;
+        if (selected !== next) {
+          states[selected]?.cancelReload();
+          melee.interrupt();
+          input.takeFire();
+          releaseTrigger = Boolean(input.firing);
+        }
+        selected = next;
         recoil = 0;
-        drawn = true;
-      } else if (code === 'KeyB') states[selected].toggleMode();
-      else if (code === 'KeyR' && drawn && states[selected].reload(clock())) audio.play('reload');
+        drawn = selected >= 0;
+      } else if (code === 'KeyB') states[selected]?.toggleMode();
+      else if (code === 'KeyR' && drawn && states[selected]?.reload(clock())) {
+        melee.interrupt();
+        audio.play('reload');
+      } else if (input.locked) melee.action(code);
     },
     aimTrace(from, to) { return trace(from, to); },
-    get selectedWeapon() { return WEAPONS[selected].id; },
-    get aiming() { return input.aiming && !vehicles.driving && deadAt === null; },
+    get selectedWeapon() { return WEAPONS[selected]?.id ?? 'fists'; },
+    get aiming() { return selected >= 0 && input.aiming && !vehicles.driving && deadAt === null && !melee.active; },
+    get resistingArrest() { return melee.resistingArrest; },
     get recoil() { return recoil; },
     get dead() { return deadAt !== null; },
     get aimPoint() { return aim.toArray(); },
-    get reloading() { return states[selected].snapshot().reloadAt !== null; },
+    get reloading() { return Boolean(states[selected] && states[selected].snapshot().reloadAt !== null); },
     get physical() { return pedestrians.physical; },
     get continuous() {
-      return api.aiming || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting ||
+      return api.aiming || melee.active || pedestrians.melee.active || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting ||
         fire.active || fxRunning || now < hitUntil || view.active || (gore?.stats().particles ?? 0) > 0;
     },
     get idleHz() {
@@ -493,7 +522,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const dt = Math.min(0.25, Math.max(0, now - last));
       last = now;
       let dirty = api.aiming !== wasAiming;
-      recoil = Math.max(0, recoil - WEAPONS[selected].recovery * dt);
+      recoil = Math.max(0, recoil - (WEAPONS[selected]?.recovery ?? 0) * dt);
       for (const [i, state] of states.entries()) {
         if (state.update(now)) {
           if (selected === i && !vehicles.driving) audio.play('magazine-inserted');
@@ -511,6 +540,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         dirty = true;
       }
       const observer = vehicles.target;
+      dirty = melee.tick(now, dt, !vehicles.driving && deadAt === null && !spectator?.() &&
+        (input.locked || gamepadActive()), selected >= 0, selected < 0 && input.takeFire(), input.aiming, api.reloading) || dirty;
       dirty = pedestrians.tick(now, dt, inView) || dirty;
       collect(observer);
       dirty = fire.tick(dt) || dirty;
@@ -524,15 +555,16 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       camera.updateMatrixWorld();
       camera.getWorldDirection(direction);
       aim.copy(camera.position).addScaledVector(direction, 20);
-      const visible = drawn && !vehicles.driving && deadAt === null;
+      const visible = drawn && selected >= 0 && !vehicles.driving && deadAt === null;
       if (visible) {
         player.handPosition(grip);
         if (aiming) eye.copy(aim);
         else eye.copy(grip).add(direction.set(Math.sin(player.viewYaw), -0.46, Math.cos(player.viewYaw)));
       }
-      view.place(selected, grip, eye, visible);
-      const pressed = input.takeFire();
-      if (aiming && (input.firing || pressed)) {
+      view.place(Math.max(0, selected), grip, eye, visible);
+      const pressed = selected >= 0 && input.takeFire();
+      if (!input.firing) releaseTrigger = false;
+      if (aiming && !releaseTrigger && (input.firing || pressed)) {
         const fired = weapon.fire(now, pressed);
         if (fired === 'shot') fireShot(profile);
         if (fired === 'empty') audio.play('dry-fire');
@@ -542,11 +574,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
-      const state = weapon.snapshot();
+      const state = weapon?.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);
-      hud.weapon.textContent = visible ? profile.name : 'Holstered';
-      hud.ammo.textContent = visible ? state.reloadAt !== null ? 'Reloading…' : `${state.rounds} / ${state.reserve} · ${state.mode}` : '—';
+      hud.weapon.textContent = visible ? profile.name : selected < 0 && !vehicles.driving ? 'Fists' : 'Holstered';
+      hud.ammo.textContent = visible ? state.reloadAt !== null ? 'Reloading…' : `${state.rounds} / ${state.reserve} · ${state.mode}` :
+        selected < 0 && !vehicles.driving ? melee.hud : '—';
       hud.crosshair.hidden = !aiming;
       hud.crosshair.classList.toggle('hit', now < hitUntil);
       hud.fade.classList.toggle('dead', deadAt !== null);
@@ -566,8 +599,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     audioStats: audio.stats,
     stats() {
       return {
-        selected: WEAPONS[selected].id, drawn, aiming: api.aiming, shots, lastShot,
-        readyToFire: states[selected].ready(clock()),
+        selected: api.selectedWeapon, drawn, aiming: api.aiming, shots, lastShot,
+        readyToFire: states[selected]?.ready(clock()) ?? false, melee: melee.stats(),
         weapons: states.map((state, i) => ({ id: WEAPONS[i].id, ...state.snapshot() })),
         health, armor, dead: api.dead, deaths, hospital: hospital?.id ?? null, collected, quality,
         pedestrians: pedestrians.stats(now), vehicles: fire.stats(), audio: audio.stats(),

@@ -68,7 +68,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   document.addEventListener('mousedown', event => {
     if (!locked() || !enabled || driving) return;
     if (event.button === 2) aiming = true;
-    else if (event.button === 0 && aiming) pressed = firing = true;
+    else if (event.button === 0) pressed = firing = true;
     else return;
     onGesture?.();
     wake();
@@ -106,7 +106,9 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }
-    if (!driving && enabled && ['Digit1', 'Digit2', 'KeyR', 'KeyB'].includes(code)) {
+    if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyP', 'KeyI', 'KeyC', 'Tab'].includes(code)) {
+      if (code === 'Tab' && !locked()) return;
+      if (code === 'Tab') event.preventDefault();
       if (!event.repeat) onAction(code);
       return;
     }
@@ -128,7 +130,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       dx += x;
       dy += y;
       jump ||= !driving && state.jump;
-      pressed ||= !driving && state.aim && state.shot;
+      pressed ||= !driving && state.shot;
       if (x || y || state.x || state.y || state.throttle || state.brake || state.jump ||
           state.handbrake || state.back || state.aim || state.fire || wasPadActive) wake();
       wasPadActive = Boolean(state.x || state.y || state.throttle || state.brake || state.back || state.handbrake);

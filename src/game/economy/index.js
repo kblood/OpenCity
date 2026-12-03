@@ -207,7 +207,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         if (collect) wallet.credit(pickup.amount);
         if (collect || pickup.expires <= time) { removePickup(i); changed = true; }
       }
-      if (life.wanted.stars && arrestEligible({
+      if (life.wanted.stars && (life.wanted.stars !== 1 || vehicles.driving || !combat.resistingArrest) && arrestEligible({
         stars: life.wanted.stars, distance: life.arrestDistance(at),
         driving: vehicles.driving, speed: vehicles.current?.speed ?? 0,
       })) {
@@ -275,7 +275,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
               .filter(person => {
                 end.fromArray(person.position).y += 1.35;
                 return centered(end, 0.89) && sees(camera.position, end);
-              }).sort((a, b) => at.distanceToSquared(end.fromArray(a.position)) -
+              }).sort((a, b) => Number(b.struck) - Number(a.struck) || at.distanceToSquared(end.fromArray(a.position)) -
                 at.distanceToSquared(end.fromArray(b.position)))[0];
           }
           const inReach = target && end.fromArray(target.position).distanceTo(at) < (armed ? 10 : 2.3);

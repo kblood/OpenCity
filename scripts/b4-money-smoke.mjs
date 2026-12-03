@@ -55,6 +55,7 @@ try {
   await page.keyboard.press('q');
   await page.waitForFunction(() => document.querySelector('#quality').textContent === 'HIGH');
   await place([21, 0.16, 26.4]);
+  await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
   await page.evaluate(point => window.__opencityTest.aimAt(point), clerk);
   await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent.includes('filling'));
@@ -119,6 +120,7 @@ try {
         window.__opencity.on('economy:mugging-resolved', detail => window.__walletResults.push(detail));
         return window.__opencityTest.moneyFixture.person([22, 0.16, 20], type);
       }, type);
+      await page.keyboard.press('1');
       await page.mouse.down({ button: 'right' });
       aiming = true;
       await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));

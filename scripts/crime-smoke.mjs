@@ -19,7 +19,8 @@ import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const out = resolve(root, 'test-results/crime');
+const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
+const out = resolve(root, process.env.OPENCITY_SMOKE_OUT ?? 'test-results/crime');
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const types = arg('types', 'carjack,mugging,pursuit,pit,parked,tyre,killed-foot,killed-car,refill').split(',');
 const seed = Number(arg('seed', '21'));
@@ -314,10 +315,11 @@ const scenarios = {
 
 try {
   assert.ok(chrome, 'Set CHROME_PATH');
-  assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Run npm run build first');
+  assert.ok(existsSync(resolve(root, outDir, 'index.html')), 'Run npm run build first');
   for (const type of types) assert.ok(scenarios[type], `Unknown scenario ${type}`);
   await mkdir(out, { recursive: true });
-  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? 5441), strictPort: true } });
+  server = await preview({ root, build: { outDir },
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? 5441), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],

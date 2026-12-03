@@ -21,7 +21,7 @@ npm run test:browser        # Test that build and write test-results/opencity/
 npm run sync -- --check     # Compare generated copies against their sources without writes
 ```
 
-Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`.
+Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`. Until GameSystems promotes the melee branch, sync falls back to `../temp/gs-melee` for `anim-graph` and `melee`. Set `GAMESYSTEMS_MELEE_DIR` to override that fallback.
 
 `npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each extension has a generated `SYNCED.json` with its source revision and file hashes. The tool checks the game's relative import graph, including transitive imports, and copies the Aster sedan assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts. The generated copies and browser results are Git-ignored.
 
@@ -35,7 +35,7 @@ Press **Z** or choose **Photo mode** to freeze the scene. Drag to look, use **WA
 
 With a standard gamepad, use the left stick to move or steer and the right stick to look. LT aims or brakes, RT fires or accelerates, A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
 
-- Aim at a civilian with right mouse, or press **U** within reach, to demand their wallet. Walk over cash to collect it.
+- Aim a firearm at a civilian with right mouse, or press **U** within reach, to demand their wallet. A recent punch prioritizes that civilian for an unarmed demand. Walk over cash to collect it.
 - Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush.
 - Press **J** at a Quay Credit ATM to move money between cash and bank. Walk up to the Wren Corner Market counter for first aid or a vest, or the Latch & Lead counter for weapons and ammunition.
 - Stop inside Slant Motor Works and press **J** to repair the car or choose a new paint colour outside police sight. **U** still buys the garage's quick respray.
@@ -49,8 +49,12 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | W, A, S, D | Move relative to the camera |
 | Shift | Sprint |
 | Space | Jump |
-| Hold right mouse, then left mouse | Aim over the shoulder and fire |
-| 1 / 2 or mouse wheel | Draw the Kestrel pistol or the Tern carbine after purchase |
+| Left mouse with fists | Punch. Follow-up presses chain jab, cross, and hook. |
+| Hold right mouse with fists / Tab | Block and soft-lock / switch targets while blocking |
+| N / P | Kick / sidestep (hold A or D to choose the side) |
+| I with a firearm / C with fists | Pistol-whip / takedown on a downed opponent |
+| Hold right mouse, then left mouse with a firearm | Aim over the shoulder and fire |
+| 1 / 2 / 3 or mouse wheel | Select Kestrel, Tern after purchase, or fists (the starting slot) |
 | R on foot | Reload |
 | B | Switch the Tern between semi and auto |
 | F | Enter a nearby car (driver seat), or exit when stopped |

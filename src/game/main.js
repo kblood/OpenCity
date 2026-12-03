@@ -609,6 +609,8 @@ async function start() {
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: (id, jaywalk) => life?.canCross(id, jaywalk),
+      wanted: () => life?.wanted.stars ?? 0,
+      gamepadActive: () => Boolean(gamepad?.using),
       spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options), gameTime,

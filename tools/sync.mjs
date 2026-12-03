@@ -25,9 +25,11 @@ async function defaultGameSystems() {
   }
 }
 const gameSystems = await realpath(resolve(process.env.GAMESYSTEMS_DIR || await defaultGameSystems()));
+const meleeSource = resolve(process.env.GAMESYSTEMS_MELEE_DIR || join(root, '../temp/gs-melee'));
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
-  'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow'];
+  'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
+  'anim-graph', 'melee'];
 const VEHICLE_FILES = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
   ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),
@@ -52,7 +54,7 @@ async function optional(promise, fallback) {
 }
 
 async function assertOwned(path) {
-  for (const source of [gameSystems, contracts]) {
+  for (const source of [gameSystems, contracts, meleeSource]) {
     if (isWithin(source, path) || isWithin(path, source)) {
       throw new Error(`Sync destination overlaps a source checkout: ${path}`);
     }
@@ -81,9 +83,9 @@ async function listFiles(dir, { recursive = true, skip = [] } = {}) {
   return files.sort();
 }
 
-function revision() {
+function revision(source = gameSystems) {
   try {
-    return execFileSync('git', ['-C', gameSystems, 'rev-parse', 'HEAD'], {
+    return execFileSync('git', ['-C', source, 'rev-parse', 'HEAD'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
@@ -117,13 +119,20 @@ async function plan() {
   const copies = [];
   const rev = revision();
   for (const name of EXTENSIONS) {
-    const from = join(gameSystems, 'extensions', name);
+    let from = join(gameSystems, 'extensions', name);
     const to = join(extensions, name);
     const skip = name === 'character-cc' ? ['vendor', 'assets'] : [];
     await assertOwned(to);
-    const files = await listFiles(from, { recursive: false, skip: ['SYNCED.json'] });
+    const options = { recursive: false, skip: ['SYNCED.json'] };
+    let sourceRevision = rev;
+    let files = await listFiles(from, options);
+    if (!files.length && (name === 'anim-graph' || name === 'melee')) {
+      from = join(meleeSource, 'extensions', name);
+      files = await listFiles(from, options);
+      sourceRevision = revision(meleeSource);
+    }
     if (!files.length) throw new Error(`GameSystems extension is missing or empty: ${from}`);
-    const contents = await extensionContents(name, from, to, files, rev);
+    const contents = await extensionContents(name, from, to, files, sourceRevision);
     copies.push({ name, from, to, files, skip, contents });
   }
 
