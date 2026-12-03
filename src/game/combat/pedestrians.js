@@ -746,10 +746,12 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.meleePose ??= createMeleePose(actor.rig);
       actor.pose = actor.meleePose(actor.pose, actor.fighter, dt, meleeTier) ?? actor.pose;
     }
-    if (!actor.reactor) {
-      if (actor.mode === 'report' || actor.mode === 'phone') Object.assign(actor.pose.joints, CALL);
+    if (!actor.reactor || actor.reactor.state === 'standing') {
       if (actor.mode === 'cower') Object.assign(actor.pose.joints, COWER);
       if (actor.mode === 'hands-up') Object.assign(actor.pose.joints, HANDS_UP);
+    }
+    if (!actor.reactor) {
+      if (actor.mode === 'report' || actor.mode === 'phone') Object.assign(actor.pose.joints, CALL);
       if (actor.mode === 'sit') Object.assign(actor.pose.joints, SIT);
       if (actor.mode === 'hail') Object.assign(actor.pose.joints, HAIL);
       actor.character.root.position.set(0, actor.mode === 'cower' ? -.29 : actor.mode === 'sit' ? -.39 : 0, 0);
