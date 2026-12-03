@@ -1011,6 +1011,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
 
   return {
+    replayPeople(visit) {
+      for (const actor of visible) {
+        if (!actor.expired && actor.root.visible) visit(actor.id, actor.generation, actor.root, actor.color, actor.skin,
+          actor.renderSpeed, actor.agent.dead || actor.reactor?.state === 'downed' ? 'downed' : actor.mode,
+          actor.near ? actor.distanceTravelled : actor.proxyDistance);
+      }
+    },
     *telemetryAgents() {
       for (const actor of actors) {
         if (actor.expired) continue;

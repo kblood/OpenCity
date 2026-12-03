@@ -169,6 +169,8 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         collectBeam?.(model.root, observer);
         if (!model.root) { record(car.id, 0, 0, null); continue; }
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];
+        model.replayOccupied = (car.stationary || car.response?.crewOut === driver.id ? 0 : 1) |
+          (seats.length > 1 && car.response?.crewOut !== passenger.id ? 2 : 0);
         let shown = 0, posed = 0;
         for (const seat of seats) {
           if (seat.id === car.response?.crewOut) continue;

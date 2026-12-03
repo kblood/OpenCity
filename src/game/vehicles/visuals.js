@@ -99,7 +99,9 @@ function measureDents(THREE, root, pristine) {
 }
 
 export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
-  const debris = createDamageDebris(options);
+  const debrisRoot = new THREE.Group();
+  options.scene.add(debrisRoot);
+  const debris = createDamageDebris({ ...options, scene: debrisRoot });
   const batches = batchVehicles && !CAR_VISUAL ? createVehicleBatches(options.scene) : null;
   const loader = new GLTFLoader();
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
@@ -157,6 +159,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   return {
     stepDebris: debris.step,
     clearDebris: debris.clear,
+    debrisRoot,
     get debrisCount() { return debris.active; },
     warmRoots(quality, signal) {
       const files = new Map();
@@ -189,7 +192,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         }
       })();
     },
-    create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts) {
+    create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts, replay = false, id) {
       const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
       const service = Object.keys(SERVICES).find(role => SERVICES[role].modelId === modelId && SERVICES[role].paint === paint);
@@ -229,11 +232,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
-      let requested, state, coreState, destroyed, wheelPivots = [], batchedRoot, setBatched;
+      let requested, state, coreState, destroyed, wheelPivots = [], batchedRoot, setBatched, replayDamage;
 
       function makeDamage() {
         damageRoot = visual.root;
-        damage = createDamageVisual({ THREE, root: damageRoot, rig: RIGS[modelId], quality, debris, emit, wheels: WHEEL_NODES });
+        damage = createDamageVisual({ THREE, root: damageRoot, rig: RIGS[modelId], quality, wheels: WHEEL_NODES,
+          debris: replay ? undefined : debris,
+          emit: replay ? undefined : (name, detail) => emit?.(name, { ...detail, id }),
+        });
       }
 
       function clearDamage() {
@@ -244,6 +250,15 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       function syncDamage() {
         pose();
         if (!visual.root || !state) return;
+        if (replay) {
+          if (!damage && (replayDamage?.impacts?.length || state.health < 1 || WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'detached'))) {
+            makeDamage();
+            for (const impact of replayDamage?.impacts ?? []) damage.dent(impact);
+            damage.apply({ health: state.health }, state.zones, false, state.tires);
+          }
+          damage?.enforce();
+          return;
+        }
         // A crash can crumple the body while costing no health (the crush starts at a far lower delta-v than damage does).
         const damaged = state.health < 1 || impacts?.()?.size > 0;
         if (!damaged) {
@@ -276,6 +291,16 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
 
       return {
         get root() { return visual.root; },
+        get replayPose() { return state; },
+        get replayCore() { return coreState; },
+        modelId,
+        paint,
+        id,
+        setReplayDamage(next) {
+          if (next === replayDamage) return;
+          replayDamage = next;
+          clearDamage();
+        },
         emergencyLights(active, now) { kit?.lamps(active, now); },
         resetDamage: clearDamage,
         setQuality(next) {
@@ -324,7 +349,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               const changed = await visual.setLOD(candidate);
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
-              if (batches && visual.lod > 0 && batchedRoot !== visual.root) {
+              if (!replay && batches && visual.lod > 0 && batchedRoot !== visual.root) {
                 batchedRoot = visual.root;
                 setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod));
               }
@@ -333,7 +358,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
                 visual.root.add(kit.root);
                 kit.lamps(false, 0);
               }
-              if (previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
+              if (!replay && previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
             } catch (error) {
@@ -363,6 +388,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     dispose() {
       disposed = true;
       debris.dispose();
+      debrisRoot.removeFromParent();
       batches?.dispose();
       for (const resource of resources) resource.dispose();
       resources.clear();

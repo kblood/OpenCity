@@ -4,6 +4,7 @@ export const actions = {
   KeyE: 'Vehicle panel', KeyC: 'Look back', KeyR: 'Reload / reverse',
   KeyH: 'Horn', KeyB: 'Holster weapon', KeyG: 'Recover vehicle',
   KeyO: 'Phone', KeyJ: 'Mission / shop / safehouse',
+  KeyV: 'Crash replay', KeyZ: 'Photo mode',
 };
 
 const storageKey = 'opencity.settings';

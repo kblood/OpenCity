@@ -11,14 +11,16 @@ const fields = [
   ['subtitles', 'Subtitles'],
 ];
 
-export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather, stats }) {
+export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather, stats, capture }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'pause-menu';
   dialog.setAttribute('aria-label', 'Pause menu');
   dialog.innerHTML = `
     <nav><button data-tab="resume">Resume</button><button data-tab="map">Map</button>
     <button data-tab="settings">Settings</button><button data-tab="controls">Controls</button>
-    ${stats ? '<button data-tab="stats">Stats</button>' : ''}</nav>
+    ${stats ? '<button data-tab="stats">Stats</button>' : ''}
+    ${capture ? '<button data-viewer="replay">Crash replay</button><button data-viewer="photo">Photo mode</button>' : ''}</nav>
+    <p data-viewer-message role="status" hidden></p>
     <section data-page="map">
       <canvas width="680" height="530" tabindex="0" aria-label="City map. Use arrow keys to pan and Enter to set a waypoint"></canvas>
       <div class="map-actions"><button data-zoom="1.25">Zoom in</button><button data-zoom=".8">Zoom out</button>
@@ -101,6 +103,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       onPause(true);
       openedAt = performance.now();
       dialog.showModal();
+      dialog.querySelector('[data-viewer-message]').hidden = true;
       show('map');
       canvas.focus();
     }
@@ -111,7 +114,20 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
     if (performance.now() - openedAt > 150) toggle();
   });
   dialog.addEventListener('click', event => {
-    const { tab: target, zoom: change, waypoint } = event.target.dataset;
+    const { tab: target, zoom: change, waypoint, viewer } = event.target.dataset;
+    if (viewer) {
+      const problem = capture(viewer, true);
+      if (problem) {
+        const status = dialog.querySelector('[data-viewer-message]');
+        status.hidden = false;
+        status.textContent = problem;
+      } else {
+        dialog.close();
+        binding = null;
+        updateBindings();
+      }
+      return;
+    }
     if (target === 'resume') toggle();
     else if (target) show(target);
     if (change) changeZoom(Number(change));

@@ -29,6 +29,10 @@ Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync p
 
 Press Esc for the pause map. Click to set a waypoint, drag to pan, and scroll to zoom. The minimap shows the GPS route. High and Medium also draw it on the road. Use Settings for quality, sound, camera and HUD preferences, and Controls to rebind keys.
 
+Press **V** or choose **Crash replay** in the pause menu to watch the last 20 seconds on Low, Medium or High. Scrub or play at 0.25×, 0.5× or 1×. Drag to orbit and scroll to zoom, or switch to chase or free camera.
+
+Press **Z** or choose **Photo mode** to freeze the scene. Drag to look, use **WASD** to move, **Q** and **E** to descend and rise, and **Shift** to move faster. Set field of view, roll and exposure, or enable depth of field on High and Medium. **Save PNG** downloads the scene without the interface.
+
 With a standard gamepad, use the left stick to move or steer and the right stick to look. LT aims or brakes, RT fires or accelerates, A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
 
 - Aim at a civilian with right mouse, or press **U** within reach, to demand their wallet. Walk over cash to collect it.

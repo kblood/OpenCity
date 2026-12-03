@@ -5,7 +5,7 @@ import { DISTRICTS, districtAt } from '../city/districts.js';
 
 const toPoint = array => array && { x: array[0], z: array[2] };
 
-export function mountNavigationHud({ city, navigation, preferences, vehicles, player, life, host, onPause, apply, soundPanel, timeWeather, stats }) {
+export function mountNavigationHud({ city, navigation, preferences, vehicles, player, life, host, onPause, apply, soundPanel, timeWeather, stats, capture }) {
   const panel = document.querySelector('.minimap');
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 192;
@@ -41,7 +41,7 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
       markers: markers.values(),
     };
   }
-  const menu = createPauseMenu({ city, draw, navigation, settings: preferences, state, onPause, apply, soundPanel, timeWeather, stats });
+  const menu = createPauseMenu({ city, draw, navigation, settings: preferences, state, onPause, apply, soundPanel, timeWeather, stats, capture });
   const prompts = [
     ['#vehicle-prompt kbd', 'KeyF', '✕'], ['#passenger-prompt kbd', 'KeyF', '✕'],
     ['#panel-prompt kbd', 'KeyE', 'RB'], ['#seat-prompt kbd:first-of-type', 'ShiftLeft', 'LB'], ['#seat-prompt kbd:last-of-type', 'KeyF', '✕'],

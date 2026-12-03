@@ -251,6 +251,9 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     },
     get settling() { return !seated && (gait !== 'idle' || idleFor <= IDLE_FADE); },
     get visual() { return visual; },
+    replayPose(visit) {
+      if (root.visible) visit('player', 0, root, null, null, gait === 'run' ? 4 : gait === 'walk' ? 1.65 : 0, gait);
+    },
     get viewYaw() { return cameraYaw; },
     get viewPitch() { return pitch; },
     setView(yaw, nextPitch) { cameraYaw = yaw; pitch = nextPitch; },

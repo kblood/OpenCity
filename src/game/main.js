@@ -27,6 +27,7 @@ import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
+import { createReplayRecording } from './replay/recording.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -92,8 +93,9 @@ async function start() {
   sun.shadow.bias = -0.00015;
   scene.add(sun, sun.target);
 
-  const cityView = createCityView(scene, city);
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime() });
+  const cityView = createCityView(scene, city);
+  const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
   const physicsStart = performance.now();
@@ -125,6 +127,8 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities;
+  let recording, captureViewer, recordingTime, openingCapture = false;
+  const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
     amount => activityProgress.add('earned', amount));
   let perf;
@@ -178,6 +182,7 @@ async function start() {
     camera.updateProjectionMatrix();
     dirty = true;
     wake();
+    captureViewer?.wake();
   }
 
   function setTier(tier) {
@@ -198,6 +203,7 @@ async function start() {
     scheduler.setQuality(tier);
     life.setQuality(tier);
     economy?.setQuality(tier);
+    recording?.setTier(tier);
     resize();
   }
 
@@ -236,12 +242,13 @@ async function start() {
     if (text) messageTimer = setTimeout(() => { element.hidden = true; }, 3800);
   }
 
-  function stopClock() {
+  function stopClock(holdSimulation = false) {
     cancelAnimationFrame(raf);
     clearTimeout(idleTimer);
     raf = 0;
-    lastFrame = lastRender = fpsSince = undefined;
-    accumulator = fpsFrames = 0;
+    lastRender = fpsSince = undefined;
+    fpsFrames = 0;
+    if (!holdSimulation) { lastFrame = undefined; accumulator = 0; }
     perf?.pause();
   }
 
@@ -282,6 +289,7 @@ async function start() {
     const stars = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
     if (elements.wanted.textContent !== stars) elements.wanted.textContent = stars;
     life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined);
+    recording?.sample(now, position, drive?.id);
     beams.render(QUALITY_NAMES[level], timeWeather.lampsOn);
     if (drive) {
       elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
@@ -334,6 +342,7 @@ async function start() {
     if (pausedAt !== undefined) return;
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
+    recordingTime = now;
     navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
     timeWeather.tick(now);
     if (economy?.arresting) input.clear();
@@ -374,6 +383,7 @@ async function start() {
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
+    recordingTime = undefined;
     if (active || missions?.active || activities?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
@@ -398,7 +408,7 @@ async function start() {
     onPause: () => navigationHud?.menu.toggle(),
     onKeyboard: () => gamepad?.keyboard(),
     onGesture: () => combat?.unlock(),
-    onClear() { if (vehicleOrbit.reset()) dirty = true; },
+    onClear() { if (pausedAt === undefined && vehicleOrbit.reset()) dirty = true; },
     onQuality: () => {
       const next = (level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length;
       preferences.quality = QUALITY_NAMES[next];
@@ -417,13 +427,15 @@ async function start() {
 
   function pauseGameplay(paused, resume = true) {
     if (paused) {
+      if (pausedAt !== undefined) return;
       pausedAt = performance.now();
       input.setEnabled(false);
-      stopClock();
+      stopClock(true);
     } else {
+      if (pausedAt === undefined) return;
       pausedDuration += performance.now() - pausedAt;
-      pausedAt = undefined;
       input.setEnabled(true);
+      pausedAt = undefined;
       if (resume && !gamepad?.using) input.capture();
       navigationHud.invalidate();
       dirty = true;
@@ -431,7 +443,57 @@ async function start() {
     }
   }
 
+  function recordEvent(type, id, data) {
+    recording?.event(recordingTime ?? gameTime(), type, id, data);
+  }
+
+  function openCapture(mode, fromPause = false) {
+    if (!recording || captureViewer || openingCapture || (!fromPause && pausedAt !== undefined)) return 'Finish the current menu first.';
+    const tier = QUALITY_NAMES[level];
+    if (mode === 'replay' && !recording.enabled) return 'Crash replay is available on Low, Medium and High.';
+    const focus = vehicles.target.clone();
+    let session;
+    if (mode === 'replay') {
+      recording.sample(gameTime(), focus, vehicles.current?.id, true);
+      session = recording.session();
+      if (!session) return 'There is no replay yet. Play for a moment and try again.';
+    }
+    if (!fromPause) pauseGameplay(true);
+    openingCapture = true;
+    import('./replay/viewer.js').then(({ openCaptureViewer }) => {
+      if (events.signal.aborted) return;
+      captureViewer = openCaptureViewer({
+        mode, renderer, playScene: scene, scenery, liveCamera: camera, liveFocus: focus, layout: physics.layout,
+        quality: tier, preferences, session, vehicles, parent: elements.game,
+        frameScene(at, replay) {
+          renderer.info.reset();
+          if (replay) updateShadow(at.x, at.z, cityView.updateVisibility(at.x, at.z) || settings.shadows);
+        },
+        onClose() {
+          captureViewer = null;
+          if (mode === 'replay') {
+            cityView.updateVisibility(focus.x, focus.z);
+            shadowFocus.set(Infinity, Infinity);
+          }
+          pauseGameplay(false);
+        },
+      });
+    }).catch(error => {
+      if (events.signal.aborted) return;
+      console.error(error);
+      pauseGameplay(false, false);
+      vehicleMessage('Could not open the capture viewer.');
+    }).finally(() => {
+      openingCapture = false;
+    });
+  }
+
   function action(code, shifted) {
+    if (code === 'KeyV' || code === 'KeyZ') {
+      const problem = openCapture(code === 'KeyV' ? 'replay' : 'photo');
+      if (problem) vehicleMessage(problem);
+      return;
+    }
     if (!combat || combat.dead || economy?.arresting) return;
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
@@ -465,6 +527,8 @@ async function start() {
 
   function dispose() {
     stopClock();
+    captureViewer?.dispose();
+    for (const unsubscribe of captureSubscriptions) unsubscribe();
     perf?.dispose();
     clearTimeout(messageTimer);
     missions?.dispose();
@@ -491,7 +555,7 @@ async function start() {
   window.addEventListener('pagehide', event => {
     if (event.persisted) {
       input.clear();
-      stopClock();
+      stopClock(pausedAt !== undefined);
     } else {
       events.abort();
       dispose();
@@ -501,7 +565,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       input.clear();
-      stopClock();
+      stopClock(pausedAt !== undefined);
     } else {
       dirty = true;
       wake();
@@ -517,6 +581,7 @@ async function start() {
       timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
+      onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
       stepWorld(dt) {
         player.beforeStep();
@@ -539,13 +604,33 @@ async function start() {
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    recording = createReplayRecording({ vehicles, pedestrians: combat.pedestrians, player, burning: combat.replayFire,
+      timing: Boolean(test) || params.get('debug') === '1' });
+    captureSubscriptions.push(
+      host.on('vehicle:impact', detail => {
+        if (detail.id === vehicles.current?.id && detail.speed >= 3) recordEvent('impact', detail.id, detail.speed);
+      }),
+      host.on('damage:glass', detail => recordEvent('glass', detail.id, { part: detail.part, state: detail.state })),
+      host.on('damage:lamp', detail => recordEvent('lamp', detail.id, { part: detail.part, state: detail.state })),
+      host.on('damage:part-detached', detail => recordEvent('debris', detail.id, detail.part)),
+      host.on('vehicle:engine-stage', detail => recordEvent('stage', detail.id, detail.stage)),
+      host.on('combat:engine-fire', detail => recordEvent('fire', detail.id)),
+      host.on('combat:extinguished', detail => recordEvent('extinguished', detail.id)),
+      host.on('combat:explosion', detail => {
+        recordEvent('extinguished', detail.id);
+        recordEvent('explosion', detail.id, detail);
+      }),
+    );
     moneyHUD = createMoneyHUD(elements.game);
+    const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
+    scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause: pauseGameplay,
+      capture: openCapture,
       stats: () => activities?.rows() ?? [],
       apply(key) {
         if (key === 'quality') setQuality(qualityLevel(preferences.quality));
@@ -581,7 +666,10 @@ async function start() {
       },
       onAction: action,
       onInput: input.updateGamepad,
-      onPause: () => navigationHud.menu.toggle(),
+      onPause() {
+        if (captureViewer) captureViewer.close();
+        else if (!openingCapture) navigationHud.menu.toggle();
+      },
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
@@ -594,6 +682,7 @@ async function start() {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
         wake, vehicleMessage, message: () => elements['vehicle-message'].textContent });
+      scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
       if (telemetry) scenarios.api.cityLoop = {
         start() {
           spectator = { since: performance.now(), focus: null };

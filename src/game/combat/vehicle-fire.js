@@ -165,6 +165,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   return {
     leak: startLeak,
     fire: startFire,
+    isBurning: id => live.get(id)?.burning === true,
     firePoint(id) {
       const entry = live.get(id);
       return entry?.burning ? thermal.state(entry.fireId).position : null;

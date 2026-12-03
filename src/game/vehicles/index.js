@@ -15,6 +15,7 @@ import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
 import { newDamage, reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
+import { bodyTuning } from './collider-tuning.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
 const ALL = SOLIDS | COLLISION.player | COLLISION.pedestrian;
@@ -51,7 +52,7 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
-  activities }) {
+  activities, onReplayDamage }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
@@ -137,6 +138,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     if (name.startsWith('vehicle:tire-')) {
       const car = lookup.get(detail.id);
       if (car) car.dirty = true;
+      if (car && name === 'vehicle:tire-detached') captureDamage(car, stateOf(car));
       if (detail.cause === 'shot' || interaction.id === detail.id) {
         const label = { FL: 'Front left', FR: 'Front right', RL: 'Rear left', RR: 'Rear right' }[detail.wheel];
         message(`${label} tire · ${detail.state === 'rim' ? 'riding on the rim' : detail.state}`);
@@ -169,12 +171,19 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const MAX_IMPACTS = 32;
   let hitSerial = 0;
   function recordImpact(car, { zone, localPoint, localNormal, damage, deltaV, crash }) {
-    if (!localPoint) return;
+    if (!localPoint) { captureDamage(car); return; }
     car.impacts ??= new Map();
     const key = crash === undefined ? `hit-${++hitSerial}` : `${crash}:${localPoint.map(value => Math.round(value / 0.5)).join(',')}`;
     car.impacts.delete(key);
     car.impacts.set(key, { zone, localPoint, localNormal, damage, deltaV, crash });
     if (car.impacts.size > MAX_IMPACTS) car.impacts.delete(car.impacts.keys().next().value);
+    captureDamage(car);
+  }
+
+  function captureDamage(car, state = car.state) {
+    car.replayDamage = { impacts: car.impacts ? [...car.impacts.values()] : [],
+      health: state.health, zones: state.zones, tires: state.tires };
+    onReplayDamage?.(car.id, car.replayDamage);
   }
 
   function refreshDamage(car) {
@@ -245,7 +254,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     core.add(car.id, { position: car.position, heading: car.yaw, definition });
     core.setLights(car.id, weatherLights);
     core.setControls(car.id, PARKED);
-    dynamics.add(car.id, { tier, motion, tuning: car.tuning, group: COLLISION.vehicle, mask: ALL,
+    dynamics.add(car.id, { tier, motion, tuning: bodyTuning(definition, car.tuning), group: COLLISION.vehicle, mask: ALL,
       terrainMask: COLLISION.city, exitMask: SOLIDS });
     car.state = stateOf(car);
   }
@@ -384,6 +393,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       retired.delete(car.id);
       dynamics.setBodyDamage(car.id, parkedDamage.dynamics.damage);
       car.impacts = parkedDamage.impacts;
+      car.replayDamage = parkedDamage.replayDamage;
       car.state = stateOf(car, parkedDamage.stage);
       emit('vehicle:engine-stage', { id: car.id, stage: car.state.engineStage });
     }
@@ -517,6 +527,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         if (ids.has(car.id)) {
           car.lost = false;
           car.impacts?.clear();
+          car.replayDamage = undefined;
           car.visual?.resetDamage();
           if (!car.lane) {
             emit('vehicle:traffic-restored', { id: car.id });
@@ -764,6 +775,19 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     get obstacles() { return cars.filter(car => !car.ambient).map(car => car.state); },
     get curbLanes() { return curbLanes; },
     trafficIdAvailable: id => !lookup.has(id),
+    replayVehicles(visit) {
+      for (const car of cars) {
+        if (car.visual) visit(car.id, car.visual, car.replayDamage, car.driver || car.id === interaction.id);
+      }
+      for (const visual of ambientVisuals.values()) {
+        const car = lookup.get(visual.id);
+        if (!car?.visual) visit(visual.id, visual, car?.replayDamage, visual.replayOccupied);
+      }
+    },
+    get replayDebris() { return models.debrisRoot.children; },
+    createReplayModel(modelId, paint, parent, onReady, quality) {
+      return models.create(modelId, paint, parent, onReady, quality, undefined, true);
+    },
     get carjack() { return carjack.state; },
     interruptEntry: () => carjack.abort(),
     recover(id = interaction.id) {
@@ -777,7 +801,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     setAmbientEntry(find) { ambientEntry = find; },
     makeAmbientModel(modelId, paint, id, quality) {
-      const visual = models.create(modelId, paint, scene, invalidate, quality, () => lookup.get(id)?.impacts);
+      const visual = models.create(modelId, paint, scene, invalidate, quality, () => lookup.get(id)?.impacts, false, id);
       if (id === undefined) return visual;
       ambientVisuals.set(id, visual);
       const dispose = visual.dispose;
@@ -797,7 +821,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         const savedCore = core.capture().vehicles.find(entry => entry.id === car.id);
         const savedDrive = dynamics.capture().vehicles.find(entry => entry.id === car.id);
         retired.set(car.id, { id: car.id, paint: car.paint, core: savedCore, dynamics: savedDrive, stage: car.state.engineStage,
-          impacts: car.impacts });
+          impacts: car.impacts, replayDamage: car.replayDamage });
         if (retired.size > 16) retired.delete(retired.keys().next().value);
       }
       if (car?.ambient) forget(car);
@@ -899,6 +923,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       car.impacts?.clear();
       car.visual?.resetDamage();
       refreshDamage(car);
+      captureDamage(car);
       emit('vehicle:repaired', { id: car.id });
       invalidate();
       return true;
@@ -1039,7 +1064,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           car.visual = null;
         } else {
           if (!car.visual) {
-            car.visual = models.create(car.modelId, car.paint, scene, invalidate, quality, () => car.impacts);
+            car.visual = models.create(car.modelId, car.paint, scene, invalidate, quality, () => car.impacts, false, car.id);
             car.dirty = true;
           }
           car.visual.setQuality(quality);
