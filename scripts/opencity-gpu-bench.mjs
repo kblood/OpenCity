@@ -376,11 +376,11 @@ async function runBackend(base, angle) {
 let unlock, server;
 try {
   await mkdir(resultsDir, { recursive: true });
+  unlock = await acquireBuildLock(root, { signal: stop.signal });
   if (existingDist) {
     assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Existing dist/index.html required');
     report.build = { existingDist: true };
   } else {
-    unlock = await acquireBuildLock(root, { signal: stop.signal });
     execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
     report.build = await sourceIdentity();
     await build({ root });
