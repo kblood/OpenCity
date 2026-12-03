@@ -17,6 +17,11 @@ function createActivationStage(renderer, scene, camera) {
   const target = new THREE.WebGLRenderTarget(1, 1);
 
   return {
+    compileAsync(root) {
+      // Three queues the programs synchronously and polls their completion asynchronously.
+      // Compile without changing the root's parent while the game can render.
+      return renderer.compileAsync(root, view, stage);
+    },
     draw(root) {
       const parent = root.parent;
       const visible = root.visible;
@@ -61,15 +66,17 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
     await new Promise(resolve => setTimeout(resolve, 32));
     signal.throwIfAborted();
   };
-  async function* roots() {
-    yield* actorRoots;
-    yield* vehicleRoots;
-  }
   try {
     await nextSlice();
     warmGore(stage.draw);
-    for await (const root of roots()) {
+    for (const root of actorRoots) {
       await nextSlice();
+      stage.draw(root);
+    }
+    for await (const root of vehicleRoots) {
+      await nextSlice();
+      await stage.compileAsync(root);
+      signal.throwIfAborted();
       stage.draw(root);
     }
   } finally {

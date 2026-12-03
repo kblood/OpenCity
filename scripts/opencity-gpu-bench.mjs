@@ -22,6 +22,7 @@ const options = parseArgs({ options: {
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
+  'compare-vehicles': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
@@ -58,7 +59,7 @@ const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
   physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
-  headed: Boolean(options.headed), activationTrace: Boolean(options['activation-trace']),
+  headed: Boolean(options.headed), uncapped: Boolean(options.uncapped), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
   executablePath, backends: [], errors: [] };
 
@@ -121,11 +122,12 @@ function summarize(capture, events) {
   };
 }
 
-async function benchmark(page, base, tier, scenario, backend) {
+async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
   const url = new URL(base);
   if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
   if (options['separate-roofs']) url.searchParams.set('cityRoofBatch', 'off');
+  if (vehicleMode === 'control') url.searchParams.set('vehicleBatch', 'off');
   if (options['draw-profile']) url.searchParams.set('trace', '1');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
@@ -243,7 +245,8 @@ async function benchmark(page, base, tier, scenario, backend) {
     checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic'],
       [after.car?.id === fixture.car && after.pointerLocked && before.deaths === after.deaths, 'stayed in the driver seat']);
   }
-  if (scenario === 'lineup') checks.push([after.cars.length === 4 && after.cars.every(car => car.lod != null), 'all four model LODs streamed']);
+  if (scenario === 'lineup') checks.push([after.cars.length === fixture.models.length && after.cars.every(car => car.lod != null),
+    'all lineup model LODs streamed']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
       [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
@@ -277,7 +280,7 @@ async function benchmark(page, base, tier, scenario, backend) {
         name, callsPerFrame: section.calls / frames, materials: section.materials.size,
       })) };
   });
-  return { commit: report.build.commit, tier, scenario, startupMs, fixture, before, after, events, legPeaks,
+  return { commit: report.build.commit, tier, scenario, vehicleMode, startupMs, fixture, before, after, events, legPeaks,
     checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture, drawProfile };
 }
 
@@ -293,20 +296,21 @@ function markdown() {
   if (report.physicsBackend) lines.push('', `Physics engine ${report.physicsBackend}`);
   if (report.build?.dirtyPaths?.length) lines.push('', 'Build included local changes listed in the JSON report.');
   for (const { angle, browser, device, runs } of report.backends) {
+    const fixtureLabel = (scenario, mode) => mode ? `${scenario} (${mode})` : scenario;
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
       '', '| Tier | Scenario | Renders | Frame p50 / p95 / p99 ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
       '|---|---|---:|---:|---:|---:|---:|---:|');
     const percentiles = stats => [stats.p50, stats.p95, stats.p99].map(fmt).join(' / ');
-    for (const { tier, scenario, capture, summary: s } of runs) {
+    for (const { tier, scenario, vehicleMode, capture, summary: s } of runs) {
       const shadow = s.gpuPassesMs.shadows;
-      lines.push(`| ${tier} | ${scenario} | ${capture.renderCount} | ${percentiles(s.frameMs)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
+      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${capture.renderCount} | ${percentiles(s.frameMs)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
     }
     lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
       '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Render submit |',
       '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
-    for (const { tier, scenario, summary: { cpuMs } } of runs) {
+    for (const { tier, scenario, vehicleMode, summary: { cpuMs } } of runs) {
       const columns = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation', 'trafficVisuals', 'renderSubmit'];
-      lines.push(`| ${tier} | ${scenario} | ${columns.map(name => fmt(cpuMs[name]?.p95)).join(' | ')} |`);
+      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${columns.map(name => fmt(cpuMs[name]?.p95)).join(' | ')} |`);
     }
   }
   if (report.errors.length) lines.push('', '## Failures', '', ...report.errors.map(error => `- ${error.replaceAll('\n', ' ')}`));
@@ -334,9 +338,11 @@ async function runBackend(base, angle) {
     backend.devices = gpu.devices;
     backend.featureStatus = gpu.featureStatus;
     await cdp.detach();
-    for (const tier of tiers) for (const scenario of scenarios) {
+    const modes = options['compare-vehicles'] ? ['control', 'optimized'] : [null];
+    for (const tier of tiers) for (const scenario of scenarios) for (const mode of modes) {
       stop.signal.throwIfAborted();
-      const label = `${angle} ${tier} ${scenario}`;
+      const label = [angle, tier, scenario, mode].filter(Boolean).join(' ');
+      const filename = [angle, tier, scenario, mode].filter(Boolean).join('-');
       const context = await browser.createBrowserContext();
       try {
         const page = await context.newPage();
@@ -345,17 +351,17 @@ async function runBackend(base, angle) {
         page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
         page.on('requestfailed', request => errors.push(`${request.failure()?.errorText} ${request.url()}`));
         page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
-        const timeline = options['browser-timeline'] && `${stem}-${angle}-${tier}-${scenario}.trace.json`;
+        const timeline = options['browser-timeline'] && `${stem}-${filename}.trace.json`;
         if (timeline) await page.tracing.start({ path: timeline,
           categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel', 'gpu', 'viz'] });
         let result;
-        try { result = await benchmark(page, base, tier, scenario, backend); }
+        try { result = await benchmark(page, base, tier, scenario, backend, mode); }
         finally { if (timeline) await page.tracing.stop(); }
         if (timeline) result.timeline = timeline;
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);
         if (existingDist || options.screenshots) {
-          result.screenshot = `${stem}-${angle}-${tier}-${scenario}.png`;
+          result.screenshot = `${stem}-${filename}.png`;
           await page.screenshot({ path: result.screenshot });
           for (const check of result.checks) console.log(`${check.pass ? 'PASS' : 'FAIL'} ${label} ${check.name}`);
           console.log(`${errors.length ? 'FAIL' : 'PASS'} ${label} browser errors`);

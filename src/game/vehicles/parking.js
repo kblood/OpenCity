@@ -1,8 +1,11 @@
 import { chooseModel, DEFAULT_MODEL, PARKING_WEIGHTS, parkingPaints, vehicleModel } from './catalog.js';
+import { batchVehicles } from './vehicle-batches.js';
 
 const VIEW_RADIUS = { HIGH: 68, MEDIUM: 56, LOW: 44, MINIMAL: 34 };
-const CLOSE = { HIGH: 7, MEDIUM: 5, LOW: 3.5, MINIMAL: 0 };
-const NEAR = { HIGH: 30, MEDIUM: 22, LOW: 14, MINIMAL: 8 };
+const CLOSE = batchVehicles ? { HIGH: 5.5, MEDIUM: 4.5, LOW: 3.25, MINIMAL: 0 }
+  : { HIGH: 7, MEDIUM: 5, LOW: 3.5, MINIMAL: 0 };
+const NEAR = batchVehicles ? { HIGH: 23, MEDIUM: 17, LOW: 11, MINIMAL: 7 }
+  : { HIGH: 30, MEDIUM: 22, LOW: 14, MINIMAL: 8 };
 const squaredDistance = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
 
 export function parkedCars(city, count = 10) {
