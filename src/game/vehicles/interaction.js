@@ -20,11 +20,14 @@ export function updateTrafficRecovery(actor, car, now) {
   return { tipped, ready: now - actor.tippedAt >= AI_RECOVERY_SECONDS };
 }
 
+// Held S brakes while the car rolls forward; once it is nearly stopped (below REVERSE_ENGAGE_MPS) the same held S reverses. W brakes
+// while rolling backwards, then drives forward. R is an alias of S. S and W together brake.
+export const REVERSE_ENGAGE_MPS = 1;
 export function drivingControls(input, speed, waiting) {
   if (waiting) return PARKED;
-  const reverse = input.reverse && !input.forward;
-  const changeDirection = reverse ? speed > 0.35 : input.forward && speed < -0.35;
-  const braking = input.brake || changeDirection;
+  const reverse = (input.brake || input.reverse) && !input.forward;
+  const changeDirection = reverse ? speed > REVERSE_ENGAGE_MPS : input.forward && speed < -0.35;
+  const braking = (input.brake && input.forward) || changeDirection;
   return {
     throttle: braking ? 0 : reverse ? 0.6 : Number(input.forward),
     brake: Number(braking), steer: input.steer, gear: reverse && !changeDirection ? -1 : 1,

@@ -99,6 +99,16 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   });
 
   function vehicleEvent(name, detail) {
+    if (name === 'vehicle:crumple') {
+      // The visible crush of a crash (vehicle-damage crumple): reported from a low delta-v, with or without health damage.
+      const car = lookup.get(detail.id);
+      if (car) {
+        recordImpact(car, detail);
+        (car.visual ?? ambientVisuals.get(car.id))?.impact(detail, car.state);
+        car.dirty = true;
+        invalidate();
+      }
+    }
     if (name === 'vehicle:damaged') {
       const car = lookup.get(detail.id);
       if (car) {
@@ -148,16 +158,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     emit(name, detail);
   }
 
-  // Every hit of a crash reaches the visual as its own dent (the damage extension reports model-frame contact points, files them by
-  // the contact normal and curves the dent depth); a rebuilt visual (LOD change) replays them. Hits that land within ~0.4 m of each
-  // other add up in one entry, like the visual's own accumulation, so the replay rebuilds the same dent.
-  const MAX_IMPACTS = 24;
-  function recordImpact(car, { zone, localPoint, localNormal, damage }) {
+  // Every crush and hit reaches the visual as it happens; a rebuilt visual (LOD change, quality change) replays them in order, which
+  // rebuilds the same crumple (the deformer is deterministic and files one crash's reports under its crash id). One entry per crash
+  // and 0.5 m cell keeps the latest (largest delta-v) report of that crash; hits without a crash id (shots) each keep their own.
+  const MAX_IMPACTS = 32;
+  let hitSerial = 0;
+  function recordImpact(car, { zone, localPoint, localNormal, damage, deltaV, crash }) {
+    if (!localPoint) return;
     car.impacts ??= new Map();
-    const key = `${zone}:${localPoint.map(value => Math.round(value / 0.4)).join(',')}`;
-    const merged = Math.min(1, (car.impacts.get(key)?.damage ?? 0) + damage);
+    const key = crash === undefined ? `hit-${++hitSerial}` : `${crash}:${localPoint.map(value => Math.round(value / 0.5)).join(',')}`;
     car.impacts.delete(key);
-    car.impacts.set(key, { zone, localPoint, localNormal, damage: merged });
+    car.impacts.set(key, { zone, localPoint, localNormal, damage, deltaV, crash });
     if (car.impacts.size > MAX_IMPACTS) car.impacts.delete(car.impacts.keys().next().value);
   }
 

@@ -134,6 +134,20 @@ test('direction changes brake before applying torque in the opposite gear', () =
   assert.equal(drivingControls({ ...input, forward: true }, -2, false).brake, 1);
 });
 
+test('S brakes while rolling forward, then reverses once nearly stopped; W brakes a reversing car', () => {
+  const s = { forward: false, reverse: false, brake: true, steer: 0, handbrake: false };
+  assert.deepEqual(drivingControls(s, 12, false), { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: false });
+  assert.deepEqual(drivingControls(s, 1.5, false), { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: false });
+  assert.deepEqual(drivingControls(s, 0.8, false), { throttle: 0.6, brake: 0, steer: 0, gear: -1, handbrake: false });
+  assert.deepEqual(drivingControls(s, -3, false), { throttle: 0.6, brake: 0, steer: 0, gear: -1, handbrake: false });
+  const w = { ...s, forward: true, brake: false };
+  assert.equal(drivingControls(w, -3, false).brake, 1);
+  assert.equal(drivingControls(w, -3, false).throttle, 0);
+  assert.deepEqual(drivingControls(w, -0.2, false), { throttle: 1, brake: 0, steer: 0, gear: 1, handbrake: false });
+  // Both held: brake, no gear change.
+  assert.deepEqual(drivingControls({ ...s, forward: true }, 5, false), { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: false });
+});
+
 test('burning cars and wrecks refuse a selected door before claiming the seat', () => {
   const { car, log, interact } = fixture();
   car.engineFire = true;

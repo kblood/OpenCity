@@ -21,6 +21,31 @@ For pre-fire smoke, each plume starts at an anchor derived from the model's hood
 
 K saves zone damage and engine wear in the existing dynamics snapshot. The sparse `engineEffects` field preserves smoke hysteresis and remaining fire fuses, including a wreck that was still burning at save time. L clears transient particles and reconstructs the saved effects. Saves without the optional field derive their stages from engine wear. Active traffic with chassis damage is eligible for checkpoint adoption, and up to 16 recently detached damaged cars retain their identity and chassis state for promotion or checkpoint adoption.
 
+## Visible crumple
+
+Every car crumples where it is hit, on every quality tier. This uses the model-agnostic deformer in GameSystems `extensions/vehicle-damage/crumple.js`, described in its `docs/vehicle_damage.md`.
+
+- The deformer discovers every rendered mesh of the loaded LOD by itself. It skips wheels, tires, brakes and the interior. Glass cracks and lamps go dark once they are crushed.
+- Dynamics emits `vehicle:crumple` from a crash delta-v of 1.2 m/s. A 40 km/h hit on a parked car crushes about 19–30 cm on the rammer while costing almost no health. A 40 km/h hit on a wall crushes about 42 cm, and a 70 km/h one reaches the 0.7 m cap.
+- OpenCity records each crush by its crash id and 0.5 m cell, keeping 32 per car. It replays them when the visual is rebuilt for an LOD or quality change. The deformer is deterministic, so the replay rebuilds the same shape.
+- Hits without a contact normal, such as the crime world's PIT and box contacts, are guessed outward from the car's centre. They are then moved onto the outermost panel near the point, so a 1–2 cm scrape on a curved door or quarter still dents.
+- The rigs in `src/game/vehicles/damage-rigs.js` are optional extras: doors and trunk lids that pop or jam, and named panes and lamps.
+
+| Quality | Vertices one hit may move | Folds | Buckle |
+|---|---:|---:|---:|
+| HIGH | 14 000 | 0.32 | 0.50 |
+| MEDIUM | 9 000 | 0.30 | 0.45 |
+| LOW | 3 500 | 0.22 | 0.38 |
+| MINIMAL | 1 400 | none | 0.30 |
+
+Test switches:
+
+- `?damageRig=off` drops the rigs. Every car then deforms through the generic path alone.
+- `?carVisual=box` draws every car as a primitive box-car.
+- `?carVisual=raw` loads `raw-vehicles/<id>.glb`: the unsplit export, never prepared for damage. This file is not part of the build. Copy it in for the test.
+
+[`scripts/player-crash-smoke.mjs`](../scripts/player-crash-smoke.mjs) drives the real game with key input. It takes a car with F, steers with A/D, holds W into a parked car, a wall, a moving traffic car or a box truck, then holds S to brake and reverse. It writes chase-camera, orbit and close-up screenshots and `report.json` under `test-results/player-crash/<tag>/`. The `roof` case photographs the player's Aster on foot and seated from four sides, records its body mesh and material, and adds a body-only shot. Its options are `--cases`, `--speeds`, `--quality`, `--physics`, `--damageRig`, `--carVisual`, `--farGlass`, `--ambient` and `--tag`, with per-model cases `model-<id>`. Set `OPENCITY_SMOKE_GPU=1` for the hardware GPU and `OPENCITY_CRASH_PORT` for the port, which defaults to 5471.
+
 ## GameSystems dependency
 
 OpenCity needs the dynamics API from GameSystems worktree commit `9c133de` on `feature/vehicle-dynamics`. Sync must include its two runtime files.

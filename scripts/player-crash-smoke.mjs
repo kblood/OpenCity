@@ -1,0 +1,451 @@
+// Player-view crash smoke: boots the real game at its default quality (unless --quality=), takes a car with the F key and drives it
+// with held W/A/S/D key events into a parked car, a wall, a moving traffic car and a parked truck. Nothing is teleported or launched
+// during a run: setup places the cars at rest, then the keys do the driving. Screenshots come from the normal chase camera before and
+// after each hit, plus orbit views (the game's own mouse-look) of both cars. It also checks S: brake, then reverse; W brakes reversing.
+//   OPENCITY_SMOKE_GPU=1 node scripts/player-crash-smoke.mjs [--cases=parked,wall,traffic,truck,reverse] [--speeds=40,70]
+//     [--quality=medium] [--physics=jolt|cannon] [--tag=name]
+// Needs a dist/ build (or OPENCITY_CRASH_DIST=<private build dir>, which skips the lock). Holds .build-lock otherwise.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
+const cases = arg('cases', 'parked,wall,traffic,truck,reverse').split(',');
+const speeds = arg('speeds', '40,70').split(',').map(Number);
+const quality = arg('quality', '');
+const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
+const tag = arg('tag', [quality || 'default', backend || 'jolt'].join('-'));
+const out = resolve(root, 'test-results/player-crash', tag);
+const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium',
+].find(existsSync);
+const dist = process.env.OPENCITY_CRASH_DIST;
+const report = { renderer: hardware ? 'hardware' : 'swiftshader', quality: quality || 'default', backend: backend || 'jolt', runs: [], errors: [] };
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+let server, browser, page, unlock = () => {};
+
+const wait = (predicate, ...args) => page.waitForFunction(predicate, { polling: 80, timeout: 40_000 }, ...args)
+  .catch(error => { throw new Error(`${error.message} waiting for ${String(predicate).slice(0, 90)}`); });
+// On a failed case: where the player and their car are, and a screenshot.
+async function failure(name, error) {
+  const state = await page.evaluate(() => { const p = window.__opencityTest.player(); return { car: p.car, entry: p.entry, message: p.message, position: p.position?.map(v => Math.round(v * 10) / 10), dead: p.dead }; }).catch(e => e.message);
+  await page.screenshot({ path: resolve(out, `${name}-FAILED.png`) }).catch(() => {});
+  return `${error.message} | player ${JSON.stringify(state)}`;
+}
+const frames = async count => {
+  const start = await page.evaluate(() => window.__opencity.getFrameCount());
+  await wait((start, count) => window.__opencity.getFrameCount() >= start + count, start, count);
+};
+const T = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
+const car = id => T('car', id);
+const shot = async (name, run) => {
+  const path = resolve(out, `${name}.png`);
+  await page.screenshot({ path });
+  (run.screenshots ??= []).push(path);
+};
+
+// Held keys. Puppeteer key events go through the page's keydown/keyup listeners like a real keyboard.
+const held = new Set();
+async function hold(code, on) {
+  if (on === held.has(code)) return;
+  if (on) { held.add(code); await page.keyboard.down(code); } else { held.delete(code); await page.keyboard.up(code); }
+}
+async function releaseAll() { for (const code of [...held]) await hold(code, false); }
+async function tap(code) { await page.keyboard.down(code); await sleep(90); await page.keyboard.up(code); }
+
+const yawOf = ([x, y, z, w]) => Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + x * x));
+const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+const speedOf = state => Math.hypot(state.linear[0], state.linear[2]);
+
+async function installLog() {
+  await page.evaluate(() => {
+    window.__crash = [];
+    for (const name of ['vehicle:impact', 'vehicle:crumple', 'vehicle:damaged', 'damage:glass', 'damage:lamp', 'damage:part-detached']) {
+      window.__opencity.on(name, detail => window.__crash.push({ event: name, id: detail.id, speed: detail.speed, deltaV: detail.deltaV,
+        damage: detail.damage, zone: detail.zone, crash: detail.crash, other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? null,
+        localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state }));
+    }
+  });
+}
+
+// Take the car with the real F key from beside its driver door.
+async function takeCar(id) {
+  // Still seated from the previous case (its car was replaced by the new scenario): leave it with F first.
+  if (await page.evaluate(() => window.__opencityTest.player().car)) {
+    await tap('KeyF');
+    await wait(() => !window.__opencityTest.player().car).catch(() => {});
+    await sleep(600);
+  }
+  await T('approachSeat', id, 'driver');
+  // A player presses F once the entry prompt shows (right after a teleport the game has not offered the door yet).
+  await wait(() => document.getElementById('vehicle-prompt')?.hidden === false).catch(() => {});
+  await frames(4);
+  // Like a player: click back into the game if the pointer lock (and with it the input) was lost, then press F. Logged per try.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const before = await page.evaluate(() => ({ locked: Boolean(document.pointerLockElement), paused: Boolean(document.querySelector('dialog[open]')),
+      hud: document.getElementById('vehicle-prompt')?.hidden === false }));
+    if (!before.locked) {
+      await page.click('#capture').catch(() => {});
+      await wait(() => Boolean(document.pointerLockElement)).catch(() => {});
+      await frames(4);
+    }
+    await tap('KeyF');
+    const entered = await page.waitForFunction(id => window.__opencityTest.player().car === id, { polling: 80, timeout: 4000 }, id).then(() => true, () => false);
+    (report.entries ??= []).push({ id, attempt, ...before, entered });
+    if (entered) break;
+  }
+  await wait(id => window.__opencityTest.player().car === id, id);
+  await sleep(900); // door/seat animation
+}
+
+// Drive at `target` (world [x, z]) with W and A/D, aiming the nose at it, until `speedKmh` is reached, then keep W held (a player
+// floors it) until the first impact or `limitS`. Returns the speed at contact and the contact frames.
+async function driveInto(id, target, speedKmh, { limitS = 14, impactOn = () => true, refresh } = {}) {
+  const start = Date.now();
+  let impact = null, peak = 0, last;
+  await page.evaluate(() => { window.__crash.length = 0; });
+  await hold('KeyW', true);
+  while (Date.now() - start < limitS * 1000) {
+    const state = await car(id);
+    last = state;
+    const speed = speedOf(state) * 3.6;
+    peak = Math.max(peak, speed);
+    if (refresh) target = await refresh();
+    const [tx, tz] = target;
+    const error = wrap(Math.atan2(tx - state.position[0], tz - state.position[2]) - yawOf(state.quaternion));
+    // Steering: A turns left (positive yaw), D right; small dead band.
+    await hold('KeyA', error > 0.04);
+    await hold('KeyD', error < -0.04);
+    // Throttle management: hold the target speed (W off above it).
+    await hold('KeyW', speed < speedKmh);
+    const log = (await page.evaluate(id => window.__crash.filter(item => item.event === 'vehicle:impact' && item.id === id), id)).filter(impactOn);
+    if (log.length) { impact = { speedKmh: Math.round(log[0].speed * 3.6), at: (Date.now() - start) / 1000, log: log[0] }; break; }
+    await sleep(30);
+  }
+  await releaseAll();
+  return { impact, peakKmh: Math.round(peak), last };
+}
+
+// Mouse-look orbit around the current car (chase camera yaw), then a screenshot. Pointer lock is held by the page click.
+async function orbit(name, run, dx) {
+  await page.mouse.move(640, 400);
+  for (let i = 0; i < 12; i++) await page.evaluate(dx => document.dispatchEvent(new MouseEvent('mousemove', { movementX: dx / 12, movementY: 0 })), dx);
+  await frames(6);
+  await shot(name, run);
+}
+
+async function inspect(id) {
+  return page.evaluate(id => {
+    const test = window.__opencityTest;
+    const state = test.car(id);
+    return state && { id, modelId: state.modelId, health: Math.round(state.health * 1000) / 1000, zones: state.zones,
+      position: state.position.map(v => Math.round(v * 100) / 100), lod: test.visualLod(id), stats: test.visualStats(id) ?? null,
+      dent: test.dentField(id) ?? null };
+  }, id);
+}
+
+async function boot() {
+  const url = new URL(`?test=1&debug=1${arg('ambient', 'on') === 'off' ? '&ambient=off' : ''}`, server.resolvedUrls.local[0]);
+  for (const key of ['damageRig', 'carVisual', 'farGlass']) if (arg(key)) url.searchParams.set(key, arg(key));
+  if (quality) url.searchParams.set('quality', quality);
+  if (backend) url.searchParams.set('physics', backend);
+  await page.goto(url.href);
+  await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await page.click('#capture');
+  await wait(() => Boolean(document.pointerLockElement));
+  await installLog();
+  report.bootQuality = await page.evaluate(() => document.getElementById('quality')?.textContent);
+}
+
+// A parked car side-on on the plaza; the player's car 26 m off, nose towards its doors.
+async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked' } = {}) {
+  const run = { case: name, speedKmh };
+  report.runs.push(run);
+  const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
+    cars: [{ modelId: targetModel, at: [0, 4], yaw: Math.PI / 2 }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+  await takeCar(mine);
+  const [tx, , tz] = (await car(target)).position;
+  await frames(10);
+  await shot(`${name}-${speedKmh}-before`, run);
+  const drive = await driveInto(mine, [tx, tz], speedKmh, { impactOn: item => item.other === target });
+  run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
+  await aftermath(run, `${name}-${speedKmh}`, mine, target);
+  return run;
+}
+
+// After a hit: let things settle, record both cars, photograph from the chase camera, two mouse-look orbits and close-ups.
+async function aftermath(run, name, mine, target, { wallPoint } = {}) {
+  await sleep(2500);
+  const log = await page.evaluate(() => window.__crash.slice());
+  run.events = log.filter(item => item.event !== 'vehicle:impact').slice(0, 24);
+  run.crumples = log.filter(item => item.event === 'vehicle:crumple').length;
+  run.mine = await inspect(mine);
+  if (target) run.target = await inspect(target);
+  if (target) {
+    const a = (await car(mine)).position, b = (await car(target)).position;
+    run.separationM = Math.round(Math.hypot(a[0] - b[0], a[2] - b[2]) * 100) / 100;
+    run.targetLift = Math.round((b[1] - a[1]) * 100) / 100;
+  }
+  await frames(4);
+  await shot(`${name}-after-chase`, run);
+  await orbit(`${name}-after-orbit-left`, run, -420);
+  await orbit(`${name}-after-orbit-right`, run, 840);
+  await orbit(`${name}-after-orbit-back`, run, -420);
+  if (target) {
+    const struck = await car(target);
+    const own = (await car(mine)).position;
+    // Close-up of the struck car from the side the player's car came from, lifted and offset.
+    const dx = own[0] - struck.position[0], dz = own[2] - struck.position[2], d = Math.hypot(dx, dz) || 1;
+    const [x, y, z] = struck.position;
+    await page.evaluate((eye, at) => window.__opencityTest.lookAt(eye, at),
+      [x + dx / d * 3.2 - dz / d * 2.4, y + 1.6, z + dz / d * 3.2 + dx / d * 2.4], [x, y + 0.5, z]);
+    await page.evaluate(id => window.__opencityTest.setHidden(id, true), mine);
+    await frames(8);
+    await shot(`${name}-closeup-target`, run);
+    await page.evaluate(id => window.__opencityTest.setHidden(id, false), mine);
+  }
+  const own = await car(mine);
+  const yaw = yawOf(own.quaternion), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const [x, y, z] = own.position;
+  await page.evaluate((eye, at) => window.__opencityTest.lookAt(eye, at),
+    [x + fx * 4.6 + fz * 2.2, y + 1.5, z + fz * 4.6 - fx * 2.2], [x + fx * 1.8, y + 0.5, z + fz * 1.8]);
+  if (target) await page.evaluate(id => window.__opencityTest.setHidden(id, true), target);
+  await frames(8);
+  await shot(`${name}-closeup-mine`, run);
+  if (target) await page.evaluate(id => window.__opencityTest.setHidden(id, false), target);
+  await page.evaluate(() => window.__opencityTest.clearLookAt());
+  const dent = item => item?.dent ? `${item.dent.vertices} v / ${item.dent.peak} m` : 'none';
+  console.log(`${name}: impact ${run.drive?.impact?.speedKmh ?? '-'} km/h (peak ${run.drive?.peakKmh}), crumples ${run.crumples}, ` +
+    `sep ${run.separationM ?? '-'} m lift ${run.targetLift ?? '-'}, mine ${dent(run.mine)}, target ${dent(run.target)}`);
+}
+
+// Drive across the plaza into the first building wall beyond it.
+async function wallCase(speedKmh) {
+  const name = `wall-${speedKmh}`;
+  const run = { case: 'wall', speedKmh };
+  report.runs.push(run);
+  const plaza = await T('plaza');
+  // Find a lateral offset where the line north out of the plaza meets a building wall 45-110 m away.
+  const line = await page.evaluate(([x, y, z]) => {
+    for (const dx of [0, 6, -6, 12, -12, 18, -18]) {
+      for (let dz = 30; dz < 140; dz += 0.5) {
+        if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return { dx, wall: dz };
+      }
+    }
+    return null;
+  }, plaza);
+  assert.ok(line, 'no wall north of the plaza');
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
+  await takeCar(mine);
+  await frames(10);
+  await shot(`${name}-before`, run);
+  const target = [plaza[0] + line.dx, plaza[2] + line.wall + 5];
+  run.wallZ = plaza[2] + line.wall;
+  const drive = await driveInto(mine, target, speedKmh, { limitS: 20, impactOn: item => item.other === 'concrete' });
+  run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
+  run.stoppedAtWall = (await car(mine)).position[2] < run.wallZ + 0.2;
+  await aftermath(run, name, mine, null);
+  return run;
+}
+
+// A moving traffic car: rear-end it on its lane at the test speed.
+async function trafficCase(speedKmh) {
+  const name = `traffic-${speedKmh}`;
+  const run = { case: 'traffic', speedKmh };
+  report.runs.push(run);
+  const setup = await T('run', 'traffic-crash', { role: 'victim', gap: 34, speed: 8, testModel: 'aster_sedan' });
+  const { traffic, other: mine } = setup;
+  await takeCar(mine);
+  await frames(6);
+  await shot(`${name}-before`, run);
+  const aim = async () => (await car(traffic))?.position;
+  let target = await aim();
+  const drive = await driveInto(mine, [target[0], target[2]], speedKmh, { limitS: 18, impactOn: item => item.other === traffic,
+    refresh: async () => { const at = await aim(); if (at) target = at; return [target[0], target[2]]; } });
+  run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
+  run.trafficId = traffic;
+  await aftermath(run, name, mine, traffic);
+  return run;
+}
+
+// S brakes, then reverses; W brakes a reversing car.
+async function reverseCase() {
+  const run = { case: 'reverse' };
+  report.runs.push(run);
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
+  await takeCar(mine);
+  await hold('KeyW', true);
+  const until = Date.now() + 8000;
+  let state;
+  while (Date.now() < until) { state = await car(mine); if (speedOf(state) * 3.6 > 30) break; await sleep(40); }
+  await hold('KeyW', false);
+  const signed = s => s.speed;
+  run.cruiseKmh = Math.round(signed(await car(mine)) * 3.6);
+  await hold('KeyS', true);
+  const trace = [];
+  const t0 = Date.now();
+  // Hold S through the stop and into reverse, then let go once it backs up at ~11 km/h (before it reaches anything behind it).
+  while (Date.now() - t0 < 6000) {
+    state = await car(mine);
+    trace.push({ t: (Date.now() - t0) / 1000, speed: Math.round(state.speed * 100) / 100, gear: state.controls?.gear, brake: state.controls?.brake });
+    if (state.speed < -3) break;
+    await sleep(100);
+  }
+  run.sTrace = trace.filter((_, i) => i % 2 === 0 || i === trace.length - 1);
+  run.minSpeed = Math.min(...trace.map(item => item.speed));
+  run.braked = trace.some(item => item.brake === 1 && item.speed > 1);
+  run.reversed = run.minSpeed < -1.5;
+  await shot('reverse-holding-s', run);
+  await hold('KeyS', false);
+  await hold('KeyW', true);
+  const wTrace = [];
+  const t1 = Date.now();
+  while (Date.now() - t1 < 2500) { state = await car(mine); wTrace.push({ speed: Math.round(state.speed * 100) / 100, brake: state.controls?.brake, gear: state.controls?.gear }); await sleep(100); }
+  await releaseAll();
+  run.wTrace = wTrace.filter((_, i) => i % 2 === 0);
+  run.wBraked = wTrace.some(item => item.brake === 1 && item.speed < -0.35);
+  run.forwardAgain = wTrace.at(-1).speed > 0.5;
+  console.log(`reverse: cruise ${run.cruiseKmh} km/h, S braked ${run.braked}, reversed ${run.reversed} (min ${run.minSpeed} m/s), W braked ${run.wBraked}, forward again ${run.forwardAgain}`);
+  assert.ok(run.braked && run.reversed && run.wBraked && run.forwardAgain, 'S brake/reverse or W brake failed');
+}
+
+// The player's own Aster from every side, on foot and seated: is the roof drawn? Also records the live body mesh (roof vertices,
+// material, visibility) so a missing roof can be told apart from a camera or material problem.
+async function roofInfo(id) {
+  return page.evaluate(id => {
+    const { scene, THREE } = window.__opencity;
+    const at = new THREE.Vector3().fromArray(window.__opencityTest.car(id).position);
+    const found = [];
+    scene.traverse(node => {
+      if (!node.isMesh || !/Paint/.test(node.name) || !/Sedan__|Body/.test(node.name)) return;
+      const world = node.getWorldPosition(new THREE.Vector3());
+      if (world.distanceTo(at) > 3) return;
+      let shown = true;
+      for (let o = node; o; o = o.parent) shown &&= o.visible;
+      const position = node.geometry.attributes.position;
+      let roof = 0, top = -Infinity;
+      for (let i = 0; i < position.count; i++) { const y = position.getY(i); top = Math.max(top, y); if (y > 1.35 && Math.abs(position.getX(i)) < 0.3) roof++; }
+      const m = Array.isArray(node.material) ? node.material[0] : node.material;
+      found.push({ name: node.name, shown, roofVertices: roof, topY: Math.round(top * 100) / 100, vertices: position.count,
+        index: node.geometry.index?.count ?? null, drawRange: node.geometry.drawRange.count, groups: node.geometry.groups.length,
+        material: { name: m.name, side: m.side, transparent: m.transparent, opacity: m.opacity, visible: m.visible, colorWrite: m.colorWrite,
+          clipping: m.clippingPlanes?.length ?? 0, alphaTest: m.alphaTest, alphaHash: m.alphaHash }, scale: node.getWorldScale(new THREE.Vector3()).toArray() });
+    });
+    const { camera } = window.__opencity;
+    return { lod: window.__opencityTest.visualLod(id), meshes: found, camera: camera.position.toArray().map(v => Math.round(v * 100) / 100), near: camera.near };
+  }, id);
+}
+async function roofCase() {
+  const run = { case: 'roof' };
+  report.runs.push(run);
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
+  await T('approachSeat', mine, 'driver');
+  await frames(12);
+  run.onFoot = await roofInfo(mine);
+  await shot('roof-onfoot', run);
+  await takeCar(mine);
+  await frames(12);
+  run.seated = await roofInfo(mine);
+  await shot('roof-chase', run);
+  await orbit('roof-orbit-left', run, -700);
+  await orbit('roof-orbit-back', run, -700);
+  await orbit('roof-orbit-right', run, -700);
+  for (let i = 0; i < 12; i++) await page.evaluate(() => document.dispatchEvent(new MouseEvent('mousemove', { movementX: 0, movementY: 40 })));
+  await frames(6);
+  await shot('roof-orbit-high', run);
+  // Every mesh of the car (and anything else drawn within 3 m) with the flags that decide what draws over the roof.
+  run.drawOrder = await page.evaluate(id => {
+    const { scene, THREE } = window.__opencity;
+    const at = new THREE.Vector3().fromArray(window.__opencityTest.car(id).position);
+    const rows = [];
+    scene.traverse(node => {
+      if (!(node.isMesh || node.isSkinnedMesh || node.isInstancedMesh) || !node.visible) return;
+      const box = new THREE.Box3().setFromObject(node);
+      if (box.isEmpty() || box.distanceToPoint(at) > 2.5) return;
+      for (const m of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (m.depthTest && m.depthWrite && !m.transparent && !node.renderOrder && m.side !== THREE.BackSide) continue;
+        rows.push({ name: node.name, parent: node.parent?.name, material: m.name, depthTest: m.depthTest, depthWrite: m.depthWrite,
+          transparent: m.transparent, opacity: m.opacity, renderOrder: node.renderOrder, side: m.side, top: Math.round(box.max.y * 100) / 100 });
+      }
+    });
+    return rows;
+  }, mine);
+  // The body alone: hide every other mesh of the car, then photograph the same view.
+  const body = await page.evaluate(id => {
+    const { scene, THREE } = window.__opencity;
+    const at = new THREE.Vector3().fromArray(window.__opencityTest.car(id).position);
+    window.__hiddenForRoof = [];
+    scene.traverse(node => {
+      if (!node.isMesh || !node.visible || /Sedan__Paint/.test(node.name)) return;
+      const box = new THREE.Box3().setFromObject(node);
+      if (box.isEmpty() || box.distanceToPoint(at) > 2.5) return;
+      node.visible = false; window.__hiddenForRoof.push(node);
+    });
+    return window.__hiddenForRoof.map(node => node.name);
+  }, mine);
+  run.hiddenForBodyShot = body.length;
+  await frames(4);
+  await shot('roof-orbit-high-body-only', run);
+  await page.evaluate(() => { for (const node of window.__hiddenForRoof) node.visible = true; });
+  console.log('roof:', JSON.stringify({ onFoot: run.onFoot, seated: run.seated, drawOrder: run.drawOrder, hidden: body }));
+}
+
+const scenarios = {
+  parked: speed => parkedCase(speed),
+  truck: speed => parkedCase(speed, { targetModel: 'tolvan_box', name: 'truck' }),
+  // Every catalog model as both rammer and target (with `--damageRig=off` this proves the generic crumple on each model).
+  ...Object.fromEntries(['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].map(model => [`model-${model}`,
+    speed => parkedCase(speed, { modelId: model, targetModel: model, name: `model-${model}` })])),
+  wall: wallCase,
+  traffic: trafficCase,
+};
+
+try {
+  assert.ok(chrome, 'Set CHROME_PATH');
+  await mkdir(out, { recursive: true });
+  if (!dist) unlock = await acquireBuildLock(root);
+  server = await preview({ root, build: dist ? { outDir: dist } : undefined,
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRASH_PORT ?? 5471), strictPort: true } });
+  browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, protocolTimeout: 180_000,
+    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
+      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  });
+  page = await browser.newPage();
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  await boot();
+  console.log(`booted at ${report.bootQuality}`);
+  // A hard crash can kill the player (wrecked car): wait out the hospital respawn before setting up the next case, as a player would.
+  const alive = () => page.waitForFunction(() => !window.__opencityTest.player().dead, { polling: 250, timeout: 90_000 }).catch(() => {});
+  for (const name of cases) {
+    await alive();
+    if (name === 'roof') { try { await roofCase(); } catch (error) { console.log(`FAIL roof: ${await failure('roof', error)}`); process.exitCode = 1; } continue; }
+    if (name === 'reverse') {
+      try { await reverseCase(); } catch (error) { const why = await failure('reverse', error); report.runs.push({ case: 'reverse', failure: why }); console.log(`FAIL reverse: ${why}`); process.exitCode = 1; await releaseAll().catch(() => {}); }
+      continue;
+    }
+    if (!scenarios[name]) continue;
+    for (const speed of speeds) {
+      await alive();
+      try { await scenarios[name](speed); }
+      catch (error) { const why = await failure(`${name}-${speed}`, error); report.runs.push({ case: name, speed, failure: why }); console.log(`FAIL ${name} ${speed}: ${why}`); process.exitCode = 1; await releaseAll().catch(() => {}); }
+    }
+  }
+} finally {
+  await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2) + '\n').catch(() => {});
+  await browser?.close();
+  if (server) { server.httpServer.closeAllConnections?.(); await new Promise(done => server.httpServer.close(done)); }
+  unlock();
+  console.log(`report: ${resolve(out, 'report.json')}`);
+}

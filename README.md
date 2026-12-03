@@ -54,9 +54,10 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | E | Open or close the nearest door, hood or trunk |
 | X / T | With the trunk open: store / take reserve ammo |
 | G | Right a flipped car |
-| W/S or ↑/↓ while driving | Accelerate and brake |
+| W or ↑ while driving | Accelerate (brakes first while rolling backwards) |
+| S or ↓ while driving | Brake; keep holding below ~1 m/s (3.6 km/h) to reverse |
 | A/D or ←/→ while driving | Steer |
-| R while driving | Brake to a stop, then reverse |
+| R while driving | Same as S (brake, then reverse) |
 | Space while driving | Handbrake |
 | Hold C while seated | Look back, then return to the previous view on release |
 | K / L | Quick-save / quick-load this city seed |

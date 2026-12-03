@@ -1,12 +1,56 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { createVehicleVisualLOD, vehicleModelFile } from '../../vendor/extensions/vehicle/visuals.js';
+import { createVehicleVisualLOD, vehicleModelFile, vehicleVisualNodes } from '../../vendor/extensions/vehicle/visuals.js';
 import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 
+// `?damageRig=off` drops the per-model part descriptors: every car then crumples through the generic, model-agnostic path alone.
+const RIGS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('damageRig') === 'off' ? {} : vehicleDamageRigs;
+// Test switch for the generic-damage proof: `?carVisual=box` draws every car as a primitive box-car, `?carVisual=raw` loads the
+// unsplit original GLB from `raw-vehicles/<id>.glb` (a model that was never prepared for damage). Physics is unchanged.
+const CAR_VISUAL = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('carVisual') : null;
+function primitiveCar(definition, lod) {
+  const [width, height, length] = definition.dimensionsM;
+  const root = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ color: '#b8452f', roughness: 0.45, metalness: 0.2 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#7fa3b0', transparent: true, opacity: 0.45 });
+  const tire = new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.9 });
+  const add = (geometry, material, [x, y, z], name) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    mesh.name = name;
+    root.add(mesh);
+    return mesh;
+  };
+  add(new THREE.BoxGeometry(width, height * 0.42, length, 14, 6, 34), paint, [0, height * 0.21 + 0.28, 0], 'Body');
+  add(new THREE.BoxGeometry(width * 0.86, height * 0.34, length * 0.5, 12, 5, 16), paint, [0, height * 0.42 + 0.28 + height * 0.17, -length * 0.05], 'Box_Cabin');
+  add(new THREE.BoxGeometry(width * 0.8, height * 0.26, 0.02, 6, 3, 1), glass, [0, height * 0.6 + 0.3, length * 0.2 + 0.012], 'Box_Pane');
+  // The game's binding animates named pivots (steering, wheels, doors, lamps): give it the wheel hierarchy it steers and empty
+  // placeholders for the rest. The crumple sees only the plain boxes above.
+  for (const [label, x, z] of [['FL', 1, 1], ['FR', -1, 1], ['RL', 1, -1], ['RR', -1, -1]]) {
+    const steer = new THREE.Group(), wheel = new THREE.Group();
+    steer.name = `Steer_${label}`;
+    wheel.name = `Wheel_${label}`;
+    steer.position.set(x * (width / 2 - 0.1), 0.33, z * length * 0.32);
+    const rubber = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 18), tire);
+    rubber.name = `Tire_${label}`;
+    rubber.rotation.z = Math.PI / 2;
+    root.add(steer);
+    steer.add(wheel);
+    wheel.add(rubber);
+  }
+  for (const name of vehicleVisualNodes(definition, lod)) {
+    if (root.getObjectByName(name)) continue;
+    const placeholder = new THREE.Group();
+    placeholder.name = name;
+    root.add(placeholder);
+  }
+  return root;
+}
+const WHEEL_NODES = WHEEL_NAMES.flatMap(label => [`Steer_${label}`, `Wheel_${label}`, `Tire_${label}`]);
 // `?farGlass=off` keeps the far-LOD windows opaque (the original look, for before/after comparisons of the hidden-driver bug).
 const FAR_GLASS = typeof location === 'undefined' || new URLSearchParams(location.search).get('farGlass') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
@@ -123,8 +167,12 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       let damage;
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
-        async load(file) {
-          pristine = await source(file);
+        async load(file, lod) {
+          if (CAR_VISUAL === 'box') {
+            pristine = primitiveCar(definition, lod);
+            return pristine.clone(true);
+          }
+          pristine = await source(CAR_VISUAL === 'raw' ? `../raw-vehicles/${definition.id}.glb` : file);
           const root = pristine.clone(true);
           if (definition.schema === 1) {
             // Legacy lamps are written in place by the binding.
@@ -146,17 +194,20 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       });
       let requested, state, destroyed, wheelPivots = [], pristine;
 
+      const makeDamage = () => createDamageVisual({ THREE, root: visual.root, rig: RIGS[modelId], quality, debris, emit, wheels: WHEEL_NODES });
+
       function syncDamage() {
         pose();
-        if (!visual.root || !state || quality === 'MINIMAL') return;
-        const damaged = state.health < 1;
+        if (!visual.root || !state) return;
+        // A crash can crumple the body while costing no health (the crush starts at a far lower delta-v than damage does).
+        const damaged = state.health < 1 || impacts?.()?.size > 0;
         if (!damaged) {
           damage?.dispose();
           damage = null;
           return;
         }
         if (!damage) {
-          damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
+          damage = makeDamage();
           for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
@@ -189,10 +240,16 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           syncDamage();
         },
         impact(detail, next) {
-          if (quality === 'MINIMAL') return;
           state = next;
           pose();
-          if (!damage && visual.root) damage = createDamageVisual({ THREE, root: visual.root, rig: vehicleDamageRigs[modelId], quality, debris, emit });
+          if (!damage && visual.root) {
+            damage = makeDamage();
+            // Earlier hits first (a rebuilt visual has none of them yet). The host records this hit before calling impact(), so it is
+            // the last entry: skip it here and let apply() below dent it once (a shot without a crash id would otherwise land twice).
+            const earlier = [...impacts?.()?.values() ?? []];
+            earlier.pop();
+            for (const impact of earlier) damage.dent(impact);
+          }
           damage?.apply(detail, state.zones, true, state.tires);
         },
         get damageStats() { return damage?.stats; },
