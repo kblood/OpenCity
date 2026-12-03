@@ -319,6 +319,11 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         else throw new Error('No action is available for this benchmark fixture');
         wake();
       },
+      benchmarkContinuousRender() {
+        benchmark ??= {};
+        benchmark.continuous = true;
+        wake();
+      },
       player() {
         const { health, armor, dead, hospital } = combat.stats();
         return { ...player.getPose(), health, armor, dead, hospital, car: vehicles.current?.id ?? null,
@@ -400,7 +405,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         tracking = { id, wheel };
       },
     },
-    get benchmarkRendersContinuously() { return benchmark?.lineup === true; },
+    get benchmarkRendersContinuously() { return Boolean(benchmark?.lineup || benchmark?.continuous); },
     updateBenchmarkCamera(camera) {
       if (view) {
         camera.position.set(...view.eye);

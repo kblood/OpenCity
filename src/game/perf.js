@@ -2,9 +2,9 @@ import { createGpuTimer, webglDevice } from './perf-gpu.js';
 
 const MAX_SAMPLES = 12_000;
 const CPU_SYSTEMS = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation',
-  'trafficVisuals', 'renderSubmit', 'cityTick'];
+  'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency'];
 const TASK_SYSTEMS = { traffic: 'traffic', pedestrians: 'pedestrians', population: 'pedestrians',
-  wanted: 'police', 'parked-cars': 'vehicles' };
+  wanted: 'police', 'parked-cars': 'vehicles', emergency: 'emergency' };
 
 function renderStats(renderer) {
   const { calls, triangles } = renderer.info.render;

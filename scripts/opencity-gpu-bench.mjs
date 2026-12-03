@@ -22,7 +22,7 @@ const options = parseArgs({ options: {
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
-  'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' },
+  'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' }, 'emergency-continuous': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -42,7 +42,7 @@ const selection = (value, allowed) => {
 };
 const angles = selection(options.angles, ['default', 'd3d11', 'vulkan']);
 const tiers = selection(options.tiers, ['high', 'medium', 'low', 'minimal']);
-const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup']);
+const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency']);
 assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 60_000, 'Warm-up must be 0–60 seconds');
 assert.ok(Number.isFinite(durationMs) && durationMs >= 1_000 && durationMs <= 60_000, 'Duration must be 1–60 seconds');
 assert.ok(Number.isSafeInteger(seed), 'Seed must be an integer');
@@ -67,6 +67,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
   headed: Boolean(options.headed), uncapped: Boolean(options.uncapped), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
+  emergencyContinuous: Boolean(options['emergency-continuous']),
   executablePath, backends: [], errors: [] };
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
@@ -128,6 +129,32 @@ function summarize(capture, events) {
   };
 }
 
+async function prepareEmergency(page, fixture) {
+  const { person, aim } = fixture;
+  const hasCall = id => window.__opencityTest.emergency().calls.some(call => call.id === id);
+  await page.keyboard.press('1');
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await page.mouse.down({ button: 'right' });
+    await page.evaluate(point => window.__opencityTest.aimAt(point), aim);
+    await page.waitForFunction(() => window.__opencity.camera.fov === 46);
+    await delay(170);
+    await page.mouse.down({ button: 'left' });
+    await delay(65);
+    await page.mouse.up({ button: 'left' });
+    await page.mouse.up({ button: 'right' });
+    if (await page.evaluate(hasCall, person)) break;
+    await delay(220);
+  }
+  assert.ok(await page.evaluate(hasCall, person), 'The casualty triggered an ambulance call');
+  await page.waitForFunction(id => window.__opencityTest.emergency().calls.some(call =>
+    call.id === id && call.phase === 'working'), { timeout: 55_000, polling: 25 }, person);
+  await page.evaluate(id => {
+    const test = window.__opencityTest;
+    const { position: at } = test.emergency().calls.find(call => call.id === id);
+    test.lookAt([1.2, 3.4, at.z - 9], [at.x, 1, at.z + 2]);
+  }, person);
+}
+
 async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
   const url = new URL(base);
   if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
@@ -157,11 +184,12 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
 
   const fixture = await page.evaluate(name => {
     window.__gpuBench = { events: [], start: Infinity };
-    for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot', 'vehicle:lod', 'traffic:route']) {
+    for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot', 'vehicle:lod', 'traffic:route',
+      'emergency:dispatched', 'emergency:arrived', 'emergency:treated']) {
       window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
         atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to }));
     }
-    return window.__opencityTest.run(`perf-${name}`);
+    return window.__opencityTest.run(name === 'emergency' ? 'emergency-patient' : `perf-${name}`);
   }, scenario);
   const action = options => page.evaluate(options => {
     const atMs = performance.now();
@@ -169,7 +197,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
     window.__gpuBench.events.push({ type: 'fixture:action', ...options, atMs, elapsedMs: performance.now() - atMs });
   }, options);
 
-  if (['walk', 'drive', 'firefight'].includes(scenario)) {
+  if (['walk', 'drive', 'firefight', 'emergency'].includes(scenario)) {
     await page.click('#capture');
     await page.waitForFunction(() => document.pointerLockElement?.tagName === 'CANVAS', { timeout: 10_000, polling: 100 });
   }
@@ -190,27 +218,32 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
     await page.keyboard.press('r');
   }
 
-  if (scenario === 'drive') {
+  if (scenario === 'emergency') {
+    await delay(warmupMs);
+    await prepareEmergency(page, fixture);
+  } else if (scenario === 'drive') {
     for (let remaining = warmupMs; remaining > 0; remaining -= DRIVE_LEG_MS) {
       await delay(Math.min(DRIVE_LEG_MS, remaining));
       if (remaining > DRIVE_LEG_MS) await action();
     }
   } else await delay(warmupMs);
-  const state = ids => {
+  const state = ({ ids, patient }) => {
     const { player, traffic, combat, steps, pointerLocked, camera } = window.__opencity.getState();
     const car = window.__opencity.getDriveState().car;
     return { player: player.position, steps, camera, pointerLocked, car: car && { id: car.id, position: car.position, speed: car.speed },
       traffic: traffic.cars.length, wanted: traffic.wanted, shots: combat.shots, deaths: combat.deaths, health: combat.health,
+      emergency: patient ? window.__opencityTest.emergency().calls.find(call => call.id === patient) : undefined,
       cars: ids.map(id => { const { modelId, lod, destroyed } = window.__opencityTest.car(id); return { id, modelId, lod, destroyed }; }) };
   };
-  const ids = fixture.cars ?? [];
-  const before = await page.evaluate(state, ids);
+  const stateArgs = { ids: fixture.cars ?? [], patient: fixture.person };
+  const before = await page.evaluate(state, stateArgs);
   if (scenario === 'walk' || scenario === 'drive') await action();
-  await page.evaluate(timeline => {
+  await page.evaluate(({ timeline, continuous }) => {
     window.__opencityPerf.beginCapture();
     window.__gpuBench.start = performance.now();
     if (timeline) performance.mark('OpenCity capture start');
-  }, Boolean(options['browser-timeline']));
+    if (continuous) window.__opencityTest.benchmarkContinuousRender();
+  }, { timeline: Boolean(options['browser-timeline']), continuous: scenario === 'emergency' && Boolean(options['emergency-continuous']) });
   const start = performance.now();
   const until = offset => delay(Math.max(0, start + offset - performance.now()));
   const legPeaks = [];
@@ -238,9 +271,10 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
     }
   }
 
-  await until(durationMs);
+  // The paramedic treats for 1.65 seconds. Keep the capture inside that phase.
+  await until(scenario === 'emergency' ? Math.min(durationMs, 1100) : durationMs);
   const capture = await page.evaluate(() => window.__opencityPerf.finishCapture());
-  const after = await page.evaluate(state, ids);
+  const after = await page.evaluate(state, stateArgs);
   const events = await page.evaluate(() => window.__gpuBench.events.map(event => ({ ...event, atMs: event.atMs - window.__gpuBench.start })));
   const summary = summarize(capture, events);
   const checks = [];
@@ -253,6 +287,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
   }
   if (scenario === 'lineup') checks.push([after.cars.length === fixture.models.length && after.cars.every(car => car.lod != null),
     'all lineup model LODs streamed']);
+  if (scenario === 'emergency') checks.push([before.pointerLocked && before.emergency?.phase === 'working' && Boolean(before.emergency.unit),
+    'started capture with the ambulance and treating paramedic on scene']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
       [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
@@ -297,6 +333,7 @@ function markdown() {
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
   if (options.uncapped) lines.push('', 'Chrome frame-rate limit and GPU vsync disabled.');
+  if (scenarios.includes('emergency')) lines.push('', `Emergency uses ${report.emergencyContinuous ? 'continuous test renders' : 'the game render schedule'} during treatment.`);
   if (options.hour || options.weather) lines.push('', `Start at ${options.hour ?? '12'}:00 in ${options.weather ?? 'clear'} weather.`);
   if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
   if (report.physicsBackend) lines.push('', `Physics engine ${report.physicsBackend}`);
@@ -312,10 +349,10 @@ function markdown() {
       lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${capture.renderCount} | ${percentiles(s.frameMs)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
     }
     lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
-      '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Render submit |',
-      '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
+      '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Emergency | Render submit |',
+      '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
     for (const { tier, scenario, vehicleMode, summary: { cpuMs } } of runs) {
-      const columns = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation', 'trafficVisuals', 'renderSubmit'];
+      const columns = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation', 'trafficVisuals', 'emergency', 'renderSubmit'];
       lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${columns.map(name => fmt(cpuMs[name]?.p95)).join(' | ')} |`);
     }
   }
