@@ -280,7 +280,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
       if (distance(vehicles.target, bed) < 2) {
         profile.hours = ((clock?.hour ?? profile.hours) + 6) % 24;
         clock?.setHour(profile.hours);
-        showReport(`Rested until ${String(Math.floor(profile.hours)).padStart(2, '0')}:00`);
+        showReport('Rested for six hours');
         return true;
       }
       if (distance(vehicles.target, safehouse) < 2.5) { show('safehouse'); return true; }

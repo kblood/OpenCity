@@ -213,7 +213,7 @@ try {
     await place([-40.7, .16, -33], Math.PI / 2);
     const beforeRest = await page.$eval('time[aria-label="City time"]', element => element.textContent);
     await action('j');
-    await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('Rested until'));
+    await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('Rested for six hours'));
     const afterRest = await page.$eval('time[aria-label="City time"]', element => element.textContent);
     const minutes = value => value.split(':').reduce((hours, minute) => 60 * hours + Number(minute), 0);
     const advance = (minutes(afterRest) - minutes(beforeRest) + 1440) % 1440;
