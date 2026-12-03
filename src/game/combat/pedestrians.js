@@ -949,8 +949,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       const actor = byId.get(id);
       if (!actor || actor.generation !== generation) return;
       actor.demandHeld = outcome === 'hold';
-      if (actor.demandHeld) actor.mode = 'hands-up';
-      else if (actor.fixtureArchetype) actor.fixture = 'wallet';
+      if (actor.demandHeld) {
+        const { x, z } = actor.agent.position;
+        actor.yaw = actor.root.rotation.y = Math.atan2(from.x - x, from.z - z);
+        actor.mode = 'hands-up';
+      } else if (actor.fixtureArchetype) actor.fixture = 'wallet';
       if (outcome === 'fight') {
         actor.fleeUntil = 0;
         actor.fightUntil = now + 9;
