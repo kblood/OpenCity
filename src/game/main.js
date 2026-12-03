@@ -65,7 +65,8 @@ async function start() {
   const startLevel = qualityLevel(params.get('quality') ?? preferences.quality);
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
-  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: true });
+  const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
+  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -159,7 +160,7 @@ async function start() {
       const { createPerformanceMonitor } = await import('./perf.js');
       if (!perfRequested || perf || events.signal.aborted) return;
       perf = createPerformanceMonitor({ renderer, parent: elements.game, physics: physics.adapter,
-        player, vehicles, combat, life, scheduler,
+        cityPhysics: physics, cityView, player, vehicles, combat, life, scheduler,
         getContext: () => ({ seed: city.seed, quality: QUALITY_NAMES[level] }) });
       unprofiledFrame = onFrame;
       onFrame = perf.wrapFrame(onFrame);

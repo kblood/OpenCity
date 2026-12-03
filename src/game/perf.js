@@ -2,7 +2,7 @@ import { createGpuTimer, webglDevice } from './perf-gpu.js';
 
 const MAX_SAMPLES = 12_000;
 const CPU_SYSTEMS = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation',
-  'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency'];
+  'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency', 'cityView', 'tilePhysics'];
 const TASK_SYSTEMS = { traffic: 'traffic', pedestrians: 'pedestrians', population: 'pedestrians',
   wanted: 'police', 'parked-cars': 'vehicles', emergency: 'emergency' };
 
@@ -13,7 +13,7 @@ function renderStats(renderer) {
     heapBytes: performance.memory?.usedJSHeapSize ?? null };
 }
 
-export function createPerformanceMonitor({ renderer, parent, getContext, physics, player, vehicles, combat, life, scheduler }) {
+export function createPerformanceMonitor({ renderer, parent, getContext, physics, cityPhysics, cityView, player, vehicles, combat, life, scheduler }) {
   const gl = renderer.getContext();
   const device = webglDevice(gl);
   const gpu = createGpuTimer(renderer);
@@ -151,6 +151,8 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   });
 
   instrument(physics, 'stepFixed', run => timed('physics', run));
+  instrument(cityPhysics, 'updateTiles', run => timed('tilePhysics', run));
+  instrument(cityView, 'updateVisibility', run => timed('cityView', run));
   instrument(vehicles, 'step', run => timed('vehicles', run, true));
   instrument(vehicles, 'refresh', run => timed('vehicles', run));
   instrument(vehicles, 'render', run => timed('vehicles', run));

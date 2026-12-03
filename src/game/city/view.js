@@ -76,6 +76,8 @@ function buildBatch(group, name, geometry, material, instances, { cast = false, 
     mesh.setColorAt(index, tint.set(item.color));
   }
   mesh.name = name;
+  // The instance matrices already contain world coordinates. City groups stay at the origin.
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
   mesh.castShadow = cast;
   mesh.receiveShadow = receive;
   mesh.computeBoundingSphere();
@@ -105,6 +107,7 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
   const { pitch, curb, roadWidth } = city.grid;
   const group = new THREE.Group();
   group.name = `City ${chunk.row},${chunk.column}`;
+  group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
   parent.add(group);
   const masses = [];
   const faces = [];
@@ -221,6 +224,7 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
 export function createCityView(scene, city) {
   const root = new THREE.Group();
   root.name = 'City';
+  root.matrixAutoUpdate = root.matrixWorldAutoUpdate = false;
   scene.add(root);
   const geometries = {
     box: new THREE.BoxGeometry(), plane: new THREE.PlaneGeometry(), crown: new THREE.IcosahedronGeometry(0.65, 1),
@@ -320,21 +324,31 @@ export function createCityView(scene, city) {
   if (stream) for (const { group } of chunks) group.removeFromParent();
   const focus = new THREE.Vector3();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
-  let settings, night = false;
+  let settings, night = false, localLighting = false;
   let visibleChunks = chunks.length;
-  const nearby = [];
+  let firstBulb, secondBulb;
 
   function updateVisibility(x, z, force = false) {
     const streamed = stream && stream.update(x, z, settings.distance + 18, force);
     if (!force && !streamed && Math.hypot(x - last.x, z - last.z) < 1) return false;
     focus.set(x, 0, z);
     last.copy(focus);
-    nearby.length = 0;
-    for (const bulb of bulbs) {
-      const distance = Math.hypot(x - bulb.x, z - bulb.z);
-      if (distance < 33) nearby.push({ bulb, distance });
+    if (localLighting) {
+      firstBulb = secondBulb = undefined;
+      let firstDistance = 33 ** 2, secondDistance = firstDistance;
+      for (const bulb of bulbs) {
+        const distance = (x - bulb.x) ** 2 + (z - bulb.z) ** 2;
+        if (distance < firstDistance) {
+          secondDistance = firstDistance;
+          secondBulb = firstBulb;
+          firstDistance = distance;
+          firstBulb = bulb;
+        } else if (distance < secondDistance) {
+          secondDistance = distance;
+          secondBulb = bulb;
+        }
+      }
     }
-    nearby.sort((a, b) => a.distance - b.distance);
     const facadeDistance = settings.facade || (night ? settings.distance * 0.4 : 0);
     let shadowChanged = false;
     visibleChunks = 0;
@@ -368,8 +382,11 @@ export function createCityView(scene, city) {
     },
     updateVisibility,
     setWeather({ dark, rain }) {
-      if (night !== (dark > 0.2)) {
-        night = dark > 0.2;
+      const nextNight = dark > 0.2;
+      const nextLocalLighting = settings.shadows && dark > 0.01;
+      if (night !== nextNight || localLighting !== nextLocalLighting) {
+        night = nextNight;
+        localLighting = nextLocalLighting;
         last.set(Infinity, 0, Infinity);
       }
       materials.facade.emissiveIntensity = dark * 1.65;
@@ -379,9 +396,9 @@ export function createCityView(scene, city) {
       materials.asphalt.roughness = 0.93 - rain * 0.68;
       materials.asphalt.color.setScalar(1 - rain * 0.45);
       localLights.forEach((light, index) => {
-        const bulb = nearby[index]?.bulb;
-        light.visible = settings.shadows && dark > 0.01;
-        light.intensity = light.visible && bulb ? dark * 29 : 0;
+        const bulb = index === 0 ? firstBulb : secondBulb;
+        light.visible = localLighting;
+        light.intensity = localLighting && bulb ? dark * 29 : 0;
         if (bulb) light.position.set(bulb.x, bulb.y, bulb.z);
       });
     },

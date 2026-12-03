@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateCity } from '../src/game/city/generate.js';
 import { districtAt } from '../src/game/city/districts.js';
+import { createTileStream } from '../src/game/city/tile-stream.js';
 import { createCityPhysics } from '../src/game/physics.js';
 import { createTrafficGraph, projectArc, sampleArc } from '../src/systems/traffic/graph.js';
 import { createTrafficSystem } from '../src/systems/traffic/index.js';
@@ -10,6 +11,23 @@ import { createSidewalkGraph } from '../src/systems/population/index.js';
 import { activityCourses } from '../src/game/activities/courses.js';
 
 const city = generateCity({ seed: 1704, expanded: true });
+
+test('loaded tile lookup includes shared boundaries and ignores unloaded neighbors', () => {
+  const active = new Set();
+  const stream = createTileStream(city.tiles, tile => active.add(tile), tile => active.delete(tile));
+  for (const [x, z] of [[0, 0], [100, 75], [-120, -80], [250, -360]]) {
+    stream.update(x, z, 95, true);
+    for (const { minX, minZ, maxX, maxZ } of city.tiles) {
+      for (const px of [minX - 0.01, minX, minX + 0.01, (minX + maxX) / 2, maxX]) {
+        for (const pz of [minZ - 0.01, minZ, minZ + 0.01, (minZ + maxZ) / 2, maxZ]) {
+          const expected = [...active].some(tile =>
+            px >= tile.minX && px <= tile.maxX && pz >= tile.minZ && pz <= tile.maxZ);
+          assert.equal(stream.contains(px, pz), expected);
+        }
+      }
+    }
+  }
+});
 
 test('expanded district plans repeat without moving the old city destinations', () => {
   const legacy = generateCity({ seed: 1704 });

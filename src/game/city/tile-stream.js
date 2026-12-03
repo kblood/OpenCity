@@ -6,6 +6,15 @@ export function distanceToTile({ minX, maxX, minZ, maxZ }, x, z) {
 
 export function createTileStream(tiles, enter, leave) {
   const active = new Set();
+  const rows = new Map();
+  const { minX = 0, minZ = 0, maxX = 1, maxZ = 1 } = tiles[0] ?? {};
+  const width = maxX - minX, depth = maxZ - minZ;
+  for (const tile of tiles) {
+    const column = (tile.minX - minX) / width;
+    const row = (tile.minZ - minZ) / depth;
+    if (!rows.has(row)) rows.set(row, new Map());
+    rows.get(row).set(column, tile);
+  }
   let additions = [], removals = [];
   let lastX = Infinity, lastZ = Infinity, radius;
   let loaded = 0, unloaded = 0, peakMs = 0, lastWorkAt;
@@ -41,7 +50,7 @@ export function createTileStream(tiles, enter, leave) {
       }
       if (!additions.length && !removals.length) return false;
       const start = performance.now();
-    lastWorkAt = start;
+      lastWorkAt = start;
       // Teleports and checkpoint loads need an immediate safe landing zone.
       // Ordinary motion maintains a margin ahead of the visible/physical area.
       if (force || travelled >= 45) {
@@ -56,10 +65,15 @@ export function createTileStream(tiles, enter, leave) {
     },
     get size() { return active.size; },
     contains(x, z) {
-      for (const { minX, maxX, minZ, maxZ } of active) {
-        if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) return true;
-      }
-      return false;
+      const gridX = (x - minX) / width, gridZ = (z - minZ) / depth;
+      const col = Math.floor(gridX), row = Math.floor(gridZ);
+      const next = rows.get(row);
+      const onColumnEdge = x === minX + col * width;
+      if (active.has(next?.get(col)) || onColumnEdge && active.has(next?.get(col - 1))) return true;
+      if (z !== minZ + row * depth) return false;
+      // Tile bounds include the edge. A loaded neighbor can cover it if the primary tile is absent.
+      const previous = rows.get(row - 1);
+      return active.has(previous?.get(col)) || onColumnEdge && active.has(previous?.get(col - 1));
     },
     stats: () => ({ active: active.size, loaded, unloaded, pending: additions.length + removals.length, peakMs, lastWorkAt }),
   };
