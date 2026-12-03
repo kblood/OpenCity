@@ -65,6 +65,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   });
   const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
   const units = new Map(), roadblocks = new Set(), blockers = new Map(), policeBodies = new Map();
+  const raceDrivers = new Set();
   const testPatrols = test && new Set();
   let observedCar = null;
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
@@ -477,6 +478,39 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     missionRival: id => traffic.get(id)?.pose,
     removeMissionRival: id => traffic.remove(id, 'mission-ended'),
+    spawnRaceDrivers(course) {
+      const { grid, forward, gates } = course;
+      const lanePoint = point => ({ x: point.x - forward.z * 3.5, z: point.z + forward.x * 3.5 });
+      const lane = traffic.nearestLane(lanePoint(grid));
+      const finish = traffic.nearestLane(lanePoint(gates.at(-1)));
+      const aligned = edge => edge && (edge.b.x - edge.a.x) * forward.x + (edge.b.z - edge.a.z) * forward.z > 0;
+      if (!aligned(lane) || !aligned(finish)) return [];
+      const start = projectArc(lane, lanePoint(grid)).s;
+      const drivers = [];
+      for (const [offset, modelId, paint, pace] of [[0, 'vireo_coupe', .18, 1.24], [5.5, 'mote_hatch', .75, 1.15]]) {
+        const distance = Math.max(0, start - offset);
+        const at = sampleArc(lane, distance);
+        if (scheduler.spatial.query(at.x, at.z, 3.2, car => car.kind === 'traffic' || car.kind === 'parked').length) continue;
+        const car = traffic.spawn(lane.id, distance, { speed: 0, goal: finish.id, modelId, paint });
+        if (!car) continue;
+        car.passenger = false;
+        traffic.setPriority(car.id, true);
+        traffic.setPursuit(car.id, { pace });
+        traffic.halt(car.id, 10);
+        raceDrivers.add(car.id);
+        drivers.push(car.id);
+      }
+      scheduler.invalidate('traffic');
+      return drivers;
+    },
+    startRaceDrivers(drivers) { for (const id of drivers) traffic.halt(id, 0); },
+    raceDriver: id => traffic.get(id)?.pose,
+    removeRaceDrivers(drivers) {
+      for (const id of drivers) {
+        raceDrivers.delete(id);
+        traffic.remove(id, 'race-ended');
+      }
+    },
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },
@@ -507,14 +541,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       time = now;
       watched = observer;
       enabled = ambient;
-      active = enabled && running;
+      active = (enabled || raceDrivers.size > 0) && running;
       const wasActive = lastWasActive;
       if (wasActive !== active) nextGraphics = -Infinity;
       if (wasActive && !active) traffic.suspend();
       const moved = dist(observer, previousObserver) > 0.4;
       if (active || moved || lodDirty || vehicles.active || wasActive) syncObstacles(observer);
       if (lodDirty || moved) scheduler.invalidate('parked-cars');
-      const context = { active, observer, density, lodDirty: lodDirty || moved,
+      const context = { active, ambient: enabled, observer, density, lodDirty: lodDirty || moved,
         population: pedestrians.prepare(now, observer, running, density, rain) };
       scheduler.tick(now, context);
       if (active && now >= nextSoundTraffic) {

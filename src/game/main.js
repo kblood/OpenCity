@@ -24,6 +24,9 @@ import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
+import { mountActivities } from './activities/index.js';
+import { activityCourses } from './activities/courses.js';
+import { createActivityProgress } from './activities/progress.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -61,6 +64,8 @@ async function start() {
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED });
+  const courses = activityCourses(city);
+  const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
@@ -119,8 +124,9 @@ async function start() {
   const traceActivation = test && params.get('activationTrace') === '1';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD, missions;
-  const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta));
+  let player, vehicles, combat, life, economy, moneyHUD, missions, activities;
+  const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
+    amount => activityProgress.add('earned', amount));
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
@@ -248,7 +254,8 @@ async function start() {
     const position = vehicles.target;
     const drive = vehicles.current;
     if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
-      vehicleModel(drive.modelId).chase, preferences.fov, preferences.reducedMotion);
+      (!preferences.reducedMotion && activities?.cue(now, level)) || vehicleModel(drive.modelId).chase,
+      preferences.fov, preferences.reducedMotion);
     else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
       dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
     navigationHud?.draw(now, level);
@@ -346,6 +353,7 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
+    const activityChanged = activities?.tick(now, !spectator && (input.locked || gamepad?.using), QUALITY_NAMES[level]);
 
     if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
 
@@ -358,11 +366,11 @@ async function start() {
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (forceRender || dirty || now - lastRender >= 2498 || lifeChanged || economyChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
+    if (forceRender || dirty || now - lastRender >= 2498 || lifeChanged || economyChanged || combatChanged || activityChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
-    if (active || missions?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
+    if (active || missions?.active || activities?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
       const next = Math.min(idleAt, vehicleOrbit.wakeAt, now + 2500);
@@ -423,6 +431,7 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
+      if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
@@ -455,6 +464,7 @@ async function start() {
     perf?.dispose();
     clearTimeout(messageTimer);
     missions?.dispose();
+    activities?.dispose();
     input.dispose();
     navigationHud?.dispose();
     navigation.dispose();
@@ -497,10 +507,10 @@ async function start() {
   try {
     player = await createPlayer({
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
-      onTeleport() { orbit.reset(); dirty = true; wake(); },
+      onTeleport() { activities?.resetSample(); orbit.reset(); dirty = true; wake(); },
     });
     vehicles = createCityVehicles({
-      timeWeather,
+      timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       invalidate() { dirty = true; wake(); },
@@ -532,6 +542,7 @@ async function start() {
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause: pauseGameplay,
+      stats: () => activities?.rows() ?? [],
       apply(key) {
         if (key === 'quality') setQuality(qualityLevel(preferences.quality));
         elements.game.style.setProperty('--hud-scale', preferences.hudScale);
@@ -547,6 +558,12 @@ async function start() {
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
       pause: pauseGameplay,
+      sideJobActive: () => activities?.active,
+    });
+    activities = mountActivities({
+      parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
+      combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
+      key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
@@ -588,6 +605,8 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.activities = () => ({ ...activities.inspect(), courses,
+        cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
         timeWeather.setHour(hour);
         timeWeather.setWeather(weather);

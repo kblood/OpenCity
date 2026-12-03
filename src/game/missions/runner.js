@@ -21,25 +21,27 @@ export function evaluateObjective(objective, world, elapsed) {
   }
 }
 
-export function createMissionRunner({ world, capture, restore, enter, finish }) {
+export function createMissionRunner({ world, capture, restore, enter, finish, evaluate = evaluateObjective }) {
   let mission, index = 0, retryPoint, failure;
   const engine = createMissionSystem({
     clearSeconds: 0.1,
     evaluate: state => failure
       ? { clear: false, failed: true, reason: failure }
-      : { clear: evaluateObjective(mission.objectives[index], world(), state.elapsed) },
+      : { clear: evaluate(mission.objectives[index], world(), state.elapsed) },
   });
-  const checkpoint = createCheckpointSystem({ sceneId: 'opencity-mission' });
-  checkpoint.register('objective', engine);
-  checkpoint.register('world', {
-    capture,
-    prepareRestore: snapshot => ({ commit: () => restore(snapshot) }),
-  });
+  const checkpoint = capture && createCheckpointSystem({ sceneId: 'opencity-mission' });
+  if (checkpoint) {
+    checkpoint.register('objective', engine);
+    checkpoint.register('world', {
+      capture,
+      prepareRestore: snapshot => ({ commit: () => restore(snapshot) }),
+    });
+  }
   function begin() {
     failure = null;
     engine.start({ timeLimit: mission.objectives[index].limit ?? 0 });
     enter(mission.objectives[index], index);
-    retryPoint = checkpoint.capture();
+    retryPoint = checkpoint?.capture();
   }
   return {
     get mission() { return mission; },
@@ -66,13 +68,13 @@ export function createMissionRunner({ world, capture, restore, enter, finish }) 
       }
     },
     retry() {
-      if (engine.state().status !== 'failed') return false;
+      if (!retryPoint || engine.state().status !== 'failed') return false;
       checkpoint.restore(retryPoint);
       failure = null;
       enter(mission.objectives[index], index, true);
       return true;
     },
     cancel() { mission = retryPoint = undefined; engine.reset(); },
-    dispose() { checkpoint.dispose(); engine.dispose(); },
+    dispose() { checkpoint?.dispose(); engine.dispose(); },
   };
 }

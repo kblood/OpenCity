@@ -11,24 +11,27 @@ const fields = [
   ['subtitles', 'Subtitles'],
 ];
 
-export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather }) {
+export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather, stats }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'pause-menu';
   dialog.setAttribute('aria-label', 'Pause menu');
   dialog.innerHTML = `
     <nav><button data-tab="resume">Resume</button><button data-tab="map">Map</button>
-    <button data-tab="settings">Settings</button><button data-tab="controls">Controls</button></nav>
+    <button data-tab="settings">Settings</button><button data-tab="controls">Controls</button>
+    ${stats ? '<button data-tab="stats">Stats</button>' : ''}</nav>
     <section data-page="map">
       <canvas width="680" height="530" tabindex="0" aria-label="City map. Use arrow keys to pan and Enter to set a waypoint"></canvas>
       <div class="map-actions"><button data-zoom="1.25">Zoom in</button><button data-zoom=".8">Zoom out</button>
       <button data-waypoint="set">Set at center</button><button data-waypoint="clear">Clear waypoint</button></div>
       <p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p>
+      ${stats ? '<p>⚑ Race grid · ◇ Checkpoint · T Taxi · ↗ Stunt ramp · ◆ Nearby atlas tab</p>' : ''}
       <p class="shop-map-legend">$ ATM · M Market · A Armory · R Repair / respray · G Wren Flat garage</p>
     </section>
     <section data-page="settings" hidden></section>
     <section data-page="controls" hidden><p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.
       A jumps or handbrakes. X enters or exits. Hold LB with X to ride as a passenger. Y reloads. LB switches weapon. RB operates vehicle panels. Menu pauses.</p>
-      <p>Hold right mouse to aim. Left mouse fires. Scroll switches weapons.</p></section>`;
+      <p>Hold right mouse to aim. Left mouse fires. Scroll switches weapons.</p></section>
+    ${stats ? '<section data-page="stats" hidden><dl></dl></section>' : ''}`;
   document.body.append(dialog);
   const canvas = dialog.querySelector('canvas');
   const pages = Array.from(dialog.querySelectorAll('[data-page]'));
@@ -68,6 +71,13 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
   }
   function show(next) {
     tab = next;
+    if (next === 'stats') {
+      const list = dialog.querySelector('[data-page="stats"] dl');
+      list.replaceChildren(...stats().flatMap(([label, value]) => [
+        Object.assign(document.createElement('dt'), { textContent: label }),
+        Object.assign(document.createElement('dd'), { textContent: value }),
+      ]));
+    }
     if (timeWeather && next === 'settings') {
       weather.value = timeWeather.weather;
       dayMinutes.value = timeWeather.daySeconds / 60;

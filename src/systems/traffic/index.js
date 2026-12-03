@@ -545,7 +545,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       now = time;
       observer = context.observer;
       const config = TRAFFIC_QUALITY[quality];
-      if (now >= spawnAt) {
+      if (context.ambient !== false && now >= spawnAt) {
         populate(config, context.density);
         bootstrapped = true;
         spawnAt = now + 0.75;

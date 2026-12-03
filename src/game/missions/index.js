@@ -8,7 +8,8 @@ const point = ([x, y, z]) => ({ x, y, z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const dollars = amount => '$' + amount.toLocaleString();
 
-export function mountMissions({ parent, city, scene, vehicles, combat, life, economy, wallet, navigation, host, pause, openMap, subtitles, clock }) {
+export function mountMissions({ parent, city, scene, vehicles, combat, life, economy, wallet, navigation, host, pause, openMap, subtitles, clock,
+  sideJobActive = () => false }) {
   const block = Math.floor(city.grid.blocks / 2);
   const road = ([x, z]) => ({ x: city.coordinates[block + x], y: 0, z: city.coordinates[block + z] });
   const sidewalk = offset => {
@@ -184,6 +185,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   });
   function start(mission) {
     if (runner.mission || combat.dead || economy.arresting) return false;
+    if (sideJobActive()) throw new Error('Finish or leave your current side activity first.');
     if (!mission.repeat && Object.hasOwn(profile.completed, mission.id)) return false;
     if (mission.model) {
       const where = sidewalk(mission.vehicle);
@@ -274,7 +276,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
         return true;
       }
       if (code === 'KeyO') { show('phone'); return true; }
-      if (code !== 'KeyJ') return false;
+      if (code !== 'KeyJ' || sideJobActive()) return false;
       if (runner.state().status === 'failed') { runner.retry(); return true; }
       if (runner.mission || vehicles.driving) return false;
       if (distance(vehicles.target, bed) < 2) {

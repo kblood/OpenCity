@@ -49,7 +49,8 @@ function escapeAnchors(car, model) {
   ];
 }
 
-export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather }) {
+export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
+  activities }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
@@ -78,6 +79,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const events = [];
   const movingPanels = new Set();
   let inventory, fireFuses;
+  let activityBrake = false;
   let rays = 0;
   let activeImpacts = 0;
   let lastImpactAt = -Infinity;
@@ -454,7 +456,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   const checkpoint = createDrivingCheckpoint({
-    timeWeather,
+    timeWeather, activities,
     ownership: {
       get: () => ownedId,
       set(id) { ownedId = id; },
@@ -707,6 +709,42 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     get driving() { return interaction.id !== null; },
     get driver() { return interaction.id && interaction.seat === modelFor(interaction.id).driver.id; },
     get current() { return lookup.get(interaction.id)?.state; },
+    holdActivityStart(hold) { activityBrake = hold; },
+    passengerEntry(id) {
+      const car = lookup.get(id);
+      if (!car || entryRefusal(car.state)) return null;
+      const { passenger } = modelFor(id);
+      if (!passenger || car.state.occupants[passenger.id]) return null;
+      return dynamics.seatPose(id, passenger.id).entry;
+    },
+    boardPassenger(id, rider) {
+      if (!this.passengerEntry(id)) return null;
+      const seat = modelFor(id).passenger.id;
+      const boarded = dynamics.enter(id, rider, seat);
+      if (!boarded.ok) return null;
+      interaction.closeDoorLater(id, boarded.door);
+      refresh();
+      return boarded;
+    },
+    passengerPose(id, rider) {
+      const car = lookup.get(id);
+      if (!car) return null;
+      const seat = modelFor(id).passenger.id;
+      return car.state.occupants[seat] === rider ? dynamics.seatPose(id, seat) : null;
+    },
+    dropPassenger(id, rider, forced = false) {
+      if (!lookup.has(id)) return null;
+      if (forced) {
+        dynamics.releaseOccupant(id, rider);
+        refresh();
+        return null;
+      }
+      const exited = dynamics.exit(id, rider);
+      if (!exited.ok) return null;
+      interaction.closeDoorLater(id, exited.door);
+      refresh();
+      return exited.position;
+    },
     get impacts() { return activeImpacts; },
     get spectating() { return player.isSeated && !interaction.id; },
     get target() {
@@ -956,7 +994,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
             Math.hypot(...entry.map((value, i) => value - from[i])) <= 3.1) });
       }
       if (interaction.protectedId !== protectedId) syncMasks();
-      interaction.controls(input.drivingControls());
+      interaction.controls(input.drivingControls(), activityBrake);
       dynamics.setSurfaceGrip?.(1 - (timeWeather?.rain ?? 0) * 0.12);
       dynamics.step(FIXED_STEP);
       models.stepDebris(FIXED_STEP);

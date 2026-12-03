@@ -1,4 +1,11 @@
-const shopIcons = {
+const markerIcons = {
+  'race-start': ['⚑', '#a8e8ff'],
+  'race-gate': ['◇', '#72d9fc'],
+  'taxi-stop': ['T', '#ffd383'],
+  'taxi-drop': ['T', '#96e9c2'],
+  jump: ['↗', '#ffbc87'],
+  'jump-done': ['↗', '#9de3bc'],
+  'atlas-tab': ['◆', '#c8afff'],
   store: ['M', '#f1d393'],
   armory: ['A', '#f8ae86'],
   atm: ['$', '#9de3bc'],
@@ -82,7 +89,7 @@ export function createMapView(city, navigation, settings) {
       'mission-start': '#efbc65', safehouse: '#9fe5fa',
     };
     for (const point of state.markers) {
-      const icon = shopIcons[point.kind];
+      const icon = markerIcons[point.kind];
       if (!icon) {
         blip(point, markerColors[point.kind] ?? '#d4a9ff', 4, point.kind !== 'mission-enemy');
         continue;

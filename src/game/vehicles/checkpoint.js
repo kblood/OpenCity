@@ -3,6 +3,7 @@ import { restoreDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
 import { DAMAGE_LABELS, hasChassisDamage } from './damage.js';
+import { EMPTY_PROGRESS } from '../activities/progress.js';
 
 const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 
@@ -25,7 +26,7 @@ function prepareEngineStages(records, vehicles) {
 }
 
 export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, retired = new Map(),
-  inventory, economy, timeWeather, ownership, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
+  inventory, economy, timeWeather, ownership, activities, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
   // Without `kerbSlots` the parked cars are the ones present now; saves that list no parked set assume them all.
@@ -39,6 +40,9 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       carCore.vehicles = carCore.vehicles.filter(car => saved.has(car.id));
       for (const car of carCore.vehicles) if (saved.get(car.id).ambient) car.running = false;
       carDynamics.vehicles = carDynamics.vehicles.filter(car => saved.has(car.id));
+      if (activities) for (const car of carDynamics.vehicles) {
+        car.occupants = car.occupants.filter(([, person]) => person === 'player');
+      }
       for (const car of retired.values()) {
         carCore.vehicles.push({ ...car.core, running: false });
         carDynamics.vehicles.push(car.dynamics);
@@ -170,9 +174,13 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
     },
   });
   if (economy) checkpoint.register('economy', economy);
+  if (activities) checkpoint.register('activities', activities);
   function restore(snapshot) {
     if (economy && snapshot?.state && Object.keys(snapshot.state).length === 1 && Object.hasOwn(snapshot.state, 'driving')) {
       snapshot = { ...snapshot, state: { ...snapshot.state, economy: { version: 1, cash: STARTING_CASH } } };
+    }
+    if (activities && snapshot?.state && !Object.hasOwn(snapshot.state, 'activities')) {
+      snapshot = { ...snapshot, state: { ...snapshot.state, activities: EMPTY_PROGRESS } };
     }
     checkpoint.restore(snapshot);
   }

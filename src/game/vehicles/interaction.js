@@ -120,6 +120,10 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
 
   return {
     nearby, toggle,
+    closeDoorLater(id, door) {
+      doors = doors.filter(item => item.id !== id || item.door !== door);
+      doors.push({ id, door, remaining: DOOR_TIME });
+    },
     forget(id) {
       doors = doors.filter(door => door.id !== id);
       if (protection?.id === id) protection = null;
@@ -138,9 +142,9 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     get seat() { return occupied?.seat ?? null; },
     get protectedId() { return protection?.id ?? null; },
     get active() { return Boolean(occupied || doors.length || protection); },
-    controls(input) {
+    controls(input, held = false) {
       if (occupied && occupied.seat === driverSeat(occupied.id)) core.setControls(occupied.id,
-        drivingControls(input, dynamics.state(occupied.id).speed, occupied.remaining > 0));
+        drivingControls(input, dynamics.state(occupied.id).speed, held || occupied.remaining > 0));
     },
     step(dt) {
       if (occupied?.remaining > 0) {

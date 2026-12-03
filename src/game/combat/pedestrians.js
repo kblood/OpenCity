@@ -1,5 +1,6 @@
 import { ARCHETYPES } from '../economy/model.js';
 import * as THREE from 'three';
+import { poseSeated } from '../vehicles/seated-pose.js';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { createNPCAnimator, measureCharacter } from '../../vendor/extensions/avatar/index.js';
 import { fkPositions } from '../../vendor/extensions/humanoid/index.js';
@@ -194,7 +195,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       fleeUntil: 0, pace: 1.08 + 0.13 * (actor.agent.index % 3), activity: 'idle', activityUntil: 0, crossingWait: null, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, nextHit: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
-      sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null,
+      sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null, riding: null,
       travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       walletClaimed: false, demandHeld: false, fixtureArchetype: null, generation: (actor.generation ?? 0) + 1 });
     plan(actor);
@@ -284,6 +285,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
 
   function expire(actor) {
     actor.expired = true;
+    if (actor.riding) actor.character.root.position.y = 0;
+    actor.riding = null;
     actor.root.visible = actor.visible = actor.near = false;
     actor.reactor?.dispose();
     actor.reactor = null;
@@ -304,7 +307,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
 
   function chooseLOD(observer) {
-    const sorted = actors.filter(actor => !actor.expired).map(actor => ({
+    const sorted = actors.filter(actor => !actor.expired && !actor.riding).map(actor => ({
       actor, distance: flatDistance(actor.agent.position, observer),
     })).sort((a, b) => a.distance - b.distance);
     visible.length = 0;
@@ -845,6 +848,46 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       stuck: actor.scripted?.stuck ?? 0, visible: actor.visible, mode: actor.mode, health: actor.health };
   }
 
+  function ride(id, pose) {
+    const actor = byId.get(id);
+    if (!actor || actor.expired || actor.agent.dead || actor.reactor) return false;
+    if (!actor.riding) {
+      if (!actor.character) return false;
+      removeBody(actor);
+      scheduler.spatial.remove(id);
+      actor.visible = false;
+      for (const list of [visible, simulated]) {
+        const index = list.indexOf(actor);
+        if (index >= 0) list.splice(index, 1);
+      }
+      actor.riding = poseSeated(actor.character);
+      actor.proxy.visible = false;
+      actor.root.visible = actor.character.root.visible = true;
+      actor.character.root.position.copy(actor.riding);
+      changed = true;
+    }
+    actor.mode = 'passenger';
+    actor.root.position.fromArray(pose.position);
+    actor.root.quaternion.fromArray(pose.quaternion);
+    return true;
+  }
+
+  function leaveRide(id, position, now) {
+    const actor = byId.get(id);
+    if (!actor?.riding) return;
+    const at = makePoint(...position);
+    const sidewalk = graph.nearest(at);
+    if (!sidewalk) return expire(actor);
+    const health = actor.health;
+    actor.character.root.position.y = 0;
+    actor.root.rotation.set(0, 0, 0);
+    recycle(actor, at, sidewalk.edge, sidewalk.position);
+    actor.health = health;
+    actor.protected = true;
+    if (actor.reserved) actor.deathAt = now + 8;
+    scheduler.invalidate('pedestrians');
+  }
+
   // Ambient pedestrians that a mugger may pick: alive, free, not police and not part of another scene.
   function candidates(x, z, radius) {
     return scheduler.spatial.query(x, z, radius, person => person.kind === 'pedestrian' && !person.agent.dead &&
@@ -978,6 +1021,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     generation(id) { return byId.get(id)?.generation; },
     crime: { script, walk, hold: holdActor, flee: (id, from, now) => fleeScripted(id, from, now), release, state: personState, candidates },
+    ride, leaveRide,
     get officers() { return actors.filter(actor => actor.guard && !actor.agent.dead)
       .map(actor => ({ id: actor.id, position: actor.agent.position, range: 48 })); },
     clearOfficers() {

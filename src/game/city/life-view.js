@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
-import { worldToPose } from '../../vendor/extensions/character-cc/vendor/cc/animation/canonical.js';
+import { poseSeated } from '../vehicles/seated-pose.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
 import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
 import { visualLOD } from '../vehicles/parking.js';
@@ -15,27 +15,6 @@ const POSE_DISTANCE = { HIGH: 28, MEDIUM: 22, LOW: 16, MINIMAL: 12 };
 const mask = new THREE.Object3D();
 const dummy = new THREE.Object3D();
 const signalDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-
-function poseDriver(character) {
-  const heads = character.restHeads();
-  const world = {};
-  const rest = new THREE.Vector3(), bone = new THREE.Vector3(), direction = new THREE.Vector3(), rotation = new THREE.Quaternion();
-  for (const [side, sign] of [['left', 1], ['right', -1]]) {
-    for (const [joint, end, vector] of [
-      ['UpperLeg', 'LowerLeg', [sign * 0.1, 0.14, 1]],
-      ['LowerLeg', 'Foot', [0, -0.61, 0.79]],
-      ['UpperArm', 'LowerArm', [sign * 0.16, -0.82, 0.59]],
-      ['LowerArm', 'Hand', [-sign * 0.34, 0.19, 1]],
-    ]) {
-      const id = side + joint;
-      rest.fromArray(heads[side + end]).sub(bone.fromArray(heads[id])).normalize();
-      direction.fromArray(vector).normalize();
-      world[id] = rotation.setFromUnitVectors(rest, direction).toArray();
-    }
-  }
-  character.applyPose({ joints: worldToPose(world) });
-  return new THREE.Vector3(0, -heads.hips[1] - 0.12, 0);
-}
 
 function railState(definition, angle, lampsOn, braking) {
   if (!roadStates.has(definition)) {
@@ -85,7 +64,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   }
   const drivers = result.map(({ value: character }) => {
     character.root.visible = false;
-    return { character, offset: poseDriver(character) };
+    return { character, offset: poseSeated(character, true) };
   });
   const palette = SKIN.map(value => new THREE.Color(value));
   const fabric = CLOTH.map(value => new THREE.Color(value));
