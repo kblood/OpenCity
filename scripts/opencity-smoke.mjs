@@ -81,7 +81,6 @@ async function captureTier(tier, first) {
     return now.quality === tier && now.frames > frames;
   }, tier, first ? 0 : old.frames);
   await waitFor(() => window.__opencity.getState().player.grounded);
-  if (tier === 'HIGH' || tier === 'MEDIUM') await waitFrames(2, tier);
   await delay(350);
   const baseline = await state();
   await delay(750);
@@ -92,7 +91,7 @@ async function captureTier(tier, first) {
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);
-  if (tier === 'LOW' || tier === 'MINIMAL') assert.equal(sample.frames - baseline.frames, 0, 'idle rendering must stop');
+  assert.equal(sample.frames - baseline.frames, 0, 'idle rendering must stop in the static fixture');
   if (tier === 'HIGH' || tier === 'MEDIUM') assert.ok(sample.shadowDraw?.calls > 0, 'include the shadow-map refresh in the report');
   else assert.equal(sample.shadowDraw, null);
   report.tiers[tier] = {
@@ -353,7 +352,7 @@ async function smoke() {
     report.checks.push('No console, page or asset errors');
     return;
   }
-  await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
+  await page.goto(new URL('?quality=high&debug=1&daySeconds=1e15', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   assert.equal((await state()).quality, 'HIGH');
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);

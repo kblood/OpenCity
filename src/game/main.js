@@ -15,6 +15,7 @@ import { vehicleModel } from './vehicles/catalog.js';
 import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
+import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { warmActivation, warmCityTiles } from './activation.js';
@@ -111,6 +112,7 @@ async function start() {
   const navigation = createNavigation({ THREE, scene, scheduler });
   let navigationHud, gamepad;
   const visibleAt = createVisibility(camera);
+  const renderVisibility = createRenderVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
   const test = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1' ? {} : undefined;
   const telemetry = params.get('telemetry') === '1'
@@ -124,6 +126,7 @@ async function start() {
   }
   let spectator;
   const traceActivation = test && params.get('activationTrace') === '1';
+  const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities;
@@ -252,10 +255,14 @@ async function start() {
     perf?.pause();
   }
 
+  function animatePlayerIdle() {
+    return settings.idleHz > 0 && (legacyRender || input.locked || gamepad?.using) && !vehicles.driving;
+  }
+
   function render(now, alpha) {
     const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
     const aiming = combat.aiming;
-    player.renderPose(alpha, dt, settings.idleHz > 0, aiming, combat.aimPoint, combat.reloading);
+    player.renderPose(alpha, dt, animatePlayerIdle(), aiming, combat.aimPoint, combat.reloading);
     vehicles.setWeatherLighting(timeWeather.lampsOn);
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
     const position = vehicles.target;
@@ -270,6 +277,7 @@ async function start() {
       dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
     navigationHud?.draw(now, level);
     combat.render(dt);
+    renderVisibility.update();
     const hud = vehicles.hud();
     elements['drive-hud'].hidden = elements['drive-keys'].hidden = !vehicles.driver;
     elements['walk-keys'].hidden = Boolean(drive);
@@ -288,7 +296,7 @@ async function start() {
     elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
     const stars = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
     if (elements.wanted.textContent !== stars) elements.wanted.textContent = stars;
-    life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined);
+    life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined, legacyRender);
     recording?.sample(now, position, drive?.id);
     beams.render(QUALITY_NAMES[level], timeWeather.lampsOn);
     if (drive) {
@@ -339,7 +347,7 @@ async function start() {
 
   function frame(now, forceRender = false) {
     raf = 0;
-    if (pausedAt !== undefined) return;
+    if (pausedAt !== undefined || document.hidden) return;
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
     recordingTime = now;
@@ -348,8 +356,9 @@ async function start() {
     if (economy?.arresting) input.clear();
     const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled, density: timeWeather.density, rain: timeWeather.rain,
-      running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
-    const combatChanged = combat.tick(now);
+      running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty, legacyRender,
+      inView: renderVisibility.includes });
+    const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
@@ -377,16 +386,20 @@ async function start() {
       movedInVehicle = vehicleOrbit.update(now, drive.speed, vehicleLook, input.lookBack);
     }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
-    const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0);
+    const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
+      animatePlayerIdle() || vehicleOrbit.animating);
+    const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0)
+      : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (forceRender || dirty || now - lastRender >= 2498 || lifeChanged || economyChanged || combatChanged || activityChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
-        now - lastRender >= idleDelay - 2) {
+    const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
+    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || combatChanged || activityChanged ||
+        movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     recordingTime = undefined;
-    if (active || missions?.active || activities?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
+    if (active || visibleMotion || missions?.active || activities?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
-      const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
+      const idleAt = (legacyRender ? lastRender : now) + idleDelay - 5;
       const next = Math.min(idleAt, vehicleOrbit.wakeAt, now + 2500);
       if (Number.isFinite(next)) idleTimer = setTimeout(wake, Math.max(0, next - gameTime()));
       if (!idleHz) {

@@ -168,8 +168,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
         for (const lod of lods) {
           const file = vehicleModelFile(definition, lod);
-          if (!files.has(file)) files.set(file, []);
-          if (lod > 0) files.get(file).push(simplifyFarWheels(id, lod));
+          if (!files.has(file)) files.set(file, new Set());
+          if (lod > 0) files.get(file).add(simplifyFarWheels(id, lod));
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
@@ -187,7 +187,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           if (batches) for (const simplified of asset.variants) {
             const staged = batches.warm(asset.root, simplified);
             try { yield staged; }
-            finally { for (const instance of staged.children) instance.dispose(); }
+            finally { staged.clear(); }
           }
         }
       })();

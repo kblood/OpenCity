@@ -23,6 +23,7 @@ const options = parseArgs({ options: {
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
   'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' }, 'emergency-continuous': { type: 'boolean' },
+  'legacy-render-wake': { type: 'boolean' }, 'freeze-idle-lighting': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -68,6 +69,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   headed: Boolean(options.headed), uncapped: Boolean(options.uncapped), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
   emergencyContinuous: Boolean(options['emergency-continuous']),
+  legacyRenderWake: Boolean(options['legacy-render-wake']), freezeIdleLighting: Boolean(options['freeze-idle-lighting']),
   executablePath, backends: [], errors: [] };
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
@@ -162,6 +164,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
   if (options['separate-roofs']) url.searchParams.set('cityRoofBatch', 'off');
   if (vehicleMode === 'control') url.searchParams.set('vehicleBatch', 'off');
   if (options['draw-profile']) url.searchParams.set('trace', '1');
+  if (options['legacy-render-wake']) url.searchParams.set('renderWake', 'legacy');
+  if (options['freeze-idle-lighting'] && scenario === 'idle') url.searchParams.set('daySeconds', '1e15');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
   if (options.hour !== undefined) url.searchParams.set('hour', options.hour);
@@ -280,6 +284,9 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode) {
   const checks = [];
   if (scenario === 'idle' || scenario === 'lineup') checks.push([!after.pointerLocked, 'mouse stayed released']);
   if (scenario === 'idle') checks.push([after.steps === before.steps, 'zero idle physics steps']);
+  if (scenario === 'idle' && options['freeze-idle-lighting'] && !options['legacy-render-wake']) {
+    checks.push([capture.renderCount === 0, 'settled static viewport submitted zero renders']);
+  }
   if (scenario === 'walk') checks.push([[after.player, ...legPeaks].some(p => Math.hypot(p[0] - fixture.position[0], p[2] - fixture.position[2]) > 1), 'walked at least one metre']);
   if (scenario === 'drive') {
     checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic'],
@@ -341,12 +348,12 @@ function markdown() {
   for (const { angle, browser, device, runs } of report.backends) {
     const fixtureLabel = (scenario, mode) => mode ? `${scenario} (${mode})` : scenario;
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
-      '', '| Tier | Scenario | Renders | Frame p50 / p95 / p99 ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
+      '', '| Tier | Scenario | Renders / s | Frame p50 / p95 / p99 / max ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
       '|---|---|---:|---:|---:|---:|---:|---:|');
     const percentiles = stats => [stats.p50, stats.p95, stats.p99].map(fmt).join(' / ');
     for (const { tier, scenario, vehicleMode, capture, summary: s } of runs) {
       const shadow = s.gpuPassesMs.shadows;
-      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${capture.renderCount} | ${percentiles(s.frameMs)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
+      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode)} | ${fmt(capture.renderCount * 1000 / capture.elapsedMs)} | ${percentiles(s.frameMs)} / ${fmt(s.frameMs.max)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
     }
     lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
       '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Emergency | Render submit |',

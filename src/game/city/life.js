@@ -80,6 +80,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
   let nextSoundTraffic = -Infinity;
   let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
+  let visibleTraffic = false, visibleTrafficMotion = false, visibleResponse = false;
   let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
 
   function lineOfSight(a, b) {
@@ -530,6 +531,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
+    get visualActivity() { return visibleTrafficMotion || visibleResponse; },
     get crime() { return crimes; },
     serviceBayClear(point) {
       return !scheduler.spatial.query(point.x, point.z, 7, item => item.kind === 'traffic').length;
@@ -556,7 +558,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
       return true;
     },
-    tick(now, { running, enabled: ambient, observer, lodDirty, density, rain }) {
+    tick(now, { running, enabled: ambient, observer, lodDirty, density, rain, legacyRender, inView }) {
       time = now;
       emergency.syncTime(now, ambient);
       watched = observer;
@@ -583,12 +585,31 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
       lastWasActive = active;
       if (moved) nextGraphics = -Infinity;
-      return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
+      if (legacyRender) return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
+      const hadTraffic = visibleTraffic;
+      visibleTraffic = visibleTrafficMotion = visibleResponse = false;
+      if (active) {
+        const { draw } = TRAFFIC_QUALITY[quality];
+        for (const car of traffic.cars) {
+          if (dist(car.pose, observer) >= draw || !inView(car.pose, 4) || city.isLoaded?.(car.pose) === false) continue;
+          visibleTraffic = true;
+          if (Math.abs(car.speed) > 0.05 || car.response?.siren || car.role === 'police' || car.role === 'roadblock') {
+            visibleTrafficMotion = true;
+            break;
+          }
+        }
+        visibleResponse = emergency.visibleActivity(observer, Math.max(draw, 56), inView);
+      }
+      const signalChanged = active && !visibleTrafficMotion && view.signalsChanged(traffic, inView);
+      if (hadTraffic !== visibleTraffic || signalChanged) nextGraphics = -Infinity;
+      return context.didLOD || hadTraffic !== visibleTraffic || wasActive !== active || signalChanged;
     },
-    render(observer, lampsOn = false, collectBeam) {
-      if (time < nextGraphics) return;
+    render(observer, lampsOn = false, collectBeam, legacyRender) {
+      emergency.render(time, active, legacyRender);
+      if (!visibleTrafficMotion && time < nextGraphics) return;
       const start = performance.now();
-      rendered = view.render(traffic, observer, quality, time, TRAFFIC_QUALITY[quality].draw, lampsOn, collectBeam);
+      rendered = view.render(traffic, observer, quality, time, TRAFFIC_QUALITY[quality].draw, lampsOn, collectBeam,
+        !legacyRender && active);
       visualCalls++;
       visualMs += performance.now() - start;
       nextGraphics = active ? time + 1 / TRAFFIC_QUALITY[quality].hz[0] - 0.002 : Infinity;

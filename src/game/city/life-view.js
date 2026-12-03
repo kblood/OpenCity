@@ -16,6 +16,30 @@ const POSE_DISTANCE = { HIGH: 28, MEDIUM: 22, LOW: 16, MINIMAL: 12 };
 const mask = new THREE.Object3D();
 const dummy = new THREE.Object3D();
 const signalDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const lerp = THREE.MathUtils.lerp;
+
+function renderPose(car, samples, time) {
+  const pose = car.pose;
+  let sample = samples.get(car.id);
+  if (!sample) {
+    sample = { at: car.last, from: { ...pose }, to: { ...pose }, pose: {} };
+    samples.set(car.id, sample);
+  }
+  if (sample.at !== car.last) {
+    Object.assign(sample.from, sample.to);
+    Object.assign(sample.to, pose);
+    sample.at = car.last;
+  }
+  const t = THREE.MathUtils.clamp((time - sample.at) / Math.max(0.001, car.due - sample.at), 0, 1);
+  const turn = sample.to.yaw - sample.from.yaw;
+  return Object.assign(sample.pose, {
+    x: lerp(sample.from.x, sample.to.x, t),
+    y: lerp(sample.from.y ?? 0, sample.to.y ?? 0, t),
+    z: lerp(sample.from.z, sample.to.z, t),
+    yaw: sample.from.yaw + Math.atan2(Math.sin(turn), Math.cos(turn)) * t,
+    pitch: lerp(sample.from.pitch ?? 0, sample.to.pitch ?? 0, t),
+  });
+}
 
 function railState(definition, angle, lampsOn, braking, door) {
   if (!roadStates.has(definition)) {
@@ -70,7 +94,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   });
   const palette = SKIN.map(value => new THREE.Color(value));
   const fabric = CLOTH.map(value => new THREE.Color(value));
-  const props = new Map();
+  const props = new Map(), samples = new Map();
   const hardware = new THREE.MeshStandardMaterial({ color: '#303c3f', roughness: 0.79 });
   const bulbs = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   const people = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.87 });
@@ -84,7 +108,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   const proxyBodies = instance(scene, 'Distant driver bodies', new THREE.BoxGeometry(0.33, 0.4, 0.22), people, PROXY_CAPACITY);
   // A dark cap of hair, so a head reads against the pale seats and window glass.
   const proxyHair = instance(scene, 'Distant driver hair', new THREE.BoxGeometry(0.2, 0.09, 0.21), new THREE.MeshStandardMaterial({ color: '#241c18', roughness: 0.9 }), PROXY_CAPACITY);
-  const cachedSignals = { x: Infinity, z: Infinity, phase: '', budget: 0 };
+  const cachedSignals = { x: Infinity, z: Infinity, budget: 0, nearby: [], phases: new Map() };
   const display = [];
   // Seats drawn per car at the last render (a seated driver, a driver pose or a distant proxy each count one); the browser sweep
   // compares it with the seats the car should have.
@@ -99,20 +123,24 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   function retire(id) {
     props.get(id)?.dispose();
     props.delete(id);
+    samples.delete(id);
     occupancy.delete(id);
   }
 
   function drawSignals(traffic, observer, distance) {
     const centerX = Math.floor(observer.x / 6), centerZ = Math.floor(observer.z / 6);
-    const nearby = [...traffic.network.intersections.values()].filter(item =>
-      item.mode === 'signal' && Math.hypot(item.x - observer.x, item.z - observer.z) <= distance + 8);
-    const key = nearby.map(item => `${item.id}:${traffic.phase(item.id).green || '-'}`).join(',');
-    if (cachedSignals.x === centerX && cachedSignals.z === centerZ && cachedSignals.phase === key && cachedSignals.budget === distance) return;
-    Object.assign(cachedSignals, { x: centerX, z: centerZ, phase: key, budget: distance });
+    const newArea = cachedSignals.x !== centerX || cachedSignals.z !== centerZ || cachedSignals.budget !== distance;
+    if (newArea) {
+      const nearby = [...traffic.network.intersections.values()].filter(item =>
+        item.mode === 'signal' && Math.hypot(item.x - observer.x, item.z - observer.z) <= distance + 8);
+      Object.assign(cachedSignals, { x: centerX, z: centerZ, budget: distance, nearby });
+    } else if (!signalsChanged(traffic)) return;
+    cachedSignals.phases.clear();
     let count = 0;
     const control = city.grid.roadWidth / 2 + 0.6;
-    for (const item of nearby) {
+    for (const item of cachedSignals.nearby) {
       const phase = traffic.phase(item.id);
+      cachedSignals.phases.set(item.id, phase.green);
       for (const [dx, dz] of signalDirections) {
         const x = item.x - dx * control - dz * control;
         const z = item.z - dz * control + dx * control;
@@ -130,10 +158,16 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
     finish(lamps, count, true);
   }
 
+  function signalsChanged(traffic, inView) {
+    return cachedSignals.nearby.some(item =>
+      (!inView || inView(item, 7)) && cachedSignals.phases.get(item.id) !== traffic.phase(item.id).green);
+  }
+
   return {
     get warmRoots() { return drivers.map(({ character }) => character.root); },
+    signalsChanged,
     occupancy,
-    render(traffic, observer, quality, time, draw, lampsOn, collectBeam) {
+    render(traffic, observer, quality, time, draw, lampsOn, collectBeam, interpolate) {
       display.length = 0;
       for (const car of traffic.cars) {
         const distance = Math.hypot(car.pose.x - observer.x, car.pose.z - observer.z);
@@ -157,7 +191,8 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         model.setQuality(quality);
         model.setLOD(visualLOD(distance, quality, { currentLOD: model.lod, limit: draw }));
         const physical = vehicles.trafficState(car.id);
-        const { x, y = 0, z, yaw, pitch = 0 } = car.pose;
+        if (physical) samples.delete(car.id);
+        const { x, y = 0, z, yaw, pitch = 0 } = interpolate && !physical ? renderPose(car, samples, time) : car.pose;
         const sin = Math.sin(pitch / 2), cos = Math.cos(pitch / 2);
         const state = physical ?? { position: [x, y, z], quaternion: [
           sin * Math.cos(yaw / 2), cos * Math.sin(yaw / 2), -sin * Math.sin(yaw / 2), cos * Math.cos(yaw / 2)],

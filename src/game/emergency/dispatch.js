@@ -67,6 +67,8 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
 
   function walk(call, goal, dt, now) {
     const { position } = call;
+    call.previous = { ...position };
+    call.movedAt = now;
     const distance = flatDistance(position, goal);
     if (distance > .025) {
       call.yaw = Math.atan2(goal.x - position.x, goal.z - position.z);
@@ -120,10 +122,6 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
       const action = call.role === 'fire' ? 'water' : 'treat';
       call.yaw = Math.atan2(point.x - call.position.x, point.z - call.position.z);
       call.crew.pose(call.position, call.yaw, 0, action);
-      if (action === 'water') {
-        visuals.spray({ ...call.position, y: call.position.y + 1.15 }, point, now, quality, active.size);
-        spraying = true;
-      }
       if (now - call.workedAt < 1.65) return;
       const success = call.role === 'fire' ? combat.extinguish(call.id) : patients.release(call.id, call.generation, true);
       if (success) {
@@ -200,6 +198,40 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
   ];
   return {
     syncTime(now, ambient) { time = now; enabled = ambient; },
+    visibleActivity(observer, range, inView) {
+      for (const call of active.values()) {
+        if (!call.crew || flatDistance(call.position, observer) > range) continue;
+        if (inView(call.position, 1.5)) return true;
+        const point = call.phase === 'working' && call.role === 'fire' && target(call);
+        if (point && inView(point, 1.5)) return true;
+      }
+      return false;
+    },
+    render(now, running, legacyRender) {
+      if (spraying) {
+        visuals.clearWater();
+        spraying = false;
+      }
+      if (!running) return;
+      for (const call of active.values()) {
+        if (!call.crew) continue;
+        const { position, previous, movedAt, yaw } = call;
+        if (call.phase === 'working') {
+          const action = call.role === 'fire' ? 'water' : 'treat';
+          call.crew.pose(position, yaw, legacyRender ? 0 : Math.sin(now * 8), action);
+          const point = action === 'water' && target(call);
+          if (point) {
+            visuals.spray({ ...position, y: position.y + 1.15 }, point, now, quality, active.size);
+            spraying = true;
+          }
+        } else if (previous && !legacyRender) {
+          const t = Math.max(0, Math.min(1, (now - movedAt) * 14));
+          const at = { x: previous.x + (position.x - previous.x) * t,
+            y: previous.y + (position.y - previous.y) * t, z: previous.z + (position.z - previous.z) * t };
+          call.crew.pose(at, yaw, Math.sin(now * 12));
+        }
+      }
+    },
     clear,
     setQuality(tier) {
       quality = tier;

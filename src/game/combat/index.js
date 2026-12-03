@@ -488,7 +488,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       return Math.max(pedestrians.moving ? quality.hz : 0,
         now < aidUntil || states.some(state => state.snapshot().reloadAt !== null) ? 10 : 0);
     },
-    tick(time) {
+    tick(time, inView) {
       now = time / 1000;
       const dt = Math.min(0.25, Math.max(0, now - last));
       last = now;
@@ -511,7 +511,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         dirty = true;
       }
       const observer = vehicles.target;
-      dirty = pedestrians.tick(now, dt) || dirty;
+      dirty = pedestrians.tick(now, dt, inView) || dirty;
       collect(observer);
       dirty = fire.tick(dt) || dirty;
       if (gore && gore.stats().particles > 0) { gore.update(Math.min(dt, 0.1)); dirty = true; }

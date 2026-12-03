@@ -77,6 +77,8 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     parent.add(node);
   }
   const batches = createVehicleBatches(scene);
+  const warmRoot = batches.warm(source, false);
+  const warmed = [...warmRoot.children];
   const cars = [-1.5, 1.5].map(x => {
     const root = source.clone();
     root.position.set(x, 0, -6);
@@ -95,6 +97,8 @@ test('pristine cars batch opaque parts and restore the shared originals before d
   try {
     cars[0].root.getObjectByName('Wheel_FL').position.y = 0.25;
     const meshes = draw();
+    assert.deepEqual(meshes, warmed, 'use the staged instance buffers in the live scene');
+    assert.equal(warmRoot.children.length, 0);
     assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2]);
     assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 24]);
     const color = new THREE.Color();
@@ -106,6 +110,14 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     assert.equal(matrix.elements[13], 0.25);
     wheelMesh.getMatrixAt(1, matrix);
     assert.equal(matrix.elements[13], 0);
+    const uploads = () => meshes.map(mesh => [mesh.instanceMatrix.version, mesh.instanceColor.version]);
+    const uploaded = uploads();
+    draw();
+    assert.deepEqual(uploads(), uploaded, 'stationary cars need no new matrix or paint uploads');
+    cars[0].root.getObjectByName('Wheel_FL').position.y = 0.5;
+    draw();
+    assert.equal(wheelMesh.instanceMatrix.version, uploaded[meshes.indexOf(wheelMesh)][0] + 1);
+    assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
     const { root, setBatched } = cars[0];
     assert.equal(root.getObjectByName('Body').layers.mask, 0);
     assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);

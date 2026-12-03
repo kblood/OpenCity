@@ -14,6 +14,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
   let cloud = 0;
   let rain = 0;
   let last = now;
+  let litHour;
   const direction = new THREE.Vector3();
   const moon = new THREE.DirectionalLight('#a5bdff');
   const ambient = new THREE.AmbientLight('#a6b6d5');
@@ -54,6 +55,16 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
     get density() { return 0.62 + 0.38 * smooth(Math.sin((hour - 6) / 24 * TAU), -0.55, 0.52); },
     get lampsOn() { return Math.sin((hour - 6) / 24 * TAU) < 0.16 || rain > 0.15; },
     get rain() { return rain; },
+    get animating() {
+      const elevation = Math.sin((hour - 6) / 24 * TAU);
+      return rain > 0.002 || weather === 'rain' ||
+        Math.abs(Number(weather !== 'clear') - cloud) > 0.003 ||
+        dayLength < 240 || Math.abs(elevation) < 0.42 && dayLength < 3600;
+    },
+    get lightingChanged() {
+      const hours = Math.abs(hour - (litHour ?? hour));
+      return Math.min(hours, 24 - hours) >= 0.025;
+    },
     get dark() { return 1 - smooth(direction.y, -0.10, 0.18); },
     get hour() { return hour; },
     get weather() { return weather; },
@@ -71,6 +82,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
       updateClock();
     },
     light(camera, tier) {
+      litHour = hour;
       const angle = (hour - 6) / 24 * TAU;
       direction.set(Math.cos(angle), Math.sin(angle), -0.39).normalize();
       const daylight = smooth(direction.y, -0.18, 0.24);

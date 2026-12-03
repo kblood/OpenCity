@@ -7,19 +7,39 @@ export const batchVehicles = params.get('test') !== '1' || params.get('vehicleBa
 const paint = material => material.name === 'Paint' || material.name === 'Paint_DeepPetrol_MetallicClearcoat';
 const wheel = name => /^(?:Wheel|Steer)_(?:FL|FR|RL|RR)$/.test(name);
 const keepSeparate = name => /^(?:Lamp_|Cargo$|CargoVolume$)/.test(name);
+const RESERVE = 8;
 const layout = geometry => JSON.stringify([Boolean(geometry.index), Object.entries(geometry.attributes)
   .map(([name, attribute]) => [name, attribute.itemSize, attribute.normalized,
     (attribute.array ?? attribute.data.array).constructor.name]).sort()]);
+
+const matrix = new Float32Array(16);
+const color = new Float32Array(3);
+
+function writeInstance(attribute, index, values) {
+  const { array, itemSize } = attribute;
+  const offset = index * itemSize;
+  for (let i = 0; i < itemSize; i++) {
+    if (array[offset + i] === values[i]) continue;
+    array.set(values, offset);
+    attribute.addUpdateRange(offset, itemSize);
+    return true;
+  }
+  return false;
+}
 
 function makeInstances(geometry, material, capacity, tinted) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = 'Vehicle batches';
   mesh.count = 0;
   mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.matrixWorldAutoUpdate = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceMatrix.onUpload(() => mesh.instanceMatrix.clearUpdateRanges());
   if (tinted) {
     mesh.setColorAt(0, new THREE.Color());
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.instanceColor.onUpload(() => mesh.instanceColor.clearUpdateRanges());
   }
   return mesh;
 }
@@ -27,7 +47,7 @@ function makeInstances(geometry, material, capacity, tinted) {
 export function createVehicleBatches(scene) {
   const templates = new WeakMap(), batches = new Set(), cars = new Set(), visibleBatches = new Set();
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
-  const tintMaterials = new Map();
+  const batchMaterials = new Map();
   const beforeRender = scene.onBeforeRender;
 
   // The renderer has updated both the scene and camera matrices at this point.
@@ -53,24 +73,23 @@ export function createVehicleBatches(scene) {
       }
       if (!mesh || instances.length > mesh.instanceMatrix.count) {
         if (mesh) { mesh.removeFromParent(); mesh.dispose(); }
-        mesh = batch.mesh = makeInstances(geometry, material, Math.max(instances.length, (mesh?.instanceMatrix.count ?? 2) * 2), tinted);
-        scene.add(mesh);
+        mesh = batch.mesh = makeInstances(geometry, material, Math.max(instances.length, (mesh?.instanceMatrix.count ?? RESERVE / 2) * 2), tinted);
       }
+      if (mesh.parent !== scene) scene.add(mesh);
       mesh.count = instances.length;
       mesh.visible = true;
+      let matricesChanged = false, colorsChanged = false;
       for (let i = 0; i < instances.length; i++) {
-        const { anchor, color } = instances[i];
-        mesh.setMatrixAt(i, anchor.matrixWorld);
-        if (tinted) mesh.setColorAt(i, color);
+        const instance = instances[i];
+        matrix.set(instance.anchor.matrixWorld.elements);
+        matricesChanged = writeInstance(mesh.instanceMatrix, i, matrix) || matricesChanged;
+        if (tinted) {
+          instance.color.toArray(color);
+          colorsChanged = writeInstance(mesh.instanceColor, i, color) || colorsChanged;
+        }
       }
-      mesh.instanceMatrix.clearUpdateRanges();
-      mesh.instanceMatrix.addUpdateRange(0, mesh.count * 16);
-      mesh.instanceMatrix.needsUpdate = true;
-      if (tinted) {
-        mesh.instanceColor.clearUpdateRanges();
-        mesh.instanceColor.addUpdateRange(0, mesh.count * 3);
-        mesh.instanceColor.needsUpdate = true;
-      }
+      if (matricesChanged) mesh.instanceMatrix.needsUpdate = true;
+      if (colorsChanged) mesh.instanceColor.needsUpdate = true;
     }
   }
 
@@ -117,12 +136,14 @@ export function createVehicleBatches(scene) {
         if (geometries.length > 1) for (const part of geometries) part.dispose();
         if (!geometry) continue;
         const tinted = paint(material);
-        if (tinted && !tintMaterials.has(material)) {
-          const white = material.clone();
-          white.color.set(0xffffff);
-          tintMaterials.set(material, white);
+        if (!batchMaterials.has(material)) {
+          // Three stores the current instancing variant on the material. Sharing the same
+          // instance with ordinary GLTF meshes makes it switch programs and setup repeatedly.
+          const instanced = material.clone();
+          if (tinted) instanced.color.set(0xffffff);
+          batchMaterials.set(material, instanced);
         }
-        const batch = { geometry, material: tintMaterials.get(material) ?? material, tinted, instances: [] };
+        const batch = { geometry, material: batchMaterials.get(material), tinted, instances: [] };
         batches.add(batch);
         parts.push({ anchor: anchor === source ? null : anchor.name, nodes, batch });
       }
@@ -136,20 +157,30 @@ export function createVehicleBatches(scene) {
   return {
     bind(root, source, paintColor, simplified) {
       const { parts, omitted, bounds } = template(source, simplified);
-      const color = new THREE.Color(paintColor);
+      const tint = new THREE.Color(paintColor);
       const car = { root, bounds, parts: parts.map(({ anchor, batch }) => ({
-        anchor: anchor ? root.getObjectByName(anchor) : root, batch, color,
+        anchor: anchor ? root.getObjectByName(anchor) : root, batch, color: tint,
       })) };
-      const nodes = [...parts.flatMap(part => part.nodes), ...omitted].map(name => root.getObjectByName(name));
+      const nodes = [...parts.flatMap(part => part.nodes), ...omitted].map(name => {
+        const node = root.getObjectByName(name);
+        return { node, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
+      });
       let active = false;
       return enabled => {
         if (active === enabled) return;
         active = enabled;
         if (enabled) {
-          for (const node of nodes) node.layers.disable(0);
+          for (const { node } of nodes) {
+            node.layers.disable(0);
+            node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+          }
           cars.add(car);
         } else {
-          for (const node of nodes) node.layers.enable(0);
+          for (const { node, matrixAutoUpdate, matrixWorldAutoUpdate } of nodes) {
+            node.layers.enable(0);
+            node.matrixAutoUpdate = matrixAutoUpdate;
+            node.matrixWorldAutoUpdate = matrixWorldAutoUpdate;
+          }
           cars.delete(car);
           if (!cars.size) {
             for (const batch of visibleBatches) {
@@ -165,7 +196,8 @@ export function createVehicleBatches(scene) {
       const root = new THREE.Group();
       const identity = new THREE.Matrix4();
       for (const { batch } of template(source, simplified).parts) {
-        const mesh = makeInstances(batch.geometry, batch.material, 1, batch.tinted);
+        if (batch.mesh) continue;
+        const mesh = batch.mesh = makeInstances(batch.geometry, batch.material, RESERVE, batch.tinted);
         mesh.count = 1;
         mesh.setMatrixAt(0, identity);
         root.add(mesh);
@@ -179,11 +211,11 @@ export function createVehicleBatches(scene) {
         batch.mesh?.dispose();
         batch.geometry.dispose();
       }
-      for (const material of tintMaterials.values()) material.dispose();
+      for (const material of batchMaterials.values()) material.dispose();
       batches.clear();
       cars.clear();
       visibleBatches.clear();
-      tintMaterials.clear();
+      batchMaterials.clear();
     },
   };
 }

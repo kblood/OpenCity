@@ -153,6 +153,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
   const ambient = actors.filter(actor => !actor.reserved);
   const visible = [], simulated = [], local = [];
+  let visibleMotion = false;
   const steer = { agents: [], player: { active: false }, nav: null, tickDt: 0.05 };
   const prevObserver = new THREE.Vector3(Infinity, Infinity, Infinity);
   const blocked = (a, b) => physics.raycast(asArray(a), asArray(b), { mask: COLLISION.city });
@@ -1036,7 +1037,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           intentionalRoadUse: (responding || state === 'held') && kind !== 'pedestrian' };
       }
     },
-    get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.root); },
+    get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.character.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active, nextDensity = 1, wetness = 0) {
       rain = wetness;
@@ -1149,7 +1150,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       return direct.map(actor => ({ id: actor.id, delay: 1.15 + actor.rng.next() * 0.9 }));
     },
-    tick(now, dt) {
+    tick(now, dt, inView) {
       let dirty = changed;
       changed = false;
       for (const actor of actors) {
@@ -1162,18 +1163,20 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         dirty = true;
       }
       if (!context?.active) moving = false;
+      visibleMotion = false;
       for (const actor of visible) {
         if (actor.expired || actor.agent.dead || actor.injury) continue;
         if (moving || actor.reactor || !actor.lastPose) {
           present(actor, now);
           if (!actor.hiddenSimulated || actor.reactor) {
             animate(actor, now, dt);
+            visibleMotion ||= moving && (inView?.(actor.root.position) ?? true);
           } else if (actor.lastPose) {
             actor.lastPose = actor.contacts = null;
             actor.renderSpeed = actor.clipSpeed = 0;
             if (actor.near) actor.animator.reset();
           }
-          dirty ||= moving;
+          dirty ||= inView ? visibleMotion : moving;
         } else {
           actor.renderSpeed = actor.clipSpeed = 0;
         }
@@ -1237,6 +1240,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         .map(actor => ({ id: actor.id, position: asArray(actor.agent.position) }));
     },
     get moving() { return moving; },
+    get visualActivity() { return visibleMotion; },
     get physical() { return visible.some(actor => actor.reactor?.ragdollActive); },
     get reacting() { return visible.some(actor => actor.reactor && actor.reactor.state !== 'standing'); },
     stats(now) {

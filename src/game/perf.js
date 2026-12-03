@@ -30,7 +30,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   parent.append(panel);
 
   let samples = [], startTime = performance.now(), startGpu = { ...gpu.counts };
-  let rafCount = 0, renderCount = 0, lastRender, frame, latest, lastHud = -Infinity, disposed = false;
+  let rafCount = 0, renderCount = 0, callbackTotalMs = 0, lastRender, frame, latest, lastHud = -Infinity, disposed = false;
   let hudTimer;
 
   const restore = [];
@@ -108,6 +108,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     startTime = performance.now();
     samples = [];
     rafCount = renderCount = 0;
+    callbackTotalMs = 0;
     lastRender = undefined;
     previousRenderer = renderStats(renderer);
   }
@@ -118,7 +119,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     return {
       schema: 1, ...getContext(), device, timerQuery: gpu.supported,
       viewport: { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight, pixelRatio: renderer.getPixelRatio() },
-      elapsedMs: performance.now() - startTime, rafCount, renderCount, droppedRows: renderCount - rows.length,
+      elapsedMs: performance.now() - startTime, rafCount, renderCount, callbackTotalMs, droppedRows: renderCount - rows.length,
       queries: { ...Object.fromEntries(Object.entries(gpu.counts).map(([name, count]) => [name, count - startGpu[name]])),
         pending: gpu.pending },
       latestRenderer: latest?.renderer ?? null, samples: rows,
@@ -187,9 +188,11 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
 
   function endFrame() {
     rafCount++;
+    const callbackMs = performance.now() - frame.start;
+    callbackTotalMs += callbackMs;
     if (frame.sample) {
       latest = frame.sample;
-      latest.callbackMs = performance.now() - frame.start;
+      latest.callbackMs = callbackMs;
       samples[renderCount % MAX_SAMPLES] = latest;
       renderCount++;
       if (frame.now - lastHud >= 250) updateHud();

@@ -114,7 +114,8 @@ export function createResponseVisuals(scene) {
           torso.rotation.x = action === 'treat' ? .74 : action === 'water' ? .14 : 0;
           torso.position.y = action === 'treat' ? .49 : .79;
           legs.forEach((leg, i) => { leg.rotation.x = action === 'treat' ? -.62 : stride * (i ? -.55 : .55); });
-          arms.forEach((arm, i) => { arm.rotation.x = action ? -1.31 : stride * (i ? .41 : -.41); });
+          arms.forEach((arm, i) => { arm.rotation.x = action ? -1.31 + stride * (action === 'treat' ? .12 : .035) * (i ? 1 : -1)
+            : stride * (i ? .41 : -.41); });
         },
         dispose() { group.removeFromParent(); },
       };
