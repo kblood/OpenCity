@@ -5,6 +5,7 @@ import { effectiveConfig, resolveGoreConfig } from '../../vendor/extensions/gore
 import { AIM_HEIGHT, AIM_SHOULDER } from '../camera.js';
 import { COLLISION } from '../physics.js';
 import { createCitySound } from '../sound/city.js';
+import { setHudHidden, setHudText } from '../hud-values.js';
 import { mountSoundSettings } from '../sound/settings.js';
 import '../sound/settings.css';
 import { BLUNT_MIN_SPEED, bluntGore, createBluntCooldown } from './impact-gore.js';
@@ -574,21 +575,21 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
-      const state = weapon?.snapshot();
+      const state = visible ? weapon.snapshot() : null;
       const controls = selected < 0 ? 'Block / Punch' : 'Aim / Fire';
       if (hud['combat-controls'].textContent !== controls) hud['combat-controls'].textContent = controls;
       const supplyLabel = selected < 0 && !vehicles.driving ? 'Stamina' : 'Ammo';
       if (hud.ammo.previousElementSibling.textContent !== supplyLabel) hud.ammo.previousElementSibling.textContent = supplyLabel;
-      hud.health.textContent = Math.ceil(health);
-      hud.armor.textContent = Math.ceil(armor);
-      hud.weapon.textContent = visible ? profile.name : selected < 0 && !vehicles.driving ? 'Fists' : 'Holstered';
-      hud.ammo.textContent = visible ? state.reloadAt !== null ? 'Reloading…' : `${state.rounds} / ${state.reserve} · ${state.mode}` :
-        selected < 0 && !vehicles.driving ? melee.hud : '—';
-      hud.crosshair.hidden = !aiming;
+      setHudText(hud.health, Math.ceil(health));
+      setHudText(hud.armor, Math.ceil(armor));
+      setHudText(hud.weapon, visible ? profile.name : selected < 0 && !vehicles.driving ? 'Fists' : 'Holstered');
+      setHudText(hud.ammo, visible ? state.reloadAt !== null ? 'Reloading…' : `${state.rounds} / ${state.reserve} · ${state.mode}` :
+        selected < 0 && !vehicles.driving ? melee.hud : '—');
+      setHudHidden(hud.crosshair, !aiming);
       hud.crosshair.classList.toggle('hit', now < hitUntil);
       hud.fade.classList.toggle('dead', deadAt !== null);
-      hud.fade.textContent = deadAt !== null ? 'Hospital transport' : '';
-      hud['ammo-notice'].hidden = now >= aidUntil;
+      setHudText(hud.fade, deadAt !== null ? 'Hospital transport' : '');
+      setHudHidden(hud['ammo-notice'], now >= aidUntil);
       wasAiming = aiming;
     },
     aimAt(point) {
@@ -601,6 +602,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       wake();
     },
     audioStats: audio.stats,
+    instrumentAudio(wrap) {
+      const original = audio.update;
+      audio.update = wrap(original);
+      return () => { audio.update = original; };
+    },
     stats() {
       return {
         selected: api.selectedWeapon, drawn, aiming: api.aiming, shots, lastShot,

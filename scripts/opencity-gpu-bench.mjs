@@ -26,6 +26,8 @@ const options = parseArgs({ options: {
   'legacy-render-wake': { type: 'boolean' }, 'freeze-idle-lighting': { type: 'boolean' },
   'compare-city': { type: 'boolean' }, 'ambient-off': { type: 'boolean' }, repeat: { type: 'string', default: '1' },
   'compare-traffic-batches': { type: 'boolean' },
+  'results-dir': { type: 'string' },
+  'overlap-activation': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -34,7 +36,7 @@ if (options['out-dir'] !== undefined) {
   assert.ok(subdirectory && subdirectory !== '..' && !subdirectory.startsWith(`..${sep}`) && !isAbsolute(subdirectory),
     '--out-dir must point to a dedicated directory within test-results');
 }
-const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
+const resultsDir = resolve(root, options['results-dir'] ?? (existingDist ? 'test-results/t6a/c' : 'test-results/gpu'));
 const warmupMs = Number(options.warmup) * 1000;
 const durationMs = Number(options.duration) * 1000;
 const repeats = Number(options.repeat);
@@ -46,7 +48,7 @@ const selection = (value, allowed) => {
 };
 const angles = selection(options.angles, ['default', 'd3d11', 'vulkan']);
 const tiers = selection(options.tiers, ['high', 'medium', 'low', 'minimal']);
-const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency', 'crowd']);
+const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency', 'crowd', 'melee']);
 assert.ok(!(options['compare-vehicles'] && options['compare-traffic-batches']), 'Choose one vehicle comparison');
 assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 60_000, 'Warm-up must be 0–60 seconds');
 assert.ok(Number.isFinite(durationMs) && durationMs >= 1_000 && durationMs <= 60_000, 'Duration must be 1–60 seconds');
@@ -73,6 +75,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
   headed: Boolean(options.headed), uncapped: Boolean(options.uncapped), activationTrace: Boolean(options['activation-trace']),
   activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
+  overlapActivation: Boolean(options['overlap-activation']),
   emergencyContinuous: Boolean(options['emergency-continuous']),
   legacyRenderWake: Boolean(options['legacy-render-wake']), freezeIdleLighting: Boolean(options['freeze-idle-lighting']),
   compareCity: Boolean(options['compare-city']), ambientOff: Boolean(options['ambient-off']), repeats,
@@ -114,8 +117,11 @@ function summarize(capture, events) {
   const group = selector => Object.fromEntries(keys(selector).map(key => [key, distribution(samples.map(row => selector(row)?.[key]))]));
   const explosions = events.filter(event => event.type === 'combat:explosion' && event.atMs >= 0 && event.atMs <= capture.elapsedMs);
   const activationEvents = new Set(['police:on-foot', 'vehicle:lod', 'traffic:route']);
+  const spikes = samples.flatMap((row, index) => row.frameMs > 25 ? [{ index, atMs: row.atMs, ms: row.frameMs,
+    events: events.filter(event => event.atMs >= (samples[index - 1]?.atMs ?? row.atMs - row.frameMs) && event.atMs <= row.atMs) }] : []);
   return {
     frameMs: distribution(samples.map(row => row.frameMs)), callbackMs: distribution(samples.map(row => row.callbackMs)),
+    spikes, framesOver25: spikes.length, framesOver33: spikes.filter(row => row.ms > 33).length,
     cpuMs: group(row => row.cpuMs), gpuMs: distribution(samples.map(row => row.gpuMs)), gpuPassesMs: group(row => row.gpuPassesMs),
     renderer: group(row => row.renderer),
     activationWindows: options['activation-trace'] ? events.filter(event => activationEvents.has(event.type))
@@ -163,7 +169,7 @@ async function prepareEmergency(page, fixture) {
   }, person);
 }
 
-async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityMode, repeat) {
+async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityMode, repeat, startTimeline) {
   const url = new URL(base);
   if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
@@ -190,7 +196,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('OpenCity '))
       .map(entry => [entry.name, entry.duration]),
   ));
-  await page.evaluate(() => window.__opencity.waitForActivation());
+  if (!options['overlap-activation']) await page.evaluate(() => window.__opencity.waitForActivation());
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
   if (backend.angle !== 'default') assert.equal(device.backend?.toLowerCase(), backend.angle, `ANGLE fallback: ${device.renderer}`);
@@ -201,9 +207,13 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   const fixture = await page.evaluate(name => {
     window.__gpuBench = { events: [], start: Infinity };
     for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot', 'vehicle:lod', 'traffic:route',
-      'emergency:dispatched', 'emergency:arrived', 'emergency:treated', 'vehicle:impact']) {
+      'emergency:dispatched', 'emergency:arrived', 'emergency:treated', 'vehicle:impact', 'combat:melee-contact']) {
       window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
         atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to, speed: detail.speed }));
+    }
+    if (name === 'melee') {
+      window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
+      return { person: window.__opencityTest.moneyFixture.person([22, .16, 17.84], 3) };
     }
     const fixture = name === 'crowd' ? 'perf-walk' : `perf-${name}`;
     return window.__opencityTest.run(name === 'emergency' ? 'emergency-patient' : fixture);
@@ -214,7 +224,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     window.__gpuBench.events.push({ type: 'fixture:action', ...options, atMs, elapsedMs: performance.now() - atMs });
   }, options);
 
-  if (['walk', 'drive', 'firefight', 'emergency', 'crowd'].includes(scenario)) {
+  if (['walk', 'drive', 'firefight', 'emergency', 'crowd', 'melee'].includes(scenario)) {
     await page.click('#capture');
     await page.waitForFunction(() => document.pointerLockElement?.tagName === 'CANVAS', { timeout: 10_000, polling: 100 });
   }
@@ -222,6 +232,10 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (scenario === 'drive') await page.keyboard.down('ArrowUp');
   if (scenario === 'lineup') await page.waitForFunction(ids => ids.every(id => window.__opencityTest.car(id)?.lod != null),
     { timeout: 30_000, polling: 100 }, fixture.cars);
+  if (scenario === 'melee') {
+    await page.waitForFunction(id => window.__opencityTest.person(id)?.visible, {}, fixture.person);
+    await page.mouse.down({ button: 'right' });
+  }
   if (scenario === 'firefight') {
     await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
     await page.keyboard.press('2');
@@ -253,13 +267,14 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
       emergency: patient ? window.__opencityTest.emergency().calls.find(call => call.id === patient) : undefined,
       cars: ids.map(id => { const { modelId, lod, destroyed } = window.__opencityTest.car(id); return { id, modelId, lod, destroyed }; }) };
   };
-  const stateArgs = { ids: fixture.cars ?? [], patient: fixture.person };
+  const stateArgs = { ids: fixture.cars ?? [], patient: scenario === 'emergency' ? fixture.person : undefined };
   const before = await page.evaluate(state, stateArgs);
   if (scenario === 'walk' || scenario === 'drive') await action();
+  await startTimeline?.();
   await page.evaluate(({ timeline, continuous }) => {
-    window.__opencityPerf.beginCapture();
-    window.__gpuBench.start = performance.now();
-    if (timeline) performance.mark('OpenCity capture start');
+    const startTime = window.__opencityPerf.beginCapture();
+    window.__gpuBench.start = startTime ?? performance.now();
+    if (timeline) performance.mark('OpenCity capture start', { startTime: window.__gpuBench.start });
     if (continuous) window.__opencityTest.benchmarkContinuousRender();
   }, { timeline: Boolean(options['browser-timeline']), continuous: scenario === 'emergency' && Boolean(options['emergency-continuous']) });
   const start = performance.now();
@@ -288,6 +303,11 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
       await page.keyboard.press('r');
     }
   }
+  if (scenario === 'melee') {
+    await page.mouse.down({ button: 'left' });
+    await delay(65);
+    await page.mouse.up({ button: 'left' });
+  }
 
   // The paramedic treats for 1.65 seconds. Keep the capture inside that phase.
   await until(scenario === 'emergency' ? Math.min(durationMs, 1100) : durationMs);
@@ -295,7 +315,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   const after = await page.evaluate(state, stateArgs);
   const events = await page.evaluate(() => window.__gpuBench.events.map(event => ({ ...event, atMs: event.atMs - window.__gpuBench.start })));
   const summary = summarize(capture, events);
-  const checks = [];
+  const checks = [[capture.droppedRows === 0, 'retained every rendered frame']];
   if (scenario === 'idle' || scenario === 'lineup') checks.push([!after.pointerLocked, 'mouse stayed released']);
   if (scenario === 'idle') checks.push([after.steps === before.steps, 'zero idle physics steps']);
   if (scenario === 'idle' && options['freeze-idle-lighting'] && !options['legacy-render-wake']) {
@@ -313,6 +333,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     'started capture with the ambulance and treating paramedic on scene']);
   if (scenario === 'crowd') checks.push([before.pointerLocked && before.crowd?.visible > before.crowd?.detailed,
     'started capture with distant pedestrians in the crowd']);
+  if (scenario === 'melee') checks.push([events.some(event => event.type === 'combat:melee-contact'), 'landed a melee strike']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
       [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
@@ -405,12 +426,12 @@ function markdown() {
   for (const { angle, browser, device, runs } of report.backends) {
     const fixtureLabel = (scenario, ...labels) => [scenario, ...labels.filter(Boolean)].join(' / ');
     lines.push('', `## ANGLE ${angle}`, '', `${browser ?? ''} · ${device?.renderer ?? 'no verified GPU'} · driver ${device?.driver ?? '—'}`,
-      '', '| Tier | Scenario | Renders / s | Frame p50 / p95 / p99 / max ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
-      '|---|---|---:|---:|---:|---:|---:|---:|');
+      '', '| Tier | Scenario | Renders / s | Frame p50 / p95 / p99 / max ms | Over 25 / 33 ms | JS p95 ms | GPU p50 / p95 / p99 ms (n) | Shadow p95 ms (n) | Draws / tris p50 |',
+      '|---|---|---:|---:|---:|---:|---:|---:|---:|');
     const percentiles = stats => [stats.p50, stats.p95, stats.p99].map(fmt).join(' / ');
     for (const { tier, scenario, vehicleMode, cityMode, repeat, capture, summary: s } of runs) {
       const shadow = s.gpuPassesMs.shadows;
-      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode, cityMode, repeat)} | ${fmt(capture.renderCount * 1000 / capture.elapsedMs)} | ${percentiles(s.frameMs)} / ${fmt(s.frameMs.max)} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
+      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode, cityMode, repeat)} | ${fmt(capture.renderCount * 1000 / capture.elapsedMs)} | ${percentiles(s.frameMs)} / ${fmt(s.frameMs.max)} | ${s.framesOver25} / ${s.framesOver33} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
     }
     lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
       '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Emergency | City view | Tile physics | Render submit |',
@@ -465,11 +486,15 @@ async function runBackend(base, angle) {
         page.on('requestfailed', request => errors.push(`${request.failure()?.errorText} ${request.url()}`));
         page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
         const timeline = options['browser-timeline'] && `${stem}-${filename}.trace.json`;
-        if (timeline) await page.tracing.start({ path: timeline,
-          categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel', 'gpu', 'viz'] });
+        let tracing = false;
+        const startTimeline = timeline ? async () => {
+          await page.tracing.start({ path: timeline,
+            categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel', 'gpu', 'viz'] });
+          tracing = true;
+        } : undefined;
         let result;
-        try { result = await benchmark(page, base, tier, scenario, backend, mode, cityMode, repeat); }
-        finally { if (timeline) await page.tracing.stop(); }
+        try { result = await benchmark(page, base, tier, scenario, backend, mode, cityMode, repeat, startTimeline); }
+        finally { if (tracing) await page.tracing.stop(); }
         if (timeline) result.timeline = timeline;
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);

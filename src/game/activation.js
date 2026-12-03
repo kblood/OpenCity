@@ -4,13 +4,14 @@ import * as THREE from 'three';
 function createActivationStage(renderer, scene, camera) {
   const stage = new THREE.Scene();
   stage.fog = scene.fog;
-  for (const light of scene.children.filter(object => object.isLight)) {
+  scene.traverseVisible(light => {
+    if (!light.isLight) return;
     const copy = light.clone();
     // Shadow shader variants do not need a full-resolution staging map.
     copy.shadow?.mapSize.set(16, 16);
     stage.add(copy);
     if (copy.target) stage.add(copy.target);
-  }
+  });
   const view = camera.clone();
   view.position.set(0, 1, 4);
   view.lookAt(0, 1, 0);
@@ -60,6 +61,27 @@ function createActivationStage(renderer, scene, camera) {
   };
 }
 
+// Three r170's compileAsync waits for linking. The first draw still reflects
+// uniforms and attributes and retrieves driver diagnostics unless a program
+// has already been used. Finish that work for the compiled canvas variants.
+async function initializePrograms(renderer, signal) {
+  let pending = renderer.info.programs.slice();
+  while (pending.length) {
+    signal.throwIfAborted();
+    const deadline = performance.now() + 6;
+    const deferred = [];
+    let index = 0;
+    for (; index < pending.length && performance.now() < deadline; index++) {
+      const program = pending[index];
+      if (!program.program) continue;
+      if (program.isReady()) program.getUniforms();
+      else deferred.push(program);
+    }
+    pending = deferred.concat(pending.slice(index));
+    if (pending.length) await new Promise(resolve => setTimeout(resolve, 16));
+  }
+}
+
 export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal) {
   const stage = createActivationStage(renderer, scene, camera);
   const nextSlice = async () => {
@@ -79,6 +101,7 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
       signal.throwIfAborted();
       stage.draw(root);
     }
+    await initializePrograms(renderer, signal);
   } finally {
     stage.dispose();
   }
@@ -107,6 +130,7 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
       }
     }
     await renderer.compileAsync(scene, camera);
+    await initializePrograms(renderer, signal);
   } finally {
     stage.dispose();
   }

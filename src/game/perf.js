@@ -1,10 +1,13 @@
 import { createGpuTimer, webglDevice } from './perf-gpu.js';
 
-const MAX_SAMPLES = 12_000;
+const MAX_SAMPLES = 30_000;
 const CPU_SYSTEMS = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation',
-  'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency', 'cityView', 'tilePhysics'];
+  'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency', 'cityView', 'tilePhysics',
+  'navigation', 'minimap', 'hud', 'replay', 'audio'];
 const TASK_SYSTEMS = { traffic: 'traffic', pedestrians: 'pedestrians', population: 'pedestrians',
   wanted: 'police', 'parked-cars': 'vehicles', emergency: 'emergency' };
+
+const emptyCpuTimes = Object.fromEntries(CPU_SYSTEMS.map(name => [name, 0]));
 
 function renderStats(renderer) {
   const { calls, triangles } = renderer.info.render;
@@ -13,10 +16,12 @@ function renderStats(renderer) {
     heapBytes: performance.memory?.usedJSHeapSize ?? null };
 }
 
-export function createPerformanceMonitor({ renderer, parent, getContext, physics, cityPhysics, cityView, player, vehicles, combat, life, scheduler }) {
+export function createPerformanceMonitor({ renderer, parent, getContext, physics, cityPhysics, cityView, player, vehicles,
+  combat, life, scheduler, navigation, navigationHud, recording }) {
   const gl = renderer.getContext();
   const device = webglDevice(gl);
   const gpu = createGpuTimer(renderer);
+  const activationTrace = new URLSearchParams(location.search).get('activationTrace') === '1';
   const panel = document.createElement('aside');
   panel.setAttribute('aria-label', 'Performance monitor');
   panel.style.cssText = 'position:fixed;right:8px;top:8px;z-index:20;max-width:calc(100vw - 16px);' +
@@ -44,9 +49,11 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
 
   function record(name, start, end, subtract = 0) {
     if (!frame) return;
-    const measure = `OpenCity/${name}`;
-    performance.measure(measure, { start, end });
-    performance.clearMeasures(measure);
+    if (activationTrace && end > start) {
+      const measure = `OpenCity/${name}`;
+      performance.measure(measure, { start, end });
+      performance.clearMeasures(measure);
+    }
     frame.cpuMs[name] += Math.max(0, end - start - subtract);
   }
 
@@ -62,11 +69,10 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     };
   }
 
-  if (new URLSearchParams(location.search).get('activationTrace') === '1') {
+  if (activationTrace) {
     for (const name of ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texStorage2D',
       'compressedTexImage2D', 'compileShader', 'linkProgram', 'getProgramParameter', 'getShaderParameter',
-      'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'useProgram',
-      'drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) {
+      'getProgramInfoLog', 'getShaderInfoLog', 'getActiveUniform', 'getActiveAttrib', 'getUniformLocation']) {
       instrument(gl, name, run => function (...args) {
         if (!frame) return run.apply(this, args);
         const stat = frame.webgl[name] ??= { count: 0, ms: 0, maxMs: 0 };
@@ -111,6 +117,7 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     callbackTotalMs = 0;
     lastRender = undefined;
     previousRenderer = renderStats(renderer);
+    return startTime;
   }
 
   function snapshot() {
@@ -150,7 +157,13 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  instrument(physics, 'stepFixed', run => timed('physics', run));
+  instrument(physics, 'stepFixed', run => {
+    const step = timed('physics', run);
+    return function (...args) {
+      if (frame) frame.physicsSteps++;
+      return step.apply(this, args);
+    };
+  });
   instrument(cityPhysics, 'updateTiles', run => timed('tilePhysics', run));
   instrument(cityView, 'updateVisibility', run => timed('cityView', run));
   instrument(vehicles, 'step', run => timed('vehicles', run, true));
@@ -161,6 +174,10 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   instrument(combat, 'render', run => timed('effects', run));
   instrument(life, 'tick', run => timed('cityTick', run));
   instrument(life, 'render', run => timed('trafficVisuals', run));
+  instrument(navigation, 'update', run => timed('navigation', run));
+  instrument(navigationHud, 'draw', run => timed('minimap', run));
+  instrument(recording, 'sample', run => timed('replay', run));
+  restore.push(combat.instrumentAudio(run => timed('audio', run)));
   restore.push(scheduler.instrumentUpdates((id, run) => TASK_SYSTEMS[id] ? timed(TASK_SYSTEMS[id], run) : run));
   instrument(renderer, 'render', run => {
     const submit = timed('renderSubmit', run);
@@ -170,13 +187,20 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
       try { return submit.call(this, scene, camera); }
       finally {
         const stats = renderStats(renderer);
-        const resourceDelta = Object.fromEntries(['geometries', 'textures', 'programs']
-          .map(key => [key, stats[key] - (previousRenderer?.[key] ?? stats[key])]));
-        const newPrograms = (renderer.info.programs ?? []).filter(program => !seenPrograms.has(program.id))
-          .map(({ id, name }) => ({ id, name }));
-        for (const { id } of newPrograms) seenPrograms.add(id);
+        const resourceDelta = {
+          geometries: stats.geometries - (previousRenderer?.geometries ?? stats.geometries),
+          textures: stats.textures - (previousRenderer?.textures ?? stats.textures),
+          programs: stats.programs - (previousRenderer?.programs ?? stats.programs),
+        };
+        const newPrograms = [];
+        for (const { id, name } of renderer.info.programs ?? []) {
+          if (seenPrograms.has(id)) continue;
+          seenPrograms.add(id);
+          newPrograms.push({ id, name });
+        }
         previousRenderer = stats;
-        frame.sample = { atMs: performance.now() - startTime, frameMs: lastRender === undefined ? null : frame.now - lastRender,
+        frame.sample = { atMs: frame.start - startTime, frameMs: lastRender === undefined ? null : frame.now - lastRender,
+          startMs: frame.start, rafMs: frame.now, physicsSteps: frame.physicsSteps,
           cpuMs: frame.cpuMs, gpuMs: null, gpuPassesMs: null, renderer: stats, resourceDelta, newPrograms, webgl: frame.webgl };
         lastRender = frame.now;
         gpu.finish(frame.sample);
@@ -206,11 +230,13 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
   return {
     wrapFrame(callback) {
       return now => {
-        frame = { now, start: performance.now(), webgl: {}, cpuMs: Object.fromEntries(CPU_SYSTEMS.map(name => [name, 0])) };
+        frame = { now, start: performance.now(), physicsSteps: 0, webgl: {},
+          cpuMs: { ...emptyCpuTimes } };
         try { callback(now); }
         finally { endFrame(); }
       };
     },
+    recordHud(start) { record('hud', start, performance.now()); },
     pause() { lastRender = undefined; },
     dispose() {
       disposed = true;

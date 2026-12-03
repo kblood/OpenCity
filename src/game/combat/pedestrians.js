@@ -20,6 +20,7 @@ import { COLLISION } from '../physics.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
+import { createPedestrianBatch, pedestrianUsesRig } from './pedestrian-batch.js';
 
 const CORPSE_SECONDS = 7;
 const AMBIENT_SLOTS = 8;
@@ -56,6 +57,12 @@ const SIT = {
 const HAIL = { rightUpperArm: bend(-2.2), rightLowerArm: bend(-0.25) };
 const CALL = { rightUpperArm: bend(-0.55), rightLowerArm: bend(-1.65) };
 
+class PedestrianRoot extends THREE.Group {
+  updateMatrixWorld(force) {
+    if (this.visible) super.updateMatrixWorld(force);
+  }
+}
+
 export async function createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit, wake,
   scheduler, visibleAt, canCross, onDamagePlayer, meleeOpponent, policeMelee, meleeEnabled, test }) {
   const graph = createSidewalkGraph(city.laneGraph, city.grid, city.parkPaths);
@@ -82,31 +89,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();
     throw failure?.reason ?? signal.reason;
   }
-  const geometry = new THREE.CylinderGeometry(0.23, 0.18, 0.58, 8)
-    .scale(1, 1, 0.63).translate(0, 1.17, 0);
-  const headGeometry = new THREE.IcosahedronGeometry(0.145, 1)
-    .scale(0.74, 1, 0.79).translate(0, 1.58, 0);
-  const legGeometry = new THREE.CylinderGeometry(0.075, 0.057, 1, 6);
   const up = new THREE.Vector3(0, 1, 0);
   const legDirection = new THREE.Vector3();
   const capGeometry = new THREE.BoxGeometry(0.23, 0.09, 0.26);
   const capMaterial = new THREE.MeshStandardMaterial({ color: '#243650' });
-  const proxyMaterial = new THREE.MeshStandardMaterial();
-  const silhouettes = new THREE.InstancedMesh(geometry, proxyMaterial, TOTAL_SLOTS);
-  const heads = new THREE.InstancedMesh(headGeometry, proxyMaterial, TOTAL_SLOTS);
-  const limbs = new THREE.InstancedMesh(legGeometry, proxyMaterial, TOTAL_SLOTS * 4);
-  const batches = [silhouettes, heads, limbs];
-  for (const batch of batches) {
-    batch.count = 0;
-    batch.frustumCulled = false;
-    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(batch);
-  }
+  const batch = createPedestrianBatch(scene, TOTAL_SLOTS);
   const actors = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
     const character = loaded[i]?.value;
     const reserved = i >= AMBIENT_SLOTS && i < loaded.length;
     const id = `pedestrian-${i + 1}`;
-    const root = new THREE.Group();
+    const root = new PedestrianRoot();
     root.name = id;
     root.visible = false;
     const proxy = new THREE.Object3D();
@@ -115,7 +107,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const trousers = color.clone().lerp(new THREE.Color('#33373c'), 0.75);
     const legs = [-0.105, 0.105].map(x => {
       const mesh = new THREE.Object3D();
-      proxy.add(mesh);
       return { mesh, hip: new THREE.Vector3(x, 0.89, 0), foot: new THREE.Vector3(x, 0.085, 0) };
     });
     const arms = [-0.245, 0.245].map(x => {
@@ -124,8 +115,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       pivot.position.set(x, 1.39, 0);
       mesh.position.y = -0.24;
       mesh.scale.set(0.78, 0.48, 0.73);
-      pivot.add(mesh);
-      proxy.add(pivot);
       return { pivot, mesh };
     });
     const cap = reserved ? new THREE.Mesh(capGeometry, capMaterial) : null;
@@ -133,7 +122,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       cap.position.y = 1.68;
       root.add(cap);
     }
-    root.add(proxy);
     if (character) root.add(character.root);
     scene.add(root);
     const rig = character && measureCharacter(character, { skin: false });
@@ -392,7 +380,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.visible = loaded && distance < quality.far && (actor.protected || civilians < peopleCap());
       if (actor.visible && !actor.protected) civilians++;
       const wasNear = actor.near;
-      actor.near = Boolean(actor.character) && actor.visible && (distance < quality.near || activeReaction);
+      const needsRig = Boolean(activeReaction || actor.fighter || actor.injury || actor.scripted || actor.demandHeld ||
+        actor.guard || actor.fixture && distance < quality.near);
+      actor.near = Boolean(actor.character) && actor.visible && pedestrianUsesRig(distance, quality.rig, wasNear, needsRig);
       actor.hiddenSimulated = !actor.visible || !visibleAt(actor.agent.position);
       if (loaded && !actor.agent.dead && !actor.injury) simulated.push(actor);
       if (actor.near !== wasNear) {
@@ -409,7 +399,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       else removeBody(actor);
       actor.root.visible = actor.visible;
       if (actor.character) actor.character.root.visible = actor.near;
-      actor.proxy.visible = actor.visible && !actor.near;
       if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
       if (loaded && !actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
@@ -1021,7 +1010,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         if (index >= 0) list.splice(index, 1);
       }
       actor.riding = poseSeated(actor.character);
-      actor.proxy.visible = false;
       actor.root.visible = actor.character.root.visible = true;
       actor.character.root.position.copy(actor.riding);
       changed = true;
@@ -1136,7 +1124,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           intentionalRoadUse: (responding || state === 'held') && kind !== 'pedestrian' };
       }
     },
-    get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.character.root); },
+    get warmRoots() { return [batch.mesh, ...actors.filter(actor => actor.character).map(actor => actor.character.root)]; },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active, nextDensity = 1, wetness = 0) {
       rain = wetness;
@@ -1356,28 +1344,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         dirty ||= actor.visible;
       }
       if (dirty) {
-        silhouettes.count = heads.count = limbs.count = 0;
+        batch.begin();
         for (const actor of visible) {
-          if (actor.near || actor.expired) continue;
-          actor.proxy.updateWorldMatrix(true, true);
-          const index = silhouettes.count++;
-          silhouettes.setMatrixAt(index, actor.proxy.matrixWorld);
-          silhouettes.setColorAt(index, actor.color);
-          heads.count++;
-          heads.setMatrixAt(index, actor.proxy.matrixWorld);
-          heads.setColorAt(index, actor.skin);
-          for (let i = 0; i < 2; i++) {
-            const leg = limbs.count++, arm = limbs.count++;
-            limbs.setMatrixAt(leg, actor.legs[i].mesh.matrixWorld);
-            limbs.setColorAt(leg, actor.trousers);
-            limbs.setMatrixAt(arm, actor.arms[i].mesh.matrixWorld);
-            limbs.setColorAt(arm, actor.color);
-          }
+          if (!actor.near && !actor.expired && actor.root.visible) batch.add(actor);
         }
-        for (const batch of batches) {
-          batch.instanceMatrix.needsUpdate = true;
-          if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
-        }
+        batch.finish();
       }
       return dirty;
     },
@@ -1435,14 +1406,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.character?.dispose();
         actor.root.removeFromParent();
       }
-      for (const batch of batches) {
-        batch.removeFromParent();
-        batch.dispose();
-      }
-      proxyMaterial.dispose();
-      geometry.dispose();
-      headGeometry.dispose();
-      legGeometry.dispose();
+      batch.dispose();
       capGeometry.dispose();
       capMaterial.dispose();
     },

@@ -19,6 +19,7 @@ import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { warmActivation, warmCityTiles } from './activation.js';
+import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
@@ -160,7 +161,7 @@ async function start() {
       const { createPerformanceMonitor } = await import('./perf.js');
       if (!perfRequested || perf || events.signal.aborted) return;
       perf = createPerformanceMonitor({ renderer, parent: elements.game, physics: physics.adapter,
-        cityPhysics: physics, cityView, player, vehicles, combat, life, scheduler,
+        cityPhysics: physics, cityView, player, vehicles, combat, life, scheduler, navigation, navigationHud, recording,
         getContext: () => ({ seed: city.seed, quality: QUALITY_NAMES[level] }) });
       unprofiledFrame = onFrame;
       onFrame = perf.wrapFrame(onFrame);
@@ -279,42 +280,55 @@ async function start() {
     navigationHud?.draw(now, level);
     combat.render(dt);
     renderVisibility.update();
+    let hudStart = perf && performance.now();
     const hud = vehicles.hud();
-    elements['drive-hud'].hidden = elements['drive-keys'].hidden = !vehicles.driver;
-    elements['walk-keys'].hidden = Boolean(drive);
+    setHudHidden(elements['drive-hud'], !vehicles.driver);
+    setHudHidden(elements['drive-keys'], !vehicles.driver);
+    setHudHidden(elements['walk-keys'], Boolean(drive));
     const hideInteraction = aiming || combat.dead;
-    elements['vehicle-prompt'].hidden = !hud.nearby || hideInteraction;
-    if (hud.nearby) elements['vehicle-action'].textContent = hud.nearby;
-    elements['seat-prompt'].hidden = !hud.passenger || hideInteraction;
-    if (hud.passenger) elements['seat-action'].textContent = `${hud.passenger.replace('-', ' ')} seat`;
-    elements['panel-prompt'].hidden = !hud.panel || hideInteraction;
-    if (hud.panel) elements['panel-action'].textContent = hud.panel;
-    elements['cargo-prompt'].hidden = !hud.cargo || hideInteraction;
-    if (hud.cargo) elements['cargo-load'].textContent = `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`;
-    elements['passenger-prompt'].hidden = !drive || vehicles.driver;
+    setHudHidden(elements['vehicle-prompt'], !hud.nearby || hideInteraction);
+    if (hud.nearby) setHudText(elements['vehicle-action'], hud.nearby);
+    setHudHidden(elements['seat-prompt'], !hud.passenger || hideInteraction);
+    if (hud.passenger) setHudText(elements['seat-action'], `${hud.passenger.replace('-', ' ')} seat`);
+    setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
+    if (hud.panel) setHudText(elements['panel-action'], hud.panel);
+    setHudHidden(elements['cargo-prompt'], !hud.cargo || hideInteraction);
+    if (hud.cargo) setHudText(elements['cargo-load'], `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`);
+    setHudHidden(elements['passenger-prompt'], !drive || vehicles.driver);
     const wanted = life.wanted;
-    elements.wanted.dataset.state = wanted.state;
-    elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
+    if (elements.wanted.dataset.state !== wanted.state) elements.wanted.dataset.state = wanted.state;
     const stars = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
-    if (elements.wanted.textContent !== stars) elements.wanted.textContent = stars;
+    if (elements.wanted.textContent !== stars) {
+      setHudText(elements.wanted, stars);
+      elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
+    }
+    perf?.recordHud(hudStart);
     life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined, legacyRender);
     recording?.sample(now, position, drive?.id);
     beams.render(QUALITY_NAMES[level], timeWeather.lampsOn);
+    hudStart = perf && performance.now();
     if (drive) {
-      elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
-      elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
-      elements.fuel.textContent = `${hud.core.fuel.amountL.toFixed(1)} L`;
-      elements['vehicle-health'].textContent = `${Math.round(drive.health * 100)}%`;
-      elements['vehicle-engine'].textContent = `${Math.round(drive.engineHealth * 100)}% · ${DAMAGE_LABELS[drive.engineStage]}`;
-      const zones = Object.entries(drive.zones).filter(([, damage]) => damage > 0)
-        .map(([zone, damage]) => `${zone[0].toUpperCase()}${zone.slice(1)} ${Math.ceil(damage * 100)}%`);
-      elements['zone-status'].hidden = !zones.length;
-      if (zones.length) elements['vehicle-zones'].textContent = zones.join(' · ');
-      const tires = Object.entries(drive.tires).filter(([, tire]) => tire.state !== 'intact')
-        .map(([wheel, tire]) => `${wheel} ${tire.state === 'punctured' ? `${Math.ceil(tire.pressure * 100)}%` : tire.state}`);
-      elements['tire-status'].hidden = !tires.length;
-      if (tires.length) elements['vehicle-tires'].textContent = tires.join(' · ');
+      setHudText(elements.speed, Math.round(Math.abs(drive.speed) * 3.6));
+      setHudText(elements.gear, drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear);
+      setHudText(elements.fuel, `${hud.core.fuel.amountL.toFixed(1)} L`);
+      setHudText(elements['vehicle-health'], `${Math.round(drive.health * 100)}%`);
+      setHudText(elements['vehicle-engine'], `${Math.round(drive.engineHealth * 100)}% · ${DAMAGE_LABELS[drive.engineStage]}`);
+      let zones = '';
+      for (const zone in drive.zones) {
+        const damage = drive.zones[zone];
+        if (damage > 0) zones += `${zones ? ' · ' : ''}${zone[0].toUpperCase()}${zone.slice(1)} ${Math.ceil(damage * 100)}%`;
+      }
+      setHudHidden(elements['zone-status'], !zones);
+      if (zones) setHudText(elements['vehicle-zones'], zones);
+      let tires = '';
+      for (const wheel in drive.tires) {
+        const tire = drive.tires[wheel];
+        if (tire.state !== 'intact') tires += `${tires ? ' · ' : ''}${wheel} ${tire.state === 'punctured' ? `${Math.ceil(tire.pressure * 100)}%` : tire.state}`;
+      }
+      setHudHidden(elements['tire-status'], !tires);
+      if (tires) setHudText(elements['vehicle-tires'], tires);
     }
+    perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
     scene.fog.near = settings.distance * (0.46 - 0.13 * timeWeather.rain);
     scene.fog.far = settings.distance * (1 - 0.23 * timeWeather.rain);
@@ -330,14 +344,16 @@ async function start() {
     renders++;
     fpsFrames++;
     fpsSince ??= now;
+    hudStart = perf && performance.now();
     const text = `${position.x.toFixed(1)} / ${position.y.toFixed(1)} / ${position.z.toFixed(1)}`;
-    if (elements.position.textContent !== text) elements.position.textContent = text;
+    setHudText(elements.position, text);
     if (now - fpsSince >= 500) {
       fps = Math.round(1000 * fpsFrames / (now - fpsSince));
-      elements.fps.textContent = String(fps);
+      setHudText(elements.fps, fps);
       fpsFrames = 0;
       fpsSince = now;
     }
+    perf?.recordHud(hudStart);
   }
 
   function telemetryCounts() {
@@ -407,7 +423,7 @@ async function start() {
         fps = 0;
         fpsSince = undefined;
         fpsFrames = 0;
-        elements.fps.textContent = '0';
+        setHudText(elements.fps, 0);
       }
     }
   }
