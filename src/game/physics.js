@@ -90,14 +90,27 @@ function joltQuality(tier) {
   return { ...PHYSICS_QUALITY[tier], tier: tier === 'minimal' ? 'low' : tier, sleepTimeLimit: 0.5 };
 }
 
+const CANNON_TILT_RATE = 2; // rad/s
 function configureCannon(adapter) {
   const { world, CANNON } = adapter;
   world.broadphase = new CANNON.SAPBroadphase(world);
   world.broadphase.useBoundingBoxes = true;
   world.solver.iterations = 8;
   const addBody = adapter.addBody.bind(adapter);
+  // Cannon's contact solver throws a struck light car onto its roof in a hard side impact (Jolt keeps it on its wheels), so the roll and pitch
+  // rate of vehicle bodies is capped after every step. A driven or crashing car never rolls this fast; a flip needs several rad/s.
+  const vehicleBodies = new Set();
+  world.addEventListener('postStep', () => {
+    for (const body of vehicleBodies) {
+      if (!body.world) { vehicleBodies.delete(body); continue; }
+      const spin = body.angularVelocity;
+      spin.x = Math.max(-CANNON_TILT_RATE, Math.min(CANNON_TILT_RATE, spin.x));
+      spin.z = Math.max(-CANNON_TILT_RATE, Math.min(CANNON_TILT_RATE, spin.z));
+    }
+  });
   adapter.addBody = (shape, mass, pose, options) => {
     const handle = addBody(shape, mass, pose, options);
+    if (options?.userData?.vehicleId !== undefined && mass > 0 && !options.kinematic) vehicleBodies.add(handle.body);
     if (options?.fixedRotation) {
       handle.body.fixedRotation = true;
       handle.body.updateMassProperties();
