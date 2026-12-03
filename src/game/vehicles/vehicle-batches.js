@@ -215,7 +215,7 @@ export function createVehicleBatches(scene, { sharedPivots = mergePivots, shared
       const { parts, omitted, bounds, pivotPool } = template(source, simplified);
       const tint = new THREE.Color(paintColor);
       const car = { root, bounds, pivotPool, pivots: pivotPool?.anchors.map(name => root.getObjectByName(name)), parts: [] };
-      const hidden = omitted.map(name => root.getObjectByName(name));
+      const hidden = omitted.map(name => ({ node: root.getObjectByName(name), freeze: true }));
       for (const { anchor, batch, nodes } of parts) {
         const leaves = nodes.map(name => root.getObjectByName(name));
         const lamp = batch.lamp ? leaves[0].material : null;
@@ -223,19 +223,20 @@ export function createVehicleBatches(scene, { sharedPivots = mergePivots, shared
         // their colours if the live materials cannot share one instance slot.
         if (lamp && leaves.some(node => node.material !== lamp)) continue;
         car.parts.push({ anchor: anchor ? root.getObjectByName(anchor) : root, batch, color: tint, lamp });
-        hidden.push(...leaves);
+        // Headlight beams still read the world transforms of the authored lenses.
+        hidden.push(...leaves.map(node => ({ node, freeze: !lamp })));
       }
-      const nodes = hidden.map(node => {
-        return { node, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
+      const nodes = hidden.map(({ node, freeze }) => {
+        return { node, freeze, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
       });
       let active = false;
       return enabled => {
         if (active === enabled) return;
         active = enabled;
         if (enabled) {
-          for (const { node } of nodes) {
+          for (const { node, freeze } of nodes) {
             node.layers.disable(0);
-            node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
+            if (freeze) node.matrixAutoUpdate = node.matrixWorldAutoUpdate = false;
           }
           cars.add(car);
         } else {

@@ -196,10 +196,13 @@ test('one material draw keeps each wheel pivot and each car lamp value independe
     draw();
     assert.equal(pivots.version, version);
     cars[0].material.emissiveIntensity = 3;
+    cars[0].root.position.z = -9;
     const lampVersion = lamp.instanceColor.version;
     draw();
     assert.equal(lamp.instanceColor.version, lampVersion + 1);
     assert.equal(pivots.version, version);
+    const lensPosition = cars[0].root.getObjectByName('Lamp_Tail_L').getWorldPosition(new THREE.Vector3());
+    assert.equal(lensPosition.z, -9, 'vehicle light effects still see the moving lens in world space');
     cars[0].toggle(false);
     assert.equal(cars[0].root.getObjectByName('Lamp_Tail_L').layers.mask, 1);
     assert.equal(cars[0].root.getObjectByName('TireFL').layers.mask, 1);
