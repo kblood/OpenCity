@@ -67,6 +67,7 @@ try {
   try {
     await page.waitForFunction(() => window.__opencity.economy.cash > 350);
   } finally { await page.keyboard.up('w'); }
+  await page.waitForFunction(() => window.__opencityTest.wanted().stars >= 2);
   const robberyCash = await cash();
   console.log('Holdup, rushing, cash collection', robberyCash);
   await page.keyboard.press('k');

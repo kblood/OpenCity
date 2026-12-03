@@ -34,3 +34,7 @@ I inspected the four hardware tier captures at the plaza and the later capture a
 The arrest retry showed the BUSTED screen beside an officer, charged $150, and respawned at the station. A patrol was in sight of the first respray attempt and the cash and star stayed unchanged.
 
 The successful respray then reduced $296 to $176 and cleared the active star. I inspected the capture of the repainted car in the bay and the empty star display.
+
+The final focused run passed with real pointer capture, mouse aiming, and key presses. The three isolated civilians faced the player with raised arms. I inspected each hands-up capture and verified the intended actor's result in the game. One civilian dropped a $45 wallet that I collected with **W**, one fled, and one switched to fighting. The market alarm produced two stars, and the final respray cleared its staged star. The input run used fixtures to place the actors and set up arrest and respray conditions.
+
+The focused run log is in `test-results/b4-money/input-run.log`. The same folder has eight market views, the holdup and hospital frames, the arrest and respray captures, and the three mugging captures.
