@@ -24,7 +24,7 @@ const options = parseArgs({ options: {
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
   'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' }, 'emergency-continuous': { type: 'boolean' },
   'legacy-render-wake': { type: 'boolean' }, 'freeze-idle-lighting': { type: 'boolean' },
-  'compare-city': { type: 'boolean' }, repeat: { type: 'string', default: '1' },
+  'compare-city': { type: 'boolean' }, 'ambient-off': { type: 'boolean' }, repeat: { type: 'string', default: '1' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -73,7 +73,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
   emergencyContinuous: Boolean(options['emergency-continuous']),
   legacyRenderWake: Boolean(options['legacy-render-wake']), freezeIdleLighting: Boolean(options['freeze-idle-lighting']),
-  compareCity: Boolean(options['compare-city']), repeats,
+  compareCity: Boolean(options['compare-city']), ambientOff: Boolean(options['ambient-off']), repeats,
   executablePath, backends: [], errors: [] };
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
@@ -171,8 +171,9 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (options['draw-profile']) url.searchParams.set('trace', '1');
   if (options['legacy-render-wake']) url.searchParams.set('renderWake', 'legacy');
   if (options['freeze-idle-lighting'] && scenario === 'idle') url.searchParams.set('daySeconds', '1e15');
+  const ambient = scenario !== 'lineup' && !options['ambient-off'];
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
-    ambient: scenario === 'lineup' ? 'off' : 'on' });
+    ambient: ambient ? 'on' : 'off' });
   if (options.hour !== undefined) url.searchParams.set('hour', options.hour);
   if (options.weather !== undefined) url.searchParams.set('weather', options.weather);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
@@ -294,7 +295,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   }
   if (scenario === 'walk') checks.push([[after.player, ...legPeaks].some(p => Math.hypot(p[0] - fixture.position[0], p[2] - fixture.position[2]) > 1), 'walked at least one metre']);
   if (scenario === 'drive') {
-    checks.push([after.traffic > 0 && [after.car, ...legPeaks].some(car => car?.speed > 2), 'drove with active ambient traffic'],
+    checks.push([[after.car, ...legPeaks].some(car => car?.speed > 2), 'drove the straight legs'],
+      [ambient ? after.traffic > 0 : after.traffic === 0, ambient ? 'ambient traffic active' : 'ambient traffic suspended'],
       [after.car?.id === fixture.car && after.pointerLocked && before.deaths === after.deaths, 'stayed in the driver seat']);
   }
   if (scenario === 'lineup') checks.push([after.cars.length === fixture.models.length && after.cars.every(car => car.lod != null),
@@ -345,6 +347,7 @@ function markdown() {
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
   if (options.uncapped) lines.push('', 'Chrome frame-rate limit and GPU vsync disabled.');
+  if (report.ambientOff) lines.push('', 'Ambient traffic and population are suspended for the city-geometry control.');
   if (scenarios.includes('emergency')) lines.push('', `Emergency uses ${report.emergencyContinuous ? 'continuous test renders' : 'the game render schedule'} during treatment.`);
   if (options.hour || options.weather) lines.push('', `Start at ${options.hour ?? '12'}:00 in ${options.weather ?? 'clear'} weather.`);
   if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
