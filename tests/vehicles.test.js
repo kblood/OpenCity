@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
 import { PARKING_WEIGHTS, vehicleModel } from '../src/game/vehicles/catalog.js';
 import { createVehicleInteraction, drivingControls, updateTrafficRecovery } from '../src/game/vehicles/interaction.js';
+import { createVehicleBatches } from '../src/game/vehicles/vehicle-batches.js';
 
 test('every parking model occupies deterministic clear parking spots beside legal lanes', () => {
   for (const seed of [0, 1704, -12, 9331]) {
@@ -53,6 +55,65 @@ test('vehicle tiers and mesh distance vary independently with hysteresis', () =>
   assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 0 });
   for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
     assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 0 });
+  }
+});
+
+test('pristine cars batch opaque parts and restore the shared originals before damage', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const wheel = new THREE.Group();
+  wheel.name = 'Wheel_FL';
+  source.add(wheel);
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const glass = new THREE.MeshStandardMaterial({ transparent: true });
+  for (const [name, parent, material] of [
+    ['Body', source, paint], ['Door_Shell', source, paint], ['Glass_Door', source, glass],
+    ['Lamp_Head_L', source, paint], ['Tire_FL', wheel, paint],
+  ]) {
+    const node = new THREE.Mesh(geometry, material);
+    node.name = name;
+    parent.add(node);
+  }
+  const batches = createVehicleBatches(scene);
+  const cars = [-1.5, 1.5].map(x => {
+    const root = source.clone();
+    root.position.set(x, 0, -6);
+    scene.add(root);
+    const setBatched = batches.bind(root, source, '#1144aa', false);
+    setBatched(true);
+    return { root, setBatched };
+  });
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+  const draw = () => {
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera, null);
+    return scene.children.filter(object => object.isInstancedMesh && object.visible);
+  };
+  try {
+    const meshes = draw();
+    assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2]);
+    assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 24]);
+    const color = new THREE.Color();
+    meshes[0].getColorAt(0, color);
+    assert.equal(color.getHexString(), '1144aa');
+    const { root, setBatched } = cars[0];
+    assert.equal(root.getObjectByName('Body').layers.mask, 0);
+    assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);
+    assert.equal(root.getObjectByName('Lamp_Head_L').layers.mask, 1);
+    setBatched(false);
+    assert.equal(root.getObjectByName('Body').layers.mask, 1);
+    assert.equal(root.getObjectByName('Body').geometry, geometry);
+    assert.deepEqual(draw().map(mesh => mesh.count), [1, 1]);
+    cars[1].root.position.x = 100;
+    assert.deepEqual(draw(), []);
+  } finally {
+    batches.dispose();
+    glass.dispose();
+    paint.dispose();
+    geometry.dispose();
   }
 });
 
