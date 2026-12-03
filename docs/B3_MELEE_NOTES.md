@@ -39,6 +39,10 @@ The 300-second MEDIUM city loop at seed 1704 passed on the hardware GPU. It reco
 
 The final control run verified period target switching with two civilians and comma sidestep without opening the performance overlay. It checked the takedown's damage and the civilian's return to standing. Its natural arrest variation deployed an officer about 20 m away, exposing the 16 m civilian engagement cutoff applied to police. The follow-up gives responding officers a 38 m approach range and a choice of headings around short obstructions.
 
+The arrest rerun passed all three checks with zero browser errors. The dispatched officer arrested the player after a witness report, a close officer hit the resisting player before arrest, and an officer staged 18 m away closed to arrest distance. The follow-up production build passed. See [the arrest rerun](../test-results/b3-melee/arrests/report.json).
+
+The [MEDIUM side guard](../test-results/b3-melee/guard-side-medium.png) shows the fists covering the face and the shopper crouching with their feet on the pavement. The [takedown contact](../test-results/b3-melee/takedown.png) shows the attacker crouching over the downed civilian, with some overlap between their models at contact. The [recovery capture](../test-results/b3-melee/get-up.png) shows the civilian partway back up. The [long-approach arrest](../test-results/b3-melee/arrests/police-approach-arrest.png) shows the officer beside the player under the bail overlay.
+
 ## Implementation commits
 
 - OpenCity `c6b367f`, `b546d5f`, `8c02ac8`, `b42060b`, `90b3bea`, `c173c79`, `62b9825`, `8947a18`, `d377092`.
