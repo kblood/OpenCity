@@ -392,7 +392,8 @@ try {
     report.build = await sourceIdentity();
     await build({ root });
     const afterBuild = await sourceIdentity();
-    assert.deepEqual(afterBuild, report.build, 'Checkout changed during the build. Rerun to measure an identifiable snapshot.');
+    assert.equal(afterBuild.sourceSha256, report.build.sourceSha256,
+      'Game source changed during the build. Rerun to measure an identifiable snapshot.');
   }
   const files = await readdir(resolve(root, 'dist/assets'));
   report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
