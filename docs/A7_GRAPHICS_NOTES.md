@@ -180,3 +180,70 @@ The 21 FPS HUD value in the C3 screenshot is one observation. The repeat shows t
 The close model uses blue-grey window glass (`#263b4a`) at 0.55 opacity, with a lightly tinted dielectric highlight. The prior 0.28 opacity is available for comparison with `?test=1&nearGlass=off`. Lamp lenses and distant glass retain their original material settings.
 
 I reviewed the Aster's chase view at all four tiers after entering with **F** and accelerating with **W**. The dark blue-grey rear pane reads as part of the closed cabin, with the headrests still visible. The HIGH front view shows both the driver and passenger through the darker windscreen. The view and speed are closely matched within each pair, and every occupied Aster used LOD0. [HIGH chase and windscreen](../test-results/a7b/a3b-high-comparison.png) · [MEDIUM chase](../test-results/a7b/a3b-medium-comparison.png) · [LOW chase](../test-results/a7b/a3b-low-comparison.png) · [MINIMAL chase](../test-results/a7b/a3b-minimal-comparison.png) · [Material and occupancy checks](../test-results/a7b/a3b-glass.json)
+
+## A7c · Driving tails and visible activity
+
+The original optimized HIGH drive held 1,677 geometries and 128 shader programs throughout the sample. Its preceding callback spent 17.4 ms in render submission before the 33.0 ms worst interval. The corresponding control held 1,464 geometries and 94 programs throughout. The stable counts rule out new geometry residency and shader compilation as the explanation for HIGH's observed tail in that capture. The existing instancing loop still uploaded every visible batch's transforms and paint each render, even when they were unchanged. It warmed temporary one-instance meshes and disposed their buffers before the live pools used them. It also shared non-paint material objects with unbatched GLTF meshes. Three.js caches instancing state on the material, so alternating those draw paths can force program setup in steady state. [Original HIGH trace](../test-results/gpu/DESKTOP-4CE4B1R-2026-12-03T15-41-25.488Z.json)
+
+The LOW pilot reproduced three intervals of 371.9–409.0 ms. The previous submissions registered 12 geometries and 29 textures apiece with no new programs. The traced texture sub-image calls in those submissions accounted for 59.1–62.5 ms. This matches the pooled CharacterCreator rig signature from PG2. The staging draw made the pedestrian's group visible, while the detailed rig could remain hidden inside it after the first population update. Staging the rig directly uploads its mesh and textures even when the actor starts as a silhouette. [LOW attribution pilot](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T16-41-09.035Z.json) · [PG2 rig attribution](PG2_STALL_NOTES.md)
+
+The vehicle prewarm now uploads the same instanced meshes used in play. A pool starts with eight slots per part, grows if needed, and marks only changed transform or paint ranges. Dedicated material instances keep ordinary and instanced shader state independent. A hidden original leaf skips world-matrix updates while its rigid part is batched. Detaching from the pool restores its original transform flags before panel motion and damage use it. The LOD bands and hysteresis from A7b remain in place.
+
+The game now separates a simulation wake from a render request. The traffic and population systems check the camera frustum using their existing actor lists, and emergency dispatch checks the active crews. Visible activity requests the next animation frame. Rail traffic poses, responder walking, treatment and hose spray are sampled for each render. The simulation retains its tier-specific scheduler rates. The game also renders at the display cadence during visible player animation, combat effects, doors, debris and weather transitions. When nothing changes, a short simulation probe can run without submitting a frame. The city clock can refresh ambient lighting at its maintenance cadence during quiet parts of the day. The page visibility guard stops gameplay callbacks in a hidden tab. The replay viewer retains its own animation frame loop while playing.
+
+The optimized capture passed the 16 hardware fixtures on the RTX 3080 Ti and ANGLE D3D11 with Chrome 158, Jolt, seed 1704, and 1280 × 800 at DPR 1. Captures used uncapped Chrome, a two-second fixture warm-up, six-second intervals for idle, walk and drive, and 1.1 seconds during the ambulance treatment phase. The idle fixture released the pointer and held the daylight value steady. It submitted zero renders and took zero physics steps on all four tiers. Three maintenance callbacks per tier used 0.8–1.3 ms of JavaScript over the six-second sample.
+
+In the optimized LOW drive, p50/p95/p99/max were 7.2/11.0/13.8/16.5 ms, and CPU submission topped out at 9.6 ms. The largest texture increase on a submitted frame was one. The HIGH drive preserved the A7b 10.2 ms median. Its p95 was still 22.4 ms, p99 was 29.5 ms, and the worst interval was 33.0 ms. Thirty-two of its 33 intervals over 20 ms occurred between 1.58 and 2.56 seconds on the first driving leg. The A7b optimized capture shows the same concentration, with no new programs or geometries. HIGH submit p95 was 13.6 ms. The remaining HIGH regression is sustained work through that section of the route, with CPU submission and GPU scene time elevated together. The capture leaves the dominant cause within Three.js or the driver unresolved. [Optimized raw data](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T17-08-05.372Z.json) · [Paired-build fingerprint](../test-results/a7c-build-pair.json)
+
+### Paired hardware timings
+
+The control keeps the A7b batch buffers and pedestrian warmup and selects the legacy render schedule. Both bundles include the same C2 map and B9 recorder. The benchmark draws and triangle counts are medians. CPU submit and GPU passes are p95 in milliseconds. A dash in the static rows means no frames were submitted. Shadow timing is conditional on a pass running. [Control raw data](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T17-25-20.264Z.json) · [A7c raw data](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T17-08-05.372Z.json)
+
+| Tier | Fixture | Draws / triangles p50 | Frame p50 / p95 / p99 / max ms | CPU submit p95 ms | Scene / shadow GPU p95 ms | Renders/s |
+|---|---|---:|---:|---:|---:|---:|
+| HIGH | idle | 217 / 412,456 → — / — | 93.10 / 96.50 / 97.00 / 97.00 → — / — / — / — | 10.90 → — | 17.89 / — → — / — | 10.81 → 0.00 |
+| HIGH | walk | 379 / 354,321 → 380 / 354,197 | 12.90 / 17.40 / 30.00 / 33.50 → 11.90 / 15.90 / 32.40 / 36.00 | 12.00 → 10.80 | 8.64 / 0.98 → 9.26 / 1.47 | 74.42 → 79.38 |
+| HIGH | drive | 507 / 417,441 → 517 / 417,695 | 10.60 / 19.00 / 30.60 / 41.50 → 10.20 / 22.40 / 29.50 / 33.00 | 12.20 → 13.60 | 9.27 / 1.12 → 9.47 / 1.20 | 87.58 → 89.26 |
+| HIGH | emergency | 550 / 445,900 | 36.90 / 37.50 / 37.50 / 37.50 → 13.90 / 15.20 / 17.10 / 17.10 | 12.50 → 11.10 | 12.82 / — → 8.62 / — | 28.77 → 71.67 |
+| MEDIUM | idle | 188 / 279,211 → — / — | 93.10 / 96.90 / 98.50 / 98.50 → — / — / — / — | 5.10 → — | 6.64 / — → — / — | 10.81 → 0.00 |
+| MEDIUM | walk | 273 / 246,331 → 277 / 246,515 | 9.10 / 13.10 / 15.80 / 372.30 → 9.00 / 10.50 / 12.80 / 34.20 | 8.70 → 6.80 | 8.06 / 1.61 → 7.75 / 1.22 | 98.37 → 108.82 |
+| MEDIUM | drive | 458 / 445,230 → 569 / 681,412 | 9.70 / 12.30 / 14.40 / 28.70 → 11.40 / 20.20 / 32.90 / 64.40 | 8.50 → 13.20 | 7.05 / 1.00 → 9.44 / 0.97 | 102.08 → 83.07 |
+| MEDIUM | emergency | 463 / 433,113 → 463 / 433,125 | 58.00 / 70.60 / 70.60 / 70.60 → 12.70 / 17.30 / 32.10 / 32.10 | 11.20 → 13.00 | 11.63 / — → 8.61 / — | 17.03 → 74.91 |
+| LOW | idle | 155 / 204,478 → — / — | 2511.00 / 2511.00 / 2511.00 / 2511.00 → — / — / — / — | 4.80 → — | 5.62 / — → — / — | 0.50 → 0.00 |
+| LOW | walk | 201 / 117,548 → 217 / 125,143 | 5.00 / 6.30 / 7.80 / 11.40 → 5.10 / 6.30 / 7.00 / 11.80 | 3.90 → 3.80 | 5.17 / — → 5.14 / — | 195.82 → 198.21 |
+| LOW | drive | 271 / 334,941 → 297 / 347,601 | 5.90 / 11.20 / 14.00 / 370.10 → 7.20 / 11.00 / 13.80 / 16.50 | 7.30 → 7.00 | 5.98 / — → 6.33 / — | 134.57 → 131.84 |
+| LOW | emergency | 285 / 145,430 → 298 / 180,775 | 79.60 / 93.10 / 93.10 / 93.10 → 7.60 / 9.40 / 11.40 / 12.50 | 6.40 → 6.70 | 8.56 / — → 5.80 / — | 11.79 → 127.36 |
+| MINIMAL | idle | 144 / 200,730 → — / — | 2510.90 / 2511.00 / 2511.00 / 2511.00 → — / — / — / — | 4.10 → — | 6.88 / — → — / — | 0.50 → 0.00 |
+| MINIMAL | walk | 164 / 99,164 → 176 / 106,121 | 4.70 / 5.50 / 6.40 / 11.70 → 5.10 / 6.10 / 7.20 / 11.70 | 3.50 → 3.80 | 4.38 / — → 4.72 / — | 213.52 → 195.41 |
+| MINIMAL | drive | 187 / 292,511 → 187 / 292,719 | 4.70 / 6.50 / 9.00 / 388.60 → 4.60 / 7.10 / 9.20 / 26.10 | 3.80 → 4.10 | 3.42 / — → 3.64 / — | 180.88 → 204.26 |
+| MINIMAL | emergency | 195 / 99,566 | 124.00 / 132.00 / 132.00 / 132.00 → 5.00 / 5.70 / 6.20 / 7.70 | 5.60 → 4.30 | 4.81 / — → 3.73 / — | 7.26 → 197.80 |
+
+Static CPU totals include game callbacks that skipped drawing. GPU totals sum the captured game passes per second.
+
+| Tier | Game callbacks/s | Main-thread game callback ms/s | GPU pass ms/s |
+|---|---:|---:|---:|
+| HIGH | 17.14 → 0.50 | 91.77 → 0.22 | 81.00 → 0.00 |
+| MEDIUM | 17.80 → 0.50 | 64.33 → 0.13 | 62.13 → 0.00 |
+| LOW | 0.50 | 2.71 → 0.17 | 2.36 → 0.00 |
+| MINIMAL | 0.50 | 2.30 → 0.17 | 2.55 → 0.00 |
+
+The matched HIGH pair raised drive p95 from 19.0 to 22.4 ms while reducing the median and maximum. The MEDIUM A7c run hit oncoming traffic on the second leg. The player car slowed to 0.004 m/s at the leg boundary, versus 17.43 m/s in the control. The collision changed the camera path, traffic exposure, damage and draw load. The MEDIUM figures describe two different driving workloads. LOW's worst interval fell from 370.1 to 16.5 ms. MINIMAL's fell from 388.6 to 26.1 ms.
+
+The control's worst MEDIUM walk, LOW drive, and MINIMAL drive submissions each added 12 geometries and 29 textures, with no new programs. Their following frame intervals were 372.3, 370.1 and 388.6 ms. The signature was absent in the paired A7c samples.
+
+A separate instrumented HIGH repeat measured 10.6/14.7/28.5/34.7 ms and 10.1 ms submit p95. It recorded zero buffer allocations and zero program compilation or residency changes during the capture. The CPU profile concentrated its rendering samples in program selection, world-matrix updates, render-list traversal and draw binding. The two A7c HIGH observations differ by 7.7 ms at p95. The available measurements establish the cold-rig fix, while a consistent improvement of the sustained HIGH tail remains open. [HIGH repeat](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T17-37-07.880Z.json) · [CPU profile](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T17-37-07.880Z-high-drive.cpuprofile)
+
+### Screenshot comparison
+
+I reviewed the four idle, walking, driving and ambulance pairs. The plaza and market keep their building, street and prop details at each tier. The Aster's roof, rear glass, cabin and paint match in the chase views. The MEDIUM after shot includes the traffic collision and a detached panel. The LOW control includes an effect in the foreground. Pedestrian, traffic and treatment poses differ across capture times. The ambulance equipment, open door, treatment pose and casualty remain visible on all four tiers. I found no missing vehicle parts or static scenery in the matched views. [HIGH](../test-results/a7c-high-comparison.png) · [MEDIUM](../test-results/a7c-medium-comparison.png) · [LOW](../test-results/a7c-low-comparison.png) · [MINIMAL](../test-results/a7c-minimal-comparison.png)
+
+### Verification
+
+The implementation is in `2651eb2`. Commit `34f3152` invalidates static test-camera changes. Commits `f41ae3c` and `9fe49e6` update the driving smoke for C2's district parking and the vehicle's actual resting pose after the wall impact.
+
+- `npm test` passed 375 tests. The vehicle batch test verifies that live draws use the staged buffers, stationary copies need no matrix or paint upload, wheel pivots move independently, and damage restores the originals. [Unit log](../test-results/a7c-unit.log)
+- `npm run build` passed with the existing asset URL, browser externalization and bundle size warnings. The prebuild sync from `fix/visible-deformation` `4a5271e` reported zero differences. [Build log](../test-results/a7c-build-pair.log)
+- The shared 300-second MEDIUM city loop at seed 1704 passed every watchdog rule on the production bundle containing A7c, C2 and B9. It completed 36 trips, recorded 17.6 ms frame p95, and dropped zero samples. Three stuck events and two state-duration events stayed within the soft limits. [City loop summary](../test-results/city-loop/2026-12-03T17-20-07.739Z/summary.json)
+- B9's hardware check passed wall and traffic replay, playback controls and the tier checks on the shared build. The replay still uses its own animation-frame callback. [Replay report](../test-results/b9/report.json)
+- With Chrome's frame limit enabled, the stationary-player views with active traffic rendered at 56.19, 57.40, 56.94 and 56.99 renders/s from HIGH to MINIMAL, with a render on every game callback. Each 1.8-second hidden-tab sample recorded zero game callbacks, renders and GPU pass time. Bringing the tab forward resumed rendering. A camera change also invalidated the settled test view on each tier. [Capped visibility probe](../test-results/a7c-visibility.json)
+- The hardware smoke passed 25 core checks with clean console and asset loading. Static idle stopped in all four tiers, and geometry, texture and material counts matched after 24 runtime quality switches. The first attempt still expected ten parked cars after C2 had added four. The second stopped at a camera check that assumed the vehicle pointed at the wall after impact. The updated fixtures derive the parking count from the city layout and aim the camera at the wall from the actual resting pose. [Hardware smoke](../test-results/a7c-smoke.json)
