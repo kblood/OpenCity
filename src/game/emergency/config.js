@@ -25,7 +25,7 @@ export function emergencySites(city) {
     { x: road, y: 0, z: crossing - pitch - 22, yaw: Math.PI },
   ];
   return {
-    ambulance: { position: { x, y, z }, bay: [road, 0, z - 7], yaw: Math.PI },
+    ambulance: { position: { x, y, z: z - 8 }, bay: [road, 0, z - 7], yaw: Math.PI },
     fire: { position: depot, bay: [road, 0, depot.z - 1], yaw: Math.PI },
     calls,
     hospitals: city.spawns.hospitals.map(({ id, position: [hx, hy, hz] }) => ({

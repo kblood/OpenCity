@@ -117,9 +117,15 @@ try {
         return remaining <= lead + speed ** 2 / 15;
       }, {}, { point, yaw, lead });
     } finally { await page.keyboard.up('w'); }
+    await page.keyboard.down('s');
+    await page.keyboard.down('w');
     await page.keyboard.down('Space');
     try { await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car.speed) < .24); }
-    finally { await page.keyboard.up('Space'); }
+    finally {
+      await page.keyboard.up('Space');
+      await page.keyboard.up('w');
+      await page.keyboard.up('s');
+    }
   }
   async function job(kind) {
     await boot('MEDIUM', false);
