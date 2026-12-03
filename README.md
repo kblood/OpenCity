@@ -50,8 +50,8 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | Shift | Sprint |
 | Space | Jump |
 | Left mouse with fists | Punch. Follow-up presses chain jab, cross, and hook. |
-| Hold right mouse with fists / Tab | Block and soft-lock / switch targets while blocking |
-| N / P | Kick / sidestep (hold A or D to choose the side) |
+| Hold right mouse with fists / . (period) | Block and soft-lock / switch targets while blocking |
+| N / , (comma) | Kick / sidestep (hold A or D to choose the side) |
 | I with a firearm / C with fists | Pistol-whip / takedown on a downed opponent |
 | Hold right mouse, then left mouse with a firearm | Aim over the shoulder and fire |
 | 1 / 2 / 3 or mouse wheel | Select Kestrel, Tern after purchase, or fists (the starting slot) |

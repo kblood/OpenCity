@@ -3,7 +3,7 @@ export const actions = {
   Space: 'Jump / handbrake', ShiftLeft: 'Sprint', KeyF: 'Enter / exit vehicle',
   KeyE: 'Vehicle panel', KeyC: 'Takedown / look back', KeyR: 'Reload / reverse',
   KeyH: 'Horn', KeyB: 'Switch fire mode', KeyG: 'Recover vehicle',
-  KeyN: 'Kick', KeyP: 'Sidestep', KeyI: 'Pistol-whip', Tab: 'Switch melee target', Digit3: 'Fists',
+  KeyN: 'Kick', Comma: 'Sidestep', KeyI: 'Pistol-whip', Period: 'Switch melee target', Digit3: 'Fists',
   KeyO: 'Phone', KeyJ: 'Mission / shop / safehouse',
   KeyV: 'Crash replay', KeyZ: 'Photo mode',
 };
@@ -30,5 +30,5 @@ export function resolveKey(code, bindings) {
 }
 
 export function keyLabel(code) {
-  return code.replace(/^(Key|Digit)/, '').replace(/^Shift(Left|Right)$/, 'Shift');
+  return ({ Comma: ',', Period: '.' })[code] ?? code.replace(/^(Key|Digit)/, '').replace(/^Shift(Left|Right)$/, 'Shift');
 }

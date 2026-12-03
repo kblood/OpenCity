@@ -1310,7 +1310,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       for (const actor of actors) {
         if (!actor.reactor || actor.expired) continue;
-        actor.character.root.position.set(0, 0, 0);
+        const crouching = actor.mode === 'cower' && actor.reactor.state === 'standing';
+        actor.character.root.position.set(0, crouching ? -.29 : 0, 0);
         const wasDown = actor.reactor.state === 'downed';
         const result = actor.reactor.update(dt, actor.pose);
         if (!wasDown && result.state === 'downed') {

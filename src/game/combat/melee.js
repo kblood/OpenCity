@@ -97,10 +97,10 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     action(code) {
       switch (code) {
         case 'KeyN': pending = 'kick'; break;
-        case 'KeyP': pending = 'dodge'; break;
+        case 'Comma': pending = 'dodge'; break;
         case 'KeyI': pending = 'whip'; break;
         case 'KeyC': pending = 'takedown'; break;
-        case 'Tab': pending = 'cycle'; break;
+        case 'Period': pending = 'cycle'; break;
         default: return false;
       }
       return true;

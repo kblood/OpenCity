@@ -124,6 +124,20 @@ try {
   for (const [index, tier] of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'].entries()) {
     await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
+      if (tier === 'MEDIUM') {
+        const ids = await page.evaluate(() => {
+          window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
+          return window.__opencityTest.meleeTargets([[21.35, .16, 18], [22.65, .16, 18]]);
+        });
+        await wait(ids => ids.every(id => window.__opencityTest.person(id)?.visible), ids);
+        await page.mouse.down({ button: 'right' });
+        await wait(ids => ids.includes(window.__opencity.combat.getState().melee.target), ids);
+        const target = (await read()).melee.target;
+        await page.keyboard.press('.');
+        await wait(id => window.__opencity.combat.getState().melee.target &&
+          window.__opencity.combat.getState().melee.target !== id, target);
+        await page.mouse.up({ button: 'right' });
+      }
       const id = await place(3, index * .42 - .2);
       await trigger();
       await wait(id => window.__opencityTest.person(id).health < 100, id);
@@ -160,7 +174,7 @@ try {
       const origin = await page.evaluate(() => window.__opencity.player.getPose().position);
       await wait((id, previous) => window.__b3.filter(event => event.type === 'combat:melee-swing' &&
         event.source === 'pedestrian' && event.id === id && event.kind !== 'dodge').length > previous, id, previous);
-      await page.keyboard.press('p');
+      await page.keyboard.press(',');
       await delay(440);
       const after = await read();
       const at = await page.evaluate(() => window.__opencity.player.getPose().position);

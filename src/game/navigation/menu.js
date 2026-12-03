@@ -245,8 +245,8 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
     event.preventDefault();
     const code = event.code;
     const conflict = Object.keys(actions).some(key => key !== binding && (settings.bindings[key] ?? key) === code);
-    if (conflict || !/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight)$/.test(code) ||
-        ['KeyQ', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyU', 'KeyM', 'Digit1', 'Digit2'].includes(code)) {
+    if (conflict || !/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight|Comma|Period)$/.test(code) ||
+        ['KeyQ', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyU', 'KeyM', 'KeyP', 'Digit1', 'Digit2'].includes(code)) {
       bindingStatus.textContent = 'Choose an unused key.';
       return;
     }

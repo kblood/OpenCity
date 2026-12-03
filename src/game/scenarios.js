@@ -374,6 +374,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       takeCargo: id => hooks.vehicles.cargo(id, true),
       inventory: combat.inventory.capture,
       person: hooks.readPerson,
+      meleeTargets: hooks.placePeople,
       pedestrians: () => combat.stats().pedestrians,
       effects,
       emergency: hooks.emergency,
