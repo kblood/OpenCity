@@ -37,19 +37,22 @@ function facadeMaterial() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 });
+  const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88, polygonOffset: true,
+    polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   material.emissive.set('#ffbf75');
   material.emissiveIntensity = 0;
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+    shader.fragmentShader = 'flat varying float facadeSeed;\n' + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
       vec2 tile = floor(vMapUv);
       vec2 pane = fract(vMapUv);
-      float lit = step(0.50, fract(sin(dot(tile + vColor.rg * 11.0, vec2(12.9898, 78.233))) * 43758.5453));
+      float lit = step(0.52, fract(dot(tile, vec2(0.618034, 0.414214)) + facadeSeed));
       float glass = step(0.23, pane.x) * step(pane.x, 0.77) * step(0.38, pane.y) * step(pane.y, 0.75);
       totalEmissiveRadiance *= glass * lit;
     `);
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+    shader.vertexShader = 'flat varying float facadeSeed;\n' + shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+      facadeSeed = 0.0;
       #ifdef USE_INSTANCING
+        facadeSeed = fract(dot(instanceMatrix[3].xz, vec2(0.381966, 0.707107)));
         vec2 face = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
         vMapUv *= max(vec2(1.0), floor(face / vec2(3.0, 3.2) + 0.5));
       #endif`);
