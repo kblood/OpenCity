@@ -17,6 +17,10 @@ GameSystems branch `feature/opencity-wet-grip` at `f35edeb` adds runtime surface
 | LOW | 39.23 m | 43.12 m | 2.55 m | 2.26 m |
 | MINIMAL | 41.54 m | 47.00 m | — | — |
 
+A MEDIUM browser run on Jolt started braking with **S** at 18 m/s and measured 18.71 m dry versus 19.59 m in rain to reach walking pace. [Jolt braking trace](../test-results/b6/jolt-grip.json)
+
+The same hard turn on a controlled MEDIUM Jolt track produced 2.52 m of lateral travel dry and 2.24 m wet. The live street steering probe did not hold a comparable steering input, so the turn comparison uses the track fixture. [Jolt cornering trace](../test-results/b6/jolt-turn-track.json)
+
 The Cannon track fixtures use intact tyres. The turn holds 80% steering from 21 m/s for 0.8 s. MINIMAL uses bicycle motion and applies the multiplier to braking.
 
 ## Open follow-ups
@@ -27,7 +31,7 @@ Dedicated fog weather, storms, and seasons remain outside B6. Wet-road lighting 
 
 - OpenCity `npm test` passed 353 tests. GameSystems passed all 28 vehicle-dynamics tests.
 - The hardware GPU smoke on the first shared B6 bundle passed 55 checks with no browser errors. [GPU smoke](../test-results/opencity/report.json)
-- Crime smoke passed carjacking, mugging, and pursuit. Its staged PIT assertion found zero dented meshes on both affected traffic cars and stopped the run. [Crime smoke](../test-results/crime/report.json)
+- Crime smoke passed carjacking, mugging, and pursuit. Its staged PIT assertion found zero dented meshes on both affected traffic cars and stopped the run. A subsequent focused run by the damage lane passed the PIT case with visible dents on both cars. [Focused PIT report](../test-results/crime/report.json)
 - MEDIUM at seed 1704 completed the 300-second city loop. It recorded 38 completed trips, four police dispatches, no anomalies, no dropped events, and no browser errors. The frame p95 was 17.6 ms during this capped regression run. [City loop](../test-results/city-loop/2026-12-03T12-29-06.796Z/summary.json)
 
 ## Player checks and uncapped cost
@@ -62,3 +66,5 @@ Chrome 158 ran ANGLE D3D11 on an RTX 3080 Ti at 1280 × 800 CSS pixels with GPU 
 
 
 The noon trace recorded two shadow refreshes on HIGH (0.60–0.62 ms each) and two on MEDIUM (0.61–1.33 ms). The clear-night traces had no shadow refreshes. Every sampled frame in the table returned a GPU timer result.
+
+The focused crash check used **F** to enter the Aster and **W** to drive into the impact at night. The game reported 51 km/h on contact and emitted separate break events for both headlamps. Both emitters sampled white before contact and black on two subsequent reads while the car's lights were still requested. [Crash event and material readings](../test-results/b6/crash.json) · [Before the crash](../test-results/b6/crash-before.png) � [After the crash](../test-results/b6/crash-after.png)
