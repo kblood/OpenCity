@@ -66,8 +66,13 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     return { ...state, modelId: car.modelId, engineHealth: 1 - state.engineDamage,
       engineStage: engineStage(state.engineDamage, state.destroyed, previous) };
   };
-  const lockDoors = (id, value) => {
-    for (const door of modelFor(id).doors) core.setLocked(id, door, value);
+  const lockDoors = (id, value, notify = false) => {
+    const doors = modelFor(id).doors;
+    const before = notify ? core.state(id).parts : null;
+    for (const door of doors) core.setLocked(id, door, value);
+    if (before && doors.some(door => before[door].locked !== !!value)) {
+      emit('vehicle:lock', { id, position: lookup.get(id).state?.position });
+    }
   };
   const events = [];
   const movingPanels = new Set();
@@ -79,13 +84,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const core = createVehicleSystem({ emit(name, detail) {
     if (name === 'vehicle:part' && lookup.has(detail.id)) lookup.get(detail.id).dirty = true;
     if (name === 'vehicle:stopped' && interaction.id === detail.id) interaction.stopped(detail.reason);
-    if (name !== 'vehicle:part') emit(name, detail);
+    if (name === 'vehicle:part') emit(name, { ...detail, position: lookup.get(detail.id)?.state?.position });
+    else emit(name, detail);
   } });
   const dynamics = createVehicleDynamicsSystem({
     vehicle: core, physics: { ...physics, raycast(...args) { rays++; return physics.raycast(...args); } },
     stepPhysics: stepWorld,
     isPedestrian: handle => handle.userData.player === true || Boolean(handle.userData.pedestrianId),
     enginePowerMultiplier: engineMisfire,
+    scrapeEvents: true,
     emit: vehicleEvent,
   });
 
@@ -304,7 +311,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   let selectedEntry;
   const carjack = createCarjack({
     unlock({ id, door }) {
-      lockDoors(id, false);
+      lockDoors(id, false, true);
       emit('vehicle:break-in', { id, door, position: dynamics.state(id).position });
     },
     opened({ id, door }) { core.setPart(id, door, 1); },
@@ -733,7 +740,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     // The thief smashes the window: unlock without the player-facing break-in event (it would raise the player's wanted level).
     breakInParked(id) {
       if (!parkedInfo(lookup.get(id) ?? {})) return false;
-      lockDoors(id, false);
+      lockDoors(id, false, true);
       return true;
     },
     setParkedPart(id, part, fraction) {

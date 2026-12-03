@@ -4,7 +4,9 @@ import { createGoreEffects } from '../../vendor/extensions/gore/effects.js';
 import { effectiveConfig, resolveGoreConfig } from '../../vendor/extensions/gore/config.js';
 import { AIM_HEIGHT, AIM_SHOULDER } from '../camera.js';
 import { COLLISION } from '../physics.js';
-import { createWeaponAudio } from './audio.js';
+import { createCitySound } from '../sound/city.js';
+import { mountSoundSettings } from '../sound/settings.js';
+import '../sound/settings.css';
 import { BLUNT_MIN_SPEED, bluntGore, createBluntCooldown } from './impact-gore.js';
 import { createPedestrians } from './pedestrians.js';
 import { WEAPONS } from './profiles.js';
@@ -35,7 +37,9 @@ export function nearestHospital(spawns, position) {
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test }) {
   const states = WEAPONS.map(createWeaponState);
-  const audio = createWeaponAudio();
+  const audio = createCitySound({ host, city, player, trace: test,
+    blocked: (from, to) => !!physics.raycast(from, to, { mask: COLLISION.city }) });
+  const soundSettings = mountSoundSettings(audio);
   const view = createWeaponView(scene);
   const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });
   const grip = new THREE.Vector3();
@@ -43,8 +47,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   const eye = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const blastRotation = new THREE.Quaternion();
-  const listenerUp = new THREE.Vector3(0, 1, 0);
-  const listenerRotation = new THREE.Quaternion();
   const chest = new THREE.Vector3();
   const x = new THREE.Vector3();
   const y = new THREE.Vector3();
@@ -211,7 +213,14 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
     function hard(target) {
       const glass = target.surface === 'glass';
-      audio.play(glass ? 'glass' : 'impact-hard', { position: target.point });
+      const metal = target.kind === 'vehicle' || target.surface === 'metal';
+      const wood = target.surface === 'wood';
+      audio.play(glass ? 'glass_shatter_small' : metal ? 'contact_metal_light' :
+        wood ? 'contact_wood_light' : 'contact_concrete_light', { position: target.point });
+      if (!glass && !wood && target.direction && target.normal &&
+          Math.abs(target.direction.reduce((dot, axis, i) => dot + axis * target.normal[i], 0)) < .23) {
+        audio.play('ricochet', { position: target.point, gain: .38, minGap: .1 });
+      }
       fx.spark(target.point, target.normal, glass ? 9 : 6,
         glass ? { speed: 2.9, spread: 0.85, size: 0.05 } : undefined);
       if (quality.decals && target.kind === 'world') fx.scorch(target.point, target.normal, 0.065);
@@ -274,6 +283,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     goreRoot?.removeFromParent();
     fx.dispose();
     view.dispose();
+    soundSettings.dispose();
     audio.dispose();
     for (const pickup of pickups) pickup.mesh.removeFromParent();
     pickupGeometry.dispose();
@@ -310,11 +320,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         Math.max(12, detail.speed * 1.6), time, 'car');
       if (struck && detail.speed >= BLUNT_MIN_SPEED && bluntCooldown.ready(id, time)) bluntBlood(detail.point, direction, detail.speed);
     }),
-    host.on('vehicle:break-in', detail => audio.play('glass', { position: detail.position })),
-    host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point }); }),
+    host.on('vehicle:break-in', detail => audio.play('glass_shatter_large', { position: detail.position, bus: 'vehicles' })),
+    host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point, bus: 'vehicles' }); }),
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
-    host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: [pose.x, pose.y ?? 0, pose.z] })),
-    host.on('police:siren', ({ pose }) => audio.play('siren', { position: [pose.x, pose.y ?? 0, pose.z] })),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
     host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
     host.on('vehicle:engine-fire', startVehicleFire),
@@ -353,6 +361,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
     },
     setQuality(tier) {
+      audio.setQuality(tier);
       quality = COMBAT_QUALITY[tier];
       pedestrians.setQuality(quality);
       fire.setQuality(quality);
@@ -399,6 +408,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       },
     },
     action(code) {
+      if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
+      if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
       if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {
         selected = code === 'SwitchWeapon' ? 1 - selected : Number(code.at(-1)) - 1;
@@ -474,12 +485,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fx.update(dt, now);
         fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
-      const drive = vehicles.current;
-      if (drive) {
-        // The listener faces along the chassis while the chase camera orbits it.
-        listenerRotation.setFromAxisAngle(listenerUp, vehicles.heading + Math.PI);
-        audio.setListener({ pos: drive.position, quat: listenerRotation.toArray() });
-      } else audio.setListener({ pos: camera.position.toArray(), quat: camera.quaternion.toArray() });
+      audio.update(now, vehicles.current, camera);
       const state = weapon.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);

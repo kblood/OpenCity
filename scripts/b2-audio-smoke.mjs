@@ -1,0 +1,137 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const release = await acquireBuildLock(process.cwd());
+const out = 'test-results/b2-audio';
+let server, browser, page;
+const report = { errors: [], traces: {}, tiers: {} };
+const read = () => page.evaluate(() => window.__opencity.combat.getState().audio);
+const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 25000 }, ...args);
+async function capture(name, run, expected) {
+  const beginning = (await read()).events.at(-1)?.time ?? 0;
+  const samples = [];
+  let running = true;
+  const track = (async () => {
+    while (running) {
+      samples.push(await page.evaluate(() => {
+        const { rms, active, buses, voiceCap } = window.__opencity.combat.getState().audio;
+        const car = window.__opencity.getDriveState().car;
+        return { t: performance.now(), rms, active, buses, voiceCap, rpm: car?.rpm, gear: car?.gear, speed: car?.speed };
+      }));
+      await delay(55);
+    }
+  })();
+  try { await run(); }
+  finally {
+    running = false;
+    await track;
+    const graph = await read();
+    const voices = graph.events.filter(event => event.time > beginning);
+    report.traces[name] = { samples, graph, voices };
+    await page.screenshot({ path: out + '/' + name + '.png' });
+  }
+  const { graph, voices } = report.traces[name];
+  assert.equal(graph.loadErrors, 0);
+  assert.ok(samples.every(value => value.active <= value.voiceCap), name + ' voice cap');
+  for (const key of expected) assert.ok(voices.some(voice => voice.key === key && voice.gain > .01), name + ' missing ' + key);
+  assert.ok(samples.some(value => value.rms > .001), name + ' audible output');
+}
+try {
+  await mkdir(out, { recursive: true });
+  const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
+    'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+  server = await preview({ preview: { host: '127.0.0.1', port: 5525, strictPort: true } });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'], defaultViewport: { width: 1280, height: 800 } });
+  const session = await browser.target().createCDPSession();
+  report.gpu = (await session.send('SystemInfo.getInfo')).gpu;
+  page = await browser.newPage();
+  page.on('pageerror', error => report.errors.push(error.message));
+  const open = async (query = '') => {
+    await page.goto(new URL('?test=1&debug=1&seed=1704' + query, server.resolvedUrls.local[0]).href);
+    await wait(() => window.__opencity?.getFrameCount() > 0);
+    await page.click('#capture');
+    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.getState().audio.ready);
+  };
+  await open('&ambient=off');
+  for (const [tier, cap] of Object.entries({ HIGH: 48, MEDIUM: 32, LOW: 16, MINIMAL: 8 })) {
+    for (let i = 0; i < 4; i++) {
+      if (await page.$eval('#quality', value => value.textContent) === tier) break;
+      await page.keyboard.press('q');
+      await delay(130);
+    }
+    const before = await read();
+    await delay(800);
+    const after = await read();
+    report.tiers[tier] = { before, after };
+    assert.equal(after.voiceCap, cap);
+    assert.equal(after.active, 0);
+    assert.equal(after.rays - before.rays, 0);
+  }
+  await capture('footsteps', async () => {
+    await page.keyboard.down('w');
+    await delay(800);
+    await page.keyboard.up('w');
+    await page.keyboard.down('a');
+    await delay(1700);
+    await page.keyboard.up('a');
+    await delay(200);
+  }, ['footstep_concrete', 'footstep']);
+  await page.keyboard.press('m');
+  assert.equal((await read()).muted, true);
+  await page.keyboard.press('m');
+  assert.equal((await read()).muted, false);
+
+  await open('&ambient=off');
+  await capture('drive', async () => {
+    await page.keyboard.down('s');
+    await wait(() => !document.getElementById('vehicle-prompt').hidden);
+    await page.keyboard.up('s');
+    await page.keyboard.press('f');
+    await wait(() => window.__opencity.getDriveState().car?.occupants.driver === 'player');
+    await page.keyboard.press('h');
+    await page.keyboard.down('w');
+    await delay(4600);
+    await page.keyboard.down('Space');
+    await page.keyboard.down('a');
+    await delay(800);
+    await page.keyboard.up('a');
+    await page.keyboard.up('Space');
+    await page.keyboard.up('w');
+  }, ['door_hinge_creak', 'engine', 'honk']);
+
+  await open('&quality=high');
+  await capture('police', async () => {
+    await page.keyboard.press('1');
+    await page.evaluate(() => {
+      const [x, , z] = window.__opencity.player.getPose().position;
+      window.__opencity.combat.aimAt([x, 2.1, z - 15]);
+    });
+    await page.mouse.down({ button: 'right' });
+    await wait(() => !document.getElementById('crosshair').hidden);
+    await page.mouse.click(640, 400);
+    await page.mouse.up({ button: 'right' });
+    await page.waitForFunction(() => window.__opencity.combat.getState().audio.events.some(event => event.key === 'pursuit'),
+      { timeout: 62000 });
+    await delay(2500);
+  }, ['shot', 'pursuit']);
+  assert.deepEqual(report.errors, []);
+  report.passed = true;
+} catch (error) {
+  report.failure = error.stack;
+  process.exitCode = 1;
+  console.error(error);
+} finally {
+  await browser?.close();
+  if (server) {
+    server.httpServer.closeAllConnections();
+    await new Promise(resolve => server.httpServer.close(resolve));
+  }
+  await writeFile(out + '/report.json', JSON.stringify(report, null, 2));
+  release();
+}

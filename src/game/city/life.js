@@ -60,6 +60,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   const testPatrols = test && new Set();
   let observedCar = null;
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
+  let nextSoundTraffic = -Infinity;
   let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
   let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
 
@@ -459,6 +460,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const context = { active, observer, lodDirty: lodDirty || moved,
         population: pedestrians.prepare(now, observer, running) };
       scheduler.tick(now, context);
+      if (active && now >= nextSoundTraffic) {
+        nextSoundTraffic = now + .16;
+        for (const car of traffic.cars) {
+          if (dist(car.pose, observer) < 34 && !car.stationary) {
+            host.emit('traffic:audio', { id: car.id, pose: car.pose, speed: car.speed, modelId: trafficModel(car) });
+          }
+        }
+      }
       if (wanted.active || policeBodies.size) syncPoliceBodies(observer);
       if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
       lastWasActive = active;

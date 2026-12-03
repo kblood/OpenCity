@@ -84,7 +84,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   window.addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyK', 'KeyL', 'KeyT', 'KeyX'].includes(event.code)) {
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM'].includes(event.code)) {
       if (!event.repeat) onAction(event.code, event.shiftKey);
       return;
     }

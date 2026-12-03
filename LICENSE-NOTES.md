@@ -1,8 +1,9 @@
 # Combat provenance
 
-- `src/game/combat/audio.js` is adapted from `NightfallContracts/src/weapons/audio.js` at `b635066`. OpenCity adds rifle, reload, impact, glass and explosion sounds to the existing Web Audio synthesizer.
+- `src/game/sound/recipes.js` is adapted from `NightfallContracts/src/weapons/audio.js` at `b635066`. OpenCity adds rifle, reload, impact, glass and explosion sounds to the existing weapon recipes.
 - `src/game/combat/state.js` and `weapon-view.js` adapt desktop-relevant behavior from the same checkout’s `src/weapons/state.js`, `effects.js` and `model.js`. The GameSystems WebXR demo and ZombieGame pistol adapters informed the separation between shot resolution and presentation. OpenCity's two procedural meshes are original.
 - `profiles.js` transcribes gameplay values from `NightfallContractsGodot/assets/weapons/catalog.json` at `ca0c01d` and the GameSystems `gs_weapon_catalog` defaults at `b7335a7`. OpenCity authors its desktop reload durations, health damage and spread factor.
+- The original procedural GameSystems audio samples used by OpenCity are listed in `public/audio/manifest.json`.
 - The sync tool records the origin and hashes of the shared GameSystems extensions. The synced CharacterCreator avatar bundle retains its asset provenance in `asset_licenses.json`.
 
 The adapted source and catalog definitions are distributed under the following MIT terms.

@@ -1,0 +1,162 @@
+import { createSound } from './mixer.js';
+
+const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
+const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const trafficCaps = { HIGH: 4, MEDIUM: 2, LOW: 1, MINIMAL: 0 };
+
+export function createCitySound({ host, city, player, blocked, trace }) {
+  const audio = createSound({ blocked, trace });
+  const panels = new Set(), impacts = new Map(), traffic = new Map();
+  let listener = [0, 0, 0], stepAt = null, stride = 0, previousGear, shiftUntil = 0;
+  let previousCar, siren, tier = 'MEDIUM', nextMix = -Infinity;
+  const plaza = city.blocks.find(block => block.plaza);
+
+  function stepCue(position, gain, sourceId) {
+    const onSoil = position[1] > city.grid.curb + .5 && plaza?.trees.some(tree =>
+      Math.abs(position[0] - tree.x) < 1.08 && Math.abs(position[2] - tree.z) < 1.08);
+    const onRoad = position[1] < city.grid.curb / 2;
+    audio.play(onSoil ? 'footstep_grass' : onRoad ? 'footstep' : 'footstep_concrete',
+      { position: sourceId === 'player' ? undefined : [position[0], position[1] + .2, position[2]],
+        bus: 'sfx', gain, minGap: .07 });
+  }
+  const off = [
+    host.on('vehicle:impact', ({ id, other, point, impulse, speed }) => {
+      if (!audio.audible() || !point || speed < 1.4) return;
+      const otherId = other?.userData?.vehicleId;
+      const key = otherId ? [id, otherId].sort().join('/') : id + '/wall';
+      const now = performance.now() / 1000;
+      if ((impacts.get(key) ?? -Infinity) + .23 > now) return;
+      impacts.set(key, now);
+      if (impacts.size > 64) impacts.delete(impacts.keys().next().value);
+      const energy = (impulse && Math.hypot(...impulse)) || speed * 950;
+      const strength = energy > 6500 ? 'hard' : energy > 2200 ? 'medium' : 'light';
+      audio.play('contact_' + (otherId ? 'metal' : 'concrete') + '_' + strength,
+        { position: point, bus: 'vehicles', gain: clamp(.18 + energy / 14000, .18, 1.15), priority: 7 });
+      if (energy > 12500) audio.play('glass_shatter_small', { position: point, bus: 'vehicles', gain: .35 });
+    }),
+    host.on('vehicle:scrape', ({ id, other, point, speed }) => {
+      const otherId = other?.userData?.vehicleId;
+      if (otherId && id > otherId) return;
+      audio.loop('scrape-' + id, 'slide_loop_hard', { position: point, gain: clamp(speed * .055, .14, .55),
+        rate: clamp(.8 + speed * .065, .8, 1.65), ttl: .2 });
+    }),
+    host.on('city:quick-load', () => {
+      panels.clear(); traffic.clear(); impacts.clear(); siren = null;
+      stepAt = null; stride = 0;
+      audio.cancelPendingStarts();
+    }),
+    host.on('vehicle:part', ({ id, part, fraction, position }) => {
+      if (!audio.audible()) return;
+      const key = id + '/' + part;
+      if (fraction > 0 && !panels.has(key)) {
+        panels.add(key);
+        audio.play('door_hinge_creak', { position, bus: 'vehicles', gain: .7 });
+      } else if (fraction === 0 && panels.delete(key)) {
+        audio.play('latch', { position, bus: 'vehicles', gain: .8 });
+      }
+    }),
+    host.on('vehicle:lock', ({ position }) => audio.play('latch', { position, rate: 1.8, bus: 'vehicles', gain: .5 })),
+    host.on('vehicle:removed', ({ id }) => {
+      for (const key of panels) if (key.startsWith(id + '/')) panels.delete(key);
+    }),
+    host.on('pedestrian:step', ({ id, position }) => {
+      const range = { HIGH: 12, MEDIUM: 8, LOW: 5, MINIMAL: 0 }[tier];
+      if (audio.audible() && range && distance(listener, xyz(position)) < range) stepCue(xyz(position), .35, id);
+    }),
+    host.on('pedestrian:panic', ({ position }) => audio.play('scream', { position, bus: 'voice', gain: .57, minGap: .7 })),
+    host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: xyz(pose), bus: 'vehicles', gain: .8 })),
+    host.on('traffic:audio', ({ id, pose, speed, modelId }) => {
+      if (!audio.audible() || !trafficCaps[tier]) return;
+      const position = xyz(pose);
+      if (distance(listener, position) < 31) traffic.set(id, { position, speed, modelId, time: performance.now() / 1000 });
+    }),
+    host.on('police:siren', ({ id, pose }) => {
+      if (!audio.audible()) return;
+      const position = xyz(pose), now = performance.now() / 1000;
+      const range = distance(listener, position);
+      const radial = siren?.id === id ? (range - siren.range) / Math.max(.1, now - siren.time) : 0;
+      siren = { id, position, range, radial, time: now };
+    }),
+  ];
+
+  let mixUpdates = 0, mixMs = 0;
+  function update(now, drive, camera) {
+    if (!audio.audible()) { stepAt = null; return; }
+    if (!drive) {
+      const pose = player.getPose();
+      const point = pose.position;
+      const delta = stepAt && distance(point, stepAt);
+      if (!pose.grounded || !stepAt || delta > 1.5) stride = 0;
+      else {
+        stride += delta;
+        if (stride >= (pose.gait === 'run' ? 1.02 : .75)) {
+          stepCue(point, pose.gait === 'run' ? .74 : .55, 'player');
+          stride = 0;
+        }
+      }
+      stepAt = pose.grounded ? point : null;
+    } else { stepAt = null; stride = 0; }
+
+    if (now < nextMix) return;
+    nextMix = now + .045;
+    const matrix = camera.matrixWorld.elements;
+    listener = drive?.position ?? [matrix[12], matrix[13], matrix[14]];
+    audio.setListener(listener, [-matrix[8], -matrix[9], -matrix[10]], [matrix[4], matrix[5], matrix[6]]);
+    if (drive?.rpm > 0 && !drive.destroyed) {
+      if (previousCar === drive.id && drive.gear > 0 && previousGear > 0 && drive.gear !== previousGear) shiftUntil = now + .12;
+      const truck = drive.massKg > 2400;
+      const load = clamp(Math.abs(drive.driveForceN) / (truck ? 22000 : 10000), 0, 1);
+      const damage = drive.engineDamage;
+      const sputter = damage > .38 ? 1 - damage * .8 * Number(Math.sin(now * (damage > .72 ? 38 : 23)) > .45) : 1;
+      audio.loop('own-engine', truck ? 'truck' : 'engine', { gain: (.23 + load * .27) * sputter * (now < shiftUntil ? .44 : 1),
+        rate: clamp(drive.rpm / (truck ? 720 : 820), .8, 7), priority: 6, ttl: .12 });
+      const slip = drive.wheels.reduce((max, wheel) => wheel.grounded ?
+        Math.max(max, Math.abs(wheel.slipAngle) * 1.3, Math.abs(wheel.slipRatio) * .75) : max, 0);
+      if (Math.abs(drive.speed) > 3 && slip > .23) audio.loop('skid', 'skid',
+        { gain: clamp(slip * .42, .12, .55), rate: clamp(.71 + Math.abs(drive.speed) / 42, .75, 1.38), ttl: .13 });
+    }
+    previousCar = drive?.id;
+    previousGear = drive?.gear;
+    const wallTime = performance.now() / 1000;
+    for (const [id, car] of traffic) if (wallTime - car.time > .6) traffic.delete(id);
+    const nearby = [...traffic].sort((a, b) => distance(a[1].position, listener) - distance(b[1].position, listener));
+    for (const [id, car] of nearby.slice(0, trafficCaps[tier])) {
+      audio.loop(id, car.modelId === 'tolvan_box' ? 'truck' : 'engine', { position: car.position,
+        rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .16 });
+    }
+    if (siren && wallTime - siren.time < 1.65) {
+      const elapsed = wallTime - siren.time;
+      const pattern = Math.floor(wallTime / 5) % 3;
+      const sweep = pattern === 2 ? (Math.sin(wallTime * 6) > 0 ? 1.58 : 1) :
+        1.18 + .52 * Math.sin(wallTime * (pattern === 0 ? 3.2 : 19));
+      audio.loop('police', 'pursuit', { position: siren.position, gain: 1.1,
+        rate: sweep * clamp(343 / (343 + siren.radial * Math.max(0, 1 - elapsed)), .86, 1.15), priority: 7 });
+    }
+    if (nearby.length || drive || poseMoving(player)) {
+      const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
+      audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .12 });
+      audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, nearby.length * .045)),
+        bus: 'ambience', priority: 0, ttl: .12 });
+    }
+    audio.step();
+  }
+
+  return {
+    ...audio,
+    setQuality(next) { tier = next; audio.setQuality(next); },
+    update(now, drive, camera) {
+      if (!trace) return update(now, drive, camera);
+      const start = performance.now();
+      update(now, drive, camera);
+      mixUpdates++;
+      mixMs += performance.now() - start;
+    },
+    stats: () => ({ ...audio.stats(), mixUpdates, mixMs }),
+    dispose() { for (const unsubscribe of off) unsubscribe(); audio.dispose(); },
+  };
+}
+
+function poseMoving(player) {
+  return player.getPose().gait !== 'idle';
+}

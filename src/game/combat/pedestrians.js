@@ -497,6 +497,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (actor.fleeUntil <= now) {
       const target = actor.goal;
       const { position } = actor.agent;
+      emit('pedestrian:panic', { id: actor.id, position: asArray(position) });
       if (!actor.edge.crossing && (target.x - position.x) * (position.x - from.x) + (target.z - position.z) * (position.z - from.z) < 0) {
         actor.edge = actor.edge.to.links.find(link => link.id === actor.edge.id);
         actor.goal = actor.edge.to;
@@ -678,6 +679,12 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         const motion = pedestrianMotion(before, position, elapsed, actor.yaw);
         actor.yaw = actor.guard ? actor.guard.intent.face : motion.yaw;
         actor.groundSpeed = motion.speed;
+        const stride = motion.speed > 2.5 ? .96 : .72;
+        actor.audioStride = (actor.audioStride ?? 0) + elapsed * motion.speed;
+        if (actor.audioStride >= stride) {
+          actor.audioStride %= stride;
+          if (distance < 12 && !actor.agent.dead) emit('pedestrian:step', { id: actor.id, position: asArray(position) });
+        }
         actor.distanceTravelled += elapsed * motion.speed;
         const civilian = !actor.reserved && !actor.fixture;
         if (civilian && actor.hiddenSimulated) hiddenDistance += elapsed * motion.speed;
