@@ -5,7 +5,7 @@ export function createVehicleBeams(scene) {
   const geometry = new THREE.PlaneGeometry();
   const data = new Uint8Array(32 * 32 * 4);
   for (let z = 0; z < 32; z++) for (let x = 0; x < 32; x++) {
-    const t = z / 31;
+    const t = 1 - z / 31;
     const edge = Math.max(0, 1 - Math.abs(x / 31 * 2 - 1) / (0.25 + 0.75 * t));
     const i = (z * 32 + x) * 4;
     data.fill(255, i, i + 3);
@@ -79,7 +79,7 @@ export function createVehicleBeams(scene) {
         if (car.distance > 4900 || count === capacity) break;
         transform.position.copy(car.point).addScaledVector(car.forward, 6);
         transform.position.y = 0.022;
-        transform.rotation.set(-Math.PI / 2, 0, Math.atan2(-car.forward.x, car.forward.z));
+        transform.rotation.set(-Math.PI / 2, 0, Math.atan2(car.forward.x, car.forward.z));
         transform.scale.set(4.6, 12, 1);
         transform.updateMatrix();
         pools.setMatrixAt(count++, transform.matrix);
