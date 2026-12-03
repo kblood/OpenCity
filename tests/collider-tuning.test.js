@@ -11,7 +11,7 @@ const upright = q => 1 - 2 * (q[0] ** 2 + q[2] ** 2);
 
 // The driven car runs at 45 km/h into the flank of a parked car of each tier: the parked car must stay on its wheels and the driven
 // car must stay on the ground (before the clearance tuning the flank was rolled onto its roof and the rammer rode up on top of it).
-for (const backend of ['jolt']) {
+for (const backend of ['jolt', 'cannon']) {
   for (const [targetModel, tier] of [['vireo_coupe', 'low'], ['mote_hatch', 'low'], ['halden_suv', 'medium']]) {
     test(`${backend}: a T-bone into a parked ${targetModel} (${tier} tier) does not roll or ride over it`, async () => {
       const physics = await createCityPhysics(generateCity({ seed: 1704 }), { backend, tier: 'medium' });

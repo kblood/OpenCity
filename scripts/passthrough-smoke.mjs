@@ -2,7 +2,7 @@
 // OPENCITY_SMOKE_GPU=1), seats the player in a car with the real F key, drives at each target class with real W/A/S/D key events
 // at about 30 and 60 km/h, and samples the footprint overlap of the player's car and the target every frame.
 //   node scripts/passthrough-smoke.mjs [--tiers=MEDIUM,HIGH,LOW,MINIMAL] [--physics=jolt] [--speeds=30,60]
-//     [--targets=parked,moving,stopped,police,tolvan] [--trials=2] [--port=5501] [--probe] [--shots=dir]
+//     [--targets=parked,moving,stopped,police,tolvan,side] [--sidemodels=vireo_coupe,...] [--trials=2] [--port=5501] [--probe] [--shots=dir]
 // A trial passes when the cars come into contact (so the test is real) and the footprints never interpenetrate by more than
 // MAX_DEPTH metres. `--probe` only logs (target class, body, overlap) and never fails; without it any pass-through fails the run.
 import assert from 'node:assert/strict';
@@ -23,6 +23,7 @@ const speeds = arg('speeds', '30,60').split(',').map(Number);
 const targets = arg('targets', 'parked,moving,stopped,police,tolvan').split(',');
 const trials = Number(arg('trials', '2'));
 const port = Number(arg('port', '5501'));
+const sideModels = arg('sidemodels', 'vireo_coupe,aster_sedan,mote_hatch,halden_suv').split(','); // models struck on the flank by --targets=side
 const proxiesList = arg('proxies', 'on').split(','); // 'off' boots with ?trafficProxies=off (the behaviour before the proxy colliders)
 const probe = flag('probe');
 const out = resolve(root, arg('shots', 'test-results/passthrough'));
@@ -183,7 +184,7 @@ function candidates(playerId, kind, model) {
   return page.evaluate(({ playerId, kind, model }) => {
     const pt = window.__pt, [px, , pz] = window.__opencityTest.plaza();
     let list;
-    if (kind === 'parked') list = pt.parkedCars().filter(car => car.id !== playerId && car.speed < 0.1 && (!model || car.modelId === model))
+    if (kind === 'parked') list = pt.parkedCars().filter(car => car.id !== playerId && !(car.id.startsWith('traffic-1000') && !model) && car.speed < 0.1 && (!model || car.modelId === model))
       .map(car => ({ id: car.id, x: car.position[0], z: car.position[2], yaw: car.yaw, model: car.modelId, physics: car.tier, kind: 'parked', speed: 0 }));
     else list = pt.trafficCars().filter(car => {
       if (!car.edge.startsWith('lane:') || (model && car.modelId !== model)) return false;
@@ -244,18 +245,37 @@ async function run(playerId, target, kmh, headOn, runUp) {
   return { result, ...sample };
 }
 
+// A side impact (a T-bone): a car of `model` stands across the plaza and the player's car comes in at its flank.
+async function sideTrial(spec) {
+  const { tier, physics, kind, model, kmh } = spec;
+  const label = `${physics}/${tier}/${kind}:${model}@${kmh}`;
+  const id = await page.evaluate(model => {
+    const T = window.__opencityTest, [x, , z] = T.plaza();
+    return T.spawnCar([x + 3, 0.05, z + 14], { modelId: model, yaw: 0 });
+  }, model);
+  await sleep(1200);
+  const before = await page.evaluate(id => window.__pt.pose(id), id);
+  if (!before) return { label, ...spec, result: 'no-target' };
+  const playerId = await ensureSeated();
+  const r = await run(playerId, { id, x: before.x, z: before.z, yaw: before.yaw + Math.PI / 2 }, kmh, false, 26);
+  // Put the fixture away (the test API has no despawn): well below the map, so the next trial's fixture stands alone.
+  await page.evaluate(id => window.__opencityTest.placeCar(id, [0, -400, 0], 0), id).catch(() => {});
+  return { label, ...spec, fixture: true, target: { id, model, physicsAtStart: before.physics }, ...r };
+}
+
 async function trial(spec) {
+  if (spec.kind === 'side') return sideTrial(spec);
   const { tier, physics, kind, model, kmh } = spec;
   const label = `${physics}/${tier}/${kind}${model ? `:${model}` : ''}@${kmh}`;
   let list = [];
-  for (let wait = 0; wait < 12 && !list.length; wait++) { list = await candidates(null, kind, model); if (!list.length) await sleep(1500); }
+  for (let wait = 0; wait < 12 && !list.length; wait++) { list = await candidates(playerCar ?? null, kind, model); if (!list.length) await sleep(1500); }
   let fixture = false;
   if (!list.length && kind === 'police') {
     // No patrol is out: the scenario puts a police car on the plaza lane (it is held with a full body, as a pursuit unit would be).
     await page.evaluate(() => window.__opencityTest.run('carjack', { variant: 'police' }));
     playerCar = undefined;
     await sleep(800);
-    list = await candidates(null, 'police', model);
+    list = await candidates(playerCar ?? null, 'police', model);
   }
   if (!list.length && model) {
     // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the plaza as a fixture.
@@ -305,8 +325,8 @@ async function main() {
       await boot(tier, physics, proxies);
       playerCar = undefined;
       await sleep(6000);
-      for (const kind of targets) for (const kmh of speeds) for (let index = 0; index < trials; index++) {
-        const model = kind === 'tolvan' ? 'tolvan_box' : undefined;
+      for (const kind of targets) for (const kmh of speeds) for (const sideModel of kind === 'side' ? sideModels : [undefined]) for (let index = 0; index < trials; index++) {
+        const model = kind === 'tolvan' ? 'tolvan_box' : sideModel;
         const trialKind = kind === 'tolvan' ? 'moving' : kind;
         const r = await trial({ tier, physics, kind: trialKind, model, kmh, index }).catch(error => ({ result: `error: ${error.message}`, label: `${physics}/${tier}/${kind}@${kmh}` }));
         await releaseAll().catch(() => {});
