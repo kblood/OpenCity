@@ -34,7 +34,9 @@ export function createVisibility(camera) {
 
 export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute, telemetry }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
-  const trafficProxies = createTrafficProxies({ physics, nearby: () => proxiesOff || !active ? [] : [...traffic.cars].filter(car =>
+  // The sweep is not gated on `active`: with the game paused or the pointer lock lost the traffic stops but the player's car still rolls
+  // and must not pass through the frozen cars. It only runs inside physics steps, so a still world costs nothing.
+  const trafficProxies = createTrafficProxies({ physics, nearby: () => proxiesOff ? [] : [...traffic.cars].filter(car =>
     !car.physics && !car.proxy && dist(car.pose, watched) < PROXY_RANGE - 15) });
   const proxiesOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('trafficProxies') === 'off';
   const pedestrians = combat.pedestrians;
@@ -299,8 +301,19 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     }),
     host.on('vehicle:carjacked', detail => {
       traffic.remove(detail.id, 'carjack');
+      // An animated pull-out hands the driver over where the dragged body lands (vehicle:carjack-landed); a passenger
+      // gets out and runs as the driver is released.
+      if (detail.animated) {
+        if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
+        return;
+      }
       const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position);
       if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
+      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
+    }),
+    host.on('vehicle:carjack-landed', detail => {
+      // The puppet already fell and got up: the pedestrian starts upright (flee or fight back), not knocked down again.
+      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'flee', detail.position);
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
     }),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
@@ -483,6 +496,17 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
       return nearest;
     },
+    /** The nearest officer who sees `point` ({ id, position: [x, y, z] } or null): the one who makes the arrest. */
+    arrestOfficer(point) {
+      let best = null, nearest = Infinity;
+      for (const officer of pedestrians.officers) {
+        const distance = dist(officer.position, point);
+        if (distance < nearest && lineOfSight(officer.position, point)) { nearest = distance; best = officer; }
+      }
+      return best && { id: best.id, position: [best.position.x, best.position.y, best.position.z] };
+    },
+    /** Hide an officer while an animated stand-in plays them (B1 police extraction); clearWanted() brings them back. */
+    concealOfficer(id) { pedestrians.conceal?.(id, true); },
     clearWanted() { wanted.clear(); removePolice(); },
     spawnMissionRival(point) {
       const lane = traffic.nearestLane(point);
