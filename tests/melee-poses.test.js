@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { Vector3 } from 'three';
 import { PLAYER_AVATAR } from '../src/game/avatar-config.js';
+import { createCityMelee } from '../src/game/combat/melee.js';
 import { createFK, createPose, createSkeleton, fk, fromCanonical, JOINT_INDEX, limitsFor, poseFinite } from '../src/vendor/extensions/anim-graph/index.js';
 import { defaultValues, sliderInfluences } from '../src/vendor/extensions/character-cc/vendor/cc/character.js';
 import { headsFromSidecar, restGeometry } from '../src/vendor/extensions/humanoid/index.js';
@@ -47,4 +49,18 @@ for (const [name, body] of Object.entries(rigs)) test(`${name} melee poses keep 
     for (let frame = 0; frame <= 120; frame++) check('down', { reaction: 'downed', collapse: frame / 120 });
     for (let frame = 0; frame <= 120; frame++) check('get-up', { reaction: 'recovering', collapse: 1 - frame / 120 });
   }
+});
+
+test('slow frames keep the ready stance visible after the punch finishes', () => {
+  let pose;
+  const melee = createCityMelee({
+    player: { visual: new Vector3(), viewYaw: 0, setMelee: value => { pose = value; } },
+    physics: { raycast: () => null }, vehicles: { trace: () => null },
+    pedestrians: () => ({ melee: { nearby: () => [] } }), emit() {},
+  });
+  for (let frame = 1; frame <= 5; frame++) melee.tick(frame * .5, .25, true, false, frame === 1, false, false);
+  assert.equal(melee.stats().move, null);
+  assert.equal(pose.ready, true);
+  melee.tick(3, .25, true, false, false, false, false);
+  assert.equal(pose, null);
 });
