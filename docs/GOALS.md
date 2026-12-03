@@ -20,6 +20,7 @@ Status values: `running` · `review` (waiting for the user) · `merge` (verified
 | A3 | **Visible crumpling, any model** | Find the root cause of "zero dents in live play". Deformation is model-agnostic: attach to any vehicle mesh and it crumples where hit, with descriptors as optional extras. The rammed door and the rammer's front visibly cave in from any angle. It is proven on all five cars with descriptors off, on one unprepared GLB and on a box car. | Opus: deformation + S-reverse | running |
 | A4 | **S reverses** | Holding S brakes, then reverses below about 1 m/s. W brakes when moving backwards. README updated. | Opus: deformation + S-reverse | running |
 | A5 | **The city feels alive** | Busy sidewalks on every visible street (target 40/24/12/6 walkers per tier, measured). Distant walkers animate. Groups, idle activities (chat, bench, phone) and props. Every nearby road has moving cars, plus small events (honk, jaywalk, pull-out). HIGH p95 stays at about 16.8 ms. | Sol: city life | running |
+| A7 | **Graphics optimisation (caching, instancing)** | Profile on the hardware GPU (GPU timer queries per pass, CPU marks per system, PG_GPU_RESULTS.md baseline). Then cut draw calls and CPU per frame: instancing or `BatchedMesh` for buildings, props, parked cars, wheels and far pedestrians. Merged static city geometry per tile. Shared or cached geometry and materials (no per-instance clones unless deformed). Texture atlases. Shader and pipeline precompile (`compileAsync`) and prewarm. Cached or static shadow maps for the static city. Frustum culling and distance LOD. Reuse of render targets. Measurable result: per-tier draw calls and frame-time p95 before and after, no visual regression (screenshots compared), and ~0 idle cost kept. Coordinate with A5 (pedestrian instancing) and A3 (deformed cars become unique). | first free lane (Sol), before Wave B | queued |
 | A6 | **Animation system and car entry** | A model-agnostic `anim-graph` GameSystems extension: masked layers, additive layers, inertialized blending, a state machine, timeline events, interaction anchors with motion warping and IK (one clip fits the Vireo, Halden and Tolvan), paired carjack actions, tiers. Aster entry, idle, exit and driver pull-out on a review page. | Opus: anim-graph | running → **review** (user gate) |
 
 After Wave A, the coordinator merges and promotes:
@@ -61,6 +62,17 @@ After Wave A, the coordinator merges and promotes:
 | C13 | Accessibility: remapping, subtitles, colour-blind HUD, reduced motion, aim assist | B5 |
 | C14 | Late backlog: a left-hand-drive fleet ([BACKLOG_LHD_FLEET.md](BACKLOG_LHD_FLEET.md)) | user decision: late only |
 
+## Wave D: keep finding features (standing goal)
+
+When the open goals are under control (Wave A done, or fewer than 3 unstarted items in Waves B and C), start a **feature-discovery lane**, at most one at a time:
+1. Play the current build as a player: real input, a 10-minute free roam, and a city-loop report.
+2. Compare it with what players expect from the open-world crime genre, without copying any specific game.
+3. Re-check docs/research/gap_analysis.md.
+4. Propose new features and polish items, ranked by player impact and cost.
+5. Append them to Wave C with acceptance criteria, and flag the top 3 to the user.
+
+Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests find here, as small fix goals.
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
@@ -72,4 +84,5 @@ After Wave A, the coordinator merges and promotes:
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: added A7 graphics optimisation (next free lane) and Wave D feature discovery, at the user's request.
 - 2026-12-03: loop set up. Wave A running: Opus deformation, Sonnet pass-through and drivers, Sol city life, Opus anim-graph.
