@@ -41,7 +41,7 @@ After Wave A, the coordinator merges and promotes:
 | B6 | **done** (dd22c37…5181f5a; wet grip on GameSystems `feature/opencity-wet-grip` f35edeb, integrate at the Wave A merge; left: fog, storms, seasons, reflections) Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
 | B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
 | B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
-| B9 | Crash replay and photo mode (last 20 s) | A3 | new |
+| B9 | **running (Sol)** Crash replay and photo mode (last 20 s) | A3 | new |
 
 ## Wave C: grow into a full open-world crime game (backlog, ordered)
 
@@ -54,7 +54,7 @@ After Wave A, the coordinator merges and promotes:
 | C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
 | C6 | Motorbikes on Jolt's motorcycle controller, with a rider animation set | needs A6 |
 | C7 | **done** (51c334f…66a8fca; replay used staged starts with traffic off) Side activities: taxi, delivery, street races, stunt jumps, collectibles, stats | needs C1 |
-| C8 | **running (Sol)** Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
+| C8 | **done** (51b0606…bcd95a2; left: clothing; polish: fading smoke puffs and loose debris stay briefly after a repair) Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
 | C9 | Car radio with original generated music and DJ voices (Kokoro), police radio chatter | B2 |
 | C10 | Water and boats (Jolt buoyancy), then air vehicles | large |
 | C11 | Pedestrian schedules (commute, nightlife), archetypes and outfits, animals | A5 |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: C8 is done (ATMs, convenience and ammo shops, repair and respray bay, one registered car stored at Wren Flat; GPU, crash and tyre-shot smokes green again). B9 crash replay and photo mode started (Sol), since A3 is verified.
 - 2026-12-03: C3 is done (Quay Medical ambulances, Slate Fire & Rescue engines, paramedic and firefighter shifts). Its HIGH ambulance capture shows 21 FPS; that and A3b (darker near glass) were given to the A7b lane. C2 districts started (Sol), now that city/generate.js is clean.
 - 2026-12-03: A3 and A4 are verified (dents on all tiers and both backends, PIT fixed, S reverses), waiting for the Wave A merge. The roof is present; near glass at 0.28 opacity makes the cabin read as open (fix queued as A3b: darker, more opaque near glass, after C3 releases vehicles/visuals.js). C8 broke the GPU smoke body count and the vehicle-crash plaza, sent to C8. Physics leftovers sent to the Sonnet A1 lane. A7b started (Sol).
 - 2026-12-03: C7 is done (taxi on Shift+J, two races, six jumps, 24 collectibles, stats in Esc). The vehicle smoke's tyre-shot fixture is blocked by the C8 armory wall, passed to C8. The C7 jump screenshot still shows the Aster without a roof (A3). C3 emergency services started (Sol).
