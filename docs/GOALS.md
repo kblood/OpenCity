@@ -38,7 +38,7 @@ After Wave A, the coordinator merges and promotes:
 | B3 | Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
 | B4 | **done** (59c6225…5aaf803; left: ATMs, shop inventory, vehicle ownership) Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
 | B5 | **done** (5d5bdd9…fa0638f) Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
-| B6 | **running (Sol)** Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
+| B6 | **done** (dd22c37…5181f5a; wet grip on GameSystems `feature/opencity-wet-grip` f35edeb, integrate at the Wave A merge; left: fog, storms, seasons, reflections) Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
 | B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
 | B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
 | B9 | Crash replay and photo mode (last 20 s) | A3 | new |
@@ -53,7 +53,7 @@ After Wave A, the coordinator merges and promotes:
 | C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
 | C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
 | C6 | Motorbikes on Jolt's motorcycle controller, with a rider animation set | needs A6 |
-| C7 | Side activities: taxi, delivery, street races, stunt jumps, collectibles, stats | needs C1 |
+| C7 | **running (Sol)** Side activities: taxi, delivery, street races, stunt jumps, collectibles, stats | needs C1 |
 | C8 | **running (Sol)** Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
 | C9 | Car radio with original generated music and DJ voices (Kokoro), police radio chatter | B2 |
 | C10 | Water and boats (Jolt buoyancy), then air vehicles | large |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: B6 is done (24-min day, Y cycles weather, streetlights and lamps on all tiers, wet braking 18.71→19.59 m). A focused PIT run passed after the damage-lane changes. C7 side activities started (Sol); C2 districts waits because the A3 lane has uncommitted edits in city/generate.js.
 - 2026-12-03: C1 is done (three missions passed with a wreck and retry each, courier job, three save slots, Wren Flat safehouse, phone on O). Crime smoke still fails the PIT dent check (A3 lane). C8 shops started (Sol), since B4 left ATMs, shop inventory and vehicle ownership open.
 - 2026-12-03: B5 is done (minimap, GPS, pause map, settings, gamepad). Its screenshot shows the player's Aster with no roof, passed to the A3 lane. The rest of Wave B is blocked on A1, A3 or the A6 approval, so C1 missions started (Sol).
 - 2026-12-03: B4 is done and verified with player input. src/vendor differs from gs-main in 11 files because lanes synced from their own branches; reconcile at integration. B6 started (Sol).
