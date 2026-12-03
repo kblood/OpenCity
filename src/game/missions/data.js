@@ -18,7 +18,7 @@ export const missions = [
       { type: 'follow', limit: 90, at: [-1, 0], actor: 'contact', target: 'actor', radius: 11, text: 'Follow Neri to the pickup corner.' },
       { type: 'enter', target: 'vehicle', text: 'Get behind the wheel of the Halden.' },
       { type: 'survive', at: [2, 1], seconds: 25, heat: true, text: 'Stay alive while the police close in.', dialogue: 'Neri: That siren is looking for us. Start driving.' },
-      { type: 'escape', target: 'rival', rival: true, at: [2, -2], radius: 52, limit: 150, text: 'Put distance between you and the rival car.' },
+      { type: 'escape', target: 'rival', rival: true, heatOnRetry: true, at: [2, -2], radius: 52, limit: 150, text: 'Put distance between you and the rival car.' },
       { type: 'loseWanted', heatOnRetry: true, at: [2, -2], text: 'Lose the police. Try the northeast streets.' },
       { type: 'deliver', at: [2, 1], target: 'vehicle', text: 'Stop at Neri’s rendezvous.' },
     ],

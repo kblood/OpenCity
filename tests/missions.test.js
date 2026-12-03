@@ -7,7 +7,7 @@ test('objectives enforce target, stopped delivery, distance, timer and wanted st
   const position = { x: 4, z: 5 };
   const driving = { id: 'target', speed: 0 };
   const target = { id: 'target', position };
-  const world = { position, point: position, target, driving, stars: 0, enemies: [{ alive: false }] };
+  const world = { position, point: position, target, driving, stars: 0, wantedSeen: true, enemies: [{ alive: false }] };
   for (const type of ['go', 'enter', 'deliver', 'follow', 'chase', 'loseWanted', 'eliminate', 'survive']) {
     assert.equal(evaluateObjective({ type, target: 'vehicle', seconds: 5 }, world, 5), true, type);
   }
@@ -16,10 +16,11 @@ test('objectives enforce target, stopped delivery, distance, timer and wanted st
   assert.equal(evaluateObjective({ type: 'enter', target: 'vehicle' }, { ...world, driving: { id: 'wrong' } }), false);
   assert.equal(evaluateObjective({ type: 'go', inVehicle: true }, { ...world, driving: null }), false);
   assert.equal(evaluateObjective({ type: 'survive', seconds: 5 }, world, 4), false);
+  assert.equal(evaluateObjective({ type: 'loseWanted' }, { ...world, wantedSeen: false }), false);
 });
 
 test('retry restores the current objective and the world, then pays once', () => {
-  let world = { position: { x: 0, z: 0 }, point: { x: 0, z: 0 }, stars: 1 };
+  let world = { position: { x: 0, z: 0 }, point: { x: 0, z: 0 }, stars: 1, wantedSeen: true };
   let passed = 0;
   const runner = createMissionRunner({
     world: () => world, capture: () => world, restore: snapshot => { world = snapshot; },

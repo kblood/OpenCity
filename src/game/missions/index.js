@@ -117,8 +117,11 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   }
   function enter(objective, index, retry) {
     cleanObjective();
-    wasWanted = life.wanted.stars > 0;
-    if (objective.heat || retry && objective.heatOnRetry) alarm();
+    if (index === 0) wasWanted = life.wanted.stars > 0;
+    if (objective.heat || retry && objective.heatOnRetry) {
+      wasWanted = false;
+      alarm();
+    }
     if (objective.rival) rival = life.spawnMissionRival(vehicles.target);
     if (objective.actor) {
       const location = sidewalk(objective.at);
@@ -171,7 +174,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
           objective.target === 'rival' ? { position: life.missionRival(rival) } :
           car && { ...car, position: point(car.position) },
         driving: vehicles.driver ? vehicles.current : null,
-        stars: wasWanted ? life.wanted.stars : 1,
+        stars: life.wanted.stars, wantedSeen: wasWanted,
         enemies: [person],
       };
     },

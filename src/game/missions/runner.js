@@ -14,7 +14,7 @@ export function evaluateObjective(objective, world, elapsed) {
     case 'follow': return near(position, target?.position, radius) && near(target?.position, point, 2);
     case 'chase': return near(position, target?.position, radius);
     case 'escape': return Boolean(point && near(position, point, 18) && !near(position, target?.position, radius));
-    case 'loseWanted': return stars === 0;
+    case 'loseWanted': return world.wantedSeen && stars === 0;
     case 'eliminate': return enemies.length > 0 && enemies.every(enemy => enemy && !enemy.alive);
     case 'survive': return elapsed >= objective.seconds;
     default: throw new Error(`Unknown objective ${objective.type}`);

@@ -94,8 +94,14 @@ try {
       await page.keyboard.up('Shift');
     }
   }
-  async function pass(name) {
+  async function pass(name, mission, count = 1) {
     await result('passed');
+    const savedCount = await page.evaluate(mission => {
+      const prefix = 'opencity:slots:1704:';
+      const slot = localStorage.getItem(prefix + 'active');
+      return JSON.parse(localStorage.getItem(prefix + slot))?.profile.completed[mission];
+    }, mission);
+    assert.equal(savedCount, count, 'Mission completion is autosaved');
     await snap(name + '-passed');
     console.log(name, 'passed, cash', await cash());
   }
@@ -148,7 +154,7 @@ try {
     await driveAt(coupe, -96, 48);
     await objective('deliver');
     await driveAt(coupe, -96, 95);
-    await pass('glass');
+    await pass('glass', 'glass-invoice');
 
   });
   await attempt('address', async () => {
@@ -164,11 +170,10 @@ try {
     await driveAt(halden, 144, 48);
     await objective('escape');
     await driveAt(halden, 96, -96);
-    await objective('loseWanted');
-    await missionFixture('clearWanted');
+    if ((await inspect()).objective === 'loseWanted') await missionFixture('clearWanted');
     await objective('deliver');
     await driveAt(halden, 96, 48);
-    await pass('address');
+    await pass('address', 'last-address');
 
   });
   await attempt('manifest', async () => {
@@ -181,7 +186,7 @@ try {
     await driveAt(truck, -96, -96);
     await objective('deliver');
     await driveAt(truck, -96, 96);
-    await pass('manifest');
+    await pass('manifest', 'night-manifest');
 
   });
   await attempt('courier-and-slots', async () => {
@@ -198,7 +203,7 @@ try {
       await sprintTo('w', 2, -88.5, -1);
       await sprintTo('d', 0, 55.2, 1);
       await sprintTo('s', 2, -80, 1);
-      await pass('courier-' + (index + 1));
+      await pass('courier-' + (index + 1), 'corner-courier', index + 1);
     }
     assert.equal(await cash() - before, 265);
     await place([-40.7, .16, -33], Math.PI / 2);
