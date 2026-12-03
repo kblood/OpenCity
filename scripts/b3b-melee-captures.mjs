@@ -19,6 +19,7 @@ const origin = [22, .16, 16.8];
 const angles = { front: 0, side: Math.PI / 2, 'three-quarter': Math.PI / 4 };
 const tiers = ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'];
 const requested = new Set(process.argv.slice(2));
+const readyOnly = requested.delete('--ready-only');
 const baseline = process.env.OPENCITY_B3_BASELINE === '1';
 const captureClock = process.env.OPENCITY_B3_CAPTURE_CLOCK === '1';
 if (captureClock) report.frameIntervalCapMs = 50;
@@ -172,6 +173,13 @@ try {
       assert.doesNotMatch(report.renderer, /swiftshader|llvmpipe|basic render/i);
       // The fixture clears nearby pedestrians. Its shopper stays beyond striking and camera range.
       await opponent(3, 8);
+      if (readyOnly) {
+        phase = 'ready';
+        await click();
+        await wait(() => window.__opencity.combat.getState().melee.ready);
+        await capture(tier, 'ready');
+        continue;
+      }
       phase = 'guard';
       await page.mouse.down({ button: 'right' });
       await wait(() => window.__opencity.combat.getState().melee.blocking);

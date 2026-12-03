@@ -120,7 +120,6 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       comboUntil = time + 1.1;
     }
     lastResistance = time;
-    readyUntil = armed ? 0 : time + MOVES[kind].duration + .48;
     stats.swings++;
     emit('combat:melee-swing', { kind, source: 'player', id: selected?.id ?? null });
   }
@@ -198,13 +197,15 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       if (fighter.blocking && !before && !fighter.action) acquire(false);
       if (fighter.blocking) readyUntil = time + .40;
       if (armed) readyUntil = 0;
-      const ready = !armed && time < readyUntil;
-      if (!fighter.blocking && !fighter.action && !ready) selected = null;
       const target = selected && pedestrians().melee.target(selected.id, selected.generation);
       const takedown = fighter.action?.kind === 'takedown' ? fighter.action : null;
       if (takedown && !takedown.landed && (!target?.downed || takedown.t >= .30 &&
           meleeDistance(player.visual, target.position) < TAKEDOWN_BODY_CLEARANCE)) fighter.interrupt();
+      const previous = fighter.action;
       const dirty = fighter.update(dt) || before !== fighter.blocking;
+      if (!armed && previous && !fighter.action) readyUntil = time + .48;
+      const ready = !armed && time < readyUntil;
+      if (!fighter.blocking && !fighter.action && !ready) selected = null;
       const pair = Boolean(pairOrigin && fighter.action?.kind === 'takedown');
       if (pair) {
         warp.sample(fighter.action.t, warpOffset);
@@ -237,6 +238,7 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     },
     stats: () => ({ ...stats, stamina: fighter.stamina, move: fighter.action?.kind ?? null,
       elapsed: fighter.action?.t ?? 0, blocking: fighter.blocking, target: selected?.id ?? null,
+      ready: !fighter.action && !fighter.blocking && time < readyUntil,
       reaction: reaction.state, fighterLimit: MELEE_TIERS[tier].fighters }),
   };
   return api;
