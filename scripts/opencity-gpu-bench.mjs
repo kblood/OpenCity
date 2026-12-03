@@ -313,13 +313,14 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   const drawProfile = options['draw-profile'] && await page.evaluate(async () => {
     const { renderer } = window.__opencityTrace;
     const original = renderer.renderBufferDirect;
-    const sections = new Map(), materials = new Set(), programs = new Set();
+    const sections = new Map(), cityParts = new Map(), materials = new Set(), programs = new Set();
     const startFrame = window.__opencity.getFrameCount();
     renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
       original.call(this, camera, scene, geometry, material, object, group);
       let root = object;
       while (root.parent && !root.parent.isScene) root = root.parent;
       const key = root.name || object.name || root.type;
+      if (key === 'City' && object.name) cityParts.set(object.name, (cityParts.get(object.name) ?? 0) + 1);
       const section = sections.get(key) ?? { calls: 0, materials: new Set() };
       section.calls++;
       section.materials.add(material.id);
@@ -332,6 +333,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     finally { renderer.renderBufferDirect = original; }
     const frames = window.__opencity.getFrameCount() - startFrame;
     return { frames, materials: materials.size, programs: programs.size, residentPrograms: renderer.info.programs.length,
+      cityParts: Object.fromEntries([...cityParts].map(([name, calls]) => [name, calls / frames])),
       sections: [...sections].sort((a, b) => b[1].calls - a[1].calls).map(([name, section]) => ({
         name, callsPerFrame: section.calls / frames, materials: section.materials.size,
       })) };
