@@ -128,12 +128,13 @@ async function plan() {
     let sourceRevision = rev;
     let files = await listFiles(from, options);
     const required = JOINT_LIMIT_FILES[name];
-    if (name === 'melee' && !files.length || required && !files.includes(required)) {
+    if ((name === 'melee' && !files.length) || (required && !files.includes(required))) {
       from = join(meleeSource, 'extensions', name);
       files = await listFiles(from, options);
       sourceRevision = revision(meleeSource);
     }
     if (!files.length) throw new Error(`GameSystems extension is missing or empty: ${from}`);
+    if (required && !files.includes(required)) throw new Error(`Missing ${required} in ${from}. Set GAMESYSTEMS_MELEE_DIR to the joint-limit worktree.`);
     const contents = await extensionContents(name, from, to, files, sourceRevision);
     copies.push({ name, from, to, files, skip, contents });
   }
