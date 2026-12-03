@@ -78,7 +78,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
 - OpenCity: commit exact paths only. Take the shared `.build-lock` for builds and browser runs. Each lane uses its own ports, and none touches 5173 (the user's dev server).
 - Before starting or extending a Sol/Luna (codex) lane, check the ChatGPT 5-hour window in the newest ~/.codex/sessions log (`rate_limits.primary.used_percent`). When it is full, use Sonnet or Haiku on Claude NT instead; never spend credits.
-- Never push without the user's agreement. Use original content only. Every system has four quality tiers and near-zero idle cost.
+- Commit and push after every verified commit (OpenCity master → origin kblood/OpenCity; GameSystems branches → origin). Local-only work can be lost. Use original content only. Every system has four quality tiers and near-zero idle cost.
 - Reusable systems go into GameSystems as standalone, model-agnostic extensions (vehicles, damage, animation). OpenCity keeps a thin game layer.
 
 ## Loop log
