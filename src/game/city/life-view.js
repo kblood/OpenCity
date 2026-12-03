@@ -166,7 +166,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         const state = physical ?? { position: [x, y, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
           destroyed: false, steerRad: 0, wheels: [] };
         const wheelAngle = car.speed * time / definition.dynamics.radiusM % (2 * Math.PI);
-        model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle, lampsOn, car.speed < 0.4 && !car.stationary));
+        model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle, lampsOn, car.braking && !car.stationary));
         collectBeam?.(model.root, observer);
         if (!model.root) continue;
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];

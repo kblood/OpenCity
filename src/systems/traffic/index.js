@@ -417,7 +417,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (car.physics) {
       steer(car, edge, next, acceleration, Math.min(target, cap), permit);
     } else {
-      car.speed = Math.max(0, Math.min(target, cap, car.speed + acceleration * dt));
+      const speed = Math.max(0, Math.min(target, cap, car.speed + acceleration * dt));
+      car.braking = speed < car.speed - 0.18 * dt || speed < 0.4 && target < 0.4;
+      car.speed = speed;
       car.s += Math.max(0, Math.min(car.speed * dt, gap.gap - 0.3));
       if (permit && car.s >= edge.length) advance(car, edge, next);
       car.lateral *= Math.exp(-3.2 * dt);

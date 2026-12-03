@@ -208,6 +208,12 @@ export function createCityView(scene, city) {
     heads.push(box(curb - 0.52, 5.45, midpoint, 1.18, 0.15, 0.32, '#ffffff'));
     bulbs.push(box(curb - 1, 5.34, midpoint, 0.43, 0.08, 0.26, '#ffffff'));
     pools.push(plane(curb - 2.5, 0.011, midpoint, 10, 13, '#ffffff'));
+    if ((Math.round(x / pitch) + Math.round(z / pitch)) % 2 === 0) {
+      poles.push(box(midpoint, 2.75, curb, 0.15, 5.5, 0.15, '#ffffff'));
+      heads.push(box(midpoint, 5.45, curb - 0.52, 0.32, 0.15, 1.18, '#ffffff'));
+      bulbs.push(box(midpoint, 5.34, curb - 1, 0.26, 0.08, 0.43, '#ffffff'));
+      pools.push(plane(midpoint, 0.011, curb - 2.5, 13, 10, '#ffffff'));
+    }
   }
   const glow = new Uint8Array(32 * 32 * 4);
   for (let i = 0; i < 32 * 32; i++) {
@@ -229,7 +235,7 @@ export function createCityView(scene, city) {
   const chunks = city.chunks.map(chunk => makeChunk(city, chunk, geometries, materials, root, separateRoofs));
   const focus = new THREE.Vector3();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
-  let settings;
+  let settings, night = false;
   let visibleChunks = chunks.length;
   const nearby = [];
 
@@ -243,6 +249,7 @@ export function createCityView(scene, city) {
       if (distance < 33) nearby.push({ bulb, distance });
     }
     nearby.sort((a, b) => a.distance - b.distance);
+    const facadeDistance = settings.facade || (night ? settings.distance * 0.4 : 0);
     let shadowChanged = false;
     visibleChunks = 0;
     for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
@@ -251,7 +258,7 @@ export function createCityView(scene, city) {
       shadowChanged ||= group.visible !== show;
       group.visible = show;
       if (show) visibleChunks++;
-      if (facade) facade.visible = settings.facade > 0 && distance <= settings.facade;
+      if (facade) facade.visible = facadeDistance > 0 && distance <= facadeDistance;
       if (roofCount) {
         const detail = settings.roof > 0 && distance <= settings.roof;
         if (roof) {
@@ -274,6 +281,10 @@ export function createCityView(scene, city) {
     },
     updateVisibility,
     setWeather({ dark, rain }) {
+      if (night !== (dark > 0.2)) {
+        night = dark > 0.2;
+        last.set(Infinity, 0, Infinity);
+      }
       materials.facade.emissiveIntensity = dark * 1.65;
       materials.bulb.emissiveIntensity = dark * 3;
       materials.pool.opacity = dark * (0.25 + rain * 0.22);
