@@ -16,8 +16,10 @@ const selectedCases = new Set(process.argv.slice(2));
 const release = await acquireBuildLock(process.cwd());
 let server, browser;
 try {
-  const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
-  assert.equal(build.status, 0, 'Vite build');
+  if (!process.env.OPENCITY_SMOKE_BUILD) {
+    const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
+    assert.equal(build.status, 0, 'Vite build');
+  }
   await mkdir(out, { recursive: true });
   server = await preview({ build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
     preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5564), strictPort: true } });

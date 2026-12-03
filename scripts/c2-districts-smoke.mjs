@@ -117,8 +117,8 @@ async function photos() {
   const shots = [
     ['ledger', [16, 30, -26], [[19, 5, 47], [-48, 29, 55]]],
     ['alderbank', [-215, 0, -72], [[-188, 3.9, -42], [-231, 15, -29]]],
-    ['brindle-quay', [216, 14, 24], [[170, 4.2, -10], [268, 21, 77]]],
-    ['cinderworks', [75, 18, -213], [[36, 5, -177], [132, 22, -256]]],
+    ['brindle-quay', [216, 14, 24], [[181, 5, 1], [268, 21, 77]]],
+    ['cinderworks', [75, 18, -213], [[44, 5, -188], [132, 22, -256]]],
     ['mallowmere', [24, 0, 168], [[4, 4.2, 139], [47, 21, 205]]],
     ['outer-reach', [35, 5.4, -296], [[-43, 9.5, -294], [69, 25, -315]]],
   ];
@@ -257,6 +257,7 @@ try {
   assert.ok(report.renderer && !/swiftshader|llvmpipe/i.test(report.renderer));
   page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => { if (response.status() >= 400) report.assets.push(response.url()); });
   await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&seed=1704&hour=12${ambient ? '' : '&ambient=off'}`);
   await wait(() => window.__opencity?.getFrameCount() > 0);
