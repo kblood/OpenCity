@@ -36,6 +36,7 @@ const TARGETS = [
   ['rightUpperLeg', centeredBox([0.13, 0.34, 0], [0.25, 0.64, 0.43])],
 ];
 const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const fightRange = actor => actor.guard ? 38 : 16;
 const makePoint = (x, y, z) => ({ x, y, z });
 const asArray = ({ x, y, z }) => [x, y, z];
 const bend = radians => [Math.sin(radians / 2), 0, 0, Math.cos(radians / 2)];
@@ -332,7 +333,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const position = actor.agent.position;
     const opponent = context.observer;
     const distance = flatDistance(position, opponent);
-    if (distance > 16 || Math.abs(position.y - opponent.y) > 1 || !meleeEnabled()) return;
+    if (distance > fightRange(actor) || Math.abs(position.y - opponent.y) > 1 || !meleeEnabled()) return;
     if (!actor.fighter) {
       if (fighters.size >= MELEE_TIERS[meleeTier].fighters) return;
       actor.fighter = createMelee({ contact: swing => {
@@ -363,10 +364,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const forward = fighter.action || fighter.staggered ? 0 : advance;
     const lateral = fighter.action || fighter.staggered ? dodge : side;
     const sin = Math.sin(actor.yaw), cos = Math.cos(actor.yaw);
-    const velocity = { x: forward * sin + lateral * cos, z: forward * cos - lateral * sin };
-    const next = { x: position.x + velocity.x * (dt + .13), y: position.y + .65, z: position.z + velocity.z * (dt + .13) };
-    if ((forward || lateral) && !blocked({ ...position, y: position.y + .65 }, next)) {
+    if (!forward && !lateral) return;
+    const dx = forward * sin + lateral * cos, dz = forward * cos - lateral * sin;
+    const start = { ...position, y: position.y + .65 };
+    for (const turn of actor.guard && distance > 3 ? [0, -.92, .92] : [0]) {
+      const sine = Math.sin(turn), cosine = Math.cos(turn);
+      const velocity = { x: dx * cosine + dz * sine, z: dz * cosine - dx * sine };
+      const next = { x: position.x + velocity.x * (dt + .13), y: start.y, z: position.z + velocity.z * (dt + .13) };
+      if (blocked(start, next)) continue;
       stepBody(position, { velocity }, dt);
+      break;
     }
   }
 
@@ -1274,7 +1281,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       for (const actor of fighters) {
         if (!meleeEnabled() || actor.agent.dead || actor.demandHeld ||
             (actor.guard ? !policeMelee() : actor.fightUntil <= now) ||
-            flatDistance(actor.agent.position, context.observer) > 16 || fighters.size > MELEE_TIERS[meleeTier].fighters) {
+            flatDistance(actor.agent.position, context.observer) > fightRange(actor) || fighters.size > MELEE_TIERS[meleeTier].fighters) {
           endFight(actor);
           continue;
         }

@@ -8,7 +8,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
 const root = process.cwd();
-const out = resolve(root, 'test-results/b3-melee');
+const out = resolve(root, process.env.OPENCITY_B3_OUT ?? 'test-results/b3-melee');
 const build = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -299,6 +299,26 @@ try {
     assert.ok(state.melee.policeHits > 0);
     assert.equal(cash, 200);
     report.police = { hits: state.melee.policeHits, health: state.health, armor: state.armor, cash };
+  });
+
+  await register('police-approach', 'one-star officer approaches from beyond civilian fight range', async () => {
+    await start('MEDIUM', false);
+    const id = await place(3);
+    await trigger();
+    await wait(id => window.__opencityTest.person(id).health < 100, id);
+    await wait(() => window.__opencityTest.wanted().stars === 1);
+    const officer = await page.evaluate(() => {
+      const [x, y, z] = window.__opencity.player.getPose().position;
+      return window.__opencityTest.moneyFixture.arrestOfficer({ position: [x + 18, y, z], seedHeat: false });
+    });
+    assert.ok(officer);
+    await page.waitForFunction(id => {
+      const person = window.__opencityTest.person(id);
+      const [x, , z] = window.__opencity.player.getPose().position;
+      return person && Math.hypot(person.position[0] - x, person.position[2] - z) < 4;
+    }, { timeout: 25_000 }, officer);
+    await wait(() => !document.querySelector('.wallet-busted').hidden);
+    await snap('police-approach-arrest');
   });
 
   report.passed = report.errors.length === 0;
