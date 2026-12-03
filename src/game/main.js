@@ -694,7 +694,8 @@ async function start() {
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
-        wake, vehicleMessage, message: () => elements['vehicle-message'].textContent });
+        wake: () => { dirty = true; wake(); },
+        vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
       if (telemetry) scenarios.api.cityLoop = {
         start() {
