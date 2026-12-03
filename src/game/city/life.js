@@ -493,7 +493,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
       return true;
     },
-    tick(now, { running, enabled: ambient, observer, lodDirty, density }) {
+    tick(now, { running, enabled: ambient, observer, lodDirty, density, rain }) {
       time = now;
       watched = observer;
       enabled = ambient;
@@ -505,7 +505,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (active || moved || lodDirty || vehicles.active || wasActive) syncObstacles(observer);
       if (lodDirty || moved) scheduler.invalidate('parked-cars');
       const context = { active, observer, density, lodDirty: lodDirty || moved,
-        population: pedestrians.prepare(now, observer, running, density) };
+        population: pedestrians.prepare(now, observer, running, density, rain) };
       scheduler.tick(now, context);
       if (active && now >= nextSoundTraffic) {
         nextSoundTraffic = now + .16;

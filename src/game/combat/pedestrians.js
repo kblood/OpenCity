@@ -207,7 +207,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     scheduler.spatial.remove(actor.id);
   }
 
-  let density = 1;
+  let density = 1, rain = 0;
   const peopleCap = () => Math.round(quality.people * density);
 
   function trimTier(now, observer) {
@@ -445,7 +445,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return false;
     }
     actor.mode = panic ? 'flee' : actor.crossing ? 'cross' : actor.reportUntil > now ? 'report' : 'wander';
-    const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace;
+    const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace * (1 + 0.18 * rain);
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
     const next = stepSidewalk(position, keepWalkProgress(position, velocity, edge, speed), dt, edge);
@@ -928,7 +928,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
-    prepare(now, observer, active, nextDensity = 1) {
+    prepare(now, observer, active, nextDensity = 1, wetness = 0) {
+      rain = wetness;
       const changed = Math.round(quality.people * nextDensity) !== peopleCap();
       density = nextDensity;
       context = { observer, active, refresh: context?.refresh || context?.active !== active };

@@ -327,7 +327,7 @@ async function start() {
     timeWeather.tick(now);
     if (economy?.arresting) input.clear();
     const movedOnFoot = !vehicles.driving && player.readInput();
-    const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled, density: timeWeather.density,
+    const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled, density: timeWeather.density, rain: timeWeather.rain,
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
