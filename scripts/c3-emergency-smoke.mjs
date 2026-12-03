@@ -18,7 +18,7 @@ const cases = new Set(process.argv.slice(2));
 const run = name => !cases.size || cases.has(name);
 const reportFile = cases.size ? `report-${[...cases].join('-')}.json` : 'report.json';
 const release = await acquireBuildLock(root);
-const report = { checks: [], errors: [], passed: false };
+const report = { checks: [], errors: [], failures: [], passed: false };
 let server, browser, page;
 
 try {
@@ -193,30 +193,33 @@ try {
     report.checks.push({ carjack: 'driver retaliated after zero-damage ejection' });
     console.log('Fighting carjack retaliation verified');
   }
+  async function check(name, play) {
+    try { await play(); }
+    catch (error) {
+      console.error(name, error.message);
+      await picture(name + '-failed').catch(() => {});
+      const state = await page.evaluate(() => {
+        const { __opencity: game, __opencityTest: fixtures } = window;
+        return {
+          player: fixtures?.player(), drive: game?.getDriveState(), job: fixtures?.activities().emergency,
+          emergency: fixtures?.emergency(), wanted: fixtures?.wanted(), lastShot: game?.combat.getState().lastShot,
+          units: game?.life.getState().cars.filter(car => car.role === 'ambulance' || car.role === 'fire'),
+          hud: document.querySelector('.activity-hud')?.textContent,
+        };
+      }).catch(() => null);
+      report.failures.push({ name, error: error.stack, state });
+    }
+  }
   for (const tier of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']) if (run(tier.toLowerCase())) {
-    await response(tier, 'ambulance');
-    await response(tier, 'fire');
+    for (const kind of ['ambulance', 'fire']) await check(`${tier.toLowerCase()}-${kind}`, () => response(tier, kind));
   }
-  if (run('paramedic')) await job('ambulance');
-  if (run('firefighter')) await job('fire');
-  if (run('compatibility')) await carjackReaction();
-  assert.deepEqual(report.errors, []);
-  report.passed = true;
+  if (run('paramedic')) await check('paramedic', () => job('ambulance'));
+  if (run('firefighter')) await check('firefighter', () => job('fire'));
+  if (run('compatibility')) await check('compatibility', carjackReaction);
+  report.passed = !report.failures.length && !report.errors.length;
 } catch (error) {
-  report.failure = error.stack;
+  report.failures.push({ error: error.stack });
   console.error(error);
-  if (page) {
-    await page.screenshot({ path: resolve(out, 'failed.png') }).catch(() => {});
-    report.last = await page.evaluate(() => {
-      const { __opencity: game, __opencityTest: fixtures } = window;
-      return {
-        player: fixtures?.player(), drive: game?.getDriveState(), activities: fixtures?.activities(),
-        emergency: fixtures?.emergency(), wanted: fixtures?.wanted(), lastShot: game?.combat.getState().lastShot,
-        units: game?.life.getState().cars.filter(car => car.role === 'ambulance' || car.role === 'fire'),
-        hud: document.querySelector('.activity-hud')?.textContent,
-      };
-    }).catch(() => null);
-  }
 } finally {
   try {
     await browser?.close();

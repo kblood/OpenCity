@@ -19,7 +19,8 @@ test('response traffic routes, stops and departs on every tier', () => {
     const context = { active: true, ambient: false, observer: location };
     const response = traffic.dispatchResponse(location, 'ambulance');
     assert.ok(response);
-    assert.ok(Math.hypot(response.pose.x - location.x, response.pose.z - location.z) >= 22);
+    assert.ok(Math.hypot(response.pose.x - location.x, response.pose.z - location.z) >= 14);
+    assert.equal(response.edge, response.response.edge, 'Use the clear approach on the scene street');
     for (let frame = 0; frame < 60 * 15; frame++) scheduler.tick(frame / 60, context);
     assert.equal(response.edge, response.response.edge);
     assert.ok(Math.abs(response.s - response.response.s) < .75);

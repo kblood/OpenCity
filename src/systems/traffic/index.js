@@ -364,7 +364,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     const pace = car.pursuit?.pace ?? (car.role === 'police' ? 1.12 : car.criminal?.pace ?? (car.escapeUntil > now ? 1.14 : car.pace));
     let target = edge.speedLimit * pace * (siren ? 0.53 : 1);
-    const changed = car.response ? null : laneChange(car, edge, target, playerBlocked, siren);
+    const changed = car.response?.edge === edge.id ? null : laneChange(car, edge, target, playerBlocked, siren);
     if (changed) {
       edge = changed;
       next = nextEdge(car);
@@ -610,26 +610,30 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         const stop = Math.max(3, Math.min(edge.length - 4, s - 5));
         return [{ edge, stop, distance: dist(sampleArc(edge, stop), point) }];
       }).sort((a, b) => a.distance - b.distance).slice(0, 4);
+      const goalEdges = new Set(goals.map(({ edge }) => edge.id));
       const starts = network.lanes.flatMap(edge => {
         if (network.isClosed(edge.id)) return [];
-        const s = 4;
+        const s = 3;
         const at = sampleArc(edge, s);
         const distance = dist(at, point);
-        return distance >= 22 && distance <= 72 &&
+        // A clear approach on the scene's own street can avoid the queue
+        // coming through a junction, especially when police are arriving too.
+        return distance >= (goalEdges.has(edge.id) ? 14 : 22) && distance <= 72 &&
           !scheduler.spatial.query(at.x, at.z, 7, item => item.kind === 'traffic' || item.obstacle).length ?
-          [{ edge, s, distance }] : [];
+          [{ edge, at, s, distance, visible: adapter.visible?.(at) }] : [];
       }).sort((a, b) => a.distance - b.distance).slice(0, 14);
       const options = goals.flatMap(goal => starts.flatMap(start => {
         if (start.edge === goal.edge && start.s + 9 > goal.stop) return [];
-        return [{ start, goal, lower: dist(sampleArc(start.edge, start.s), sampleArc(goal.edge, goal.stop)) + goal.distance * 2.5 }];
+        const penalty = goal.distance * 2.5 + (start.visible ? 10 : 0);
+        return [{ start, goal, penalty, lower: dist(start.at, sampleArc(goal.edge, goal.stop)) + penalty }];
       })).sort((a, b) => a.lower - b.lower);
       let choice;
-      for (const { start, goal, lower } of options) {
+      for (const { start, goal, penalty, lower } of options) {
         if (choice && lower >= choice.score) break;
         const route = network.route(start.edge.id, goal.edge.id);
         if (!route) continue;
         const metres = route.reduce((sum, id) => sum + network.byId.get(id).length, goal.stop - goal.edge.length - start.s);
-        const score = metres + goal.distance * 2.5;
+        const score = metres + penalty;
         if (!choice || score < choice.score) choice = { start, goal, route, score };
       }
       if (!choice) return null;
