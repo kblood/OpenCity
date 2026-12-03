@@ -80,8 +80,8 @@ async function captureTier(tier, first) {
   await delay(750);
   const sample = await state();
   assert.ok(sample.calls > 0 && sample.triangles > 0);
-  assert.equal(sample.staticBodies, 11);
-  assert.equal(sample.bodies, 12 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
+  assert.equal(sample.staticBodies, 12);
+  assert.equal(sample.bodies, 13 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);

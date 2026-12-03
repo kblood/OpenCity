@@ -1,3 +1,4 @@
+import { STARTING_CASH } from '../economy/model.js';
 import { restoreDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
@@ -24,7 +25,7 @@ function prepareEngineStages(records, vehicles) {
 }
 
 export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, retired = new Map(),
-  inventory, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
+  inventory, economy, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
   // Without `kerbSlots` the parked cars are the ones present now; saves that list no parked set assume them all.
@@ -152,12 +153,21 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       };
     },
   });
+  if (economy) checkpoint.register('economy', economy);
   return {
     save() { localStorage.setItem(key, checkpoint.encode()); },
     load() {
       const saved = localStorage.getItem(key);
       if (saved === null) return false;
-      checkpoint.restore(checkpoint.decode(saved));
+      let encoded = saved;
+      if (economy && saved.length <= 1_000_000) {
+        const legacy = JSON.parse(saved);
+        if (legacy?.state && Object.keys(legacy.state).length === 1 && Object.hasOwn(legacy.state, 'driving')) {
+          legacy.state.economy = { version: 1, cash: STARTING_CASH };
+          encoded = JSON.stringify(legacy);
+        }
+      }
+      checkpoint.restore(checkpoint.decode(encoded));
       return true;
     },
     dispose: checkpoint.dispose,

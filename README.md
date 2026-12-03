@@ -27,6 +27,11 @@ Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync p
 
 ## Controls
 
+- Aim at a civilian with right mouse, or press **U** within reach, to demand their wallet. Walk over cash to collect it.
+- Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush. Use **U** at the counter to buy ammo when the store is clear.
+- Stop in the respray zone and press **U** to pay for a respray outside police sight.
+- **K** and **L** quick-save and quick-load your cash with the rest of the checkpoint.
+
 | Input | Action |
 |---|---|
 | Click the button or city view | Capture the mouse |

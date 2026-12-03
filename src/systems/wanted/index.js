@@ -1,6 +1,6 @@
 import { SIMULATION_TIERS } from '../scheduler/index.js';
 
-export const CRIME_HEAT = Object.freeze({ gunshot: 24, assault: 22, killing: 46, carjack: 36, breakIn: 27, policeAssault: 53 });
+export const CRIME_HEAT = Object.freeze({ gunshot: 24, assault: 22, killing: 46, carjack: 36, breakIn: 27, policeAssault: 53, mugging: 28, storeRobbery: 56 });
 export const STAR_THRESHOLDS = Object.freeze([20, 52, 94, 146, 205]);
 export const WANTED_QUALITY = Object.freeze({
   HIGH: { units: 5, officers: 4, roadblocks: 2, hz: 8 },

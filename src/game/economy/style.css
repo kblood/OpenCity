@@ -1,0 +1,12 @@
+.wallet-cash, .wallet-prompt, .wallet-busted {
+  position: absolute;
+  z-index: 3;
+  color: #fff;
+  pointer-events: none;
+  font-weight: 700;
+}
+.wallet-cash { top: calc(var(--inset) + 77px); right: var(--inset); font-size: 22px; text-shadow: 0 1px 5px #000; }
+.wallet-prompt { bottom: 24%; left: 50%; transform: translateX(-50%); background: #142220e8; padding: 7px 12px; }
+.wallet-prompt:empty { display: none; }
+.wallet-busted { inset: 0; display: grid; place-items: center; background: #1d151cdd; font-size: clamp(24px, 5vw, 66px); }
+.wallet-busted[hidden] { display: none; }

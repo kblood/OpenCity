@@ -3,6 +3,8 @@ import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
+import { createCityEconomy, createMoneyHUD } from './economy/index.js';
+import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
@@ -102,7 +104,8 @@ async function start() {
   const traceActivation = test && params.get('activationTrace') === '1';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life;
+  let player, vehicles, combat, life, economy, moneyHUD;
+  const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta));
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
@@ -172,6 +175,7 @@ async function start() {
     vehicles.updateLOD(vehicles.target, tier);
     scheduler.setQuality(tier);
     life.setQuality(tier);
+    economy?.setQuality(tier);
     resize();
   }
 
@@ -286,10 +290,11 @@ async function start() {
 
   function frame(now, forceRender = false) {
     raf = 0;
-    const movedOnFoot = !vehicles.driving && player.readInput();
+    const movedOnFoot = !economy?.arresting && !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled,
       running: Boolean(spectator) || input.locked && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
+    const economyChanged = economy?.tick(now, input.locked && !spectator);
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
@@ -316,11 +321,11 @@ async function start() {
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (forceRender || dirty || lifeChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
+    if (forceRender || dirty || lifeChanged || economyChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
-    if (active || orbit.settling || vehicleOrbit.animating) wake();
+    if (active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
       const next = Math.min(idleAt, vehicleOrbit.wakeAt);
@@ -345,7 +350,7 @@ async function start() {
     onClear() { if (vehicleOrbit.reset()) dirty = true; },
     onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
     onAction(code, shifted) {
-      if (!combat || combat.dead) return;
+      if (!combat || combat.dead || economy?.arresting) return;
       try {
         if (code === 'KeyF') vehicles.toggle(shifted);
         if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
@@ -381,6 +386,7 @@ async function start() {
     perf?.dispose();
     clearTimeout(messageTimer);
     input.dispose();
+    economy?.dispose();
     life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
@@ -420,7 +426,7 @@ async function start() {
       onTeleport() { orbit.reset(); dirty = true; wake(); },
     });
     vehicles = createCityVehicles({
-      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test,
+      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       invalidate() { dirty = true; wake(); },
       stepWorld(dt) {
@@ -443,7 +449,11 @@ async function start() {
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    moneyHUD = createMoneyHUD(elements.game);
+    economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
+      wallet, hud: moneyHUD, message: vehicleMessage, input, wake });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     elements.capture.textContent = 'Click to look around';
     elements.capture.disabled = false;
@@ -467,6 +477,25 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.moneyFixture = {
+        person: test.placeWalletPerson,
+        arrestOfficer() {
+          test.life.wanted(1);
+          const { x, y, z } = vehicles.target;
+          combat.pedestrians.occupant([x + 1.4, y, z], life.time, 'officer', [x, y, z]);
+          wake();
+        },
+        stageRespray() {
+          life.clearWanted();
+          const zone = economy.getBlips().find(blip => blip.kind === 'respray');
+          const car = scenarios.api.spawnCar([zone.x, 0.1, zone.z]);
+          scenarios.api.approachSeat(car, 'driver');
+          vehicles.toggle();
+          if (vehicles.current?.id !== car) throw new Error('Could not enter the respray fixture car');
+          test.life.wanted(1);
+          wake();
+        },
+      };
       const updateCamera = orbit.update;
       orbit.update = (position, yaw, pitch, dt, drive, aiming, framing) => {
         if (spectator) {
@@ -500,6 +529,7 @@ async function start() {
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
+        economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         getFrameCount: () => renders,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),

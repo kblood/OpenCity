@@ -131,7 +131,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (!unit.onFoot) positions.push({ id, position: unit.actor.pose, range: 48 });
     }
     wanted.tick(now, { position: observer, units: positions, visible: (unit, at) => lineOfSight(unit.position, at),
-      validWitness: witness => witness.official || pedestrians.validWitness(witness.id) });
+      validWitness: witness => witness.official || pedestrians.validWitness(witness.id) &&
+        (witness.generation === undefined || witness.generation === pedestrians.generation(witness.id)) });
     const stars = wanted.stars;
     if (!stars) {
       if (units.size || roadblocks.size) removePolice();
@@ -185,7 +186,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         arrived++;
         host.emit('police:arrived', { id: car.id, position: asArray(car.pose), distance, stars });
       }
-      if (unit.deployed && !vehicles.driving && !vehicles.holdTraffic(car) &&
+      if (unit.deployed && (!vehicles.driving || Math.abs(vehicles.current.speed) < 1.2) && !vehicles.holdTraffic(car) &&
           (car.speed < 3.2 || now - unit.dispatchedAt > 16) &&
           pedestrians.officers.length < config.officers && distance < 35) {
         const { pose } = car;
@@ -427,7 +428,27 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   return {
     get warmRoots() { return view.warmRoots; },
     activePhysics: () => active && traffic.physical,
+    get time() { return time; },
     get wanted() { return wanted; },
+    reportRobbery(type, point, victim) {
+      const reports = [...officerReports(point), ...witnesses(point, victim?.id).map(witness => ({
+        ...witness, generation: pedestrians.generation(witness.id),
+      }))];
+      if (victim) reports.push({ id: victim.id, generation: victim.generation, delay: 2.05 });
+      if (type === 'storeRobbery') reports.unshift({ id: 'store-alarm', official: true, delay: 1.4 });
+      wanted.crime(type, point, reports, time);
+    },
+    policeSee(point) { return officerReports(point).length > 0 ||
+      [...units.values()].some(({ actor }) => dist(actor.pose, point) < 48 && lineOfSight(actor.pose, point)); },
+    arrestDistance(point) {
+      let nearest = Infinity;
+      for (const officer of pedestrians.officers) {
+        const distance = dist(officer.position, point);
+        if (distance < nearest && lineOfSight(officer.position, point)) nearest = distance;
+      }
+      return nearest;
+    },
+    clearWanted() { wanted.clear(); removePolice(); },
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },

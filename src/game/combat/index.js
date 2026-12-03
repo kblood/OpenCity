@@ -423,6 +423,10 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       } else if (code === 'KeyB') states[selected].toggleMode();
       else if (code === 'KeyR' && drawn && states[selected].reload(clock())) audio.play('reload');
     },
+    canBuyAmmo() { return states[selected].snapshot().reserve < WEAPONS[selected].capacity * 5; },
+    buyAmmo() { states[selected].pickup(WEAPONS[selected].capacity); },
+    aimTrace(from, to) { return trace(from, to); },
+    get selectedWeapon() { return WEAPONS[selected].id; },
     get aiming() { return input.aiming && !vehicles.driving && deadAt === null; },
     get recoil() { return recoil; },
     get dead() { return deadAt !== null; },

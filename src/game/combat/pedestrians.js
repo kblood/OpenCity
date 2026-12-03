@@ -1,3 +1,4 @@
+import { ARCHETYPES } from '../economy/model.js';
 import * as THREE from 'three';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { createNPCAnimator, measureCharacter } from '../../vendor/extensions/avatar/index.js';
@@ -34,6 +35,10 @@ const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const makePoint = (x, y, z) => ({ x, y, z });
 const asArray = ({ x, y, z }) => [x, y, z];
 const bend = radians => [Math.sin(radians / 2), 0, 0, Math.cos(radians / 2)];
+const HANDS_UP = {
+  leftUpperArm: bend(-2.25), rightUpperArm: bend(-2.25),
+  leftLowerArm: bend(-0.65), rightLowerArm: bend(-0.65),
+};
 const COWER = {
   hips: bend(-0.2), chest: bend(0.7), head: bend(-0.24),
   leftUpperLeg: bend(-0.97), rightUpperLeg: bend(-0.97),
@@ -140,6 +145,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     };
   });
   const byId = new Map(actors.map(actor => [actor.id, actor]));
+  const actorSlots = new Map(actors.map((actor, index) => [actor.id, index]));
+  function archetype(actor) {
+    return actor.fixtureArchetype ?? ARCHETYPES[(actorSlots.get(actor.id) + actor.generation) % ARCHETYPES.length];
+  }
   const ambient = actors.filter(actor => !actor.reserved);
   const visible = [], simulated = [], local = [];
   const steer = { agents: [], player: { active: false }, nav: null, tickDt: 0.05 };
@@ -187,7 +196,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
       sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null,
       travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
-      generation: (actor.generation ?? 0) + 1 });
+      walletClaimed: false, demandHeld: false, fixtureArchetype: null, generation: (actor.generation ?? 0) + 1 });
     plan(actor);
     actor.animator?.reset();
     actor.character?.resetPose();
@@ -356,6 +365,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const { agent } = actor;
     const position = agent.position;
     if (actor.scripted?.goal) return scriptedMove(actor, dt);
+    if (actor.demandHeld) {
+      actor.mode = 'hands-up';
+      return false;
+    }
     if (!actor.guard && !actor.edge.crossing && actor.reportUntil > now && actor.reportUntil - now < 0.55) {
       actor.mode = 'report';
       return false;
@@ -518,6 +531,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.fleeUntil = now + 5.2;
   }
 
+  function dropWallet(actor) {
+    if (actor.guard || actor.walletClaimed || actor.expired) return;
+    emit('pedestrian:wallet-drop', { id: actor.id, generation: actor.generation, position: asArray(actor.agent.position) });
+  }
+
   function hit({ id, point, normal, direction, region = 'chest' }, damage, impulse, now, cause, causedByPlayer = cause === 'shot') {
     const actor = byId.get(id);
     if (!actor || actor.expired || actor.agent.dead) return false;
@@ -548,6 +566,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     } else {
       flee(actor, makePoint(point[0] - direction[0], point[1], point[2] - direction[2]), now);
     }
+    if (!actor.health || actor.reactor?.state === 'downed' || !actor.character && impulse >= 55) {
+      dropWallet(actor);
+    }
     emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor?.state ?? (actor.health ? 'stagger' : 'downed'), cause, causedByPlayer,
       police: Boolean(actor.guard), position: asArray(actor.agent.position) });
     wake();
@@ -573,7 +594,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       foot.y = 0.085 + Math.sin(swing * Math.PI) * 0.1 * actor.proxyLift;
       foot.z = (u < 0.6 ? 0.3 - u : -0.3 + 0.6 * swing * swing * (3 - 2 * swing)) * cycle * actor.proxyLift;
       const arm = actor.arms[i].pivot;
-      arm.rotation.x = foot.z * 2;
+      arm.rotation.x = actor.mode === 'hands-up' ? -2.35 : foot.z * 2;
       if (sitting) foot.set(hip.x, 0.55, 0.35);
       if (i === 1 && actor.mode === 'phone') arm.rotation.x = -1.15;
       if (i === 1 && actor.mode === 'hail') arm.rotation.x = -2.35;
@@ -634,6 +655,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (!actor.reactor) {
       if (actor.mode === 'report' || actor.mode === 'phone') Object.assign(actor.pose.joints, CALL);
       if (actor.mode === 'cower') Object.assign(actor.pose.joints, COWER);
+      if (actor.mode === 'hands-up') Object.assign(actor.pose.joints, HANDS_UP);
       if (actor.mode === 'sit') Object.assign(actor.pose.joints, SIT);
       if (actor.mode === 'hail') Object.assign(actor.pose.joints, HAIL);
       actor.character.root.position.y = actor.mode === 'cower' ? -0.29 : actor.mode === 'sit' ? -0.39 : 0;
@@ -849,6 +871,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       scheduler.invalidate('pedestrians');
     };
     test.placePeople = positions => place(positions, 'hold');
+    test.placeWalletPerson = (position, type) => {
+      const [id] = place([position], 'wallet');
+      fixtures[0].fixtureArchetype = ARCHETYPES[type];
+      return id;
+    };
     test.hitPeople = (positions, now) => {
       const ids = place(positions, 'hit');
       return positions.map(([x, y, z], i) => {
@@ -908,6 +935,36 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     hit,
     occupant,
+    walletTarget(id, close = false) {
+      const actor = byId.get(id);
+      if (!actor || actor.guard || actor.expired || actor.agent.dead || actor.scripted || actor.walletClaimed ||
+          actor.fleeUntil > 0 && actor.mode === 'flee' || actor.mode === 'fight' ||
+          actor.reactor && actor.reactor.state !== 'standing' || close && actor.crossing) return null;
+      return { id, generation: actor.generation, archetype: archetype(actor), position: asArray(actor.agent.position) };
+    },
+    walletNearby(point) {
+      return scheduler.spatial.query(point.x, point.z, 2.3, actor => actor.kind === 'pedestrian');
+    },
+    demand(id, generation, outcome, from, now) {
+      const actor = byId.get(id);
+      if (!actor || actor.generation !== generation) return;
+      actor.demandHeld = outcome === 'hold';
+      if (outcome === 'fight') {
+        actor.fleeUntil = 0;
+        actor.fightUntil = now + 9;
+      } else if (['pay', 'flee', 'report'].includes(outcome)) {
+        flee(actor, from, now);
+        if (outcome === 'report') actor.reportUntil = Math.max(actor.reportUntil, now + 1.65);
+      }
+      scheduler.invalidate('pedestrians');
+    },
+    claimWallet(id, generation) {
+      const actor = byId.get(id);
+      if (!actor || actor.guard || actor.expired || actor.walletClaimed || actor.generation !== generation) return 0;
+      actor.walletClaimed = true;
+      return archetype(actor).cash;
+    },
+    generation(id) { return byId.get(id)?.generation; },
     crime: { script, walk, hold: holdActor, flee: (id, from, now) => fleeScripted(id, from, now), release, state: personState, candidates },
     get officers() { return actors.filter(actor => actor.guard && !actor.agent.dead)
       .map(actor => ({ id: actor.id, position: actor.agent.position, range: 48 })); },
@@ -985,7 +1042,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       for (const actor of actors) {
         if (!actor.reactor || actor.expired) continue;
         actor.character.root.position.set(0, 0, 0);
+        const wasDown = actor.reactor.state === 'downed';
         const result = actor.reactor.update(dt, actor.pose);
+        if (!wasDown && result.state === 'downed') dropWallet(actor);
         if (result.state === 'standing' && !result.active && !result.blend) {
           actor.reactor.dispose();
           actor.reactor = null;

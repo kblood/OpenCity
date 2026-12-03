@@ -1,0 +1,90 @@
+export const PRICES = Object.freeze({ hospital: 75, bail: 150, ammo: 45, respray: 120 });
+export const STARTING_CASH = 350;
+export const PICKUP_CAP = Object.freeze({ HIGH: 20, MEDIUM: 14, LOW: 9, MINIMAL: 5 });
+
+export function createWallet(changed = () => {}) {
+  let cash = STARTING_CASH;
+  function set(value) {
+    const delta = value - cash;
+    cash = value;
+    if (delta) changed(cash, delta);
+  }
+  return {
+    get cash() { return cash; },
+    credit(amount) {
+      if (!Number.isSafeInteger(amount) || amount <= 0) return;
+      set(Math.min(Number.MAX_SAFE_INTEGER, cash + amount));
+    },
+    spend(amount, partial = false) {
+      if (!Number.isSafeInteger(amount) || amount <= 0 || !partial && amount > cash) return 0;
+      const paid = Math.min(amount, cash);
+      set(cash - paid);
+      return paid;
+    },
+    capture: () => ({ version: 1, cash }),
+    prepareRestore(saved) {
+      if (saved?.version !== 1 || !Number.isSafeInteger(saved.cash) || saved.cash < 0) {
+        throw new Error('Invalid saved wallet');
+      }
+      return { commit: () => set(saved.cash) };
+    },
+  };
+}
+
+export const ARCHETYPES = Object.freeze([
+  { name: 'commuter', cash: 45, armed: 'pay', unarmed: 'report' },
+  { name: 'student', cash: 22, armed: 'flee', unarmed: 'flee' },
+  { name: 'regular', cash: 32, armed: 'fight', unarmed: 'fight' },
+  { name: 'shopper', cash: 61, armed: 'report', unarmed: 'pay' },
+]);
+
+export function muggingOutcome(archetype, weapon) {
+  if (weapon === 'tern' && archetype.armed === 'fight') return 'pay';
+  return archetype[weapon ? 'armed' : 'unarmed'];
+}
+
+export function createMugging() {
+  let encounter;
+  return {
+    get target() { return encounter?.target; },
+    demand(target, weapon, time) {
+      if (encounter) return false;
+      encounter = { target, outcome: muggingOutcome(target.archetype, weapon), until: time + 0.85 };
+      return true;
+    },
+    cancel() { encounter = undefined; },
+    tick(time, valid) {
+      if (!encounter || valid && time < encounter.until) return null;
+      const result = encounter;
+      encounter = undefined;
+      return { ...result, outcome: valid ? result.outcome : 'cancel' };
+    },
+  };
+}
+
+export function createHoldup() {
+  let started = null;
+  let cooldown = 0;
+  return {
+    tick(time, aiming, rush) {
+      if (time < cooldown) return null;
+      if (started === null && aiming) {
+        started = time;
+        return { alarm: true, progress: 0 };
+      }
+      if (started === null) return null;
+      const progress = Math.min(1, (time - started) / 5);
+      if (!aiming || rush || progress === 1) {
+        started = null;
+        cooldown = time + 65;
+        return { payout: aiming ? Math.round(55 + progress * 185) : 0 };
+      }
+      return { progress };
+    },
+    cancel() { started = null; },
+  };
+}
+
+export function arrestEligible({ stars, distance, driving, speed }) {
+  return stars > 0 && distance < 2.6 && (!driving || Math.abs(speed) < 1.2);
+}

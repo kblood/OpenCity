@@ -1,0 +1,106 @@
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(existsSync);
+const out = 'test-results/b4-money';
+const release = await acquireBuildLock(process.cwd());
+let server, browser, page;
+try {
+  await mkdir(out, { recursive: true });
+  server = await preview({ preview: { host: '127.0.0.1', port: 5544, strictPort: true } });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
+    defaultViewport: { width: 1200, height: 760 },
+  });
+  page = await browser.newPage();
+  page.setDefaultTimeout(18000);
+  page.on('pageerror', error => console.error(error));
+  async function load(tier) {
+    await page.goto(new URL('?test=1&debug=1&seed=1704&quality=' + tier, server.resolvedUrls.local[0]).href);
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0);
+    await page.click('#capture');
+    await page.waitForFunction(() => Boolean(document.pointerLockElement));
+    await page.waitForFunction(() => window.__opencity.getFrameCount() > 4);
+  }
+  async function snap(name) { await page.screenshot({ path: out + '/' + name + '.png' }); }
+  async function cash() { return page.evaluate(() => window.__opencity.economy.cash); }
+  async function place(position, yaw = 0) {
+    await page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
+    await delay(350);
+  }
+  const store = [21, 0.16, 29];
+  const clerk = [21, 1.6, 29.85];
+  for (const [i, tier] of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL'].entries()) {
+    await load(tier);
+    await place([store[0] + i - 1.5, store[1], store[2] - 4], (1.5 - i) * 0.22);
+    await snap('market-' + tier);
+  }
+  await load('HIGH');
+  await place([21, 0.16, 26.4]);
+  await page.mouse.down({ button: 'right' });
+  await page.evaluate(point => window.__opencityTest.aimAt(point), clerk);
+  await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent.includes('filling'));
+  await delay(950);
+  await snap('holdup');
+  await page.keyboard.press('u');
+  await page.waitForFunction(() => window.__opencity.economy.getBlips().some(blip => blip.kind === 'cash'));
+  await page.mouse.up({ button: 'right' });
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => window.__opencity.economy.cash > 350);
+  } finally { await page.keyboard.up('w'); }
+  const robberyCash = await cash();
+  console.log('Holdup, rushing, cash collection', robberyCash);
+  await page.keyboard.press('k');
+  await page.evaluate(() => window.__opencityTest.run('seated-death'));
+  await page.waitForFunction(() => !window.__opencityTest.player().dead);
+  assert.equal(await cash(), robberyCash - 75);
+  await snap('hospital');
+  await page.keyboard.press('l');
+  await page.waitForFunction(expected => window.__opencity.economy.cash === expected, {}, robberyCash);
+  console.log('Hospital fee and real K/L', await cash());
+  await page.evaluate(() => window.__opencityTest.run('perf-idle'));
+  await place([24, 0.16, 20]);
+  await page.evaluate(() => window.__opencityTest.moneyFixture.arrestOfficer());
+  await page.waitForFunction(() => !document.querySelector('.wallet-busted').hidden);
+  assert.equal(await cash(), robberyCash - 150);
+  await snap('busted');
+  await page.waitForFunction(() => document.querySelector('.wallet-busted').hidden);
+  console.log('Arrest, bail and station respawn', await cash());
+  await page.evaluate(() => window.__opencityTest.moneyFixture.stageRespray());
+  await page.waitForFunction(() => window.__opencityTest.wanted().stars === 1);
+  await page.keyboard.press('u');
+  await page.waitForFunction(() => window.__opencityTest.wanted().stars === 0);
+  assert.equal(await cash(), robberyCash - 270);
+  await snap('respray');
+  console.log('Respray cleared the star', await cash());
+
+  for (const [type, message] of ['Wallet dropped', 'Victim fled', 'Victim fought back'].entries()) {
+    await load('HIGH');
+    await place([22, 0.16, 18]);
+    await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
+    await page.mouse.down({ button: 'right' });
+    await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));
+    await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent === 'Hands up');
+    await snap('mugging-' + type);
+    await page.waitForFunction(text => document.querySelector('#vehicle-message').textContent === text, {}, message);
+    await page.mouse.up({ button: 'right' });
+    console.log(message);
+  }
+
+} catch (error) {
+  if (page) await page.screenshot({ path: out + '/failure.png' });
+  throw error;
+} finally {
+  try { await browser?.close(); } finally {
+    try { await server?.httpServer.close(); } finally { release(); }
+  }
+}

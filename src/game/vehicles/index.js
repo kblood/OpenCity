@@ -49,7 +49,7 @@ function escapeAnchors(car, model) {
   ];
 }
 
-export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD }) {
+export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
@@ -433,7 +433,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   const checkpoint = createDrivingCheckpoint({
-    seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory, kerbSlots: true,
+    seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory, economy, kerbSlots: true,
     fireFuses: () => fireFuses?.(),
     provision(car) {
       serial = Math.max(serial, Number(/^aster-(\d+)$/.exec(car.id)?.[1] ?? 0));
@@ -809,6 +809,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       physics.applyImpulse(dynamics.body(id), impulse, point);
       car.state = stateOf(car);
       car.dirty = true;
+    },
+    respray() {
+      const car = lookup.get(interaction.id);
+      if (!car) return;
+      car.paint = car.paint === '#34776d' ? '#b49565' : '#34776d';
+      car.visual?.dispose();
+      car.visual = null;
+      car.dirty = true;
+      invalidate();
     },
     respawn(spawn) {
       carjack.abort();
