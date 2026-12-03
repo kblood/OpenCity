@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03 20:05: The user asked to use Claude NT for now. B1 (Opus) and A1/A2 (Sonnet) were relaunched on the Claude NT provider to continue from their uncommitted work; the 21:12 resume was cancelled.
 - 2026-12-03 19:58: The Opus B1 lane hit the Claude 5-hour limit mid-B1 (resets 21:10); its uncommitted edits stay in the checkout. A resume is scheduled for 21:12.
 - 2026-12-03: A7c is done (render wake fixed, LOW hitch gone, glass warm-up). C2 itself adds only about 4 draws; the remaining tail is CPU draw submission from traffic and pedestrians. A7d started (Sol).
 - 2026-12-03: A6b joint limits are done (GS feature/anim-limits d37f851, 28/28 anim-graph tests, about +1–4 µs per update). The Opus lane continues with B1 car entry in OpenCity.
