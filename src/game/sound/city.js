@@ -77,6 +77,8 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       if (siren?.id === id) siren.position = position;
       if (distance(listener, position) < 31) traffic.set(id, { position, speed, modelId, time: performance.now() / 1000 });
     }),
+    host.on('economy:store-alarm', ({ position }) =>
+      audio.play('siren', { position, bus: 'sfx', gain: 0.85, priority: 8 })),
     host.on('police:on-foot', ({ vehicleId }) => {
       if (siren?.id === vehicleId) { siren = null; audio.stopLoop('police'); }
     }),

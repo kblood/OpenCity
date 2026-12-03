@@ -82,6 +82,9 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   box(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
   const arms = [-0.28, 0.28].map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
     [0.14, 0.49, 0.15], 0xb47c5e));
+  const beacon = box(store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
+  beacon.material.emissive.setHex(0xf13b20);
+  beacon.material.emissiveIntensity = 0;
   const bag = box(store.clone().add(new THREE.Vector3(0.65, 1.15, 0)), [0.38, 0.23, 0.27], 0x926f45);
   bag.visible = false;
   const pickupGeometry = new THREE.BoxGeometry(0.28, 0.11, 0.21);
@@ -91,7 +94,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const mugging = createMugging(), holdup = createHoldup();
   const pedestrians = combat.pedestrians;
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
-  let pickupSerial = 0, tracking;
+  let pickupSerial = 0, tracking, alarmUntil = 0;
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();
@@ -137,6 +140,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     }),
     host.on('city:quick-load', () => {
       clearEncounter();
+      alarmUntil = 0;
       while (pickups.length) removePickup(0);
     }),
   ];
@@ -181,6 +185,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         return false;
       }
       time += dt;
+      beacon.material.emissiveIntensity = time < alarmUntil ? 1 : 0;
       const at = vehicles.target;
       const use = action;
       action = false;
@@ -224,6 +229,8 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         const aimClerk = nearStore && armed && at.z < store.z && centered(clerk, 0.998) && sees(camera.position, clerk);
         const storeResult = holdup.tick(time, aimClerk, use);
         if (storeResult?.alarm) {
+          alarmUntil = time + 9;
+          message('Market alarm triggered.');
           life.reportRobbery('storeRobbery', clerk);
           host.emit('economy:store-alarm', { position: clerk.toArray() });
         }
