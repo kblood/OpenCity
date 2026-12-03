@@ -253,10 +253,13 @@ async function start() {
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
-      (!preferences.reducedMotion && activities?.cue(now, level)) || vehicleModel(drive.modelId).chase,
-      preferences.fov, preferences.reducedMotion);
-    else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
+    if (drive) {
+      const chase = vehicleModel(drive.modelId).chase;
+      const cue = !preferences.reducedMotion && activities?.cue(now, level);
+      const framing = cue ? { boom: chase.boom * cue.boom, lift: chase.lift + cue.lift } : chase;
+      orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
+        framing, preferences.fov, preferences.reducedMotion);
+    } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
       dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
     navigationHud?.draw(now, level);
     combat.render(dt);

@@ -884,7 +884,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.root.rotation.set(0, 0, 0);
     recycle(actor, at, sidewalk.edge, sidewalk.position);
     actor.health = health;
-    actor.protected = true;
     if (actor.reserved) actor.deathAt = now + 8;
     scheduler.invalidate('pedestrians');
   }

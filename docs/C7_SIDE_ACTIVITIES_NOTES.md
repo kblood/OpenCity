@@ -15,10 +15,22 @@ Taxi and race objectives use the C1 mission runner. Corner Courier remains on Pa
 
 ## Verification
 
-`npm test` passed 359 tests, including progression validation, fare pricing and migration from both older checkpoint layouts. `npm --ignore-scripts run build` passed under the shared lock. Skipping package lifecycle scripts preserved the checked-out vendor package during the build.
+`npm test` passed 360 tests, including progression validation, fare pricing and migration from both older checkpoint layouts. `npm --ignore-scripts run build` passed under the shared lock. Skipping package lifecycle scripts preserved the checked-out vendor package during the build.
 
 The read-only `npm run sync -- --check` reported the 11 vendor differences already recorded by B4 across host, adapters, vehicle dynamics and vehicle damage. The build used the shared vendor tree. C7 made no vendor or GameSystems changes.
 
 A direct physics run accelerated the Aster from rest 31 m before every ramp. All six registered clean landings on Jolt and Cannon at each of the four world quality settings, using the usual player vehicle dynamics tiers. Peak vehicle root height ranged from 1.42 m to 1.47 m. A direct traffic run reached both finish lines with two AI opponents per course using the regular path queue and traffic steering.
 
 The first hardware replays reached a passenger seat claim and paid the first $53 fare, including the $12 tip. I corrected the replay's braking point and fixed the passenger-door timer to read the door ID from the vehicle's seat definition. A direct Jolt check then boarded and dropped the passenger and observed the front-right door target return to closed.
+
+The focused replay booted the normal city at default Medium on an RTX 3080 Ti. It then staged the Aster and the walking approaches with ambient traffic disabled and used Chromium keyboard and mouse input for play. Both linked taxi fares used the real front passenger seat, set a GPS waypoint and paid tips. The second fare also paid the $12 streak bonus. Survey Mile and Foundry Dash each started with two AI opponents and completed all four checkpoints in first place. Returning to each grid started another countdown. The Aster landed all six ramps with the camera cue asserted on High and Medium and absent on Low and Minimal. Six tabs were collected on foot for the $40 milestone.
+
+I inspected the taxi from behind and through the windshield. The headrests hide much of the rider in the chase view. The windshield view shows the seated rider beside the open passenger door. The race chase views show the cyan checkpoint across the road and the live position above it. The airborne captures show the orange ramp edges at each tier, with the wider framing and more detailed surroundings on High and Medium. The alley approach shows the violet tab from behind the player. The pause captures show the race and ramp icons, the map key and the restored counters.
+
+Quick-load and the Wren Flat slot both restored the same progress after a page reload. The restored Stats screen showed six jumps, two race wins, two fares, six atlas tabs and $1,173 earned. The legacy fixture initially reloaded directly onto a tab and immediately collected it. After I staged the legacy save away from pickups, reload restored empty activity progress. The focused replay passed all 12 checks with no page or asset errors.
+
+The shared vehicle scenarios passed six checks before stopping at the civilian tyre-shot fixture. The reported concrete impact at approximately (25.10, 1.45, 8.80) lies on the west wall of C8's Latch & Lead armory. That storefront now blocks the older shooting line.
+
+The hardware Corner Courier regression passed both deliveries and paid $115 and $150. It also checked the six-hour rest, wrote slots 2 and 3 and restored slot 2 after reload.
+
+Run the focused replay with `node scripts/c7-activities-smoke.mjs`. Its report and captures are under `test-results/c7-activities/`.

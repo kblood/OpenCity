@@ -120,10 +120,13 @@ try {
 
   if (run('taxi')) {
     const car = await enter([-4.1, .05, 14], 0);
+    const riders = new Set();
     await taxiToggle();
     for (let fare = 1; fare <= 2; fare++) {
       await page.waitForFunction(() => window.__opencityTest.activities().taxi.leg === 'pickup');
       const { pickup, drop, rider } = (await inspect()).taxi;
+      assert.ok(!riders.has(rider), 'The previous rider stays in the scene while the next passenger hails.');
+      riders.add(rider);
       console.log('Taxi pickup', fare, pickup, drop, rider);
       await approachStop(pickup, 0);
       await snap('taxi-hail-' + fare);
@@ -256,6 +259,9 @@ try {
     report.checks.push('Keyboard quick-load and Wren Flat slot load both restored every stat and completion set after reload.');
     await click('Resume');
     await locked();
+    // Emulate an older save taken away from newly placed atlas pickups.
+    await walkFrom([-48 + 7.3, .16, -48 + 20], 0);
+    await press('k');
     await page.evaluate(() => {
       const key = 'opencity:quicksave:1704';
       const saved = JSON.parse(localStorage.getItem(key));
