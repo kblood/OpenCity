@@ -298,17 +298,16 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (crimeWorld.isSuspectCar(detail.id)) return;
       pedestrians.occupant(detail.exit, time, 'flee', detail.position);
       if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
+      if (detail.rear) pedestrians.occupant(detail.rear, time, 'flee', detail.position);
     }),
     host.on('vehicle:carjacked', detail => {
       traffic.remove(detail.id, 'carjack');
-      // An animated pull-out hands the driver over where the dragged body lands (vehicle:carjack-landed); a passenger
-      // gets out and runs as the driver is released.
-      if (detail.animated) {
-        if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
-        return;
-      }
+      // An animated pull-out hands the pulled occupant over where the dragged body lands (vehicle:carjack-landed) and
+      // the others where their own animated exit ends (vehicle:occupant-landed); occupants without a free stand-in get out
+      // and run as the pulled one is released (detail.flee).
+      for (const exit of detail.flee ?? []) pedestrians.occupant(exit, time, 'flee', detail.position);
+      if (detail.animated) return;
       const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position);
-      if (detail.passenger) pedestrians.occupant(detail.passenger, time, 'flee', detail.position);
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
     }),
     host.on('vehicle:carjack-landed', detail => {
@@ -316,6 +315,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'flee', detail.position);
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
     }),
+    host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position)),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
     host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
   ];
@@ -400,11 +400,12 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       wanted.tick(time, { position: vehicles.target });
       return wanted.stats();
     },
-    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, patrol = false, modelId } = {}) {
+    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId } = {}) {
       const lane = traffic.nearestLane(point);
       const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed });
       if (paint !== undefined) car.paint = paint;
       if (passenger !== undefined) car.passenger = passenger;
+      if (rear !== undefined) car.rear = rear;
       if (modelId !== undefined) car.modelId = modelId;
       release(car);
       vehicles.attachTraffic(car, 'low', trafficPaint(car));

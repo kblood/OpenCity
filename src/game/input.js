@@ -106,6 +106,8 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     const code = codeOf(event);
     if (code === 'KeyQ' && !event.repeat) onQuality();
     if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ'].includes(code)) {
+      // F is also read as held: holding it in a moving car bails out (B1)
+      if (code === 'KeyF') keys.add(code);
       if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }
@@ -145,6 +147,8 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       };
     },
     get lookBack() { return enabled && (keys.has('KeyC') || pad.back); },
+    /** A key is held now (the bail-out hold on F). */
+    held(code) { return enabled && keys.has(code); },
     get locked() { return locked(); },
     get aiming() { return enabled && (aiming || pad.aim); },
     get firing() { return enabled && (firing || pad.fire); },

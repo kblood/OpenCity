@@ -332,6 +332,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
   offs.push(
     host.on('vehicle:entry-started', melee.interrupt),
+    // Bailing out above jogging pace hurts: the landing scales with the car's speed (B1).
+    host.on('vehicle:bailed', ({ speed }) => { if (speed > 7) hitPlayer(Math.min(55, (speed - 7) * 3.2), 'bail'); }),
     host.on('vehicle:pedestrian-hit', detail => {
       const id = detail.other?.userData.pedestrianId;
       if (!id) return;

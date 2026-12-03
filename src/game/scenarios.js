@@ -122,10 +122,11 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       benchmark = { lineup: true };
       return { cars, models };
     },
-    'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0 }) {
+    // `road: true` parks it on the straight lane used by perf-drive, facing down the street (room to reach speed, e.g. to bail).
+    'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0, road = false }) {
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
-      const car = spawn(at(), { modelId, yaw });
+      const car = road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },
@@ -193,7 +194,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return { car };
     },
     carjack({ variant = 'moving', modelId = variant === 'police' ? undefined : DEFAULT_MODEL }) {
-      if (!['moving', 'fighting', 'passenger', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
+      if (!['moving', 'fighting', 'passenger', 'full', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
       vehicleModel(modelId);
       let car;
       if (variant === 'locked') car = spawn(at(), { locked: true, modelId });
@@ -202,7 +203,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         const speed = variant === 'moving' ? 1.65 : 0;
         if (role === 'police') lifeTest.wanted(1);
         car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role,
-          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger', patrol: role === 'police', modelId });
+          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger' || variant === 'full',
+            // 'full': a third occupant behind the driver (models with their own rear doors)
+            rear: variant === 'full' ? vehicleModel(modelId).seats.find(seat => seat.id === 'rear-left' && !seat.requiresFrontSeatFolded)?.id ?? null : null,
+            patrol: role === 'police', modelId });
         trafficIds.add(car);
       }
       approach(car);
@@ -327,7 +331,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       player() {
         const { health, armor, dead, hospital } = combat.stats();
         return { ...player.getPose(), health, armor, dead, hospital, car: vehicles.current?.id ?? null,
-          entry: vehicles.carjack, message: message() };
+          entry: vehicles.carjack, transfer: vehicles.transfer ?? null, message: message() };
       },
       car: hooks.vehicles.read,
       damageDebris: hooks.vehicles.damageDebris,

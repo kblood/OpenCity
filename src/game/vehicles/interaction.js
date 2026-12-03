@@ -5,6 +5,8 @@ const START_FAILURE = {
   'wrong-fuel': 'The tank contains the wrong fuel.', 'starter-power': 'The starter has insufficient power.',
   'power-loss': 'The engine lost electrical power.',
 };
+const COAST = { throttle: 0, brake: 0, steer: 0, gear: 1, handbrake: false };
+const BAIL_PROTECTION = 1.6;
 const DOOR_TIME = 0.64;
 const EXIT_TIME = 0.65;
 export const AI_RECOVERY_SECONDS = 3;
@@ -36,7 +38,7 @@ export function drivingControls(input, speed, waiting) {
 }
 
 export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarget, placePlayer, message, emit = () => {},
-  escapeAnchors = () => [], driverSeat = () => 'driver', exits = () => ['driver', 'front-passenger'] }) {
+  escapeAnchors = () => [], driverSeat = () => 'driver', exits = () => ['driver', 'front-passenger'], animated = () => false }) {
   let occupied = null;
   let doors = [];
   let protection = null;
@@ -60,16 +62,20 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
         return false;
       }
       const tipped = upY(car) < 0.75;
-      const own = dynamics.seatPose(id, seat);
+      const own = { ...dynamics.seatPose(id, seat), seat };
       const anchors = tipped ? escapeAnchors(car) : [own, ...exits(id).filter(other => other !== seat)
-        .map(other => dynamics.seatPose(id, other))];
-      let target, door;
+        .map(other => ({ ...dynamics.seatPose(id, other), seat: other }))];
+      // An animated exit (vehicles/car-entry.js) drives the door from its clip; the open request only tests the panel.
+      const animate = !tipped && animated(id);
+      let target, door, exitSeat;
       for (const anchor of anchors) {
         const clear = exitTarget(id, anchor);
         if (!clear || (!tipped && !core.setPart(id, anchor.door, 1))) continue;
         if (tipped && anchor.door) core.setPart(id, anchor.door, 1);
+        if (animate) core.setPart(id, anchor.door, 0);
         target = clear;
         door = anchor.door;
+        exitSeat = anchor.seat;
         break;
       }
       if (!target) {
@@ -82,8 +88,8 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       if (occupied.door !== door) core.setPart(id, occupied.door, 0);
       occupied = null;
       protection = { id, remaining: EXIT_TIME };
-      if (door) closeDoorLater(id, door);
-      placePlayer(false, target.position, Math.atan2(target.facing[0], target.facing[2]), { id, door });
+      if (door && !animate) closeDoorLater(id, door);
+      placePlayer(false, target.position, Math.atan2(target.facing[0], target.facing[2]), { id, door, seat, exitSeat, tipped, animate });
       emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, ...target });
       return true;
     }
@@ -102,15 +108,17 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       message(claim.reason === 'front-seat-occupied' ? 'The front seat must be empty to fold it.' : 'That seat is unavailable.');
       return false;
     }
+    // An animated entry opens and closes the door from its clip and holds the controls until the player is seated.
+    const animate = animated(id);
     if (entry.door !== claim.door) {
       core.setPart(id, claim.door, 0);
-      core.setPart(id, entry.door, 1);
-    }
+      if (!animate) core.setPart(id, entry.door, 1);
+    } else if (animate) core.setPart(id, claim.door, 0);
     core.setControls(id, PARKED);
-    occupied = { id, seat, door: entry.door, remaining: DOOR_TIME };
+    occupied = { id, seat, door: entry.door, remaining: animate ? 0 : DOOR_TIME };
     doors = doors.filter(item => item.id !== id || item.door !== entry.door);
     placePlayer(true, claim.position ?? entry.entry, Math.atan2(entry.entry[0] - entry.exit[0], entry.entry[2] - entry.exit[2]),
-      null, claim.quaternion);
+      null, claim.quaternion, { id, seat, entrySeat: entry.seat ?? seat, door: entry.door, animate });
     if (seat === driverSeat(id)) {
       const start = core.start(id);
       message(start.started ? '' : START_FAILURE[start.reason] ?? 'The engine could not start.');
@@ -125,6 +133,17 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     forget(id) {
       doors = doors.filter(door => door.id !== id);
       if (protection?.id === id) protection = null;
+    },
+    /** Bail out of a moving car: free the seat, let the car coast on, keep it from hitting the player for a moment. */
+    bail() {
+      if (!occupied) return null;
+      const { id, seat, door } = occupied;
+      dynamics.releaseOccupant(id, PLAYER);
+      core.setControls(id, COAST);
+      occupied = null;
+      protection = { id, remaining: BAIL_PROTECTION };
+      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, bail: true });
+      return { id, seat, door };
     },
     release() {
       if (!occupied) return;

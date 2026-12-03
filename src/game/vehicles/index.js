@@ -9,14 +9,26 @@ import { PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, REFILL_CLEA
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
-import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
+import { DEFAULT_MODEL, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
 import { newDamage, reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 import { bodyTuning } from './collider-tuning.js';
+import { createCarEntry } from './car-entry.js';
+import { createPuppetPool, vehicleAnchors } from './car-actions.js';
+import { createNpcCarjack, createOccupantExit } from './car-scenes.js';
+import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
+import { PLAYER_AVATAR } from '../avatar-config.js';
 
+// Carjack puppets wear the traffic drivers' looks (city/life-view.js SKIN / CLOTH).
+const PUPPET_LOOKS = [['#b68869', '#586974'], ['#9b694e', '#493e3a'], ['#c39378', '#707657'], ['#80604e', '#273547']];
+// The extracting officer wears the patrol navy (the pedestrian officers' cap colour).
+const OFFICER_LOOKS = [['#a77a5f', '#243650']];
+// NPC carjacks play animated within this distance of the player (metres per quality tier; beyond it, or on MINIMAL,
+// the crime system's timed carjack runs as before).
+const NPC_SCENE_RANGE = { HIGH: 45, MEDIUM: 40, LOW: 28, MINIMAL: 0 };
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
 const ALL = SOLIDS | COLLISION.player | COLLISION.pedestrian;
 const RADIUS = 0.34;
@@ -82,6 +94,16 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   };
   const events = [];
   const movingPanels = new Set();
+  // Door fractions as the core reports them (vehicle:part), read by the animated transfers every frame without a core snapshot.
+  const panelFractions = new Map();
+  // Carjack / extraction state shared with the city view: seats whose occupant an animated action currently draws (car id ->
+  // Set of seat ids).
+  const hiddenSeats = new Map();
+  const hideSeat = (id, seat) => {
+    if (!hiddenSeats.has(id)) hiddenSeats.set(id, new Set());
+    hiddenSeats.get(id).add(seat);
+  };
+  const animateTransfers = typeof location === 'undefined' || new URLSearchParams(location.search).get('carActions') !== 'off';
   let inventory, fireFuses;
   let activityBrake = false;
   let rays = 0;
@@ -90,6 +112,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   let priorityUntil = 0;
   let weatherLights = false;
   const core = createVehicleSystem({ emit(name, detail) {
+    if (name === 'vehicle:part') panelFractions.set(`${detail.id}:${detail.part}`, detail.fraction);
     if (name === 'vehicle:part' && lookup.has(detail.id)) lookup.get(detail.id).dirty = true;
     if (name === 'vehicle:stopped' && interaction.id === detail.id) interaction.stopped(detail.reason);
     if (name === 'vehicle:part') emit(name, { ...detail, position: lookup.get(detail.id)?.state?.position });
@@ -224,8 +247,144 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     }
   }
 
+  const animatedCar = id => animateTransfers && Boolean(player.setRider && vehicleAnchors(lookup.get(id)?.modelId));
+  const doorFraction = (id, door) => {
+    const key = `${id}:${door}`;
+    if (!panelFractions.has(key)) panelFractions.set(key, core.state(id).parts[door]?.fraction ?? 0);
+    return panelFractions.get(key);
+  };
+  let puppetProvider;
+  function createPuppet([skin, jacket]) {
+    puppetProvider ??= ccCharacters({ assetsURL: new URL('avatar-assets/', document.baseURI).href, quality: 'low' });
+    return puppetProvider.create({ kind: 'npc', options: { ...PLAYER_AVATAR, hair: null, skin,
+      colors: { ...PLAYER_AVATAR.colors, jacket: { primary: jacket, secondary: '#353b39' } } } });
+  }
+  // four civilians: the player's carjack victim and the two others getting out, or an NPC carjack's thief and driver
+  const puppets = animateTransfers && player.setRider ? createPuppetPool({ scene, looks: PUPPET_LOOKS, size: 4, createCharacter: createPuppet }) : null;
+  const officers = puppets && createPuppetPool({ scene, looks: OFFICER_LOOKS, size: 1, createCharacter: createPuppet });
+  // Load the puppets after start-up, off the first frames.
+  if (puppets) setTimeout(() => { puppets.preload(); officers.preload(); }, 6000);
+  const carEntry = createCarEntry({
+    player, puppets,
+    carState: id => lookup.get(id)?.state ?? null,
+    setDoor(id, door, fraction) {
+      if (!lookup.has(id)) return;
+      if (core.setPart(id, door, fraction)) movingPanels.add(id);
+    },
+    doorFraction,
+    onEvent: detail => emit('vehicle:transfer-marker', detail),
+  });
+  // NPC carjacks in progress (B1), by car id: { scene, seat }.
+  const npcScenes = new Map();
+  let npcRefusal = null;
+  let sceneQuality = 'MEDIUM';
+  function endNpcScene(id) {
+    const entry = npcScenes.get(id);
+    if (!entry) return;
+    npcScenes.delete(id);
+    entry.scene.cancel();
+    hiddenSeats.get(id)?.delete(entry.seat);
+    if (!hiddenSeats.get(id)?.size) hiddenSeats.delete(id);
+  }
+  // The other occupants of a car the player carjacks get out on their own (B1), by car id: [scene].
+  const occupantExits = new Map();
+  /** Occupied seats of an ambient traffic car, driver first. */
+  function trafficSeats(car) {
+    if (!car?.ambient || !car.driver || !car.traffic) return [];
+    const model = modelFor(car.id), seats = [model.driver.id];
+    if (car.traffic.passenger && model.passenger) seats.push(model.passenger.id);
+    const rear = trafficRear(car.traffic);
+    if (rear) seats.push(rear);
+    return seats;
+  }
+  /** Puppets climb out through their own doors one after another; returns the seats that could not get a puppet. */
+  function startOccupantExits(id, seats, look) {
+    const car = lookup.get(id), unseen = [];
+    const scenes = occupantExits.get(id) ?? [];
+    for (const [i, seatId] of seats.entries()) {
+      const scene = animateTransfers && createOccupantExit({ pool: puppets, modelId: car.modelId, seatId, delay: 0.15 + i * 0.5,
+        look: (look + i + 1) % PUPPET_LOOKS.length,
+        carState: () => lookup.get(id)?.state ?? null,
+        setDoor(door, fraction) { if (lookup.has(id) && core.setPart(id, door, fraction)) movingPanels.add(id); },
+        doorFraction: door => (lookup.has(id) ? doorFraction(id, door) : 0),
+        onLanded(at) { emit('vehicle:occupant-landed', { id, seat: seatId, exit: at, position: lookup.get(id)?.state.position ?? at }); } });
+      if (scene) scenes.push(scene);
+      else unseen.push(seatId);
+    }
+    if (scenes.length) occupantExits.set(id, scenes);
+    return unseen;
+  }
+  function endOccupantExits(id) {
+    for (const scene of occupantExits.get(id) ?? []) scene.cancel();
+    occupantExits.delete(id);
+  }
+  /** Hand the avatar back to the on-foot controller at a world ground point. */
+  function standPlayer(position, yaw) {
+    player.setSeated(false);
+    player.teleport({ position, yaw });
+    player.setRider?.(null);
+    syncMasks();
+  }
+  // Bail-out: hold F for BAIL_HOLD seconds while the car moves faster than walking pace.
+  const BAIL_HOLD = 0.4, BAIL_MIN_SPEED = 1.2;
+  let bailHeld = null;
+  function bail() {
+    const id = interaction.id, car = lookup.get(id);
+    if (!car || !animatedCar(id) || upY(car.state) < 0.75) return false;
+    const seatId = interaction.seat, anchor = dynamics.seatPose(id, seatId);
+    // the door side needs a body's width of room
+    const side = [anchor.exit[0] - anchor.entry[0], 0, anchor.exit[2] - anchor.entry[2]];
+    const from = [anchor.entry[0], anchor.entry[1] + 0.8, anchor.entry[2]];
+    if (physics.raycast(from, [from[0] + side[0] * 1.4, from[1], from[2] + side[2] * 1.4],
+      { mask: SOLIDS, ignore: dynamics.body(id), skipBackfaces: false })) {
+      message('No room to bail out on this side.');
+      return false;
+    }
+    const velocity = [...car.state.linear];
+    const released = interaction.bail();
+    if (!released) return false;
+    input.setDriving(false);
+    syncMasks();
+    const speed = Math.hypot(velocity[0], velocity[2]);
+    const ignore = dynamics.body(id);
+    carEntry.bail({ id, modelId: car.modelId, seatId, velocity,
+      slide(a, b) {
+        const hit = physics.raycast([a[0], a[1] + 0.5, a[2]], [b[0], b[1] + 0.5, b[2]], { mask: COLLISION.city, ignore, skipBackfaces: false });
+        return hit ? 0 : 1;
+      },
+      onDone(at, yaw) {
+        const floor = physics.raycast([at[0], at[1] + 1.2, at[2]], [at[0], at[1] - 2.5, at[2]], { mask: COLLISION.city });
+        standPlayer([at[0], floor ? floor.point[1] : at[1], at[2]], yaw);
+        emit('vehicle:transfer-done', { vehicleId: id, kind: 'bail' });
+      } });
+    emit('vehicle:bailed', { vehicleId: id, seat: seatId, speed, position: car.state.position });
+    message('');
+    return true;
+  }
+  /** An animated entry interrupted before the seat contact: give the seat back and stand where the avatar is. */
+  function abortEntry(text) {
+    const action = carEntry.cancel();
+    if (!action) return;
+    const at = [0, 0, 0], q = [0, 0, 0, 1];
+    carEntry.actor.placement(at, q);
+    const yaw = carEntry.actor.yaw;
+    interaction.release();
+    input.setDriving(false);
+    standPlayer([at[0], player.getPose().position[1], at[2]], yaw);
+    if (text) message(text);
+  }
+  /** After a quick-load / restore: the seated loop when the player is in a car, the on-foot controller otherwise. */
+  function syncRider() {
+    carEntry.cancel();
+    for (const id of [...occupantExits.keys()]) endOccupantExits(id);
+    pendingLanding = null;
+    hiddenSeats.clear();
+    const id = interaction.id;
+    if (id && animatedCar(id) && carEntry.seat({ id, modelId: lookup.get(id).modelId, seatId: interaction.seat })) return;
+    player.setRider?.(null);
+  }
   const interaction = createVehicleInteraction({
-    core, dynamics, exitTarget, message, emit,
+    core, dynamics, exitTarget, message, emit, animated: animatedCar,
     escapeAnchors: car => escapeAnchors(car, modelFor(car.id)),
     driverSeat: id => modelFor(id).driver.id,
     exits: id => [modelFor(id).driver.id, modelFor(id).passenger.id],
@@ -234,7 +393,35 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const end = [entry.entry[0], entry.entry[1] + 0.65, entry.entry[2]];
       return !physics.raycast(start, end, { mask: SOLIDS, skipBackfaces: false });
     },
-    placePlayer(seated, point, yaw, exit, quaternion) {
+    placePlayer(seated, point, yaw, exit, quaternion, transfer) {
+      const start = { position: player.getPose().position, yaw: player.facing };
+      if (seated && transfer?.animate) {
+        const modelId = lookup.get(transfer.id).modelId;
+        // a carjack pull already chains into this entry; otherwise walk up and enter
+        const chained = carEntry.action?.id === transfer.id && carEntry.kind === 'enter';
+        player.setSeated(true);
+        if (chained || carEntry.enter({ id: transfer.id, modelId, entrySeat: transfer.entrySeat, claimSeat: transfer.seat, start,
+          onSeated: () => emit('vehicle:seated', { vehicleId: transfer.id, seat: transfer.seat }) })) {
+          input.setDriving(true);
+          syncMasks();
+          return;
+        }
+      }
+      if (!seated && exit?.animate) {
+        const modelId = lookup.get(exit.id).modelId;
+        if (carEntry.exit({ id: exit.id, modelId, seatId: exit.exitSeat, fromSeat: exit.seat, onDone(at, endYaw) {
+          // hand over where the clip put the feet when that is near the checked exit point
+          const near = Math.hypot(at[0] - point[0], at[2] - point[2]) < 0.75;
+          standPlayer(near ? [at[0], point[1], at[2]] : point, endYaw);
+          emit('vehicle:transfer-done', { vehicleId: exit.id, kind: 'exit' });
+        } })) {
+          input.setDriving(false);
+          syncMasks();
+          return;
+        }
+      }
+      carEntry.cancel();
+      player.setRider?.(null);
       player.setSeated(seated);
       if (quaternion) yaw = heading(quaternion);
       if (exit) {
@@ -271,7 +458,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function forget(car) {
+    endOccupantExits(car.id);
     if (carjack.state?.id === car.id) carjack.abort();
+    if (carEntry.action?.id === car.id) {
+      if (interaction.id === car.id) carEntry.cancel(); // the seated player is released below with the car
+      else abortEntry();
+    }
     interaction.forget(car.id);
     removeRuntime(car);
     lookup.delete(car.id);
@@ -326,7 +518,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (ride && occupied) continue;
       const parts = core.state(car.id).parts;
       const { driver, passenger, seats } = modelFor(car.id);
-      const candidates = occupied ? [driver] : seats.filter(seat => ride ? seat !== driver : !seat.requiresFrontSeatFolded);
+      // an occupied car: any occupied seat's door pulls that occupant out (B1); the others get out on their own
+      const candidates = occupied ? trafficSeats(car).map(id => seats.find(seat => seat.id === id)) :
+        seats.filter(seat => ride ? seat !== driver : !seat.requiresFrontSeatFolded);
       for (const seat of candidates) {
         const anchor = dynamics.seatPose(car.id, seat.id);
         const locked = parts[anchor.door].locked;
@@ -336,7 +530,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         if (physics.raycast([from[0], from[1] + 0.66, from[2]],
           [anchor.entry[0], anchor.entry[1] + 0.66, anchor.entry[2]],
           { mask: SOLIDS, skipBackfaces: false })) continue;
-        const claimSeat = !ride && (seat === passenger || occupied) ? driver.id : seat.id;
+        // a pulled rear occupant leaves the attacker outside (no claim); the front passenger's door leads to the wheel
+        const claimSeat = occupied && seat !== driver && seat !== passenger ? null :
+          !ride && (seat === passenger || occupied) ? driver.id : seat.id;
         best = { vehicleId: car.id, seat: seat.id, claimSeat, distance, occupied, locked, refusal, ...anchor };
       }
     }
@@ -350,25 +546,78 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       emit('vehicle:break-in', { id, door, position: dynamics.state(id).position });
     },
     opened({ id, door }) { core.setPart(id, door, 1); },
-    eject({ id }) {
+    eject({ id, animated }) {
       const car = lookup.get(id);
       const model = modelFor(id);
-      const driver = dynamics.seatPose(id, model.driver.id);
+      const target = selectedEntry?.vehicleId === id ? selectedEntry.seat : model.driver.id;
+      const others = trafficSeats(car).filter(seat => seat !== target);
       const passenger = car.traffic.passenger ? dynamics.seatPose(id, model.passenger.id).exit : null;
+      const look = Math.min(3, Math.floor((car.traffic?.paint ?? 0) * 4));
       car.ambient = false;
       car.driver = false;
-      emit('vehicle:carjacked', { id, position: car.state.position, exit: driver.exit, passenger,
-        police: car.traffic.role === 'police', fight: car.traffic.paint < 0.26 });
+      // Animated: the dragged-out occupant is still a puppet; the pedestrian takes over where it lands
+      // (vehicle:carjack-landed). The others climb out through their own doors (vehicle:occupant-landed); any without a
+      // free puppet get out unseen and run from their seat's exit (flee).
+      const pulled = Boolean(animated && carEntry.victim);
+      const unseen = pulled ? startOccupantExits(id, others, look) : others;
+      const detail = { id, seat: target, position: car.state.position, exit: dynamics.seatPose(id, target).exit, passenger,
+        flee: unseen.map(seat => dynamics.seatPose(id, seat).exit), police: car.traffic.role === 'police',
+        fight: car.traffic.paint < 0.26, animated: pulled };
+      if (detail.animated) pendingLanding = detail;
+      emit('vehicle:carjacked', detail);
     },
     takeSeat({ id }) {
+      // a pulled rear occupant: the carjack ends with the attacker outside the emptied car
+      if (!selectedEntry.claimSeat) return true;
       const anchor = dynamics.seatPose(id, selectedEntry.seat);
       return interaction.toggle(player.getPose().position, { ...selectedEntry, ...anchor });
     },
-    cancel({ id, door }) {
+    cancel({ id, door, animated }) {
       if (lookup.has(id) && modelFor(id).doors.includes(door)) core.setPart(id, door, 0);
+      hiddenSeats.delete(id);
+      if (animated && carEntry.active && !interaction.id) {
+        const action = carEntry.cancel();
+        const at = carEntry.actor;
+        if (at && action) {
+          const p = [0, 0, 0], q = [0, 0, 0, 1];
+          at.placement(p, q);
+          standPlayer(p, at.yaw);
+        } else standPlayer(player.getPose().position, player.facing);
+        landVictim();
+      }
       message('Entry interrupted.');
     },
   });
+  let pendingLanding = null;
+  /** Animated carjack: walk to the door, pull the occupant out (a puppet plays the victim), then chain into the entry. */
+  function startJack(entry, start) {
+    const car = lookup.get(entry.vehicleId);
+    player.setSeated(true);
+    const chain = Boolean(entry.claimSeat);
+    const ok = carEntry.jack({ id: car.id, modelId: car.modelId, entrySeat: entry.seat, claimSeat: entry.claimSeat ?? entry.seat, start,
+      occupant: entry.occupied ? { look: Math.min(3, Math.floor((car.traffic?.paint ?? 0) * 4)) } : null,
+      ready: () => carjack.ready,
+      onPull: () => { if (entry.occupied) hideSeat(car.id, entry.seat); },
+      onRelease: () => carjack.release(),
+      onPulled: () => carjack.seat(),
+      onVictimDone: at => landVictim(at),
+      chain,
+      onDone(at, yaw) {
+        standPlayer([at[0], start.position[1], at[2]], yaw);
+        emit('vehicle:transfer-done', { vehicleId: car.id, kind: 'jack' });
+      },
+    });
+    if (!ok) standPlayer(start.position, start.yaw);
+    return ok;
+  }
+  /** The dragged-out occupant hands over to a pedestrian where the puppet stands (or at the seat exit when it never got that far). */
+  function landVictim(at = null) {
+    const detail = pendingLanding;
+    pendingLanding = null;
+    if (!detail) return;
+    hiddenSeats.delete(detail.id);
+    emit('vehicle:carjack-landed', { ...detail, exit: at ?? detail.exit });
+  }
 
   function attachTraffic(actor, tier, paint) {
     const existing = lookup.get(actor.id);
@@ -434,7 +683,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     core.stop(car.id);
     const model = modelFor(car.id);
     emit('vehicle:abandoned', { id: car.id, position: car.state.position, exit: dynamics.seatPose(car.id, model.driver.id).exit,
-      passenger: actor.passenger ? dynamics.seatPose(car.id, model.passenger.id).exit : null, police: actor.role === 'police' });
+      passenger: actor.passenger ? dynamics.seatPose(car.id, model.passenger.id).exit : null,
+      rear: trafficRear(actor) ? dynamics.seatPose(car.id, trafficRear(actor)).exit : null, police: actor.role === 'police' });
   }
 
   const deflating = state => WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'punctured');
@@ -526,6 +776,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     restored(ids, stages, slotted = new Map()) {
       carjack.clear();
+      syncRider();
       models.clearDebris();
       retired.clear();
       for (const car of [...cars]) {
@@ -595,11 +846,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   if (test) {
     let sequence = 1_000_000;
     test.vehicles = {
-      spawn(at, { yaw = 0, locked = false, modelId = DEFAULT_MODEL, tuning } = {}) {
+      spawn(at, { yaw = 0, locked = false, modelId = DEFAULT_MODEL, tuning, paint = '#396c6b' } = {}) {
         vehicleModel(modelId);
         let id;
         do { id = `traffic-${++sequence}`; } while (lookup.has(id));
-        const car = { id, position: at, yaw, modelId, paint: '#396c6b', tuning };
+        const car = { id, position: at, yaw, modelId, paint, tuning };
         lookup.set(car.id, car);
         cars.push(car);
         addCar(car, 'low');
@@ -699,7 +950,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
 
   return {
     toggle(ride = false) {
-      if (carjack.state) return false;
+      if (carjack.state || carEntry.transferring) return false;
       const from = player.getPose().position;
       if (!interaction.id) {
         const first = nearby(from, ride);
@@ -710,10 +961,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         if (entry.refusal || entryRefusal(lookup.get(entry.vehicleId).state)) return interaction.toggle(from, entry);
         if (entry.occupied || entry.locked) {
           selectedEntry = entry;
+          const animated = animatedCar(entry.vehicleId);
+          const start = { position: player.getPose().position, yaw: player.facing };
           if (carjack.begin({ id: entry.vehicleId, door: entry.door, occupied: entry.occupied, locked: entry.locked,
-            speed: lookup.get(entry.vehicleId).state.speed })) {
+            speed: lookup.get(entry.vehicleId).state.speed, animated })) {
+            if (animated && !startJack(entry, start)) carjack.abort();
             core.setControls(entry.vehicleId, PARKED);
-            message(entry.locked ? 'Breaking the window…' : 'Pulling the driver out…');
+            message(entry.locked ? 'Breaking the window…' : entry.seat === modelFor(entry.vehicleId).driver.id ? 'Pulling the driver out…' :
+              'Pulling the passenger out…');
             emit('vehicle:entry-started', { ...carjack.state, position: entry.position });
             return true;
           }
@@ -723,11 +978,56 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         if (changed) refresh();
         return changed;
       }
+      // moving: F held for a moment bails out (a tap still asks to stop first)
+      const moving = Math.hypot(...lookup.get(interaction.id).state.linear) > BAIL_MIN_SPEED;
+      if (moving && animatedCar(interaction.id) && input.held) {
+        bailHeld = { held: 0 };
+        message('Hold F to bail out.');
+        return false;
+      }
       const changed = interaction.toggle(from);
       if (changed) refresh();
       return changed;
     },
-    get active() { return interaction.active || carjack.state !== null || movingPanels.size > 0 || models.debrisCount > 0 ||
+    /**
+     * An NPC carjack near the player (B1): puppets play the thief and the traffic driver. pose() -> { x, y, z, yaw, pitch }
+     * of the rail car when it has no physics body here; from: the criminal's [x, y, z] at the door. Returns true when the
+     * scene plays (the caller hides the criminal and waits on onVictimLanded / onSeated), false for the timed fallback.
+     */
+    npcCarjack({ id, modelId, seatId = 'driver', pose, from, look = 0, ready, onVictimLanded, onSeated }) {
+      const range = NPC_SCENE_RANGE[sceneQuality] ?? 0;
+      const origin = lookup.get(interaction.id)?.state.position ?? player.getPose().position;
+      const refuse = reason => { npcRefusal = reason; return false; };
+      if (!puppets || !range) return refuse('tier');
+      if (npcScenes.has(id) || carEntry.victim) return refuse('busy');
+      if (Math.hypot(from[0] - origin[0], from[2] - origin[2]) > range) return refuse('far');
+      const carState = () => {
+        const car = lookup.get(id);
+        if (car) return car.state;
+        const p = pose();
+        if (!p) return null;
+        const pitch = p.pitch ?? 0, s = Math.sin(pitch / 2), c = Math.cos(pitch / 2);
+        return { position: [p.x, p.y ?? 0, p.z], quaternion: [s * Math.cos(p.yaw / 2), c * Math.sin(p.yaw / 2), -s * Math.sin(p.yaw / 2), c * Math.cos(p.yaw / 2)] };
+      };
+      const state = carState();
+      if (!state) return refuse('no-car');
+      const scene = createNpcCarjack({ pool: puppets, modelId, seatId, carState,
+        from: { position: [from[0], state.position[1], from[2]], yaw: Math.atan2(state.position[0] - from[0], state.position[2] - from[2]) },
+        thiefLook: (look + 2) % PUPPET_LOOKS.length, driverLook: look, ready,
+        setDoor: (door, fraction) => { if (lookup.get(id)?.ambient && core.setPart(id, door, fraction)) movingPanels.add(id); },
+        doorFraction: door => (lookup.has(id) ? doorFraction(id, door) : 0),
+        onVictimLanded, onSeated });
+      if (!scene) return refuse(puppets.ready < 2 ? 'puppets' : 'anchors');
+      npcRefusal = null;
+      hideSeat(id, seatId);
+      npcScenes.set(id, { scene, seat: seatId });
+      invalidate();
+      return true;
+    },
+    cancelNpcCarjack: endNpcScene,
+
+    get active() { return interaction.active || carjack.state !== null || carEntry.active || npcScenes.size > 0 || occupantExits.size > 0 ||
+      movingPanels.size > 0 || models.debrisCount > 0 ||
       cars.some(car => !car.ambient && (isMoving(car.state) || deflating(car.state))); },
     get driving() { return interaction.id !== null; },
     get driver() { return interaction.id && interaction.seat === modelFor(interaction.id).driver.id; },
@@ -794,7 +1094,13 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return models.create(modelId, paint, parent, onReady, quality, undefined, true);
     },
     get carjack() { return carjack.state; },
-    interruptEntry: () => carjack.abort(),
+    interruptEntry() {
+      if (carjack.abort()) return;
+      // a hit before the seat contact sends an animated entry back out on foot
+      if (carEntry.kind === 'enter' && !carEntry.contact && interaction.id === carEntry.action.id) abortEntry('Entry interrupted.');
+    },
+    get transfer() { return carEntry.debug(); },
+    seatHidden: (id, seat) => Boolean(hiddenSeats.get(id)?.has(seat)),
     recover(id = interaction.id) {
       const [x, , z] = player.getPose().position;
       const car = id ? lookup.get(id) : cars.find(car => !car.ambient && upY(car.state) < 0.75 &&
@@ -981,8 +1287,48 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       invalidate();
       return '';
     },
+    /**
+     * Police extraction (B1): the arresting officer walks from `from` (a world point, or 4 m out from the door) to the
+     * seated player's door and drags the player out. Returns the seconds the scene needs, or 0 when it cannot play
+     * (moving or tipped car, no animated seat, the officer puppet not loaded yet).
+     */
+    extract(from = null) {
+      const id = interaction.id, car = lookup.get(id);
+      if (!car || !carEntry.seated || carEntry.action.id !== id || Math.abs(car.state.speed) > 1.5 || upY(car.state) < 0.75) return 0;
+      const seatId = interaction.seat, anchor = dynamics.seatPose(id, seatId);
+      const out = [anchor.exit[0] - anchor.entry[0], 0, anchor.exit[2] - anchor.entry[2]];
+      const length = Math.hypot(out[0], out[2]) || 1;
+      let start = from ? [from[0], anchor.exit[1], from[2]] : null;
+      if (!start || Math.hypot(start[0] - anchor.exit[0], start[2] - anchor.exit[2]) > 14) {
+        start = [anchor.exit[0] + out[0] / length * 4, anchor.exit[1], anchor.exit[2] + out[2] / length * 4];
+      }
+      const ok = carEntry.extracted({ id, modelId: car.modelId, pool: officers,
+        from: { position: start, yaw: Math.atan2(anchor.exit[0] - start[0], anchor.exit[2] - start[2]) },
+        onRelease() {
+          if (interaction.id !== id) return;
+          interaction.release();
+          input.setDriving(false);
+          syncMasks();
+          emit('vehicle:exited', { vehicleId: id, occupantId: 'player', seat: seatId, extracted: true });
+        },
+        onDone(at, yaw) {
+          if (interaction.id === id) interaction.release();
+          standPlayer([at[0], anchor.exit[1], at[2]], yaw);
+          emit('vehicle:transfer-done', { vehicleId: id, kind: 'extract' });
+        } });
+      if (!ok) return 0;
+      input.setDriving(false);
+      emit('vehicle:extraction', { vehicleId: id, seat: seatId });
+      return 7;
+    },
     respawn(spawn) {
+      for (const id of [...npcScenes.keys()]) endNpcScene(id);
+      for (const id of [...occupantExits.keys()]) endOccupantExits(id);
       carjack.abort();
+      carEntry.cancel();
+      player.setRider?.(null);
+      pendingLanding = null;
+      hiddenSeats.clear();
       interaction.release();
       input.setDriving(false);
       player.setSeated(false);
@@ -1036,7 +1382,21 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
             Math.hypot(...entry.map((value, i) => value - from[i])) <= 3.1) });
       }
       if (interaction.protectedId !== protectedId) syncMasks();
-      interaction.controls(input.drivingControls(), activityBrake);
+      carEntry.tick();
+      for (const [id, { scene }] of npcScenes) if (!scene.update(FIXED_STEP)) endNpcScene(id);
+      for (const [id, scenes] of occupantExits) {
+        const running = scenes.filter(scene => scene.update(FIXED_STEP));
+        if (running.length) occupantExits.set(id, running);
+        else occupantExits.delete(id);
+      }
+      if (bailHeld) {
+        if (!interaction.id || !input.held('KeyF')) bailHeld = null;
+        else if ((bailHeld.held += FIXED_STEP) >= BAIL_HOLD) {
+          bailHeld = null;
+          bail();
+        }
+      }
+      interaction.controls(input.drivingControls(), activityBrake || carEntry.transferring);
       dynamics.setSurfaceGrip?.(1 - (timeWeather?.rain ?? 0) * 0.12);
       dynamics.step(FIXED_STEP);
       models.stepDebris(FIXED_STEP);
@@ -1047,6 +1407,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     refresh,
     updateLOD(observer, quality) {
+      carEntry.setTier(quality);
+      sceneQuality = quality;
       for (const car of cars) {
         if (car.ambient) {
           car.visual?.dispose();
@@ -1093,9 +1455,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const observer = collectBeam ? this.target : null;
       for (const car of cars) {
         if (!car.visual) continue;
-        if (car.dirty) {
-          car.visual.update(car.state, core.state(car.id));
-          car.dirty = false;
+        const swing = carEntry.bailDoor(car.id);
+        if (car.dirty || swing) {
+          const coreState = core.state(car.id);
+          if (swing && coreState.parts[swing.door]) coreState.parts[swing.door].fraction = Math.max(coreState.parts[swing.door].fraction, swing.fraction);
+          car.visual.update(car.state, coreState);
+          car.dirty = Boolean(swing);
         }
         collectBeam?.(car.visual.root, observer);
       }
@@ -1157,6 +1522,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       else forget(car);
     },
     quickSave() {
+      if (carEntry.transferring || carjack.state) {
+        message('Finish getting in or out first.');
+        return;
+      }
       checkpoint.save();
       message('Checkpoint saved.');
     },
@@ -1167,11 +1536,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     debug() {
       return {
         currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts,
+        transfer: carEntry.debug(), npcScenes: [...npcScenes].map(([id, { scene, seat }]) => ({ id, seat, phase: scene.phase, landed: scene.landed, position: scene.position })), puppets: puppets ? { ready: puppets.ready, busy: puppets.busy } : null, npcRefusal,
         events: [...events], debris: models.debrisCount,
         cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, core: core.state(car.id) })),
       };
     },
     dispose() {
+      carEntry.dispose();
+      puppets?.dispose();
+      officers?.dispose();
       checkpoint.dispose();
       dynamics.dispose();
       core.dispose();

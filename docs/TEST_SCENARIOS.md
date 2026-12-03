@@ -14,13 +14,13 @@ test.car(car);
 
 | Name | Options | Returned handles and expected behavior |
 |---|---|---|
-| `vehicle` | `{ modelId: 'aster_sedan', yaw: 0 }` | `{ car, modelId, driver, seats, cargoPart }`. Spawns the selected model on the plaza and places the player by its driver door. |
+| `vehicle` | `{ modelId: 'aster_sedan', yaw: 0, road: false }` | `{ car, modelId, driver, seats, cargoPart }`. Spawns the selected model on the plaza (or, with `road: true`, on the straight perf-drive lane facing down the street) and places the player by its driver door. |
 | `vehicle-damage` | `{ stage: 'clean' }` | `{ cars }`. Lines up all four models and places the player facing their engine bays. Use HIGH to see four smoke plumes at once. |
 | `wall-exit` | — | `{ car, wallX }`. The player starts seated with the left door against a building. F exits to the right. |
 | `boxed-exit` | `{ both: false }` | `{ car, blockers }`. A sedan blocks the left exit. With `both: true`, the right door is blocked as well and the player stays seated. |
 | `burning-car`, `destroyed-car` | — | `{ car }`. The player starts near a door. Press F during the burn or at the wreck to read the entry refusal. |
 | `entry-under-fire` | `{ damage: 35 }` | `{ car }`. Starts a locked-car break-in and applies an incoming shot through the normal player damage path. |
-| `carjack` | `{ variant: 'moving', modelId }` | `{ car, variant, initialSpeed }`. Press F at the driver’s door. Use `'moving'`, `'fighting'`, `'passenger'`, `'locked'` or `'police'` to exercise braking and ejection, retaliation, two occupants, an uninterrupted break-in, or a police car theft. Police default to a Halden. |
+| `carjack` | `{ variant: 'moving', modelId }` | `{ car, variant, initialSpeed }`. Press F at the driver’s door. Use `'moving'`, `'fighting'`, `'passenger'`, `'full'`, `'locked'` or `'police'` to exercise braking and ejection, retaliation, two occupants, a stopped car with a driver, a front passenger and (on the Aster and Halden) a rear passenger behind the driver, an uninterrupted break-in, or a police car theft. Police default to a Halden. F at any occupied door pulls that occupant out (`approachSeat(car, seat)` picks the door); the other occupants climb out through their own doors. |
 | `tipped-car` | `{ orientation: 'roof', driver: 'player', modelId }` | `{ car }`. Use `'roof'` or `'side'`. The seated player can exit with F or right the car with G after it settles. A `'civilian'` driver tries to right the car after three settled seconds. |
 | `explosion-chain` | `{ count: 4, models: ['aster_sedan'] }`, 1–12 cars | `{ cars }`. Cycles through the model IDs. The first engine ignites and the others have pre-damaged engines. Subsequent ignition and explosions use normal blast falloff and fuses. |
 | `explosion-blast` | `{ distances: [3, 5, 9] }`, 1–4 distances from 3 to 12 meters | `{ car, people, distances }`. Places living pedestrians at fixed horizontal offsets from a burning car. Read their health after the fuse expires. |

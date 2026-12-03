@@ -214,7 +214,11 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         const paid = wallet.spend(PRICES.bail, true);
         hud.busted.textContent = 'BUSTED · Bail ' + money(paid);
         hud.busted.hidden = false;
-        arrestAt = now + 1900;
+        // Busted in a stopped car: the officer drags the player out first (B1), then the station.
+        const officer = vehicles.driving ? life.arrestOfficer?.(at) ?? null : null;
+        const extraction = vehicles.driving ? vehicles.extract?.(officer?.position ?? null) ?? 0 : 0;
+        if (extraction && officer) life.concealOfficer(officer.id);
+        arrestAt = now + 1900 + extraction * 1000;
         input.clear();
         clearEncounter();
         return true;

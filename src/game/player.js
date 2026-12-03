@@ -84,6 +84,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let aimAnimator;
   let wasAiming = false;
   let melee, meleePose, wasMelee = false;
+  // A vehicle action (vehicles/car-entry.js) drives the avatar while it is set: entry, the seated loop, exit, carjack.
+  let rider = null;
   const hand = character.humanoid.bones.rightHand;
   animator.play('idle', { fade: 0 });
   animator.update(0);
@@ -153,6 +155,14 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   }
 
   function renderPose(alpha, dt, animateIdle, aim = false, aimPoint = null, reloading = false) {
+    if (rider) {
+      rider.render(dt, root, character.root);
+      // a finished exit hands the avatar back (setRider(null)) from inside render
+      if (!rider) return;
+      shadow.mesh.visible = rider.kind !== 'seated';
+      if (shadow.mesh.visible) shadow.mesh.position.set(root.position.x, root.position.y + 0.013, root.position.z);
+      return;
+    }
     if (seated) return;
     const [x, y, z] = physics.pose(handle).position;
     const [vx, , vz] = lastVelocity;
@@ -229,7 +239,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     setSeated(value) {
       if (seated === value) return;
       seated = value;
-      root.visible = shadow.mesh.visible = !seated;
+      root.visible = !seated || Boolean(rider);
+      shadow.mesh.visible = !seated;
       if (seated) {
         seatedPose = physics.pose(handle);
         physics.suspendBody(handle);
@@ -254,6 +265,21 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       stagger = 0.28;
     },
     get isSeated() { return seated; },
+    get character() { return character; },
+    /** Hand the avatar to a vehicle action ({ render(dt, root, characterRoot) }) or back to the on-foot animator (null). */
+    setRider(value) {
+      if (rider === value) return;
+      rider = value;
+      root.visible = !seated || Boolean(rider);
+      if (rider) return;
+      shadow.mesh.visible = !seated;
+      root.rotation.set(0, yaw, 0);
+      character.root.position.set(0, 0, 0);
+      character.root.quaternion.identity();
+      gait = '';
+      idleFor = 0;
+    },
+    get riding() { return Boolean(rider); },
     setInputEnabled(enabled) {
       input.setEnabled(enabled);
       move.set(0, 0);
@@ -278,7 +304,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     setMelee(value) { melee = value; },
     get visual() { return visual; },
     replayPose(visit) {
-      if (root.visible) visit('player', 0, root, null, null, gait === 'run' ? 4 : gait === 'walk' ? 1.65 : 0, gait);
+      if (root.visible && !rider) visit('player', 0, root, null, null, gait === 'run' ? 4 : gait === 'walk' ? 1.65 : 0, gait);
     },
     get viewYaw() { return cameraYaw; },
     get viewPitch() { return pitch; },

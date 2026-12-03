@@ -57,7 +57,8 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | 1 / 2 / 3 or mouse wheel | Select Kestrel, Tern after purchase, or fists (the starting slot) |
 | R on foot | Reload |
 | B | Switch the Tern between semi and auto |
-| F | Enter a nearby car (driver seat), or exit when stopped |
+| F | Enter a nearby car (driver seat), or exit when stopped. At an occupied car, F at any occupied door drags that occupant out (the others climb out and run); from the front passenger door you slide to the wheel, from a rear door you stay outside. |
+| Hold F while driving | Bail out of a moving car (about 0.4 s). Landing above jogging pace hurts. A short tap at speed only shows the hint. |
 | Shift+F | Enter a nearby car's passenger seat |
 | E | Open or close the nearest door, hood or trunk |
 | X / T | With the trunk open: store / take reserve ammo |

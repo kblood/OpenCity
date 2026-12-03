@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { poseSeated } from '../vehicles/seated-pose.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
-import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
+import { trafficModel, trafficPaint, trafficRear, vehicleModel } from '../vehicles/catalog.js';
 import { visualLOD } from '../vehicles/parking.js';
 import { serviceRole } from '../emergency/config.js';
 
@@ -204,11 +204,13 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         collectBeam?.(model.root, observer);
         if (!model.root) { record(car.id, 0, 0, null); continue; }
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];
+        const rear = !car.stationary && trafficRear(car);
+        if (rear) seats.push(vehicleModel(modelId).seats.find(seat => seat.id === rear));
         model.replayOccupied = (car.stationary || car.response?.crewOut === driver.id ? 0 : 1) |
           (seats.length > 1 && car.response?.crewOut !== passenger.id ? 2 : 0);
         let shown = 0, posed = 0;
         for (const seat of seats) {
-          if (seat.id === car.response?.crewOut) continue;
+          if (seat.id === car.response?.crewOut || vehicles.seatHidden?.(car.id, seat.id)) continue;
           mask.position.fromArray(seat.position).applyQuaternion(model.root.quaternion).add(model.root.position);
           const shade = Math.min(3, Math.floor(car.paint * 4));
           if (distance < POSE_DISTANCE[quality] && detailed < BODY_LIMIT[quality]) {

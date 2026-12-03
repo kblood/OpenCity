@@ -1,6 +1,6 @@
 import { CARJACK_SPEED, INTERCEPT, boxGoal, createBox, createPit, fromFrame, inFrame, pitGoal, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
-import { paintRoll, trafficModel, vehicleModel } from '../vehicles/catalog.js';
+import { paintRoll, trafficModel, trafficRear, vehicleModel } from '../vehicles/catalog.js';
 import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
@@ -30,6 +30,8 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // Suspect cars shot out or on fire, the cars ever driven off by a criminal (bounded), and what is remembered about
   // a suspect that died or vanished so the outcome can still be told.
   const disabled = new Set(), parking = new Set(), suspectCars = new Set(), lastCar = new Map(), deadPeople = new Map();
+  // Animated NPC carjacks (B1): car id -> the criminal hidden while a puppet plays them.
+  const carjackScenes = new Map();
   // Kerb refill: a parked car driven off is replaced, in time, by a fresh one at a free slot out of the player's view.
   let refillDirty = false, refillAt = Infinity, refillSeed = (city.seed + 7011) >>> 0;
   const refillRandom = () => {
@@ -273,17 +275,26 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
         direction: [dx / length, 0, dz / length], region: 'chest' }, 6, 13, time(), 'melee');
     },
 
-    ejectDriver(carId, from) {
+    // landing: where an animated carjack's dragged-out driver got up ([x, y, z]); the seat's exit point otherwise.
+    ejectDriver(carId, from, landing = null) {
       const car = traffic.get(carId);
       if (!car) return null;
       const { driver, passenger } = model(car);
       const at = [from.x, 0, from.z];
-      const exit = driverPoint(car, driver.exit);
+      const exit = landing ? { x: landing[0], z: landing[2] } : driverPoint(car, driver.exit);
       const id = pedestrians.occupant([exit.x, 0.1, exit.z], time(), 'carjack', at);
       if (car.passenger && passenger) {
         const side = driverPoint(car, passenger.exit);
         pedestrians.occupant([side.x, 0.1, side.z], time(), 'flee', at);
       }
+      const rear = trafficRear(car) && model(car).seats.find(seat => seat.id === trafficRear(car));
+      if (rear) {
+        const side = driverPoint(car, rear.exit);
+        pedestrians.occupant([side.x, 0.1, side.z], time(), 'flee', at);
+      }
+      // everyone is out: the thief drives off alone
+      car.passenger = false;
+      car.rear = null;
       if (id) claimedPeople.add(id);
       return id ? { id } : null;
     },
@@ -339,7 +350,28 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       host.emit('city:parked-pulled-out', { id: candidate.id, position: candidate.position });
       return true;
     },
+    // An animated carjack near the player: puppets play the criminal and the driver (vehicles.npcCarjack). The hooks are
+    // the clip's gameplay markers; false when it cannot animate (far away, MINIMAL tier, puppets busy).
+    animateCarjack(carId, personId, { ready, landed, seated }) {
+      const car = traffic.get(carId), person = crime.state(personId);
+      if (!car || !person || carjackScenes.has(carId) || !vehicles.npcCarjack || !pedestrians.conceal) return false;
+      const ok = vehicles.npcCarjack({ id: carId, modelId: trafficModel(car), seatId: model(car).driver.id, look: Math.min(3, Math.floor((car.paint ?? 0) * 4)),
+        pose: () => traffic.get(carId)?.pose ?? null, from: [person.position.x, person.position.y ?? 0, person.position.z], ready,
+        onVictimLanded: at => landed(at), onSeated: () => seated() });
+      if (!ok) return false;
+      carjackScenes.set(carId, personId);
+      pedestrians.conceal(personId, true);
+      return true;
+    },
+    endCarjackScene(carId) {
+      const personId = carjackScenes.get(carId);
+      if (personId === undefined) return;
+      carjackScenes.delete(carId);
+      vehicles.cancelNpcCarjack?.(carId);
+      pedestrians.conceal?.(personId, false);
+    },
     takeCar(carId, personId, { pace = 1.16 } = {}) {
+      if (carjackScenes.get(carId) === personId) world.endCarjackScene(carId);
       crime.release(personId, 'expire');
       if (!traffic.get(carId) && !adoptParked(carId)) return false;
       world.openDoor(carId, false);
@@ -488,6 +520,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     endIncident(incident, { outcome, cancelled, officers, units: unitIds, vehicleId, actorId, victimId }) {
       const now = time();
       const mine = [...unitIds, ...(incident.unitIds ?? [])];
+      world.endCarjackScene(incident.victimVehicleId);
       endManeuver(vehicleId);
       for (const id of new Set(mine)) if (traffic.get(id) && !lent.has(id)) standDown(id);
       for (const id of unitIds) lent.delete(id);

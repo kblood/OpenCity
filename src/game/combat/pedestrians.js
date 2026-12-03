@@ -285,6 +285,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.expired = true;
     if (actor.riding) actor.character.root.position.y = 0;
     actor.riding = null;
+    actor.concealed = false;
     actor.root.visible = actor.visible = actor.near = false;
     actor.reactor?.dispose();
     actor.reactor = null;
@@ -397,7 +398,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       if (actor.visible) visible.push(actor);
       else removeBody(actor);
-      actor.root.visible = actor.visible;
+      actor.root.visible = actor.visible && !actor.concealed;
       if (actor.character) actor.character.root.visible = actor.near;
       if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
       if (loaded && !actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
@@ -1225,6 +1226,15 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     generation(id) { return byId.get(id)?.generation; },
     crime: { script, walk, hold: holdActor, flee: (id, from, now) => fleeScripted(id, from, now), release, state: personState, candidates },
     ride, leaveRide,
+    /** Hide a person while an animated stand-in plays them (B1: the officer who drags the player out of a car). */
+    conceal(id, hidden) {
+      const actor = byId.get(id);
+      if (!actor) return false;
+      actor.concealed = Boolean(hidden);
+      actor.root.visible = actor.visible && !actor.concealed;
+      wake();
+      return true;
+    },
     get officers() { return actors.filter(actor => actor.guard && !actor.agent.dead)
       .map(actor => ({ id: actor.id, position: actor.agent.position, range: 48 })); },
     clearOfficers() {

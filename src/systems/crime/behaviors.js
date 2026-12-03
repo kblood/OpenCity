@@ -1,4 +1,4 @@
-import { createCarjack } from '../traffic/carjack.js';
+import { CARJACK_SPEED, createCarjack } from '../traffic/carjack.js';
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
@@ -46,14 +46,26 @@ export const carjackBehavior = {
         },
         opened: () => world.openDoor(data.carId, true),
         eject: () => {
-          const victim = world.ejectDriver(data.carId, person.position);
+          const victim = world.ejectDriver(data.carId, person.position, data.landing ?? null);
           data.victim = victim;
           ctx.commit({ victimId: victim?.id ?? null, position: car.position });
         },
         takeSeat: () => (data.sat = true),
-        cancel: () => world.openDoor(data.carId, false),
+        cancel: () => {
+          world.endCarjackScene?.(data.carId);
+          world.openDoor(data.carId, false);
+        },
       });
-      if (!data.jack.begin({ id: data.carId, door: data.doorName, occupied: !data.parked, locked: data.parked, speed: car.speed })) {
+      // Near the player a driver pull-out plays animated (the world's puppets): the clip's markers eject the driver where
+      // they got up and seat the thief, instead of the timed door and eject.
+      const jack = data.jack;
+      const animated = !data.parked && Math.abs(car.speed) <= CARJACK_SPEED && Boolean(world.animateCarjack?.(data.carId, incident.suspectId, {
+        ready: () => jack.ready,
+        landed: at => { data.landing = at; jack.release(); },
+        seated: () => jack.seat(),
+      }));
+      if (!data.jack.begin({ id: data.carId, door: data.doorName, occupied: !data.parked, locked: data.parked, speed: car.speed, animated })) {
+        if (animated) world.endCarjackScene?.(data.carId);
         // Still rolling: keep waiting for the held car to stop.
         data.jack = null;
         return;

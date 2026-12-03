@@ -97,6 +97,22 @@ export function vehicleModel(id = DEFAULT_MODEL) {
 
 export const trafficProfile = actor => vehicleModel(trafficModel(actor)).traffic;
 
+/**
+ * The rear seat a civilian traffic car carries a third occupant in (B1), or null. Fixtures set actor.rear; otherwise
+ * about 40% of the four-door cars that carry a front passenger also carry someone behind the driver. Models whose rear
+ * seats are reached through a front door (the Vireo and Mote fold) and the cab-only truck never do. Fixed per car (a
+ * hash of its serial, so it draws nothing from the traffic random stream).
+ */
+export function trafficRear(actor) {
+  if (actor.rear !== undefined) return actor.rear;
+  if (actor.role !== 'civilian' || !actor.passenger) return null;
+  const model = vehicleModel(trafficModel(actor));
+  const seat = model.seats.find(seat => seat.id.startsWith('rear') && !seat.requiresFrontSeatFolded &&
+    seat.door !== model.driver.door && model.definition.parts[seat.door].side === model.definition.parts[model.driver.door].side);
+  const serial = Number(actor.id.slice('traffic-'.length)) || 0;
+  return seat && (Math.imul(serial ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 2 ** 32 < 0.4 ? seat.id : null;
+}
+
 export function trafficModel(actor) {
   if (actor.modelId) return actor.modelId;
   if (SERVICES[actor.role]) return actor.modelId = SERVICES[actor.role].modelId;

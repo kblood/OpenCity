@@ -31,7 +31,11 @@ const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'a
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
   'anim-graph', 'melee'];
 const JOINT_LIMIT_FILES = { 'anim-graph': 'limits.js', humanoid: 'joint_limits.js' };
-const VEHICLE_FILES = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].flatMap(id => [
+// Files the anim-graph (melee) source adds to an extension the GameSystems source otherwise owns: the car-entry anchors.
+const ANIM_OVERLAY_FILES = { vehicle: ['anchors.js'] };
+const VEHICLE_IDS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const ANCHOR_FILES = VEHICLE_IDS.map(id => `${id}.anchors.json`);
+const VEHICLE_FILES = VEHICLE_IDS.flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
   ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),
 ]);
@@ -95,12 +99,12 @@ function revision(source = gameSystems) {
   }
 }
 
-async function extensionContents(name, from, to, files, rev) {
+async function extensionContents(name, from, to, files, rev, overlay = {}) {
   const source = `GameSystems/extensions/${name}`;
   const contents = new Map();
   const hashes = {};
   for (const file of files) {
-    const data = await readFile(joinRelative(from, file));
+    const data = await readFile(overlay[file] ?? joinRelative(from, file));
     contents.set(file, data);
     hashes[file] = sha256(data);
   }
@@ -135,7 +139,13 @@ async function plan() {
     }
     if (!files.length) throw new Error(`GameSystems extension is missing or empty: ${from}`);
     if (required && !files.includes(required)) throw new Error(`Missing ${required} in ${from}. Set GAMESYSTEMS_MELEE_DIR to the joint-limit worktree.`);
-    const contents = await extensionContents(name, from, to, files, sourceRevision);
+    const overlay = {};
+    for (const file of ANIM_OVERLAY_FILES[name] ?? []) {
+      if (files.includes(file)) continue;
+      overlay[file] = join(meleeSource, 'extensions', name, file);
+      files = [...files, file].sort();
+    }
+    const contents = await extensionContents(name, from, to, files, sourceRevision, overlay);
     copies.push({ name, from, to, files, skip, contents });
   }
 
@@ -154,9 +164,16 @@ async function plan() {
     if (!rules) throw new Error(`No vehicle split rules for ${file}`);
     glbContents.set(file, splitVehicle(await readFile(joinRelative(vehicles, file)), rules).buffer);
   }
+  // Car-entry anchors come from the GameSystems export when it has them, otherwise from the anim-graph source.
+  const sidecars = [...VEHICLE_FILES.filter(file => file.endsWith('.json')), ...ANCHOR_FILES];
+  const sidecarContents = new Map();
+  for (const file of sidecars) {
+    const primary = await optional(readFile(joinRelative(vehicles, file)), null);
+    sidecarContents.set(file, primary ?? await readFile(join(meleeSource, 'export', 'vehicles', file)));
+  }
   copies.push(
     { name: 'Vehicle visual assets', from: vehicles, to: vehicleAssets, files: glbFiles, contents: glbContents },
-    { name: 'Vehicle sidecars', from: vehicles, to: vehicleSpecs, files: VEHICLE_FILES.filter(file => file.endsWith('.json')) },
+    { name: 'Vehicle sidecars', from: vehicles, to: vehicleSpecs, files: sidecars, contents: sidecarContents },
   );
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
