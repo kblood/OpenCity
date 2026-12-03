@@ -3,7 +3,7 @@ import { createGpuTimer, webglDevice } from './perf-gpu.js';
 const MAX_SAMPLES = 30_000;
 const CPU_SYSTEMS = ['physics', 'vehicles', 'traffic', 'pedestrians', 'police', 'effects', 'animation',
   'trafficVisuals', 'renderSubmit', 'cityTick', 'emergency', 'cityView', 'tilePhysics',
-  'navigation', 'minimap', 'hud', 'replay', 'audio'];
+  'navigation', 'minimap', 'hud', 'replay', 'audio', 'gpuQueries'];
 const TASK_SYSTEMS = { traffic: 'traffic', pedestrians: 'pedestrians', population: 'pedestrians',
   wanted: 'police', 'parked-cars': 'vehicles', emergency: 'emergency' };
 
@@ -66,6 +66,19 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
       finally {
         record(name, start, performance.now(), excludePhysics ? frame.cpuMs.physics - physicsBefore : 0);
       }
+    };
+  }
+
+  function timedStream(name, owner, original) {
+    const update = timed(name, original);
+    if (!activationTrace) return update;
+    return function (...args) {
+      const result = update.apply(this, args);
+      if (frame) {
+        const stats = owner.streaming;
+        if (stats?.lastWorkAt >= frame.start) (frame.streaming ??= {})[name] = stats;
+      }
+      return result;
     };
   }
 
@@ -164,8 +177,8 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
       return step.apply(this, args);
     };
   });
-  instrument(cityPhysics, 'updateTiles', run => timed('tilePhysics', run));
-  instrument(cityView, 'updateVisibility', run => timed('cityView', run));
+  instrument(cityPhysics, 'updateTiles', run => timedStream('tilePhysics', cityPhysics, run));
+  instrument(cityView, 'updateVisibility', run => timedStream('cityView', cityView, run));
   instrument(vehicles, 'step', run => timed('vehicles', run, true));
   instrument(vehicles, 'refresh', run => timed('vehicles', run));
   instrument(vehicles, 'render', run => timed('vehicles', run));
@@ -183,7 +196,9 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
     const submit = timed('renderSubmit', run);
     return function (scene, camera) {
       if (!frame) return run.call(this, scene, camera);
+      const queryStart = performance.now();
       gpu.begin();
+      record('gpuQueries', queryStart, performance.now());
       try { return submit.call(this, scene, camera); }
       finally {
         const stats = renderStats(renderer);
@@ -201,7 +216,8 @@ export function createPerformanceMonitor({ renderer, parent, getContext, physics
         previousRenderer = stats;
         frame.sample = { atMs: frame.start - startTime, frameMs: lastRender === undefined ? null : frame.now - lastRender,
           startMs: frame.start, rafMs: frame.now, physicsSteps: frame.physicsSteps,
-          cpuMs: frame.cpuMs, gpuMs: null, gpuPassesMs: null, renderer: stats, resourceDelta, newPrograms, webgl: frame.webgl };
+          cpuMs: frame.cpuMs, gpuMs: null, gpuPassesMs: null, renderer: stats, resourceDelta, newPrograms,
+          streaming: frame.streaming, webgl: frame.webgl };
         lastRender = frame.now;
         gpu.finish(frame.sample);
       }
