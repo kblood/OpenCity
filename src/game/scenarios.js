@@ -383,6 +383,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       crime: lifeTest.crime,
       parked: () => ({
         targets: vehicles.parkedTargets().filter(({ lane }) => lane).map(({ id }) => id),
+        population: vehicles.parkedPopulation(),
         kerb: vehicles.kerbVehicleIds(), slots: vehicles.parkedSlots(),
       }),
       quickSave: () => vehicles.quickSave(),

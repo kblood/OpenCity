@@ -406,13 +406,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       occupied: cars.some(car => Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < REFILL_CLEARANCE) }));
   }
 
-  function parkedInfo(car) {
+  function isParkedTarget(car, loadedOnly) {
     if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || car.id === ownedId ||
-        interaction.id === car.id || carjack.state?.id === car.id) return null;
+        interaction.id === car.id || carjack.state?.id === car.id) return false;
     const { state } = car;
-    if (city.isLoaded?.({ x: state.position[0], z: state.position[2] }) === false) return null;
-    if (state.destroyed || state.engineFire || car.state.engineStage !== 'clean' || !stopped(state) || upY(state) < 0.75) return null;
-    if (WHEEL_NAMES.some(wheel => state.tires[wheel].state !== 'intact')) return null;
+    if (loadedOnly && city.isLoaded?.({ x: state.position[0], z: state.position[2] }) === false) return false;
+    return !state.destroyed && !state.engineFire && state.engineStage === 'clean' && stopped(state) && upY(state) >= 0.75 &&
+      WHEEL_NAMES.every(wheel => state.tires[wheel].state === 'intact');
+  }
+
+  function parkedInfo(car) {
+    if (!isParkedTarget(car, true)) return null;
+    const { state } = car;
     const model = modelFor(car.id);
     const seat = dynamics.seatPose(car.id, model.driver.id);
     return { id: car.id, lane: car.lane, modelId: car.modelId, paint: car.paint, position: { x: state.position[0], z: state.position[2] },
@@ -831,6 +836,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     // Ambient crime on parked, driverless cars. A parked car is a valid target while it is intact, stopped and nobody
     // (the player included) is using it.
     parkedTargets() { return cars.map(parkedInfo).filter(Boolean); },
+    // The refill cap covers the original kerb pool, including cars in streamed-out tiles.
+    parkedPopulation() {
+      return cars.filter(car => car.slot < PARKED_SLOT_POOL && isParkedTarget(car, false)).map(car => car.id);
+    },
     parkedTarget(id) { const car = lookup.get(id); return car ? parkedInfo(car) : null; },
     // The thief smashes the window: unlock without the player-facing break-in event (it would raise the player's wanted level).
     breakInParked(id) {

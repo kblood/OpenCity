@@ -118,8 +118,8 @@ const refilled = () => page.evaluate(() => window.__crimeEvents.filter(event => 
 
 // Steal one parked car (not `exclude`): stand beside it and force a parked carjack. Returns the stolen car id.
 async function steal(label, exclude = []) {
-  const { targets } = await parked();
-  const candidates = targets.filter(id => !exclude.includes(id));
+  const { targets, population } = await parked();
+  const candidates = targets.filter(id => population.includes(id) && !exclude.includes(id));
   const target = candidates[0];
   assert.ok(target, `${label}: no parked car to steal`);
   const positions = Object.fromEntries(await Promise.all(targets.map(async id => [id, (await carAt(id)).position])));
@@ -156,10 +156,10 @@ async function waitForRefill(known, timeout = 300_000) {
 async function waitForParkedCap() {
   for (let waited = 0; waited < 150; waited++) {
     const state = await parked();
-    if (state.targets.length >= 9) return state;
+    if (state.population.length >= 9) return state;
     await sleep(2000);
   }
-  assert.fail('the parked population never recovered to nine cars');
+  assert.fail(`the parked pool never recovered to nine cars (${JSON.stringify(await parked())})`);
 }
 
 const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
@@ -174,15 +174,16 @@ const scenarios = {
       crime.setRate(0);
       crime.abandonAll();
     });
-    await waitForParkedCap();
+    const beforeFirst = await waitForParkedCap();
     const earlier = await refilled();
     const first = await steal('refill-1');
     const far = await standAwayFrom(first.slot, (await parked()).targets);
     const fresh = await waitForRefill(earlier);
     const after = await waitForParkedCap();
-    assert.match(fresh, /^aster-(1[1-9]|[2-9]\d)$/, 'a refill takes a new id, never a reused one');
-    assert.equal(after.targets.length, 9, 'the population is topped up to the tier cap');
-    assert.ok(after.kerb.includes(fresh) && !after.kerb.includes(first.id));
+    assert.match(fresh, /^aster-\d+$/, 'the replacement is a kerb car');
+    assert.ok(!beforeFirst.kerb.includes(fresh), 'a refill takes a new id');
+    assert.equal(after.population.length, 9, 'the population is topped up to the tier cap');
+    assert.ok(after.population.includes(fresh) && !after.kerb.includes(first.id));
     const freshCar = await carAt(fresh);
     assert.equal(freshCar.ambient, false);
     console.log(`PASS refill: ${first.id} stolen, ${fresh} parked by the kerb (stood by ${far})`);
@@ -204,7 +205,8 @@ const scenarios = {
     assert.equal((await carAt(second.id)).ambient, false);
     assert.ok(!(await carAt(next)), 'the car refilled after the save is gone');
     console.log(`PASS refill quick-load: ${second.id} restored, ${next} removed, set ${loaded.length} cars`);
-    report.checks.push({ label: 'refill', first: first.id, fresh, second: second.id, next, restored: loaded });
+    report.checks.push({ label: 'refill', first: first.id, fresh, replacementLoaded: after.targets.includes(fresh),
+      second: second.id, next, restored: loaded });
   },
   carjack: () => until('carjack', 'carjack', {}, () => null),
   mugging: () => until('mugging', 'mugging', {}, () => null),

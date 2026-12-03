@@ -1,7 +1,7 @@
 import { CARJACK_SPEED, INTERCEPT, boxGoal, createBox, createPit, fromFrame, inFrame, pitGoal, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
 import { paintRoll, trafficModel, vehicleModel } from '../vehicles/catalog.js';
-import { freshParked, PARKED_REFILL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
+import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -189,11 +189,11 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // (or refilling is off), false while another try is needed.
   function refill(now) {
     const config = PARKED_REFILL[quality()];
-    const have = vehicles.parkedTargets?.().filter(info => info.lane).length ?? Infinity;
+    const have = vehicles.parkedPopulation().length;
     if (!config.max || have >= config.max || !vehicles.addParked) return true;
     const viewer = observer();
-    const free = vehicles.parkedSlots().filter(({ occupied, position }) =>
-      !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && !visibleAt(position) &&
+    const free = vehicles.parkedSlots().filter(({ slot, occupied, position }) =>
+      slot < PARKED_SLOT_POOL && !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && !visibleAt(position) &&
       !traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2));
     const spot = free[Math.floor(refillRandom() * free.length)];
     const id = spot && vehicles.addParked(spot.slot, freshParked(refillRandom));

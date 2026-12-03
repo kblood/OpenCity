@@ -41,7 +41,8 @@ function refillWorld({ quality = 'MEDIUM', targets = 9, slots, seen = () => fals
   const handlers = new Map(), emitted = [];
   const state = { time: 0, targets, added: [], occupied: new Set(), failAdd: false };
   const vehicles = {
-    parkedTargets: () => Array.from({ length: state.targets }, (_, i) => ({ id: `aster-${i + 2}`, lane: 'lane' })),
+    parkedTargets: () => [], // All existing kerb cars can be in streamed-out tiles.
+    parkedPopulation: () => Array.from({ length: state.targets }, (_, i) => `aster-${i + 2}`),
     parkedSlots: () => slots.map(({ slot, position }) => ({ slot, position, occupied: state.occupied.has(slot) })),
     addParked(slot, spec) {
       if (state.failAdd || state.occupied.has(slot)) return null;
@@ -64,7 +65,8 @@ function refillWorld({ quality = 'MEDIUM', targets = 9, slots, seen = () => fals
 const slotsAt = positions => positions.map(([x, z], slot) => ({ slot, position: { x, z }, anchor: [x, 0, z], yaw: 0 }));
 
 test('a refill parks a fresh car at a free slot the player cannot see, then stops at the tier cap', () => {
-  const slots = slotsAt([[100, 0], [-100, 0], [0, 100], [10, 10]]);
+  const slots = [...slotsAt([[100, 0], [-100, 0], [0, 100], [10, 10]]),
+    { slot: PARKED_SLOT_POOL, position: { x: 250, z: 250 } }];
   const seen = ({ x }) => x === 100; // the first slot is in view, the last is too close to the viewer
   const { state, emitted, tick, load } = refillWorld({ slots, seen, targets: 7 });
   tick(60);
