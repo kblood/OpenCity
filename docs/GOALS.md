@@ -35,7 +35,7 @@ After Wave A, the coordinator merges and promotes:
 |---|---|---|---|
 | B1 | **queued after A6b (same Opus lane)** Integrate anim-graph into OpenCity: player entry and exit, a visible seated player, carjack pull-out of the driver and passengers, NPC carjacks, police extraction, bailing out at speed | A6 approved by the user, A2 | P6 / P6b |
 | B2 | Sound pass: engine synth, tyre squeal, crash by material, doors, horn, sirens, footsteps, city ambience — **done** (OpenCity a6ca015, GameSystems 9562ed7 fast-forwarded into `main`); left: barks, police radio, car radio | — | P8 |
-| B3 | Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
+| B3 | **running (Sol)** Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
 | B4 | **done** (59c6225…5aaf803; left: ATMs, shop inventory, vehicle ownership) Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
 | B5 | **done** (5d5bdd9…fa0638f) Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
 | B6 | **done** (dd22c37…5181f5a; wet grip on GameSystems `feature/opencity-wet-grip` f35edeb, integrate at the Wave A merge; left: fog, storms, seasons, reflections) Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
@@ -48,7 +48,7 @@ After Wave A, the coordinator merges and promotes:
 | # | Goal | Notes |
 |---|---|---|
 | C1 | **done** (a9bbed9…04bb6c5; left: uninterrupted 3–6 min runs unverified, more missions, voiced dialogue) Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
-| C2 | **running (Sol)** Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
+| C2 | **done** (158f082…abc08ee; drive replay had traffic off; p95 regression passed to A7c) Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
 | C3 | **done** (0bde396…0921963; staged approaches, siren loudness unmeasured) Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
 | C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
 | C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: C2 is done (five districts: Ledger Heights, Alderbank, Brindle Quay, Cinderworks, Mallowmere Park; 51 streamed tiles; Outer Reach highway; 2.48 km drive, worst frame 17.7 ms). Combined-build p95 regressed on every tier (MEDIUM 10.5→20.2 ms), passed to A7c. B3 melee started (Sol).
 - 2026-12-03: B9 is done (V replays 20 s on HIGH/MEDIUM/LOW, Z photo mode, 0.20 ms p95 recording; the 72 km/h wall replay shows the hood gone and the engine bay smoking). Back to four lanes (Opus A6b/B1, Sonnet A1, Sol C2, Sol A7c); B3 melee starts at the next free slot.
 - 2026-12-03: The user approved the A6 animations and asked for a skeleton rig with bend and rotation limits. A6b (joint limits) started on Opus as a fifth lane, because it works in a GameSystems worktree; B1 follows in the same lane. B3 melee and C6 motorbikes are now unblocked and queued.
 - 2026-12-03: A7b and A3b are done (fewer draws, darker near glass, the Aster reads as closed). The C3 21 FPS was the render wake policy, not emergency logic. A7c started (Sol): fix the HIGH/LOW p95 regression and render at the full rate whenever something visible moves.
