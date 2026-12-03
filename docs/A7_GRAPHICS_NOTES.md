@@ -95,3 +95,35 @@ The paired captures use live keyboard input and have small differences in camera
 ## Follow-up
 
 Profile repeated opaque vehicle parts by model and LOD before choosing a batch representation. The batching path needs to preserve glass ordering, driver visibility, independently rotating wheels, and geometry ownership when dents begin. Use the existing activation prewarm and shadow cache as the starting point for further changes. [PG2 stalls](PG2_STALL_NOTES.md) · [T6A residency](T6A_MEMORY_NOTES.md)
+
+## A7b · Vehicle batching and uncapped measurements
+
+The medium- and far-detail vehicle models share merged opaque geometry by source asset, material, and moving pivot. Parked and traffic cars using the same mesh pool their draws. Wheels and steering carriers retain their individual transforms, and paint remains per car. Glass, lamp channels, seated occupants, and emergency equipment stay in their normal rendering paths. Opening a panel or taking damage returns the affected vehicle to its original meshes, so deformation can keep its copy-on-write geometry. Only the far Aster removes the high-polygon inner wheel cavity. The tire, barrel, brake rotor, and rim remain.
+
+With two far Asters fully in view, an isolated scene-graph check counted 174 → 59 mesh submissions and 159,606 → 84,102 triangles. The goal tracker records the A5 city-life change from 318 to 525 HIGH draws. The in-game comparison below includes those pedestrians and traffic.
+
+The new LOD0 thresholds are 5.5, 4.5, 3.25, and 0 m from HIGH to MINIMAL. LOD1 extends to 23, 17, 11, and 7 m. The existing switch hysteresis, maximum draw distances, and LOD0 for the occupied vehicle still apply. Shadow casting is disabled on the medium and far models. The close models retain their authored shadow flags. Distant pedestrian silhouettes already use instancing. Loading compiles vehicle shader variants with Three.js `compileAsync` and uses the existing private render target to upload the original and batched geometry.
+
+The benchmark pairs the original vehicle path and the optimized path from one production bundle. The control restores the original LOD distances and renders the original vehicle meshes. Both modes use the same city, spawn seed, and GameSystems sources. Chrome runs with `--disable-frame-rate-limit` and `--disable-gpu-vsync`. Idle keeps the game's own render throttling. Its frame intervals measure that cadence, while the GPU query and CPU submit columns measure work on the frames that run.
+
+```powershell
+$env:GAMESYSTEMS_DIR = 'C:/Devstuff/GameDev/temp/gs-visible-dents'
+node scripts/opencity-gpu-bench.mjs --uncapped --compare-vehicles --scenarios idle,walk,drive,lineup --warmup 2 --duration 6 --port 5587 --screenshots
+```
+
+### RTX 3080 Ti results
+
+The captures use Chrome 158.0.8127.91, ANGLE D3D11, driver 32.0.15.8180, Jolt, seed 1704, and 1280 × 800 at DPR 1. Each pair uses a two-second fixture warm-up and a six-second capture. Arrows run from control to optimized. A single value is shared by the two modes. Shadow timings are conditional on a shadow pass running.
+
+| Tier | Fixture | Renders | Draws p50 | Triangles p50 | Frame p50 / p95 ms | Scene GPU p95 ms | Shadow GPU p95 ms | CPU submit p95 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| HIGH | idle | 65 | 201 | 397,398 | 93.10 / 96.90 → 93.50 / 96.90 | 8.35 → 8.46 | 1.53 → 1.47 | 6.80 → 6.30 |
+| HIGH | walk | 509 → 545 | 487 → 314 | 395,887 → 364,658 | 11.30 / 14.30 → 10.60 / 13.10 | 6.41 → 8.77 | 1.17 → 1.01 | 9.50 → 8.80 |
+| HIGH | drive | 507 → 540 | 764 → 518 | 650,564 → 536,845 | 11.40 / 13.80 → 10.20 / 21.40 | 8.50 → 10.30 | 1.23 → 1.11 | 10.20 → 14.00 |
+| HIGH | lineup | 495 → 481 | 728 → 688 | 1,000,720 | 12.10 / 13.10 → 12.20 / 15.00 | 7.61 → 8.84 | 0.38 → 0.37 | 11.20 → 12.80 |
+
+HIGH driving cut median draws by 32% and triangles by 17% with 22 active traffic cars in both modes. The first pair improved median frame time and increased the tail interval. The fixed lineup now includes the Tolvan as a fifth model. At HIGH, the close models keep their detail and the triangle count stays the same. The optimized HIGH drive retained 213 more renderer geometries and 34 more programs. Both modes had 513 textures. [HIGH raw capture](../test-results/gpu/DESKTOP-4CE4B1R-2026-12-03T15-41-25.488Z.json)
+
+### Screenshot comparison
+
+I reviewed the HIGH idle, walk, drive, and parked lineup pairs. The lineup shows the same roof lines, tints, panes, wheels, and trim. Both drive views show the Aster's cabin through the rear glass. Cross traffic occupies different positions in the two runs, including an oncoming yellow car with its driver visible in the optimized capture. [HIGH comparisons](../test-results/a7b/high-comparison.png)
