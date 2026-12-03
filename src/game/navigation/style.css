@@ -40,7 +40,6 @@
 @media (max-width: 620px) {
   .minimap { width: 94px; height: 94px; }
 }
-#game .bindings.gamepad-active { display: none; }
 .minimap { border: 0; background-image: none; }
 .pause-menu .sound-settings { display: block; }
 @media (prefers-reduced-motion: reduce) {

@@ -40,12 +40,30 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
     ['#vehicle-prompt kbd', 'KeyF', '✕'], ['#passenger-prompt kbd', 'KeyF', '✕'],
     ['#panel-prompt kbd', 'KeyE', 'RB'], ['#seat-prompt kbd:first-of-type', 'ShiftLeft', 'LB'], ['#seat-prompt kbd:last-of-type', 'KeyF', '✕'],
   ];
+  const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+  const hintBindings = {
+    WASD: moveKeys, Shift: ['ShiftLeft'], Space: ['Space'], R: ['KeyR'],
+    S: ['KeyS'], C: ['KeyC'], F: ['KeyF'], G: ['KeyG'],
+  };
+  const walkGlyphs = { WASD: 'LS', Shift: 'LS click', Space: 'A', 'RMB / LMB': 'LT / RT', '1 / 2': 'LB', R: 'Y' };
+  const driveGlyphs = { WASD: 'LT / RT / LS', S: 'LT', Space: 'A', C: 'RS click', F: 'X' };
+  const hintGroups = [
+    { glyphs: walkGlyphs, selector: '#walk-keys kbd' },
+    { glyphs: driveGlyphs, selector: '#drive-keys kbd' },
+  ].flatMap(group => [...document.querySelectorAll(group.selector)].map(element => ({
+    element, label: element.textContent, padLabel: group.glyphs[element.textContent],
+  })));
+  const labelFor = action => keyLabel(preferences.bindings[action] ?? action);
   function glyphs(gamepad) {
     for (const [selector, action, glyph] of prompts) {
-      document.querySelector(selector).textContent = gamepad ? glyph : keyLabel(preferences.bindings[action] ?? action);
+      document.querySelector(selector).textContent = gamepad ? glyph : labelFor(action);
     }
-    document.querySelector('#walk-keys').classList.toggle('gamepad-active', gamepad);
-    document.querySelector('#drive-keys').classList.toggle('gamepad-active', gamepad);
+    for (const { element, label, padLabel } of hintGroups) {
+      const keys = hintBindings[label];
+      const mapped = keys?.some(key => preferences.bindings[key] && preferences.bindings[key] !== key);
+      const keyboardLabel = mapped ? keys.map(labelFor).join(' / ') : label;
+      element.textContent = gamepad && padLabel ? padLabel : keyboardLabel;
+    }
   }
   return {
     menu, glyphs,
