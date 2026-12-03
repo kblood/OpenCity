@@ -12,6 +12,7 @@ import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createTrafficProxies } from '../vehicles/traffic-proxy.js';
 import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
+import { createEmergencyDispatch } from '../emergency/dispatch.js';
 
 const asPoint = ([x, y, z]) => ({ x, y, z });
 const asArray = ({ x, y = 0, z }) => [x, y, z];
@@ -437,6 +438,11 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
   };
 
+  const emergency = createEmergencyDispatch({ scene, host, scheduler, traffic, vehicles, combat, physics, wanted });
+  if (test) {
+    test.emergency = emergency.snapshot;
+    test.clearEmergency = emergency.clear;
+  }
   return {
     get warmRoots() { return view.warmRoots; },
     activePhysics: () => active && traffic.physical,
@@ -513,8 +519,11 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
-    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },
+    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
     get crime() { return crimes; },
+    serviceBayClear(point) {
+      return !scheduler.spatial.query(point.x, point.z, 7, item => item.kind === 'traffic').length;
+    },
     navigation: { network: traffic.network, nearestLane: point => traffic.nearestLane(point),
       project: projectArc, sample: sampleArc },
     mapPolice() {
@@ -539,6 +548,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     tick(now, { running, enabled: ambient, observer, lodDirty, density, rain }) {
       time = now;
+      emergency.syncTime(now, ambient);
       watched = observer;
       enabled = ambient;
       active = (enabled || raceDrivers.size > 0) && running;
@@ -599,7 +609,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         const unit = units.get(car.id);
         const state = car.stationary ? 'parked' : car.abandoning ? 'abandoning' :
           car.telemetryMotion ?? 'routing';
-        yield { id: car.id, kind: car.role === 'civilian' ? 'car' : 'police',
+        yield { id: car.id, kind: car.role === 'police' || car.role === 'roadblock' ? 'police' : 'car',
           state: unit ? `${unit.deployed ? 'arrived' : 'dispatched'}:${state}` : state,
           pos: physical?.position ?? asArray(car.pose), speed: physical?.speed ?? car.speed, rotation,
           extra: car.telemetryTraffic,
@@ -639,6 +649,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
     dispose() {
       for (const off of offs) off();
+      emergency.dispose();
       crimes.dispose();
       crimeWorld.cleanup();
       for (const body of policeBodies.values()) physics.remove(body);

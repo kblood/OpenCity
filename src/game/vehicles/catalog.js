@@ -10,11 +10,13 @@ import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { typ
 import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
 import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
 import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
+import { SERVICES } from '../emergency/config.js';
 
 export const DEFAULT_MODEL = 'aster_sedan';
 const POLICE_MODEL = 'halden_suv';
 const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
-export const trafficPaint = actor => actor.role === 'civilian' ? PAINT[Math.floor(actor.paint * PAINT.length)] : '#27364f';
+export const trafficPaint = actor => SERVICES[actor.role]?.paint ??
+  (actor.role === 'civilian' ? PAINT[Math.floor(actor.paint * PAINT.length)] : '#27364f');
 // The traffic paint roll that reproduces a parked car's paint, so a car taken from the kerb keeps its colour.
 export const paintRoll = paint => PAINT.indexOf(paint) < 0 ? 0.5 : (PAINT.indexOf(paint) + 0.5) / PAINT.length;
 export const parkingPaints = random => PAINT.map(paint => ({ paint, order: random() }))
@@ -90,6 +92,7 @@ export const trafficProfile = actor => vehicleModel(trafficModel(actor)).traffic
 
 export function trafficModel(actor) {
   if (actor.modelId) return actor.modelId;
+  if (SERVICES[actor.role]) return actor.modelId = SERVICES[actor.role].modelId;
   const serial = Number(actor.id.slice('traffic-'.length));
   const roll = (Math.imul(serial, 0x9e3779b1) >>> 0) / 2 ** 32;
   return actor.modelId = actor.role === 'civilian' ? chooseModel(TRAFFIC, roll) : POLICE_MODEL;

@@ -7,6 +7,7 @@ import { COLLISION } from '../physics.js';
 import { vehicleModel } from '../vehicles/catalog.js';
 import { captureEngineFuse, startEngineFuse } from '../../vendor/extensions/vehicle-damage/index.js';
 import { createEngineSmoke } from './engine-smoke.js';
+import { RESPONSE_FUSE } from '../emergency/config.js';
 
 const OUTDOORS = 'city-outdoors';
 const UP = [0, 1, 0];
@@ -86,7 +87,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
     emit('combat:fuel-leak', { id, ml: entry.leakMl });
   }
 
-  function startFire(id, point, fuse, causedByPlayer = false) {
+  function startFire(id, point, fuse = RESPONSE_FUSE, causedByPlayer = false, dispatch = true) {
     const car = vehicles.combatCar(id);
     if (!car) return;
     const entry = record(id);
@@ -101,7 +102,7 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       fuse, radius: BLAST_RADIUS, strength: 22,
     });
     fx.addFlame({ id: entry.fireId, position, normal: UP, size: 1.03, intensity: 1.17 });
-    emit('combat:engine-fire', { id, point: point ?? position });
+    emit('combat:engine-fire', { id, point: point ?? position, dispatch });
   }
 
   function stopFire(entry) {
@@ -164,6 +165,26 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
   return {
     leak: startLeak,
     fire: startFire,
+    firePoint(id) {
+      const entry = live.get(id);
+      return entry?.burning ? thermal.state(entry.fireId).position : null;
+    },
+    extinguish(id) {
+      const entry = live.get(id);
+      if (!entry?.burning) return false;
+      const point = thermal.state(entry.fireId).position;
+      thermal.water(entry.fireId, 120);
+      entry.flow?.dispose();
+      entry.flow = null;
+      stopFire(entry);
+      for (const pool of pools.visible(MAX_POOLS)) {
+        if (pool.burning && Math.hypot(pool.position[0] - point[0], pool.position[2] - point[2]) < 5) pools.cool(pool.id, 180);
+      }
+      poolDirty = true;
+      vehicles.coolEngine(id);
+      emit('combat:extinguished', { id, point });
+      return true;
+    },
     setStage(id, stage) {
       engineSmoke.setStage(id, stage);
       if (stage !== 'fire' && stage !== 'wreck') stopFire(live.get(id));

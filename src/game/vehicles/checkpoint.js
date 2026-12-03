@@ -1,5 +1,6 @@
 import { STARTING_CASH } from '../economy/model.js';
 import { restoreDamage } from '../../vendor/extensions/vehicle-damage/index.js';
+import { RESPONSE_FUSE } from '../emergency/config.js';
 import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index.js';
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
 import { DAMAGE_LABELS, hasChassisDamage } from './damage.js';
@@ -16,9 +17,9 @@ function prepareEngineStages(records, vehicles) {
     const { id, stage, fuse, causedByPlayer } = record ?? {};
     const damage = damageById.get(id);
     if (!damage || stages.has(id) || !Object.hasOwn(DAMAGE_LABELS, stage) || stage === 'clean' ||
-        (fuse !== undefined && stage !== 'fire' && stage !== 'wreck') ||
+        (fuse !== undefined && ((stage !== 'fire' && stage !== 'wreck') || !Number.isFinite(fuse) || fuse < 0 || fuse > RESPONSE_FUSE)) ||
         (causedByPlayer !== undefined && (typeof causedByPlayer !== 'boolean' || fuse === undefined))) throw new Error('Invalid saved engine effects');
-    try { restoreDamage({ damage, stage, fuse }); }
+    try { restoreDamage({ damage, stage }); }
     catch (error) { throw new Error('Invalid saved engine effects', { cause: error }); }
     stages.set(id, { stage, fuse, causedByPlayer });
   }
@@ -33,7 +34,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
   const parked = new Map(cars.map(({ id, lane, slot }) => [id, { lane, slot }]));
   checkpoint.register('driving', {
     capture() {
-      const saved = new Map(cars.filter(car => (!car.lost || interaction.id === car.id) &&
+      const saved = new Map(cars.filter(car => !car.ephemeral && (!car.lost || interaction.id === car.id) &&
         (!car.ambient || hasChassisDamage(car.state) || Object.values(car.state.tires).some(tire => tire.state !== 'intact')))
         .map(car => [car.id, car]));
       const carCore = core.capture(), carDynamics = dynamics.capture();

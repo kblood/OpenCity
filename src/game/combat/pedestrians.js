@@ -197,14 +197,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
       sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null, riding: null,
       travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
-      walletClaimed: false, demandHeld: false, fixtureArchetype: null, generation: (actor.generation ?? 0) + 1 });
+      walletClaimed: false, demandHeld: false, injury: null, fixtureArchetype: null, generation: (actor.generation ?? 0) + 1 });
     plan(actor);
     actor.animator?.reset();
     actor.character?.resetPose();
     actor.proxy.rotation.z = 0;
     actor.proxy.position.y = 0;
     actor.root.position.set(...asArray(position));
-    actor.root.rotation.y = yaw;
+    actor.root.rotation.set(0, yaw, 0);
     scheduler.spatial.remove(actor.id);
   }
 
@@ -321,7 +321,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       const wasNear = actor.near;
       actor.near = Boolean(actor.character) && actor.visible && (distance < quality.near || activeReaction);
       actor.hiddenSimulated = !actor.visible || !visibleAt(actor.agent.position);
-      if (!actor.agent.dead) simulated.push(actor);
+      if (!actor.agent.dead && !actor.injury) simulated.push(actor);
       if (actor.near !== wasNear) {
         actor.lastPose = null;
         actor.contacts = null;
@@ -338,7 +338,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (actor.character) actor.character.root.visible = actor.near;
       actor.proxy.visible = actor.visible && !actor.near;
       if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
-      if (!actor.agent.dead && (distance < quality.far || actor.crossing)) index(actor);
+      if (!actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
     }
     steer.agents = simulated.map(actor => actor.agent);
@@ -575,7 +575,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (!actor.health || actor.reactor?.state === 'downed' || !actor.character && impulse >= 55) {
       dropWallet(actor);
     }
-    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor?.state ?? (actor.health ? 'stagger' : 'downed'), cause, causedByPlayer,
+    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health,
+      reaction: actor.reactor?.state ?? (actor.health && impulse < 55 ? 'stagger' : 'downed'), cause, causedByPlayer,
       police: Boolean(actor.guard), position: asArray(actor.agent.position) });
     wake();
     return true;
@@ -848,6 +849,62 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       stuck: actor.scripted?.stuck ?? 0, visible: actor.visible, mode: actor.mode, health: actor.health };
   }
 
+  function showInjury(actor) {
+    if (actor.reactor) return;
+    actor.root.rotation.z = Math.PI / 2;
+    actor.root.position.set(...asArray(actor.agent.position));
+    actor.root.position.y += .28;
+  }
+
+  function holdInjury(id) {
+    const actor = byId.get(id);
+    if (!actor || actor.guard || actor.expired || actor.riding || actor.injury) return null;
+    actor.injury = { protected: actor.protected, deathAt: actor.deathAt };
+    actor.protected = true;
+    actor.deathAt = Infinity;
+    actor.mode = 'injured';
+    removeBody(actor);
+    scheduler.spatial.remove(id);
+    const index = simulated.indexOf(actor);
+    if (index >= 0) simulated.splice(index, 1);
+    showInjury(actor);
+    scheduler.invalidate('pedestrians');
+    changed = true;
+    wake();
+    return actor.generation;
+  }
+
+  function releaseInjury(id, generation, treated) {
+    const actor = byId.get(id);
+    if (!actor?.injury || actor.generation !== generation || actor.expired) return false;
+    const { protected: wasProtected, deathAt } = actor.injury;
+    actor.injury = null;
+    actor.protected = wasProtected;
+    actor.deathAt = deathAt;
+    if (treated || !actor.agent.dead) {
+      actor.root.rotation.z = actor.proxy.rotation.z = 0;
+      actor.root.position.set(...asArray(actor.agent.position));
+      actor.proxy.position.y = 0;
+    }
+    if (treated) {
+      actor.reactor?.dispose();
+      actor.reactor = null;
+      actor.character?.resetPose();
+      actor.character?.root.position.set(0, 0, 0);
+      actor.animator?.reset();
+      actor.agent.dead = false;
+      actor.health = Math.max(55, actor.health);
+      actor.deathAt = Infinity;
+      actor.lastPose = null;
+      actor.fleeUntil = 0;
+    }
+    actor.mode = actor.agent.dead ? 'dead' : 'wander';
+    scheduler.invalidate('pedestrians');
+    changed = true;
+    wake();
+    return true;
+  }
+
   function ride(id, pose) {
     const actor = byId.get(id);
     if (!actor || actor.expired || actor.agent.dead || actor.reactor) return false;
@@ -984,6 +1041,21 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return { actors: ambient, observer, config: { ...quality, people: peopleCap() }, visible: visibleAt, recycle };
     },
     hit,
+    emergency: {
+      hold: holdInjury,
+      release: releaseInjury,
+      position(id, generation) {
+        const actor = byId.get(id);
+        return actor?.injury && actor.generation === generation && !actor.expired ? actor.agent.position : null;
+      },
+      patient(point, now) {
+        const id = script(point, now, { role: 'patient' });
+        if (!id) return null;
+        const actor = byId.get(id);
+        actor.health = 24;
+        return { id, generation: holdInjury(id) };
+      },
+    },
     occupant,
     walletTarget(id, close = false) {
       const actor = byId.get(id);
@@ -1070,7 +1142,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       let dirty = changed;
       changed = false;
       for (const actor of actors) {
-        if (actor.protected && !actor.guard && !actor.fixture && !actor.scripted && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
+        if (actor.protected && !actor.guard && !actor.fixture && !actor.scripted && !actor.injury && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
           actor.protected = false;
           if (actor.reserved) actor.deathAt = now;
         }
@@ -1080,7 +1152,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       if (!context?.active) moving = false;
       for (const actor of visible) {
-        if (actor.expired || actor.agent.dead) continue;
+        if (actor.expired || actor.agent.dead || actor.injury) continue;
         if (moving || actor.reactor || !actor.lastPose) {
           present(actor, now);
           if (!actor.hiddenSimulated || actor.reactor) {
@@ -1100,11 +1172,15 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.character.root.position.set(0, 0, 0);
         const wasDown = actor.reactor.state === 'downed';
         const result = actor.reactor.update(dt, actor.pose);
-        if (!wasDown && result.state === 'downed') dropWallet(actor);
+        if (!wasDown && result.state === 'downed') {
+          dropWallet(actor);
+          if (!actor.guard && !actor.injury) emit('combat:pedestrian-downed', { id: actor.id });
+        }
         if (result.state === 'standing' && !result.active && !result.blend) {
           actor.reactor.dispose();
           actor.reactor = null;
           actor.animator.reset();
+          if (actor.injury) showInjury(actor);
         }
         dirty ||= actor.visible;
       }

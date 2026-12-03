@@ -26,6 +26,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       <p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p>
       ${stats ? '<p>⚑ Race grid · ◇ Checkpoint · T Taxi · ↗ Stunt ramp · ◆ Nearby atlas tab</p>' : ''}
       <p class="shop-map-legend">$ ATM · M Market · A Armory · R Repair / respray · G Wren Flat garage</p>
+      <p class="shop-map-legend">+ Quay Medical · F Slate Fire &amp; Rescue · H Hospital</p>
     </section>
     <section data-page="settings" hidden></section>
     <section data-page="controls" hidden><p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.

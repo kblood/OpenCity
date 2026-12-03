@@ -15,6 +15,7 @@ import { damagePlayer, explosionFalloff, nearestHit, resolveShot, routeHit } fro
 import { createWeaponState } from './state.js';
 import { hitsFuelTank } from './vehicle-damage.js';
 import { createVehicleFire } from './vehicle-fire.js';
+import { ENGINE_FIRE_FUSE } from '../vehicles/damage.js';
 import { createWeaponView } from './weapon-view.js';
 
 const HEALTH = 100;
@@ -314,7 +315,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     const causedByPlayer = detail.cause === 'shot' || detail.cause === 'player-blast' ||
       (drivenId != null && detail.cause === undefined &&
         (detail.id === drivenId || detail.other?.userData?.vehicleId === drivenId));
-    fire.fire(detail.id, detail.point, undefined, causedByPlayer);
+    const short = ['fixture', 'blast', 'player-blast'].includes(detail.cause);
+    fire.fire(detail.id, detail.point, short ? ENGINE_FIRE_FUSE : detail.fuse, causedByPlayer, !short && detail.cause !== 'fire-job');
     fxRunning = true;
     wake();
   }
@@ -387,6 +389,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     unlock: audio.unlock,
     soundPanel: soundSettings.panel,
     pedestrians,
+    firePoint: fire.firePoint,
+    fireFuses: fire.captureFuses,
+    extinguish: fire.extinguish,
     inventory: {
       selectedBox() {
         const { id: weapon, capacity } = WEAPONS[selected];

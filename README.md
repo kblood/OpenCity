@@ -73,6 +73,7 @@ At **Wren Flat** northwest of the plaza, the blue ring opens three numbered save
 the violet ring advances the city clock by six hours.
 
 - **Shift+J** starts or ends a taxi shift from the driver's seat of a car with a free front passenger seat. Follow the taxi marker, stop by the hailer, and wait for them to get in. Stop again at the destination. Fast, clean trips earn a tip, and consecutive fares earn a streak bonus.
+- Press **J** on foot at **Quay Medical (+)** or **Slate Fire & Rescue (F)** to request a service vehicle. Enter its driver seat and press **Shift+J** to start or end the shift. For paramedic work, stop near the patient, wait for loading, and stop at the hospital drop-off **(H)**. For firefighter work, stop within hose range of the burning car before it spreads. Completed levels pay cash and start another call. The pause menu's **Stats** tab tracks both services.
 - **J** enters **Survey Mile** or **Foundry Dash** from the driver's seat at the blue race grid. Line up facing the course and wait for the countdown. Pass each checkpoint in order. **J** leaves the race, and you can return to the grid to try again.
 - Approach the orange stunt ramps straight at **40 km/h or more** and land upright beyond the ramp. Walk over violet atlas tabs in the alleys to collect them. The minimap shows nearby tabs.
 - The pause menu's **Stats** tab tracks travel, thefts, jumps, wins, fares, earnings and atlas tabs. **K** / **L** and Wren Flat slots save that progress.

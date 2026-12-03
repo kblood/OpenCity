@@ -1,4 +1,5 @@
-const counters = ['driven', 'walked', 'stolen', 'jumps', 'wins', 'fares', 'earned'];
+const emergencyCounters = ['medicLevels', 'fireLevels'];
+const counters = ['driven', 'walked', 'stolen', 'jumps', 'wins', 'fares', 'earned', ...emergencyCounters];
 const initial = () => Object.fromEntries(counters.map(key => [key, 0]));
 export const EMPTY_PROGRESS = {
   version: 1, stats: initial(), jumps: [], races: [], finds: [],
@@ -25,7 +26,7 @@ export function createActivityProgress(courses) {
     },
     prepareRestore(saved) {
       if (saved?.version !== 1 || counters.some(key => {
-        const value = saved.stats?.[key];
+        const value = saved.stats?.[key] === undefined && emergencyCounters.includes(key) ? 0 : saved.stats?.[key];
         return !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER ||
           (!['driven', 'walked'].includes(key) && !Number.isInteger(value));
       })) throw new Error('Invalid saved activity stats');
@@ -37,7 +38,7 @@ export function createActivityProgress(courses) {
         return [group, new Set(values)];
       }));
       return { commit() {
-        stats = Object.fromEntries(counters.map(key => [key, saved.stats[key]]));
+        stats = { ...initial(), ...Object.fromEntries(counters.filter(key => Object.hasOwn(saved.stats, key)).map(key => [key, saved.stats[key]])) };
         completed = next;
       } };
     },

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SERVICES } from '../emergency/config.js';
+import { createServiceKit } from '../emergency/visuals.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createVehicleVisualLOD, vehicleModelFile, vehicleVisualNodes } from '../../vendor/extensions/vehicle/visuals.js';
 import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
@@ -164,6 +166,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     create(modelId, paint, parent, onReady, quality = 'MEDIUM', impacts) {
       const { definition } = vehicleModel(modelId);
       const inverse = new THREE.Quaternion();
+      const service = Object.keys(SERVICES).find(role => SERVICES[role].modelId === modelId && SERVICES[role].paint === paint);
+      const kit = service ? createServiceKit(service, definition.dimensionsM) : null;
       let damage;
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
@@ -187,6 +191,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           return root;
         },
         release(root) {
+          if (kit?.root.parent === root) kit.root.removeFromParent();
           damage?.dispose();
           damage = null;
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
@@ -228,6 +233,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
 
       return {
         get root() { return visual.root; },
+        emergencyLights(active, now) { kit?.lamps(active, now); },
         resetDamage() {
           damage?.dispose();
           damage = null;
@@ -276,6 +282,10 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
               syncDamage();
+              if (kit) {
+                visual.root.add(kit.root);
+                kit.lamps(false, 0);
+              }
               if (previous !== visual.lod) onLOD?.(modelId, previous, visual.lod);
               onReady();
               return;
@@ -298,6 +308,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         dispose() {
           requested = undefined;
           visual.dispose();
+          kit?.dispose();
         },
       };
     },

@@ -3,6 +3,7 @@ import { createTaxiJob } from './taxi.js';
 import { createStreetRaces } from './race.js';
 import { createStuntJumps } from './jumps.js';
 import { nearbyIndex } from './progress.js';
+import { createEmergencyJobs } from '../emergency/jobs.js';
 import './style.css';
 
 const milestones = new Map([[6, 40], [12, 70], [18, 110], [24, 180]]);
@@ -46,7 +47,9 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
     life, host, wallet, progress, guide, report, key });
   const races = createStreetRaces({ courses: courses.races, vehicles, life, wallet, progress, mark, visuals, report, key });
   const jumps = createStuntJumps({ courses: courses.jumps, progress, wallet, mark, report });
-  const busy = () => taxi.active || races.active;
+  const emergency = createEmergencyJobs({ sites: courses.emergency, scene, vehicles, combat, life,
+    host, wallet, progress, guide, mark, report, key });
+  const busy = () => taxi.active || races.active || emergency.active;
 
   for (const race of courses.races) mark(race.id, race.grid, 'race-start');
   function resetSample() {
@@ -57,6 +60,7 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
   function reset() {
     taxi.cancel();
     races.cancel();
+    emergency.cancel();
     jumps.reset();
     stolen.clear();
     resetSample();
@@ -125,6 +129,8 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
     action(code, shifted) {
       if (code !== 'KeyJ' || missionActive()) return false;
       const car = vehicles.driver ? vehicles.current : null;
+      if (!taxi.active && !races.active && emergency.action(car, shifted)) return true;
+      if (emergency.active) return false;
       if (shifted) {
         if (races.active || !car && !taxi.active) return false;
         taxi.toggle(car);
@@ -153,8 +159,9 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
         if (car) jumps.tick(now, car);
         if (taxi.active) text = taxi.tick(dt, car);
         else if (races.active) text = races.tick(dt, car);
+        else if (emergency.active) text = emergency.tick(dt, car, tier);
         else if (!missionActive()) {
-          text = races.prompt(vehicles.target, car);
+          text = emergency.prompt(car) || races.prompt(vehicles.target, car);
           if (!text && car && vehicles.passengerEntry(car.id) && Math.abs(car.speed) < .5) text = `Shift+${key()} · Start taxi shift`;
         }
       } else if (movingAs) {
@@ -173,14 +180,16 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
         ['Cars stolen', number(stats.stolen)], ['Stunt jumps', `${stats.jumps} / ${courses.jumps.length}`],
         ['Races won', `${number(stats.wins)} · ${progress.count('races')}/${courses.races.length} courses`],
         ['Taxi fares', number(stats.fares)], ['Money earned', '$' + number(stats.earned)],
+        ['Paramedic levels', number(stats.medicLevels)], ['Firefighter levels', number(stats.fireLevels)],
         ['Atlas tabs', `${progress.count('finds')} / ${courses.finds.length}`],
       ];
     },
-    inspect: () => ({ taxi: taxi.inspect(), race: races.inspect(), jump: jumps.inspect(), progress: progress.capture() }),
+    inspect: () => ({ taxi: taxi.inspect(), race: races.inspect(), jump: jumps.inspect(), emergency: emergency.inspect(), progress: progress.capture() }),
     dispose() {
       for (const unsubscribe of off) unsubscribe();
       taxi.dispose();
       races.dispose();
+      emergency.dispose();
       visuals.dispose();
       hud.remove();
     },

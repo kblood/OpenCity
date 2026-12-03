@@ -9,7 +9,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
   const audio = createSound({ blocked, trace });
   const panels = new Set(), impacts = new Map(), traffic = new Map();
   let listener = [0, 0, 0], stepAt = null, stride = 0, previousGear, shiftUntil = 0;
-  let previousCar, siren, tier = 'MEDIUM', nextMix = -Infinity;
+  let previousCar, siren, emergency, tier = 'MEDIUM', nextMix = -Infinity;
   const plaza = city.blocks.find(block => block.plaza);
 
   function stepCue(position, gain, sourceId) {
@@ -48,6 +48,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
     }),
     host.on('city:quick-load', () => {
       panels.clear(); traffic.clear(); impacts.clear(); siren = null;
+      emergency = null;
       stepAt = null; stride = 0;
       audio.cancelPendingStarts();
     }),
@@ -75,6 +76,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       if (!audio.audible()) return;
       const position = xyz(pose);
       if (siren?.id === id) siren.position = position;
+      if (emergency?.id === id) emergency.position = position;
       if (distance(listener, position) < 31) traffic.set(id, { position, speed, modelId, time: performance.now() / 1000 });
     }),
     host.on('economy:store-alarm', ({ position }) =>
@@ -88,6 +90,14 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       const range = distance(listener, position);
       const radial = siren?.id === id ? (range - siren.range) / Math.max(.1, now - siren.time) : 0;
       siren = { id, position, range, radial, time: now };
+    }),
+    host.on('emergency:siren', ({ id, pose, role }) => {
+      if (audio.audible()) emergency = { id, position: xyz(pose), role, time: performance.now() / 1000 };
+    }),
+    host.on('emergency:siren-stop', ({ id }) => {
+      if (emergency?.id !== id) return;
+      emergency = null;
+      audio.stopLoop('emergency');
     }),
   ];
 
@@ -150,6 +160,12 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       audio.loop('police', 'pursuit', { position: siren.position, gain: 1.1,
         rate: sweep * clamp(343 / (343 + siren.radial * Math.max(0, 1 - elapsed)), .86, 1.15), priority: 7, ttl: 1.1 });
     } else audio.stopLoop('police');
+    if (emergency && wallTime - emergency.time < .8) {
+      const fire = emergency.role === 'fire';
+      const sweep = fire ? (Math.sin(wallTime * 5) > 0 ? 1.24 : .93) : 1.31 + .28 * Math.sin(wallTime * 12);
+      audio.loop('emergency', 'pursuit', { position: emergency.position, gain: siren ? .46 : .83,
+        rate: sweep, priority: 6, ttl: .7 });
+    } else audio.stopLoop('emergency');
     if (traffic.size || drive || poseMoving(player)) {
       const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
       audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .56 });

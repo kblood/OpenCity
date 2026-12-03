@@ -1,3 +1,5 @@
+import { emergencySites } from '../emergency/config.js';
+
 // All street coordinates are relative to the plaza junction, (0, 0) on the stock map.
 export function activityCourses(city) {
   const { pitch, curb } = city.grid;
@@ -49,7 +51,7 @@ export function activityCourses(city) {
     fare('Rook Terrace', -pitch, -pitch - 23, 18),
     fare('Hearth End', pitch, -pitch - 27, -21),
   ];
-  return { races, jumps, finds, fares };
+  return { races, jumps, finds, fares, emergency: emergencySites(city) };
 }
 
 export function rampProgress(ramp, position) {

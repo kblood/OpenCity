@@ -30,6 +30,8 @@ test.car(car);
 | `wanted-level` | `{ stars: 1 }`, 0–5 | `{ wanted }`. Official witness reports seed the specified wanted level. Pursuit and decay then run normally. |
 | `traffic-flat` | `{ wheel: 'FL', modelId }` | `{ car, role, wheel, shootFrom }`. Starts a moving civilian car with a flat and triggers the regular stop reaction. |
 | `traffic-car` | `{ role: 'civilian', wheel: 'FL', modelId }` | `{ car, role, wheel, shootFrom }`. Starts a moving, intact vehicle. Use `role: 'police'` to seed a one-star pursuit with a Halden unless a model is specified. |
+| `emergency-patient` | — | `{ person, aim }`. Places a stationary pedestrian and the player near a street. Combat input produces the injury and queues a real ambulance response. |
+| `emergency-fire` | — | `{ car, aim }`. Places a heavily damaged Vireo at the curb. Combat input ignites its engine and queues a real fire-engine response. |
 
 Model IDs are `aster_sedan`, `vireo_coupe`, `mote_hatch` and `halden_suv`. Civilian fixtures default to the Aster.
 
@@ -81,3 +83,9 @@ test.wanted().stars; // stays 0: NPC crimes never raise the player's wanted leve
 Events go out on `window.__opencity.on(...)`: `crime:committed`, `incident:reported`, `incident:dispatched`, `incident:pursuit`, `incident:resolved`.
 
 After building, run `OPENCITY_SMOKE_GPU=1 node scripts/crime-smoke.mjs` (port 5441) to force a carjack and a mugging and wait for both to resolve; it writes `test-results/crime/`.
+
+## Emergency services
+
+`test.emergency()` reports the current dispatch cap, active units, call phases and recent outcomes. `test.activities().emergency` reports the active shift, its timed objective and its map targets.
+
+Run `node scripts/c3-emergency-smoke.mjs` against the production build on a hardware GPU. It uses port 5593 and writes `test-results/c3-emergency/`. Optional case arguments are `medium`, `high`, `low`, `minimal`, `paramedic` and `firefighter`. Responders run with ordinary ambient traffic enabled. The shift cases stage the straight approaches, then use the normal controls to drive, stop and complete the objectives.

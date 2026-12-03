@@ -64,6 +64,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     fixtureIds.clear();
     trafficIds.clear();
     lifeTest.wanted(0);
+    hooks.clearEmergency();
     hooks.resetPeople();
     hooks.combat.reset();
     vehicleMessage('');
@@ -80,6 +81,18 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     crossingStart ??= { id, intersection, phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection) };
   };
   const setups = {
+    'emergency-patient'() {
+      const position = [7.2, ground, -24];
+      const [person] = hooks.placePeople([position]);
+      player.teleport({ position: [7.5, ground, -31], yaw: 0 });
+      return { person, aim: [position[0], position[1] + 1.24, position[2]] };
+    },
+    'emergency-fire'() {
+      const car = spawn([4.3, 0, -25], { modelId: 'vireo_coupe', yaw: Math.PI });
+      hooks.vehicles.setDamageStage(car, 'dark');
+      player.teleport({ position: [6.9, ground, -34], yaw: 0 });
+      return { car, aim: [4.3, .81, -26.96] };
+    },
     'perf-idle'() { return { position: city.spawns.player.position }; },
     'perf-walk'() {
       const start = at(-4, -11);
@@ -357,6 +370,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       person: hooks.readPerson,
       pedestrians: () => combat.stats().pedestrians,
       effects,
+      emergency: hooks.emergency,
       frameTimes,
       wanted: () => life.debug().wanted,
       crime: lifeTest.crime,

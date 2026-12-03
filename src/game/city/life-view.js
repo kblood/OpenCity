@@ -4,6 +4,7 @@ import { poseSeated } from '../vehicles/seated-pose.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
 import { trafficModel, trafficPaint, vehicleModel } from '../vehicles/catalog.js';
 import { visualLOD } from '../vehicles/parking.js';
+import { serviceRole } from '../emergency/config.js';
 
 const LAMP = { red: new THREE.Color('#f34438'), green: new THREE.Color('#40ef75'), left: new THREE.Color('#c6e949') };
 const SKIN = ['#b68869', '#9b694e', '#c39378', '#80604e'];
@@ -16,13 +17,14 @@ const mask = new THREE.Object3D();
 const dummy = new THREE.Object3D();
 const signalDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
-function railState(definition, angle, lampsOn, braking) {
+function railState(definition, angle, lampsOn, braking, door) {
   if (!roadStates.has(definition)) {
     roadStates.set(definition, { parts: Object.fromEntries(Object.keys(definition.parts).map(part => [part, { fraction: 0 }])),
       controls: { steer: 0, brake: 0, gear: 1 }, lights: true, electrics: true, indicators: 'off', indicatorPhase: 0 });
   }
   const base = roadStates.get(definition);
-  return { ...base, lights: lampsOn, controls: { ...base.controls, brake: Number(braking) }, wheelAngle: angle };
+  return { ...base, parts: door ? { ...base.parts, [door]: { fraction: 1 } } : base.parts,
+    lights: lampsOn, controls: { ...base.controls, brake: Number(braking) }, wheelAngle: angle };
 }
 
 function instance(scene, name, geometry, material, capacity) {
@@ -159,12 +161,15 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         const state = physical ?? { position: [x, y, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
           destroyed: false, steerRad: 0, wheels: [] };
         const wheelAngle = car.speed * time / definition.dynamics.radiusM % (2 * Math.PI);
-        model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle, lampsOn, car.braking && !car.stationary));
+        model.update(state, physical ? vehicles.trafficCore(car.id) :
+          railState(definition, wheelAngle, lampsOn, car.braking && !car.stationary, car.response?.door));
+        if (serviceRole(car.role)) model.emergencyLights(Boolean(car.response?.siren), time);
         collectBeam?.(model.root, observer);
         if (!model.root) { record(car.id, 0, 0, null); continue; }
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];
         let shown = 0, posed = 0;
         for (const seat of seats) {
+          if (seat.id === car.response?.crewOut) continue;
           mask.position.fromArray(seat.position).applyQuaternion(model.root.quaternion).add(model.root.position);
           const shade = Math.min(3, Math.floor(car.paint * 4));
           if (distance < POSE_DISTANCE[quality] && detailed < BODY_LIMIT[quality]) {
@@ -183,7 +188,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
           }
         }
         record(car.id, shown, posed, model.lod);
-        if (car.role !== 'civilian') {
+        if (car.role === 'police' || car.role === 'roadblock') {
           const swap = Math.floor(time * 4) % 2;
           for (const side of [-1, 1]) {
             mask.position.set(side * 0.23, roofHeight, 0).applyQuaternion(model.root.quaternion).add(model.root.position);

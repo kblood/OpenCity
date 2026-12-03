@@ -12,6 +12,7 @@ import { cacheVehicleModels } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
+import { SERVICES, serviceForVehicle } from '../emergency/config.js';
 import { newDamage, reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 
@@ -305,6 +306,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   function nearby(from, ride = false) {
     let best;
     for (const car of cars) {
+      if (car.ephemeral) continue;
       const state = car.state;
       if (Math.hypot(state.position[0] - from[0], state.position[2] - from[2]) > 5) continue;
       if (Math.hypot(state.linear[0], state.linear[2]) > CARJACK_SPEED) continue;
@@ -486,6 +488,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           Object.assign(existing, { ambient, driver });
         };
       }
+      if (serviceForVehicle(car.id)) car.mission = true;
       lookup.set(car.id, car);
       cars.push(car);
       addCar(car);
@@ -625,7 +628,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         const { health, zones } = car.state;
         dynamics.setBodyDamage(id, { health, zones, engine: DAMAGE_STAGES[stage] });
         refreshDamage(car);
-        if (stage === 'fire') vehicleEvent('vehicle:engine-fire', { id, point: car.state.position });
+        if (stage === 'fire') vehicleEvent('vehicle:engine-fire', { id, point: car.state.position, cause: 'fixture' });
         return car.state;
       },
       cargo(id, take) {
@@ -898,6 +901,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     respray(paint) {
       const car = lookup.get(interaction.id);
+      if (serviceForVehicle(car?.id)) return false;
       if (!this.canService()) return false;
       paint ??= car.paint === '#34776d' ? '#b49565' : '#34776d';
       if (paint === car.paint) return false;
@@ -1062,10 +1066,44 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const car = lookup.get(missionVehicle);
       if (car) car.mission = true;
     },
-    spawnMissionVehicle(position, { modelId, locked }) {
+    coolEngine(id) {
+      const car = lookup.get(id);
+      if (!car || car.state.destroyed || !car.state.engineFire) return false;
+      const { health, zones } = car.state;
+      dynamics.setBodyDamage(id, { health, zones, engine: DAMAGE_STAGES.dark });
+      refreshDamage(car);
+      invalidate();
+      return true;
+    },
+    igniteJobCar(id) {
+      const car = lookup.get(id);
+      if (!car || car.state.destroyed || car.state.engineFire) return false;
+      const { health, zones } = car.state;
+      dynamics.setBodyDamage(id, { health, zones, engine: DAMAGE_STAGES.fire });
+      refreshDamage(car);
+      vehicleEvent('vehicle:engine-fire', { id, point: car.state.position, cause: 'fire-job', fuse: 22 });
+      return true;
+    },
+    issueServiceVehicle(role, bay, yaw) {
+      const { id, modelId, paint } = SERVICES[role];
+      const previous = lookup.get(id);
+      if (previous && interaction.id === id) return null;
+      if (cars.some(car => car !== previous && car.state &&
+          Math.hypot(car.state.position[0] - bay[0], car.state.position[2] - bay[2]) < 5)) return null;
+      if (previous) forget(previous);
+      const car = { id, modelId, paint, position: bay, yaw, mission: true };
+      lookup.set(id, car);
+      cars.push(car);
+      addCar(car, 'low');
+      return id;
+    },
+    serviceLights(id, active, now) {
+      lookup.get(id)?.visual?.emergencyLights(active, now);
+    },
+    spawnMissionVehicle(position, { modelId, locked, yaw = Math.PI, ephemeral = false }) {
       let id;
       do id = `aster-${++serial}`; while (lookup.has(id));
-      const car = { id, position, yaw: Math.PI, modelId, paint: '#326f91', mission: true };
+      const car = { id, position, yaw, modelId, paint: '#326f91', mission: true, ephemeral };
       lookup.set(id, car);
       cars.push(car);
       addCar(car, 'low');
