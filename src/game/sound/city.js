@@ -21,7 +21,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
         bus: 'sfx', gain, minGap: .07 });
   }
   const off = [
-    host.on('vehicle:impact', ({ id, other, point, impulse, speed }) => {
+    host.on('vehicle:impact', ({ id, other, point, impulse, speed, surface }) => {
       if (!audio.audible() || !point || speed < 1.4) return;
       const otherId = other?.userData?.vehicleId;
       const key = otherId ? [id, otherId].sort().join('/') : id + '/wall';
@@ -31,9 +31,14 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       if (impacts.size > 64) impacts.delete(impacts.keys().next().value);
       const energy = (impulse && Math.hypot(...impulse)) || speed * 950;
       const strength = energy > 6500 ? 'hard' : energy > 2200 ? 'medium' : 'light';
-      audio.play('contact_' + (otherId ? 'metal' : 'concrete') + '_' + strength,
+      const metal = otherId || surface === 'vehicle' || surface === 'metal';
+      audio.play('contact_' + (metal ? 'metal' : 'concrete') + '_' + strength,
         { position: point, bus: 'vehicles', gain: clamp(.18 + energy / 14000, .18, 1.15), priority: 7 });
-      if (energy > 12500) audio.play('glass_shatter_small', { position: point, bus: 'vehicles', gain: .35 });
+    }),
+    host.on('damage:glass', ({ point, state }) => {
+      if (!point) return;
+      audio.play(state === 'detached' ? 'glass_shatter_large' : 'glass_shatter_small',
+        { position: point, bus: 'vehicles', gain: .58, minGap: .18 });
     }),
     host.on('vehicle:scrape', ({ id, other, point, speed }) => {
       const otherId = other?.userData?.vehicleId;
@@ -67,8 +72,9 @@ export function createCitySound({ host, city, player, blocked, trace }) {
     host.on('pedestrian:panic', ({ position }) => audio.play('scream', { position, bus: 'voice', gain: .57, minGap: .7 })),
     host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: xyz(pose), bus: 'vehicles', gain: .8 })),
     host.on('traffic:audio', ({ id, pose, speed, modelId }) => {
-      if (!audio.audible() || !trafficCaps[tier]) return;
+      if (!audio.audible()) return;
       const position = xyz(pose);
+      if (siren?.id === id) siren.position = position;
       if (distance(listener, position) < 31) traffic.set(id, { position, speed, modelId, time: performance.now() / 1000 });
     }),
     host.on('police:siren', ({ id, pose }) => {
@@ -120,8 +126,10 @@ export function createCitySound({ host, city, player, blocked, trace }) {
     previousGear = drive?.gear;
     const wallTime = performance.now() / 1000;
     for (const [id, car] of traffic) if (wallTime - car.time > .6) traffic.delete(id);
-    const nearby = [...traffic].sort((a, b) => distance(a[1].position, listener) - distance(b[1].position, listener));
-    for (const [id, car] of nearby.slice(0, trafficCaps[tier])) {
+    const cap = trafficCaps[tier];
+    const nearby = cap ? [...traffic].sort((a, b) =>
+      distance(a[1].position, listener) - distance(b[1].position, listener)).slice(0, cap) : [];
+    for (const [id, car] of nearby) {
       audio.loop(id, car.modelId === 'tolvan_box' ? 'truck' : 'engine', { position: car.position,
         rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .16 });
     }
@@ -133,10 +141,10 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       audio.loop('police', 'pursuit', { position: siren.position, gain: 1.1,
         rate: sweep * clamp(343 / (343 + siren.radial * Math.max(0, 1 - elapsed)), .86, 1.15), priority: 7 });
     }
-    if (nearby.length || drive || poseMoving(player)) {
+    if (traffic.size || drive || poseMoving(player)) {
       const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
       audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .12 });
-      audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, nearby.length * .045)),
+      audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, traffic.size * .045)),
         bus: 'ambience', priority: 0, ttl: .12 });
     }
     audio.step();

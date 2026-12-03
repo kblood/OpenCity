@@ -12,17 +12,41 @@ let server, browser, page;
 const report = { errors: [], traces: {}, tiers: {} };
 const read = () => page.evaluate(() => window.__opencity.combat.getState().audio);
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 25000 }, ...args);
+const scenario = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
+async function enter(car) {
+  await scenario('approachSeat', car, 'driver');
+  await delay(120);
+  await page.keyboard.press('f');
+  await wait(id => window.__opencity.getDriveState().car?.id === id, car);
+}
+async function ram(car, target) {
+  await page.evaluate(({ car, target }) => {
+    window.__b2Impact = null;
+    window.__opencity.on('vehicle:impact', hit => {
+      const other = hit.other?.userData;
+      if (hit.id === car && (other?.vehicleId ?? other?.surface) === target) window.__b2Impact = hit.speed;
+    });
+  }, { car, target });
+  await page.keyboard.down('w');
+  try { await wait(() => window.__b2Impact > 1.4); }
+  finally { await page.keyboard.up('w'); }
+  await delay(250);
+}
+
 async function capture(name, run, expected) {
   const beginning = (await read()).events.at(-1)?.time ?? 0;
-  const samples = [];
+  const samples = [], fired = new Map();
   let running = true;
   const track = (async () => {
     while (running) {
-      samples.push(await page.evaluate(() => {
-        const { rms, active, buses, voiceCap } = window.__opencity.combat.getState().audio;
+      const { events, ...sample } = await page.evaluate(() => {
+        const { rms, active, buses, voiceCap, events } = window.__opencity.combat.getState().audio;
         const car = window.__opencity.getDriveState().car;
-        return { t: performance.now(), rms, active, buses, voiceCap, rpm: car?.rpm, gear: car?.gear, speed: car?.speed };
-      }));
+        return { t: performance.now(), rms, active, buses, voiceCap, events: events.slice(-16),
+          rpm: car?.rpm, gear: car?.gear, speed: car?.speed };
+      });
+      samples.push(sample);
+      for (const event of events) if (event.time > beginning) fired.set(JSON.stringify(event), event);
       await delay(55);
     }
   })();
@@ -31,14 +55,14 @@ async function capture(name, run, expected) {
     running = false;
     await track;
     const graph = await read();
-    const voices = graph.events.filter(event => event.time > beginning);
+    const voices = [...fired.values()];
     report.traces[name] = { samples, graph, voices };
     await page.screenshot({ path: out + '/' + name + '.png' });
   }
   const { graph, voices } = report.traces[name];
   assert.equal(graph.loadErrors, 0);
   assert.ok(samples.every(value => value.active <= value.voiceCap), name + ' voice cap');
-  for (const key of expected) assert.ok(voices.some(voice => voice.key === key && voice.gain > .01), name + ' missing ' + key);
+  for (const key of expected) assert.ok(voices.some(voice => voice.key.startsWith(key) && voice.gain > .01), name + ' missing ' + key);
   assert.ok(samples.some(value => value.rms > .001), name + ' audible output');
 }
 try {
@@ -54,7 +78,7 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   const open = async (query = '') => {
     await page.goto(new URL('?test=1&debug=1&seed=1704' + query, server.resolvedUrls.local[0]).href);
-    await wait(() => window.__opencity?.getFrameCount() > 0);
+    await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     await page.click('#capture');
     await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.getState().audio.ready);
   };
@@ -68,7 +92,8 @@ try {
     const before = await read();
     await delay(800);
     const after = await read();
-    report.tiers[tier] = { before, after };
+    report.tiers[tier] = { before, after, idleMixMs: after.mixMs - before.mixMs, idleUpdates: after.mixUpdates - before.mixUpdates };
+    await page.screenshot({ path: out + '/idle-' + tier.toLowerCase() + '.png' });
     assert.equal(after.voiceCap, cap);
     assert.equal(after.active, 0);
     assert.equal(after.rays - before.rays, 0);
@@ -105,7 +130,37 @@ try {
     await page.keyboard.up('w');
   }, ['door_hinge_creak', 'engine', 'honk']);
 
+  await open('&ambient=off');
+  await capture('parked-crash', async () => {
+    const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
+      { modelId: 'vireo_coupe', at: [0, 4], yaw: Math.PI / 2 },
+      { modelId: 'aster_sedan', at: [0, -24] },
+    ] });
+    await enter(car);
+    await ram(car, target);
+  }, ['contact_metal_']);
+
+  await open('&ambient=off');
+  await capture('wall-crash', async () => {
+    const plaza = await scenario('plaza');
+    const line = await page.evaluate(([x, y, z]) => {
+      for (const dx of [0, 6, -6, 12, -12, 18, -18]) {
+        for (let dz = 30; dz < 140; dz += .5) {
+          if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return dx;
+        }
+      }
+      return null;
+    }, plaza);
+    assert.notEqual(line, null);
+    const { cars: [car] } = await scenario('run', 'vehicle-crash', {
+      cars: [{ modelId: 'aster_sedan', at: [line, -26] }],
+    });
+    await enter(car);
+    await ram(car, 'concrete');
+  }, ['contact_concrete_']);
+
   await open('&quality=high');
+  await wait(() => window.__opencity.combat.getState().pedestrians.actors.length >= 4);
   await capture('police', async () => {
     await page.keyboard.press('1');
     await page.evaluate(() => {

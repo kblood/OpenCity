@@ -37,8 +37,13 @@ export function nearestHospital(spawns, position) {
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test }) {
   const states = WEAPONS.map(createWeaponState);
-  const audio = createCitySound({ host, city, player, trace: test,
-    blocked: (from, to) => !!physics.raycast(from, to, { mask: COLLISION.city }) });
+  const audio = createCitySound({
+    host, city, player, trace: test,
+    blocked(from, to) {
+      const hit = physics.raycast(from, to, { mask: COLLISION.city });
+      return !!hit && hit.fraction < .98 && Math.abs(hit.normal[1]) < .8;
+    },
+  });
   const soundSettings = mountSoundSettings(audio);
   const view = createWeaponView(scene);
   const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });

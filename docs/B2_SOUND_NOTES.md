@@ -23,7 +23,7 @@ Run the build and browser checks with the shared build lock. The B2 browser smok
 | --- | --- |
 | Start, rev and shift | A low combustion pulse at idle. Pitch tracks RPM, volume follows load, and upshifts briefly cut the engine level. The truck has a lower fundamental. Engine damage adds intermittent interruptions. |
 | Handbrake turn | Rubber squeal rises with grounded wheel slip and fades when the wheels regain grip. |
-| Car and wall impacts | Metal rings on car contact. Concrete hits have a duller attack. High-energy contact can add a glass cue. A moving, sustained side contact feeds the scrape loop. |
+| Car and wall impacts | Metal rings on car contact. Concrete hits have a duller attack. A pane breaking adds a glass cue. A moving, sustained side contact feeds the scrape loop. |
 | Panels and horn | A hinge starts as the panel opens, with a thump at closure and a short click on unlocking. The horn is a short two-tone call. |
 | Foot travel | Concrete produces a sharp footfall and asphalt uses a quieter low thud. NPC footfalls are spatial and gated by distance. |
 | Police pursuit | The responding vehicle cycles a slow wail, fast yelp and an alternating two-tone pattern. The output follows the responding car and shifts pitch with approach or retreat. |
