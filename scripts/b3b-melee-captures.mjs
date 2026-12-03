@@ -73,10 +73,13 @@ const awaitMove = (move, at) => page.waitForFunction((move, at) => {
 }, { timeout: 3500 }, move, at);
 
 async function capture(tier, move, at, person) {
-  if (at !== undefined) await awaitMove(move, at);
   // Read all three cameras from the same live animation sample. The camera clones never control the game.
-  const shots = await page.evaluate(({ angles, person }) => {
+  const shotsHandle = await page.waitForFunction(({ angles, person, move, at, waitReady }) => {
     const game = window.__opencity;
+    if (at !== undefined || waitReady) {
+      const state = game.combat.getState().melee;
+      if (waitReady ? !state.ready : state.move !== move || state.elapsed < at) return false;
+    }
     const { renderer, scene } = window.__opencityTrace;
     const subject = person && scene.getObjectByName(person);
     const { position, yaw } = subject
@@ -98,7 +101,9 @@ async function capture(tier, move, at, person) {
         if (foreground) foreground.visible = visible;
       }
     });
-  }, { angles, person });
+  }, { timeout: at === undefined ? 8000 : 3500 }, { angles, person, move, at, waitReady: readyOnly });
+  const shots = await shotsHandle.jsonValue();
+  await shotsHandle.dispose();
   for (const [view, png] of shots) {
     const file = `${tier.toLowerCase()}-${view}-${move}.png`;
     await writeFile(resolve(out, file), Buffer.from(png, 'base64'));
@@ -176,7 +181,6 @@ try {
       if (readyOnly) {
         phase = 'ready';
         await click();
-        await wait(() => window.__opencity.combat.getState().melee.ready);
         await capture(tier, 'ready');
         continue;
       }
