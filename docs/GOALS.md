@@ -77,6 +77,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
 - OpenCity: commit exact paths only. Take the shared `.build-lock` for builds and browser runs. Each lane uses its own ports, and none touches 5173 (the user's dev server).
+- Before starting or extending a Sol/Luna (codex) lane, check the ChatGPT 5-hour window in the newest ~/.codex/sessions log (`rate_limits.primary.used_percent`). When it is full, use Sonnet or Haiku on Claude NT instead; never spend credits.
 - Never push without the user's agreement. Use original content only. Every system has four quality tiers and near-zero idle cost.
 - Reusable systems go into GameSystems as standalone, model-agnostic extensions (vehicles, damage, animation). OpenCity keeps a thin game layer.
 
@@ -84,6 +85,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03 22:40: The ChatGPT 5-hour window was at 100% (resets 23:38) and credits were being spent. The user asked to check that limit before every codex launch and to use Sonnet or Haiku while it is full. B3b and A7e were moved from Sol to Sonnet on Claude NT. Rule: check ~/.codex/sessions rate_limits before any Sol/Luna lane.
 - 2026-12-03: A7d is done (fewer draws everywhere, HIGH target met, MEDIUM not). The GPU smoke stops at the old carjack hit-reaction assertion, passed to B1. A7e started (Sol): worst-frame spikes, then far-pedestrian instancing.
 - 2026-12-03: B3 melee is done (combos, block, sidestep, lock-on, pistol-whip, takedown, civilian fight-back, police melee arrest). My review of the captures: the player's guard reads as a squat with the knees bent and the arms hanging, and the takedown overlaps the bodies. The crime smoke timed out waiting for the parked-car refill. B3b polish started (Sol). HUD FPS reads 21–30 on MEDIUM in the captures (A7d).
 - 2026-12-03 20:05: The user asked to use Claude NT for now. B1 (Opus) and A1/A2 (Sonnet) were relaunched on the Claude NT provider to continue from their uncommitted work; the 21:12 resume was cancelled.
