@@ -1,0 +1,32 @@
+# B4 money and robbery
+
+The player starts with $350. The cash counter sits below the wanted stars. The quick-save checkpoint stores the wallet with its own version. Older driving-only checkpoints start with $350. Live pickups and active confrontations clear on quick-load.
+
+| Interaction | Control and result |
+| --- | --- |
+| Pedestrian mugging | Aim with the right mouse button or tap **U** within reach. Civilians raise their hands before paying, running, fighting, or reporting. Their archetype and your weapon determine the response. |
+| Cash pickup | Walk over it. Uncollected cash disappears after 35 active seconds. HIGH, MEDIUM, LOW, and MINIMAL keep 20, 14, 9, and 5 pickups respectively. |
+| Wren Corner Market | Hold the clerk at gunpoint to trigger the alarm. Five seconds fills a $240 bag. Press **U** while aiming to rush for a smaller bag. The store cools down for 65 active seconds. |
+| Ammo counter | Press **U** near the market counter with your weapon lowered. A box for the selected weapon costs $45. |
+| Hospital | Respawning after death deducts up to $75. |
+| Busted | An officer within reach can arrest a wanted player on foot or in a stopped car. Bail deducts up to $150, and the player respawns at the station. |
+| Respray | Stop in the marked zone and press **U**. For $120 the car changes color and the stars clear when police have no line of sight. |
+
+Wren Corner Market sits in the central plaza. The respray zone and station are along the road west of the plaza. Store, respray, and cash markers use the B5 HUD's existing `map:marker` event. An accepted mugging makes one report attempt through the player's wanted system. NPC-on-NPC incidents retain their existing dispatch path.
+
+ATMs, shops' inventories, and vehicle ownership are follow-up work.
+
+## Regression runs
+
+- `npm test` passed 350 tests, including the wallet, mugging, holdup, and arrest tests.
+- The 45-second MEDIUM city loop on seed 1704 and the shared 60-second rerun both passed with zero anomalies on an RTX 3080 Ti.
+- The first hardware GPU smoke hit a minimap error during police response. The shared rerun after the B5 fix passed the full smoke, including all tiers, driving, combat, and police search and escape.
+- Crime smoke passed in the shared hardware rerun, including the assertions that ambient NPC crime leaves the player at zero stars. The first run stopped on the PIT deformation assertion.
+
+The read-only vendor sync check found 13 differences from the default GameSystems source in five extensions. The build used the checkout's existing vendor files.
+
+Reports are under `test-results/b4-money/`.
+
+## Player verification
+
+I inspected the four hardware tier captures at the plaza and the later capture after the sign and wallet HUD fixes. The first captures showed mirrored sign backs and a cash counter overlapping the stars. The later capture showed legible sign backs, the garage bay, and the amount below the stars. The focused real-input run is queued for the shared browser lock.
