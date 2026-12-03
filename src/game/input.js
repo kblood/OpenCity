@@ -1,12 +1,17 @@
+import { resolveKey } from './navigation/settings.js';
+
 const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space']);
 const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
   'KeyR', 'KeyC', 'Space']);
 
-export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus, onGesture, onClear }) {
+export function createDesktopInput({ canvas, button, wake, onQuality, onAction, onStatus, onGesture, onClear, preferences, onPause, onKeyboard }) {
   const keys = new Set();
   const events = new AbortController();
   const options = { signal: events.signal };
   let enabled = true;
+  let pad = {}, wasPadActive = false;
+  let hadLock = false;
+  const codeOf = event => resolveKey(event.code, preferences.bindings);
   let driving = false;
   let message = '';
   let dx = 0;
@@ -19,6 +24,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
 
   function clear() {
     keys.clear();
+    pad = {};
     dx = dy = 0;
     jump = false;
     aiming = firing = pressed = false;
@@ -45,7 +51,10 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   button.addEventListener('click', lock, options);
   canvas.addEventListener('click', lock, options);
   document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement !== canvas) clear();
+    const hasLock = locked();
+    if (!hasLock) clear();
+    if (hadLock && !hasLock && enabled && document.hasFocus() && !document.hidden) onPause();
+    hadLock = hasLock;
     status();
   }, options);
   document.addEventListener('pointerlockerror', () => {
@@ -77,52 +86,69 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   }, { ...options, passive: false });
   document.addEventListener('mousemove', event => {
     if (!enabled || document.pointerLockElement !== canvas) return;
+    if (event.movementX || event.movementY) onKeyboard();
     dx += event.movementX;
     dy += event.movementY;
     wake();
   }, options);
   window.addEventListener('keydown', event => {
+    if (!enabled || event.target?.closest?.('dialog')) return;
+    if (event.code === 'Escape' && !event.repeat) { onPause(); return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    if (event.code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM'].includes(event.code)) {
-      if (!event.repeat) onAction(event.code, event.shiftKey);
+    onKeyboard();
+    const code = codeOf(event);
+    if (code === 'KeyQ' && !event.repeat) onQuality();
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM'].includes(code)) {
+      if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }
-    if (!driving && enabled && ['Digit1', 'Digit2', 'KeyR', 'KeyB'].includes(event.code)) {
-      if (!event.repeat) onAction(event.code);
+    if (!driving && enabled && ['Digit1', 'Digit2', 'KeyR', 'KeyB'].includes(code)) {
+      if (!event.repeat) onAction(code);
       return;
     }
-    if (driving ? !DRIVE_KEYS.has(event.code) : !enabled || !KEYS.has(event.code) ||
+    if (driving ? !DRIVE_KEYS.has(code) : !enabled || !KEYS.has(code) ||
         event.target === button && event.code === 'Space') return;
     event.preventDefault();
-    keys.add(event.code);
-    if (!driving && event.code === 'Space' && !event.repeat) jump = true;
+    keys.add(code);
+    if (!driving && code === 'Space' && !event.repeat) jump = true;
     wake();
   }, options);
   window.addEventListener('keyup', event => {
-    if (keys.delete(event.code)) wake();
+    if (keys.delete(codeOf(event))) wake();
   }, options);
 
   return {
+    updateGamepad(x, y, state) {
+      if (!enabled || document.hidden) return;
+      pad = state;
+      dx += x;
+      dy += y;
+      jump ||= !driving && state.jump;
+      pressed ||= !driving && state.aim && state.shot;
+      if (x || y || state.x || state.y || state.throttle || state.brake || state.jump ||
+          state.handbrake || state.back || state.aim || state.fire || wasPadActive) wake();
+      wasPadActive = Boolean(state.x || state.y || state.throttle || state.brake || state.back || state.handbrake);
+    },
     drivingControls() {
       return {
-        forward: keys.has('KeyW') || keys.has('ArrowUp'),
-        brake: keys.has('KeyS') || keys.has('ArrowDown'),
-        steer: Number(keys.has('KeyA') || keys.has('ArrowLeft')) - Number(keys.has('KeyD') || keys.has('ArrowRight')),
-        reverse: keys.has('KeyR'), handbrake: keys.has('Space'),
+        forward: keys.has('KeyW') || keys.has('ArrowUp') || pad.throttle > .13,
+        brake: keys.has('KeyS') || keys.has('ArrowDown') || pad.brake > .13,
+        steer: Number(keys.has('KeyA') || keys.has('ArrowLeft')) - Number(keys.has('KeyD') || keys.has('ArrowRight')) - (pad.x || 0),
+        reverse: keys.has('KeyR'), handbrake: keys.has('Space') || pad.handbrake,
       };
     },
-    get lookBack() { return enabled && keys.has('KeyC'); },
+    get lookBack() { return enabled && (keys.has('KeyC') || pad.back); },
     get locked() { return locked(); },
-    get aiming() { return aiming; },
-    get firing() { return firing; },
+    get aiming() { return enabled && (aiming || pad.aim); },
+    get firing() { return enabled && (firing || pad.fire); },
     takeFire() { const value = pressed; pressed = false; return value; },
     setDriving(value) { driving = value; clear(); },
-    get forward() { return Number(keys.has('KeyW')) - Number(keys.has('KeyS')); },
-    get side() { return Number(keys.has('KeyD')) - Number(keys.has('KeyA')); },
-    get sprint() { return keys.has('ShiftLeft') || keys.has('ShiftRight'); },
+    get forward() { return Number(keys.has('KeyW')) - Number(keys.has('KeyS')) - (pad.y || 0); },
+    get side() { return Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + (pad.x || 0); },
+    get sprint() { return keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.sprint; },
     takeJump() { const pressed = jump; jump = false; return pressed; },
-    takeLook(out) { out.set(dx, dy); dx = dy = 0; },
+    takeLook(out) { out.set(dx * preferences.sensitivity, dy * preferences.sensitivity * (preferences.invertY ? -1 : 1)); dx = dy = 0; },
+    capture: lock,
     clear,
     setEnabled(value) {
       enabled = Boolean(value);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createRng } from '../../vendor/extensions/ai/math.js';
 import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem, signalOffset, signalPhase } from '../../systems/traffic/index.js';
+import { projectArc, sampleArc } from '../../systems/traffic/graph.js';
 import { createWantedSystem, WANTED_QUALITY } from '../../systems/wanted/index.js';
 import { CRIME_QUALITY, createCrimeSystem, playerDemand } from '../../systems/crime/index.js';
 import { COLLISION } from '../physics.js';
@@ -453,6 +454,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },
     get crime() { return crimes; },
+    navigation: { network: traffic.network, nearestLane: point => traffic.nearestLane(point),
+      project: projectArc, sample: sampleArc },
+    mapPolice() {
+      const positions = [];
+      for (const car of traffic.cars) if (car.role === 'police' || car.role === 'roadblock') positions.push(car.pose);
+      for (const officer of pedestrians.officers) positions.push(officer.position);
+      return positions;
+    },
     observerOverride() {
       const car = observedCar && traffic.get(observedCar);
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;

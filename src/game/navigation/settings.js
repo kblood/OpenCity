@@ -1,0 +1,31 @@
+export const actions = {
+  KeyW: 'Forward', KeyS: 'Back / brake', KeyA: 'Left', KeyD: 'Right',
+  Space: 'Jump / handbrake', ShiftLeft: 'Sprint', KeyF: 'Enter / exit vehicle',
+  KeyE: 'Vehicle panel', KeyC: 'Look back', KeyR: 'Reload / reverse',
+  KeyH: 'Horn', KeyB: 'Holster weapon', KeyG: 'Recover vehicle',
+};
+
+const storageKey = 'opencity.settings';
+const defaults = {
+  quality: 'AUTO', sensitivity: 1, invertY: false, fov: 59, shake: true,
+  reducedMotion: false, subtitles: false, hudScale: 1, accessibleColors: false, bindings: {},
+};
+
+export function loadSettings() {
+  try { return { ...defaults, ...JSON.parse(localStorage.getItem(storageKey)) }; }
+  catch { return { ...defaults }; }
+}
+
+export function saveSettings(settings) {
+  try { localStorage.setItem(storageKey, JSON.stringify(settings)); }
+  catch { /* The session still retains its settings. */ }
+}
+
+export function resolveKey(code, bindings) {
+  return Object.keys(actions).find(action => (bindings[action] ?? action) === code)
+    ?? (code in actions ? null : code);
+}
+
+export function keyLabel(code) {
+  return code.replace(/^(Key|Digit)/, '').replace(/^Shift(Left|Right)$/, 'Shift');
+}

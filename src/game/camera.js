@@ -141,10 +141,10 @@ export function createFollowCamera(camera, layout) {
   }
 
   return {
-    update(position, yaw, pitch, dt, drive = null, aim = false, framing = null) {
+    update(position, yaw, pitch, dt, drive = null, aim = false, framing = null, baseFov = 59, reducedMotion = false) {
       chaseSpeed = drive ? THREE.MathUtils.lerp(chaseSpeed, Math.min(1, Math.abs(drive.speed) / 26),
         1 - Math.exp(-5 * dt)) : 0;
-      const fov = drive ? 59 + 13 * chaseSpeed : aim ? 46 : 59;
+      const fov = drive ? baseFov + (reducedMotion ? 0 : 13 * chaseSpeed) : aim ? baseFov - 13 : baseFov;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

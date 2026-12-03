@@ -501,7 +501,9 @@ async function smoke() {
   await page.evaluate(() => document.exitPointerLock());
   await waitFor(() => !window.__opencity.getState().pointerLocked);
   await page.keyboard.up('w');
-  report.checks.push('Window blur and pointer-lock loss cleared held movement');
+  await page.waitForSelector('.pause-menu[open]');
+  await page.click('[data-tab="resume"]');
+  report.checks.push('Window blur and pointer-lock loss cleared held movement, and Resume closed the pause map');
 
   await page.evaluate(spawn => {
     window.__opencity.player.teleport({ position: [spawn[0], 2.2, spawn[1]], yaw: 0 });

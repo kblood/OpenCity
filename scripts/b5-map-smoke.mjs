@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { generateCity } from '../src/game/city/generate.js';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const root = new URL('../', import.meta.url);
+const out = new URL('test-results/b5/', root);
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
+].find(existsSync);
+const unlock = await acquireBuildLock(fileURLToPath(root));
+const report = { tiers: {}, errors: [] };
+let server, browser;
+try {
+  await mkdir(out, { recursive: true });
+  server = await preview({ preview: { host: '127.0.0.1', port: 5531, strictPort: true } });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
+    defaultViewport: { width: 1280, height: 800 } });
+  const session = await browser.target().createCDPSession();
+  report.gpu = (await session.send('SystemInfo.getInfo')).gpu.devices;
+  const page = await browser.newPage();
+  page.on('pageerror', error => report.errors.push(error.message));
+  await page.evaluateOnNewDocument(() => {
+    const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+    const pad = { index: 0, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
+    window.virtualPad = pad;
+    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+  });
+  const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 30000 }, ...args);
+  const state = () => page.evaluate(() => window.__opencity.getState());
+  const pressPad = async (id, value) => page.evaluate((id, value) => {
+    Object.assign(window.virtualPad.buttons[id], { pressed: value > .5, value });
+  }, id, value);
+  await page.goto('http://127.0.0.1:5531/?debug=1&test=1&ambient=off&seed=1704');
+  await wait(() => window.__opencity?.getFrameCount() > 0);
+  await page.click('#capture');
+  await wait(() => window.__opencity.getState().pointerLocked);
+  for (const tier of ['MEDIUM', 'LOW', 'MINIMAL', 'HIGH']) {
+    await wait(tier => window.__opencity.getState().quality === tier, tier);
+    const before = await page.evaluate(() => ({ ...window.__opencity.navigation.metrics(), frames: window.__opencity.getFrameCount() }));
+    await page.keyboard.down('w');
+    await delay(1100);
+    await page.keyboard.up('w');
+    const after = await page.evaluate(() => ({ ...window.__opencity.navigation.metrics(), frames: window.__opencity.getFrameCount() }));
+    report.tiers[tier] = { redraws: after.redraws - before.redraws, frames: after.frames - before.frames,
+      msPerFrame: (after.cpuMs - before.cpuMs) / (after.frames - before.frames) };
+    await page.screenshot({ path: fileURLToPath(new URL(tier.toLowerCase() + '.png', out)) });
+    await page.keyboard.press('q');
+  }
+  await page.evaluate(pose => window.__opencity.player.teleport(pose), generateCity({ seed: 1704 }).spawns.player);
+  await page.keyboard.down('s');
+  await wait(() => !document.querySelector('#vehicle-prompt').hidden);
+  await page.keyboard.up('s');
+  await page.keyboard.press('f');
+  await wait(() => window.__opencity.getDriveState().car?.occupants.driver === 'player');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.pause-menu[open]');
+  const paused = (await state()).steps;
+  await delay(500);
+  assert.equal((await state()).steps, paused);
+  const map = await page.$eval('.pause-menu canvas', c => {
+    const r = c.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, scale: r.height / (151.5 * 2.12) };
+  });
+  const destination = await page.evaluate(() => {
+    const { car } = window.__opencity.getDriveState();
+    const [x, y, z, w] = car.quaternion;
+    return { x: car.position[0] + 52 * (x * z + w * y),
+      z: car.position[2] + 26 * (1 - 2 * (x * x + y * y)) };
+  });
+  await page.mouse.click(map.x + destination.x * map.scale, map.y + destination.z * map.scale);
+  await page.click('[data-tab="resume"]');
+  await wait(() => window.__opencity.navigation.route().length > 1);
+  report.route = await page.evaluate(() => ({ points: window.__opencity.navigation.route(), waypoint: window.__opencity.navigation.waypoint() }));
+  await page.keyboard.down('w');
+  await delay(600);
+  await page.keyboard.up('w');
+  const padStart = await page.evaluate(() => window.__opencity.getDriveState().car.position);
+  await pressPad(7, 1);
+  await wait(() => !window.__opencity.navigation.waypoint()).catch(() => {});
+  await pressPad(7, 0);
+  const end = await page.evaluate(() => window.__opencity.getDriveState().car.position);
+  report.padDistance = Math.hypot(end[0] - padStart[0], end[2] - padStart[2]);
+  assert.ok(report.padDistance > 2);
+  report.arrived = await page.evaluate(() => !window.__opencity.navigation.waypoint());
+  await pressPad(9, 1);
+  await page.waitForSelector('.pause-menu[open]');
+  await pressPad(9, 0);
+  await page.click('[data-tab="settings"]');
+  await page.select('.pause-menu select', 'HIGH');
+  await page.$eval('.pause-menu input[type=checkbox]', input => input.click());
+  await page.reload();
+  await wait(() => window.__opencity?.getState().quality === 'HIGH');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.pause-menu[open]');
+  await page.click('[data-tab="settings"]');
+  assert.equal(await page.$eval('.pause-menu input[type=checkbox]', input => input.checked), true);
+  assert.deepEqual(report.errors, []);
+  report.persisted = true;
+} catch (error) {
+  report.failure = error.stack;
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  await new Promise(resolve => server ? server.httpServer.close(resolve) : resolve());
+  unlock();
+  await writeFile(new URL('report.json', out), JSON.stringify(report, null, 2));
+  console.log(report);
+}

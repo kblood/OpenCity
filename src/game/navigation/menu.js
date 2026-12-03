@@ -1,0 +1,226 @@
+import { QUALITY_NAMES } from '../quality.js';
+import { actions, keyLabel, saveSettings } from './settings.js';
+import './style.css';
+
+const fields = [
+  ['quality', 'Quality', ['AUTO', ...QUALITY_NAMES]],
+  ['sensitivity', 'Mouse sensitivity', [.25, 3, .05]],
+  ['invertY', 'Invert vertical look'], ['fov', 'Field of view', [45, 80, 1]],
+  ['shake', 'Camera shake'], ['reducedMotion', 'Reduced motion'],
+  ['hudScale', 'HUD scale', [.8, 1.4, .05]], ['accessibleColors', 'Colour-blind-safe map'],
+  ['subtitles', 'Subtitles (reserved for dialogue)'],
+];
+
+export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'pause-menu';
+  dialog.setAttribute('aria-label', 'Pause menu');
+  dialog.innerHTML = `
+    <nav><button data-tab="resume">Resume</button><button data-tab="map">Map</button>
+    <button data-tab="settings">Settings</button><button data-tab="controls">Controls</button></nav>
+    <section data-page="map">
+      <canvas width="680" height="530" tabindex="0" aria-label="City map. Use arrow keys to pan and Enter to set a waypoint"></canvas>
+      <div class="map-actions"><button data-zoom="1.25">Zoom in</button><button data-zoom=".8">Zoom out</button>
+      <button data-waypoint="set">Set at center</button><button data-waypoint="clear">Clear waypoint</button></div>
+      <p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p>
+    </section>
+    <section data-page="settings" hidden></section>
+    <section data-page="controls" hidden><p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.
+      A jumps or handbrakes. X enters or exits. Hold LB with X to ride as a passenger. Y reloads. LB switches weapon. RB operates vehicle panels. Menu pauses.</p>
+      <p>Hold right mouse to aim. Left mouse fires. Scroll switches weapons.</p></section>`;
+  document.body.append(dialog);
+  const canvas = dialog.querySelector('canvas');
+  const pages = Array.from(dialog.querySelectorAll('[data-page]'));
+  const preference = pages[1];
+  const bindingList = pages[2];
+  let tab = 'map', center = { x: 0, z: 0 }, zoom = 1, drag, binding;
+  const pixels = () => canvas.height * zoom / (city.cityEdge * 2.12);
+  function paint() {
+    if (!dialog.open || tab !== 'map') return;
+    draw(canvas, center, pixels(), 0, state(), performance.now());
+    const ctx = canvas.getContext('2d');
+    ctx.resetTransform();
+    ctx.strokeStyle = '#fff9';
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2 - 7, canvas.height / 2);
+    ctx.lineTo(canvas.width / 2 + 7, canvas.height / 2);
+    ctx.moveTo(canvas.width / 2, canvas.height / 2 - 7);
+    ctx.lineTo(canvas.width / 2, canvas.height / 2 + 7);
+    ctx.stroke();
+  }
+  function pan(x, z) {
+    const limit = city.cityEdge;
+    center.x = Math.max(-limit, Math.min(limit, center.x + x));
+    center.z = Math.max(-limit, Math.min(limit, center.z + z));
+    paint();
+  }
+  function changeZoom(factor) {
+    zoom = Math.max(.65, Math.min(7, zoom * factor));
+    paint();
+  }
+  function setPoint(point) {
+    const edge = city.cityEdge;
+    if (point && (Math.abs(point.x) > edge || Math.abs(point.z) > edge)) return;
+    navigation.set(point);
+    paint();
+  }
+  function show(next) {
+    tab = next;
+    for (const page of pages) page.hidden = page.dataset.page !== tab;
+    for (const button of dialog.querySelectorAll('[data-tab]:not([data-tab="resume"])')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
+    }
+    paint();
+  }
+  function toggle() {
+    if (dialog.open) {
+      dialog.close();
+      binding = null;
+      updateBindings();
+      onPause(false);
+    } else {
+      center = { x: 0, z: 0 };
+      zoom = 1;
+      onPause(true);
+      dialog.showModal();
+      show('map');
+      canvas.focus();
+    }
+  }
+  dialog.addEventListener('cancel', event => { event.preventDefault(); toggle(); });
+  dialog.addEventListener('click', event => {
+    const { tab: target, zoom: change, waypoint } = event.target.dataset;
+    if (target === 'resume') toggle();
+    else if (target) show(target);
+    if (change) changeZoom(Number(change));
+    if (waypoint) setPoint(waypoint === 'clear' ? null : { ...center });
+  });
+  const canvasUnit = () => canvas.width / canvas.getBoundingClientRect().width / pixels();
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    changeZoom(event.deltaY < 0 ? 1.15 : 1 / 1.15);
+  }, { passive: false });
+  canvas.addEventListener('pointerdown', event => {
+    canvas.setPointerCapture(event.pointerId);
+    drag = { x: event.clientX, y: event.clientY, moved: false };
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+    pan(-dx * canvasUnit(), -dy * canvasUnit());
+    drag = { x: event.clientX, y: event.clientY, moved: true };
+  });
+  canvas.addEventListener('pointercancel', () => { drag = null; });
+  canvas.addEventListener('pointerup', event => {
+    if (drag && !drag.moved) {
+      const rect = canvas.getBoundingClientRect(), unit = canvasUnit();
+      setPoint({ x: center.x + (event.clientX - rect.left - rect.width / 2) * unit,
+        z: center.z + (event.clientY - rect.top - rect.height / 2) * unit });
+    }
+    drag = null;
+  });
+  canvas.addEventListener('keydown', event => {
+    const offset = 30 / pixels();
+    const moves = { ArrowUp: [0, -offset], ArrowDown: [0, offset], ArrowLeft: [-offset, 0], ArrowRight: [offset, 0] };
+    if (moves[event.code]) pan(...moves[event.code]);
+    else if (event.code === 'Enter' || event.code === 'Space') setPoint({ ...center });
+    else if (event.code === 'Delete') setPoint(null);
+    else return;
+    event.preventDefault();
+  });
+  function changed(key) {
+    saveSettings(settings);
+    apply(key);
+    paint();
+  }
+  for (const [key, title, values] of fields) {
+    const select = typeof values?.[0] === 'string';
+    const input = document.createElement(select ? 'select' : 'input');
+    const label = document.createElement('label');
+    label.textContent = title;
+    if (select) {
+      for (const value of values) input.add(new Option(value === 'AUTO' ? 'Auto (Medium for now)' : value, value));
+    } else if (values) {
+      input.type = 'range';
+      [input.min, input.max, input.step] = values;
+    } else input.type = 'checkbox';
+    if (input.type === 'checkbox') input.checked = settings[key];
+    else input.value = settings[key];
+    input.addEventListener('input', () => {
+      settings[key] = select ? input.value : values ? input.valueAsNumber : input.checked;
+      changed(key);
+    });
+    label.append(input);
+    preference.append(label);
+  }
+  preference.append(soundPanel);
+  const buttons = new Map();
+  for (const [key, label] of Object.entries(actions)) {
+    const row = document.createElement('label');
+    row.textContent = label;
+    const button = document.createElement('button');
+    button.addEventListener('click', () => { binding = key; updateBindings(); });
+    row.append(button);
+    bindingList.append(row);
+    buttons.set(key, button);
+  }
+  function updateBindings() {
+    for (const [key, button] of buttons) {
+      button.textContent = key === binding ? 'Press a key' : keyLabel(settings.bindings[key] ?? key);
+    }
+  }
+  const bindingStatus = document.createElement('p');
+  bindingStatus.setAttribute('role', 'status');
+  bindingList.append(bindingStatus);
+  dialog.addEventListener('keydown', event => {
+    if (!binding || event.code === 'Tab') return;
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      binding = null;
+      updateBindings();
+      return;
+    }
+    event.preventDefault();
+    const code = event.code;
+    const conflict = Object.keys(actions).some(key => key !== binding && (settings.bindings[key] ?? key) === code);
+    if (conflict || !/^(Key[A-Z]|Digit[0-9]|Space|ShiftLeft|ShiftRight)$/.test(code) ||
+        ['KeyQ', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyU', 'KeyM', 'Digit1', 'Digit2'].includes(code)) {
+      bindingStatus.textContent = 'Choose an unused key.';
+      return;
+    }
+    settings.bindings = { ...settings.bindings, [binding]: code };
+    binding = null;
+    bindingStatus.textContent = '';
+    changed('bindings');
+    updateBindings();
+  });
+  updateBindings();
+  return {
+    toggle,
+    gamepad({ up, down, left, right, accept, back, clear, panX, panY, zoom: factor, dt }) {
+      if (!dialog.open) return false;
+      if (back) { toggle(); return true; }
+      const focus = [...dialog.querySelectorAll('button, input, select, canvas, summary')]
+        .filter(element => element.getClientRects().length);
+      const active = document.activeElement;
+      if (up || down) focus[(focus.indexOf(active) + (up ? focus.length - 1 : 1)) % focus.length]?.focus();
+      if (active === canvas && accept) setPoint({ ...center });
+      else if (accept) active.click?.();
+      if (tab === 'map') {
+        if (clear) setPoint(null);
+        if (panX || panY) pan(panX * dt / pixels(), panY * dt / pixels());
+        if (factor) changeZoom(Math.exp(-factor * dt / 450));
+      }
+      if ((left || right) && (active.type === 'range' || active.tagName === 'SELECT')) {
+        const direction = right ? 1 : -1;
+        if (active.tagName === 'SELECT') active.selectedIndex = Math.max(0, Math.min(active.length - 1, active.selectedIndex + direction));
+        else if (right) active.stepUp();
+        else active.stepDown();
+        active.dispatchEvent(new Event('input'));
+      }
+      return true;
+    },
+    dispose: () => dialog.remove(),
+  };
+}

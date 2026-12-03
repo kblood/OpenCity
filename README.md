@@ -27,6 +27,10 @@ Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync p
 
 ## Controls
 
+Press Esc for the pause map. Click to set a waypoint, drag to pan, and scroll to zoom. The minimap shows the GPS route. High and Medium also draw it on the road. Use Settings for quality, sound, camera and HUD preferences, and Controls to rebind keys.
+
+With a standard gamepad, use the left stick to move or steer and the right stick to look. LT aims or brakes, RT fires or accelerates, A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
+
 - Aim at a civilian with right mouse, or press **U** within reach, to demand their wallet. Walk over cash to collect it.
 - Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush. Use **U** at the counter to buy ammo when the store is clear.
 - Stop in the respray zone and press **U** to pay for a respray outside police sight.

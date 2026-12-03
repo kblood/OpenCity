@@ -20,7 +20,6 @@ import { createWeaponView } from './weapon-view.js';
 const HEALTH = 100;
 const ARMOR = 40;
 const DEATH_DELAY = 1.8;
-const clock = () => performance.now() / 1000;
 
 export function nearestHospital(spawns, position) {
   let distance = Infinity;
@@ -35,7 +34,7 @@ export function nearestHospital(spawns, position) {
 }
 
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator,
-  scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test }) {
+  scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, gameTime = () => performance.now() }) {
   const states = WEAPONS.map(createWeaponState);
   const audio = createCitySound({
     host, city, player, trace: test,
@@ -45,6 +44,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
   });
   const soundSettings = mountSoundSettings(audio);
+  const clock = () => gameTime() / 1000;
   const view = createWeaponView(scene);
   const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });
   const grip = new THREE.Vector3();
@@ -380,6 +380,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
     },
     unlock: audio.unlock,
+    soundPanel: soundSettings.panel,
     pedestrians,
     inventory: {
       selectedBox() {
@@ -494,7 +495,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fx.update(dt, now);
         fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
-      audio.update(now, vehicles.current, camera);
+      audio.update(performance.now() / 1000, vehicles.current, camera);
       const state = weapon.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);

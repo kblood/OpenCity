@@ -28,5 +28,5 @@ export function mountSoundSettings(audio) {
   }
   document.querySelector('#entry').prepend(panel);
   refresh();
-  return { refresh, dispose: () => panel.remove() };
+  return { panel, refresh, dispose: () => panel.remove() };
 }

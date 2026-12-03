@@ -17,6 +17,10 @@ import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { warmActivation } from './activation.js';
 import './style.css';
+import { loadSettings, saveSettings } from './navigation/settings.js';
+import { createNavigation } from './navigation/route.js';
+import { createGamepad } from './navigation/gamepad.js';
+import { mountNavigationHud } from './navigation/hud.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -49,7 +53,10 @@ function showMessage(message) {
 async function start() {
   const preloadStart = performance.now();
   const physicsPreload = preloadPhysics(backend).then(() => performance.now() - preloadStart);
-  const startLevel = qualityLevel(params.get('quality'));
+  const preferences = loadSettings();
+  const startLevel = qualityLevel(params.get('quality') ?? preferences.quality);
+  let pausedAt, pausedDuration = 0;
+  const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
@@ -88,6 +95,8 @@ async function start() {
   const assetsURL = new URL('avatar-assets/', document.baseURI).href;
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
   const scheduler = createSimulationScheduler();
+  const navigation = createNavigation({ THREE, scene, scheduler });
+  let navigationHud, gamepad;
   const visibleAt = createVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
   const test = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1' ? {} : undefined;
@@ -197,7 +206,7 @@ async function start() {
 
   function wake() {
     clearTimeout(idleTimer);
-    if (!starting && !raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(onFrame);
+    if (pausedAt === undefined && !starting && !raf && !document.hidden && vehicles && !events.signal.aborted) raf = requestAnimationFrame(onFrame);
   }
 
   function vehicleMessage(text) {
@@ -224,8 +233,11 @@ async function start() {
     vehicles.render();
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false, vehicleModel(drive.modelId).chase);
-    else orbit.update(position, player.viewYaw, player.viewPitch - (aiming ? combat.recoil : 0), dt, null, aiming);
+    if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
+      vehicleModel(drive.modelId).chase, preferences.fov, preferences.reducedMotion);
+    else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
+      dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
+    navigationHud?.draw(now, level);
     combat.render(dt);
     const hud = vehicles.hud();
     elements['drive-hud'].hidden = elements['drive-keys'].hidden = !vehicles.driver;
@@ -290,9 +302,12 @@ async function start() {
 
   function frame(now, forceRender = false) {
     raf = 0;
+    if (pausedAt !== undefined) return;
+    now = gameTime(now);
+    navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
     const movedOnFoot = !economy?.arresting && !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled,
-      running: Boolean(spectator) || input.locked && !combat.dead, lodDirty: dirty });
+      running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
@@ -329,7 +344,7 @@ async function start() {
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
       const next = Math.min(idleAt, vehicleOrbit.wakeAt);
-      if (Number.isFinite(next)) idleTimer = setTimeout(wake, Math.max(0, next - performance.now()));
+      if (Number.isFinite(next)) idleTimer = setTimeout(wake, Math.max(0, next - gameTime()));
       if (!idleHz) {
         fps = 0;
         fpsSince = undefined;
@@ -345,47 +360,59 @@ async function start() {
   }
 
   const input = createDesktopInput({
-    canvas: renderer.domElement, button: elements.capture, wake,
+    canvas: renderer.domElement, button: elements.capture, wake, preferences,
+    onPause: () => navigationHud?.menu.toggle(),
+    onKeyboard: () => gamepad?.keyboard(),
     onGesture: () => combat?.unlock(),
     onClear() { if (vehicleOrbit.reset()) dirty = true; },
-    onQuality: () => setQuality((level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length),
-    onAction(code, shifted) {
-      if (!combat || combat.dead || economy?.arresting) return;
-      try {
-        if (code === 'KeyF') vehicles.toggle(shifted);
-        if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
-        if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
-        if (code === 'KeyT' && !combat.aiming) vehicles.transferCargo(true);
-        if (code === 'KeyG' && vehicles.recover() && vehicles.driving) {
-          input.clear();
-          orbit.reset();
-        }
-        if (code === 'KeyK') vehicles.quickSave();
-        if (code === 'KeyL') {
-          vehicles.quickLoad();
-          accumulator = 0;
-          lastFrame = undefined;
-        }
-        combat.action(code);
-      } catch (error) {
-        vehicleMessage(error.message);
-      }
-      dirty = true;
-      wake();
+    onQuality: () => {
+      const next = (level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length;
+      preferences.quality = QUALITY_NAMES[next];
+      saveSettings(preferences);
+      setQuality(next);
+      navigationHud?.invalidate();
     },
+    onAction: action,
     onStatus({ locked, enabled, message }) {
-      elements.entry.hidden = locked || !enabled;
+      elements.entry.hidden = locked || !enabled || gamepad?.using;
       if (locked) elements.capture.blur();
       showMessage(message);
       dirty = true;
     },
   });
 
+  function action(code, shifted) {
+    if (!combat || combat.dead || economy?.arresting) return;
+    try {
+      if (code === 'KeyF') vehicles.toggle(shifted);
+      if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
+      if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
+      if (code === 'KeyT' && !combat.aiming) vehicles.transferCargo(true);
+      if (code === 'KeyG' && vehicles.recover() && vehicles.driving) {
+        input.clear();
+        orbit.reset();
+      }
+      if (code === 'KeyK') vehicles.quickSave();
+      if (code === 'KeyL') {
+        vehicles.quickLoad();
+        accumulator = 0;
+        lastFrame = undefined;
+      }
+      combat.action(code);
+    } catch (error) {
+      vehicleMessage(error.message);
+    }
+    dirty = true;
+    wake();
+  }
+
   function dispose() {
     stopClock();
     perf?.dispose();
     clearTimeout(messageTimer);
     input.dispose();
+    navigationHud?.dispose();
+    navigation.dispose();
     economy?.dispose();
     life?.dispose();
     combat?.dispose();
@@ -442,7 +469,7 @@ async function start() {
       canCross: (id, jaywalk) => life?.canCross(id, jaywalk),
       spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
-      ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options),
+      ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options), gameTime,
     });
     vehicles.setInventory(combat.inventory);
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
@@ -452,6 +479,48 @@ async function start() {
     moneyHUD = createMoneyHUD(elements.game);
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake });
+    navigationHud = mountNavigationHud({
+      city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel,
+      onPause(paused) {
+        if (paused) {
+          pausedAt = performance.now();
+          input.setEnabled(false);
+          stopClock();
+        } else {
+          pausedDuration += performance.now() - pausedAt;
+          pausedAt = undefined;
+          input.setEnabled(true);
+          if (!gamepad?.using) input.capture();
+          navigationHud.invalidate();
+          dirty = true;
+          wake();
+        }
+      },
+      apply(key) {
+        if (key === 'quality') setQuality(qualityLevel(preferences.quality));
+        elements.game.style.setProperty('--hud-scale', preferences.hudScale);
+        elements.game.dataset.reducedMotion = preferences.reducedMotion;
+        navigationHud?.glyphs(gamepad?.using);
+        navigationHud?.invalidate();
+      },
+    });
+    elements.game.style.setProperty('--hud-scale', preferences.hudScale);
+    elements.game.dataset.reducedMotion = preferences.reducedMotion;
+    navigationHud.glyphs(false);
+    gamepad = createGamepad({
+      signal: events.signal,
+      onChange(using) {
+        navigationHud.glyphs(using);
+        elements.entry.hidden = Boolean(using || input.locked || pausedAt !== undefined);
+        if (using) combat.unlock();
+        dirty = true;
+        wake();
+      },
+      onAction: action,
+      onInput: input.updateGamepad,
+      onPause: () => navigationHud.menu.toggle(),
+      onMenu: controls => navigationHud.menu.gamepad(controls),
+    });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
     economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
@@ -533,6 +602,7 @@ async function start() {
         getFrameCount: () => renders,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
+        navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats },
         getState() {
           const materials = new Set();
