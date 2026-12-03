@@ -44,9 +44,11 @@ try {
   await wait(() => window.__opencity.getState().pointerLocked);
   for (const tier of ['MEDIUM', 'LOW', 'MINIMAL', 'HIGH']) {
     await wait(tier => window.__opencity.getState().quality === tier, tier);
-    const before = await page.evaluate(() => ({ ...window.__opencity.navigation.metrics(), frames: window.__opencity.getFrameCount() }));
+    const initial = await page.evaluate(() => window.__opencity.getFrameCount());
     await page.keyboard.down('w');
-    await delay(1100);
+    await wait(frame => window.__opencity.getFrameCount() >= frame + 18, initial);
+    const before = await page.evaluate(() => ({ ...window.__opencity.navigation.metrics(), frames: window.__opencity.getFrameCount() }));
+    await delay(1200);
     await page.keyboard.up('w');
     const after = await page.evaluate(() => ({ ...window.__opencity.navigation.metrics(), frames: window.__opencity.getFrameCount() }));
     report.tiers[tier] = { redraws: after.redraws - before.redraws, frames: after.frames - before.frames,
@@ -80,10 +82,18 @@ try {
       z: car.position[2] + 26 * (1 - 2 * (x * x + y * y)) };
   });
   await page.mouse.click(map.x + destination.x * map.scale, map.y + destination.z * map.scale);
+  report.selectedWaypoint = await page.evaluate(() => window.__opencity.navigation.waypoint());
+  assert.ok(report.selectedWaypoint, 'a click set the waypoint on the pause map');
+  assert.ok(Math.hypot(report.selectedWaypoint.x - destination.x, report.selectedWaypoint.z - destination.z) < 2);
   await page.screenshot({ path: fileURLToPath(new URL('pause-map.png', out)) });
   await page.click('[data-tab="resume"]');
   await wait(() => window.__opencity.navigation.route().length > 1);
   report.route = await page.evaluate(() => ({ points: window.__opencity.navigation.route(), waypoint: window.__opencity.navigation.waypoint() }));
+  report.route.metres = report.route.points.reduce((length, point, index, points) => {
+    const previous = points[index - 1];
+    return length + (previous ? Math.hypot(point.x - previous.x, point.z - previous.z) : 0);
+  }, 0);
+  assert.ok(report.route.metres < 33, 'the waypoint uses the straight approach to the junction');
   await page.screenshot({ path: fileURLToPath(new URL('gps-driving.png', out)) });
   await page.keyboard.down('w');
   await delay(600);

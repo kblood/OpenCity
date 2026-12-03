@@ -32,15 +32,6 @@ export function createNavigation({ THREE, scene, scheduler }) {
         return Math.hypot(position.x - a.x - dx * t, position.z - a.z - dz * t) < 13;
       })) return;
       let from = nearestLane(position);
-      let to = nearestLane(waypoint);
-      let destinationDistance = to ? project(to, waypoint).distance : Infinity;
-      for (const edge of network.byId.values()) {
-        if (edge.turn !== 'straight' || network.isClosed(edge.id)) continue;
-        const distance = project(edge, waypoint).distance;
-        if (distance >= destinationDistance) continue;
-        to = edge;
-        destinationDistance = distance;
-      }
       if (heading !== undefined && from) {
         let best = Infinity;
         for (const lane of network.lanes) {
@@ -51,6 +42,17 @@ export function createNavigation({ THREE, scene, scheduler }) {
           from = lane;
           best = score;
         }
+      }
+      let to = nearestLane(waypoint);
+      let destinationDistance = to ? project(to, waypoint).distance : Infinity;
+      for (const edge of network.byId.values()) {
+        if (edge.turn !== 'straight' || network.isClosed(edge.id)) continue;
+        // A click on a nearby junction may fit two roads. Keep it on the current approach
+        // when the straight connector is within the width of one lane of the closest snap.
+        const distance = project(edge, waypoint).distance - (edge.incoming === from?.id ? 3 : 0);
+        if (distance >= destinationDistance) continue;
+        to = edge;
+        destinationDistance = distance;
       }
       if (!from || !to) return;
       const start = project(from, position).s, end = project(to, waypoint).s;
