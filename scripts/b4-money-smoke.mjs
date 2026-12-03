@@ -91,13 +91,21 @@ try {
   const station = await page.evaluate(() => window.__opencityTest.player().position);
   assert.ok(Math.hypot(station[0] - 7.2, station[2] - 14) < 1);
   console.log('Arrest, bail and station respawn', await cash());
-  await page.evaluate(() => window.__opencityTest.moneyFixture.stageRespray());
-  await page.waitForFunction(() => window.__opencityTest.wanted().stars === 1);
-  await page.keyboard.press('u');
-  await page.waitForFunction(() => window.__opencityTest.wanted().stars === 0);
-  assert.equal(await cash(), robberyCash - 270);
-  await snap('respray');
-  console.log('Respray cleared the star', await cash());
+  let resprayFailure;
+  try {
+    await page.evaluate(() => window.__opencityTest.moneyFixture.stageRespray());
+    await page.waitForFunction(() => window.__opencityTest.wanted().stars === 1 &&
+      document.querySelector('.wallet-prompt').textContent.includes('Respray'));
+    await page.keyboard.press('u');
+    await page.waitForFunction(() => window.__opencityTest.wanted().stars === 0);
+    assert.equal(await cash(), robberyCash - 270);
+    await snap('respray');
+    console.log('Respray cleared the star', await cash());
+  } catch (error) {
+    await snap('respray-failure');
+    resprayFailure = error;
+    console.error('Respray check:', error);
+  }
 
   for (const [type, message] of ['Wallet dropped', 'Victim fled', 'Victim fought back'].entries()) {
     await load('HIGH');
@@ -123,6 +131,7 @@ try {
     }
     console.log(message);
   }
+  if (resprayFailure) throw resprayFailure;
 
 } catch (error) {
   if (page) await page.screenshot({ path: out + '/failure.png' });

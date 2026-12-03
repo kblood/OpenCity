@@ -556,13 +556,14 @@ async function start() {
           wake();
         },
         stageRespray() {
-          life.clearWanted();
           const zone = economy.getBlips().find(blip => blip.kind === 'respray');
+          const origin = city.spawns.sidewalks[0];
+          player.teleport(origin);
+          test.life.wanted(1);
           const car = scenarios.api.spawnCar([zone.x, 0.1, zone.z]);
           scenarios.api.approachSeat(car, 'driver');
           vehicles.toggle();
           if (vehicles.current?.id !== car) throw new Error('Could not enter the respray fixture car');
-          test.life.wanted(1);
           wake();
         },
       };
