@@ -166,12 +166,14 @@ async function boot() {
   report.bootQuality = await page.evaluate(() => document.getElementById('quality')?.textContent);
 }
 
-// A parked car side-on on the plaza; the player's car 26 m off, nose towards its doors.
+// A parked car side-on on the plaza; the player's car 22 m off, nose towards its doors. The target stands at dz -2: at dz +4 (the old spot)
+// its tail ran through the market kiosk's wall, so the cannon world threw it into the floor (32 m/s impact, wrecked and sunk 0.4 m before
+// the first key press) and Jolt shoved it out of the kiosk.
 async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked' } = {}) {
   const run = { case: name, speedKmh };
   report.runs.push(run);
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
-    cars: [{ modelId: targetModel, at: [0, 4], yaw: Math.PI / 2 }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+    cars: [{ modelId: targetModel, at: [0, -2], yaw: Math.PI / 2 }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   const [tx, , tz] = (await car(target)).position;
   await frames(10);
