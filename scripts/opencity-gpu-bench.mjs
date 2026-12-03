@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { hostname, release } from 'node:os';
-import { resolve } from 'node:path';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -22,9 +22,15 @@ const options = parseArgs({ options: {
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
-  'compare-vehicles': { type: 'boolean' },
+  'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' },
 } }).values;
 const existingDist = options['existing-dist'];
+const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
+if (options['out-dir'] !== undefined) {
+  const subdirectory = relative(resolve(root, 'test-results'), bundleDir);
+  assert.ok(subdirectory && subdirectory !== '..' && !subdirectory.startsWith(`..${sep}`) && !isAbsolute(subdirectory),
+    '--out-dir must point to a dedicated directory within test-results');
+}
 const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
 const warmupMs = Number(options.warmup) * 1000;
 const durationMs = Number(options.duration) * 1000;
@@ -385,20 +391,20 @@ try {
   await mkdir(resultsDir, { recursive: true });
   unlock = await acquireBuildLock(root, { signal: stop.signal });
   if (existingDist) {
-    assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Existing dist/index.html required');
+    assert.ok(existsSync(resolve(bundleDir, 'index.html')), `Existing bundle required at ${bundleDir}`);
     report.build = { existingDist: true };
   } else {
     execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
     report.build = await sourceIdentity();
-    await build({ root });
+    await build({ root, build: { outDir: bundleDir } });
     const afterBuild = await sourceIdentity();
     assert.equal(afterBuild.sourceSha256, report.build.sourceSha256,
       'Game source changed during the build. Rerun to measure an identifiable snapshot.');
   }
-  const files = await readdir(resolve(root, 'dist/assets'));
+  const files = await readdir(resolve(bundleDir, 'assets'));
   report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
-    createHash('sha256').update(await readFile(resolve(root, 'dist/assets', file))).digest('hex')])));
-  server = await preview({ root, preview: { host: '127.0.0.1',
+    createHash('sha256').update(await readFile(resolve(bundleDir, 'assets', file))).digest('hex')])));
+  server = await preview({ root, build: { outDir: bundleDir }, preview: { host: '127.0.0.1',
     port: options.port ? Number(options.port) : existingDist ? 5403 : 5347, strictPort: Boolean(options.port || existingDist) } });
   for (const angle of angles) {
     stop.signal.throwIfAborted();
