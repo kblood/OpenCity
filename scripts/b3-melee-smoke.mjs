@@ -211,13 +211,15 @@ try {
     await sideCamera(id);
     await delay(325);
     await snap('knockdown');
+    const downedHealth = (await person(id)).health;
     await page.keyboard.press('c');
     await wait(() => window.__opencity.combat.getState().melee.move === 'takedown');
-    await delay(350);
+    await wait((id, health) => window.__opencityTest.person(id).health < health, id, downedHealth);
     await snap('takedown');
     await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'recovering'), id);
     await delay(365);
     await snap('get-up');
+    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'standing'), id);
     const stats = (await read()).melee;
     assert.ok(stats.blocks > 0);
     assert.ok(avoided || stats.dodges > 0, 'Sidestep avoided a telegraphed attack');
@@ -292,8 +294,11 @@ try {
     await wait(id => window.__b3.some(event => event.type === 'police:melee' && event.id === id), officer);
     await wait(() => !document.querySelector('.wallet-busted').hidden);
     await snap('police-melee-arrest');
-    assert.ok((await read()).melee.policeHits > 0);
-    assert.equal(await page.evaluate(() => window.__opencity.economy.cash), 200);
+    const state = await read();
+    const cash = await page.evaluate(() => window.__opencity.economy.cash);
+    assert.ok(state.melee.policeHits > 0);
+    assert.equal(cash, 200);
+    report.police = { hits: state.melee.policeHits, health: state.health, armor: state.armor, cash };
   });
 
   report.passed = report.errors.length === 0;
