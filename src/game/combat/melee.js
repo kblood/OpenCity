@@ -107,7 +107,7 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     },
     setQuality(next) { tier = next; },
     get active() { return Boolean(fighter.action || fighter.blocking || fighter.staggered || reactionActive); },
-    get hud() { return selected ? 'Locked · ' + Math.floor(fighter.stamina) + ' stamina' : Math.floor(fighter.stamina) + ' stamina'; },
+    get hud() { return selected ? 'Locked · ' + Math.floor(fighter.stamina) : String(Math.floor(fighter.stamina)); },
     get resistingArrest() { return api.assault && time - lastResistance < 3 && time - policeContact > 1.5; },
     get assault() { return time < assaultUntil; },
     get opponent() { return fighter.action && !fighter.action.landed ? fighter.action : null; },
