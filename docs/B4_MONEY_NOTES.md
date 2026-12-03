@@ -30,3 +30,5 @@ Reports are under `test-results/b4-money/`.
 ## Player verification
 
 I inspected the four hardware tier captures at the plaza and the later capture after the sign and wallet HUD fixes. The first captures showed mirrored sign backs and a cash counter overlapping the stars. The later capture showed legible sign backs, the garage bay, and the amount below the stars. The focused run on the RTX 3080 Ti also captured and I inspected the market from the front and from an oblique angle at every tier. The name, counter, and clerk stayed visible as the background simplified. The first input run showed the bag filling, the red alarm beacon, and a $96 rushed payout. After collecting it with **W**, the $75 hospital fee reduced $446 to $371. **K** and **L** restored $446. The hospital releases the pointer, and the smoke harness now recaptures it before testing arrest.
+
+The arrest retry showed the BUSTED screen beside an officer, charged $150, and respawned at the station. A patrol was in sight of the first respray attempt and the cash and star stayed unchanged.

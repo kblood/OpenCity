@@ -107,32 +107,44 @@ try {
     console.error('Respray check:', error);
   }
 
+  const muggingFailures = [];
   for (const [type, message] of ['Wallet dropped', 'Victim fled', 'Victim fought back'].entries()) {
-    await load('HIGH');
-    await place([22, 0.16, 18]);
-    const person = await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
-    await page.mouse.down({ button: 'right' });
-    await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));
-    await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent === 'Hands up');
-    await snap('mugging-' + type);
-    await page.waitForFunction(text => document.querySelector('#vehicle-message').textContent === text, {}, message);
-    await page.mouse.up({ button: 'right' });
-    if (type === 0) {
-      const pickup = await page.evaluate(() => window.__opencity.economy.getBlips().find(blip => blip.kind === 'cash'));
-      assert.ok(pickup);
-      await place([pickup.x, 0.16, pickup.z - 1.15]);
-      await page.keyboard.down('w');
-      try {
-        await page.waitForFunction(() => window.__opencity.economy.cash === 395);
-      } finally { await page.keyboard.up('w'); }
-    } else {
-      await page.waitForFunction((id, mode) => window.__opencityTest.person(id)?.mode === mode, {}, person,
-        type === 1 ? 'flee' : 'fight');
+    let aiming = false;
+    try {
+      await load('HIGH');
+      await place([22, 0.16, 18]);
+      const person = await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
+      await page.mouse.down({ button: 'right' });
+      aiming = true;
+      await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));
+      await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent === 'Hands up');
+      await snap('mugging-' + type);
+      await page.waitForFunction(text => document.querySelector('#vehicle-message').textContent === text, {}, message);
+      await page.mouse.up({ button: 'right' });
+      aiming = false;
+      if (type === 0) {
+        const pickup = await page.evaluate(() => window.__opencity.economy.getBlips().find(blip => blip.kind === 'cash'));
+        assert.ok(pickup);
+        await place([pickup.x, 0.16, pickup.z - 1.15]);
+        await page.keyboard.down('w');
+        try {
+          await page.waitForFunction(() => window.__opencity.economy.cash === 395);
+        } finally { await page.keyboard.up('w'); }
+      } else {
+        await page.waitForFunction((id, mode) => window.__opencityTest.person(id)?.mode === mode, {}, person,
+          type === 1 ? 'flee' : 'fight');
+      }
+      console.log(message);
+    } catch (error) {
+      if (aiming) await page.mouse.up({ button: 'right' });
+      await snap('mugging-failure-' + type);
+      muggingFailures.push(error);
+      console.error(message, error);
     }
-    console.log(message);
   }
-  if (resprayFailure) throw resprayFailure;
-
+  if (muggingFailures.length || resprayFailure) {
+    throw new AggregateError([...muggingFailures, ...(resprayFailure ? [resprayFailure] : [])], 'B4 verification failed');
+  }
 } catch (error) {
   if (page) await page.screenshot({ path: out + '/failure.png' });
   throw error;
