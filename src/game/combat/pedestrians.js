@@ -884,8 +884,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           rotation: [actor.yaw, ...actor.root.quaternion.toArray()], speed: actor.groundSpeed ?? 0,
           moving: Boolean(context?.active && actor.travelAttempted && (['wander', 'cross', 'flee'].includes(state) || responding)),
           crossing: Boolean(actor.crossing || actor.edge.crossing || actor.entry || actor.agent.dead),
-          // Arrest and escape scripts can intentionally run across the road.
-          intentionalRoadUse: responding && kind !== 'pedestrian' };
+          // Arrest scenes can hold a scripted officer or suspect where the stop occurred.
+          intentionalRoadUse: (responding || state === 'held') && kind !== 'pedestrian' };
       }
     },
     get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.root); },
