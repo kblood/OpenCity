@@ -1,0 +1,336 @@
+// Browser check: the player's car must never drive through another car. Boots the game (Vite dev server, hardware GPU with
+// OPENCITY_SMOKE_GPU=1), seats the player in a car with the real F key, drives at each target class with real W/A/S/D key events
+// at about 30 and 60 km/h, and samples the footprint overlap of the player's car and the target every frame.
+//   node scripts/passthrough-smoke.mjs [--tiers=MEDIUM,HIGH,LOW,MINIMAL] [--physics=jolt] [--speeds=30,60]
+//     [--targets=parked,moving,stopped,police,tolvan] [--trials=2] [--port=5501] [--probe] [--shots=dir]
+// A trial passes when the cars come into contact (so the test is real) and the footprints never interpenetrate by more than
+// MAX_DEPTH metres. `--probe` only logs (target class, body, overlap) and never fails; without it any pass-through fails the run.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { createServer } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
+const flag = name => process.argv.includes(`--${name}`);
+const tiers = arg('tiers', 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
+const physicsList = arg('physics', 'jolt').split(',');
+const speeds = arg('speeds', '30,60').split(',').map(Number);
+const targets = arg('targets', 'parked,moving,stopped,police,tolvan').split(',');
+const trials = Number(arg('trials', '2'));
+const port = Number(arg('port', '5501'));
+const proxiesList = arg('proxies', 'on').split(','); // 'off' boots with ?trafficProxies=off (the behaviour before the proxy colliders)
+const probe = flag('probe');
+const out = resolve(root, arg('shots', 'test-results/passthrough'));
+const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
+const SOLID_DEPTH = 0.6; // metres of footprint overlap that is a plain contact (a soft contact settles within a few cm)
+const MAX_DEPTH = 1.4; // beyond this (a third of a car length) the cars have gone through each other; between the two it is crumple-zone crush
+const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const report = { renderer: hardware ? 'hardware GPU' : 'SwiftShader', trials: [], errors: [] };
+let server, browser, page, unlock;
+
+// Page-side helpers: footprints, target discovery, per-frame overlap sampler.
+const PAGE = () => {
+  const T = window.__opencityTest, O = window.__opencity;
+  const yawOf = ([qx, qy, qz, qw]) => Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2));
+  // Half extents (width, length) by model, from the vehicle definitions' chassis sizes (m).
+  const HALF = { aster_sedan: [0.9, 2.3], vireo_coupe: [0.9, 2.2], mote_hatch: [0.85, 1.95], halden_suv: [0.95, 2.4], tolvan_box: [1.05, 3.9] };
+  const corners = (x, z, yaw, [hw, hl]) => {
+    const s = Math.sin(yaw), c = Math.cos(yaw);
+    return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]);
+  };
+  // Penetration depth of two convex quads along the separating-axis test (<= 0 means apart).
+  const depth = (A, B) => {
+    let best = Infinity;
+    for (const poly of [A, B]) {
+      for (let i = 0; i < 4; i++) {
+        const [x1, z1] = poly[i], [x2, z2] = poly[(i + 1) % 4];
+        const nx = z2 - z1, nz = x1 - x2, n = Math.hypot(nx, nz);
+        const project = P => { let lo = Infinity, hi = -Infinity; for (const [x, z] of P) { const d = (x * nx + z * nz) / n; lo = Math.min(lo, d); hi = Math.max(hi, d); } return [lo, hi]; };
+        const [a0, a1] = project(A), [b0, b1] = project(B);
+        best = Math.min(best, Math.min(a1, b1) - Math.max(a0, b0));
+      }
+    }
+    return best;
+  };
+  const trafficCars = () => O.life.getState().cars;
+  const parkedCars = () => {
+    const live = new Set(trafficCars().map(car => car.id));
+    return O.getState().vehicles.cars.filter(car => !live.has(car.id)).map(car => ({
+      id: car.id, modelId: car.modelId, position: car.position, yaw: yawOf(car.quaternion), speed: Math.hypot(car.linear[0], car.linear[2]), tier: car.tier }));
+  };
+  const pose = id => {
+    const t = trafficCars().find(car => car.id === id);
+    if (t) {
+      // A bodied traffic car is judged by its live vehicle state (the traffic list only refreshes its pose at the traffic rate).
+      const live = T.car(id);
+      const body = live && live.tier !== 'minimal' && live.physicalMassKg !== undefined;
+      return { x: body ? live.position[0] : t.position[0], z: body ? live.position[2] : t.position[2], yaw: body ? yawOf(live.quaternion) : t.yaw,
+        model: t.modelId, speed: t.speed, physics: t.physics ?? (t.proxy ? 'proxy' : null), kind: t.role };
+    }
+    const p = parkedCars().find(car => car.id === id);
+    return p && { x: p.position[0], z: p.position[2], yaw: p.yaw, model: p.modelId, speed: p.speed, physics: p.tier, kind: 'parked' };
+  };
+  window.__pt = {
+    HALF, depth, corners, trafficCars, parkedCars, pose, yawOf,
+    // Read a car's body state from the vehicle system (real body tier, position).
+    bodyState(id) { const car = T.car(id); return car && { tier: car.tier, position: car.position, linear: car.linear }; },
+    sampler: null,
+    start(playerId, targetId) {
+      const s = this.sampler = { playerId, targetId, max: -Infinity, min: Infinity, minCenter: Infinity, samples: 0, contact: false,
+        playerSpeedAtContact: 0, firstContactSpeed: null, targetPhysics: new Set(), targetBody: new Set(), trace: [], series: [], stop: false };
+      const frame = () => {
+        if (s.stop) return;
+        const p = T.car(playerId), q = pose(targetId);
+        if (p && q) {
+          const d = depth(corners(p.position[0], p.position[2], yawOf(p.quaternion), HALF[p.modelId] ?? HALF.aster_sedan),
+            corners(q.x, q.z, q.yaw, HALF[q.model] ?? HALF.aster_sedan));
+          const center = Math.hypot(p.position[0] - q.x, p.position[2] - q.z);
+          s.samples++; s.max = Math.max(s.max, d); s.minCenter = Math.min(s.minCenter, center);
+          s.targetPhysics.add(String(q.physics));
+          // The target's real vehicle body, as the vehicle system reports it: tier and whether a physics body (and what mass) exists.
+          const tb = T.car(targetId);
+          if (tb) if (!s.frozen) s.targetBody.add(`${tb.tier}/${tb.physicalMassKg === undefined ? 'no-body' : Math.round(tb.physicalMassKg) + 'kg'}`);
+          if (d > 0.6 && !s.deepAt) s.deepAt = { d: +d.toFixed(2), playerV: +p.speed.toFixed(1), body: tb && { tier: tb.tier, kg: tb.physicalMassKg, ambient: tb.ambient, speed: +tb.speed.toFixed(1) } };
+          if (d > -0.15 && !s.contact) { s.contact = true; s.firstContactSpeed = p.speed; }
+          if (s.series.length < 4000 && center < 25) s.series.push([+d.toFixed(2), +p.speed.toFixed(1), +q.speed.toFixed(1)]);
+          s.trace.push([+p.position[0].toFixed(2), +p.position[2].toFixed(2), +q.x.toFixed(2), +q.z.toFixed(2), +d.toFixed(2), +p.speed.toFixed(1), +q.speed.toFixed(1), tb ? tb.tier : null, performance.now() | 0]);
+          if (s.trace.length > 40 && !s.deepFrom) s.trace.shift();
+          if (d > 0.9 && !s.deepFrom) s.deepFrom = s.trace.length;
+          if (s.deepFrom && s.trace.length - s.deepFrom > 25) s.frozen = true;
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    },
+    stopSampler() { const s = this.sampler; s.stop = true; return { ...s, series: undefined, targetPhysics: [...s.targetPhysics], targetBody: [...s.targetBody], tail: s.series.slice(-12), trace: s.trace }; },
+  };
+  return true;
+};
+
+async function boot(quality, physics, proxies) {
+  page?.close().catch(() => {});
+  page = await browser.newPage();
+  page.setDefaultTimeout(150_000);
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  const url = new URL(`http://127.0.0.1:${port}/?test=1&debug=1&seed=1704&quality=${quality.toLowerCase()}&physics=${physics}${proxies === 'off' ? '&trafficProxies=off' : ''}`);
+  await page.goto(url.href);
+  const stage = async (name, wait) => wait.catch(async error => {
+    await page.screenshot({ path: resolve(out, `boot-fail-${name}.png`) }).catch(() => {});
+    throw new Error(`boot ${quality} stuck at ${name}: ${error.message}; page errors: ${JSON.stringify(report.errors.slice(-3))}`);
+  });
+  await stage('game-start', page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100 }));
+  await page.click('#capture');
+  await stage('pointer-lock', page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 }));
+  await page.evaluate(PAGE);
+}
+
+const state = () => page.evaluate(() => {
+  const d = window.__opencity.getDriveState();
+  return { car: d.car && { id: d.car.id, position: d.car.position, speed: d.car.speed, quaternion: d.car.quaternion, modelId: d.car.modelId },
+    impacts: d.impacts };
+});
+
+// Seat the player in a fresh test car with the real F key.
+async function seat() {
+  const info = await page.evaluate(() => {
+    const T = window.__opencityTest;
+    const [x, , z] = T.plaza();
+    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'aster_sedan' });
+    T.approachSeat(id, 'driver');
+    return { id };
+  });
+  await sleep(300);
+  for (let attempt = 0; ; attempt++) {
+    await page.keyboard.press('KeyF');
+    try { await page.waitForFunction(id => window.__opencity.getDriveState().car?.id === id, { timeout: 10_000 }, info.id); break; }
+    catch (error) {
+      if (attempt >= 3) throw error;
+      await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), info.id);
+      await sleep(500);
+    }
+  }
+  return info.id;
+}
+
+const held = new Set();
+async function key(code, down) {
+  if (held.has(code) === down) return;
+  if (down) { held.add(code); await page.keyboard.down(code); } else { held.delete(code); await page.keyboard.up(code); }
+}
+const releaseAll = async () => { for (const code of [...held]) await key(code, false); };
+
+// Targets of the requested class, nearest the plaza first. Straight lane edges only (a turn edge has no clear run-up).
+function candidates(playerId, kind, model) {
+  return page.evaluate(({ playerId, kind, model }) => {
+    const pt = window.__pt, [px, , pz] = window.__opencityTest.plaza();
+    let list;
+    if (kind === 'parked') list = pt.parkedCars().filter(car => car.id !== playerId && car.speed < 0.1 && (!model || car.modelId === model))
+      .map(car => ({ id: car.id, x: car.position[0], z: car.position[2], yaw: car.yaw, model: car.modelId, physics: car.tier, kind: 'parked', speed: 0 }));
+    else list = pt.trafficCars().filter(car => {
+      if (!car.edge.startsWith('lane:') || (model && car.modelId !== model)) return false;
+      if (kind === 'police') return car.role === 'police';
+      if (car.role !== 'civilian') return false;
+      if (kind === 'moving') return car.speed > 4;
+      if (kind === 'stopped') return car.speed < 0.3;
+      return true;
+    }).map(car => ({ id: car.id, x: car.position[0], z: car.position[2], yaw: car.yaw, model: car.modelId, physics: car.physics ?? (car.proxy ? 'proxy' : null), kind: car.role,
+      speed: car.speed, edge: car.edge }));
+    return list.sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz));
+  }, { playerId, kind, model });
+}
+
+// Drive the player's car at the target with real key presses until the cars touch and settle (or the trial times out).
+async function run(playerId, target, kmh, headOn, runUp) {
+  const limit = kmh / 3.6;
+  const dist = runUp ?? (limit > 12 ? 62 : 38);
+  await page.evaluate(({ playerId, target, headOn, dist, limit }) => {
+    const T = window.__opencityTest, pt = window.__pt;
+    const h = [Math.sin(target.yaw), Math.cos(target.yaw)];
+    const sign = headOn ? 1 : -1;
+    const x = target.x + sign * h[0] * dist, z = target.z + sign * h[1] * dist;
+    const yaw = headOn ? target.yaw + Math.PI : target.yaw;
+    const live = pt.pose(target.id);
+    T.placeCar(playerId, [x, 0.06, z], yaw);
+    T.launchCar(playerId, limit * 0.95);
+    pt.start(playerId, target.id);
+  }, { playerId, target, headOn, dist, limit });
+  const began = Date.now();
+  let contactAt = 0, result, stalled;
+  for (;;) {
+    const now = await page.evaluate(({ playerId, targetId }) => {
+      const pt = window.__pt, p = window.__opencityTest.car(playerId), q = pt.pose(targetId);
+      if (!p || !q) return null;
+      const s = pt.sampler;
+      return { p: p.position, yaw: pt.yawOf(p.quaternion), speed: p.speed, q, contact: s.contact, max: s.max, minCenter: s.minCenter };
+    }, { playerId, targetId: target.id });
+    if (!now || now.p[1] < -3) { result = 'lost'; break; } // off the edge of the map (the run-up left the city): next target
+    const dx = now.q.x - now.p[0], dz = now.q.z - now.p[2];
+    const error = Math.atan2(Math.sin(Math.atan2(dx, dz) - now.yaw), Math.cos(Math.atan2(dx, dz) - now.yaw));
+    const centre = Math.hypot(dx, dz);
+    await key('KeyA', centre > 3 && error > 0.05);
+    await key('KeyD', centre > 3 && error < -0.05);
+    await key('KeyW', now.speed < limit);
+    await key('KeyS', now.speed > limit + 1.2);
+    if (now.contact && !contactAt) contactAt = Date.now();
+    if (contactAt && (Date.now() - contactAt > 2500 || centre > now.minCenter + 7)) { result = 'contact'; break; }
+    // Something else (a third car, a kerb) has stopped the run before the target: try the next target instead of waiting it out.
+    if (now.speed < 0.6 && !now.contact && Date.now() - began > 3500) stalled = (stalled ?? Date.now());
+    else stalled = undefined;
+    if (stalled && Date.now() - stalled > 1500) { result = 'timeout'; break; }
+    if (Date.now() - began > 16000) { result = now.contact ? 'contact' : 'timeout'; break; }
+    await sleep(25);
+  }
+  await releaseAll();
+  const sample = await page.evaluate(() => window.__pt.stopSampler());
+  return { result, ...sample };
+}
+
+async function trial(spec) {
+  const { tier, physics, kind, model, kmh } = spec;
+  const label = `${physics}/${tier}/${kind}${model ? `:${model}` : ''}@${kmh}`;
+  let list = [];
+  for (let wait = 0; wait < 12 && !list.length; wait++) { list = await candidates(null, kind, model); if (!list.length) await sleep(1500); }
+  let fixture = false;
+  if (!list.length && kind === 'police') {
+    // No patrol is out: the scenario puts a police car on the plaza lane (it is held with a full body, as a pursuit unit would be).
+    await page.evaluate(() => window.__opencityTest.run('carjack', { variant: 'police' }));
+    playerCar = undefined;
+    await sleep(800);
+    list = await candidates(null, 'police', model);
+  }
+  if (!list.length && model) {
+    // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the plaza as a fixture.
+    const spawned = await page.evaluate(model => {
+      const T = window.__opencityTest, [x, , z] = T.plaza();
+      const id = T.spawnCar([x + 3, 0.05, z + 14], { modelId: model, yaw: 0 });
+      return id;
+    }, model);
+    await sleep(600);
+    list = (await page.evaluate(id => { const p = window.__pt.pose(id); return p && [{ id, x: p.x, z: p.z, yaw: p.yaw, model: p.model, physics: p.physics, kind: 'parked' }]; }, spawned)) ?? [];
+    fixture = true;
+  }
+  if (!list.length) return { label, ...spec, result: 'no-target' };
+  const headOn = (kind === 'moving' || kind === 'police') && !fixture;
+  let last;
+  for (const target of list.slice(0, 6)) {
+    const playerId = await ensureSeated();
+    const before = await page.evaluate(id => window.__pt.pose(id), target.id);
+    if (!before) continue;
+    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 26 : undefined);
+    last = { label, ...spec, fixture, target: { id: target.id, model: target.model, physicsAtStart: target.physics, edge: target.edge }, ...r };
+    if (r.result === 'contact') break;
+  }
+  return last ?? { label, ...spec, result: 'no-target' };
+}
+
+let playerCar;
+async function ensureSeated() {
+  const cur = await state();
+  if (cur.car?.id && cur.car.id === playerCar) return playerCar;
+  if (cur.car?.id) await page.keyboard.press('KeyF');
+  playerCar = await seat();
+  return playerCar;
+}
+
+async function main() {
+  await mkdir(out, { recursive: true });
+  unlock = await acquireBuildLock(root);
+  server = await createServer({ root, logLevel: 'warn', server: { host: '127.0.0.1', port, strictPort: true, hmr: false, watch: null } });
+  await server.listen();
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 180_000,
+    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
+      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
+  try {
+    for (const proxies of proxiesList) for (const physics of physicsList) for (const tier of tiers) {
+      await boot(tier, physics, proxies);
+      playerCar = undefined;
+      await sleep(6000);
+      for (const kind of targets) for (const kmh of speeds) for (let index = 0; index < trials; index++) {
+        const model = kind === 'tolvan' ? 'tolvan_box' : undefined;
+        const trialKind = kind === 'tolvan' ? 'moving' : kind;
+        const r = await trial({ tier, physics, kind: trialKind, model, kmh, index }).catch(error => ({ result: `error: ${error.message}`, label: `${physics}/${tier}/${kind}@${kmh}` }));
+        await releaseAll().catch(() => {});
+        r.label = `proxies-${proxies}/${r.label ?? `${physics}/${tier}/${kind}@${kmh}`}`;
+        report.trials.push(r);
+        const verdict = r.result === 'contact' ? (r.max > MAX_DEPTH ? 'PASS-THROUGH' : r.max > SOLID_DEPTH ? 'crushed' : 'solid') : r.result;
+        console.log(`${verdict.padEnd(13)} ${r.label} #${index} target=${r.target?.id}/${r.target?.model} body=${(r.targetPhysics ?? []).join(',')}`
+          + ` bodyState=${(r.targetBody ?? []).join('|')} depth=${r.max?.toFixed?.(2)} minCentre=${r.minCenter?.toFixed?.(1)} v@contact=${r.firstContactSpeed?.toFixed?.(1)}`);
+        await page.screenshot({ path: resolve(out, `${proxies}-${physics}-${tier}-${kind}-${kmh}-${index}.png`) }).catch(() => {});
+      }
+    }
+    for (const mode of proxiesList) {
+      const judged = report.trials.filter(item => item.label.startsWith(`proxies-${mode}/`));
+      const through = judged.filter(item => item.result === 'contact' && item.max > MAX_DEPTH);
+      const inconclusive = judged.filter(item => item.result !== 'contact');
+      console.log(`SUMMARY proxies-${mode}: ${judged.length} trials, ${judged.length - through.length - inconclusive.length} solid, `
+        + `${through.length} PASS-THROUGH, ${inconclusive.length} inconclusive (${inconclusive.map(item => item.result).join(',')})`);
+      for (const item of through) console.log(`   pass-through: ${item.label} target ${item.target?.id}/${item.target?.model} body=${item.targetPhysics} depth ${item.max.toFixed(2)} bodyState=${(item.targetBody ?? []).join('|')} deepAt=${JSON.stringify(item.deepAt)}`);
+      if (mode === 'on' && !probe) {
+        assert.equal(through.length, 0, `${through.length} trials drove through a car`);
+        assert.ok(inconclusive.length <= Math.ceil(judged.length * 0.3), `${inconclusive.length} of ${judged.length} trials never made contact`);
+      }
+    }
+    assert.deepEqual(report.errors, []);
+    report.passed = true;
+  } catch (error) {
+    report.failure = error.stack;
+    console.log(`FAIL ${error.message}`);
+    process.exitCode = 1;
+  } finally {
+    await releaseAll().catch(() => {});
+    await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 1)).catch(() => {});
+    await browser?.close();
+    await server?.close();
+    unlock?.();
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

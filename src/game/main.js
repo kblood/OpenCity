@@ -651,6 +651,8 @@ async function start() {
     }
     if (params.get('debug') === '1') {
       window.__opencity = {
+        // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
+        scene, camera, THREE,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },

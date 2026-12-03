@@ -10,6 +10,7 @@ const SKIN = ['#b68869', '#9b694e', '#c39378', '#80604e'];
 const CLOTH = ['#586974', '#493e3a', '#707657', '#273547'];
 const BODY_LIMIT = { HIGH: 4, MEDIUM: 3, LOW: 2, MINIMAL: 1 };
 const roadStates = new Map();
+const PROXY_CAPACITY = 80;
 const POSE_DISTANCE = { HIGH: 28, MEDIUM: 22, LOW: 16, MINIMAL: 12 };
 const mask = new THREE.Object3D();
 const dummy = new THREE.Object3D();
@@ -98,14 +99,26 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   const lamps = instance(scene, 'Traffic signal faces', new THREE.BoxGeometry(0.17, 0.17, 0.04), bulbs, capacity);
   const beacons = instance(scene, 'Police light bars', new THREE.BoxGeometry(0.41, 0.1, 0.2), bulbs, 40);
   const red = new THREE.Color('#fa343d'), blue = new THREE.Color('#3b72ff');
-  const proxyHeads = instance(scene, 'Distant driver heads', new THREE.BoxGeometry(0.18, 0.23, 0.19), people, 80);
-  const proxyBodies = instance(scene, 'Distant driver bodies', new THREE.BoxGeometry(0.33, 0.4, 0.22), people, 80);
+  const proxyHeads = instance(scene, 'Distant driver heads', new THREE.BoxGeometry(0.18, 0.23, 0.19), people, PROXY_CAPACITY);
+  const proxyBodies = instance(scene, 'Distant driver bodies', new THREE.BoxGeometry(0.33, 0.4, 0.22), people, PROXY_CAPACITY);
+  // A dark cap of hair, so a head reads against the pale seats and window glass.
+  const proxyHair = instance(scene, 'Distant driver hair', new THREE.BoxGeometry(0.2, 0.09, 0.21), new THREE.MeshStandardMaterial({ color: '#241c18', roughness: 0.9 }), PROXY_CAPACITY);
   const cachedSignals = { x: Infinity, z: Infinity, phase: '', budget: 0 };
   const display = [];
+  // Seats drawn per car at the last render (a seated driver, a driver pose or a distant proxy each count one); the browser sweep
+  // compares it with the seats the car should have.
+  const occupancy = new Map();
+
+  function record(id, shown, posed, lod) {
+    const entry = occupancy.get(id);
+    if (entry) Object.assign(entry, { shown, posed, lod });
+    else occupancy.set(id, { shown, posed, lod });
+  }
 
   function retire(id) {
     props.get(id)?.dispose();
     props.delete(id);
+    occupancy.delete(id);
   }
 
   function drawSignals(traffic, observer, distance) {
@@ -138,6 +151,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
 
   return {
     get warmRoots() { return drivers.map(({ character }) => character.root); },
+    occupancy,
     render(traffic, observer, quality, time, draw, lampsOn, collectBeam) {
       display.length = 0;
       for (const car of traffic.cars) {
@@ -168,8 +182,9 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         const wheelAngle = car.speed * time / definition.dynamics.radiusM % (2 * Math.PI);
         model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle, lampsOn, car.braking && !car.stationary));
         collectBeam?.(model.root, observer);
-        if (!model.root) continue;
+        if (!model.root) { record(car.id, 0, 0, null); continue; }
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];
+        let shown = 0, posed = 0;
         for (const seat of seats) {
           mask.position.fromArray(seat.position).applyQuaternion(model.root.quaternion).add(model.root.position);
           const shade = Math.min(3, Math.floor(car.paint * 4));
@@ -179,11 +194,16 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
             character.root.position.copy(offset).applyQuaternion(model.root.quaternion).add(mask.position);
             character.root.quaternion.copy(model.root.quaternion);
             character.root.visible = true;
-          } else {
+            shown++;
+            posed++;
+          } else if (proxies < PROXY_CAPACITY) {
             place(proxyHeads, proxies, mask.position.x, mask.position.y + 0.51, mask.position.z, yaw, palette[shade]);
+            place(proxyHair, proxies, mask.position.x, mask.position.y + 0.65, mask.position.z, yaw);
             place(proxyBodies, proxies++, mask.position.x, mask.position.y + 0.27, mask.position.z, yaw, fabric[shade]);
+            shown++;
           }
         }
+        record(car.id, shown, posed, model.lod);
         if (car.role !== 'civilian') {
           const swap = Math.floor(time * 4) % 2;
           for (const side of [-1, 1]) {
@@ -195,6 +215,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
       for (let i = detailed; i < drivers.length; i++) drivers[i].character.root.visible = false;
       finish(beacons, lights, true);
       finish(proxyHeads, proxies, true);
+      finish(proxyHair, proxies);
       finish(proxyBodies, proxies, true);
       drawSignals(traffic, observer, draw);
       return { drawn: display.length, drivers: detailed, proxies, signals: lamps.count, policeLights: lights };
@@ -202,11 +223,12 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
     dispose() {
       for (const model of props.values()) model.dispose();
       for (const { character } of drivers) { character.root.removeFromParent(); character.dispose(); }
-      for (const mesh of [poles, heads, lamps, beacons, proxyHeads, proxyBodies]) {
+      for (const mesh of [poles, heads, lamps, beacons, proxyHeads, proxyBodies, proxyHair]) {
         mesh.removeFromParent();
         mesh.geometry.dispose();
         mesh.dispose();
       }
+      proxyHair.material.dispose();
       hardware.dispose();
       bulbs.dispose();
       people.dispose();

@@ -7,6 +7,8 @@ import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 
+// `?farGlass=off` keeps the far-LOD windows opaque (the original look, for before/after comparisons of the hidden-driver bug).
+const FAR_GLASS = typeof location === 'undefined' || new URLSearchParams(location.search).get('farGlass') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 
@@ -56,9 +58,17 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     if (!sources.has(file)) {
       sources.set(file, loader.loadAsync(new URL(file, baseURL).href).then(({ scene }) => {
         const owned = new Set();
+        let farGlass;
         scene.traverse(node => {
           if (!node.isMesh) return;
           owned.add(node.geometry);
+          // The far LOD bakes its windows as opaque dark panes (a shared atlas or a flat Glass_Dark), which hides the driver and
+          // passengers seated behind them. A dark see-through pane keeps the look at a distance and lets the occupants show.
+          if (FAR_GLASS && /^Glass_/.test(node.name) && !materialsOf(node).some(material => material.transparent || material.transmission)) {
+            farGlass ??= new THREE.MeshStandardMaterial({ name: 'Glass_Far', color: '#10171c', roughness: 0.12, metalness: 0,
+              transparent: true, opacity: 0.38, depthWrite: false });
+            node.material = farGlass;
+          }
           for (const material of materialsOf(node)) {
             owned.add(material);
             for (const value of Object.values(material)) if (value?.isTexture) owned.add(value);

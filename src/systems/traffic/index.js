@@ -1,6 +1,6 @@
 import { SIMULATION_TIERS, simulationBand } from '../scheduler/index.js';
 import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
-import { DEFAULT_TRAFFIC_PROFILE, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier,
+import { DEFAULT_TRAFFIC_PROFILE, PROXY_RANGE, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier,
   trafficSpan as span } from './model.js';
 import { gapAccepted, signalOffset, signalPhase } from './signals.js';
 import { interceptControls } from './intercept.js';
@@ -85,6 +85,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     scheduler.spatial.remove(car.id);
     cars.delete(car.id);
     if (car.physics) adapter.detach?.(car, reason);
+    if (car.proxy) adapter.proxy?.(car, false);
     despawned++;
     emit('traffic:despawned', { id: car.id, reason });
   }
@@ -528,6 +529,16 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
   }
 
+  // A car without a body of its own is still a solid object near the player: the host gives it a cheap proxy collider that follows
+  // its rail pose (quality tiers cap the full bodies at 0 to 5, far fewer than the cars a player can drive into).
+  function proxies() {
+    if (!adapter.proxy) return;
+    for (const car of cars.values()) {
+      const want = !car.physics && dist(car.pose, observer) < (car.proxy ? PROXY_RANGE + 14 : PROXY_RANGE);
+      if (want !== Boolean(car.proxy)) car.proxy = adapter.proxy(car, want) !== false && want;
+    }
+  }
+
   const unregister = scheduler.register('traffic', {
     rate: context => context.active ? TRAFFIC_QUALITY[quality].hz[0] : 0,
     update(dt, time, context) {
@@ -540,6 +551,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         spawnAt = now + 0.75;
       }
       bodies(config);
+      proxies();
       rebuildLanes();
       for (const car of cars.values()) {
         if (car.due > now + 1e-8) continue;

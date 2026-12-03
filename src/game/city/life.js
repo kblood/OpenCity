@@ -9,6 +9,7 @@ import { nearestHit } from '../combat/resolve.js';
 import { traceVehicle } from '../vehicles/trace.js';
 import { trafficModel, trafficPaint, trafficProfile, vehicleModel } from '../vehicles/catalog.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
+import { createTrafficProxies } from '../vehicles/traffic-proxy.js';
 import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
 
@@ -31,7 +32,11 @@ export function createVisibility(camera) {
 
 export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute, telemetry }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
+  const trafficProxies = createTrafficProxies({ physics });
+  const proxiesOff = typeof location !== 'undefined' && new URLSearchParams(location.search).get('trafficProxies') === 'off';
   const pedestrians = combat.pedestrians;
+  // A car that is about to get a body of its own drops its proxy collider first (the two would overlap).
+  const release = car => { if (car.proxy) { trafficProxies.remove(car.id); car.proxy = false; } };
   const traffic = createTrafficSystem({
     graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute, telemetry,
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
@@ -39,8 +44,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       idAvailable: vehicles.trafficIdAvailable,
       profile: trafficProfile,
       visible: visibleAt,
-      attach: (car, tier) => vehicles.attachTraffic(car, tier, trafficPaint(car)),
+      attach: (car, tier) => { release(car); return vehicles.attachTraffic(car, tier, trafficPaint(car)); },
       detach: (car, reason) => reason === 'abandon' ? vehicles.abandonTraffic(car) : vehicles.detachTraffic(car),
+      // ?trafficProxies=off restores the old behaviour (bodies only for the nearest few cars) for before/after comparisons.
+      proxy: proxiesOff ? undefined : (car, on) => on ? trafficProxies.add(car) : trafficProxies.remove(car.id),
       read: vehicles.trafficPose,
       control: vehicles.controlTraffic,
       held: vehicles.holdTraffic,
@@ -253,6 +260,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     }),
     host.on('vehicle:impact', detail => {
       traffic.collision(detail.id, time + 2.4);
+      // A rail car the player ran into stops too (its solid stand-in would otherwise keep shoving the player's car down the lane).
+      if (detail.other?.userData?.trafficProxy) traffic.collision(detail.other.userData.vehicleId, time + 2.4);
       if (detail.point && detail.speed > 5.2) pedestrians.hear(detail.point, Math.min(37, detail.speed * 2.9), time, 'impact');
     }),
     host.on('combat:fuel-leak', ({ id }) => traffic.collision(id, time + 7)),
@@ -365,6 +374,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (paint !== undefined) car.paint = paint;
       if (passenger !== undefined) car.passenger = passenger;
       if (modelId !== undefined) car.modelId = modelId;
+      release(car);
       vehicles.attachTraffic(car, 'low', trafficPaint(car));
       car.physics = 'low';
       traffic.collision(car.id, Infinity);
@@ -571,9 +581,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       yield* pedestrians.telemetryAgents();
     },
     debug() {
-      return { time, running: active, visualMs, visualCalls, ...rendered, ...traffic.stats(),
+      return { time, running: active, visualMs, visualCalls, proxies: trafficProxies.count, ...rendered, ...traffic.stats(),
         cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
-          yaw: car.pose.yaw, speed: car.speed, physics: car.physics, passenger: car.passenger, s: car.s })),
+          yaw: car.pose.yaw, speed: car.speed, physics: car.physics, proxy: Boolean(car.proxy), passenger: car.passenger, s: car.s, stationary: Boolean(car.stationary),
+          occupants: view.occupancy.get(car.id) ?? null })),
         wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length },
         crime: crimes.stats() };
     },
@@ -599,6 +610,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       for (const body of policeBodies.values()) physics.remove(body);
       policeBodies.clear();
       traffic.dispose();
+      trafficProxies.dispose();
       view.dispose();
     },
   };

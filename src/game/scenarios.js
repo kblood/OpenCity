@@ -323,6 +323,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         view = undefined;
         wake();
       },
+      // Player-view crash tests: set a car down at rest (setup only; the crash itself is driven with real keys).
+      placeCar(id, position, yaw = 0) {
+        hooks.vehicles.pose(id, { position, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+        wake();
+      },
+      spawnCar(position, options) { const id = spawn(position, options); wake(); return id; },
+      plaza: () => at(),
       launchCar(id, speed) {
         const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);
         const forward = new Vector3(0, 0, speed).applyQuaternion(new Quaternion(qx, qy, qz, qw));
