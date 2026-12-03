@@ -108,9 +108,11 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     if (!sources.has(file)) {
       sources.set(file, loader.loadAsync(new URL(file, baseURL).href).then(({ scene }) => {
         const owned = new Set();
+        const distant = /_(?:low|lod[12])\.glb$/.test(file);
         let farGlass;
         scene.traverse(node => {
           if (!node.isMesh) return;
+          if (batches && distant) node.castShadow = false;
           owned.add(node.geometry);
           // The far LOD bakes its windows as opaque dark panes (a shared atlas or a flat Glass_Dark), which hides the driver and
           // passengers seated behind them. A dark see-through pane keeps the look at a distance and lets the occupants show.
@@ -218,7 +220,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
-      let requested, state, destroyed, wheelPivots = [], batchedRoot, setBatched, batchable;
+      let requested, state, coreState, destroyed, wheelPivots = [], batchedRoot, setBatched;
 
       function makeDamage() {
         damageRoot = visual.root;
@@ -237,7 +239,9 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         const damaged = state.health < 1 || impacts?.()?.size > 0;
         if (!damaged) {
           clearDamage();
-          setBatched?.(batchable);
+          setBatched?.(Boolean(coreState) && !state.destroyed &&
+            Object.values(coreState.parts).every(part => part.fraction === 0) &&
+            (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1)));
           return;
         }
         setBatched?.(false);
@@ -332,8 +336,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         },
         update(next, nextCore) {
           state = next;
-          batchable = Boolean(batches) && !state.destroyed && Object.values(nextCore.parts).every(part => part.fraction === 0) &&
-            (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1));
+          coreState = nextCore;
           visual.update(nextCore, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM, steerRad: state.steerRad });
           if (destroyed !== state.destroyed) {
             destroyed = state.destroyed;
