@@ -25,6 +25,7 @@ const options = parseArgs({ options: {
   'compare-vehicles': { type: 'boolean' }, 'out-dir': { type: 'string' }, 'emergency-continuous': { type: 'boolean' },
   'legacy-render-wake': { type: 'boolean' }, 'freeze-idle-lighting': { type: 'boolean' },
   'compare-city': { type: 'boolean' }, 'ambient-off': { type: 'boolean' }, repeat: { type: 'string', default: '1' },
+  'compare-traffic-batches': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -45,7 +46,8 @@ const selection = (value, allowed) => {
 };
 const angles = selection(options.angles, ['default', 'd3d11', 'vulkan']);
 const tiers = selection(options.tiers, ['high', 'medium', 'low', 'minimal']);
-const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency']);
+const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency', 'crowd']);
+assert.ok(!(options['compare-vehicles'] && options['compare-traffic-batches']), 'Choose one vehicle comparison');
 assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 60_000, 'Warm-up must be 0–60 seconds');
 assert.ok(Number.isFinite(durationMs) && durationMs >= 1_000 && durationMs <= 60_000, 'Duration must be 1–60 seconds');
 assert.ok(Number.isInteger(repeats) && repeats >= 1 && repeats <= 10, 'Repeat must be 1–10');
@@ -167,6 +169,10 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
   if (options['separate-roofs']) url.searchParams.set('cityRoofBatch', 'off');
   if (vehicleMode === 'control') url.searchParams.set('vehicleBatch', 'off');
+  if (vehicleMode === 'a7c') {
+    url.searchParams.set('vehiclePivots', 'off');
+    url.searchParams.set('vehicleLamps', 'off');
+  }
   if (cityMode === 'core') url.searchParams.set('cityMap', 'core');
   if (options['draw-profile']) url.searchParams.set('trace', '1');
   if (options['legacy-render-wake']) url.searchParams.set('renderWake', 'legacy');
@@ -199,7 +205,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
       window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
         atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to, speed: detail.speed }));
     }
-    return window.__opencityTest.run(name === 'emergency' ? 'emergency-patient' : `perf-${name}`);
+    const fixture = name === 'crowd' ? 'perf-walk' : `perf-${name}`;
+    return window.__opencityTest.run(name === 'emergency' ? 'emergency-patient' : fixture);
   }, scenario);
   const action = options => page.evaluate(options => {
     const atMs = performance.now();
@@ -207,7 +214,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     window.__gpuBench.events.push({ type: 'fixture:action', ...options, atMs, elapsedMs: performance.now() - atMs });
   }, options);
 
-  if (['walk', 'drive', 'firefight', 'emergency'].includes(scenario)) {
+  if (['walk', 'drive', 'firefight', 'emergency', 'crowd'].includes(scenario)) {
     await page.click('#capture');
     await page.waitForFunction(() => document.pointerLockElement?.tagName === 'CANVAS', { timeout: 10_000, polling: 100 });
   }
@@ -242,6 +249,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     const car = window.__opencity.getDriveState().car;
     return { player: player.position, steps, camera, streaming, pointerLocked, car: car && { id: car.id, position: car.position, speed: car.speed },
       traffic: traffic.cars.length, wanted: traffic.wanted, shots: combat.shots, deaths: combat.deaths, health: combat.health,
+      crowd: combat.pedestrians && { detailed: combat.pedestrians.detailed, visible: combat.pedestrians.visible },
       emergency: patient ? window.__opencityTest.emergency().calls.find(call => call.id === patient) : undefined,
       cars: ids.map(id => { const { modelId, lod, destroyed } = window.__opencityTest.car(id); return { id, modelId, lod, destroyed }; }) };
   };
@@ -303,6 +311,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     'all lineup model LODs streamed']);
   if (scenario === 'emergency') checks.push([before.pointerLocked && before.emergency?.phase === 'working' && Boolean(before.emergency.unit),
     'started capture with the ambulance and treating paramedic on scene']);
+  if (scenario === 'crowd') checks.push([before.pointerLocked && before.crowd?.visible > before.crowd?.detailed,
+    'started capture with distant pedestrians in the crowd']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
       [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
@@ -314,15 +324,31 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     const { renderer } = window.__opencityTrace;
     const original = renderer.renderBufferDirect;
     const sections = new Map(), cityParts = new Map(), materials = new Set(), programs = new Set();
+    const shadowFrames = new Set(), walkerDraws = new Map();
     const startFrame = window.__opencity.getFrameCount();
     renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
       original.call(this, camera, scene, geometry, material, object, group);
       let root = object;
       while (root.parent && !root.parent.isScene) root = root.parent;
-      const key = root.name || object.name || root.type;
+      const walker = /^pedestrian-\d+$/.test(root.name);
+      const key = walker ? 'Detailed pedestrians' : root.name || object.name || root.type;
       if (key === 'City' && object.name) cityParts.set(object.name, (cityParts.get(object.name) ?? 0) + 1);
-      const section = sections.get(key) ?? { calls: 0, materials: new Set() };
+      const section = sections.get(key) ?? { calls: 0, shadowCalls: 0, materials: new Set() };
       section.calls++;
+      const shadow = scene === null;
+      if (shadow || walker) {
+        const frame = window.__opencity.getFrameCount();
+        if (shadow) {
+          section.shadowCalls++;
+          shadowFrames.add(frame);
+        }
+        if (walker) {
+          const id = `${root.name}:${frame}:${shadow}`;
+          const draw = walkerDraws.get(id) ?? { calls: 0, shadow };
+          draw.calls++;
+          walkerDraws.set(id, draw);
+        }
+      }
       section.materials.add(material.id);
       sections.set(key, section);
       materials.add(material.id);
@@ -332,10 +358,14 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     try { await new Promise(resolve => setTimeout(resolve, 750)); }
     finally { renderer.renderBufferDirect = original; }
     const frames = window.__opencity.getFrameCount() - startFrame;
-    return { frames, materials: materials.size, programs: programs.size, residentPrograms: renderer.info.programs.length,
+    const walkerCalls = [...walkerDraws.values()];
+    const walkPass = shadow => walkerCalls.filter(draw => draw.shadow === shadow).map(draw => draw.calls);
+    return { frames, shadowFrames: shadowFrames.size, walkerCalls: { scene: walkPass(false), shadow: walkPass(true) },
+      materials: materials.size, programs: programs.size, residentPrograms: renderer.info.programs.length,
       cityParts: Object.fromEntries([...cityParts].map(([name, calls]) => [name, calls / frames])),
       sections: [...sections].sort((a, b) => b[1].calls - a[1].calls).map(([name, section]) => ({
-        name, callsPerFrame: section.calls / frames, materials: section.materials.size,
+        name, callsPerFrame: section.calls / frames, shadowCallsPerFrame: section.shadowCalls / frames,
+        materials: section.materials.size,
       })) };
   });
   return { commit: report.build.commit, tier, scenario, vehicleMode, cityMode, repeat, startupMs, fixture, before, after, events, legPeaks,
@@ -399,7 +429,8 @@ async function runBackend(base, angle) {
     backend.devices = gpu.devices;
     backend.featureStatus = gpu.featureStatus;
     await cdp.detach();
-    const modes = options['compare-vehicles'] ? ['control', 'optimized'] : [null];
+    const modes = options['compare-vehicles'] ? ['control', 'optimized'] :
+      options['compare-traffic-batches'] ? ['a7c', 'a7d'] : [null];
     const cities = options['compare-city'] ? ['core', 'expanded'] : [null];
     const trials = Array.from({ length: repeats }, (_, index) => repeats > 1 ? index + 1 : undefined);
     for (const tier of tiers) for (const scenario of scenarios) for (const repeat of trials)

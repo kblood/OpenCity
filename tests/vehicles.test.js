@@ -76,7 +76,7 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     node.name = name;
     parent.add(node);
   }
-  const batches = createVehicleBatches(scene);
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
   const warmRoot = batches.warm(source, false);
   const warmed = [...warmRoot.children];
   const cars = [-1.5, 1.5].map(x => {
@@ -132,6 +132,84 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     batches.dispose();
     glass.dispose();
     paint.dispose();
+    geometry.dispose();
+  }
+});
+
+test('one material draw keeps each wheel pivot and each car lamp value independent', () => {
+  const scene = new THREE.Scene();
+  const source = new THREE.Group();
+  const geometry = new THREE.BoxGeometry();
+  geometry.clearGroups();
+  const body = new THREE.MeshStandardMaterial({ name: 'Paint' });
+  const lens = new THREE.MeshStandardMaterial({ emissive: 'red' });
+  const node = (name, parent, material) => {
+    const mesh = material ? new THREE.Mesh(geometry, material) : new THREE.Group();
+    mesh.name = name;
+    parent.add(mesh);
+    return mesh;
+  };
+  node('Body', source, body);
+  node('TireFL', node('Wheel_FL', source), body);
+  node('TireFR', node('Wheel_FR', source), body);
+  node('Lamp_Tail_L', source, lens);
+  node('Lamp_Tail_R', source, lens);
+  const batches = createVehicleBatches(scene, { sharedPivots: true, sharedLamps: true });
+  try {
+    const stage = batches.warm(source, false);
+    const [paint, lamp] = stage.children;
+    const shader = { uniforms: {}, vertexShader: '' };
+    paint.material.onBeforeCompile(shader);
+    const pivots = shader.uniforms.vehiclePivots.value;
+    const cars = [-1.5, 1.5].map((x, i) => {
+      const root = source.clone();
+      root.position.set(x, 0, -6);
+      root.getObjectByName('Wheel_FL').position.y = i + 0.25;
+      root.getObjectByName('Wheel_FR').position.y = i + 0.5;
+      const material = lens.clone();
+      material.emissiveIntensity = i * 3;
+      root.getObjectByName('Lamp_Tail_L').material = material;
+      root.getObjectByName('Lamp_Tail_R').material = material;
+      scene.add(root);
+      const toggle = batches.bind(root, source, '#1144aa', false);
+      toggle(true);
+      return { root, toggle, material };
+    });
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    const draw = () => {
+      scene.updateMatrixWorld();
+      camera.updateMatrixWorld();
+      scene.onBeforeRender(null, scene, camera);
+      return scene.children.filter(object => object.isInstancedMesh && object.visible);
+    };
+    assert.deepEqual(draw(), [paint, lamp]);
+    assert.deepEqual([paint.count, lamp.count], [2, 2]);
+    assert.equal(paint.geometry.index.count, 3 * geometry.index.count);
+    assert.equal(lamp.geometry.index.count, 2 * geometry.index.count);
+    assert.deepEqual([13, 29, 45, 61].map(i => pivots.image.data[i]), [0.25, 0.5, 1.25, 1.5]);
+    const emission = new THREE.Color();
+    lamp.getColorAt(0, emission);
+    assert.equal(emission.r, 0);
+    lamp.getColorAt(1, emission);
+    assert.equal(emission.r, 3);
+    const version = pivots.version;
+    draw();
+    assert.equal(pivots.version, version);
+    cars[0].material.emissiveIntensity = 3;
+    const lampVersion = lamp.instanceColor.version;
+    draw();
+    assert.equal(lamp.instanceColor.version, lampVersion + 1);
+    assert.equal(pivots.version, version);
+    cars[0].toggle(false);
+    assert.equal(cars[0].root.getObjectByName('Lamp_Tail_L').layers.mask, 1);
+    assert.equal(cars[0].root.getObjectByName('TireFL').layers.mask, 1);
+    draw();
+    assert.deepEqual([paint.count, lamp.count], [1, 1]);
+    for (const { material } of cars) material.dispose();
+  } finally {
+    batches.dispose();
+    body.dispose();
+    lens.dispose();
     geometry.dispose();
   }
 });

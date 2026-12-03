@@ -1,12 +1,16 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { instancedLampMaterial, lampChannel } from './vehicle-lamp-batches.js';
+import { createVehiclePivots } from './vehicle-pivots.js';
 
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
 export const batchVehicles = params.get('test') !== '1' || params.get('vehicleBatch') !== 'off';
+const mergePivots = params.get('test') !== '1' || params.get('vehiclePivots') !== 'off';
+const mergeLamps = params.get('test') !== '1' || params.get('vehicleLamps') !== 'off';
 
 const paint = material => material.name === 'Paint' || material.name === 'Paint_DeepPetrol_MetallicClearcoat';
 const wheel = name => /^(?:Wheel|Steer)_(?:FL|FR|RL|RR)$/.test(name);
-const keepSeparate = name => /^(?:Lamp_|Cargo$|CargoVolume$)/.test(name);
+const cargo = name => name === 'Cargo' || name === 'CargoVolume';
 const RESERVE = 8;
 const layout = geometry => JSON.stringify([Boolean(geometry.index), Object.entries(geometry.attributes)
   .map(([name, attribute]) => [name, attribute.itemSize, attribute.normalized,
@@ -27,7 +31,7 @@ function writeInstance(attribute, index, values) {
   return false;
 }
 
-function makeInstances(geometry, material, capacity, tinted) {
+function makeInstances({ geometry, material, tinted, lamp }, capacity) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
   mesh.name = 'Vehicle batches';
   mesh.count = 0;
@@ -36,7 +40,7 @@ function makeInstances(geometry, material, capacity, tinted) {
   mesh.matrixWorldAutoUpdate = false;
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.instanceMatrix.onUpload(() => mesh.instanceMatrix.clearUpdateRanges());
-  if (tinted) {
+  if (tinted || lamp) {
     mesh.setColorAt(0, new THREE.Color());
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     mesh.instanceColor.onUpload(() => mesh.instanceColor.clearUpdateRanges());
@@ -44,10 +48,11 @@ function makeInstances(geometry, material, capacity, tinted) {
   return mesh;
 }
 
-export function createVehicleBatches(scene) {
+export function createVehicleBatches(scene, { sharedPivots = mergePivots, sharedLamps = mergeLamps } = {}) {
   const templates = new WeakMap(), batches = new Set(), cars = new Set(), visibleBatches = new Set();
+  const pivotPools = new Set(), activePivots = new Set();
   const frustum = new THREE.Frustum(), projection = new THREE.Matrix4(), sphere = new THREE.Sphere();
-  const batchMaterials = new Map();
+  const batchMaterials = new Map(), lampMaterials = new Map();
   const beforeRender = scene.onBeforeRender;
 
   // The renderer has updated both the scene and camera matrices at this point.
@@ -58,13 +63,19 @@ export function createVehicleBatches(scene) {
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const car of cars) {
       if (!car.root.visible || !frustum.intersectsSphere(sphere.copy(car.bounds).applyMatrix4(car.root.matrixWorld))) continue;
+      if (car.pivotPool) {
+        car.pivotPool.cars.push(car);
+        activePivots.add(car.pivotPool);
+      }
       for (const part of car.parts) {
         part.batch.instances.push(part);
         visibleBatches.add(part.batch);
       }
     }
+    for (const pivots of activePivots) pivots.update();
+    activePivots.clear();
     for (const batch of visibleBatches) {
-      const { instances, geometry, material, tinted } = batch;
+      const { instances, tinted, lamp } = batch;
       let mesh = batch.mesh;
       if (!instances.length) {
         if (mesh) mesh.visible = false;
@@ -73,7 +84,8 @@ export function createVehicleBatches(scene) {
       }
       if (!mesh || instances.length > mesh.instanceMatrix.count) {
         if (mesh) { mesh.removeFromParent(); mesh.dispose(); }
-        mesh = batch.mesh = makeInstances(geometry, material, Math.max(instances.length, (mesh?.instanceMatrix.count ?? RESERVE / 2) * 2), tinted);
+        const capacity = Math.max(instances.length, (mesh?.instanceMatrix.count ?? RESERVE / 2) * 2);
+        mesh = batch.mesh = makeInstances(batch, capacity);
       }
       if (mesh.parent !== scene) scene.add(mesh);
       mesh.count = instances.length;
@@ -85,6 +97,13 @@ export function createVehicleBatches(scene) {
         matricesChanged = writeInstance(mesh.instanceMatrix, i, matrix) || matricesChanged;
         if (tinted) {
           instance.color.toArray(color);
+          colorsChanged = writeInstance(mesh.instanceColor, i, color) || colorsChanged;
+        }
+        if (lamp) {
+          const { emissive, emissiveIntensity } = instance.lamp;
+          color[0] = emissive.r * emissiveIntensity;
+          color[1] = emissive.g * emissiveIntensity;
+          color[2] = emissive.b * emissiveIntensity;
           colorsChanged = writeInstance(mesh.instanceColor, i, color) || colorsChanged;
         }
       }
@@ -100,19 +119,27 @@ export function createVehicleBatches(scene) {
     source.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(source).getBoundingSphere(new THREE.Sphere());
     bounds.radius += 0.6; // Allow for steering and suspension at the edge of the frustum.
-    const byAnchor = new Map(), omitted = [];
+    const byAnchor = new Map(), lamps = new Map(), omitted = [];
     const inverse = new THREE.Matrix4(), transform = new THREE.Matrix4();
     source.traverseVisible(node => {
       const { geometry, material } = node;
       if (!node.isMesh || node.isSkinnedMesh || node.morphTargetInfluences || node.children.length ||
         !material?.isMaterial || material.transparent || material.transmission || node.castShadow ||
         !geometry.attributes.position || geometry.groups.length || geometry.drawRange.count !== Infinity) return;
-      let anchor = source;
+      let anchor = source, channel = null;
       for (let parent = node; parent !== source; parent = parent.parent) {
-        if (keepSeparate(parent.name) || parent.layers.mask !== 1) return;
+        if (cargo(parent.name) || parent.layers.mask !== 1) return;
+        if (parent.name.startsWith('Lamp_')) {
+          channel = sharedLamps && material.isMeshStandardMaterial && lampChannel(parent.name);
+          if (!channel) return;
+        }
         if (anchor === source && wheel(parent.name)) anchor = parent;
       }
-      if (material.name.startsWith('Lamp_LED') && node.name.startsWith('Aster_')) return;
+      if (material.name.startsWith('Lamp_LED') && node.name.startsWith('Aster_')) {
+        if (!sharedLamps || !material.isMeshStandardMaterial) return;
+        channel ??= 'legacy';
+      }
+      if (channel && anchor !== source) return;
       if (simplified && /^Wheel_[FR][LR]__Cavity_Black$/.test(node.name)) {
         // The released Aster low export still contains the detailed wheel cavity assembly.
         // At long range the separate tire, wheel barrel, rotor and rim fill this silhouette.
@@ -121,34 +148,63 @@ export function createVehicleBatches(scene) {
       }
       transform.multiplyMatrices(inverse.copy(anchor.matrixWorld).invert(), node.matrixWorld);
       if (transform.determinant() <= 0) return;
-      const key = `${material.id}:${layout(geometry)}`;
-      if (!byAnchor.has(anchor)) byAnchor.set(anchor, new Map());
-      const groups = byAnchor.get(anchor);
+      const key = `${material.id}:${layout(geometry)}${channel ? ':' + channel : ''}`;
+      if (!channel && !byAnchor.has(anchor)) byAnchor.set(anchor, new Map());
+      const groups = channel ? lamps : byAnchor.get(anchor);
       if (!groups.has(key)) groups.set(key, { material, nodes: [], geometries: [] });
       const group = groups.get(key);
       group.nodes.push(node.name);
       group.geometries.push(geometry.clone().applyMatrix4(transform));
     });
-    const parts = [];
-    for (const [anchor, groups] of byAnchor) {
-      for (const { material, nodes, geometries } of groups.values()) {
-        const geometry = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries);
-        if (geometries.length > 1) for (const part of geometries) part.dispose();
-        if (!geometry) continue;
-        const tinted = paint(material);
-        if (!batchMaterials.has(material)) {
-          // Three stores the current instancing variant on the material. Sharing the same
-          // instance with ordinary GLTF meshes makes it switch programs and setup repeatedly.
-          const instanced = material.clone();
-          if (tinted) instanced.color.set(0xffffff);
-          batchMaterials.set(material, instanced);
-        }
-        const batch = { geometry, material: batchMaterials.get(material), tinted, instances: [] };
-        batches.add(batch);
-        parts.push({ anchor: anchor === source ? null : anchor.name, nodes, batch });
+    const sharedGroups = new Map(), anchors = new Map();
+    if (sharedPivots) for (const [anchor, groups] of byAnchor) {
+      for (const [key, group] of groups) {
+        if (!group.material.isMeshStandardMaterial || group.material.displacementMap) continue;
+        if (!sharedGroups.has(key)) sharedGroups.set(key, []);
+        sharedGroups.get(key).push({ anchor, groups, group });
       }
     }
-    const result = { bounds, parts, omitted };
+    const combined = [...sharedGroups].filter(([, groups]) => groups.length > 1);
+    for (const [, groups] of combined) for (const { anchor } of groups) {
+      if (anchor !== source && !anchors.has(anchor)) anchors.set(anchor, anchors.size + 1);
+    }
+    const pivotPool = anchors.size ? createVehiclePivots([...anchors.keys()].map(anchor => anchor.name)) : null;
+    if (pivotPool) pivotPools.add(pivotPool);
+    const parts = [], pivotMaterials = new Map();
+    function addPart(anchor, material, nodes, geometries, { movesPivots = false, lamp = false } = {}) {
+      const geometry = geometries.length === 1 ? geometries[0] : mergeGeometries(geometries);
+      if (geometries.length > 1) for (const part of geometries) part.dispose();
+      if (!geometry) return;
+      const tinted = !lamp && paint(material);
+      const materials = lamp ? lampMaterials : movesPivots ? pivotMaterials : batchMaterials;
+      if (!materials.has(material)) {
+        // Keep ordinary, rigid-instance and moving-pivot shader state independent.
+        const instanced = lamp ? instancedLampMaterial(material) : movesPivots ? pivotPool.material(material) : material.clone();
+        if (tinted) instanced.color.set(0xffffff);
+        materials.set(material, instanced);
+      }
+      const batch = { geometry, material: materials.get(material), tinted, instances: [], lamp };
+      batches.add(batch);
+      parts.push({ anchor: anchor === source ? null : anchor.name, nodes, batch });
+    }
+    for (const [key, groups] of combined) {
+      const nodes = [], geometries = [];
+      for (const { anchor, groups: original, group } of groups) {
+        original.delete(key);
+        nodes.push(...group.nodes);
+        for (const geometry of group.geometries) {
+          const slots = new Uint8Array(geometry.attributes.position.count).fill(anchors.get(anchor) ?? 0);
+          geometry.setAttribute('vehiclePivot', new THREE.BufferAttribute(slots, 1));
+          geometries.push(geometry);
+        }
+      }
+      addPart(source, groups[0].group.material, nodes, geometries, { movesPivots: true });
+    }
+    for (const [anchor, groups] of byAnchor) {
+      for (const { material, nodes, geometries } of groups.values()) addPart(anchor, material, nodes, geometries);
+    }
+    for (const { material, nodes, geometries } of lamps.values()) addPart(source, material, nodes, geometries, { lamp: true });
+    const result = { bounds, parts, omitted, pivotPool };
     variants.set(simplified, result);
     return result;
   }
@@ -156,13 +212,20 @@ export function createVehicleBatches(scene) {
   if (batchVehicles) scene.onBeforeRender = render;
   return {
     bind(root, source, paintColor, simplified) {
-      const { parts, omitted, bounds } = template(source, simplified);
+      const { parts, omitted, bounds, pivotPool } = template(source, simplified);
       const tint = new THREE.Color(paintColor);
-      const car = { root, bounds, parts: parts.map(({ anchor, batch }) => ({
-        anchor: anchor ? root.getObjectByName(anchor) : root, batch, color: tint,
-      })) };
-      const nodes = [...parts.flatMap(part => part.nodes), ...omitted].map(name => {
-        const node = root.getObjectByName(name);
+      const car = { root, bounds, pivotPool, pivots: pivotPool?.anchors.map(name => root.getObjectByName(name)), parts: [] };
+      const hidden = omitted.map(name => root.getObjectByName(name));
+      for (const { anchor, batch, nodes } of parts) {
+        const leaves = nodes.map(name => root.getObjectByName(name));
+        const lamp = batch.lamp ? leaves[0].material : null;
+        // A custom binding can split a channel. Keep those original meshes and
+        // their colours if the live materials cannot share one instance slot.
+        if (lamp && leaves.some(node => node.material !== lamp)) continue;
+        car.parts.push({ anchor: anchor ? root.getObjectByName(anchor) : root, batch, color: tint, lamp });
+        hidden.push(...leaves);
+      }
+      const nodes = hidden.map(node => {
         return { node, matrixAutoUpdate: node.matrixAutoUpdate, matrixWorldAutoUpdate: node.matrixWorldAutoUpdate };
       });
       let active = false;
@@ -195,9 +258,11 @@ export function createVehicleBatches(scene) {
     warm(source, simplified) {
       const root = new THREE.Group();
       const identity = new THREE.Matrix4();
-      for (const { batch } of template(source, simplified).parts) {
+      const { parts, pivotPool } = template(source, simplified);
+      pivotPool?.reserve(RESERVE);
+      for (const { batch } of parts) {
         if (batch.mesh) continue;
-        const mesh = batch.mesh = makeInstances(batch.geometry, batch.material, RESERVE, batch.tinted);
+        const mesh = batch.mesh = makeInstances(batch, RESERVE);
         mesh.count = 1;
         mesh.setMatrixAt(0, identity);
         root.add(mesh);
@@ -206,16 +271,21 @@ export function createVehicleBatches(scene) {
     },
     dispose() {
       if (scene.onBeforeRender === render) scene.onBeforeRender = beforeRender;
+      const materials = new Set();
       for (const batch of batches) {
         batch.mesh?.removeFromParent();
         batch.mesh?.dispose();
         batch.geometry.dispose();
+        materials.add(batch.material);
       }
-      for (const material of batchMaterials.values()) material.dispose();
+      for (const material of materials) material.dispose();
+      for (const pivots of pivotPools) pivots.dispose();
       batches.clear();
+      pivotPools.clear();
       cars.clear();
       visibleBatches.clear();
       batchMaterials.clear();
+      lampMaterials.clear();
     },
   };
 }
