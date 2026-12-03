@@ -47,14 +47,14 @@ After Wave A, the coordinator merges and promotes:
 
 | # | Goal | Notes |
 |---|---|---|
-| C1 | **running (Sol)** Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
+| C1 | **done** (a9bbed9…04bb6c5; left: uninterrupted 3–6 min runs unverified, more missions, voiced dialogue) Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
 | C2 | Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
 | C3 | Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
 | C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
 | C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
 | C6 | Motorbikes on Jolt's motorcycle controller, with a rider animation set | needs A6 |
 | C7 | Side activities: taxi, delivery, street races, stunt jumps, collectibles, stats | needs C1 |
-| C8 | Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
+| C8 | **running (Sol)** Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
 | C9 | Car radio with original generated music and DJ voices (Kokoro), police radio chatter | B2 |
 | C10 | Water and boats (Jolt buoyancy), then air vehicles | large |
 | C11 | Pedestrian schedules (commute, nightlife), archetypes and outfits, animals | A5 |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: C1 is done (three missions passed with a wreck and retry each, courier job, three save slots, Wren Flat safehouse, phone on O). Crime smoke still fails the PIT dent check (A3 lane). C8 shops started (Sol), since B4 left ATMs, shop inventory and vehicle ownership open.
 - 2026-12-03: B5 is done (minimap, GPS, pause map, settings, gamepad). Its screenshot shows the player's Aster with no roof, passed to the A3 lane. The rest of Wave B is blocked on A1, A3 or the A6 approval, so C1 missions started (Sol).
 - 2026-12-03: B4 is done and verified with player input. src/vendor differs from gs-main in 11 files because lanes synced from their own branches; reconcile at integration. B6 started (Sol).
 - 2026-12-03 11:10: Opus (A3/A4) and Sonnet (A1/A2) hit the Claude 5-hour limit and were resumed at reset with their uncommitted work. A5 is done. B2 is done, and GameSystems `main` was fast-forwarded to 9562ed7 (sound pass). B4 and B5 started (Sol).
