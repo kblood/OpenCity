@@ -8,6 +8,7 @@ import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
+import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
 
 // `?damageRig=off` drops the per-model part descriptors: every car then crumples through the generic, model-agnostic path alone.
 const RIGS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('damageRig') === 'off' ? {} : vehicleDamageRigs;
@@ -96,8 +97,10 @@ function measureDents(THREE, root, pristine) {
 
 export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const debris = createDamageDebris(options);
+  const batches = batchVehicles && !CAR_VISUAL ? createVehicleBatches(options.scene) : null;
   const loader = new GLTFLoader();
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
+  const sourceRoots = new WeakMap();
   let disposed = false;
 
   function source(file) {
@@ -144,13 +147,18 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     clearDebris: debris.clear,
     get debrisCount() { return debris.active; },
     warmRoots(quality, signal) {
-      const files = new Set(PARKING_WEIGHTS.flatMap(([id]) => {
+      const files = new Map();
+      for (const [id] of PARKING_WEIGHTS) {
         const { definition } = vehicleModel(id);
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
-        return lods.map(lod => vehicleModelFile(definition, lod));
-      }));
+        for (const lod of lods) {
+          const file = vehicleModelFile(definition, lod);
+          if (!files.has(file)) files.set(file, []);
+          if (lod > 0) files.get(file).push(definition.schema === 1 && lod === 2);
+        }
+      }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
-      const pending = Array.from(files, file => source(file).catch(() => {
+      const pending = Array.from(files, ([file, variants]) => source(file).then(root => ({ root, variants })).catch(() => {
         // Leave normal LOD selection free to retry a failed speculative load.
         if (!disposed) sources.delete(file);
         return null;
@@ -158,8 +166,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       return (async function* () {
         for (const next of pending) {
           signal.throwIfAborted();
-          const root = await next;
-          if (root) yield root;
+          const asset = await next;
+          if (!asset) continue;
+          yield asset.root;
+          if (batches) for (const simplified of asset.variants) {
+            const staged = batches.warm(asset.root, simplified);
+            try { yield staged; }
+            finally { for (const instance of staged.children) instance.dispose(); }
+          }
         }
       })();
     },
@@ -173,11 +187,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         definition, THREE, parent,
         async load(file, lod) {
           if (CAR_VISUAL === 'box') {
-            pristine = primitiveCar(definition, lod);
-            return pristine.clone(true);
+            const pristine = primitiveCar(definition, lod);
+            const root = pristine.clone(true);
+            sourceRoots.set(root, pristine);
+            return root;
           }
-          pristine = await source(CAR_VISUAL === 'raw' ? `../raw-vehicles/${definition.id}.glb` : file);
+          const pristine = await source(CAR_VISUAL === 'raw' ? `../raw-vehicles/${definition.id}.glb` : file);
           const root = pristine.clone(true);
+          sourceRoots.set(root, pristine);
           if (definition.schema === 1) {
             // Legacy lamps are written in place by the binding.
             const copies = new Map();
@@ -191,13 +208,17 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           return root;
         },
         release(root) {
+          if (root === batchedRoot) {
+            setBatched?.(false);
+            setBatched = batchedRoot = undefined;
+          }
           if (kit?.root.parent === root) kit.root.removeFromParent();
           damage?.dispose();
           damage = null;
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
-      let requested, state, destroyed, wheelPivots = [], pristine;
+      let requested, state, destroyed, wheelPivots = [], batchedRoot, setBatched, batchable;
 
       const makeDamage = () => createDamageVisual({ THREE, root: visual.root, rig: RIGS[modelId], quality, debris, emit, wheels: WHEEL_NODES });
 
@@ -209,8 +230,10 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         if (!damaged) {
           damage?.dispose();
           damage = null;
+          setBatched?.(batchable);
           return;
         }
+        setBatched?.(false);
         if (!damage) {
           damage = makeDamage();
           for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
@@ -246,6 +269,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           syncDamage();
         },
         impact(detail, next) {
+          setBatched?.(false);
           state = next;
           pose();
           if (!damage && visual.root) {
@@ -270,7 +294,10 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             return node ? [[name, box.setFromObject(node).getCenter(at).applyMatrix4(toModel).toArray().map(v => Math.round(v * 100) / 100)]] : [];
           }));
         },
-        dentField() { return pristine && visual.root && measureDents(THREE, visual.root, pristine); },
+        dentField() {
+          const pristine = sourceRoots.get(visual.root);
+          return pristine && measureDents(THREE, visual.root, pristine);
+        },
         get lod() { return visual.lod; },
         async setLOD(lod) {
           if (requested === lod) return;
@@ -281,6 +308,10 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               const changed = await visual.setLOD(candidate);
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
+              if (batches && visual.lod > 0 && batchedRoot !== visual.root) {
+                batchedRoot = visual.root;
+                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, definition.schema === 1 && visual.lod === 2);
+              }
               syncDamage();
               if (kit) {
                 visual.root.add(kit.root);
@@ -298,6 +329,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         },
         update(next, nextCore) {
           state = next;
+          batchable = !state.destroyed && Object.values(nextCore.parts).every(part => part.fraction === 0) &&
+            (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1));
           visual.update(nextCore, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM, steerRad: state.steerRad });
           if (destroyed !== state.destroyed) {
             destroyed = state.destroyed;
@@ -315,6 +348,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     dispose() {
       disposed = true;
       debris.dispose();
+      batches?.dispose();
       for (const resource of resources) resource.dispose();
       resources.clear();
       sources.clear();
