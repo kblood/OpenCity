@@ -940,7 +940,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
     },
     captureCheckpoint: checkpoint.capture,
-    restoreCheckpoint: checkpoint.restore,
+    restoreCheckpoint(snapshot, missionVehicle) {
+      checkpoint.restore(snapshot);
+      const car = lookup.get(missionVehicle);
+      if (car) car.mission = true;
+    },
     spawnMissionVehicle(position, { modelId, locked }) {
       let id;
       do id = `aster-${++serial}`; while (lookup.has(id));

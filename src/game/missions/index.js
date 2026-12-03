@@ -179,7 +179,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
       };
     },
     capture: () => vehicles.captureCheckpoint(),
-    restore(snapshot) { vehicles.restoreCheckpoint(snapshot); life.clearWanted(); },
+    restore(snapshot) { vehicles.restoreCheckpoint(snapshot, vehicle); life.clearWanted(); },
     enter, finish,
   });
   function start(mission) {
@@ -273,7 +273,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
         showReport('Finish or abandon the mission before using quick-save or quick-load.');
         return true;
       }
-      if (code === 'KeyP') { show('phone'); return true; }
+      if (code === 'KeyO') { show('phone'); return true; }
       if (code !== 'KeyJ') return false;
       if (runner.state().status === 'failed') { runner.retry(); return true; }
       if (runner.mission || vehicles.driving) return false;

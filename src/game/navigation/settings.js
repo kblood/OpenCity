@@ -3,7 +3,7 @@ export const actions = {
   Space: 'Jump / handbrake', ShiftLeft: 'Sprint', KeyF: 'Enter / exit vehicle',
   KeyE: 'Vehicle panel', KeyC: 'Look back', KeyR: 'Reload / reverse',
   KeyH: 'Horn', KeyB: 'Holster weapon', KeyG: 'Recover vehicle',
-  KeyP: 'Phone', KeyJ: 'Mission / safehouse',
+  KeyO: 'Phone', KeyJ: 'Mission / safehouse',
 };
 
 const storageKey = 'opencity.settings';

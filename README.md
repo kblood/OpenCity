@@ -58,12 +58,12 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | Space while driving | Handbrake |
 | Hold C while seated | Look back, then return to the previous view on release |
 | K / L | Quick-save / quick-load this city seed |
-| P | Open contacts, save to the active slot, or open the map |
+| O | Open contacts, save to the active slot, or open the map |
 | J | Start at a mission corona, retry a checkpoint, or use Wren Flat |
 | Esc | Release the mouse |
 | Q | Cycle HIGH → MEDIUM → LOW → MINIMAL |
 
-Open the phone with **P** to call Iona Vale, Neri Moss, Mara Silt, or courier dispatcher Pax Reed.
+Open the phone with **O** to call Iona Vale, Neri Moss, Mara Silt, or courier dispatcher Pax Reed.
 Amber coronas also start jobs. Follow the objective marker and GPS. Press **J** after a mission failure
 to restore its latest objective checkpoint. Mission payouts and completion are autosaved in the active slot.
 At **Wren Flat** northwest of the plaza, the blue ring opens three numbered save slots and

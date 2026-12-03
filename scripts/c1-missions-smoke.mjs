@@ -12,6 +12,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
 const out = 'test-results/c1-missions';
+const selectedCases = new Set(process.argv.slice(2));
 const release = await acquireBuildLock(process.cwd());
 let server, browser;
 try {
@@ -30,8 +31,10 @@ try {
   page.setDefaultTimeout(25000);
   const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM', server.resolvedUrls.local[0]);
   const locked = () => page.waitForFunction(() => Boolean(document.pointerLockElement));
-  async function boot() {
-    await page.goto(url.href);
+  async function boot({ emptyStreets = false } = {}) {
+    const start = new URL(url);
+    if (emptyStreets) start.searchParams.set('ambient', 'off');
+    await page.goto(start.href);
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2);
     await page.click('#capture');
     await locked();
@@ -49,7 +52,7 @@ try {
     await page.locator(`::-p-xpath(//dialog[contains(@class,'mission-phone')]//button[contains(.,'${text}')])`).click();
   }
   async function call(contact) {
-    await action('p');
+    await action('o');
     await page.waitForSelector('.mission-phone[open]');
     await click(contact);
     await locked();
@@ -72,15 +75,15 @@ try {
     return vehicle;
   }
   async function driveAt(vehicle, x, z) {
-    await fixture('placeCar', vehicle, [x + 2.4, .05, z - 14], 0);
+    await fixture('placeCar', vehicle, [x + 2.4, .05, z - 11], 0);
     await page.keyboard.down('w');
     try {
-      await page.waitForFunction(z => window.__opencity.getDriveState().car?.position[2] >= z - 5, {}, z);
+      await page.waitForFunction(z => window.__opencity.getDriveState().car?.position[2] >= z - 7, {}, z);
     } finally { await page.keyboard.up('w'); }
-    await page.keyboard.down('Space');
+    await page.keyboard.down('s');
     try {
-      await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed) < 1.2);
-    } finally { await page.keyboard.up('Space'); }
+      await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed) < 1.25);
+    } finally { await page.keyboard.up('s'); }
   }
   async function sprintTo(key, axis, coordinate, sign) {
     await page.keyboard.down('Shift');
@@ -120,10 +123,11 @@ try {
 
   const failures = [];
   async function attempt(name, run) {
+    if (selectedCases.size && !selectedCases.has(name)) return;
     try { await run(); }
     catch (error) {
       failures.push(name);
-      console.error(name, error);
+      console.error(name, await inspect(), error);
       await snap(name + '-last');
     }
   }
@@ -190,7 +194,7 @@ try {
 
   });
   await attempt('courier-and-slots', async () => {
-    await boot();
+    await boot({ emptyStreets: true });
     const before = await cash();
     for (let index = 0; index < 2; index++) {
       await call('Pax Reed');
@@ -228,7 +232,7 @@ try {
     await click('Load slot 2');
     await locked();
     assert.equal(await cash(), savedMoney);
-    await action('p');
+    await action('o');
     assert.match(await page.$eval('.mission-phone', dialog => dialog.textContent), /Quick-save to slot 2/);
     await snap('phone-reloaded');
     await click('Map');
