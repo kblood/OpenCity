@@ -58,6 +58,7 @@ const WHEEL_NODES = WHEEL_NAMES.flatMap(label => [`Steer_${label}`, `Wheel_${lab
 const FAR_GLASS = typeof location === 'undefined' || new URLSearchParams(location.search).get('farGlass') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
+const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
 
 // Compares a dented clone with its pristine source node by node. Returns the displaced vertices' centroid and mean
 // displacement in the clone's own (model) space; dents leave untouched geometry shared with the source.
@@ -154,7 +155,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         for (const lod of lods) {
           const file = vehicleModelFile(definition, lod);
           if (!files.has(file)) files.set(file, []);
-          if (lod > 0) files.get(file).push(definition.schema === 1 && lod === 2);
+          if (lod > 0) files.get(file).push(simplifyFarWheels(id, lod));
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
@@ -182,7 +183,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       const inverse = new THREE.Quaternion();
       const service = Object.keys(SERVICES).find(role => SERVICES[role].modelId === modelId && SERVICES[role].paint === paint);
       const kit = service ? createServiceKit(service, definition.dimensionsM) : null;
-      let damage;
+      let damage, damageRoot;
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file, lod) {
@@ -213,14 +214,21 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             setBatched = batchedRoot = undefined;
           }
           if (kit?.root.parent === root) kit.root.removeFromParent();
-          damage?.dispose();
-          damage = null;
+          if (root === damageRoot) clearDamage();
           for (const material of instanceMaterials.get(root)?.values() ?? []) material.dispose();
         },
       });
       let requested, state, destroyed, wheelPivots = [], batchedRoot, setBatched, batchable;
 
-      const makeDamage = () => createDamageVisual({ THREE, root: visual.root, rig: RIGS[modelId], quality, debris, emit, wheels: WHEEL_NODES });
+      function makeDamage() {
+        damageRoot = visual.root;
+        damage = createDamageVisual({ THREE, root: damageRoot, rig: RIGS[modelId], quality, debris, emit, wheels: WHEEL_NODES });
+      }
+
+      function clearDamage() {
+        damage?.dispose();
+        damage = damageRoot = null;
+      }
 
       function syncDamage() {
         pose();
@@ -228,14 +236,13 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         // A crash can crumple the body while costing no health (the crush starts at a far lower delta-v than damage does).
         const damaged = state.health < 1 || impacts?.()?.size > 0;
         if (!damaged) {
-          damage?.dispose();
-          damage = null;
+          clearDamage();
           setBatched?.(batchable);
           return;
         }
         setBatched?.(false);
         if (!damage) {
-          damage = makeDamage();
+          makeDamage();
           for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
@@ -257,15 +264,11 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       return {
         get root() { return visual.root; },
         emergencyLights(active, now) { kit?.lamps(active, now); },
-        resetDamage() {
-          damage?.dispose();
-          damage = null;
-        },
+        resetDamage: clearDamage,
         setQuality(next) {
           if (quality === next) return;
           quality = next;
-          damage?.dispose();
-          damage = null;
+          clearDamage();
           syncDamage();
         },
         impact(detail, next) {
@@ -273,7 +276,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           state = next;
           pose();
           if (!damage && visual.root) {
-            damage = makeDamage();
+            makeDamage();
             // Earlier hits first (a rebuilt visual has none of them yet). The host records this hit before calling impact(), so it is
             // the last entry: skip it here and let apply() below dent it once (a shot without a crash id would otherwise land twice).
             const earlier = [...impacts?.()?.values() ?? []];
@@ -310,7 +313,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
               if (batches && visual.lod > 0 && batchedRoot !== visual.root) {
                 batchedRoot = visual.root;
-                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, definition.schema === 1 && visual.lod === 2);
+                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod));
               }
               syncDamage();
               if (kit) {
@@ -329,7 +332,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         },
         update(next, nextCore) {
           state = next;
-          batchable = !state.destroyed && Object.values(nextCore.parts).every(part => part.fraction === 0) &&
+          batchable = Boolean(batches) && !state.destroyed && Object.values(nextCore.parts).every(part => part.fraction === 0) &&
             (!state.tires || WHEEL_NAMES.every(wheel => state.tires[wheel].radiusScale === 1));
           visual.update(nextCore, { tires: state.tires ?? null, tireRideDropM: state.tireRideDropM, steerRad: state.steerRad });
           if (destroyed !== state.destroyed) {
