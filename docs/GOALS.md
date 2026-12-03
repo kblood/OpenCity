@@ -1,0 +1,75 @@
+# OpenCity — active goals and lane tracker
+
+The coordinator checks this file every 30 minutes, after the play-test of 2026-12-03. Each goal has
+acceptance criteria that a player can see. A lane is done only when its **player check** passes:
+- The real game boots at default quality on the hardware GPU.
+- Real key and mouse input drives it.
+- Screenshots come from several camera angles, and the agent has looked at them and described them honestly.
+- Every quality tier is checked.
+
+Green unit tests or staged smokes alone are not "done".
+
+Status values: `running` · `review` (waiting for the user) · `merge` (verified, waiting for the coordinator to merge or promote) · `done` · `queued`.
+
+## Wave A: fix what the play-test found (running)
+
+| # | Goal | Player-visible acceptance | Lane | Status |
+|---|---|---|---|---|
+| A1 | **Solid cars** | Driving into parked, moving, stopped, police and truck targets at 30 and 60 km/h never passes through, on every tier and on both physics backends. | Sonnet: pass-through + drivers | running |
+| A2 | **Every traffic car has a driver** | Every moving traffic car in view shows a seated driver (and passengers where seated) at any distance where the car is visible. A carjack ejects them. | Sonnet: pass-through + drivers | running |
+| A3 | **Visible crumpling, any model** | Find the root cause of "zero dents in live play". Deformation is model-agnostic: attach to any vehicle mesh and it crumples where hit, with descriptors as optional extras. The rammed door and the rammer's front visibly cave in from any angle. It is proven on all five cars with descriptors off, on one unprepared GLB and on a box car. | Opus: deformation + S-reverse | running |
+| A4 | **S reverses** | Holding S brakes, then reverses below about 1 m/s. W brakes when moving backwards. README updated. | Opus: deformation + S-reverse | running |
+| A5 | **The city feels alive** | Busy sidewalks on every visible street (target 40/24/12/6 walkers per tier, measured). Distant walkers animate. Groups, idle activities (chat, bench, phone) and props. Every nearby road has moving cars, plus small events (honk, jaywalk, pull-out). HIGH p95 stays at about 16.8 ms. | Sol: city life | running |
+| A6 | **Animation system and car entry** | A model-agnostic `anim-graph` GameSystems extension: masked layers, additive layers, inertialized blending, a state machine, timeline events, interaction anchors with motion warping and IK (one clip fits the Vireo, Halden and Tolvan), paired carjack actions, tiers. Aster entry, idle, exit and driver pull-out on a review page. | Opus: anim-graph | running → **review** (user gate) |
+
+After Wave A, the coordinator merges and promotes:
+- GameSystems branches go into `main` (worktree `temp/gs-main`).
+- The OpenCity work is on master.
+- The two-backend browser matrix runs on a quiet machine.
+- The user gets a short "what to try" note.
+
+## Wave B: complete the first playable loop (queued, start as Wave A lanes free up, at most 4 lanes)
+
+| # | Goal | Depends on | Plan phase |
+|---|---|---|---|
+| B1 | Integrate anim-graph into OpenCity: player entry and exit, a visible seated player, carjack pull-out of the driver and passengers, NPC carjacks, police extraction, bailing out at speed | A6 approved by the user, A2 | P6 / P6b |
+| B2 | Sound pass: engine synth, tyre squeal, crash by material, doors, horn, sirens, footsteps, city ambience | — | P8 |
+| B3 | Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
+| B4 | Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
+| B5 | Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
+| B6 | Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
+| B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
+| B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
+| B9 | Crash replay and photo mode (last 20 s) | A3 | new |
+
+## Wave C: grow into a full open-world crime game (backlog, ordered)
+
+| # | Goal | Notes |
+|---|---|---|
+| C1 | Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
+| C2 | Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
+| C3 | Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
+| C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
+| C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
+| C6 | Motorbikes on Jolt's motorcycle controller, with a rider animation set | needs A6 |
+| C7 | Side activities: taxi, delivery, street races, stunt jumps, collectibles, stats | needs C1 |
+| C8 | Shops and interiors: a convenience store, an ammo shop, a respray and repair garage, clothing | B4 |
+| C9 | Car radio with original generated music and DJ voices (Kokoro), police radio chatter | B2 |
+| C10 | Water and boats (Jolt buoyancy), then air vehicles | large |
+| C11 | Pedestrian schedules (commute, nightlife), archetypes and outfits, animals | A5 |
+| C12 | Automatic quality tier from frame time, multithreaded Jolt where cross-origin isolation allows it, the WebGPU experiment | PG |
+| C13 | Accessibility: remapping, subtitles, colour-blind HUD, reduced motion, aim assist | B5 |
+| C14 | Late backlog: a left-hand-drive fleet ([BACKLOG_LHD_FLEET.md](BACKLOG_LHD_FLEET.md)) | user decision: late only |
+
+## Standing rules for every lane
+
+- GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
+- OpenCity: commit exact paths only. Take the shared `.build-lock` for builds and browser runs. Each lane uses its own ports, and none touches 5173 (the user's dev server).
+- Never push without the user's agreement. Use original content only. Every system has four quality tiers and near-zero idle cost.
+- Reusable systems go into GameSystems as standalone, model-agnostic extensions (vehicles, damage, animation). OpenCity keeps a thin game layer.
+
+## Loop log
+
+The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
+
+- 2026-12-03: loop set up. Wave A running: Opus deformation, Sonnet pass-through and drivers, Sol city life, Opus anim-graph.

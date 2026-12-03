@@ -49,6 +49,8 @@ built on **GameSystems**. Original city, characters, vehicles and names — noth
 
 Waves run at most 3 agents in parallel. P0 and P1 are independent (different repos) and run first.
 
+**Active goals and the 30-minute coordinator loop: [GOALS.md](GOALS.md).**
+
 ## Roadmap after P5 (planned 2026-12-01, not started)
 
 Built from the playtest feedback on 2026-12-01 and four research documents:
