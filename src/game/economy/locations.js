@@ -3,7 +3,7 @@ export function economyLocations(city) {
   const homeStreet = city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
   return {
     store: [x - 3, 0.16, z + 5],
-    armory: [x + 4.5, 0.16, z - 12.75],
+    armory: [x + 11.25, 0.16, z + 5],
     atms: [[x - 6, 0.16, z - 16.5], [x + 15.8, 0.16, z + 13]],
     respray: [x - 13.5, 0.17, z - 4.4],
     homeBay: [homeStreet + 6.35, 0.16, homeStreet + 12],

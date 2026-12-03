@@ -138,6 +138,7 @@ try {
   await page.goto(`http://127.0.0.1:${port}/?test=1&debug=1&seed=1704${opts.perf === 'on' ? '&perf=1' : ''}&trace=1&quality=${opts.quality}${opts.warmup === 'off' ? '&activationWarmup=off' : ''}`);
   const wait = async (predicate, ...args) => { (await page.waitForFunction(predicate, { polling: 100, timeout: 120_000 }, ...args)).dispose(); };
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const capture = async () => { await page.click('#capture'); await wait(() => Boolean(document.pointerLockElement)); };
   const fixture = (name, o) => page.evaluate((n, x) => window.__opencityTest.run(n, x), name, o);
   await capture();

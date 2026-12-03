@@ -131,6 +131,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
 
   await open('minimal');
   await capture();
+  await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const flat = await setup('traffic-flat');
   assert.equal((await carState(flat.car)).tires.FL.state, 'flat');
   await waitFor(id => !window.__opencityTest.car(id)?.driver, flat.car);

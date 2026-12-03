@@ -12,6 +12,7 @@ const warmupSeconds = seconds < 120 ? 0 : Math.min(120, Math.floor((seconds - 60
 await run('b', 'leak', async ({ report, open, capture, check, wait, fixture }) => {
   const page = await open('quality=high&perf=1');
   await page.evaluate(() => window.__opencity.waitForActivation());
+  await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   await capture();
   await check('mixed-play-memory', async () => {
     const samples = report.samples = [];
