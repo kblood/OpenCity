@@ -33,7 +33,7 @@ Press **V** or choose **Crash replay** in the pause menu to watch the last 20 se
 
 Press **Z** or choose **Photo mode** to freeze the scene. Drag to look, use **WASD** to move, **Q** and **E** to descend and rise, and **Shift** to move faster. Set field of view, roll and exposure, or enable depth of field on High and Medium. **Save PNG** downloads the scene without the interface.
 
-With a standard gamepad, use the left stick to move or steer and the right stick to look. LT aims or brakes, RT fires or accelerates, A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
+With a standard gamepad, use the left stick to move or steer and the right stick to look. On foot, LT blocks with fists or aims with a firearm, and RT punches or fires. In a car, LT brakes and RT accelerates. A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
 
 - Aim a firearm at a civilian with right mouse, or press **U** within reach, to demand their wallet. A recent punch prioritizes that civilian for an unarmed demand. Walk over cash to collect it.
 - Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush.
