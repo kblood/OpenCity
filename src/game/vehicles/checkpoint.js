@@ -160,20 +160,21 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
     },
   });
   if (economy) checkpoint.register('economy', economy);
+  function restore(snapshot) {
+    if (economy && snapshot?.state && Object.keys(snapshot.state).length === 1 && Object.hasOwn(snapshot.state, 'driving')) {
+      snapshot = { ...snapshot, state: { ...snapshot.state, economy: { version: 1, cash: STARTING_CASH } } };
+    }
+    checkpoint.restore(snapshot);
+  }
   return {
+    capture: checkpoint.capture,
+    restore,
     save() { localStorage.setItem(key, checkpoint.encode()); },
     load() {
       const saved = localStorage.getItem(key);
       if (saved === null) return false;
-      let encoded = saved;
-      if (economy && saved.length <= 1_000_000) {
-        const legacy = JSON.parse(saved);
-        if (legacy?.state && Object.keys(legacy.state).length === 1 && Object.hasOwn(legacy.state, 'driving')) {
-          legacy.state.economy = { version: 1, cash: STARTING_CASH };
-          encoded = JSON.stringify(legacy);
-        }
-      }
-      checkpoint.restore(checkpoint.decode(encoded));
+      if (saved.length > 2 * 1024 * 1024) throw new RangeError('Checkpoint text exceeds budget');
+      restore(JSON.parse(saved));
       return true;
     },
     dispose: checkpoint.dispose,

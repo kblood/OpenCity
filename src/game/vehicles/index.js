@@ -372,7 +372,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function parkedInfo(car) {
-    if (!car?.state || car.ambient || car.driver || car.id === ownCar || interaction.id === car.id || carjack.state?.id === car.id) return null;
+    if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || interaction.id === car.id || carjack.state?.id === car.id) return null;
     const { state } = car;
     if (state.destroyed || state.engineFire || car.state.engineStage !== 'clean' || !stopped(state) || upY(state) < 0.75) return null;
     if (WHEEL_NAMES.some(wheel => state.tires[wheel].state !== 'intact')) return null;
@@ -938,6 +938,24 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         }
         collectBeam?.(car.visual.root, observer);
       }
+    },
+    captureCheckpoint: checkpoint.capture,
+    restoreCheckpoint: checkpoint.restore,
+    spawnMissionVehicle(position, { modelId, locked }) {
+      let id;
+      do id = `aster-${++serial}`; while (lookup.has(id));
+      const car = { id, position, yaw: Math.PI, modelId, paint: '#326f91', mission: true };
+      lookup.set(id, car);
+      cars.push(car);
+      addCar(car, 'low');
+      if (locked) lockDoors(id, true);
+      return id;
+    },
+    releaseMissionVehicle(id) {
+      const car = lookup.get(id);
+      if (!car) return;
+      if (interaction.id === id) car.mission = false;
+      else forget(car);
     },
     quickSave() {
       checkpoint.save();

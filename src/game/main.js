@@ -23,6 +23,7 @@ import { loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
 import { mountNavigationHud } from './navigation/hud.js';
+import { mountMissions } from './missions/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -118,7 +119,7 @@ async function start() {
   const traceActivation = test && params.get('activationTrace') === '1';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD;
+  let player, vehicles, combat, life, economy, moneyHUD, missions;
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta));
   let perf;
   let perfRequested = params.get('perf') === '1';
@@ -330,6 +331,7 @@ async function start() {
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
+    missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
@@ -360,7 +362,7 @@ async function start() {
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
-    if (active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
+    if (active || missions?.active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
       const next = Math.min(idleAt, vehicleOrbit.wakeAt, now + 2500);
@@ -404,6 +406,7 @@ async function start() {
   function action(code, shifted) {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
+      if (missions?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -434,6 +437,7 @@ async function start() {
     stopClock();
     perf?.dispose();
     clearTimeout(messageTimer);
+    missions?.dispose();
     input.dispose();
     navigationHud?.dispose();
     navigation.dispose();
@@ -534,6 +538,25 @@ async function start() {
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
+    missions = mountMissions({
+      parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
+      clock: timeWeather, subtitles: () => preferences.subtitles,
+      openMap: () => navigationHud.menu.toggle(),
+      pause(paused, resume) {
+        if (paused) {
+          pausedAt = performance.now();
+          input.setEnabled(false);
+          stopClock();
+        } else {
+          pausedDuration += performance.now() - pausedAt;
+          pausedAt = undefined;
+          input.setEnabled(true);
+          if (resume && !gamepad?.using) input.capture();
+          dirty = true;
+          wake();
+        }
+      },
+    });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,
@@ -574,6 +597,16 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.missionFixture = {
+        wreck() {
+          const id = missions.inspect().vehicle;
+          if (!id) throw new Error('No mission vehicle to wreck');
+          vehicles.wreck(id, vehicles.combatCar(id).position);
+          wake();
+        },
+        leave() { vehicles.respawn(city.spawns.player); wake(); },
+        clearWanted() { life.clearWanted(); wake(); },
+      };
       scenarios.api.moneyFixture = {
         person: test.placeWalletPerson,
         arrestOfficer() {
@@ -628,6 +661,7 @@ async function start() {
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        missions: missions.inspect,
         getFrameCount: () => renders,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),

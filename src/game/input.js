@@ -102,7 +102,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     onKeyboard();
     const code = codeOf(event);
     if (code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM'].includes(code)) {
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyP', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM'].includes(code)) {
       if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }

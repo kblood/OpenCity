@@ -450,6 +450,21 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return nearest;
     },
     clearWanted() { wanted.clear(); removePolice(); },
+    spawnMissionRival(point) {
+      const lane = traffic.nearestLane(point);
+      if (!lane) return null;
+      const car = traffic.spawn(lane.id, lane.length * .35, { role: 'civilian', speed: 8 });
+      if (!car) return null;
+      traffic.setPursuit(car.id, { pace: 1.16 });
+      traffic.setPriority(car.id, true);
+      traffic.setIntercept(car.id, () => {
+        const { x, z } = vehicles.target;
+        return { x, z, speed: 14 };
+      });
+      return car.id;
+    },
+    missionRival: id => traffic.get(id)?.pose,
+    removeMissionRival: id => traffic.remove(id, 'mission-ended'),
     get active() { return active; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); },

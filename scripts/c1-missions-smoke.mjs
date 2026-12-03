@@ -1,0 +1,188 @@
+import { existsSync } from 'node:fs';
+import { mkdir } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+].find(existsSync);
+const out = 'test-results/c1-missions';
+const release = await acquireBuildLock(process.cwd());
+let server, browser;
+try {
+  const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
+  assert.equal(build.status, 0, 'Vite build');
+  await mkdir(out, { recursive: true });
+  server = await preview({ preview: { host: '127.0.0.1', port: 5564, strictPort: true } });
+  browser = await puppeteer.launch({
+    executablePath: chrome, headless: true,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
+    defaultViewport: { width: 1280, height: 800 },
+  });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
+  page.setDefaultTimeout(25000);
+  const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM', server.resolvedUrls.local[0]);
+  const locked = () => page.waitForFunction(() => Boolean(document.pointerLockElement));
+  async function boot() {
+    await page.goto(url.href);
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2);
+    await page.click('#capture');
+    await locked();
+  }
+  const action = key => page.keyboard.press(key);
+  const inspect = () => page.evaluate(() => window.__opencity.missions());
+  const cash = () => page.evaluate(() => window.__opencity.economy.cash);
+  const objective = type => page.waitForFunction(type => window.__opencity.missions().objective === type, {}, type);
+  const result = type => page.waitForSelector(`.mission-hud[data-result="${type}"]`, { visible: true });
+  const snap = name => page.screenshot({ path: `${out}/${name}.png` });
+  const place = (position, yaw = 0) => page.evaluate(({ position, yaw }) => window.__opencity.player.teleport({ position, yaw }), { position, yaw });
+  const fixture = (method, ...args) => page.evaluate(({ method, args }) => window.__opencityTest[method](...args), { method, args });
+  const missionFixture = method => page.evaluate(method => window.__opencityTest.missionFixture[method](), method);
+  async function click(text) {
+    await page.locator(`::-p-xpath(//dialog[contains(@class,'mission-phone')]//button[contains(.,'${text}')])`).click();
+  }
+  async function call(contact) {
+    await action('p');
+    await page.waitForSelector('.mission-phone[open]');
+    await click(contact);
+    await locked();
+  }
+  async function failure(name) {
+    await missionFixture('wreck');
+    await result('failed');
+    await snap(name + '-failed');
+    await action('j');
+    await page.waitForFunction(() => window.__opencity.missions().state === 'active');
+  }
+  async function enter() {
+    const { vehicle } = await inspect();
+    await fixture('approachSeat', vehicle, 'driver');
+    await action('f');
+    await page.waitForFunction(id => window.__opencityTest.player().car === id, {}, vehicle);
+    await page.keyboard.down('w');
+    await delay(350);
+    await page.keyboard.up('w');
+    return vehicle;
+  }
+  async function driveAt(vehicle, x, z) {
+    await fixture('placeCar', vehicle, [x, .05, z], 0);
+    await page.keyboard.down('w');
+    await delay(425);
+    await page.keyboard.up('w');
+    await page.keyboard.down('s');
+    await delay(160);
+    await page.keyboard.up('s');
+  }
+  async function pass(name) {
+    await result('passed');
+    await snap(name + '-passed');
+    console.log(name, 'passed, cash', await cash());
+  }
+
+  await boot();
+  console.log('GPU', await page.evaluate(() => {
+    const gl = document.querySelector('#game canvas').getContext('webgl2');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  }));
+  for (const tier of ['MEDIUM', 'LOW', 'MINIMAL', 'HIGH']) {
+    await page.waitForFunction(tier => document.querySelector('#quality').textContent === tier, {}, tier);
+    await snap('city-' + tier.toLowerCase());
+    await action('q');
+  }
+
+  await call('Iona Vale');
+  await failure('glass');
+  await place([55.3, .16, -76]);
+  await objective('eliminate');
+  await page.waitForFunction(() => window.__opencity.missions().actor);
+  const { actor } = await inspect();
+  const guard = await fixture('person', actor);
+  await place([guard.position[0], .16, guard.position[2] + 5], Math.PI);
+  await action('1');
+  await page.mouse.down({ button: 'right' });
+  for (let shot = 0; shot < 8 && (await inspect()).objective === 'eliminate'; shot++) {
+    await fixture('aimAt', [guard.position[0], guard.position[1] + 1.35, guard.position[2]]);
+    await page.mouse.click(640, 400);
+    await delay(330);
+  }
+  await page.mouse.up({ button: 'right' });
+  await objective('enter');
+  const coupe = await enter();
+  await driveAt(coupe, -96, 48);
+  await objective('deliver');
+  await driveAt(coupe, -96, 95);
+  await pass('glass');
+
+  await missionFixture('leave');
+  await call('Neri Moss');
+  await failure('address');
+  await place([-40.7, .16, 20]);
+  await objective('follow');
+  await place([-40.7, .16, 7]);
+  await objective('enter');
+  const halden = await enter();
+  await objective('survive');
+  await driveAt(halden, 144, 48);
+  await objective('escape');
+  await driveAt(halden, 96, -96);
+  await objective('loseWanted');
+  await missionFixture('clearWanted');
+  await objective('deliver');
+  await driveAt(halden, 96, 48);
+  await pass('address');
+
+  await missionFixture('leave');
+  await call('Mara Silt');
+  await failure('manifest');
+  await place([103.3, .16, 68]);
+  await objective('enter');
+  const truck = await enter();
+  await driveAt(truck, -96, -96);
+  await objective('deliver');
+  await driveAt(truck, -96, 96);
+  await pass('manifest');
+
+  await missionFixture('leave');
+  const before = await cash();
+  for (let index = 0; index < 2; index++) {
+    await call('Pax Reed');
+    await place([7.3, .16, 20]);
+    await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('courier drop'));
+    await place([55.3, .16, -76]);
+    await page.keyboard.down('w');
+    await delay(200);
+    await page.keyboard.up('w');
+    await pass('courier-' + (index + 1));
+  }
+  assert.equal(await cash() - before, 265);
+  await place([-40.7, .16, -28]);
+  await action('j');
+  await page.waitForSelector('.mission-phone[open]');
+  await click('Save in slot 2');
+  await snap('save-slots');
+  const savedMoney = await cash();
+  await boot();
+  await place([-40.7, .16, -28]);
+  await action('j');
+  await click('Load slot 2');
+  await locked();
+  assert.equal(await cash(), savedMoney);
+  await action('p');
+  assert.match(await page.$eval('.mission-phone', dialog => dialog.textContent), /Glass Invoice ✓/);
+  await snap('phone-reloaded');
+  assert.deepEqual(errors, []);
+} finally {
+  try { await browser?.close(); }
+  finally {
+    try { await new Promise(resolve => server ? server.httpServer.close(resolve) : resolve()); }
+    finally { release(); }
+  }
+}

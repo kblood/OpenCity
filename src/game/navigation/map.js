@@ -69,7 +69,11 @@ export function createMapView(city, navigation, settings) {
     for (const point of state.police) blip(point, wanted.stars && !settings.reducedMotion && now % 650 > 325
       ? '#fff4dc' : colors.police, 4, true);
     for (const point of state.crimes) blip(point, colors.crime, 3.5);
-    for (const point of state.markers) blip(point, ['shop', 'store', 'respray'].includes(point.kind) ? '#f1d393' : '#d4a9ff', 4, true);
+    for (const point of state.markers) {
+      const color = { 'mission-enemy': colors.crime, 'mission-target': '#fae08a',
+        'mission-objective': colors.route, 'mission-start': '#efbc65', safehouse: '#9fe5fa' }[point.kind];
+      blip(point, color ?? (['shop', 'store', 'respray'].includes(point.kind) ? '#f1d393' : '#d4a9ff'), 4, true);
+    }
     blip(state.car, '#9ccaff', 4, true);
     blip(waypoint, colors.route, 5);
     ctx.translate(state.position.x, state.position.z);

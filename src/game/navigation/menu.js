@@ -8,7 +8,7 @@ const fields = [
   ['invertY', 'Invert vertical look'], ['fov', 'Field of view', [45, 80, 1]],
   ['shake', 'Camera shake'], ['reducedMotion', 'Reduced motion'],
   ['hudScale', 'HUD scale', [.8, 1.4, .05]], ['accessibleColors', 'Colour-blind-safe map'],
-  ['subtitles', 'Subtitles (reserved for dialogue)'],
+  ['subtitles', 'Subtitles'],
 ];
 
 export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel }) {

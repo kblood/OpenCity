@@ -8,7 +8,7 @@ export const actions = {
 const storageKey = 'opencity.settings';
 const defaults = {
   quality: 'AUTO', sensitivity: 1, invertY: false, fov: 59, shake: true,
-  reducedMotion: false, subtitles: false, hudScale: 1, accessibleColors: false, bindings: {},
+  reducedMotion: false, subtitles: true, hudScale: 1, accessibleColors: false, bindings: {},
 };
 
 export function loadSettings() {
