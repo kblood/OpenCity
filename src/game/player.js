@@ -111,15 +111,21 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     const cos = Math.cos(heading);
     const side = melee?.dodge ? -melee.dodge : move.x;
     const forward = melee?.dodge ? 0 : move.y;
-    const vx = (forward * sin - side * cos) * speed;
-    const vz = (forward * cos + side * sin) * speed;
+    let vx = (forward * sin - side * cos) * speed;
+    let vz = (forward * cos + side * sin) * speed;
+    if (melee?.anchor) {
+      const dx = melee.anchor.x - before[0], dz = melee.anchor.z - before[2];
+      const gain = Math.min(24, 4 / Math.max(.001, Math.hypot(dx, dz)));
+      vx = dx * gain;
+      vz = dz * gain;
+    }
     const [x, , z] = physics.velocity(handle).linear;
     const dvx = vx - x;
     const dvz = vz - z;
     const delta = Math.hypot(dvx, dvz);
     const blend = delta > 0 ? Math.min(1, (grounded ? 36 : 13) * FIXED_STEP / delta) : 0;
     let jump = 0;
-    if (!melee?.immobilized && !melee?.dodge && bufferedJump > 0 && (grounded || grace > 0)) {
+    if (!melee?.immobilized && !melee?.dodge && !melee?.anchor && bufferedJump > 0 && (grounded || grace > 0)) {
       jump = 5.2 - physics.velocity(handle).linear[1];
       grounded = false;
       bufferedJump = grace = 0;
@@ -180,7 +186,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       animator.update(dt);
       if (melee || wasMelee) {
         meleePose ??= createMeleePose(measureCharacter(character, { skin: false }));
-        const layer = meleePose(animator.lastPose(), melee ?? {}, dt, melee?.tier ?? 'MEDIUM');
+        const layer = meleePose(animator.lastPose(), { ...melee, moving: Math.min(1, speed / .85), airborne: !grounded },
+          dt, melee?.tier ?? 'MEDIUM');
         if (layer) {
           character.applyPose(layer);
           character.root.position.fromArray(layer.root);
@@ -263,7 +270,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     teleport,
     readInput, beforeStep, afterStep, renderPose,
     get active() {
-      return !seated && (!grounded || stagger > 0 || melee?.dodge || move.lengthSq() > 0 || bufferedJump > 0 ||
+      return !seated && (!grounded || stagger > 0 || melee?.dodge || melee?.anchor || move.lengthSq() > 0 || bufferedJump > 0 ||
         Math.hypot(lastVelocity[0], lastVelocity[2]) > 0.015);
     },
     get settling() { return !seated && (wasMelee || gait !== 'idle' || idleFor <= IDLE_FADE); },

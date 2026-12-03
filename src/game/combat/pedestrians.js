@@ -627,7 +627,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.reactor = react(actor, !actor.meleeReactor &&
           actors.filter(person => person.reactor?.ragdollEnabled).length < quality.ragdolls, actor.meleeReactor);
       }
-      actor.reactor.hit({ point, direction, region, impulse });
+      const impact = actor.reactor.hit({ point, direction, region, impulse });
+      if (actor.meleeReactor && impact.downed && !actor.fighter) actor.yaw = Math.atan2(-direction[0], -direction[2]);
       if (actor.reactor.state !== 'standing') actor.fighter?.interrupt(.24);
     }
     changed = true;
@@ -730,7 +731,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const last = actor.lastPose ?? { x: position.x, y: position.y, z: position.z, now: now - dt };
     const elapsed = Math.min(0.35, Math.max(0, now - last.now));
     const motion = pedestrianMotion(last, position, elapsed, actor.root.rotation.y);
-    const yaw = actor.guard || actor.fighter ? actor.yaw : motion.yaw;
+    const meleeFall = actor.meleeReactor && ['downed', 'recovering', 'inert'].includes(actor.reactor?.state);
+    const yaw = actor.guard || actor.fighter || meleeFall ? actor.yaw : motion.yaw;
     actor.root.rotation.y = yaw;
     actor.renderSpeed = motion.speed;
     actor.clipSpeed = motion.moving ? motion.speed : 0;
@@ -749,12 +751,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (test && !actor.reactor && actor.mode !== 'cower' && elapsed) measureFootSlide(actor, frame, at, yaw, elapsed / steps);
       else actor.contacts = null;
     }
-    if (actor.fighter && (actor.meleePose || actor.fighter.action || actor.fighter.blocking || actor.fighter.staggered)) {
+    const covering = actor.mode === 'cower' && now - actor.struckAt < 5;
+    const meleeLayer = (actor.fighter || covering) && !actor.reactor;
+    if (meleeLayer) {
       actor.meleePose ??= createMeleePose(actor.rig);
-      actor.pose = actor.meleePose(actor.pose, actor.fighter, dt, meleeTier) ?? actor.pose;
+      actor.pose = actor.meleePose(actor.pose, { action: actor.fighter?.action, blocking: actor.fighter?.blocking,
+        staggered: actor.fighter?.staggered, ready: Boolean(actor.fighter), covering,
+        moving: Math.min(1, actor.clipSpeed / .85) }, dt, meleeTier) ?? actor.pose;
     }
     if (!actor.reactor || actor.reactor.state === 'standing') {
-      if (actor.mode === 'cower') Object.assign(actor.pose.joints, COWER);
+      if (actor.mode === 'cower' && !covering) Object.assign(actor.pose.joints, COWER);
       if (actor.mode === 'hands-up') Object.assign(actor.pose.joints, HANDS_UP);
     }
     if (!actor.reactor) {
@@ -762,7 +768,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (actor.mode === 'sit') Object.assign(actor.pose.joints, SIT);
       if (actor.mode === 'hail') Object.assign(actor.pose.joints, HAIL);
       actor.character.root.position.set(0, actor.mode === 'cower' ? -.29 : actor.mode === 'sit' ? -.39 : 0, 0);
-      if (actor.fighter && actor.meleePose) actor.character.root.position.fromArray(actor.pose.root ?? [0, 0, 0]);
+      if (meleeLayer) actor.character.root.position.fromArray(actor.pose.root ?? [0, 0, 0]);
       actor.character.applyPose(actor.pose);
     }
   }
@@ -1317,10 +1323,26 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       for (const actor of actors) {
         if (!actor.reactor || actor.expired) continue;
-        const crouching = actor.mode === 'cower' && actor.reactor.state === 'standing';
-        actor.character.root.position.set(0, crouching ? -.29 : 0, 0);
         const wasDown = actor.reactor.state === 'downed';
-        const result = actor.reactor.update(dt, actor.pose);
+        let result;
+        if (actor.meleeReactor) {
+          result = actor.reactor.reaction.update(dt);
+          actor.meleePose ??= createMeleePose(actor.rig);
+          const inert = result.state === 'inert';
+          const pose = actor.meleePose(actor.pose, {
+            action: actor.fighter?.action, blocking: actor.fighter?.blocking, ready: Boolean(actor.fighter),
+            covering: actor.mode === 'cower' && now - actor.struckAt < 5,
+            staggered: result.state === 'destabilized' || actor.fighter?.staggered,
+            reaction: inert ? 'downed' : result.state, collapse: inert ? 1 : result.collapse, offsets: result.offsets,
+            moving: Math.min(1, actor.clipSpeed / .85),
+          }, dt, meleeTier);
+          actor.character.root.position.fromArray(pose?.root ?? [0, 0, 0]);
+          actor.character.applyPose(pose ?? actor.pose);
+        } else {
+          const crouching = actor.mode === 'cower' && actor.reactor.state === 'standing';
+          actor.character.root.position.set(0, crouching ? -.29 : 0, 0);
+          result = actor.reactor.update(dt, actor.pose);
+        }
         if (!wasDown && result.state === 'downed') {
           if (!actor.meleeReactor) dropWallet(actor);
           if (!actor.guard && !actor.injury && actor.health < 100) emit('combat:pedestrian-downed', { id: actor.id });

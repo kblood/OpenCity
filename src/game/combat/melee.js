@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { createWarp } from '../../vendor/extensions/anim-graph/index.js';
 import { createMelee, createMeleeReaction, MAX_MELEE_FRAME, MELEE_TIERS, MOVES, selectMeleeTarget, targetAngle } from '../../vendor/extensions/melee/index.js';
 import { COLLISION } from '../physics.js';
 
 export const meleeDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const facing = (a, yaw, b) => Math.cos(targetAngle(a, yaw, b));
+
+// Planar body envelopes for the authored lunge and the kneeling victim. The striking arm extends beyond this clearance.
+const TAKEDOWN_BODY_CLEARANCE = .47 + .56;
+const TAKEDOWN_STANDOFF = 1.11;
 
 export function inStrike(from, yaw, to, attack) {
   return Math.abs(from.y - to.y) < .75 && meleeDistance(from, to) <= attack.move.reach &&
@@ -13,8 +18,11 @@ export function inStrike(from, yaw, to, attack) {
 export function createCityMelee({ player, physics, vehicles, ambientTrace, input, pedestrians, damagePlayer, emit }) {
   const reaction = createMeleeReaction({ stability: { destabilizedAt: 1.6, downAt: 4.1, decay: .9 } });
   const from = new THREE.Vector3(), to = new THREE.Vector3();
+  const warp = createWarp(2), warpOffset = new Float32Array(4), anchor = new THREE.Vector3();
+  let pairOrigin = null;
   let time = 0, tier = 'MEDIUM', selected = null, pending = null, dart = 1;
   let combo = 0, comboUntil = 0, assaultUntil = 0, lastResistance = -Infinity, policeContact = -Infinity;
+  let readyUntil = 0;
   let reactionFrame = null, reactionActive = false;
   const stats = { swings: 0, landed: 0, blocks: 0, dodges: 0, breaks: 0, policeHits: 0 };
   const fighter = createMelee({ contact: swing => {
@@ -23,6 +31,8 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     const source = player.visual;
     selected ??= acquire(false, swing.kind === 'takedown');
     const target = selected && pedestrians().melee.target(selected.id, selected.generation);
+    if (swing.kind === 'takedown' && (!pairOrigin || !target?.downed ||
+        meleeDistance(source, target.position) < TAKEDOWN_BODY_CLEARANCE)) return false;
     const yaw = target ? Math.atan2(target.position.x - source.x, target.position.z - source.z) : player.viewYaw;
     const height = swing.move.height;
     from.copy(source).y += height;
@@ -71,6 +81,28 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     return selected;
   }
 
+  function planTakedown() {
+    const source = player.visual;
+    if (!player.getPose().grounded || !acquire(false, true)) return null;
+    const target = selected.position;
+    const distance = meleeDistance(target, source);
+    if (distance < .25 || distance > MOVES.takedown.reach || Math.abs(target.y - source.y) > .25) return null;
+    const x = (target.x - source.x) / distance, z = (target.z - source.z) / distance;
+    const dx = x * (distance - TAKEDOWN_STANDOFF), dz = z * (distance - TAKEDOWN_STANDOFF);
+    for (const side of [-.34, 0, .34]) for (const height of [.45, .95]) {
+      from.set(source.x + z * side, source.y + height, source.z - x * side);
+      to.set(from.x + dx, from.y, from.z + dz);
+      if (obstacle(from, to)) return null;
+    }
+    const ground = physics.raycast([source.x + dx, source.y + .32, source.z + dz],
+      [source.x + dx, source.y - .23, source.z + dz], { mask: COLLISION.city });
+    if (!(ground?.normal[1] > .64)) return null;
+    warp.clear();
+    warp.add(0, 0, 0, 0);
+    warp.add(.28, dx, 0, dz);
+    return source.clone();
+  }
+
   function start(kind, armed) {
     if (reaction.state !== 'standing' || !kind) return;
     if (kind === 'dodge') {
@@ -80,8 +112,7 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     }
     if (kind === 'punch') kind = time < comboUntil ? ['jab', 'cross', 'hook'][combo] : 'jab';
     if (kind === 'whip' && !armed) return;
-    if (kind === 'takedown' && (!acquire(false, true) ||
-        meleeDistance(selected.position, player.visual) > MOVES.takedown.reach)) return;
+    if (kind === 'takedown' && !(pairOrigin = planTakedown())) return;
     if (!fighter.start(kind)) return;
     if (kind !== 'takedown') acquire(false);
     if (kind === 'jab' || kind === 'cross' || kind === 'hook') {
@@ -89,6 +120,7 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       comboUntil = time + 1.1;
     }
     lastResistance = time;
+    readyUntil = armed ? 0 : time + MOVES[kind].duration + .48;
     stats.swings++;
     emit('combat:melee-swing', { kind, source: 'player', id: selected?.id ?? null });
   }
@@ -106,7 +138,7 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       return true;
     },
     setQuality(next) { tier = next; },
-    get active() { return Boolean(fighter.action || fighter.blocking || fighter.staggered || reactionActive); },
+    get active() { return Boolean(fighter.action || fighter.blocking || fighter.staggered || reactionActive || time < readyUntil); },
     get hud() { return selected ? 'Locked · ' + Math.floor(fighter.stamina) : String(Math.floor(fighter.stamina)); },
     get resistingArrest() { return api.assault && time - lastResistance < 3 && time - policeContact > 1.5; },
     get assault() { return time < assaultUntil; },
@@ -146,6 +178,8 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       if (!enabled) {
         fighter.interrupt();
         pending = selected = null;
+        pairOrigin = null;
+        readyUntil = 0;
         player.setMelee(null);
         return false;
       }
@@ -162,22 +196,35 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       const guard = !armed && blocked && reaction.state === 'standing';
       fighter.guard(guard);
       if (fighter.blocking && !before && !fighter.action) acquire(false);
-      if (!fighter.blocking && !fighter.action) selected = null;
-      const dirty = fighter.update(dt) || before !== fighter.blocking;
+      if (fighter.blocking) readyUntil = time + .40;
+      if (armed) readyUntil = 0;
+      const ready = !armed && time < readyUntil;
+      if (!fighter.blocking && !fighter.action && !ready) selected = null;
       const target = selected && pedestrians().melee.target(selected.id, selected.generation);
+      const takedown = fighter.action?.kind === 'takedown' ? fighter.action : null;
+      if (takedown && !takedown.landed && (!target?.downed || takedown.t >= .30 &&
+          meleeDistance(player.visual, target.position) < TAKEDOWN_BODY_CLEARANCE)) fighter.interrupt();
+      const dirty = fighter.update(dt) || before !== fighter.blocking;
+      const pair = Boolean(pairOrigin && fighter.action?.kind === 'takedown');
+      if (pair) {
+        warp.sample(fighter.action.t, warpOffset);
+        anchor.set(pairOrigin.x + warpOffset[0], pairOrigin.y, pairOrigin.z + warpOffset[2]);
+      } else pairOrigin = null;
       if (target && !fighter.action && meleeDistance(target.position, player.visual) > 4) selected = null;
       const direction = target ? Math.atan2(target.position.x - player.visual.x, target.position.z - player.visual.z) : player.viewYaw;
       const dodge = fighter.action?.kind === 'dodge' && fighter.action.t < .265 ? fighter.action.side : 0;
-      player.setMelee(api.active ? { action: fighter.action, blocking: fighter.blocking,
+      player.setMelee(api.active ? { action: fighter.action, blocking: fighter.blocking, ready,
         staggered: fighter.staggered || reactionFrame?.state === 'destabilized',
         reaction: reactionFrame?.state, collapse: reactionFrame?.collapse, offsets: reactionFrame?.offsets,
-        tier, yaw: direction, dodge,
+        tier, yaw: direction, dodge, anchor: pair ? anchor : null,
         slowed: Boolean(fighter.action || fighter.blocking), immobilized: api.downed || fighter.staggered } : null);
       return dirty || api.active;
     },
     interrupt() {
       fighter.interrupt();
       selected = pending = null;
+      pairOrigin = null;
+      readyUntil = 0;
     },
     reset() {
       api.interrupt();
