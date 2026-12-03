@@ -20,6 +20,7 @@ const options = parseArgs({ options: {
   seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
+  'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
 const resultsDir = resolve(root, existingDist ? 'test-results/t6a/c' : 'test-results/gpu');
@@ -57,7 +58,8 @@ const DRIVE_LEG_MS = 2500;
 const report = { schema: 1, machine, os: `${process.platform} ${release()}`, date, seed, viewport, warmupMs, durationMs,
   physicsBackend: process.env.OPENCITY_PHYSICS ?? null,
   headed: Boolean(options.headed), activationTrace: Boolean(options['activation-trace']),
-  activationWarmup: !options['cold-activation'], executablePath, backends: [], errors: [] };
+  activationWarmup: !options['cold-activation'], separateRoofs: Boolean(options['separate-roofs']),
+  executablePath, backends: [], errors: [] };
 
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
 const sourcePaths = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js'];
@@ -122,6 +124,8 @@ async function benchmark(page, base, tier, scenario, backend) {
   const url = new URL(base);
   if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
   if (options['cold-activation']) url.searchParams.set('activationWarmup', 'off');
+  if (options['separate-roofs']) url.searchParams.set('cityRoofBatch', 'off');
+  if (options['draw-profile']) url.searchParams.set('trace', '1');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
@@ -243,8 +247,34 @@ async function benchmark(page, base, tier, scenario, backend) {
   }
   if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);
   if (capture.timerQuery && capture.renderCount > 0) checks.push([summary.gpuMs.n > 0, 'received GPU query results']);
+  const drawProfile = options['draw-profile'] && await page.evaluate(async () => {
+    const { renderer } = window.__opencityTrace;
+    const original = renderer.renderBufferDirect;
+    const sections = new Map(), materials = new Set(), programs = new Set();
+    const startFrame = window.__opencity.getFrameCount();
+    renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
+      original.call(this, camera, scene, geometry, material, object, group);
+      let root = object;
+      while (root.parent && !root.parent.isScene) root = root.parent;
+      const key = root.name || object.name || root.type;
+      const section = sections.get(key) ?? { calls: 0, materials: new Set() };
+      section.calls++;
+      section.materials.add(material.id);
+      sections.set(key, section);
+      materials.add(material.id);
+      const program = renderer.properties.get(material).currentProgram;
+      if (program) programs.add(program.id);
+    };
+    try { await new Promise(resolve => setTimeout(resolve, 750)); }
+    finally { renderer.renderBufferDirect = original; }
+    const frames = window.__opencity.getFrameCount() - startFrame;
+    return { frames, materials: materials.size, programs: programs.size, residentPrograms: renderer.info.programs.length,
+      sections: [...sections].sort((a, b) => b[1].calls - a[1].calls).map(([name, section]) => ({
+        name, callsPerFrame: section.calls / frames, materials: section.materials.size,
+      })) };
+  });
   return { commit: report.build.commit, tier, scenario, startupMs, fixture, before, after, events, legPeaks,
-    checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture };
+    checks: checks.map(([pass, name]) => ({ name, pass })), summary, capture, drawProfile };
 }
 
 const fmt = value => value == null ? '—' : value.toFixed(2);
@@ -317,8 +347,9 @@ async function runBackend(base, angle) {
         if (timeline) result.timeline = timeline;
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);
-        if (existingDist) {
-          await page.screenshot({ path: `${stem}-${angle}-${tier}-${scenario}.png` });
+        if (existingDist || options.screenshots) {
+          result.screenshot = `${stem}-${angle}-${tier}-${scenario}.png`;
+          await page.screenshot({ path: result.screenshot });
           for (const check of result.checks) console.log(`${check.pass ? 'PASS' : 'FAIL'} ${label} ${check.name}`);
           console.log(`${errors.length ? 'FAIL' : 'PASS'} ${label} browser errors`);
         }

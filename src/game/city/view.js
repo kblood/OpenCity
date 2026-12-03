@@ -87,7 +87,7 @@ function createMarkings(out, x, z, dx, dz, { pitch, roadWidth }) {
   line(pitch - half - 3.05, 2.95, 0.2, 5.25, MARKINGS.white);
 }
 
-function makeChunk(city, chunk, geometries, materials, parent) {
+function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
   const { pitch, curb, roadWidth, blocks } = city.grid;
   const group = new THREE.Group();
   group.name = `City ${chunk.row},${chunk.column}`;
@@ -154,12 +154,15 @@ function makeChunk(city, chunk, geometries, materials, parent) {
       }
     }
   }
-  buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.city, masses, { cast: true });
+  // Roof caps share the box geometry and material. Keep them at the end so
+  // distance LOD can drop them by shortening the draw without uploading data.
+  const massBatch = buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.city,
+    separateRoofs ? masses : masses.concat(roofs), { cast: true });
   buildBatch(group, 'Road markings', geometries.plane, materials.markings, markings);
   buildBatch(group, 'Canopies', geometries.crown, materials.city, crowns, { cast: true });
   const facade = buildBatch(group, 'Facades', geometries.plane, materials.facade, faces);
-  const roof = buildBatch(group, 'Rooflines', geometries.box, materials.city, roofs, { cast: true });
-  return { group, bounds, facade, roof };
+  const roof = separateRoofs ? buildBatch(group, 'Rooflines', geometries.box, materials.city, roofs, { cast: true }) : null;
+  return { group, bounds, facade, roof, massBatch, massCount: masses.length, roofCount: roofs.length };
 }
 
 export function createCityView(scene, city) {
@@ -179,7 +182,9 @@ export function createCityView(scene, city) {
     plane(0, 0, 0, city.cityEdge * 2, city.cityEdge * 2, ASPHALT),
   ]);
   background.frustumCulled = false;
-  const chunks = city.chunks.map(chunk => makeChunk(city, chunk, geometries, materials, root));
+  const params = new URLSearchParams(globalThis.location?.search);
+  const separateRoofs = params.get('test') === '1' && params.get('cityRoofBatch') === 'off';
+  const chunks = city.chunks.map(chunk => makeChunk(city, chunk, geometries, materials, root, separateRoofs));
   const focus = new THREE.Vector3();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
   let settings;
@@ -191,17 +196,23 @@ export function createCityView(scene, city) {
     last.copy(focus);
     let shadowChanged = false;
     visibleChunks = 0;
-    for (const { group, facade, roof, bounds } of chunks) {
+    for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
       const distance = bounds.distanceToPoint(focus);
       const show = distance <= settings.distance;
       shadowChanged ||= group.visible !== show;
       group.visible = show;
       if (show) visibleChunks++;
       if (facade) facade.visible = settings.facade > 0 && distance <= settings.facade;
-      if (roof) {
+      if (roofCount) {
         const detail = settings.roof > 0 && distance <= settings.roof;
-        shadowChanged ||= roof.visible !== detail;
-        roof.visible = detail;
+        if (roof) {
+          shadowChanged ||= roof.visible !== detail;
+          roof.visible = detail;
+        } else {
+          const count = massCount + (detail ? roofCount : 0);
+          shadowChanged ||= massBatch.count !== count;
+          massBatch.count = count;
+        }
       }
     }
     return shadowChanged;
