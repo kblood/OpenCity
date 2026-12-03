@@ -23,6 +23,7 @@ const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 // second, physics-rate check, so a car the player reaches between two traffic updates (or while the scheduler is busy) is solid anyway.
 export function createTrafficProxies({ physics, nearby }) {
   let steps = 0;
+  const diag = { sweeps: 0, candidates: 0, added: 0, errors: 0 };
   const proxies = new Map();
   const offset = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
@@ -60,7 +61,16 @@ export function createTrafficProxies({ physics, nearby }) {
   }
 
   const off = physics.onStep(dt => {
-    if (nearby && ++steps % CHECK === 0) for (const actor of nearby()) if (!proxies.has(actor.id)) { add(actor); actor.proxy = true; }
+    if (nearby && ++steps % CHECK === 0) {
+      diag.sweeps++;
+      for (const actor of nearby()) {
+        diag.candidates++;
+        if (proxies.has(actor.id)) continue;
+        add(actor);
+        actor.proxy = true;
+        diag.added++;
+      }
+    }
     for (const proxy of proxies.values()) {
       const { actor } = proxy;
       // The car was given a body of its own (a carjack or a pursuit): the stand-in must not overlap it for another step.
@@ -92,6 +102,7 @@ export function createTrafficProxies({ physics, nearby }) {
     // Where the stand-in is now (it leads or trails the rail pose by up to a metre while the car is moving).
     pose: id => { const proxy = proxies.get(id); return proxy && { x: proxy.x, y: proxy.y, z: proxy.z, yaw: proxy.yaw }; },
     get count() { return proxies.size; },
+    diag,
     ids: () => [...proxies.keys()],
     dispose() {
       off();

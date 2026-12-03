@@ -97,9 +97,10 @@ const PAGE = () => {
           // The target's real vehicle body, as the vehicle system reports it: tier and whether a physics body (and what mass) exists.
           const tb = T.car(targetId);
           if (tb) if (!s.frozen) s.targetBody.add(`${tb.tier}/${tb.physicalMassKg === undefined ? 'no-body' : Math.round(tb.physicalMassKg) + 'kg'}`);
-          if (s.samples % 8 === 1 && s.life.length < 14) {
+          if (s.samples % 8 === 1) {
             const L = O.life.getState(), c = L.cars.find(c => c.id === targetId);
-            s.life.push(c && { proxy: c.proxy, proxyBody: c.proxyBody, observer: L.observer?.map(Math.round), pos: c.position.map(Math.round), physics: c.physics, stationary: c.stationary, dist: +Math.hypot(c.position[0] - p.position[0], c.position[2] - p.position[2]).toFixed(1), proxies: L.proxies, cars: L.cars.length });
+            s.life.push(c && { proxy: c.proxy, proxyBody: c.proxyBody, observer: L.observer?.map(Math.round), pos: c.position.map(Math.round), physics: c.physics, stationary: c.stationary, dist: +Math.hypot(c.position[0] - p.position[0], c.position[2] - p.position[2]).toFixed(1), proxies: L.proxies, cars: L.cars.length, running: L.running, diag: L.proxyDiag });
+            if (s.life.length > 14) s.life.shift();
           }
           if (d > 0.6 && !s.deepAt) s.deepAt = { d: +d.toFixed(2), playerV: +p.speed.toFixed(1), body: tb && { tier: tb.tier, kg: tb.physicalMassKg, ambient: tb.ambient, speed: +tb.speed.toFixed(1) } };
           // Riding over (one car lifted well clear of the ground while their footprints overlap) and flipping count as failures too.

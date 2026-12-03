@@ -662,7 +662,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       yield* pedestrians.telemetryAgents();
     },
     debug() {
-      return { time, running: active, visualMs, visualCalls, proxies: trafficProxies.count, observer: [watched.x, watched.z], ...rendered, ...traffic.stats(),
+      return { time, running: active, visualMs, visualCalls, proxies: trafficProxies.count, proxyDiag: { ...trafficProxies.diag }, running: active, observer: [watched.x, watched.z], ...rendered, ...traffic.stats(),
         cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
           yaw: car.pose.yaw, speed: car.speed, physics: car.physics, proxy: Boolean(car.proxy), proxyBody: trafficProxies.has(car.id), passenger: car.passenger, s: car.s, stationary: Boolean(car.stationary),
           occupants: view.occupancy.get(car.id) ?? null })),
