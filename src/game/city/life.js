@@ -44,6 +44,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       control: vehicles.controlTraffic,
       held: vehicles.holdTraffic,
       crossing: pedestrians.crossing,
+      pullOut: viewer => crimeWorld.pullOutParked(viewer),
       stopped: car => stopped(vehicles.trafficState(car.id)),
       recover(car, now) {
         const { tipped, ready } = updateTrafficRecovery(car, vehicles.trafficState(car.id), now);
@@ -435,10 +436,13 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
     },
     phase(id) { return traffic.phase(id); },
-    canCross(id) {
+    canCross(id, jaywalk = false) {
       const phase = traffic.phase(id);
-      if (phase && !phase.pedestrian) return false;
-      for (const car of traffic.cars) if (traffic.network.byId.get(car.edge).intersection === id) return false;
+      if (!jaywalk && phase && !phase.pedestrian) return false;
+      for (const car of traffic.cars) {
+        if (traffic.network.byId.get(car.edge).intersection === id ||
+            (jaywalk && traffic.network.byId.get(car.committed)?.intersection === id)) return false;
+      }
       return true;
     },
     tick(now, { running, enabled: ambient, observer, lodDirty }) {

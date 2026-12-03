@@ -433,7 +433,7 @@ async function start() {
     combat = await createCombat({
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
-      canCross: id => life?.canCross(id),
+      canCross: (id, jaywalk) => life?.canCross(id, jaywalk),
       spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options),

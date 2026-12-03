@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { createNPCAnimator, measureCharacter } from '../../vendor/extensions/avatar/index.js';
 import { fkPositions } from '../../vendor/extensions/humanoid/index.js';
@@ -12,6 +11,7 @@ import { createPopulationSystem, createSidewalkGraph, escapePath, itinerary, pin
   selectPersonSpawn } from '../../systems/population/index.js';
 import { approachCorner, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
 import { simulationBand } from '../../systems/scheduler/index.js';
+import { plazaBenches } from '../city/generate.js';
 import { COLLISION } from '../physics.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
@@ -19,7 +19,9 @@ import { centeredBox, nearestHit, traceBox } from './resolve.js';
 const CORPSE_SECONDS = 7;
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
+const TOTAL_SLOTS = 40 + RESERVED_SLOTS;
 const STALL_SECONDS = 3;
+const SKIN = ['#b17f66', '#a97d63', '#86604b', '#c3937e'];
 const PALETTE = ['#38575c', '#795354', '#74804d', '#636085', '#b08b65', '#847c87', '#335579', '#75916e'];
 const TARGETS = [
   ['head', centeredBox([0, 1.61, 0], [0.29, 0.31, 0.30])],
@@ -37,17 +39,12 @@ const COWER = {
   leftUpperLeg: bend(-0.97), rightUpperLeg: bend(-0.97),
   leftLowerLeg: bend(1.37), rightLowerLeg: bend(1.37),
 };
+const SIT = {
+  leftUpperLeg: bend(-1.48), rightUpperLeg: bend(-1.48),
+  leftLowerLeg: bend(1.48), rightLowerLeg: bend(1.48),
+};
+const HAIL = { rightUpperArm: bend(-2.2), rightLowerArm: bend(-0.25) };
 const CALL = { rightUpperArm: bend(-0.55), rightLowerArm: bend(-1.65) };
-
-function lowGeometry() {
-  const parts = [
-    new THREE.BoxGeometry(0.39, 0.60, 0.23).translate(0, 1.16, 0),
-    new THREE.BoxGeometry(0.21, 0.23, 0.21).translate(0, 1.60, 0),
-  ];
-  const merged = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  return merged;
-}
 
 export async function createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit, wake,
   scheduler, visibleAt, canCross, onDamagePlayer, test }) {
@@ -57,10 +54,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   const provider = ccCharacters({ assetsURL, quality: 'low' });
   const origin = makePoint(...city.spawns.player.position);
   const initial = graph.nearest(origin);
+  const plaza = city.blocks.find(block => block.plaza);
+  const plazaSpots = plaza ? [
+    { ...plazaBenches(plaza)[0], mode: 'sit', yaw: 0 },
+    { x: plaza.x - 3.5, z: plaza.z - 5, mode: 'talk', yaw: Math.PI / 2 },
+    { x: plaza.x - 2.4, z: plaza.z - 5, mode: 'talk', yaw: -Math.PI / 2 },
+  ] : [];
   const loaded = await Promise.allSettled(Array.from({ length: AMBIENT_SLOTS + RESERVED_SLOTS }, (_, i) => provider.create({
     kind: 'npc', signal, options: {
       ...PLAYER_AVATAR, hair: null, body: { height: (i % 3 - 1) * 0.09, muscle: (i % 2) * 0.25 },
-      skin: ['#b17f66', '#a97d63', '#86604b', '#c3937e'][i % 4],
+      skin: SKIN[i % SKIN.length],
       colors: { ...PLAYER_AVATAR.colors, jacket: { primary: PALETTE[i % PALETTE.length], secondary: '#353b39' } },
     },
   })));
@@ -69,39 +72,69 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();
     throw failure?.reason ?? signal.reason;
   }
-  const geometry = lowGeometry();
-  const legGeometry = new THREE.BoxGeometry(0.12, 1, 0.16);
+  const geometry = new THREE.CylinderGeometry(0.23, 0.18, 0.58, 8)
+    .scale(1, 1, 0.63).translate(0, 1.17, 0);
+  const headGeometry = new THREE.IcosahedronGeometry(0.145, 1)
+    .scale(0.74, 1, 0.79).translate(0, 1.58, 0);
+  const legGeometry = new THREE.CylinderGeometry(0.075, 0.057, 1, 6);
   const up = new THREE.Vector3(0, 1, 0);
   const legDirection = new THREE.Vector3();
   const capGeometry = new THREE.BoxGeometry(0.23, 0.09, 0.26);
   const capMaterial = new THREE.MeshStandardMaterial({ color: '#243650' });
-  const actors = loaded.map(({ value: character }, i) => {
+  const proxyMaterial = new THREE.MeshStandardMaterial();
+  const silhouettes = new THREE.InstancedMesh(geometry, proxyMaterial, TOTAL_SLOTS);
+  const heads = new THREE.InstancedMesh(headGeometry, proxyMaterial, TOTAL_SLOTS);
+  const limbs = new THREE.InstancedMesh(legGeometry, proxyMaterial, TOTAL_SLOTS * 4);
+  const batches = [silhouettes, heads, limbs];
+  for (const batch of batches) {
+    batch.count = 0;
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(batch);
+  }
+  const actors = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
+    const character = loaded[i]?.value;
+    const reserved = i >= AMBIENT_SLOTS && i < loaded.length;
     const id = `pedestrian-${i + 1}`;
     const root = new THREE.Group();
     root.name = id;
     root.visible = false;
-    const proxy = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: PALETTE[i % PALETTE.length] }));
+    const proxy = new THREE.Object3D();
+    const color = new THREE.Color(PALETTE[i % PALETTE.length]);
+    const skin = new THREE.Color(SKIN[i % SKIN.length]);
+    const trousers = color.clone().lerp(new THREE.Color('#33373c'), 0.75);
     const legs = [-0.105, 0.105].map(x => {
-      const mesh = new THREE.Mesh(legGeometry, proxy.material);
+      const mesh = new THREE.Object3D();
       proxy.add(mesh);
       return { mesh, hip: new THREE.Vector3(x, 0.89, 0), foot: new THREE.Vector3(x, 0.085, 0) };
     });
-    const cap = i >= AMBIENT_SLOTS ? new THREE.Mesh(capGeometry, capMaterial) : null;
+    const arms = [-0.245, 0.245].map(x => {
+      const pivot = new THREE.Object3D();
+      const mesh = new THREE.Object3D();
+      pivot.position.set(x, 1.39, 0);
+      mesh.position.y = -0.24;
+      mesh.scale.set(0.78, 0.48, 0.73);
+      pivot.add(mesh);
+      proxy.add(pivot);
+      return { pivot, mesh };
+    });
+    const cap = reserved ? new THREE.Mesh(capGeometry, capMaterial) : null;
     if (cap) {
       cap.position.y = 1.68;
       root.add(cap);
     }
-    root.add(character.root, proxy);
+    root.add(proxy);
+    if (character) root.add(character.root);
     scene.add(root);
-    const rig = measureCharacter(character, { skin: false });
-    const animator = createNPCAnimator(rig, { id });
+    const rig = character && measureCharacter(character, { skin: false });
+    const animator = rig && createNPCAnimator(rig, { id });
     const agent = {
       index: i, position: { ...initial.position }, moveConfig: MOVE_DEFAULTS, dead: false,
       intent: { velocity: { x: 0, z: 0 }, speed: 0, moving: false, face: 0 },
     };
     return {
-      id, kind: 'pedestrian', root, proxy, legs, cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
-      edge: initial.edge, visible: false, near: false, expired: true, reserved: i >= AMBIENT_SLOTS, deathAt: Infinity,
+      id, kind: 'pedestrian', root, proxy, legs, arms, color, skin, trousers, cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
+      edge: initial.edge, visible: false, near: false, expired: true, reserved, deathAt: Infinity,
       fleeUntil: 0, reportUntil: 0, fightUntil: 0, nextHit: 0, crossing: null, fixture: null,
       perception: createPerceptionState(), rng: createRng((city.seed + i * 19) >>> 0), pose: { joints: {} },
     };
@@ -119,6 +152,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   let changed = false;
   let reactions = 0;
   let trafficHits = 0;
+  let nextJaywalk = 45;
   let heard = 0;
   let moving = false;
   let seededQuality;
@@ -148,15 +182,17 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const yaw = Math.atan2(edge.to.x - edge.from.x, edge.to.z - edge.from.z);
     Object.assign(actor.agent.intent, { velocity: { x: 0, z: 0 }, moving: false, speed: 0, face: yaw });
     Object.assign(actor, { edge, goal: edge.to, entry, yaw, health: 100, expired: false, deathAt: Infinity,
-      fleeUntil: 0, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
+      fleeUntil: 0, pace: 1.08 + 0.13 * (actor.agent.index % 3), activity: 'idle', activityUntil: 0, crossingWait: null, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, nextHit: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
       sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null,
       groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       generation: (actor.generation ?? 0) + 1 });
     plan(actor);
-    actor.animator.reset();
-    actor.character.resetPose();
+    actor.animator?.reset();
+    actor.character?.resetPose();
+    actor.proxy.rotation.z = 0;
+    actor.proxy.position.y = 0;
     actor.root.position.set(...asArray(position));
     actor.root.rotation.y = yaw;
     scheduler.spatial.remove(actor.id);
@@ -176,12 +212,39 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     needsTrim = excess > 0;
   }
 
-  function seedTier(observer) {
+  function seedTier(observer, now) {
     const occupied = actors.filter(actor => !actor.expired);
     let remaining = quality.people - occupied.filter(actor => !actor.reserved).length;
+    let leader;
     for (const slot of ambient) {
       if (remaining <= 0) break;
       if (!slot.expired) continue;
+      const spot = quality.people >= 24 && plazaSpots[slot.agent.index - AMBIENT_SLOTS - RESERVED_SLOTS];
+      if (spot && flatDistance(spot, observer) < quality.near + 4) {
+        const point = makePoint(spot.x, city.grid.curb, spot.z);
+        const { edge, position } = graph.nearest(point);
+        recycle(slot, point, edge, position);
+        Object.assign(slot, { activity: spot.mode, mode: spot.mode, activityUntil: now + 18, yaw: spot.yaw });
+        slot.root.rotation.y = spot.yaw;
+        occupied.push(slot);
+        remaining--;
+        continue;
+      }
+      if (leader && slot.agent.index % 5 === 4 && quality.people >= 12) {
+        const { edge, agent, goal } = leader;
+        const t = 0.85 / edge.length;
+        const point = makePoint(agent.position.x - (edge.to.x - edge.from.x) * t,
+          agent.position.y, agent.position.z - (edge.to.z - edge.from.z) * t);
+        if (flatDistance(agent.position, edge.from) > 1.75 && flatDistance(point, observer) < quality.far - 2 &&
+            occupied.every(actor => actor === leader || flatDistance(actor.agent.position, point) > 1.4)) {
+          recycle(slot, point, edge);
+          Object.assign(slot, { goal, route: [...leader.route], destination: leader.destination });
+          slot.pace = leader.pace;
+          occupied.push(slot);
+          remaining--;
+          continue;
+        }
+      }
       const spawn = selectPersonSpawn(graph.walks, occupied, observer, {
         inner: 4.5, outer: quality.far - 2, preferred: quality.near * 0.58, visible: () => false, random,
       });
@@ -189,6 +252,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       const edge = slot.agent.index % 2 ? spawn.edge.to.links.find(link => link.id === spawn.edge.id) : spawn.edge;
       recycle(slot, spawn.position, edge);
       occupied.push(slot);
+      leader = slot;
+      if (quality.people >= 12 && slot.agent.index % 7 === 5 && !slot.entry) {
+        slot.activity = 'phone';
+        slot.activityUntil = now + 5 + slot.rng.next() * 4;
+      }
       remaining--;
     }
   }
@@ -233,7 +301,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.visible = distance < quality.far && (actor.protected || civilians < quality.people);
       if (actor.visible && !actor.protected) civilians++;
       const wasNear = actor.near;
-      actor.near = actor.visible && (distance < quality.near || activeReaction);
+      actor.near = Boolean(actor.character) && actor.visible && (distance < quality.near || activeReaction);
       actor.hiddenSimulated = !actor.visible || !visibleAt(actor.agent.position);
       if (!actor.agent.dead) simulated.push(actor);
       if (actor.near !== wasNear) {
@@ -249,7 +317,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (actor.visible) visible.push(actor);
       else removeBody(actor);
       actor.root.visible = actor.visible;
-      actor.character.root.visible = actor.near;
+      if (actor.character) actor.character.root.visible = actor.near;
       actor.proxy.visible = actor.visible && !actor.near;
       if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
       if (!actor.agent.dead && (distance < quality.far || actor.crossing)) index(actor);
@@ -269,11 +337,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     if (actor.destination === corner) {
       if (!actor.idleUntil) {
         if (!actor.reserved && !actor.fixture) destinationsReached++;
-        actor.idleUntil = now + 0.6;
+        const roll = !actor.reserved && !actor.fixture ? actor.rng.next() : 1;
+        actor.activity = quality.people >= 24 && roll < 0.08 ? 'hail' : roll < 0.38 ? 'phone' : 'idle';
+        actor.idleUntil = now + (actor.activity === 'hail' ? 3 : actor.activity === 'phone' ? 4 + actor.rng.next() * 5 : 0.6);
       }
       if (actor.idleUntil > now) return null;
     }
     actor.idleUntil = 0;
+    actor.activity = 'idle';
     plan(actor);
     return actor.route[0];
   }
@@ -306,6 +377,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return false;
     }
     const panic = actor.fleeUntil > now;
+    if (!panic && actor.activityUntil > now && actor.reportUntil <= now && !actor.scripted) {
+      actor.mode = actor.activity;
+      return false;
+    }
     if (actor.entry) {
       if (flatDistance(position, actor.entry) > 0.06) {
         actor.mode = panic ? 'flee' : 'wander';
@@ -321,10 +396,22 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.crossing = null;
       }
       const link = nextLink(actor, panic, now);
-      if (!link || link.crossing && !canCross(link.crossing)) {
-        actor.mode = link ? 'wait-crossing' : 'idle';
+      if (!link) {
+        actor.mode = actor.activity ?? 'idle';
         return false;
       }
+      if (link.crossing && !canCross(link.crossing)) {
+        actor.crossingWait ??= now;
+        const jaywalk = quality.people >= 24 && now >= nextJaywalk && now - actor.crossingWait > 5 &&
+          !actor.fixture && !actor.reserved && !actor.hiddenSimulated && canCross(link.crossing, true);
+        if (!jaywalk) {
+          actor.mode = 'wait-crossing';
+          return false;
+        }
+        nextJaywalk = now + 55;
+        emit('pedestrian:jaywalk', { id: actor.id, intersection: link.crossing });
+      }
+      actor.crossingWait = null;
       if (actor.route[0] === link) actor.route.shift();
       if (actor.escape[0] === link) actor.escape.shift();
       actor.edge = link;
@@ -339,7 +426,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return false;
     }
     actor.mode = panic ? 'flee' : actor.crossing ? 'cross' : actor.reportUntil > now ? 'report' : 'wander';
-    const speed = panic ? 3.35 : actor.crossing ? 2.2 : 1.08 + 0.13 * (agent.index % 3);
+    const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace;
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
     const next = stepSidewalk(position, velocity, dt, edge);
@@ -422,6 +509,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         if (actor.goal === start && actor.generation === generation && !actor.expired) actor.escape = path;
       }, 2);
     }
+    actor.activityUntil = 0;
     actor.panicSource = from;
     actor.fleeUntil = now + 5.2;
   }
@@ -435,21 +523,28 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.reactor.dispose();
       actor.reactor = null;
     }
-    actor.reactor ??= react(actor, actors.filter(person => person.reactor?.ragdollEnabled).length < quality.ragdolls);
-    actor.reactor.hit({ point, direction, region, impulse });
+    if (actor.character) {
+      actor.reactor ??= react(actor, actors.filter(person => person.reactor?.ragdollEnabled).length < quality.ragdolls);
+      actor.reactor.hit({ point, direction, region, impulse });
+    }
+    changed = true;
     reactions++;
     if (cause === 'car') trafficHits++;
     if (cause === 'shot') blood(point, direction, normal);
     if (!actor.health) {
       actor.agent.dead = true;
       actor.deathAt = now + CORPSE_SECONDS;
-      actor.reactor.kill();
+      actor.reactor?.kill();
+      if (!actor.character) {
+        actor.proxy.rotation.z = Math.PI / 2;
+        actor.proxy.position.y = 0.23;
+      }
       removeBody(actor);
       scheduler.spatial.remove(actor.id);
     } else {
       flee(actor, makePoint(point[0] - direction[0], point[1], point[2] - direction[2]), now);
     }
-    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor.state, cause, causedByPlayer,
+    emit('combat:pedestrian-hit', { id, region, damage, health: actor.health, reaction: actor.reactor?.state ?? (actor.health ? 'stagger' : 'downed'), cause, causedByPlayer,
       police: Boolean(actor.guard), position: asArray(actor.agent.position) });
     wake();
     return true;
@@ -462,15 +557,23 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.root.position.lerpVectors(sample.from, actor.agent.position, t);
   }
 
-  function proxyPose(actor, stride, dt, moving) {
+  function proxyPose(actor, stride, dt, moving, now) {
     actor.proxyDistance += stride;
     actor.proxyLift = moving ? 1 : Math.max(0, actor.proxyLift - dt * 5);
+    const sitting = actor.mode === 'sit';
+    actor.proxy.position.y = sitting ? -0.39 : 0;
     for (const [i, { mesh, hip, foot }] of actor.legs.entries()) {
       const cycle = 0.88;
       const u = (actor.proxyDistance / cycle + i * 0.5) % 1;
       const swing = Math.max(0, (u - 0.6) / 0.4);
       foot.y = 0.085 + Math.sin(swing * Math.PI) * 0.1 * actor.proxyLift;
-      foot.z = (u < 0.6 ? 0.3 - u : -0.3 + 0.6 * swing * swing * (3 - 2 * swing)) * cycle;
+      foot.z = (u < 0.6 ? 0.3 - u : -0.3 + 0.6 * swing * swing * (3 - 2 * swing)) * cycle * actor.proxyLift;
+      const arm = actor.arms[i].pivot;
+      arm.rotation.x = foot.z * 2;
+      if (sitting) foot.set(hip.x, 0.55, 0.35);
+      if (i === 1 && actor.mode === 'phone') arm.rotation.x = -1.15;
+      if (i === 1 && actor.mode === 'hail') arm.rotation.x = -2.35;
+      if (i === 1 && actor.mode === 'talk') arm.rotation.x = -0.36 + 0.32 * Math.sin(now * 3 + actor.agent.index);
       legDirection.subVectors(hip, foot);
       mesh.position.lerpVectors(hip, foot, 0.5);
       mesh.scale.y = legDirection.length();
@@ -511,7 +614,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.clipSpeed = motion.moving ? motion.speed : 0;
     actor.lastPose = { x: position.x, y: position.y, z: position.z, now };
     if (!actor.near) {
-      proxyPose(actor, flatDistance(last, position), elapsed, motion.moving);
+      proxyPose(actor, flatDistance(last, position), elapsed, motion.moving, now);
       return;
     }
     const steps = Math.max(1, Math.ceil(elapsed / 0.1));
@@ -525,9 +628,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       else actor.contacts = null;
     }
     if (!actor.reactor) {
-      if (actor.mode === 'report') Object.assign(actor.pose.joints, CALL);
+      if (actor.mode === 'report' || actor.mode === 'phone') Object.assign(actor.pose.joints, CALL);
       if (actor.mode === 'cower') Object.assign(actor.pose.joints, COWER);
-      actor.character.root.position.y = actor.mode === 'cower' ? -0.29 : 0;
+      if (actor.mode === 'sit') Object.assign(actor.pose.joints, SIT);
+      if (actor.mode === 'hail') Object.assign(actor.pose.joints, HAIL);
+      actor.character.root.position.y = actor.mode === 'cower' ? -0.29 : actor.mode === 'sit' ? -0.39 : 0;
       actor.character.applyPose(actor.pose);
     }
   }
@@ -599,7 +704,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   function occupant(point, now, kind, from = point) {
     let spare = actors.find(actor => actor.expired && actor.reserved);
     if (!spare && kind !== 'officer') {
-      spare = ambient.find(actor => recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+      spare = ambient.find(actor => actor.character && recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
     }
     if (!spare) return null;
     const position = makePoint(...point);
@@ -633,7 +738,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   // --- Ambient crime API (additive): scripted actors for criminals and arresting officers. ---
   function script(point, now, { role = 'criminal', cap = false, speed = 2.6, goal = null, reach = 0.35 } = {}) {
     let spare = actors.find(actor => actor.expired && actor.reserved);
-    if (!spare && !cap) spare = ambient.find(actor => recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+    if (!spare && !cap) spare = ambient.find(actor => actor.character && recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
     if (!spare) return null;
     const sidewalk = graph.nearest(makePoint(...point));
     if (!sidewalk) return null;
@@ -779,13 +884,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           intentionalRoadUse: responding && kind !== 'pedestrian' };
       }
     },
-    get warmRoots() { return actors.map(actor => actor.root); },
+    get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active) {
       context = { observer, active, refresh: context?.refresh || context?.active !== active };
       if (needsTrim || seededQuality !== quality) trimTier(now, observer);
       if (seededQuality !== quality) {
-        if (!seededQuality || !active) seedTier(observer);
+        if (!seededQuality || !active) seedTier(observer, now);
         seededQuality = quality;
       }
       return { actors: ambient, observer, config: quality, visible: visibleAt, recycle };
@@ -877,6 +982,30 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         }
         dirty ||= actor.visible;
       }
+      if (dirty) {
+        silhouettes.count = heads.count = limbs.count = 0;
+        for (const actor of visible) {
+          if (actor.near || actor.expired) continue;
+          actor.proxy.updateWorldMatrix(true, true);
+          const index = silhouettes.count++;
+          silhouettes.setMatrixAt(index, actor.proxy.matrixWorld);
+          silhouettes.setColorAt(index, actor.color);
+          heads.count++;
+          heads.setMatrixAt(index, actor.proxy.matrixWorld);
+          heads.setColorAt(index, actor.skin);
+          for (let i = 0; i < 2; i++) {
+            const leg = limbs.count++, arm = limbs.count++;
+            limbs.setMatrixAt(leg, actor.legs[i].mesh.matrixWorld);
+            limbs.setColorAt(leg, actor.trousers);
+            limbs.setMatrixAt(arm, actor.arms[i].mesh.matrixWorld);
+            limbs.setColorAt(arm, actor.color);
+          }
+        }
+        for (const batch of batches) {
+          batch.instanceMatrix.needsUpdate = true;
+          if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+        }
+      }
       return dirty;
     },
     trace(from, to) {
@@ -928,11 +1057,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         scheduler.spatial.remove(actor.id);
         removeBody(actor);
         actor.reactor?.dispose();
-        actor.character.dispose();
-        actor.proxy.material.dispose();
+        actor.character?.dispose();
         actor.root.removeFromParent();
       }
+      for (const batch of batches) {
+        batch.removeFromParent();
+        batch.dispose();
+      }
+      proxyMaterial.dispose();
       geometry.dispose();
+      headGeometry.dispose();
       legGeometry.dispose();
       capGeometry.dispose();
       capMaterial.dispose();

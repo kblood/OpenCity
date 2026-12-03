@@ -29,9 +29,13 @@ const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
   emit = () => {}, adapter = {}, onRoute, telemetry }) {
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
+  const intersections = new Map(graph.nodes.map(node => [node.id, node.intersection]));
+  const corridors = new Map(network.lanes.map(lane =>
+    [lane.id, [intersections.get(lane.from), intersections.get(lane.to)].sort().join('/')]));
   const cars = new Map(), laneCars = new Map(), crossing = new Map(), waits = new Map();
   const throughput = new Map();
   let quality = 'MEDIUM', sequence = 0, now = 0, spawnAt = 0, bootstrapped = false;
+  let pullOutAt = 65;
   let spawned = 0, despawned = 0, entries = 0, completed = 0, recoveries = 0, changes = 0;
   let observer = { x: 0, z: 0 };
   const nearby = [];
@@ -368,6 +372,16 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     else car.stoppedAt = null;
     const permit = roadAhead(car, edge, next);
     const ahead = clearance(car, edge, car.s);
+    if (car.role === 'civilian' && quality !== 'MINIMAL' && permit && edge.kind === 'lane' &&
+        edge.length - car.s > 14 && car.speed < 3 && ahead.speed < 1.4 && ahead.gap < 7) {
+      car.queuedSince ??= now;
+      if (now - car.queuedSince > 4 && now >= car.honkAt) {
+        car.honkAt = now + 24;
+        emit('traffic:honk', car);
+      }
+    } else {
+      car.queuedSince = null;
+    }
     const gap = ahead.gap <= obstacle ? ahead : { gap: obstacle, speed: 0 };
     if (next && permit) {
       const limit = next.speedLimit * pace;
@@ -437,8 +451,21 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         live--;
       }
     }
-    const options = [];
     if (live >= config.cars) return;
+    if (config.change && adapter.pullOut && now >= pullOutAt) {
+      const pulledOut = adapter.pullOut(observer);
+      pullOutAt = now + (pulledOut ? 80 : 8);
+      if (pulledOut) return;
+    }
+    const options = [];
+    const counts = new Map();
+    for (const car of civilians) {
+      if (!cars.has(car.id) || dist(car.pose, observer) > config.draw) continue;
+      const lane = network.byId.get(car.edge);
+      if (lane.kind !== 'lane') continue;
+      const key = corridors.get(lane.id);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     for (const lane of network.lanes) {
       if (network.isClosed(lane.id)) continue;
       const s = lane.length * (0.25 + 0.5 * random());
@@ -449,15 +476,25 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const neighbors = scheduler.spatial.query(pose.x, pose.z, 9, item => ordinary(item) || item.obstacle);
       const gap = neighbors.reduce((min, item) => Math.min(min, dist(pose, item.pose)), Infinity);
       if (!canSpawnTraffic({ distance, visible, gap, bootstrap: !bootstrapped, inner: config.inner, outer: config.outer })) continue;
-      options.push({ lane, s, pose, order: random() + distance / config.outer * 0.2 });
+      options.push({ lane, s, pose, key: corridors.get(lane.id),
+        order: random() * 0.22 + distance / config.draw + (distance > config.draw ? 1 : 0) });
     }
-    options.sort((a, b) => a.order - b.order);
+
     const add = Math.min(config.cars - live, bootstrapped ? 3 : config.cars);
     let added = 0;
-    for (const { lane, s, pose } of options) {
-      if (added >= add) break;
+    while (added < add && options.length) {
+      let best = 0, score = Infinity;
+      for (let i = 0; i < options.length; i++) {
+        const option = options[i];
+        const weight = option.order + (counts.get(option.key) ?? 0) * 0.64;
+        if (weight < score) { best = i; score = weight; }
+      }
+      const [{ lane, s, pose, key }] = options.splice(best, 1);
       if (scheduler.spatial.query(pose.x, pose.z, 8, item => ordinary(item) || item.obstacle).length) continue;
-      if (create(lane, s)) added++;
+      if (create(lane, s)) {
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        added++;
+      }
     }
   }
 

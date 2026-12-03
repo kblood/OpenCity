@@ -1,3 +1,4 @@
+import { plazaBenches } from './generate.js';
 import * as THREE from 'three';
 
 const ASPHALT = '#363e44';
@@ -131,6 +132,15 @@ function makeChunk(city, chunk, geometries, materials, parent) {
         plane(x, curb + 0.016, z, 5, 28, '#c6bda8'),
         plane(x, curb + 0.018, z, 28, 5, '#c6bda8'),
       );
+      for (const bench of plazaBenches(block)) {
+        const { x: bx, z: bz } = bench;
+        masses.push(
+          box(bx, curb + 0.44, bz, 1.8, 0.1, 0.52, '#765443'),
+          box(bx, curb + 0.74, bz - 0.21, 1.8, 0.42, 0.1, '#765443'),
+          box(bx - 0.65, curb + 0.2, bz, 0.12, 0.4, 0.45, '#3c4445'),
+          box(bx + 0.65, curb + 0.2, bz, 0.12, 0.4, 0.45, '#3c4445'),
+        );
+      }
       for (const { x: tx, z: tz } of block.trees) {
         masses.push(
           box(tx, curb + 0.27, tz, 2.4, 0.54, 2.4, '#888379'),

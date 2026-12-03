@@ -14,6 +14,10 @@ function randomSequence(seed) {
   };
 }
 
+export function plazaBenches({ x, z }) {
+  return [-9, 9].flatMap(dz => [-5, 5].map(dx => ({ x: x + dx, z: z + dz })));
+}
+
 export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {}) {
   if (!Number.isSafeInteger(seed)) throw new TypeError('City seed must be a safe integer');
   if (!Number.isInteger(blocks) || blocks < 2 || blocks > 12) throw new RangeError('City needs 2–12 blocks per side');

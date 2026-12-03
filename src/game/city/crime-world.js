@@ -323,6 +323,22 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     breakIn(id) {
       vehicles.breakInParked?.(id);
     },
+    pullOutParked(viewer) {
+      const candidate = vehicles.parkedTargets?.().find(info => {
+        if (!info.lane || claimedCars.has(info.id) || !visibleAt(info.position)) return false;
+        const distance = dist(info.position, viewer);
+        if (distance < 16 || distance > 36) return false;
+        const lane = traffic.network.byId.get(info.lane);
+        if (!lane || traffic.network.isClosed(lane.id)) return false;
+        const { s } = projectArc(lane, info.position);
+        if (s < 9 || lane.length - s < 10) return false;
+        const merge = sampleArc(lane, s);
+        return !traffic.cars.some(car => dist(car.pose, merge) < 14 || dist(car.pose, info.position) < 8);
+      });
+      if (!candidate || !adoptParked(candidate.id)) return false;
+      host.emit('city:parked-pulled-out', { id: candidate.id, position: candidate.position });
+      return true;
+    },
     takeCar(carId, personId, { pace = 1.16 } = {}) {
       crime.release(personId, 'expire');
       if (!traffic.get(carId) && !adoptParked(carId)) return false;
