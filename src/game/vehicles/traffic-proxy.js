@@ -89,6 +89,8 @@ export function createTrafficProxies({ physics, nearby }) {
     remove,
     has: id => proxies.has(id),
     body: id => proxies.get(id)?.body,
+    // Where the stand-in is now (it leads or trails the rail pose by up to a metre while the car is moving).
+    pose: id => { const proxy = proxies.get(id); return proxy && { x: proxy.x, y: proxy.y, z: proxy.z, yaw: proxy.yaw }; },
     get count() { return proxies.size; },
     ids: () => [...proxies.keys()],
     dispose() {

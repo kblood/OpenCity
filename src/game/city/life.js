@@ -50,6 +50,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       loaded: city.isLoaded,
       attach: (car, tier) => {
         const had = car.proxy;
+        // The body appears where the stand-in is, not where the rail says: a car the player is already touching must not get a body
+        // that overlaps the player's car (the pop-out threw the rammer onto the car's roof once in 20 trials, LOW, 60 km/h).
+        const standIn = had ? trafficProxies.pose(car.id) : null;
+        if (standIn) Object.assign(car.pose, { x: standIn.x, z: standIn.z, yaw: standIn.yaw });
         release(car);
         const attached = vehicles.attachTraffic(car, tier, trafficPaint(car));
         // A refused attach leaves the car on its rail: it keeps its stand-in instead of becoming a ghost.
@@ -80,9 +84,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   const testPatrols = test && new Set();
   let observedCar = null;
   let time = 0, quality = 'MEDIUM', enabled = true, active = false, rendered = {};
+  let visibleTraffic = false, visibleTrafficMotion = false, visibleResponse = false;
   let nextSoundTraffic = -Infinity;
   let nextDispatch = 0, nextSiren = 0, arrived = 0, nextGraphics = -Infinity, lastWasActive = false;
-  let visibleTraffic = false, visibleTrafficMotion = false, visibleResponse = false;
   let previousObserver = { x: Infinity, z: Infinity }, visualMs = 0, visualCalls = 0;
 
   function lineOfSight(a, b) {
@@ -531,9 +535,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
     },
     get active() { return active; },
+    get visualActivity() { return visibleTrafficMotion || visibleResponse; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
-    get visualActivity() { return visibleTrafficMotion || visibleResponse; },
     get crime() { return crimes; },
     serviceBayClear(point) {
       return !scheduler.spatial.query(point.x, point.z, 7, item => item.kind === 'traffic').length;
