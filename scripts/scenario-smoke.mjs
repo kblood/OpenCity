@@ -337,7 +337,8 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     // Measure LOD reuse after the unrelated background uploads have settled.
     await page.evaluate(() => window.__opencity.waitForActivation());
     const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(generateCity())[0];
-    for (const offset of [25, 4, 25, 4]) {
+    // Both positions stay inside their intended LOD bands with or without vehicle batching.
+    for (const offset of [18, 4, 18, 4]) {
       await page.evaluate(position => {
         window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
       }, [parkedX + offset, parkedY, parkedZ]);
