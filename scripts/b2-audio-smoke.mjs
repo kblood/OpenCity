@@ -7,11 +7,11 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
 const release = await acquireBuildLock(process.cwd());
-const out = 'test-results/b2-audio';
+const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio';
 let server, browser, page, graphSession, audioContext;
 const audioNodes = new Map();
 const report = { errors: [], failures: {}, traces: {}, tiers: {} };
-const read = () => page.evaluate(() => window.__opencity.combat.getState().audio);
+const read = () => page.evaluate(() => window.__opencity.combat.audioStats());
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 25000 }, ...args);
 async function readGraph() {
   const nodes = {};
@@ -63,7 +63,7 @@ async function capture(name, run, expected) {
   const track = (async () => {
     while (running) {
       const { events, ...sample } = await page.evaluate(() => {
-        const { rms, active, buses, voiceCap, events } = window.__opencity.combat.getState().audio;
+        const { rms, active, buses, voiceCap, events } = window.__opencity.combat.audioStats();
         const car = window.__opencity.getDriveState().car;
         return { t: performance.now(), rms, active, buses, voiceCap, events: events.slice(-16),
           rpm: car?.rpm, gear: car?.gear, speed: car?.speed };
@@ -110,7 +110,7 @@ try {
     await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     assert.equal((await read()).unlocked, false);
     await page.click('#capture');
-    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.getState().audio.ready);
+    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.audioStats().ready);
   };
   await open('&ambient=off');
   for (const [tier, cap] of Object.entries({ HIGH: 48, MEDIUM: 32, LOW: 16, MINIMAL: 8 })) {
@@ -161,7 +161,7 @@ try {
       await page.keyboard.up('a');
       await page.keyboard.up('Space');
       await page.keyboard.up('w');
-    }, ['door_hinge_creak', 'engine', 'honk']);
+    }, ['door_hinge_creak', 'engine', 'honk', 'skid']);
   });
   await check('parked-crash', async () => {
     await open('&ambient=off');
@@ -193,6 +193,8 @@ try {
       await enter(car);
       await ram(car, 'concrete');
     }, ['contact_concrete_']);
+    assert.ok(report.traces['wall-crash'].samples.some(sample => sample.gear >= 2), 'gear shift');
+    assert.ok(report.traces['wall-crash'].samples.some(sample => sample.rpm >= 3500), 'engine rev');
   });
   await check('police', async () => {
     await open('&quality=high');
@@ -207,7 +209,7 @@ try {
       await wait(() => !document.getElementById('crosshair').hidden);
       await page.mouse.click(640, 400);
       await page.mouse.up({ button: 'right' });
-      await page.waitForFunction(() => window.__opencity.combat.getState().audio.events.some(event => event.key === 'pursuit'),
+      await page.waitForFunction(() => window.__opencity.combat.audioStats().events.some(event => event.key === 'pursuit'),
         { timeout: 62000 });
       await delay(2500);
     }, ['shot', 'pursuit']);

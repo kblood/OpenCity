@@ -503,7 +503,7 @@ async function start() {
         getFrameCount: () => renders,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
-        combat: { getState: combat.stats, aimAt: combat.aimAt },
+        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats },
         getState() {
           const materials = new Set();
           scene.traverse(object => {

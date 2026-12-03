@@ -190,6 +190,12 @@ export function createSound({ blocked, trace = false }) {
       }
       if (loopTimer === undefined) reap();
     },
+    stopLoop(id) {
+      const entry = active.get(id);
+      if (!entry) return;
+      pool.stopLoop(entry.handle);
+      active.delete(id);
+    },
     step() { if (active.size && loopTimer === undefined) reap(); },
     stats: () => ({ ...pool.stats(), unlocked: pool.context?.state === 'running', ready, muted,
       levels: { ...levels }, loops: pool.loopCount, rms: outputLevel(), rays, events: events.slice() }),

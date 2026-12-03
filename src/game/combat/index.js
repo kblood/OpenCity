@@ -180,7 +180,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     }
     vehicles.damageBodies(hits);
     pedestrians.hear(position, 70, now, 'explosion');
-    audio.play('explosion', { position });
+    audio.play('explosion', { position, priority: 9 });
     fxRunning = true;
     host.emit('combat:explosion', { id, position, radius });
   }
@@ -212,7 +212,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     if (hit && !blocked) hit.direction = direction.copy(end).sub(muzzle).normalize().toArray();
     lastShot = { kind: hit?.kind ?? null, id: hit?.id ?? null, surface: hit?.surface ?? null, blocked, end: end.toArray() };
     shots++;
-    audio.play(profile.id === 'tern' ? 'rifle' : 'shot');
+    audio.play(profile.id === 'tern' ? 'rifle' : 'shot', { priority: 9 });
     view.shot(muzzle, end, profile, now, blocked, quality.people > 2);
     const witnesses = pedestrians.hear(chest.toArray(), profile.id === 'tern' ? 45 : 35, now);
 
@@ -512,6 +512,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       player.setView(yaw, pitch);
       wake();
     },
+    audioStats: audio.stats,
     stats() {
       return {
         selected: WEAPONS[selected].id, drawn, aiming: api.aiming, shots, lastShot,

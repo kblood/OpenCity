@@ -77,6 +77,9 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       if (siren?.id === id) siren.position = position;
       if (distance(listener, position) < 31) traffic.set(id, { position, speed, modelId, time: performance.now() / 1000 });
     }),
+    host.on('police:on-foot', ({ vehicleId }) => {
+      if (siren?.id === vehicleId) { siren = null; audio.stopLoop('police'); }
+    }),
     host.on('police:siren', ({ id, pose }) => {
       if (!audio.audible()) return;
       const position = xyz(pose), now = performance.now() / 1000;
@@ -116,11 +119,15 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       const damage = drive.engineDamage;
       const sputter = damage > .38 ? 1 - damage * .8 * Number(Math.sin(now * (damage > .72 ? 38 : 23)) > .45) : 1;
       audio.loop('own-engine', truck ? 'truck' : 'engine', { gain: (.23 + load * .27) * sputter * (now < shiftUntil ? .44 : 1),
-        rate: clamp(drive.rpm / (truck ? 720 : 820), .8, 7), priority: 6, ttl: .12 });
+        rate: clamp(drive.rpm / (truck ? 720 : 820), .8, 7), priority: 6, ttl: 1.1 });
       const slip = drive.wheels.reduce((max, wheel) => wheel.grounded ?
         Math.max(max, Math.abs(wheel.slipAngle) * 1.3, Math.abs(wheel.slipRatio) * .75) : max, 0);
-      if (Math.abs(drive.speed) > 3 && slip > .23) audio.loop('skid', 'skid',
-        { gain: clamp(slip * .42, .12, .55), rate: clamp(.71 + Math.abs(drive.speed) / 42, .75, 1.38), ttl: .13 });
+      const speed = Math.hypot(drive.linear[0], drive.linear[2]);
+      if (speed > 3 && slip > .23) audio.loop('skid', 'skid',
+        { gain: clamp(slip * .42, .12, .55), rate: clamp(.71 + speed / 42, .75, 1.38), ttl: .27 });
+    } else {
+      audio.stopLoop('own-engine');
+      audio.stopLoop('skid');
     }
     previousCar = drive?.id;
     previousGear = drive?.gear;
@@ -131,7 +138,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       distance(a[1].position, listener) - distance(b[1].position, listener)).slice(0, cap) : [];
     for (const [id, car] of nearby) {
       audio.loop(id, car.modelId === 'tolvan_box' ? 'truck' : 'engine', { position: car.position,
-        rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .16 });
+        rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .52 });
     }
     if (siren && wallTime - siren.time < 1.65) {
       const elapsed = wallTime - siren.time;
@@ -139,13 +146,13 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       const sweep = pattern === 2 ? (Math.sin(wallTime * 6) > 0 ? 1.58 : 1) :
         1.18 + .52 * Math.sin(wallTime * (pattern === 0 ? 3.2 : 19));
       audio.loop('police', 'pursuit', { position: siren.position, gain: 1.1,
-        rate: sweep * clamp(343 / (343 + siren.radial * Math.max(0, 1 - elapsed)), .86, 1.15), priority: 7 });
-    }
+        rate: sweep * clamp(343 / (343 + siren.radial * Math.max(0, 1 - elapsed)), .86, 1.15), priority: 7, ttl: 1.1 });
+    } else audio.stopLoop('police');
     if (traffic.size || drive || poseMoving(player)) {
       const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
-      audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .12 });
+      audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .56 });
       audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, traffic.size * .045)),
-        bus: 'ambience', priority: 0, ttl: .12 });
+        bus: 'ambience', priority: 0, ttl: .56 });
     }
     audio.step();
   }
