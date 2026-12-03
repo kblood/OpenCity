@@ -476,7 +476,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
       return true;
     },
-    tick(now, { running, enabled: ambient, observer, lodDirty }) {
+    tick(now, { running, enabled: ambient, observer, lodDirty, density }) {
       time = now;
       watched = observer;
       enabled = ambient;
@@ -487,8 +487,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       const moved = dist(observer, previousObserver) > 0.4;
       if (active || moved || lodDirty || vehicles.active || wasActive) syncObstacles(observer);
       if (lodDirty || moved) scheduler.invalidate('parked-cars');
-      const context = { active, observer, lodDirty: lodDirty || moved,
-        population: pedestrians.prepare(now, observer, running) };
+      const context = { active, observer, density, lodDirty: lodDirty || moved,
+        population: pedestrians.prepare(now, observer, running, density) };
       scheduler.tick(now, context);
       if (active && now >= nextSoundTraffic) {
         nextSoundTraffic = now + .16;
@@ -504,10 +504,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (moved) nextGraphics = -Infinity;
       return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
     },
-    render(observer) {
+    render(observer, lampsOn = false, collectBeam) {
       if (time < nextGraphics) return;
       const start = performance.now();
-      rendered = view.render(traffic, observer, quality, time, TRAFFIC_QUALITY[quality].draw);
+      rendered = view.render(traffic, observer, quality, time, TRAFFIC_QUALITY[quality].draw, lampsOn, collectBeam);
       visualCalls++;
       visualMs += performance.now() - start;
       nextGraphics = active ? time + 1 / TRAFFIC_QUALITY[quality].hz[0] - 0.002 : Infinity;

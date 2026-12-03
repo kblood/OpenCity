@@ -1,3 +1,5 @@
+import { createVehicleBeams } from './vehicles/beams.js';
+import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
@@ -73,7 +75,8 @@ async function start() {
   if (params.get('trace') === '1') window.__opencityTrace = { scene, renderer, BufferGeometry: THREE.BufferGeometry, Texture: THREE.Texture, Material: THREE.Material, Object3D: THREE.Object3D };
 
   const camera = new THREE.PerspectiveCamera(59, 1, 0.11, 140);
-  scene.add(new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15));
+  const hemisphere = new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15);
+  scene.add(hemisphere);
   const sun = new THREE.DirectionalLight('#fff0d6', 2.5);
   sun.position.set(-37, 58, -24);
   sun.shadow.mapSize.set(1024, 1024);
@@ -84,6 +87,8 @@ async function start() {
   scene.add(sun, sun.target);
 
   const cityView = createCityView(scene, city);
+  const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime() });
+  const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
   const physicsStart = performance.now();
   const physics = await createCityPhysics(city, { backend, tier: QUALITY_NAMES[startLevel].toLowerCase() });
@@ -133,6 +138,7 @@ async function start() {
   let unprofiledFrame;
   let shadowDraw = null;
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
+  const shadowDirection = new THREE.Vector3();
 
   async function setPerf() {
     if (perfRequested) {
@@ -194,14 +200,20 @@ async function start() {
   }
 
   function updateShadow(x, z, changed) {
-    if (!settings.shadows) return;
+    const cast = settings.shadows && sun.intensity > 0.015;
+    if (sun.castShadow !== cast) {
+      sun.castShadow = cast;
+      shadowFocus.set(Infinity, Infinity);
+    }
     const sx = Math.round(x / 8) * 8;
     const sz = Math.round(z / 8) * 8;
-    if (!changed && sx === shadowFocus.x && sz === shadowFocus.y) return;
+    const direction = timeWeather.direction;
+    if (cast && !changed && sx === shadowFocus.x && sz === shadowFocus.y && shadowDirection.dot(direction) > 0.99966) return;
+    shadowDirection.copy(direction);
     shadowFocus.set(sx, sz);
     sun.target.position.set(sx, 0, sz);
-    sun.position.set(sx - 37, 58, sz - 24);
-    renderer.shadowMap.needsUpdate = true;
+    sun.position.copy(direction).multiplyScalar(74).add(sun.target.position);
+    if (cast) renderer.shadowMap.needsUpdate = true;
   }
 
   function wake() {
@@ -230,7 +242,8 @@ async function start() {
     const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
     const aiming = combat.aiming;
     player.renderPose(alpha, dt, settings.idleHz > 0, aiming, combat.aimPoint, combat.reloading);
-    vehicles.render();
+    vehicles.setWeatherLighting(timeWeather.lampsOn);
+    vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
     const position = vehicles.target;
     const drive = vehicles.current;
     if (drive) orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
@@ -257,7 +270,8 @@ async function start() {
     elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
     const stars = '★'.repeat(wanted.stars) + '☆'.repeat(5 - wanted.stars);
     if (elements.wanted.textContent !== stars) elements.wanted.textContent = stars;
-    life.render(position);
+    life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined);
+    beams.render(QUALITY_NAMES[level], timeWeather.lampsOn);
     if (drive) {
       elements.speed.textContent = Math.round(Math.abs(drive.speed) * 3.6);
       elements.gear.textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
@@ -273,6 +287,10 @@ async function start() {
       elements['tire-status'].hidden = !tires.length;
       if (tires.length) elements['vehicle-tires'].textContent = tires.join(' · ');
     }
+    timeWeather.light(camera, QUALITY_NAMES[level]);
+    scene.fog.near = settings.distance * (0.46 - 0.13 * timeWeather.rain);
+    scene.fog.far = settings.distance * (1 - 0.23 * timeWeather.rain);
+    cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
@@ -305,9 +323,10 @@ async function start() {
     if (pausedAt !== undefined) return;
     now = gameTime(now);
     navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
+    timeWeather.tick(now);
     if (economy?.arresting) input.clear();
     const movedOnFoot = !vehicles.driving && player.readInput();
-    const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled,
+    const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled, density: timeWeather.density,
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
@@ -335,16 +354,16 @@ async function start() {
       movedInVehicle = vehicleOrbit.update(now, drive.speed, vehicleLook, input.lookBack);
     }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
-    const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz);
+    const idleHz = Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    if (forceRender || dirty || lifeChanged || economyChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
+    if (forceRender || dirty || now - lastRender >= 2498 || lifeChanged || economyChanged || combatChanged || movedOnFoot || movedInVehicle || simulate || active || orbit.settling ||
         now - lastRender >= idleDelay - 2) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     if (active || economy?.arresting || orbit.settling || vehicleOrbit.animating) wake();
     else {
       const idleAt = idleHz ? lastRender + idleDelay - 5 : Infinity;
-      const next = Math.min(idleAt, vehicleOrbit.wakeAt);
+      const next = Math.min(idleAt, vehicleOrbit.wakeAt, now + 2500);
       if (Number.isFinite(next)) idleTimer = setTimeout(wake, Math.max(0, next - gameTime()));
       if (!idleHz) {
         fps = 0;
@@ -399,6 +418,10 @@ async function start() {
         accumulator = 0;
         lastFrame = undefined;
       }
+      if (code === 'KeyY') {
+        timeWeather.setWeather({ clear: 'overcast', overcast: 'rain', rain: 'clear' }[timeWeather.weather]);
+        vehicleMessage(timeWeather.weather);
+      }
       combat.action(code);
     } catch (error) {
       vehicleMessage(error.message);
@@ -422,6 +445,8 @@ async function start() {
     player?.dispose();
     host.dispose();
     physics.dispose();
+    timeWeather.dispose();
+    beams.dispose();
     cityView.dispose();
     sun.shadow.dispose();
     renderer.dispose();
@@ -454,6 +479,7 @@ async function start() {
       onTeleport() { orbit.reset(); dirty = true; wake(); },
     });
     vehicles = createCityVehicles({
+      timeWeather,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       invalidate() { dirty = true; wake(); },
@@ -465,6 +491,7 @@ async function start() {
       },
     });
     combat = await createCombat({
+      rain: () => timeWeather.rain,
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: (id, jaywalk) => life?.canCross(id, jaywalk),

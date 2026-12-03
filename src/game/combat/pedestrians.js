@@ -207,10 +207,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     scheduler.spatial.remove(actor.id);
   }
 
+  let density = 1;
+  const peopleCap = () => Math.round(quality.people * density);
+
   function trimTier(now, observer) {
     const live = ambient.filter(actor => !actor.expired).sort((a, b) =>
       flatDistance(b.agent.position, observer) - flatDistance(a.agent.position, observer));
-    let excess = live.length - quality.people;
+    let excess = live.length - peopleCap();
     for (const actor of live) {
       if (excess <= 0) break;
       if (!actor.agent.dead && !pinnedPerson(actor, now)) {
@@ -223,7 +226,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
 
   function seedTier(observer, now) {
     const occupied = actors.filter(actor => !actor.expired);
-    let remaining = quality.people - occupied.filter(actor => !actor.reserved).length;
+    let remaining = peopleCap() - occupied.filter(actor => !actor.reserved).length;
     let leader;
     for (const slot of ambient) {
       if (remaining <= 0) break;
@@ -310,7 +313,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     let ragdolls = 0;
     for (const { actor, distance } of sorted) {
       const activeReaction = Boolean(actor.reactor && actor.reactor.state !== 'standing');
-      actor.visible = distance < quality.far && (actor.protected || civilians < quality.people);
+      actor.visible = distance < quality.far && (actor.protected || civilians < peopleCap());
       if (actor.visible && !actor.protected) civilians++;
       const wasNear = actor.near;
       actor.near = Boolean(actor.character) && actor.visible && (distance < quality.near || activeReaction);
@@ -925,14 +928,16 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     get warmRoots() { return actors.filter(actor => actor.character).map(actor => actor.root); },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
-    prepare(now, observer, active) {
+    prepare(now, observer, active, nextDensity = 1) {
+      const changed = Math.round(quality.people * nextDensity) !== peopleCap();
+      density = nextDensity;
       context = { observer, active, refresh: context?.refresh || context?.active !== active };
-      if (needsTrim || seededQuality !== quality) trimTier(now, observer);
+      if (changed || needsTrim || seededQuality !== quality) trimTier(now, observer);
       if (seededQuality !== quality) {
         if (!seededQuality || !active) seedTier(observer, now);
         seededQuality = quality;
       }
-      return { actors: ambient, observer, config: quality, visible: visibleAt, recycle };
+      return { actors: ambient, observer, config: { ...quality, people: peopleCap() }, visible: visibleAt, recycle };
     },
     hit,
     occupant,

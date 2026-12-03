@@ -49,7 +49,7 @@ function escapeAnchors(car, model) {
   ];
 }
 
-export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy }) {
+export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
@@ -81,6 +81,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   let activeImpacts = 0;
   let lastImpactAt = -Infinity;
   let priorityUntil = 0;
+  let weatherLights = false;
   const core = createVehicleSystem({ emit(name, detail) {
     if (name === 'vehicle:part' && lookup.has(detail.id)) lookup.get(detail.id).dirty = true;
     if (name === 'vehicle:stopped' && interaction.id === detail.id) interaction.stopped(detail.reason);
@@ -220,6 +221,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   function addCar(car, tier = 'minimal', motion) {
     const { definition } = vehicleModel(car.modelId);
     core.add(car.id, { position: car.position, heading: car.yaw, definition });
+    core.setLights(car.id, weatherLights);
     core.setControls(car.id, PARKED);
     dynamics.add(car.id, { tier, motion, tuning: car.tuning, group: COLLISION.vehicle, mask: ALL,
       terrainMask: COLLISION.city, exitMask: SOLIDS });
@@ -433,6 +435,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   const checkpoint = createDrivingCheckpoint({
+    timeWeather,
     seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory, economy, kerbSlots: true,
     fireFuses: () => fireFuses?.(),
     provision(car) {
@@ -875,6 +878,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
       if (interaction.protectedId !== protectedId) syncMasks();
       interaction.controls(input.drivingControls());
+      dynamics.setSurfaceGrip?.(1 - (timeWeather?.rain ?? 0) * 0.12);
       dynamics.step(FIXED_STEP);
       models.stepDebris(FIXED_STEP);
       for (const id of movingPanels) {
@@ -916,11 +920,23 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         }
       }
     },
-    render() {
+    setWeatherLighting(enabled) {
+      if (enabled === weatherLights) return;
+      weatherLights = enabled;
       for (const car of cars) {
-        if (!car.visual || !car.dirty) continue;
-        car.visual.update(car.state, core.state(car.id));
-        car.dirty = false;
+        core.setLights(car.id, enabled);
+        car.dirty = true;
+      }
+    },
+    render(collectBeam) {
+      const observer = collectBeam ? this.target : null;
+      for (const car of cars) {
+        if (!car.visual) continue;
+        if (car.dirty) {
+          car.visual.update(car.state, core.state(car.id));
+          car.dirty = false;
+        }
+        collectBeam?.(car.visual.root, observer);
       }
     },
     quickSave() {

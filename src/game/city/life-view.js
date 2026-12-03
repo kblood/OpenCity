@@ -36,12 +36,13 @@ function poseDriver(character) {
   return new THREE.Vector3(0, -heads.hips[1] - 0.12, 0);
 }
 
-function railState(definition, angle) {
+function railState(definition, angle, lampsOn, braking) {
   if (!roadStates.has(definition)) {
     roadStates.set(definition, { parts: Object.fromEntries(Object.keys(definition.parts).map(part => [part, { fraction: 0 }])),
       controls: { steer: 0, brake: 0, gear: 1 }, lights: true, electrics: true, indicators: 'off', indicatorPhase: 0 });
   }
-  return { ...roadStates.get(definition), wheelAngle: angle };
+  const base = roadStates.get(definition);
+  return { ...base, lights: lampsOn, controls: { ...base.controls, brake: Number(braking) }, wheelAngle: angle };
 }
 
 function instance(scene, name, geometry, material, capacity) {
@@ -137,7 +138,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
 
   return {
     get warmRoots() { return drivers.map(({ character }) => character.root); },
-    render(traffic, observer, quality, time, draw) {
+    render(traffic, observer, quality, time, draw, lampsOn, collectBeam) {
       display.length = 0;
       for (const car of traffic.cars) {
         const distance = Math.hypot(car.pose.x - observer.x, car.pose.z - observer.z);
@@ -165,7 +166,8 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         const state = physical ?? { position: [x, y, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
           destroyed: false, steerRad: 0, wheels: [] };
         const wheelAngle = car.speed * time / definition.dynamics.radiusM % (2 * Math.PI);
-        model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle));
+        model.update(state, physical ? vehicles.trafficCore(car.id) : railState(definition, wheelAngle, lampsOn, car.speed < 0.4 && !car.stationary));
+        collectBeam?.(model.root, observer);
         if (!model.root) continue;
         const seats = car.stationary ? [] : car.passenger ? [driver, passenger] : [driver];
         for (const seat of seats) {

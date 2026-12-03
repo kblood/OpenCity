@@ -38,7 +38,16 @@ function facadeMaterial() {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.88 });
+  material.emissive.set('#ffbf75');
+  material.emissiveIntensity = 0;
   material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      vec2 tile = floor(vMapUv);
+      vec2 pane = fract(vMapUv);
+      float lit = step(0.50, fract(sin(dot(tile + vColor.rg * 11.0, vec2(12.9898, 78.233))) * 43758.5453));
+      float glass = step(0.23, pane.x) * step(pane.x, 0.77) * step(0.38, pane.y) * step(pane.y, 0.75);
+      totalEmissiveRadiance *= glass * lit;
+    `);
     shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       #ifdef USE_INSTANCING
         vec2 face = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz));
@@ -176,11 +185,41 @@ export function createCityView(scene, city) {
     city: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     markings: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     facade: facadeMaterial(),
+    asphalt: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
+    pole: new THREE.MeshStandardMaterial({ color: '#414952' }),
+    bulb: new THREE.MeshStandardMaterial({ color: '#e5c597', emissive: '#ffcb81', emissiveIntensity: 0 }),
+    pool: new THREE.MeshBasicMaterial({ color: '#ffce80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }),
   };
   const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
     plane(0, -0.035, 0, 950, 950, '#858b7b'),
+  ]);
+  buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt, [
     plane(0, 0, 0, city.cityEdge * 2, city.cityEdge * 2, ASPHALT),
   ]);
+  const poles = [], heads = [], bulbs = [], pools = [];
+  const { pitch, roadWidth } = city.grid;
+  for (const x of city.coordinates) for (const z of city.coordinates.slice(0, -1)) {
+    const curb = x + roadWidth / 2 + 0.25;
+    const midpoint = z + pitch / 2;
+    poles.push(box(curb, 2.75, midpoint, 0.15, 5.5, 0.15, '#ffffff'));
+    heads.push(box(curb - 0.52, 5.45, midpoint, 1.18, 0.15, 0.32, '#ffffff'));
+    bulbs.push(box(curb - 1, 5.34, midpoint, 0.43, 0.08, 0.26, '#ffffff'));
+    pools.push(plane(curb - 2.5, 0.011, midpoint, 10, 13, '#ffffff'));
+  }
+  const glow = new Uint8Array(32 * 32 * 4);
+  for (let i = 0; i < 32 * 32; i++) {
+    glow.fill(255, i * 4, i * 4 + 3);
+    glow[i * 4 + 3] = 255 * Math.max(0, 1 - Math.hypot(i % 32 - 15.5, Math.floor(i / 32) - 15.5) / 15.5);
+  }
+  materials.pool.map = new THREE.DataTexture(glow, 32, 32);
+  materials.pool.map.magFilter = THREE.LinearFilter;
+  materials.pool.map.needsUpdate = true;
+  buildBatch(root, 'Streetlight poles', geometries.box, materials.pole, poles);
+  buildBatch(root, 'Streetlight housings', geometries.box, materials.pole, heads);
+  buildBatch(root, 'Streetlight bulbs', geometries.box, materials.bulb, bulbs);
+  const lightPools = buildBatch(root, 'Streetlight pools', geometries.plane, materials.pool, pools);
+  const localLights = Array.from({ length: 2 }, () => new THREE.PointLight('#ffcd8b', 0, 13));
+  root.add(...localLights);
   background.frustumCulled = false;
   const params = new URLSearchParams(globalThis.location?.search);
   const separateRoofs = params.get('test') === '1' && params.get('cityRoofBatch') === 'off';
@@ -189,11 +228,18 @@ export function createCityView(scene, city) {
   const last = new THREE.Vector3(Infinity, 0, Infinity);
   let settings;
   let visibleChunks = chunks.length;
+  const nearby = [];
 
   function updateVisibility(x, z, force = false) {
     if (!force && Math.hypot(x - last.x, z - last.z) < 1) return false;
     focus.set(x, 0, z);
     last.copy(focus);
+    nearby.length = 0;
+    for (const bulb of bulbs) {
+      const distance = Math.hypot(x - bulb.x, z - bulb.z);
+      if (distance < 33) nearby.push({ bulb, distance });
+    }
+    nearby.sort((a, b) => a.distance - b.distance);
     let shadowChanged = false;
     visibleChunks = 0;
     for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
@@ -224,11 +270,26 @@ export function createCityView(scene, city) {
       updateVisibility(x, z, true);
     },
     updateVisibility,
+    setWeather({ dark, rain }) {
+      materials.facade.emissiveIntensity = dark * 1.65;
+      materials.bulb.emissiveIntensity = dark * 3;
+      materials.pool.opacity = dark * (0.25 + rain * 0.22);
+      lightPools.visible = dark > 0.01;
+      materials.asphalt.roughness = 0.93 - rain * 0.68;
+      materials.asphalt.color.setScalar(1 - rain * 0.45);
+      localLights.forEach((light, index) => {
+        const bulb = nearby[index]?.bulb;
+        light.visible = settings.shadows && dark > 0.01;
+        light.intensity = light.visible && bulb ? dark * 29 : 0;
+        if (bulb) light.position.set(bulb.x, bulb.y, bulb.z);
+      });
+    },
     get visibleChunks() { return visibleChunks; },
     dispose() {
       root.removeFromParent();
       root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
       materials.facade.map.dispose();
+      materials.pool.map.dispose();
       for (const material of Object.values(materials)) material.dispose();
       for (const geometry of Object.values(geometries)) geometry.dispose();
     },

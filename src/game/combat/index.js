@@ -33,7 +33,7 @@ export function nearestHospital(spawns, position) {
   return chosen;
 }
 
-export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator,
+export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator, rain = () => 0,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, gameTime = () => performance.now() }) {
   const states = WEAPONS.map(createWeaponState);
   const audio = createCitySound({
@@ -495,7 +495,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         fx.update(dt, now);
         fxRunning = fx.stats().particles.live > 0 || fire.thermalActive;
       }
-      audio.update(performance.now() / 1000, vehicles.current, camera);
+      audio.update(performance.now() / 1000, vehicles.current, camera, rain());
       const state = weapon.snapshot();
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);

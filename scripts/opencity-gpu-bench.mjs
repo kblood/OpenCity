@@ -18,6 +18,7 @@ const options = parseArgs({ options: {
   scenarios: { type: 'string', default: 'idle,walk,drive,firefight,lineup' }, headed: { type: 'boolean' },
   warmup: { type: 'string', default: '5' }, duration: { type: 'string', default: '30' },
   seed: { type: 'string', default: '1704' }, chrome: { type: 'string' },
+  uncapped: { type: 'boolean' }, hour: { type: 'string' }, weather: { type: 'string' },
   'existing-dist': { type: 'boolean' }, 'activation-trace': { type: 'boolean' }, port: { type: 'string' },
   'cold-activation': { type: 'boolean' }, 'browser-timeline': { type: 'boolean' },
   'separate-roofs': { type: 'boolean' }, 'draw-profile': { type: 'boolean' }, screenshots: { type: 'boolean' },
@@ -128,6 +129,8 @@ async function benchmark(page, base, tier, scenario, backend) {
   if (options['draw-profile']) url.searchParams.set('trace', '1');
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: scenario === 'lineup' ? 'off' : 'on' });
+  if (options.hour !== undefined) url.searchParams.set('hour', options.hour);
+  if (options.weather !== undefined) url.searchParams.set('weather', options.weather);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
@@ -283,6 +286,8 @@ function markdown() {
   const lines = [`# OpenCity GPU benchmark`, '', `${report.machine} · ${date} · ${report.os}`,
     '', `Build commit \`${report.build?.commit ?? 'unavailable'}\` · ${viewport.width}×${viewport.height} CSS pixels · DPR 1`,
     '', `Seed ${seed} · ${warmupMs / 1000} s warm-up · ${durationMs / 1000} s capture · ${report.headed ? 'headed' : 'new headless'}`];
+  if (options.uncapped) lines.push('', 'Chrome frame-rate limit and GPU vsync disabled.');
+  if (options.hour || options.weather) lines.push('', `Start at ${options.hour ?? '12'}:00 in ${options.weather ?? 'clear'} weather.`);
   if (existingDist) lines.push('', 'Measured the existing dist. Bundle hashes are in the JSON report.');
   if (report.physicsBackend) lines.push('', `Physics engine ${report.physicsBackend}`);
   if (report.build?.dirtyPaths?.length) lines.push('', 'Build included local changes listed in the JSON report.');
@@ -316,6 +321,7 @@ async function runBackend(base, angle) {
   const backend = { angle, runs: [] };
   report.backends.push(backend);
   const flags = ['--enable-gpu', '--enable-webgl', '--ignore-gpu-blocklist'];
+  if (options.uncapped) flags.push('--disable-frame-rate-limit', '--disable-gpu-vsync');
   if (angle !== 'default') flags.push(`--use-angle=${angle}`);
   if (angle === 'vulkan') flags.push('--enable-features=Vulkan');
   const browser = await puppeteer.launch({ executablePath, headless: !options.headed, defaultViewport: viewport,

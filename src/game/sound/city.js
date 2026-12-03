@@ -92,7 +92,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
   ];
 
   let mixUpdates = 0, mixMs = 0;
-  function update(now, drive, camera) {
+  function update(now, drive, camera, rain) {
     if (!audio.audible()) { stepAt = null; return; }
     if (!drive) {
       const pose = player.getPose();
@@ -156,16 +156,18 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, traffic.size * .045)),
         bus: 'ambience', priority: 0, ttl: .56 });
     }
+    if (rain > 0.01) audio.loop('rain', 'rain', { gain: rain * .65, bus: 'ambience', priority: 1, ttl: .6 });
+    else audio.stopLoop('rain');
     audio.step();
   }
 
   return {
     ...audio,
     setQuality(next) { tier = next; audio.setQuality(next); },
-    update(now, drive, camera) {
-      if (!trace) return update(now, drive, camera);
+    update(now, drive, camera, rain) {
+      if (!trace) return update(now, drive, camera, rain);
       const start = performance.now();
-      update(now, drive, camera);
+      update(now, drive, camera, rain);
       mixUpdates++;
       mixMs += performance.now() - start;
     },

@@ -439,19 +439,20 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
   }
 
-  function populate(config) {
+  function populate(config, density = 1) {
+    const cap = Math.max(1, Math.round(config.cars * density));
     const civilians = [...cars.values()].filter(car => car.role === 'civilian');
     civilians.sort((a, b) => dist(b.pose, observer) - dist(a.pose, observer));
     let live = civilians.length;
     for (const car of civilians) {
       const distance = dist(car.pose, observer);
       if (car.abandoning || adapter.held?.(car) || now < car.heldUntil) continue;
-      if (distance > config.outer + 30 || (live > config.cars && (!adapter.visible?.(car.pose) || distance > config.draw))) {
+      if (distance > config.outer + 30 || (live > cap && (!adapter.visible?.(car.pose) || distance > config.draw))) {
         remove(car, 'density');
         live--;
       }
     }
-    if (live >= config.cars) return;
+    if (live >= cap) return;
     if (config.change && adapter.pullOut && now >= pullOutAt) {
       const pulledOut = adapter.pullOut(observer);
       pullOutAt = now + (pulledOut ? 80 : 8);
@@ -480,7 +481,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         order: random() * 0.22 + distance / config.draw + (distance > config.draw ? 1 : 0) });
     }
 
-    const add = Math.min(config.cars - live, bootstrapped ? 3 : config.cars);
+    const add = Math.min(cap - live, bootstrapped ? 3 : cap);
     let added = 0;
     while (added < add && options.length) {
       let best = 0, score = Infinity;
@@ -532,7 +533,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       observer = context.observer;
       const config = TRAFFIC_QUALITY[quality];
       if (now >= spawnAt) {
-        populate(config);
+        populate(config, context.density);
         bootstrapped = true;
         spawnAt = now + 0.75;
       }

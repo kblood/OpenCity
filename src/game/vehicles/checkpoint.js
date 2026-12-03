@@ -25,7 +25,7 @@ function prepareEngineStages(records, vehicles) {
 }
 
 export function createDrivingCheckpoint({ seed, core, dynamics, player, interaction, cars, retired = new Map(),
-  inventory, economy, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
+  inventory, economy, timeWeather, fireFuses = () => undefined, provision, refreshed, restored, kerbSlots = false }) {
   const checkpoint = createCheckpointSystem({ sceneId: `opencity-${seed}-p2` });
   const key = `opencity:quicksave:${seed}`;
   // Without `kerbSlots` the parked cars are the ones present now; saves that list no parked set assume them all.
@@ -56,12 +56,14 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
       const known = kerbSlots ? new Set(slotted.map(car => car.id)) : parked;
       const adopted = [...saved.values(), ...retired.values()].filter(car => !known.has(car.id))
         .map(({ id, paint }) => ({ id, paint }));
-      return { core: carCore, dynamics: carDynamics, adopted, engineEffects,
+      return { ...(timeWeather ? { timeWeather: { hour: timeWeather.hour, weather: timeWeather.weather } } : {}), core: carCore, dynamics: carDynamics, adopted, engineEffects,
         ...(kerbSlots ? { parked: slotted.map(({ id, slot, lane, paint }) => ({ id, slot, lane, paint })) } : {}), pose: player.getPose(), interaction: interaction.capture(),
         ...(inventory() ? { inventory: inventory().capture() } : {}) };
     },
     prepareRestore(saved) {
       const { pose, interaction: state } = saved;
+      if (saved.timeWeather !== undefined && (!Number.isFinite(saved.timeWeather?.hour) ||
+          !['clear', 'overcast', 'rain'].includes(saved.timeWeather.weather))) throw new Error('Invalid saved city weather');
       const adopted = saved.adopted ?? [];
       if (!Array.isArray(adopted) || adopted.some(car => !/^(traffic|aster)-\d+$/.test(car?.id) || !/^#[\da-f]{6}$/i.test(car.paint))) {
         throw new Error('Invalid saved traffic vehicle');
@@ -141,6 +143,10 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
           player.setSeated(Boolean(interaction.id));
           player.restorePose(pose);
           refreshed(stages);
+          if (timeWeather && saved.timeWeather) {
+            timeWeather.setHour(saved.timeWeather.hour);
+            timeWeather.setWeather(saved.timeWeather.weather);
+          }
         },
         notify() {
           try {
