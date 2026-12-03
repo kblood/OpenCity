@@ -403,6 +403,22 @@ async function start() {
     },
   });
 
+  function pauseGameplay(paused, resume = true) {
+    if (paused) {
+      pausedAt = performance.now();
+      input.setEnabled(false);
+      stopClock();
+    } else {
+      pausedDuration += performance.now() - pausedAt;
+      pausedAt = undefined;
+      input.setEnabled(true);
+      if (resume && !gamepad?.using) input.capture();
+      navigationHud.invalidate();
+      dirty = true;
+      wake();
+    }
+  }
+
   function action(code, shifted) {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
@@ -513,21 +529,7 @@ async function start() {
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake });
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
-      onPause(paused) {
-        if (paused) {
-          pausedAt = performance.now();
-          input.setEnabled(false);
-          stopClock();
-        } else {
-          pausedDuration += performance.now() - pausedAt;
-          pausedAt = undefined;
-          input.setEnabled(true);
-          if (!gamepad?.using) input.capture();
-          navigationHud.invalidate();
-          dirty = true;
-          wake();
-        }
-      },
+      onPause: pauseGameplay,
       apply(key) {
         if (key === 'quality') setQuality(qualityLevel(preferences.quality));
         elements.game.style.setProperty('--hud-scale', preferences.hudScale);
@@ -542,20 +544,7 @@ async function start() {
       parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
-      pause(paused, resume) {
-        if (paused) {
-          pausedAt = performance.now();
-          input.setEnabled(false);
-          stopClock();
-        } else {
-          pausedDuration += performance.now() - pausedAt;
-          pausedAt = undefined;
-          input.setEnabled(true);
-          if (resume && !gamepad?.using) input.capture();
-          dirty = true;
-          wake();
-        }
-      },
+      pause: pauseGameplay,
     });
     navigationHud.glyphs(false);
     gamepad = createGamepad({

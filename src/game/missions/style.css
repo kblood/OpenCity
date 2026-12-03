@@ -1,7 +1,7 @@
 .mission-hud {
   position: absolute;
   left: 50%;
-  bottom: 12%;
+  bottom: 24%;
   transform: translateX(-50%);
   max-width: min(38rem, 75vw);
   padding: .65rem 1rem;

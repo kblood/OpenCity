@@ -72,13 +72,15 @@ try {
     return vehicle;
   }
   async function driveAt(vehicle, x, z) {
-    await fixture('placeCar', vehicle, [x, .05, z], 0);
+    await fixture('placeCar', vehicle, [x + 2.4, .05, z - 14], 0);
     await page.keyboard.down('w');
-    await delay(425);
-    await page.keyboard.up('w');
-    await page.keyboard.down('s');
-    await delay(160);
-    await page.keyboard.up('s');
+    try {
+      await page.waitForFunction(z => window.__opencity.getDriveState().car?.position[2] >= z - 5, {}, z);
+    } finally { await page.keyboard.up('w'); }
+    await page.keyboard.down('Space');
+    try {
+      await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed) < 1.2);
+    } finally { await page.keyboard.up('Space'); }
   }
   async function sprintTo(key, axis, coordinate, sign) {
     await page.keyboard.down('Shift');
@@ -125,7 +127,10 @@ try {
     await failure('glass');
     await place([55.3, .16, -76]);
     await objective('eliminate');
-    await page.waitForFunction(() => window.__opencity.missions().actor);
+    await page.waitForFunction(() => {
+      const { actor } = window.__opencity.missions();
+      return actor && window.__opencityTest.person(actor)?.visible;
+    });
     const { actor } = await inspect();
     const guard = await fixture('person', actor);
     await place([guard.position[0], .16, guard.position[2] + 5], Math.PI);
@@ -133,7 +138,8 @@ try {
     await page.mouse.down({ button: 'right' });
     for (let shot = 0; shot < 8 && (await inspect()).objective === 'eliminate'; shot++) {
       await fixture('aimAt', [guard.position[0], guard.position[1] + 1.35, guard.position[2]]);
-      await page.mouse.click(640, 400);
+      await page.mouse.down();
+      await page.mouse.up();
       await delay(330);
     }
     await page.mouse.up({ button: 'right' });
@@ -195,9 +201,19 @@ try {
       await pass('courier-' + (index + 1));
     }
     assert.equal(await cash() - before, 265);
+    await place([-40.7, .16, -33], Math.PI / 2);
+    const beforeRest = await page.$eval('time[aria-label="City time"]', element => element.textContent);
+    await action('j');
+    await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('Rested until'));
+    const afterRest = await page.$eval('time[aria-label="City time"]', element => element.textContent);
+    const minutes = value => value.split(':').reduce((hours, minute) => 60 * hours + Number(minute), 0);
+    const advance = (minutes(afterRest) - minutes(beforeRest) + 1440) % 1440;
+    assert.ok(advance >= 360 && advance <= 364, `Clock advanced ${advance} minutes`);
+    await snap('safehouse-bed');
     await place([-40.7, .16, -28]);
     await action('j');
     await page.waitForSelector('.mission-phone[open]');
+    await click('Save in slot 3');
     await click('Save in slot 2');
     await snap('save-slots');
     const savedMoney = await cash();
@@ -210,13 +226,20 @@ try {
     await action('p');
     assert.match(await page.$eval('.mission-phone', dialog => dialog.textContent), /Quick-save to slot 2/);
     await snap('phone-reloaded');
+    await click('Map');
+    await page.waitForSelector('.pause-menu[open]');
+    await snap('phone-map');
   });
   assert.deepEqual(errors, []);
   assert.deepEqual(failures, []);
 } finally {
   try { await browser?.close(); }
   finally {
-    try { await new Promise(resolve => server ? server.httpServer.close(resolve) : resolve()); }
-    finally { release(); }
+    try {
+      if (server) {
+        server.httpServer.closeAllConnections();
+        await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+      }
+    } finally { release(); }
   }
 }
