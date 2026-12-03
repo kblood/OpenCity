@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
@@ -84,7 +85,8 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   assert.ok(current(entered).core.running);
   assert.ok(Object.entries(current(entered).core.parts).some(([part, state]) =>
     part.startsWith('door_') && (state.target === 1 || state.fraction > 0)));
-  assert.equal(entered.vehicles.cars.length, 10);
+  const parked = parkedCars(city);
+  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
     return Object.values(vehicles.cars.find(car => car.id === id).core.parts).every(part => !part.fraction && !part.target);
