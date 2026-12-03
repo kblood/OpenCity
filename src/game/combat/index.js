@@ -575,6 +575,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
       const state = weapon?.snapshot();
+      const controls = selected < 0 ? 'Block / Punch' : 'Aim / Fire';
+      if (hud['combat-controls'].textContent !== controls) hud['combat-controls'].textContent = controls;
       hud.health.textContent = Math.ceil(health);
       hud.armor.textContent = Math.ceil(armor);
       hud.weapon.textContent = visible ? profile.name : selected < 0 && !vehicles.driving ? 'Fists' : 'Holstered';

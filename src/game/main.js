@@ -32,7 +32,7 @@ import { createReplayRecording } from './replay/recording.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action',
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action', 'combat-controls',
   'vehicle-engine', 'zone-status', 'vehicle-zones', 'tire-status', 'vehicle-tires',
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
@@ -751,11 +751,12 @@ async function start() {
           vehicles.damage(id, { point, localPoint: [0, .8, 2.2], normal: [0, 0, 1] }, .47);
           vehicles.damage(id, { surface: 'tire', wheel: 'FL', point }, 0, { tireDamage: 1 });
         },
-        arrestOfficer() {
-          test.life.wanted(1);
+        arrestOfficer({ position, seedHeat = true } = {}) {
+          if (seedHeat) test.life.wanted(1);
           const { x, y, z } = vehicles.target;
-          combat.pedestrians.occupant([x + 1.4, y, z], life.time, 'officer', [x, y, z]);
+          const officer = combat.pedestrians.occupant(position ?? [x + 1.4, y, z], life.time, 'officer', [x, y, z]);
           wake();
+          return officer;
         },
         stageRespray() {
           const zone = economy.getBlips().find(blip => blip.kind === 'respray');

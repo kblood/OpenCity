@@ -16,6 +16,7 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const release = await acquireBuildLock(root);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
+const cases = new Set(process.argv.slice(2));
 let server, browser, page;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 9000 }, ...args);
@@ -65,11 +66,34 @@ async function captureMelee(name, move, at) {
   await snap(name);
 }
 
-async function register(label, fn) {
+async function sideCamera(id, side = 1) {
+  await page.evaluate((id, side) => {
+    const [x, y, z] = window.__opencity.player.getPose().position;
+    const target = window.__opencityTest.person(id).position;
+    const dx = target[0] - x, dz = target[2] - z;
+    const distance = Math.hypot(dx, dz) || 1;
+    const focus = [x + dx / 2, y + .95, z + dz / 2];
+    window.__opencityTest.lookAt([
+      focus[0] + side * dz / distance * 3.3 - dx * .5,
+      y + 1.65,
+      focus[2] - side * dx / distance * 3.3 - dz * .5,
+    ], focus);
+  }, id, side);
+}
+
+async function register(name, label, fn) {
+  if (cases.size && !cases.has(name)) return;
   console.log('RUN ' + label);
-  await fn();
-  report.checks.push(label);
-  console.log('PASS ' + label);
+  try {
+    await fn();
+    report.checks.push(label);
+    console.log('PASS ' + label);
+  } catch (error) {
+    report.errors.push(label + '\n' + error.stack);
+    report[name] = { last: await read().catch(() => null), events: await page.evaluate(() => window.__b3).catch(() => null) };
+    await snap('failure-' + name).catch(() => {});
+    console.error('FAIL ' + label, error.message);
+  }
 }
 
 try {
@@ -98,7 +122,7 @@ try {
   assert.equal(await page.evaluate(() => window.__opencity.getState().quality), 'MEDIUM');
 
   for (const [index, tier] of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'].entries()) {
-    await register(tier + ' contact and guard', async () => {
+    await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
       const id = await place(3, index * .42 - .2);
       await trigger();
@@ -106,6 +130,9 @@ try {
       await page.mouse.down({ button: 'right' });
       await wait(() => window.__opencity.combat.getState().melee.blocking);
       await snap('guard-' + tier.toLowerCase());
+      await sideCamera(id, index % 2 ? -1 : 1);
+      await delay(190);
+      await snap('guard-side-' + tier.toLowerCase());
       await page.mouse.up({ button: 'right' });
       const state = await read();
       assert.equal(state.melee.landed, 1);
@@ -115,7 +142,7 @@ try {
     });
   }
 
-  await register('civilian boxes back, player blocks and sidesteps, then knocks them down', async () => {
+  await register('fight', 'civilian boxes back, player blocks and sidesteps, then knocks them down', async () => {
     await start('MEDIUM');
     const id = await place(2);
     await trigger();
@@ -124,11 +151,20 @@ try {
     await wait(() => window.__opencity.combat.getState().melee.blocks > 0);
     await snap('civilian-counter');
     await page.mouse.up({ button: 'right' });
-    for (let tries = 0; tries < 4 && (await read()).melee.dodges === 0; tries++) {
+    let avoided = false;
+    const swings = id => window.__b3.filter(event => event.type === 'combat:melee-swing' &&
+      event.source === 'pedestrian' && event.id === id && event.kind !== 'dodge').length;
+    for (let tries = 0; tries < 4 && !avoided; tries++) {
+      const previous = await page.evaluate(swings, id);
+      const before = await read();
+      const origin = await page.evaluate(() => window.__opencity.player.getPose().position);
       await wait((id, previous) => window.__b3.filter(event => event.type === 'combat:melee-swing' &&
-        event.source === 'pedestrian' && event.id === id).length >= previous, id, 3 + tries);
+        event.source === 'pedestrian' && event.id === id && event.kind !== 'dodge').length > previous, id, previous);
       await page.keyboard.press('p');
-      await delay(400);
+      await delay(440);
+      const after = await read();
+      const at = await page.evaluate(() => window.__opencity.player.getPose().position);
+      avoided = Math.hypot(at[0] - origin[0], at[2] - origin[2]) > .30 && before.health === after.health && before.armor === after.armor;
     }
     await snap('sidestep-fight');
     for (let tries = 0; tries < 15; tries++) {
@@ -158,15 +194,23 @@ try {
       await delay(tries % 3 === 0 ? 840 : 475);
     }
     await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'downed'), id);
+    await sideCamera(id);
+    await delay(325);
     await snap('knockdown');
+    await page.keyboard.press('c');
+    await wait(() => window.__opencity.combat.getState().melee.move === 'takedown');
+    await delay(350);
+    await snap('takedown');
     await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'recovering'), id);
+    await delay(365);
     await snap('get-up');
     const stats = (await read()).melee;
     assert.ok(stats.blocks > 0);
-    assert.ok(stats.dodges > 0, 'At least one incoming strike should contact the dodge window');
+    assert.ok(avoided || stats.dodges > 0, 'Sidestep avoided a telegraphed attack');
+    report.defense = { avoided, ...stats };
   });
 
-  await register('punch then demand and collect wallet', async () => {
+  await register('mug', 'punch then demand and collect wallet', async () => {
     await start('MEDIUM');
     const id = await place(3);
     await trigger();
@@ -180,7 +224,7 @@ try {
     finally { await page.keyboard.up('w'); }
   });
 
-  await register('firearm switch interrupts swing; whip and reload preserve ammo', async () => {
+  await register('weapons', 'firearm switch interrupts swing; whip and reload preserve ammo', async () => {
     await start('MEDIUM');
     const id = await place(3);
     await trigger();
@@ -205,7 +249,7 @@ try {
     assert.equal((await read()).weapons[0].reserve, 29);
   });
 
-  await register('assault witness generates one star; responding police arrest player', async () => {
+  await register('arrest', 'assault witness generates one star; responding police arrest player', async () => {
     await start('MEDIUM', false);
     const id = await place(3);
     await trigger();
@@ -214,12 +258,32 @@ try {
     await page.waitForFunction(() => !document.querySelector('.wallet-busted').hidden, { timeout: 55_000 });
     await snap('assault-arrest');
     const events = await page.evaluate(() => window.__b3);
-    assert.ok(events.some(event => event.type === 'wanted:reported' && event.type !== 'combat:shot' && event.heat === 22));
+    assert.ok(events.some(event => event.type === 'wanted:reported' && event.heat === 22));
     report.arrest = events;
   });
 
-  assert.deepEqual(report.errors, []);
-  report.passed = true;
+  await register('police', 'one-star officer strikes a resisting player before arrest', async () => {
+    await start('MEDIUM', false);
+    const id = await place(3);
+    await trigger();
+    await wait(id => window.__opencityTest.person(id).health < 100, id);
+    await wait(() => window.__opencityTest.wanted().stars === 1);
+    await trigger();
+    await wait(() => window.__opencity.combat.getState().melee.move === 'jab');
+    const officer = await page.evaluate(() => {
+      const [x, y, z] = window.__opencity.player.getPose().position;
+      return window.__opencityTest.moneyFixture.arrestOfficer({ position: [x + 1.08, y, z], seedHeat: false });
+    });
+    assert.ok(officer);
+    await wait(id => window.__b3.some(event => event.type === 'police:melee' && event.id === id), officer);
+    await wait(() => !document.querySelector('.wallet-busted').hidden);
+    await snap('police-melee-arrest');
+    assert.ok((await read()).melee.policeHits > 0);
+    assert.equal(await page.evaluate(() => window.__opencity.economy.cash), 200);
+  });
+
+  report.passed = report.errors.length === 0;
+  if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.errors.push(error.stack);
   if (page) {

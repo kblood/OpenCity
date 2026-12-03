@@ -139,6 +139,10 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
     tick(now, dt, enabled, armed, pressed, blocked, reloading) {
       fighter.rest(now - time - Math.min(dt, MAX_MELEE_FRAME));
       time = now;
+      if (reactionActive) {
+        reactionFrame = reaction.update(dt);
+        reactionActive = reactionFrame.active || reactionFrame.state !== 'standing';
+      }
       if (!enabled) {
         fighter.interrupt();
         pending = selected = null;
@@ -160,10 +164,6 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       if (fighter.blocking && !before && !fighter.action) acquire(false);
       if (!fighter.blocking && !fighter.action) selected = null;
       const dirty = fighter.update(dt) || before !== fighter.blocking;
-      if (reactionActive) {
-        reactionFrame = reaction.update(dt);
-        reactionActive = reactionFrame.active || reactionFrame.state !== 'standing';
-      }
       const target = selected && pedestrians().melee.target(selected.id, selected.generation);
       if (target && !fighter.action && meleeDistance(target.position, player.visual) > 4) selected = null;
       const direction = target ? Math.atan2(target.position.x - player.visual.x, target.position.z - player.visual.z) : player.viewYaw;

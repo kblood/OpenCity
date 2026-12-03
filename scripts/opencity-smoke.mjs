@@ -236,6 +236,7 @@ async function smokeLife(base) {
       game.on(event, detail => { window.__lifeEvents[event] = detail; });
     }
   });
+  await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
   const shotAt = [spawnX, 2.1, spawnZ - 15];
   try {
