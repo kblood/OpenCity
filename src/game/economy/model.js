@@ -81,7 +81,10 @@ export function createHoldup() {
       }
       return { progress };
     },
-    cancel() { started = null; },
+    cancel(time) {
+      if (started !== null) cooldown = time + 65;
+      started = null;
+    },
   };
 }
 

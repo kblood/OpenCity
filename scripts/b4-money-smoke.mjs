@@ -38,12 +38,17 @@ try {
   }
   const store = [21, 0.16, 29];
   const clerk = [21, 1.6, 29.85];
+  await load('HIGH');
   for (const [i, tier] of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL'].entries()) {
-    await load(tier);
+    if (i) await page.keyboard.press('q');
+    await page.waitForFunction(expected => document.querySelector('#quality').textContent === expected, {}, tier);
     await place([store[0] + i - 1.5, store[1], store[2] - 4], (1.5 - i) * 0.22);
     await snap('market-' + tier);
+    await place([store[0] + 3.2, store[1], store[2] - 2.8], -0.75);
+    await snap('market-side-' + tier);
   }
-  await load('HIGH');
+  await page.keyboard.press('q');
+  await page.waitForFunction(() => document.querySelector('#quality').textContent === 'HIGH');
   await place([21, 0.16, 26.4]);
   await page.mouse.down({ button: 'right' });
   await page.evaluate(point => window.__opencityTest.aimAt(point), clerk);

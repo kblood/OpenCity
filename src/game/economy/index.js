@@ -55,16 +55,27 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     ctx.fillText(text, 256, 63, 490);
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, height),
-      new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide }));
-    mesh.position.copy(at);
-    mesh.rotation.y = Math.PI;
-    root.add(mesh);
+    const material = new THREE.MeshBasicMaterial({ map: texture });
+    const geometry = new THREE.PlaneGeometry(width, height);
+    for (const facing of [-1, 1]) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.copy(at).z += facing * 0.039;
+      mesh.rotation.y = facing === 1 ? 0 : Math.PI;
+      root.add(mesh);
+    }
+    box(at, [width, height, 0.07], 0x17332f);
   }
   for (const { at, size, color } of storeParts) box(store.clone().add(new THREE.Vector3(...at)), size, color);
   sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
-  sign('RESPRAY GARAGE', spray.clone().add(new THREE.Vector3(2.5, 1.8, 0)), 2.8, 0.48);
-  sign('POLICE STATION', new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0)), 2.7, 0.45);
+  const spraySign = spray.clone().add(new THREE.Vector3(0, 1.8, 2.6));
+  const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
+  sign('RESPRAY GARAGE', spraySign, 2.8, 0.48);
+  sign('POLICE STATION', stationSign, 2.7, 0.45);
+  for (const signAt of [spraySign, stationSign]) {
+    const post = signAt.clone();
+    post.y = 0.9;
+    box(post, [0.09, 1.5, 0.09], 0x325650);
+  }
   box(spray.clone(), [4, 0.025, 5], 0x346052);
   box(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
   box(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
@@ -80,7 +91,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const mugging = createMugging(), holdup = createHoldup();
   const pedestrians = combat.pedestrians;
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
-  let pickupSerial = 0;
+  let pickupSerial = 0, tracking;
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();
@@ -104,7 +115,8 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   }
   function clearEncounter() {
     clearMugging();
-    holdup.cancel();
+    tracking = undefined;
+    holdup.cancel(time);
     bag.visible = false;
     action = false;
   }
@@ -164,8 +176,8 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         return true;
       }
       if (!running || combat.dead || arrestAt !== null) {
-        if (mugging.target || bag.visible || action) clearEncounter();
-        hud.prompt.textContent = '';
+        if (mugging.target || bag.visible || action || tracking) clearEncounter();
+        if (hud.prompt.textContent) hud.prompt.textContent = '';
         return false;
       }
       time += dt;
@@ -206,6 +218,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         }
       } else if (!vehicles.driving) {
         const armed = combat.aiming;
+        if (!armed) tracking = undefined;
         if (armed || use || mugging.target) camera.getWorldDirection(direction);
         const nearStore = at.distanceTo(clerk) < 7;
         const aimClerk = nearStore && armed && at.z < store.z && centered(clerk, 0.998) && sees(camera.position, clerk);
@@ -264,7 +277,13 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
               }).sort((a, b) => at.distanceToSquared(end.fromArray(a.position)) -
                 at.distanceToSquared(end.fromArray(b.position)))[0];
           }
-          if (target && end.fromArray(target.position).distanceTo(at) < (armed ? 10 : 2.3)) {
+          const inReach = target && end.fromArray(target.position).distanceTo(at) < (armed ? 10 : 2.3);
+          if (!inReach) tracking = undefined;
+          else if (armed && (tracking?.id !== target.id || tracking?.generation !== target.generation)) {
+            tracking = { ...target, since: time };
+          }
+          if (inReach && (!armed || time - tracking.since >= 0.3)) {
+            tracking = undefined;
             target.armed = armed;
             mugging.demand(target, armed ? combat.selectedWeapon : null, time);
             pedestrians.demand(target.id, target.generation, 'hold', at, life.time);
@@ -273,21 +292,24 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
           }
         }
         if (mugging.target) prompt = 'Hands up';
-      } else if (mugging.target || bag.visible) clearEncounter();
+      } else if (mugging.target || bag.visible || tracking) clearEncounter();
       if (hud.prompt.textContent !== prompt) hud.prompt.textContent = prompt;
       return changed || bag.visible || Boolean(mugging.target);
     },
     dispose() {
       controls.abort();
       subscriptions.forEach(unsubscribe => unsubscribe());
+      const geometries = new Set([pickupGeometry]), materials = new Set([pickupMaterial]);
       root.traverse(node => {
-        if (!node.isMesh || node.geometry === pickupGeometry) return;
-        node.geometry.dispose();
-        node.material.map?.dispose();
-        node.material.dispose();
+        if (!node.isMesh) return;
+        geometries.add(node.geometry);
+        materials.add(node.material);
       });
-      pickupGeometry.dispose();
-      pickupMaterial.dispose();
+      for (const geometry of geometries) geometry.dispose();
+      for (const material of materials) {
+        material.map?.dispose();
+        material.dispose();
+      }
       root.removeFromParent();
       hud.dispose();
     },

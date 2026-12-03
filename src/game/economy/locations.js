@@ -2,7 +2,7 @@ export function economyLocations(city) {
   const { x, z } = city.blocks.find(block => block.plaza);
   return {
     store: [x - 3, 0.16, z + 5],
-    respray: [x - 22, 0.01, z - 10],
+    respray: [x - 13.5, 0.17, z - 10],
     station: { position: [x - 16.8, 0.16, z - 10], yaw: Math.PI },
   };
 }
