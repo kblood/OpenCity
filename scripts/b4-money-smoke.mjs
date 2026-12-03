@@ -77,6 +77,10 @@ try {
   await page.keyboard.press('l');
   await page.waitForFunction(expected => window.__opencity.economy.cash === expected, {}, robberyCash);
   console.log('Hospital fee and real K/L', await cash());
+  if (!await page.evaluate(() => Boolean(document.pointerLockElement))) {
+    await page.click('#capture');
+    await page.waitForFunction(() => Boolean(document.pointerLockElement));
+  }
   await page.evaluate(() => window.__opencityTest.run('perf-idle'));
   await place([24, 0.16, 20]);
   await page.evaluate(() => window.__opencityTest.moneyFixture.arrestOfficer());
