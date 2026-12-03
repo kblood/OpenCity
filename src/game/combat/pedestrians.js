@@ -872,7 +872,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     };
     test.placePeople = positions => place(positions, 'hold');
     test.placeWalletPerson = (position, type) => {
-      const [id] = place([position], 'wallet');
+      const [id] = place([position], 'hold');
       fixtures[0].fixtureArchetype = ARCHETYPES[type];
       return id;
     };
@@ -949,6 +949,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       const actor = byId.get(id);
       if (!actor || actor.generation !== generation) return;
       actor.demandHeld = outcome === 'hold';
+      if (actor.demandHeld) actor.mode = 'hands-up';
+      else if (actor.fixtureArchetype) actor.fixture = 'wallet';
       if (outcome === 'fight') {
         actor.fleeUntil = 0;
         actor.fightUntil = now + 9;
