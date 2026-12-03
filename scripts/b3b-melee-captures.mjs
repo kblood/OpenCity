@@ -19,6 +19,7 @@ const origin = [22, .16, 16.8];
 const angles = { front: 0, side: Math.PI / 2, 'three-quarter': Math.PI / 4 };
 const tiers = ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'];
 const requested = new Set(process.argv.slice(2));
+const baseline = process.env.OPENCITY_B3_BASELINE === '1';
 let server, browser, page;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 8000 }, ...args);
@@ -48,11 +49,13 @@ async function opponent(type, distance, x = 0) {
   return id;
 }
 
+const awaitMove = (move, at) => wait((move, at) => {
+  const state = window.__opencity.combat.getState().melee;
+  return state.move === move && state.elapsed >= at;
+}, move, at);
+
 async function capture(tier, view, move, at) {
-  if (at !== undefined) await wait((move, at) => {
-    const state = window.__opencity.combat.getState().melee;
-    return state.move === move && state.elapsed >= at;
-  }, move, at);
+  if (at !== undefined) await awaitMove(move, at);
   const file = `${tier.toLowerCase()}-${view}-${move}.png`;
   await page.screenshot({ path: resolve(out, file), optimizeForSpeed: true, captureBeyondViewport: false });
   report.captures.push(file);
@@ -60,10 +63,7 @@ async function capture(tier, view, move, at) {
 
 const idle = () => wait(() => !window.__opencity.combat.getState().melee.move);
 async function queuePunch(move, at) {
-  await wait((move, at) => {
-    const state = window.__opencity.combat.getState().melee;
-    return state.move === move && state.elapsed >= at;
-  }, move, at);
+  await awaitMove(move, at);
   await click();
 }
 const reaction = (id, name) => wait((id, name) => window.__opencity.combat.getState().pedestrians.actors
@@ -125,7 +125,7 @@ try {
 
       // Reload the fixture so combat starts with full stamina and the original camera framing.
       await stage(tier, angle);
-      const victim = await opponent(3, 1.04);
+      const victim = await opponent(3, .78);
       await click();
       await wait(id => window.__opencityTest.person(id).health < 100, victim);
       await idle();
@@ -139,6 +139,7 @@ try {
       const contactDistance = await distance(victim);
       await wait((id, health) => window.__opencityTest.person(id).health === health - 16, victim, health);
       report.takedowns.push({ tier, view, before, contactDistance });
+      if (!baseline) assert.ok(Math.abs(contactDistance - 1.11) < .06, `takedown contact spacing was ${contactDistance.toFixed(2)} m`);
       await reaction(victim, 'recovering');
       await delay(320);
       await capture(tier, view, 'get-up');

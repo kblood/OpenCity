@@ -119,15 +119,18 @@ const refilled = () => page.evaluate(() => window.__crimeEvents.filter(event => 
 // Steal one parked car (not `exclude`): stand beside it and force a parked carjack. Returns the stolen car id.
 async function steal(label, exclude = []) {
   const { targets, population } = await parked();
-  const candidates = targets.filter(id => population.includes(id) && !exclude.includes(id));
+  const candidates = population.filter(id => !exclude.includes(id));
+  candidates.sort((a, b) => Number(targets.includes(b)) - Number(targets.includes(a)));
   const target = candidates[0];
   assert.ok(target, `${label}: no parked car to steal`);
-  const positions = Object.fromEntries(await Promise.all(targets.map(async id => [id, (await carAt(id)).position])));
+  const positions = Object.fromEntries(await Promise.all(candidates.map(async id => [id, (await carAt(id)).position])));
   await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), target);
-  const record = await until(label, 'carjack', { variant: 'parked', locations: candidates.map(id => positions[id]) }, (item, incident) =>
+  await page.waitForFunction(id => window.__opencityTest.parked().targets.includes(id), {}, target);
+  const record = await until(label, 'carjack', { variant: 'parked', near: positions[target] }, (item, incident) =>
     incident.variant !== 'parked' ? 'not a parked carjack' : !incident.suspectVehicleId ? 'the car was never driven off' : null);
   const incident = await incidentOf(record.id);
-  assert.ok(!(await parked()).targets.includes(incident.suspectVehicleId), 'the stolen car is no longer a parked target');
+  assert.ok(candidates.includes(incident.suspectVehicleId), 'the stolen car came from the refill pool');
+  assert.ok(!(await parked()).population.includes(incident.suspectVehicleId), 'the stolen car left the parked population');
   return { id: incident.suspectVehicleId, slot: positions[incident.suspectVehicleId] };
 }
 
@@ -177,7 +180,7 @@ const scenarios = {
     const beforeFirst = await waitForParkedCap();
     const earlier = await refilled();
     const first = await steal('refill-1');
-    const far = await standAwayFrom(first.slot, (await parked()).targets);
+    const far = await standAwayFrom(first.slot, (await parked()).population);
     const fresh = await waitForRefill(earlier);
     const after = await waitForParkedCap();
     assert.match(fresh, /^aster-\d+$/, 'the replacement is a kerb car');
@@ -193,7 +196,7 @@ const scenarios = {
     await page.evaluate(() => window.__opencityTest.quickSave());
     const beforeSecond = await refilled();
     const second = await steal('refill-2', [fresh, far]);
-    await standAwayFrom(second.slot, (await parked()).targets);
+    await standAwayFrom(second.slot, (await parked()).population);
     const next = await waitForRefill(beforeSecond);
     const changed = (await waitForParkedCap()).kerb;
     assert.ok(!same(changed, saved), 'the parked set changed after the save');
@@ -202,7 +205,10 @@ const scenarios = {
     const loaded = (await parked()).kerb;
     assert.deepEqual([...loaded].sort(), [...saved].sort(), 'quick-load restores the saved parked set');
     assert.ok(loaded.includes(second.id), 'the stolen car is back at its kerb');
-    assert.equal((await carAt(second.id)).ambient, false);
+    const restoredCar = await carAt(second.id);
+    assert.equal(restoredCar.ambient, false);
+    assert.ok(Math.hypot(restoredCar.position[0] - second.slot[0], restoredCar.position[2] - second.slot[2]) < .2,
+      'quick-load restores the stolen car at its saved kerb');
     assert.ok(!(await carAt(next)), 'the car refilled after the save is gone');
     console.log(`PASS refill quick-load: ${second.id} restored, ${next} removed, set ${loaded.length} cars`);
     report.checks.push({ label: 'refill', first: first.id, fresh, replacementLoaded: after.targets.includes(fresh),
