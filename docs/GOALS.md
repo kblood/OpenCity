@@ -35,7 +35,7 @@ After Wave A, the coordinator merges and promotes:
 |---|---|---|---|
 | B1 | **queued after A6b (same Opus lane)** Integrate anim-graph into OpenCity: player entry and exit, a visible seated player, carjack pull-out of the driver and passengers, NPC carjacks, police extraction, bailing out at speed | A6 approved by the user, A2 | P6 / P6b |
 | B2 | Sound pass: engine synth, tyre squeal, crash by material, doors, horn, sirens, footsteps, city ambience — **done** (OpenCity a6ca015, GameSystems 9562ed7 fast-forwarded into `main`); left: barks, police radio, car radio | — | P8 |
-| B3 | **running (Sol)** Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
+| B3 | **done** (d377092, 7014ccd; GameSystems `feature/opencity-melee` 552c91f) Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
 | B4 | **done** (59c6225…5aaf803; left: ATMs, shop inventory, vehicle ownership) Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
 | B5 | **done** (5d5bdd9…fa0638f) Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
 | B6 | **done** (dd22c37…5181f5a; wet grip on GameSystems `feature/opencity-wet-grip` f35edeb, integrate at the Wave A merge; left: fog, storms, seasons, reflections) Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: B3 melee is done (combos, block, sidestep, lock-on, pistol-whip, takedown, civilian fight-back, police melee arrest). My review of the captures: the player's guard reads as a squat with the knees bent and the arms hanging, and the takedown overlaps the bodies. The crime smoke timed out waiting for the parked-car refill. B3b polish started (Sol). HUD FPS reads 21–30 on MEDIUM in the captures (A7d).
 - 2026-12-03 20:05: The user asked to use Claude NT for now. B1 (Opus) and A1/A2 (Sonnet) were relaunched on the Claude NT provider to continue from their uncommitted work; the 21:12 resume was cancelled.
 - 2026-12-03 19:58: The Opus B1 lane hit the Claude 5-hour limit mid-B1 (resets 21:10); its uncommitted edits stay in the checkout. A resume is scheduled for 21:12.
 - 2026-12-03: A7c is done (render wake fixed, LOW hitch gone, glass warm-up). C2 itself adds only about 4 draws; the remaining tail is CPU draw submission from traffic and pedestrians. A7d started (Sol).
