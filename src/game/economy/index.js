@@ -134,6 +134,9 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     host.on('pedestrian:wallet-drop', ({ id, generation, position }) => {
       drop(pedestrians.claimWallet(id, generation), position);
     }),
+    host.on('combat:player-damaged', () => {
+      if (mugging.target || bag.visible) clearEncounter();
+    }),
     host.on('combat:player-respawned', () => {
       const paid = wallet.spend(PRICES.hospital, true);
       message('Hospital fee ' + money(paid));

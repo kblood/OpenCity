@@ -39,6 +39,11 @@ try {
   const store = [21, 0.16, 29];
   const clerk = [21, 1.6, 29.85];
   await load('HIGH');
+  console.log('WebGL renderer:', await page.evaluate(() => {
+    const gl = document.querySelector('#game canvas').getContext('webgl2');
+    const info = gl?.getExtension('WEBGL_debug_renderer_info');
+    return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  }));
   for (const [i, tier] of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL'].entries()) {
     if (i) await page.keyboard.press('q');
     await page.waitForFunction(expected => document.querySelector('#quality').textContent === expected, {}, tier);
@@ -79,6 +84,8 @@ try {
   assert.equal(await cash(), robberyCash - 150);
   await snap('busted');
   await page.waitForFunction(() => document.querySelector('.wallet-busted').hidden);
+  const station = await page.evaluate(() => window.__opencityTest.player().position);
+  assert.ok(Math.hypot(station[0] - 7.2, station[2] - 14) < 1);
   console.log('Arrest, bail and station respawn', await cash());
   await page.evaluate(() => window.__opencityTest.moneyFixture.stageRespray());
   await page.waitForFunction(() => window.__opencityTest.wanted().stars === 1);
@@ -91,13 +98,25 @@ try {
   for (const [type, message] of ['Wallet dropped', 'Victim fled', 'Victim fought back'].entries()) {
     await load('HIGH');
     await place([22, 0.16, 18]);
-    await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
+    const person = await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
     await page.mouse.down({ button: 'right' });
     await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));
     await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent === 'Hands up');
     await snap('mugging-' + type);
     await page.waitForFunction(text => document.querySelector('#vehicle-message').textContent === text, {}, message);
     await page.mouse.up({ button: 'right' });
+    if (type === 0) {
+      const pickup = await page.evaluate(() => window.__opencity.economy.getBlips().find(blip => blip.kind === 'cash'));
+      assert.ok(pickup);
+      await place([pickup.x, 0.16, pickup.z - 1.15]);
+      await page.keyboard.down('w');
+      try {
+        await page.waitForFunction(() => window.__opencity.economy.cash === 395);
+      } finally { await page.keyboard.up('w'); }
+    } else {
+      await page.waitForFunction((id, mode) => window.__opencityTest.person(id)?.mode === mode, {}, person,
+        type === 1 ? 'flee' : 'fight');
+    }
     console.log(message);
   }
 

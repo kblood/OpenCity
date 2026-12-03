@@ -305,7 +305,8 @@ async function start() {
     if (pausedAt !== undefined) return;
     now = gameTime(now);
     navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
-    const movedOnFoot = !economy?.arresting && !vehicles.driving && player.readInput();
+    if (economy?.arresting) input.clear();
+    const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled,
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty });
     const combatChanged = combat.tick(now);
