@@ -48,8 +48,8 @@ After Wave A, the coordinator merges and promotes:
 | # | Goal | Notes |
 |---|---|---|
 | C1 | **done** (a9bbed9…04bb6c5; left: uninterrupted 3–6 min runs unverified, more missions, voiced dialogue) Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
-| C2 | Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
-| C3 | **running (Sol)** Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
+| C2 | **running (Sol)** Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
+| C3 | **done** (0bde396…0921963; staged approaches, siren loudness unmeasured) Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
 | C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
 | C5 | Trailers and 3-axle trucks on Jolt's native wheeled vehicle and hitch, plus a tow truck | backlog |
 | C6 | Motorbikes on Jolt's motorcycle controller, with a rider animation set | needs A6 |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: C3 is done (Quay Medical ambulances, Slate Fire & Rescue engines, paramedic and firefighter shifts). Its HIGH ambulance capture shows 21 FPS; that and A3b (darker near glass) were given to the A7b lane. C2 districts started (Sol), now that city/generate.js is clean.
 - 2026-12-03: A3 and A4 are verified (dents on all tiers and both backends, PIT fixed, S reverses), waiting for the Wave A merge. The roof is present; near glass at 0.28 opacity makes the cabin read as open (fix queued as A3b: darker, more opaque near glass, after C3 releases vehicles/visuals.js). C8 broke the GPU smoke body count and the vehicle-crash plaza, sent to C8. Physics leftovers sent to the Sonnet A1 lane. A7b started (Sol).
 - 2026-12-03: C7 is done (taxi on Shift+J, two races, six jumps, 24 collectibles, stats in Esc). The vehicle smoke's tyre-shot fixture is blocked by the C8 armory wall, passed to C8. The C7 jump screenshot still shows the Aster without a roof (A3). C3 emergency services started (Sol).
 - 2026-12-03: B6 is done (24-min day, Y cycles weather, streetlights and lamps on all tiers, wet braking 18.71→19.59 m). A focused PIT run passed after the damage-lane changes. C7 side activities started (Sol); C2 districts waits because the A3 lane has uncommitted edits in city/generate.js.
