@@ -32,7 +32,15 @@ export function createNavigation({ THREE, scene, scheduler }) {
         return Math.hypot(position.x - a.x - dx * t, position.z - a.z - dz * t) < 13;
       })) return;
       let from = nearestLane(position);
-      const to = nearestLane(waypoint);
+      let to = nearestLane(waypoint);
+      let destinationDistance = to ? project(to, waypoint).distance : Infinity;
+      for (const edge of network.byId.values()) {
+        if (edge.turn !== 'straight' || network.isClosed(edge.id)) continue;
+        const distance = project(edge, waypoint).distance;
+        if (distance >= destinationDistance) continue;
+        to = edge;
+        destinationDistance = distance;
+      }
       if (heading !== undefined && from) {
         let best = Infinity;
         for (const lane of network.lanes) {
