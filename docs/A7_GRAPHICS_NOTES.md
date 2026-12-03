@@ -115,15 +115,47 @@ node scripts/opencity-gpu-bench.mjs --uncapped --compare-vehicles --scenarios id
 
 The captures use Chrome 158.0.8127.91, ANGLE D3D11, driver 32.0.15.8180, Jolt, seed 1704, and 1280 × 800 at DPR 1. Each pair uses a two-second fixture warm-up and a six-second capture. Arrows run from control to optimized. A single value is shared by the two modes. Shadow timings are conditional on a shadow pass running.
 
+The four runs reused the pinned bundle built at OpenCity `1b4d9cd` with the shared checkout's in-progress changes. The raw reports record the bundle hashes, and the HIGH report records the source fingerprint and synced GameSystems deformation revision `4a5271e`. The table captures A7b before the separate A3b glass change.
+
 | Tier | Fixture | Renders | Draws p50 | Triangles p50 | Frame p50 / p95 ms | Scene GPU p95 ms | Shadow GPU p95 ms | CPU submit p95 ms |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
 | HIGH | idle | 65 | 201 | 397,398 | 93.10 / 96.90 → 93.50 / 96.90 | 8.35 → 8.46 | 1.53 → 1.47 | 6.80 → 6.30 |
 | HIGH | walk | 509 → 545 | 487 → 314 | 395,887 → 364,658 | 11.30 / 14.30 → 10.60 / 13.10 | 6.41 → 8.77 | 1.17 → 1.01 | 9.50 → 8.80 |
 | HIGH | drive | 507 → 540 | 764 → 518 | 650,564 → 536,845 | 11.40 / 13.80 → 10.20 / 21.40 | 8.50 → 10.30 | 1.23 → 1.11 | 10.20 → 14.00 |
 | HIGH | lineup | 495 → 481 | 728 → 688 | 1,000,720 | 12.10 / 13.10 → 12.20 / 15.00 | 7.61 → 8.84 | 0.38 → 0.37 | 11.20 → 12.80 |
+| MEDIUM | idle | 65 | 158 → 184 | 286,263 → 275,381 | 93.10 / 96.60 → 93.10 / 96.50 | 4.88 → 6.96 | 0.31 → 1.18 | 5.90 → 6.80 |
+| MEDIUM | walk | 578 → 646 | 364 → 240 | 292,762 → 222,240 | 9.20 / 12.30 → 8.40 / 11.30 | 5.47 → 7.42 | 1.10 → 1.39 | 8.20 → 7.40 |
+| MEDIUM | drive | 456 → 529 | 595 → 466 | 532,838 → 549,883 | 9.90 / 15.70 → 9.60 / 12.50 | 8.43 → 7.45 | 1.16 → 1.06 | 11.30 → 9.10 |
+| MEDIUM | lineup | 572 → 630 | 667 → 505 | 853,540 → 564,802 | 10.10 / 13.20 → 9.30 / 10.80 | 7.94 → 7.55 | 1.28 → 0.86 | 11.20 → 8.80 |
+| LOW | idle | 3 | 125 → 151 | 150,588 → 200,648 | 2510.90 / 2511.10 → 2511.00 / 2511.00 | 3.80 → 7.33 | — | 5.10 → 4.60 |
+| LOW | walk | 1,127 → 1,193 | 144 → 154 | 83,177 → 96,801 | 5.20 / 7.00 → 4.90 / 6.20 | 2.90 → 4.66 | — | 4.40 → 3.80 |
+| LOW | drive | 632 → 741 | 338 → 276 | 376,544 → 338,068 | 7.40 / 10.80 → 6.10 / 12.10 | 5.19 → 6.81 | — | 6.90 → 7.40 |
+| LOW | lineup | 676 → 745 | 604 → 480 | 526,773 | 8.50 / 11.30 → 7.90 / 9.10 | 6.65 → 6.46 | — | 9.40 → 7.30 |
+| MINIMAL | idle | 3 | 114 → 140 | 146,724 → 196,784 | 2511.00 / 2511.00 | 3.74 → 6.53 | — | 4.70 → 4.00 |
+| MINIMAL | walk | 979 → 1,118 | 308 → 176 | 212,993 → 137,661 | 5.80 / 8.60 → 5.20 / 7.30 | 4.21 → 4.84 | — | 5.90 → 4.80 |
+| MINIMAL | drive | 831 | 211 → 186 | 291,681 → 291,467 | 5.50 / 10.20 → 4.70 / 8.20 | 4.53 → 4.22 | — | 6.00 → 4.90 |
+| MINIMAL | lineup | 758 → 871 | 530 → 324 | 319,723 → 276,683 | 7.70 / 9.40 → 6.70 / 8.40 | 5.82 → 6.55 | — | 7.50 → 6.70 |
 
 HIGH driving cut median draws by 32% and triangles by 17% with 22 active traffic cars in both modes. The first pair improved median frame time and increased the tail interval. The fixed lineup now includes the Tolvan as a fifth model. At HIGH, the close models keep their detail and the triangle count stays the same. The optimized HIGH drive retained 213 more renderer geometries and 34 more programs. Both modes had 513 textures. [HIGH raw capture](../test-results/gpu/DESKTOP-4CE4B1R-2026-12-03T15-41-25.488Z.json)
+
+MEDIUM driving cut median draws by 22% and CPU submit p95 by 2.2 ms. Median triangles rose 3%. The MEDIUM lineup removed 288,738 triangles and cut frame p95 by 2.4 ms. Idle stayed at 65 renders with zero physics steps, and the MEDIUM idle capture added 26 draw calls per render. [MEDIUM raw capture](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T15-51-34.310Z.json)
+
+LOW walking submitted more draws and triangles, with a shorter frame interval and lower CPU submit p95. Driving cut median draws by 18% and triangles by 10%. LOW idle had three maintenance renders and zero physics steps in both modes. The idle GPU p95 is the highest of three samples. [LOW raw capture](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T15-58-16.029Z.json)
+
+MINIMAL walking cut median draws by 43%, and the lineup cut them by 39%. Driving improved both frame percentiles. MINIMAL idle also did three maintenance renders in six seconds with zero physics steps. All four tiers' active frame medians were below the old 16.7 ms display interval. [MINIMAL raw capture](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T16-06-28.153Z.json)
 
 ### Screenshot comparison
 
 I reviewed the HIGH idle, walk, drive, and parked lineup pairs. The lineup shows the same roof lines, tints, panes, wheels, and trim. Both drive views show the Aster's cabin through the rear glass. Cross traffic occupies different positions in the two runs, including an oncoming yellow car with its driver visible in the optimized capture. [HIGH comparisons](../test-results/a7b/high-comparison.png)
+
+The MEDIUM lineup retains its paint and glass, with some simplified fascia detail on the SUV. The MEDIUM drive capture ends farther along the lane in the optimized pass. The parked blue car and the player Aster are recognizable in both views. [MEDIUM comparisons](../test-results/a7b/medium-comparison.png)
+
+The LOW lineup matches in silhouette and the parked wheels and panes are present in both frames. The drive pairs show similar Aster bodywork and cabin detail from behind. The crosswalk and sidewalk characters are in different positions relative to the camera. [LOW comparisons](../test-results/a7b/low-comparison.png)
+
+The MINIMAL lineup shows the far Tolvan with a darker windscreen, simpler grille and wheel trim, and a flatter cargo box finish. The other cars retain their overall shapes and paint colours. In the drive pair, the control already shows an impact and the Asters are at different points in the intersection. [MINIMAL comparisons](../test-results/a7b/minimal-comparison.png)
+
+### Verification
+
+- `npm test` passed 364 tests, including independently posed wheel instances, retained lamp and glass meshes, and the shared geometry fallback before deformation.
+- The integrated 300-second MEDIUM city loop at seed 1704 passed every watchdog rule on the RTX 3080 Ti. It completed 50 trips, dropped zero samples, and recorded 17.5 ms frame p95. Three pedestrian stops and three state-duration events stayed within the soft limits. [City loop summary](../test-results/city-loop/2026-12-03T16-01-17.562Z/summary.json)
+- C3's browser checks captured the ambulances and fire units working on all four tiers. The responder kit, exit door, and crew are visible in the reviewed MEDIUM shot. The separate paramedic shift retry passed. [Response checks](../test-results/c3-emergency/report.json) · [Paramedic shift](../test-results/c3-emergency/report-paramedic.json)
