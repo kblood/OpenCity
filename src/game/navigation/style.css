@@ -7,7 +7,7 @@
   box-shadow: 0 0 0 1px #92b3bb88, 0 4px 16px #0007;
   transform-origin: bottom right;
 }
-.minimap canvas { width: 100%; height: 100%; }
+.minimap canvas { position: static; width: 100%; height: 100%; }
 .player-hud, .drive-hud { transform-origin: bottom left; }
 .minimap, .player-hud, .drive-hud { scale: var(--hud-scale, 1); }
 .pause-menu {
@@ -34,7 +34,16 @@
 }
 .pause-menu button[aria-pressed="true"] { border-color: #75eedc; }
 .pause-menu :focus-visible { outline: 2px solid #75eedc; outline-offset: 2px; }
-.pause-menu canvas { display: block; width: auto; max-width: 100%; max-height: 60dvh; margin: 0 auto 10px; touch-action: none; }
+.pause-menu canvas {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 60dvh;
+  margin: 0 auto 10px;
+  touch-action: none;
+}
 .pause-menu label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0; }
 .pause-menu p { margin: 8px 0 0; color: #c3d6da; }
 @media (max-width: 620px) {

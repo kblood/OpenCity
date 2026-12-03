@@ -103,12 +103,18 @@ try {
   await page.click('[data-tab="settings"]');
   await page.select('.pause-menu select', 'HIGH');
   await page.$eval('.pause-menu input[type=checkbox]', input => input.click());
+  await page.click('[data-tab="controls"]');
+  await page.click('[data-page="controls"] label button');
+  await page.keyboard.press('i');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), 'I');
   await page.reload();
   await wait(() => window.__opencity?.getState().quality === 'HIGH');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.pause-menu[open]');
   await page.click('[data-tab="settings"]');
   assert.equal(await page.$eval('.pause-menu input[type=checkbox]', input => input.checked), true);
+  await page.click('[data-tab="controls"]');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), 'I');
   assert.deepEqual(report.errors, []);
   report.persisted = true;
 } catch (error) {
