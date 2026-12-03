@@ -11,7 +11,7 @@ test('the same seed generates identical city, lane and spawn data', () => {
   assert.deepEqual(first.laneGraph, second.laneGraph);
   assert.equal(first.blocks.length, 36);
   assert.equal(first.blocks.filter(block => block.plaza).length, 1);
-  assert.equal(first.blocks.flatMap(block => block.buildings).length, 140);
+  assert.equal(first.blocks.flatMap(block => block.buildings).length, 139);
   assert.ok(new Set(first.blocks.flatMap(block => block.buildings.map(building => building.height))).size > 10);
   assert.throws(() => generateCity({ seed: 1.5 }), /seed/);
   assert.throws(() => generateCity({ blocks: 1 }), /blocks per side/);
@@ -158,7 +158,7 @@ test('the collision plan uses eleven static bodies with at most twenty boxes per
   assert.equal(borders.length, 4);
   assert.equal(chunks.flatMap(chunk => chunk.surfaces).length, city.blocks.length);
   assert.ok(chunks.every(chunk => chunk.surfaces.length + chunk.buildings.length <= 20));
-  assert.equal(chunks.reduce((count, chunk) => count + chunk.surfaces.length + chunk.buildings.length, 5), 185);
+  assert.equal(chunks.reduce((count, chunk) => count + chunk.surfaces.length + chunk.buildings.length, 5), 184);
   assert.ok(ground.size[0] > city.cityEdge * 2 && ground.size[2] > city.cityEdge * 2);
   for (const { position: [x, y, z] } of city.spawns.sidewalks) {
     const boxes = chunks.flatMap(chunk => chunk.buildings);

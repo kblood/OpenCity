@@ -39,6 +39,7 @@ export function buildStorefronts({ box, sign, locations }) {
     decorate(origin, [0, 1.14, -.39], [.32, .032, .077], 0x97aaa1, 'LOW');
   }
   parts(respray, repairBayParts);
+  box(place(respray, [0, -.006, -6.5]), [4.1, .02, 7.7], 0x535f5b);
   sign('SLANT MOTOR WORKS', place(respray, [0, 3.18, -3.27]), 4.8, .54);
   sign('REPAIR / RESPRAY', place(respray, [0, 3.18, 3.27]), 4.8, .54);
 

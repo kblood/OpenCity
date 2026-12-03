@@ -7,6 +7,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
+import { activityCourses } from '../src/game/activities/courses.js';
+import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
@@ -29,6 +31,9 @@ let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const city = generateCity();
+// The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
+const staticBodies = 2 + city.chunks.length + shopCollisionLayout(city).length;
+const fixedBodies = staticBodies + activityCourses(city).jumps.length;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 const buildingVolumes = city.blocks.flatMap(block => block.buildings);
 
@@ -80,8 +85,8 @@ async function captureTier(tier, first) {
   await delay(750);
   const sample = await state();
   assert.ok(sample.calls > 0 && sample.triangles > 0);
-  assert.equal(sample.staticBodies, 12);
-  assert.equal(sample.bodies, 13 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
+  assert.equal(sample.staticBodies, staticBodies);
+  assert.equal(sample.bodies, fixedBodies + 1 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);

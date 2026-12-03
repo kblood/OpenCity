@@ -5,7 +5,7 @@ export function economyLocations(city) {
     store: [x - 3, 0.16, z + 5],
     armory: [x + 11.25, 0.16, z + 5],
     atms: [[x - 6, 0.16, z - 16.5], [x + 15.8, 0.16, z + 13]],
-    respray: [x - 13.5, 0.17, z - 4.4],
+    respray: city.repairLot,
     homeBay: [homeStreet + 6.35, 0.16, homeStreet + 12],
     homeDesk: [homeStreet + 7.3, 0.16, homeStreet + 7.5],
     station: { position: [x - 16.8, 0.16, z - 10], yaw: Math.PI },
@@ -45,3 +45,15 @@ export const repairBayParts = [
   { at: [2.25, 1.65, 2.65], size: [.18, 3.3, .18], color: 0x466056 },
   { at: [2.25, 1.65, -2.65], size: [.18, 3.3, .18], color: 0x466056 },
 ];
+
+export function shopCollisionLayout(city) {
+  const { store, armory, atms, respray } = economyLocations(city);
+  const boxes = (origin, parts) => parts.map(({ at, size }) => ({
+    center: at.map((coordinate, i) => coordinate + origin[i]), size,
+  }));
+  return [
+    { origin: store, boxes: [...boxes(store, storeParts), ...boxes(armory, armoryParts),
+      ...atms.flatMap(origin => boxes(origin, [atmParts[0]]))] },
+    { origin: respray, boxes: boxes(respray, repairBayParts) },
+  ];
+}

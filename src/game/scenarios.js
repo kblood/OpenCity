@@ -45,7 +45,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   }
 
   function damage(id, amount) {
-    vehicles.damage(id, { point: hooks.vehicles.read(id).position, localPoint: [0, 0.85, 2.2], normal: [0, 0, 1] }, amount);
+    const hit = { point: hooks.vehicles.read(id).position, localPoint: [0, 0.85, 2.2], normal: [0, 0, 1] };
+    vehicles.damageBodies([{ id, hit, amount, cause: 'fixture' }]);
   }
 
   function tip(id, orientation) {

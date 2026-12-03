@@ -32,12 +32,14 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {})
   const chunks = [];
   const sidewalkSpawns = [];
   const chunkColumns = Math.ceil(blocks / chunkSize);
+  const center = Math.floor(blocks / 2);
+  let repairLot;
 
   for (let row = 0; row < blocks; row++) {
     for (let column = 0; column < blocks; column++) {
       const x = coordinates[column];
       const z = coordinates[row];
-      const plaza = row === Math.floor(blocks / 2) && column === Math.floor(blocks / 2);
+      const plaza = row === center && column === center;
       const block = { x: x + pitch / 2, z: z + pitch / 2, row, column, plaza, buildings: [], trees: [] };
       if (plaza) {
         for (const ox of [-10.5, 10.5]) {
@@ -49,10 +51,13 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {})
             const width = plot * (0.65 + random() * 0.3);
             const depth = plot * (0.65 + random() * 0.3);
             const height = Math.round(6 + random() * 11 + random() ** 3 * 24);
-            block.buildings.push({
+            const building = {
               x: block.x + ox * plot / 2, z: block.z + oz * plot / 2, width, depth, height,
               color: COLORS[Math.floor(random() * COLORS.length)], cap: random() > 0.35,
-            });
+            };
+            if (row === center && column === center - 1 && ox === 1 && oz === -1) {
+              repairLot = [building.x, curb + .01, building.z];
+            } else block.buildings.push(building);
           }
         }
       }
@@ -67,11 +72,10 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {})
   }
 
   const { graph: laneGraph, spawns: vehicleSpawns } = createLaneGraph(coordinates, roadWidth);
-  const center = Math.floor(blocks / 2);
   const hospitals = [...new Set([center * blocks + center, 0, blocks - 1, (blocks - 1) * blocks, blocks ** 2 - 1])]
     .map((index, i) => ({ ...sidewalkSpawns[index], id: `hospital-${i + 1}` }));
   return {
-    seed, grid: { ...GRID, blocks }, coordinates, cityEdge, blocks: plan, chunks, laneGraph,
+    seed, grid: { ...GRID, blocks }, coordinates, cityEdge, blocks: plan, chunks, laneGraph, repairLot,
     spawns: { player: sidewalkSpawns[center * blocks + center], sidewalks: sidewalkSpawns, vehicles: vehicleSpawns, hospitals },
   };
 }

@@ -175,12 +175,21 @@ const summary = info => info && { health: info.health, engineDamage: info.engine
 const launch = (id, speed) => page.evaluate((id, speed) => window.__opencityTest.launchCar(id, speed), id, speed);
 const firstDamage = (log, id) => log.find(item => item.event === 'vehicle:damaged' && item.id === id);
 
+async function flankSetup(gap) {
+  // Keep the approach between the market and armory and inside the level plaza pavement.
+  const x = 3.8, z = -4;
+  const { cars, origin } = await fixture('vehicle-crash', {
+    cars: [{ modelId: 'aster_sedan', at: [x, z], yaw: Math.PI / 2 },
+      { modelId: 'vireo_coupe', at: [x, z + gap], yaw: Math.PI }],
+    watch: [x - 4, z - 3.5],
+  });
+  return { cars, origin: [origin[0] + x, origin[1], origin[2] + z] };
+}
+
 // ---- Case 1: a car rams the flank of a parked car at ~40 km/h ----
 async function sideCase() {
   const record = caseRecord('side');
-  const { cars: [victim, rammer], origin } = await fixture('vehicle-crash', {
-    cars: [{ modelId: 'aster_sedan', at: [0, 0], yaw: Math.PI / 2 }, { modelId: 'vireo_coupe', at: [0, 20], yaw: Math.PI }],
-    watch: [-4, -3.5] });
+  const { cars: [victim, rammer], origin } = await flankSetup(20);
   Object.assign(record, { victim, rammer, targetKmh: 40 });
   await clearLog();
   // Before: the victim's flank that the rammer will hit (world +Z side), nothing has moved yet.
@@ -217,9 +226,7 @@ async function sideCase() {
 // ---- Case 5: a low-speed bump does nothing ----
 async function bumpCase() {
   const record = caseRecord('bump');
-  const { cars: [victim, bumper], origin } = await fixture('vehicle-crash', {
-    cars: [{ modelId: 'aster_sedan', at: [0, 0], yaw: Math.PI / 2 }, { modelId: 'vireo_coupe', at: [0, 8], yaw: Math.PI }],
-    watch: [-4, -3.5] });
+  const { cars: [victim, bumper], origin } = await flankSetup(8);
   Object.assign(record, { victim, bumper, targetKmh: 4 });
   await clearLog();
   const pose = { position: origin, quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
@@ -296,10 +303,10 @@ async function trafficCase() {
   record.runs = {};
   for (const role of ['rammer', 'victim']) {
     const run = record.runs[role] = {};
+    await clearLog();
     const setup = await fixture('traffic-crash', { role, gap: role === 'rammer' ? 8 : 14, speed: 15 });
     const { traffic, other } = setup;
     Object.assign(run, { traffic, other, heading: setup.heading });
-    await clearLog();
     const before = { traffic: await inspect(traffic), other: await inspect(other) };
     run.trafficBody = { tier: before.traffic.lod, ambient: before.traffic.ambient, speed: before.traffic.speed };
     // Traffic is already moving and the crash is under a second away, so there is no time for a pre-crash photograph (or even a

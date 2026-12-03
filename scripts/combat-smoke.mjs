@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
+import { RESPONSE_FUSE } from '../src/game/emergency/config.js';
 
 export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000 }) {
   await page.goto(new URL('?quality=high&debug=1&test=1', base).href, { waitUntil: 'load' });
@@ -139,7 +140,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   assert.ok(burning.vehicles.cars[0].zones.front > 0);
   await page.mouse.up({ button: 'right' });
   await page.evaluate(position => window.__opencity.player.teleport({ position, yaw: Math.PI }), atCar([-1.65, 0, 0.05]));
-  await waitFor(() => window.__combatEvents.death);
+  await page.waitForFunction(() => window.__combatEvents.death, { polling: 50, timeout: (RESPONSE_FUSE + 15) * 1000 });
   const death = await state();
   assert.equal(death.combat.vehicles.exploded, 1);
   assert.equal(death.vehicles.cars[0].destroyed, true);
