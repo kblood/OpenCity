@@ -48,7 +48,7 @@ const selection = (value, allowed) => {
 };
 const angles = selection(options.angles, ['default', 'd3d11', 'vulkan']);
 const tiers = selection(options.tiers, ['high', 'medium', 'low', 'minimal']);
-const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency', 'crowd', 'melee']);
+const scenarios = selection(options.scenarios, ['idle', 'walk', 'drive', 'firefight', 'lineup', 'emergency', 'crowd', 'melee', 'takedown']);
 assert.ok(!(options['compare-vehicles'] && options['compare-traffic-batches']), 'Choose one vehicle comparison');
 assert.ok(Number.isFinite(warmupMs) && warmupMs >= 0 && warmupMs <= 60_000, 'Warm-up must be 0–60 seconds');
 assert.ok(Number.isFinite(durationMs) && durationMs >= 1_000 && durationMs <= 60_000, 'Duration must be 1–60 seconds');
@@ -169,6 +169,24 @@ async function prepareEmergency(page, fixture) {
   }, person);
 }
 
+async function prepareTakedown(page, person) {
+  const idle = () => window.__opencity.combat.getState().melee.move === null;
+  await page.mouse.down({ button: 'left' });
+  await page.mouse.up({ button: 'left' });
+  await page.waitForFunction(id => window.__opencityTest.person(id)?.health < 100, { timeout: 5000 }, person);
+  await page.waitForFunction(idle, { timeout: 5000 });
+  await page.keyboard.press('n');
+  await page.waitForFunction(id => window.__opencity.combat.getState().pedestrians.actors.some(actor =>
+    actor.id === id && actor.reaction === 'downed'), { timeout: 5000 }, person);
+  await page.waitForFunction(idle, { timeout: 5000 });
+  await page.evaluate(id => {
+    const [x, y, z] = window.__opencity.player.getPose().position;
+    const target = window.__opencityTest.person(id).position;
+    const focus = [(x + target[0]) / 2, y + .95, (z + target[2]) / 2];
+    window.__opencityTest.lookAt([focus[0] + 3.3, y + 1.65, focus[2] - .5], focus);
+  }, person);
+}
+
 async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityMode, repeat, startTimeline) {
   const url = new URL(base);
   if (options['activation-trace']) url.searchParams.set('activationTrace', '1');
@@ -196,6 +214,11 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('OpenCity '))
       .map(entry => [entry.name, entry.duration]),
   ));
+  await page.evaluate(() => {
+    window.__opencity.waitForActivation().then(() => {
+      performance.mark('OpenCity activation ready');
+    });
+  });
   if (!options['overlap-activation']) await page.evaluate(() => window.__opencity.waitForActivation());
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
@@ -209,11 +232,11 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     for (const type of ['combat:explosion', 'police:dispatched', 'police:arrived', 'police:on-foot', 'vehicle:lod', 'traffic:route',
       'emergency:dispatched', 'emergency:arrived', 'emergency:treated', 'vehicle:impact', 'combat:melee-contact']) {
       window.__opencity.on(type, detail => window.__gpuBench.events.push({ type, id: detail.vehicleId ?? detail.id,
-        atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to, speed: detail.speed }));
+        atMs: performance.now(), stars: detail.stars, from: detail.from, to: detail.to, speed: detail.speed, kind: detail.kind }));
     }
-    if (name === 'melee') {
+    if (name === 'melee' || name === 'takedown') {
       window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
-      return { person: window.__opencityTest.moneyFixture.person([22, .16, 17.84], 3) };
+      return { person: window.__opencityTest.moneyFixture.person([22, .16, name === 'melee' ? 17.84 : 17.58], 3) };
     }
     const fixture = name === 'crowd' ? 'perf-walk' : `perf-${name}`;
     return window.__opencityTest.run(name === 'emergency' ? 'emergency-patient' : fixture);
@@ -224,7 +247,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     window.__gpuBench.events.push({ type: 'fixture:action', ...options, atMs, elapsedMs: performance.now() - atMs });
   }, options);
 
-  if (['walk', 'drive', 'firefight', 'emergency', 'crowd', 'melee'].includes(scenario)) {
+  if (['walk', 'drive', 'firefight', 'emergency', 'crowd', 'melee', 'takedown'].includes(scenario)) {
     await page.click('#capture');
     await page.waitForFunction(() => document.pointerLockElement?.tagName === 'CANVAS', { timeout: 10_000, polling: 100 });
   }
@@ -232,9 +255,9 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (scenario === 'drive') await page.keyboard.down('ArrowUp');
   if (scenario === 'lineup') await page.waitForFunction(ids => ids.every(id => window.__opencityTest.car(id)?.lod != null),
     { timeout: 30_000, polling: 100 }, fixture.cars);
-  if (scenario === 'melee') {
+  if (scenario === 'melee' || scenario === 'takedown') {
     await page.waitForFunction(id => window.__opencityTest.person(id)?.visible, {}, fixture.person);
-    await page.mouse.down({ button: 'right' });
+    if (scenario === 'melee') await page.mouse.down({ button: 'right' });
   }
   if (scenario === 'firefight') {
     await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
@@ -252,6 +275,9 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (scenario === 'emergency') {
     await delay(warmupMs);
     await prepareEmergency(page, fixture);
+  } else if (scenario === 'takedown') {
+    await delay(warmupMs);
+    await prepareTakedown(page, fixture.person);
   } else if (scenario === 'drive') {
     for (let remaining = warmupMs; remaining > 0; remaining -= DRIVE_LEG_MS) {
       await delay(Math.min(DRIVE_LEG_MS, remaining));
@@ -308,12 +334,18 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     await delay(65);
     await page.mouse.up({ button: 'left' });
   }
+  if (scenario === 'takedown') await page.keyboard.press('c');
 
   // The paramedic treats for 1.65 seconds. Keep the capture inside that phase.
-  await until(scenario === 'emergency' ? Math.min(durationMs, 1100) : durationMs);
+  await until(scenario === 'emergency' || scenario === 'takedown' ? Math.min(durationMs, 1100) : durationMs);
   const capture = await page.evaluate(() => window.__opencityPerf.finishCapture());
   const after = await page.evaluate(state, stateArgs);
-  const events = await page.evaluate(() => window.__gpuBench.events.map(event => ({ ...event, atMs: event.atMs - window.__gpuBench.start })));
+  const events = await page.evaluate(() => {
+    const { events, start } = window.__gpuBench;
+    const ready = performance.getEntriesByName('OpenCity activation ready', 'mark').at(-1);
+    if (ready) events.push({ type: 'activation:ready', atMs: ready.startTime });
+    return events.map(event => ({ ...event, atMs: event.atMs - start }));
+  });
   const summary = summarize(capture, events);
   const checks = [[capture.droppedRows === 0, 'retained every rendered frame']];
   if (scenario === 'idle' || scenario === 'lineup') checks.push([!after.pointerLocked, 'mouse stayed released']);
@@ -334,6 +366,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (scenario === 'crowd') checks.push([before.pointerLocked && before.crowd?.visible > before.crowd?.detailed,
     'started capture with distant pedestrians in the crowd']);
   if (scenario === 'melee') checks.push([events.some(event => event.type === 'combat:melee-contact'), 'landed a melee strike']);
+  if (scenario === 'takedown') checks.push([events.some(event => event.type === 'combat:melee-contact' && event.kind === 'takedown'),
+    'landed the takedown']);
   if (scenario === 'firefight') {
     checks.push([after.shots - before.shots > 1, 'fired a rifle burst during capture'], [after.deaths === before.deaths, 'survived the firefight'],
       [events.some(event => event.type === 'police:dispatched') && before.wanted.stars > 0 && after.wanted.stars > 0, 'active police pursuit'],
