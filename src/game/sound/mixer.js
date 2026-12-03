@@ -184,6 +184,7 @@ export function createSound({ blocked, trace = false }) {
       entry.expires = time + ttl;
       const room = roomAt(position, entry), volume = gainFor(bus, gain);
       const options = { position, room, bus, gain: routed ? gain : volume, rate, priority };
+      if (trace) { entry.level = volume; entry.rate = rate; }
       if (!pool.updateLoop(entry.handle, options)) {
         entry.handle = pool.startLoop(key, options);
         if (entry.handle) record(key, bus, volume, room);
@@ -198,7 +199,11 @@ export function createSound({ blocked, trace = false }) {
     },
     step() { if (active.size && loopTimer === undefined) reap(); },
     stats: () => ({ ...pool.stats(), unlocked: pool.context?.state === 'running', ready, muted,
-      levels: { ...levels }, loops: pool.loopCount, rms: outputLevel(), rays, events: events.slice() }),
+      levels: { ...levels }, loops: pool.loopCount, rms: outputLevel(),
+      audioTime: pool.context?.currentTime ?? 0, rays, events: events.slice(),
+      loopState: trace ? [...active].filter(([, entry]) => entry.handle).map(([id, entry]) =>
+        ({ id, key: entry.key, gain: entry.level, rate: entry.rate, occluded: !!entry.room })) : undefined,
+    }),
     dispose() { disposed = true; stopAll(); pool.dispose(); },
   };
 }
