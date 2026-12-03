@@ -14,14 +14,15 @@ export function approachCorner(position, velocity, goal, dt, speed) {
   };
 }
 
-// A walker leaving a corner needs some forward motion before the strip opens up.
-export function leaveCorner(position, velocity, edge, speed) {
+// Push through the narrow corner and keep the crossing clear even if lateral avoidance balances out.
+export function keepWalkProgress(position, velocity, edge, speed) {
   const distance = Math.hypot(position.x - edge.from.x, position.z - edge.from.z);
-  if (distance >= 0.6) return velocity;
+  const minimum = speed * Math.max(edge.crossing ? 0.32 : 0, 0.75 * (1 - distance / 0.6));
+  if (minimum === 0) return velocity;
   const ux = (edge.to.x - edge.from.x) / edge.length;
   const uz = (edge.to.z - edge.from.z) / edge.length;
   const forward = velocity.x * ux + velocity.z * uz;
-  const needed = Math.max(0, speed * 0.75 * (1 - distance / 0.6) - forward);
+  const needed = Math.max(0, minimum - forward);
   return { x: velocity.x + ux * needed, z: velocity.z + uz * needed };
 }
 

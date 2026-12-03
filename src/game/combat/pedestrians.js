@@ -9,7 +9,7 @@ import { createAIWorld, createGuardBrain, stepBody } from '../../vendor/extensio
 import { createHitReactor } from '../../vendor/extensions/hitreact/index.js';
 import { createPopulationSystem, createSidewalkGraph, escapePath, itinerary, pinnedPerson, recyclablePerson,
   selectPersonSpawn } from '../../systems/population/index.js';
-import { approachCorner, leaveCorner, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
+import { approachCorner, keepWalkProgress, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
 import { simulationBand } from '../../systems/scheduler/index.js';
 import { plazaBenches } from '../city/generate.js';
 import { COLLISION } from '../physics.js';
@@ -432,7 +432,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace;
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
-    const next = stepSidewalk(position, leaveCorner(position, velocity, edge, speed), dt, edge);
+    const next = stepSidewalk(position, keepWalkProgress(position, velocity, edge, speed), dt, edge);
     if (flatDistance(position, next) > 1e-6 &&
       !blocked({ ...position, y: position.y + 0.65 }, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
     return true;
