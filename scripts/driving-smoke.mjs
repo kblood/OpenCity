@@ -75,6 +75,19 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await waitFor(() => !document.getElementById('vehicle-prompt').hidden);
   await page.keyboard.up('s');
   await page.screenshot({ path: resolve(out, 'aster-enter-prompt.png') });
+  // The drive HUD and the door transfer use different animation milestones.
+  await page.evaluate(() => {
+    const observed = window.__smokeEntryDoors = { ids: new Set(), frame: null };
+    const sample = () => {
+      for (const { id, core } of window.__opencity.getState().vehicles.cars) {
+        if (Object.entries(core.parts).some(([part, door]) => part.startsWith('door_') && door.fraction > 0)) {
+          observed.ids.add(id);
+        }
+      }
+      observed.frame = requestAnimationFrame(sample);
+    };
+    sample();
+  });
   await page.keyboard.press('f');
   await waitFor(() => {
     const { car } = window.__opencity.getDriveState();
@@ -84,15 +97,21 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   const id = entered.vehicles.currentId;
   const current = ({ vehicles }) => vehicles.cars.find(car => car.id === id);
   assert.ok(current(entered).core.running);
-  assert.ok(Object.entries(current(entered).core.parts).some(([part, state]) =>
-    part.startsWith('door_') && (state.target === 1 || state.fraction > 0)));
+  await waitFor(id => window.__smokeEntryDoors.ids.has(id), id);
+  await page.evaluate(() => {
+    const observed = window.__smokeEntryDoors;
+    cancelAnimationFrame(observed.frame);
+    delete window.__smokeEntryDoors;
+  });
   const parked = parkedCars(city);
   assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
-    return Object.values(vehicles.cars.find(car => car.id === id).core.parts).every(part => !part.fraction && !part.target);
+    return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&
+      Object.values(vehicles.cars.find(car => car.id === id).core.parts).every(part => !part.fraction && !part.target);
   }, id);
   await page.keyboard.press('k');
+  await waitFor(seed => localStorage.getItem(`opencity:quicksave:${seed}`) !== null, city.seed);
   const saved = current(await state());
   report.checks.push('Walked into door reach, entered the Aster, animated the door and started the engine');
 
