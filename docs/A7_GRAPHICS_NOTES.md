@@ -241,7 +241,7 @@ I reviewed the four idle, walking, driving and ambulance pairs. The plaza and ma
 
 The implementation is in `2651eb2`. Commit `34f3152` invalidates static test-camera changes. Commits `f41ae3c` and `9fe49e6` update the driving smoke for C2's district parking and the vehicle's actual resting pose after the wall impact.
 
-- `npm test` passed 375 tests. The vehicle batch test verifies that live draws use the staged buffers, stationary copies need no matrix or paint upload, wheel pivots move independently, and damage restores the originals. [Unit log](../test-results/a7c-unit.log)
+- `npm test` passed in the shared checkout. Its 375 reported results include repeated test files in archived builds. The isolated follow-up below reports the 162 canonical tests. The vehicle batch test verifies that live draws use the staged buffers, stationary copies need no matrix or paint upload, wheel pivots move independently, and damage restores the originals. [Unit log](../test-results/a7c-unit.log)
 - `npm run build` passed with the existing asset URL, browser externalization and bundle size warnings. The prebuild sync from `fix/visible-deformation` `4a5271e` reported zero differences. [Build log](../test-results/a7c-build-pair.log)
 - The shared 300-second MEDIUM city loop at seed 1704 passed every watchdog rule on the production bundle containing A7c, C2 and B9. It completed 36 trips, recorded 17.6 ms frame p95, and dropped zero samples. Three stuck events and two state-duration events stayed within the soft limits. [City loop summary](../test-results/city-loop/2026-12-03T17-20-07.739Z/summary.json)
 - B9's hardware check passed wall and traffic replay, playback controls and the tier checks on the shared build. The replay still uses its own animation-frame callback. [Replay report](../test-results/b9/report.json)
@@ -288,3 +288,18 @@ The longer, 30-second expanded MEDIUM drive with ambient traffic recorded 9.8/13
 The expanded-city snapshot passed 162 canonical unit tests, including the tile boundary and missing-neighbor cases. The pinned production build passed with the existing warnings. Its RTX 3080 Ti hardware smoke passed 25 core checks, with zero browser errors and stable resource counts after 24 tier switches. [Build log](../test-results/a7c-c2-build.log) · [Hardware smoke](../test-results/a7c-c2-smoke.json)
 
 The first 300-second seed-1704 MEDIUM run after the C2 cleanup recorded 306.8 seconds and 32 trips at 17.6 ms frame p95. It recorded zero dropped samples, browser errors and hard anomalies. One police dispatch timeout at 177.1 seconds exceeded the soft rate limit of four per police-agent hour. The unit, `traffic-18`, waited in traffic queues before the traffic system despawned it for gridlock at 144.6 seconds. The earlier shared build passed every watchdog rule. [Cleanup run summary](../test-results/city-loop/2026-12-03T18-23-00.062Z/summary.json)
+
+The subsequent 300-second seed-1704 MEDIUM run on the integrated B3 bundle `index-Hisn7ZYd.js`, which includes the C2 cleanup and `d2719ab`, passed every watchdog rule. It recorded 306.6 seconds, 35 trips and 17.6 ms frame p95 on the RTX 3080 Ti D3D11 renderer. It had zero dropped samples, browser errors and hard anomalies. Four stuck events and two state-duration events were within their soft limits. [Integrated run summary](../test-results/city-loop/2026-12-03T18-48-18.564Z/summary.json)
+
+### Cracked-glass first use
+
+`d2719ab` stages the actual damaged glass material through the existing vehicle warmup and retains the compiled programs for the life of the model cache. I tested the same left-door hit on a MEDIUM Vireo with and without damage warmup in the pinned production build. With warmup disabled, each LOD compiled four shaders for two new `Glass_Tinted` programs at the first cracked-glass draw. With warmup enabled, neither LOD compiled a shader or registered a new program during the hit. [GPU trace](../test-results/a7c-crack.json)
+
+| Vireo LOD | Worst CPU submit ms, cold → warm | Scene GPU ms on that submission, cold → warm | New programs, cold → warm |
+|---|---:|---:|---:|
+| 1 | 223.7 → 14.5 | 222.62 → 12.17 | 2 → 0 |
+| 0 | 49.5 → 4.6 | 48.80 → 4.22 | 2 → 0 |
+
+The paired screenshots show the same open door, cracked side panes, paint and wheel geometry. They have identical draw and triangle counts within each LOD. Warmup retained 12 extra geometries, 14 textures and eight more programs at the measured peak against the cold capture. The targeted test covers the daylight Vireo crack. `Lens_Clear` first use from the longer collision capture and other lighting variants are unverified. [LOD1 cold](../test-results/a7c-crack-cold-lod1.png) · [LOD1 warm](../test-results/a7c-crack-warm-lod1.png) · [LOD0 cold](../test-results/a7c-crack-cold-lod0.png) · [LOD0 warm](../test-results/a7c-crack-warm-lod0.png)
+
+The pinned build with the glass change passed `npm run build` and all 162 canonical `npm test` cases. The full benchmark matrix above predates the damage warmup. [Build log](../test-results/a7c-crack.log) · [Unit log](../test-results/a7c-crack-unit.log)
