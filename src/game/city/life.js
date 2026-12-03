@@ -453,7 +453,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     spawnMissionRival(point) {
       const lane = traffic.nearestLane(point);
       if (!lane) return null;
-      const car = traffic.spawn(lane.id, lane.length * .35, { role: 'civilian', speed: 8 });
+      const { s } = projectArc(lane, point);
+      const start = s > 18 ? s - 16 : Math.min(lane.length - 4, s + 16);
+      const car = traffic.spawn(lane.id, start, { role: 'civilian', speed: 8 });
       if (!car) return null;
       traffic.setPursuit(car.id, { pace: 1.16 });
       traffic.setPriority(car.id, true);

@@ -71,6 +71,18 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   sign.rotation.y = -Math.PI / 2;
   sign.position.set(safehouse.x + .9, 2.3, safehouse.z);
   scene.add(sign);
+  const cot = new THREE.Group();
+  cot.position.set(bed.x + .7, bed.y, bed.z);
+  for (const [size, height, color] of [
+    [[.62, .18, 1.65], .22, 0x57534c],
+    [[.62, .12, 1.65], .37, 0x9c95b5],
+    [[.52, .11, .38], .48, 0xe8dfce],
+  ]) {
+    const part = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial({ color }));
+    part.position.set(0, height, height === .48 ? -.56 : 0);
+    cot.add(part);
+  }
+  scene.add(cot);
 
   const emitMarker = (id, position, kind) => host.emit('map:marker', { id: 'mission-' + id, position, kind });
   emitMarker('home', safehouse, 'safehouse');
@@ -107,7 +119,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
     cleanObjective();
     wasWanted = life.wanted.stars > 0;
     if (objective.heat || retry && objective.heatOnRetry) alarm();
-    if (objective.rival) rival = life.spawnMissionRival(road(objective.rival));
+    if (objective.rival) rival = life.spawnMissionRival(vehicles.target);
     if (objective.actor) {
       const location = sidewalk(objective.at);
       actor = combat.pedestrians.crime.script([location.x, location.y, location.z], life.time, {
@@ -280,11 +292,12 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
       let text = reportTime > 0 ? report : '';
       if (objective) {
         const target = vehicle && vehicles.combatCar(vehicle);
+        const person = actor && combat.pedestrians.crime.state(actor);
         wasWanted ||= life.wanted.stars > 0;
         const reason = combat.dead ? 'You were hospitalized.' : economy.arresting ? 'You were arrested.' :
           vehicle && (!target || target.destroyed) ? 'The mission vehicle was lost.' :
           objective.minHealth && target.health < objective.minHealth ? 'The coupe took too much damage.' :
-          objective.actor && !actor ? 'The mission contact is unavailable.' : null;
+          objective.actor && (!person || objective.type === 'follow' && !person.alive) ? 'The mission contact is unavailable.' : null;
         if (playing || reason) runner.step(dt, reason);
         const current = runner.objective;
         const state = runner.state();
@@ -338,6 +351,11 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
       for (const mesh of [...homeMarkers, destination, sign]) {
         scene.remove(mesh);
         mesh.material.dispose();
+      }
+      scene.remove(cot);
+      for (const part of cot.children) {
+        part.geometry.dispose();
+        part.material.dispose();
       }
       sign.geometry.dispose();
       facade.dispose();

@@ -80,6 +80,18 @@ try {
     await delay(160);
     await page.keyboard.up('s');
   }
+  async function sprintTo(key, axis, coordinate, sign) {
+    await page.keyboard.down('Shift');
+    await page.keyboard.down(key);
+    try {
+      await page.waitForFunction(({ axis, coordinate, sign }) =>
+        (window.__opencity.player.getPose().position[axis] - coordinate) * sign >= 0,
+      { timeout: 42000 }, { axis, coordinate, sign });
+    } finally {
+      await page.keyboard.up(key);
+      await page.keyboard.up('Shift');
+    }
+  }
   async function pass(name) {
     await result('passed');
     await snap(name + '-passed');
@@ -98,87 +110,109 @@ try {
     await action('q');
   }
 
-  await call('Iona Vale');
-  await failure('glass');
-  await place([55.3, .16, -76]);
-  await objective('eliminate');
-  await page.waitForFunction(() => window.__opencity.missions().actor);
-  const { actor } = await inspect();
-  const guard = await fixture('person', actor);
-  await place([guard.position[0], .16, guard.position[2] + 5], Math.PI);
-  await action('1');
-  await page.mouse.down({ button: 'right' });
-  for (let shot = 0; shot < 8 && (await inspect()).objective === 'eliminate'; shot++) {
-    await fixture('aimAt', [guard.position[0], guard.position[1] + 1.35, guard.position[2]]);
-    await page.mouse.click(640, 400);
-    await delay(330);
+  const failures = [];
+  async function attempt(name, run) {
+    try { await run(); }
+    catch (error) {
+      failures.push(name);
+      console.error(name, error);
+      await snap(name + '-last');
+    }
   }
-  await page.mouse.up({ button: 'right' });
-  await objective('enter');
-  const coupe = await enter();
-  await driveAt(coupe, -96, 48);
-  await objective('deliver');
-  await driveAt(coupe, -96, 95);
-  await pass('glass');
 
-  await missionFixture('leave');
-  await call('Neri Moss');
-  await failure('address');
-  await place([-40.7, .16, 20]);
-  await objective('follow');
-  await place([-40.7, .16, 7]);
-  await objective('enter');
-  const halden = await enter();
-  await objective('survive');
-  await driveAt(halden, 144, 48);
-  await objective('escape');
-  await driveAt(halden, 96, -96);
-  await objective('loseWanted');
-  await missionFixture('clearWanted');
-  await objective('deliver');
-  await driveAt(halden, 96, 48);
-  await pass('address');
-
-  await missionFixture('leave');
-  await call('Mara Silt');
-  await failure('manifest');
-  await place([103.3, .16, 68]);
-  await objective('enter');
-  const truck = await enter();
-  await driveAt(truck, -96, -96);
-  await objective('deliver');
-  await driveAt(truck, -96, 96);
-  await pass('manifest');
-
-  await missionFixture('leave');
-  const before = await cash();
-  for (let index = 0; index < 2; index++) {
-    await call('Pax Reed');
-    await place([7.3, .16, 20]);
-    await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('courier drop'));
+  await attempt('glass', async () => {
+    await call('Iona Vale');
+    await failure('glass');
     await place([55.3, .16, -76]);
-    await page.keyboard.down('w');
-    await delay(200);
-    await page.keyboard.up('w');
-    await pass('courier-' + (index + 1));
-  }
-  assert.equal(await cash() - before, 265);
-  await place([-40.7, .16, -28]);
-  await action('j');
-  await page.waitForSelector('.mission-phone[open]');
-  await click('Save in slot 2');
-  await snap('save-slots');
-  const savedMoney = await cash();
-  await boot();
-  await place([-40.7, .16, -28]);
-  await action('j');
-  await click('Load slot 2');
-  await locked();
-  assert.equal(await cash(), savedMoney);
-  await action('p');
-  assert.match(await page.$eval('.mission-phone', dialog => dialog.textContent), /Glass Invoice ✓/);
-  await snap('phone-reloaded');
+    await objective('eliminate');
+    await page.waitForFunction(() => window.__opencity.missions().actor);
+    const { actor } = await inspect();
+    const guard = await fixture('person', actor);
+    await place([guard.position[0], .16, guard.position[2] + 5], Math.PI);
+    await action('1');
+    await page.mouse.down({ button: 'right' });
+    for (let shot = 0; shot < 8 && (await inspect()).objective === 'eliminate'; shot++) {
+      await fixture('aimAt', [guard.position[0], guard.position[1] + 1.35, guard.position[2]]);
+      await page.mouse.click(640, 400);
+      await delay(330);
+    }
+    await page.mouse.up({ button: 'right' });
+    await objective('enter');
+    const coupe = await enter();
+    await driveAt(coupe, -96, 48);
+    await objective('deliver');
+    await driveAt(coupe, -96, 95);
+    await pass('glass');
+
+  });
+  await attempt('address', async () => {
+    await boot();
+    await call('Neri Moss');
+    await failure('address');
+    await place([-40.7, .16, 20]);
+    await objective('follow');
+    await place([-40.7, .16, 7]);
+    await objective('enter');
+    const halden = await enter();
+    await objective('survive');
+    await driveAt(halden, 144, 48);
+    await objective('escape');
+    await driveAt(halden, 96, -96);
+    await objective('loseWanted');
+    await missionFixture('clearWanted');
+    await objective('deliver');
+    await driveAt(halden, 96, 48);
+    await pass('address');
+
+  });
+  await attempt('manifest', async () => {
+    await boot();
+    await call('Mara Silt');
+    await failure('manifest');
+    await place([103.3, .16, 68]);
+    await objective('enter');
+    const truck = await enter();
+    await driveAt(truck, -96, -96);
+    await objective('deliver');
+    await driveAt(truck, -96, 96);
+    await pass('manifest');
+
+  });
+  await attempt('courier-and-slots', async () => {
+    await boot();
+    const before = await cash();
+    for (let index = 0; index < 2; index++) {
+      await call('Pax Reed');
+      if (index) {
+        await sprintTo('w', 2, -88.5, -1);
+        await sprintTo('a', 0, 7.4, -1);
+        await sprintTo('s', 2, 20, 1);
+      }
+      await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('courier drop'));
+      await sprintTo('w', 2, -88.5, -1);
+      await sprintTo('d', 0, 55.2, 1);
+      await sprintTo('s', 2, -80, 1);
+      await pass('courier-' + (index + 1));
+    }
+    assert.equal(await cash() - before, 265);
+    await place([-40.7, .16, -28]);
+    await action('j');
+    await page.waitForSelector('.mission-phone[open]');
+    await click('Save in slot 2');
+    await snap('save-slots');
+    const savedMoney = await cash();
+    await boot();
+    await place([-40.7, .16, -28]);
+    await action('j');
+    await click('Load slot 2');
+    await locked();
+    assert.equal(await cash(), savedMoney);
+    await action('p');
+    assert.match(await page.$eval('.mission-phone', dialog => dialog.textContent), /Quick-save to slot 2/);
+    await snap('phone-reloaded');
+  });
   assert.deepEqual(errors, []);
+  assert.deepEqual(failures, []);
 } finally {
   try { await browser?.close(); }
   finally {

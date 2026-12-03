@@ -610,7 +610,6 @@ async function start() {
           vehicles.wreck(id, vehicles.combatCar(id).position);
           wake();
         },
-        leave() { vehicles.respawn(city.spawns.player); wake(); },
         clearWanted() { life.clearWanted(); wake(); },
       };
       scenarios.api.moneyFixture = {

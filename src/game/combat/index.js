@@ -395,18 +395,20 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       receive({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].pickup(rounds); },
       withdraw({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].spendReserve(rounds); },
       capture() {
-        return { ammo: states.map(state => {
+        return { selected: WEAPONS[selected].id, ammo: states.map(state => {
           const { rounds, reserve } = state.snapshot();
           return { rounds, reserve };
         }), collected: pickups.map(pickup => pickup.collected) };
       },
       prepareRestore(saved) {
-        if (!Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
+        const selectedIndex = saved?.selected === undefined ? selected : WEAPONS.findIndex(weapon => weapon.id === saved.selected);
+        if (selectedIndex < 0 || !Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
             !saved.ammo.every(({ rounds, reserve }, i) => Number.isSafeInteger(rounds) && rounds >= 0 && rounds <= WEAPONS[i].capacity &&
               Number.isSafeInteger(reserve) && reserve >= 0 && reserve <= WEAPONS[i].capacity * 5) ||
             !Array.isArray(saved.collected) || saved.collected.length !== pickups.length ||
             !saved.collected.every(value => typeof value === 'boolean')) throw new Error('Invalid saved ammunition inventory');
         return () => {
+          selected = selectedIndex;
           saved.ammo.forEach((ammo, i) => states[i].restoreAmmo(ammo));
           saved.collected.forEach((value, i) => { pickups[i].collected = value; });
           collected = saved.collected.filter(Boolean).length;
