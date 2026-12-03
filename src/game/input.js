@@ -1,4 +1,7 @@
 import { resolveKey } from './navigation/settings.js';
+import { installTestPointerLock } from './test-pointer-lock.js';
+
+installTestPointerLock();
 
 const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space']);
 const DRIVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight',
