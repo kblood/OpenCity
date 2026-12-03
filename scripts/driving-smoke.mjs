@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
+import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
@@ -170,10 +171,24 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.up('Space');
   await page.keyboard.up('s');
   await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
-  await page.keyboard.down('c');
+  await page.evaluate(({ building, sensitivity }) => {
+    const game = window.__opencity;
+    const { car } = game.getDriveState();
+    const { camera } = game.getState();
+    const [x, , z] = car.position;
+    const { clamp } = game.THREE.MathUtils;
+    const wallX = clamp(x, building.x - building.width / 2, building.x + building.width / 2);
+    const wallZ = clamp(z, building.z - building.depth / 2, building.z + building.depth / 2);
+    const wallYaw = Math.atan2(x - wallX, z - wallZ);
+    const forward = new game.THREE.Vector3(0, 0, 1)
+      .applyQuaternion(new game.THREE.Quaternion().fromArray(car.quaternion));
+    const carYaw = Math.atan2(forward.x, forward.z);
+    const turn = camera.vehicleYaw + carYaw - wallYaw;
+    // The impact can rotate the car. Aim the camera boom towards the wall from its resting pose.
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) / sensitivity) }));
+  }, { building, sensitivity: VEHICLE_ORBIT.sensitivity });
   await waitFor(() => window.__opencity.getState().camera.obstructed);
   driving.wall.cameraClearance = (await state()).camera.distance;
-  await page.keyboard.up('c');
   await page.keyboard.press('f');
   await waitFor(() => window.__opencity.getDriveState().car === undefined);
   await waitFor(() => window.__opencity.getState().player.grounded);
