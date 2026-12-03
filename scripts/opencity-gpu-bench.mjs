@@ -321,11 +321,17 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (scenario !== 'idle') checks.push([capture.renderCount > 0, 'rendered frames']);
   if (capture.timerQuery && capture.renderCount > 0) checks.push([summary.gpuMs.n > 0, 'received GPU query results']);
   const drawProfile = options['draw-profile'] && await page.evaluate(async () => {
-    const { renderer } = window.__opencityTrace;
+    const { renderer, scene: world } = window.__opencityTrace;
     const original = renderer.renderBufferDirect;
+    const updateWorld = world.updateMatrixWorld;
     const sections = new Map(), cityParts = new Map(), materials = new Set(), programs = new Set();
-    const shadowFrames = new Set(), walkerDraws = new Map();
+    const shadowFrames = new Set(), walkerDraws = new Map(), anonymousGroups = new Map(), worldMatrixMs = [];
     const startFrame = window.__opencity.getFrameCount();
+    world.updateMatrixWorld = function (force) {
+      const start = performance.now();
+      updateWorld.call(this, force);
+      worldMatrixMs.push(performance.now() - start);
+    };
     renderer.renderBufferDirect = function (camera, scene, geometry, material, object, group) {
       original.call(this, camera, scene, geometry, material, object, group);
       let root = object;
@@ -333,6 +339,12 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
       const walker = /^pedestrian-\d+$/.test(root.name);
       const key = walker ? 'Detailed pedestrians' : root.name || object.name || root.type;
       if (key === 'City' && object.name) cityParts.set(object.name, (cityParts.get(object.name) ?? 0) + 1);
+      if (key === 'Group' && !root.name) {
+        const usage = anonymousGroups.get(root.id) ?? { children: root.children.length, calls: 0, boxes: 0 };
+        usage.calls++;
+        if (geometry.type === 'BoxGeometry') usage.boxes++;
+        anonymousGroups.set(root.id, usage);
+      }
       const section = sections.get(key) ?? { calls: 0, shadowCalls: 0, materials: new Set() };
       section.calls++;
       const shadow = scene === null;
@@ -356,12 +368,17 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
       if (program) programs.add(program.id);
     };
     try { await new Promise(resolve => setTimeout(resolve, 750)); }
-    finally { renderer.renderBufferDirect = original; }
+    finally {
+      renderer.renderBufferDirect = original;
+      world.updateMatrixWorld = updateWorld;
+    }
     const frames = window.__opencity.getFrameCount() - startFrame;
     const walkerCalls = [...walkerDraws.values()];
     const walkPass = shadow => walkerCalls.filter(draw => draw.shadow === shadow).map(draw => draw.calls);
     return { frames, shadowFrames: shadowFrames.size, walkerCalls: { scene: walkPass(false), shadow: walkPass(true) },
       materials: materials.size, programs: programs.size, residentPrograms: renderer.info.programs.length,
+      worldMatrixMs, anonymousGroups: [...anonymousGroups.values()]
+        .map(({ children, calls, boxes }) => ({ children, callsPerFrame: calls / frames, boxesPerFrame: boxes / frames })),
       cityParts: Object.fromEntries([...cityParts].map(([name, calls]) => [name, calls / frames])),
       sections: [...sections].sort((a, b) => b[1].calls - a[1].calls).map(([name, section]) => ({
         name, callsPerFrame: section.calls / frames, shadowCallsPerFrame: section.shadowCalls / frames,

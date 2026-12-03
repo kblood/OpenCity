@@ -303,3 +303,75 @@ The subsequent 300-second seed-1704 MEDIUM run on the integrated B3 bundle `inde
 The paired screenshots show the same open door, cracked side panes, paint and wheel geometry. They have identical draw and triangle counts within each LOD. Warmup retained 12 extra geometries, 14 textures and eight more programs at the measured peak against the cold capture. The targeted test covers the daylight Vireo crack. `Lens_Clear` first use from the longer collision capture and other lighting variants are unverified. [LOD1 cold](../test-results/a7c-crack-cold-lod1.png) · [LOD1 warm](../test-results/a7c-crack-warm-lod1.png) · [LOD0 cold](../test-results/a7c-crack-cold-lod0.png) · [LOD0 warm](../test-results/a7c-crack-warm-lod0.png)
 
 The pinned build with the glass change passed `npm run build` and all 162 canonical `npm test` cases. The full benchmark matrix above predates the damage warmup. [Build log](../test-results/a7c-crack.log) · [Unit log](../test-results/a7c-crack-unit.log)
+
+## A7d · Traffic and parked-vehicle submission
+
+Commit `8b21bf0` merges medium- and far-detail vehicle geometry across wheel pivots where the material and vertex layout match. Each instance carries the chassis transform and paint. A shared texture carries each visible car's pivot transforms, so steering, spin and suspension travel remain independent for each wheel. Opaque lamps in a shared channel use the bound material's current emissive value per car. Transparent lenses and windows render individually. Commit `c57b1e3` keeps the batched lamps' original world matrices current so the night headlight pools and spotlights follow their vehicles. Opening a panel or taking damage releases the batched parts back to the original meshes. The ambulance kits use the live vehicle state, and replay uses its recorded poses.
+
+An isolated scene with two fully visible cars at each LOD saved 13–34 submissions across the five models with identical triangle counts within each pair. The Aster at LOD1 dropped from 63 to 29 draws with 159,606 triangles. The Halden at LOD2 dropped from 35 to 9 draws with 15,648 triangles. The attribution samples counted 13 scene submissions per visible detailed walker and zero shadow submissions even on HIGH refreshes. The detailed walkers use the low CharacterCreator preset, which disables shadow casting. Distant walkers already use three instanced meshes for heads, torsos and animated limbs, and distant seated occupants use three more meshes. The MEDIUM drive pilot had one detailed walker near the end. Submissions under the vehicle batch root went from 92 to 52 per frame, and the GLTF scene bucket went from 204.6 to 160.9. City submissions held at about 29.5.
+
+### Hardware comparison
+
+The first paired capture used `index-D5BNeHvB.js`. The follow-up build with the headlight transform fix uses `index-DDxMXtUk.js`. The control disables the new pivot and lamp batches and retains the A7c vehicle renderer. The snapshot includes in-progress A1, B1 and B3 integration. It uses `fix/visible-deformation` at `4a5271e` with the B1 animation and melee overlay at `552c91f`. The captures use Chrome 158.0.8127.91 on the RTX 3080 Ti and ANGLE D3D11, driver 32.0.15.8180, with Jolt, seed 1704 and 1280 × 800 at DPR 1. Chrome runs uncapped. Active samples use a two-second fixture warm-up and a six-second capture. The ambulance sample covers 1.1 seconds during treatment. Draws and triangles are medians. Shadow GPU timing includes only frames with a refresh. Arrows run from A7c to A7d. [Paired drive pilot and source fingerprint](../test-results/a7d/DESKTOP-4CE4B1R-2026-12-03T19-18-43.781Z.json)
+
+The first HIGH drive met the 16 ms p95 target at 15.9 ms. MEDIUM reached 12.9 ms against the 11–12 ms target. Both improved median frame time and CPU submit p95 without a player impact at 3 m/s or above. The worst intervals grew to 92.6 ms on HIGH and 61.3 ms on MEDIUM. Their preceding callbacks spent 79.2 and 56.3 ms in submission, respectively, and their GPU scene queries recorded 75.33 and 54.61 ms. Renderer geometry, texture and program counts held steady on those frames. The first pair leaves the cause of those spikes unresolved.
+
+| Pilot fixture | Draws / triangles p50 | Frame p50 / p95 / p99 / max ms | CPU submit p95 ms | Scene / shadow GPU p95 ms |
+|---|---:|---:|---:|---:|
+| HIGH drive | 506 / 533,687 → 448 / 531,768 | 12.80 / 28.70 / 33.20 / 35.30 → 11.60 / 15.90 / 29.40 / 92.60 | 15.00 → 10.40 | 10.49 / 1.87 → 9.05 / 1.09 |
+| MEDIUM drive | 475 / 447,268 → 389 / 447,476 | 10.10 / 14.10 / 16.70 / 34.10 → 8.70 / 12.90 / 18.80 / 61.30 | 9.90 → 8.40 | 8.13 / 1.21 → 7.00 / 0.95 |
+
+The production pair with the lens transform fix met the HIGH drive target at 15.3 ms p95. That sample had 32% more median triangles and 35 fewer draws than its control. Both MEDIUM drive samples encountered traffic impacts in the second leg, at 12.6 and 9.4 m/s in the two modes. Those runs measured 15.3 → 14.8 ms p95. The MEDIUM crowd fixture began with 23 people in range and three on full rigs in both modes. Its render attribution counted 39 scene draws from the three rigs. [HIGH capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T19-38-51.322Z.json) · [MEDIUM capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T19-34-00.707Z.json)
+
+The second HIGH pair recorded a 107.0 ms interval at 1.67 seconds, close to the pilot's 92.6 ms interval at the same point. A separate instrumented HIGH run measured 15.3 ms p95 and a 64.3 ms worst interval later in the route. On the preceding callback, nine `getProgramInfoLog` calls took 42.9 of the 56.7 ms spent in CPU submission. Texture updates on that callback took less than the timer's precision. The trace recorded zero shader compiles, links, buffer allocations and texture allocations during capture. It shows synchronous first-use program diagnostics can stall a frame with stable residency. It leaves the earlier two spikes unattributed. [HIGH instrumented capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T19-43-50.377Z.json)
+
+| Tier | Fixture | Draws / triangles p50 | Frame p50 / p95 / p99 / max ms | CPU submit p95 ms | Scene / shadow GPU p95 ms | Renders |
+|---|---|---:|---:|---:|---:|---:|
+| HIGH | idle | — / — | — / — / — / — | — | — / — | 0 |
+| HIGH | walk | 379 / 381,931 → 301 / 381,943 | 12.80 / 14.90 / 19.50 / 33.00 → 12.00 / 14.40 / 27.80 / 66.10 | 10.00 → 9.40 | 9.32 / 1.04 → 8.56 / 1.04 | 465 → 489 |
+| HIGH | drive | 489 / 404,569 → 454 / 533,751 | 10.40 / 14.00 / 20.50 / 30.40 → 11.60 / 15.30 / 31.40 / 107.00 | 9.00 → 10.50 | 8.04 / 1.35 → 8.37 / 1.07 | 557 → 487 |
+| HIGH | crowd | 376 / 372,479 → 290 / 381,502 | 11.70 / 13.40 / 20.00 / 29.20 → 11.30 / 13.90 / 22.50 / 31.30 | 8.10 → 8.40 | 9.48 / 1.05 → 8.71 / 1.22 | 504 → 517 |
+| HIGH | ambulance | 572 / 482,038 → 484 / 483,266 | 14.00 / 15.40 / 17.60 / 17.60 → 13.60 / 15.40 / 17.20 / 17.20 | 11.20 → 10.70 | 9.75 / — → 8.78 / — | 79 → 80 |
+| MEDIUM | idle | — / — | — / — / — / — | — | — / — | 0 |
+| MEDIUM | walk | 277 / 246,515 → 203 / 246,515 | 9.10 / 11.60 / 15.50 / 17.20 → 8.50 / 10.30 / 15.00 / 31.20 | 7.30 → 6.50 | 8.13 / 1.21 → 6.74 / 0.86 | 637 → 698 |
+| MEDIUM | drive | 515 / 556,770 → 416 / 562,001 | 11.20 / 15.30 / 24.00 / 63.60 → 10.80 / 14.80 / 28.50 / 48.00 | 10.60 → 10.30 | 8.50 / 0.88 → 8.26 / 1.09 | 508 → 527 |
+| MEDIUM | crowd | 317 / 331,702 → 237 / 333,082 | 8.50 / 10.40 / 14.80 / 33.50 → 8.30 / 10.60 / 13.30 / 14.80 | 6.60 → 6.80 | 7.43 / 0.99 → 7.26 / 1.66 | 683 → 702 |
+| MEDIUM | ambulance | 461 / 439,535 → 408 / 439,671 | 11.80 / 14.00 / 28.30 / 28.30 → 11.90 / 14.60 / 15.80 / 15.80 | 9.70 → 10.00 | 8.40 / — → 7.40 / — | 93 → 91 |
+| LOW | idle | — / — | — / — / — / — | — | — / — | 0 |
+| LOW | walk | 222 / 125,417 → 169 / 126,227 | 5.30 / 6.40 / 7.30 / 12.10 → 4.80 / 5.90 / 6.50 / 11.30 | 3.90 → 3.50 | 5.30 / — → 4.11 / — | 1,148 → 1,253 |
+| LOW | drive | 297 / 418,958 → 258 / 383,688 | 7.20 / 10.50 / 12.20 / 16.50 → 7.20 / 11.10 / 13.90 / 42.30 | 7.00 → 7.20 | 5.94 / — → 6.22 / — | 813 → 784 |
+| LOW | crowd | 234 / 159,540 → 178 / 160,726 | 5.70 / 7.50 / 9.20 / 10.90 → 5.20 / 6.40 / 7.80 / 8.90 | 4.70 → 3.90 | 5.77 / — → 4.92 / — | 1,035 → 1,145 |
+| LOW | ambulance | 299 / 180,995 → 277 / 216,548 | 7.80 / 9.00 / 11.20 / 11.90 → 7.90 / 9.20 / 9.90 / 11.10 | 6.10 → 6.60 | 6.09 / — → 5.70 / — | 140 |
+| MINIMAL | idle | — / — | — / — / — / — | — | — / — | 0 |
+| MINIMAL | walk | 180 / 106,197 → 124 / 99,080 | 5.30 / 6.70 / 8.10 / 12.60 → 4.90 / 6.70 / 8.30 / 11.00 | 4.20 → 4.10 | 5.28 / — → 4.24 / — | 1,113 → 1,189 |
+| MINIMAL | drive | 189 / 293,979 → 175 / 293,979 | 5.00 / 7.10 / 8.40 / 12.20 → 5.10 / 7.10 / 8.20 / 24.10 | 4.30 | 3.84 / — → 3.76 / — | 1,153 → 1,150 |
+| MINIMAL | crowd | 172 / 140,065 → 131 / 141,183 | 4.50 / 6.40 / 8.30 / 16.60 → 4.10 / 5.10 / 6.90 / 8.70 | 4.70 → 3.60 | 4.90 / — → 4.15 / — | 1,265 → 1,405 |
+| MINIMAL | ambulance | 194 / 99,346 → 180 / 99,554 | 5.20 / 5.80 / 6.60 / 8.50 → 5.10 / 6.00 / 7.90 / 8.20 | 4.30 | 3.80 / — | 212 |
+
+All 40 fixtures passed their browser checks. Both modes submitted zero renders and took zero physics steps in the four idle fixtures. Each idle fixture ran three maintenance callbacks. Total callback time was 1.0–2.0 ms in the control and 0.9–1.3 ms with A7d. Population counts within range at the settled camera were 40, 24, 12 and 6 across the four tiers.
+
+The separate LOW attribution window measured a 0.7 ms median for Three.js world-matrix updates during walking and 0.9 ms during driving in both modes. MINIMAL driving recorded 0.8 ms in both modes. The largest anonymous LOW driving group contained 105 children and submitted about 36.5 draws per frame, about 24 of them box meshes. It contributed the same draw workload in both modes. [LOW capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T19-56-32.126Z.json) · [MINIMAL capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T20-20-29.476Z.json)
+
+### Screenshot comparison
+
+The HIGH and MEDIUM pairs show matching storefront geometry, road markings, paint and wheel shapes where the camera and traffic align. Both crowd views show the existing simplified figures moving close to the camera as well as figures across the plaza. The HIGH chase views have different crossing cars, and the MEDIUM chase views record different front damage. The ambulance's white-and-teal kit, open door and paramedic are visible in both tiers. The screenshots catch the paramedic after the timed treatment sample. [HIGH comparison](../test-results/a7d/a7d-high-comparison.jpg) · [MEDIUM comparison](../test-results/a7d/a7d-medium-comparison.jpg)
+
+The LOW chase pair shows the navy car passing on the left with matching front lamps, windows, wheel arches and rims. The crowd pair shows small figures across the plaza and a truck at the far right. The ambulance's open door and crew are visible against the simplified LOW building walls. [LOW comparison](../test-results/a7d/a7d-low-comparison.jpg)
+
+The MINIMAL views show the same fogged skyline, plain building surfaces and parked cars at the edges of the camera. The distant figure near the right edge of the crowd view appears in both captures. Ambulance paint and the open door remain readable in the hazier street. [MINIMAL comparison](../test-results/a7d/a7d-minimal-comparison.jpg)
+
+The paired melee views show the same detailed near walker bending after a jab while the player guards. The walker appears briefly suspended in that reaction in both modes. The optimized melee check registered contact, 89 remaining health and the guard in all four tiers. The HIGH control saved its screenshots and recorded contact and damage, then failed the B3 audio assertion for `melee-body`. [Close-up comparison](../test-results/a7d/a7d-melee-side-comparison.jpg) · [A7c melee control](../test-results/a7d/a7d-melee-a7c.json) · [A7d melee check](../test-results/a7d/a7d-melee-a7d.json)
+
+### Verification
+
+`npm test` passed all 175 tests in the pinned snapshot. The new regression checks independent wheel transforms and lamp brightness, world-space lens placement, reuse of warmed buffers and restoration of the original meshes. `npm run build` passed with a zero-difference sync and the existing Vite warnings. [Unit log](../test-results/a7d/a7d-unit.log) · [Build log](../test-results/a7d/a7d-build.log)
+
+The 300-second MEDIUM city loop at seed 1704 passed every watchdog rule on the RTX 3080 Ti. It observed 306.8 seconds and 48 completed trips with zero dropped samples, browser errors and hard anomalies. Two stuck events and two state-duration events stayed within the soft limits. Frame p95 was 17.6 ms. [City loop summary](../test-results/a7d/a7d-city-loop-summary.json) · [City loop report](../test-results/a7d/a7d-city-loop-report.html)
+
+The MEDIUM lighting probe found six active headlight pools at night and zero in daylight. All 14 batched headlight lenses sampled at night had current world transforms. A front impact on an LOD1 Aster reduced its health to 0.35, dented nine meshes and detached both headlamps. [Night](../test-results/a7d/a7d-night.png) · [Day](../test-results/a7d/a7d-day.png) · [Lighting and damage report](../test-results/a7d/a7d-lights.json)
+
+B9 replay passed the wall impact at 71.9 km/h, the traffic impact at 61.5 km/h and all four tier checks. The traffic clip reproduced dents on both cars. Recording cost was 0.20 ms p95 on HIGH, MEDIUM and LOW, and the MINIMAL capture recorded zero samples as configured. [Replay report](../test-results/a7d/a7d-replay.json) · [Traffic replay after impact](../test-results/a7d/a7d-replay-traffic-after.png)
+
+The full hardware smoke reached 25 passing checks, including keyboard and mouse controls, live quality switching, driving, opening an Aster door, wall collision, seated and on-foot checkpoint restore, and combat hit reactions. Commit `d323fdf` makes the driving smoke sample the actual door opening and wait for the seated animation state before saving a checkpoint.
+
+The full smoke stopped in the MINIMAL B1 carjack fixture. The player claimed the traffic car while the animated victim was still active. The fixture expected a positive pedestrian hit-reaction counter at that point. The B1 path hands the victim from its animation to an upright pedestrian on landing. The report also recorded two `Cannot read properties of null (reading 'kind')` page errors whose source remains unverified. The full GPU smoke has no passing result for this snapshot. [Initial smoke](../test-results/a7d/a7d-smoke-initial.json) · [Full smoke after fixture update](../test-results/a7d/a7d-smoke-full.json) · [Occupied traffic car](../test-results/a7d/a7d-occupied-car.png)
