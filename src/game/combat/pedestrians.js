@@ -219,7 +219,10 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     for (const slot of ambient) {
       if (remaining <= 0) break;
       if (!slot.expired) continue;
-      const spot = quality.people >= 24 && plazaSpots[slot.agent.index - AMBIENT_SLOTS - RESERVED_SLOTS];
+      const activityIndex = slot.agent.index === AMBIENT_SLOTS - 1
+        ? 0
+        : slot.agent.index - AMBIENT_SLOTS - RESERVED_SLOTS + 1;
+      const spot = quality.people >= 24 && plazaSpots[activityIndex];
       if (spot && flatDistance(spot, observer) < quality.near + 4) {
         const point = makePoint(spot.x, city.grid.curb, spot.z);
         const { edge, position } = graph.nearest(point);
