@@ -934,7 +934,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     sellOwned() {
       const car = lookup.get(ownedId);
       if (!car || !stopped(car.state) || Object.keys(car.state.occupants).length) return 'Park your car and get out first.';
-      if (core.state(car.id).cargo.length) return 'Empty the trunk before selling this car.';
+      if (core.cargoState(car.id)?.items.length) return 'Empty the trunk before selling this car.';
       forget(car);
       invalidate();
       return '';

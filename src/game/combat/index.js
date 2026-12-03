@@ -394,7 +394,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       },
       canReceive({ weapon, rounds }) {
         const i = WEAPONS.findIndex(profile => profile.id === weapon);
-        return owned[i] && Number.isSafeInteger(rounds) && rounds > 0 && rounds <= WEAPONS[i].capacity &&
+        return owned[i] === true && Number.isSafeInteger(rounds) && rounds > 0 && rounds <= WEAPONS[i].capacity &&
           states[i].snapshot().reserve + rounds <= WEAPONS[i].capacity * 5;
       },
       receive({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].pickup(rounds); },
@@ -450,6 +450,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       useAid(kind, amount) {
         if (kind === 'health') health = Math.min(HEALTH, health + amount);
         else armor = Math.min(ARMOR, armor + amount);
+        hud[kind].textContent = Math.ceil(kind === 'health' ? health : armor);
       },
     },
     action(code) {

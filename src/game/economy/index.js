@@ -265,7 +265,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
               fight: 'Victim fought back', report: 'Victim called it in' }[result.outcome]);
             host.emit('economy:mugging-resolved', { id: held.id, outcome: result.outcome });
           }
-        } else if (!prompt && !aimClerk && time >= nextDemand && (armed || use)) {
+        } else if (!bag.visible && !aimClerk && time >= nextDemand && (armed || use)) {
           let target;
           if (armed) {
             const id = aimedPedestrian();

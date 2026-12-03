@@ -38,7 +38,14 @@ try {
   const fixture = (method, ...args) => page.evaluate((method, args) => window.__opencityTest[method](...args), method, args);
   const money = (method, ...args) => page.evaluate((method, args) => window.__opencityTest.moneyFixture[method](...args), method, args);
   const cash = () => money('funds');
-  const onFoot = (position, yaw = 0) => page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
+  const onFoot = async (position, yaw = 0) => {
+    const frame = await page.evaluate((position, yaw) => {
+      const { player, getFrameCount } = window.__opencity;
+      player.teleport({ position, yaw });
+      return getFrameCount();
+    }, position, yaw);
+    await wait(frame => window.__opencity.getFrameCount() > frame, frame);
+  };
   const snap = label => page.screenshot({ path: `${out}/${label}.png` });
   const shop = '.shop-dialog[open]';
   const click = id => page.click(`${shop} [data-command="${id}"]`);
@@ -62,7 +69,15 @@ try {
     finally { await page.keyboard.up(key); }
   }
   async function stop() {
-    await hold('Space', () => Math.hypot(...window.__opencity.getDriveState().car.linear) < .33);
+    await page.keyboard.down('s');
+    try { await hold('w', () => Math.hypot(...window.__opencity.getDriveState().car.linear) < .33); }
+    finally { await page.keyboard.up('s'); }
+  }
+  async function driveInto(id, bay, direction) {
+    const [x, y, z] = bay;
+    await fixture('placeCar', id, [x, y, z - direction * 3.2], direction === 1 ? 0 : Math.PI);
+    await hold('w', (z, direction) => (window.__opencity.getDriveState().car.position[2] - z) * direction >= -1.05, z, direction);
+    await stop();
   }
   async function enter(id) {
     await fixture('approachSeat', id, 'driver');
@@ -182,14 +197,14 @@ try {
   assert.ok(id);
   await snap('wren-purchased');
   await enter(id);
-  await fixture('placeCar', id, [respray[0], .16, respray[2] - 7], 0);
-  await hold('w', z => window.__opencity.getDriveState().car.position[2] >= z - .65, respray[2]);
-  await stop();
+  await driveInto(id, respray, 1);
   await prompt('Repair / Respray');
   await money('damageCar', id);
   await wait(id => window.__opencityTest.car(id).tires.FL.state !== 'intact', id);
   const damaged = await wheelAndPaint(id);
   assert.ok(damaged.health < 1 && damaged.engine > 0 && damaged.dent);
+  await fixture('lookAt', [respray[0] + 3.55, 1.65, respray[2] + 5.3], [respray[0], .85, respray[2]]);
+  await delay(240);
   await snap('garage-damaged');
   await shopTitle('Slant Motor Works');
   await click('repair');
@@ -214,12 +229,12 @@ try {
   assert.equal((await wheelAndPaint(id)).paint, '#81475e');
   await snap('garage-service');
   await back();
+  await delay(240);
   await snap('garage-resprayed');
+  await fixture('clearLookAt');
   report.checks.push('Drove into Slant Motor Works. Paid for body, engine, tyre and deformation reset. Insufficient cash blocked paint, then a paid respray cleared one star.');
 
-  await fixture('placeCar', id, [homeBay[0], .13, homeBay[2] + 5.8], Math.PI);
-  await hold('w', z => window.__opencity.getDriveState().car.position[2] <= z + .7, homeBay[2]);
-  await stop();
+  await driveInto(id, homeBay, -1);
   await prompt('Wren Flat Garage');
   await shopTitle('Wren Flat Garage');
   await click('park');
@@ -244,9 +259,17 @@ try {
   await locked();
   assert.deepEqual(await cash(), expected.funds);
   assert.deepEqual(await fixture('inventory'), expected.inventory);
-  assert.deepEqual(await wheelAndPaint(id), expected.car);
+  const { position: restoredPosition, ...restoredCar } = await wheelAndPaint(id);
+  const { position: savedPosition, ...savedCar } = expected.car;
+  assert.deepEqual(restoredCar, savedCar);
+  assert.ok(Math.hypot(...restoredPosition.map((value, i) => value - savedPosition[i])) < .15,
+    'Reloaded car stayed in its parking spot');
   assert.equal(await money('owned'), id);
+  await wait(id => Object.values(window.__opencityTest.car(id).parts).every(part => !part.fraction), id);
+  await fixture('lookAt', [homeBay[0] - 5.2, 1.75, homeBay[2] - 5], [homeBay[0], .85, homeBay[2]]);
+  await delay(350);
   await snap('wren-reloaded');
+  await fixture('clearLookAt');
   await act('Escape');
   await page.waitForSelector('.pause-menu[open]');
   await snap('pause-map');
@@ -264,13 +287,16 @@ try {
   await click('sell');
   await status('Empty the trunk');
   assert.equal(await money('owned'), id);
+  await snap('sale-cargo-refused');
   await back();
   await fixture('approachPart', id, trunk);
   assert.equal((await fixture('takeCargo', id)).ok, true);
   await onFoot(homeDesk);
   await shopTitle('Wren Flat Garage');
+  const beforeSale = await cash();
   await click('sell');
   await status('Car sold');
+  assert.deepEqual(await cash(), { ...beforeSale, cash: beforeSale.cash + 140 });
   await back();
   await act('k');
   await act('l');
@@ -288,6 +314,9 @@ try {
   assert.equal(await money('owned'), claim);
   await click('park');
   await locked();
+  await act('k');
+  await act('l');
+  assert.equal(await money('owned'), claim);
   await money('wreck', claim);
   assert.equal(await money('owned'), null);
   await act('k');
