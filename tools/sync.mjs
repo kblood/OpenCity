@@ -30,6 +30,7 @@ const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root,
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
   'anim-graph', 'melee'];
+const JOINT_LIMIT_FILES = { 'anim-graph': 'limits.js', humanoid: 'joint_limits.js' };
 const VEHICLE_FILES = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
   ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),
@@ -126,7 +127,8 @@ async function plan() {
     const options = { recursive: false, skip: ['SYNCED.json'] };
     let sourceRevision = rev;
     let files = await listFiles(from, options);
-    if (!files.length && (name === 'anim-graph' || name === 'melee')) {
+    const required = JOINT_LIMIT_FILES[name];
+    if (name === 'melee' && !files.length || required && !files.includes(required)) {
       from = join(meleeSource, 'extensions', name);
       files = await listFiles(from, options);
       sourceRevision = revision(meleeSource);

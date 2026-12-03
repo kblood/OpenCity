@@ -21,7 +21,7 @@ npm run test:browser        # Test that build and write test-results/opencity/
 npm run sync -- --check     # Compare generated copies against their sources without writes
 ```
 
-Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`. Until GameSystems promotes the melee branch, sync falls back to `../temp/gs-melee` for `anim-graph` and `melee`. Set `GAMESYSTEMS_MELEE_DIR` to override that fallback.
+Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`. Until GameSystems promotes the melee and joint-limit branches, sync falls back to `../temp/gs-melee` for `melee`, `anim-graph`, and the humanoid joint-limit profile. Set `GAMESYSTEMS_MELEE_DIR` to override that fallback.
 
 `npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each extension has a generated `SYNCED.json` with its source revision and file hashes. The tool checks the game's relative import graph, including transitive imports, and copies the Aster sedan assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts. The generated copies and browser results are Git-ignored.
 
