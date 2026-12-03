@@ -43,7 +43,7 @@ export function createStreetRaces({ courses, vehicles, life, wallet, progress, m
     if (!entrants.length) { report('Grid blocked. Wait for traffic to clear.'); return; }
     wallet.spend(course.fee);
     race = course;
-    drivers = entrants.map(id => ({ id, finish: Infinity, along: -Infinity }));
+    drivers = entrants.map(id => ({ id, gate: 0, finish: Infinity, along: -Infinity }));
     carId = car.id;
     elapsed = 0;
     countdown = 3;
@@ -107,13 +107,18 @@ export function createStreetRaces({ courses, vehicles, life, wallet, progress, m
       }
       elapsed += dt;
       const { along, side } = project(race, vehicles.target);
-      const finish = project(race, race.gates.at(-1)).along;
       for (const driver of drivers) {
         const position = life.raceDriver(driver.id);
-        driver.along = position ? project(race, position).along : -Infinity;
-        if (driver.along >= finish && driver.finish === Infinity) driver.finish = elapsed;
+        if (!position || driver.finish !== Infinity) continue;
+        const rival = project(race, position);
+        const next = project(race, race.gates[driver.gate]).along;
+        if (driver.along < next && rival.along >= next && rival.side <= 6.2) {
+          driver.gate++;
+          if (driver.gate === race.gates.length) driver.finish = elapsed;
+        }
+        driver.along = rival.along;
       }
-      rank = 1 + drivers.filter(driver => driver.finish !== Infinity || driver.along > along + 1).length;
+      rank = 1 + drivers.filter(driver => driver.gate > gate || driver.gate === gate && driver.along > along + 1).length;
       const target = project(race, race.gates[gate]).along;
       if (!crossed && along >= target && previous < target && side < 4.65 && car.position[1] < 2.5) {
         crossed = true;

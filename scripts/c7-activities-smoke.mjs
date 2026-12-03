@@ -41,7 +41,10 @@ try {
     if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
   });
   page.setDefaultTimeout(20000);
-  const url = new URL('?test=1&debug=1&ambient=off&activationWarmup=off', server.resolvedUrls.local[0]);
+  const normal = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
+  const url = new URL(normal);
+  url.searchParams.set('ambient', 'off');
+  url.searchParams.set('activationWarmup', 'off');
   const inspect = () => page.evaluate(() => window.__opencityTest.activities());
   const snap = name => page.screenshot({ path: join(out, name + '.png') });
   const press = key => page.keyboard.press(key);
@@ -59,14 +62,16 @@ try {
       await page.keyboard.up('Space');
     }
   };
-  async function driveUntil(x, z, yaw, tolerance = 0) {
+  async function approachStop(point, yaw) {
     await page.keyboard.down('w');
     try {
-      await page.waitForFunction(({ x, z, yaw, tolerance }) => {
-        const [px, , pz] = window.__opencity.getDriveState().car.position;
-        return (px - x) * Math.sin(yaw) + (pz - z) * Math.cos(yaw) >= -tolerance;
-      }, {}, { x, z, yaw, tolerance });
+      await page.waitForFunction(({ point, yaw }) => {
+        const { position: [x, , z], speed } = window.__opencity.getDriveState().car;
+        const remaining = (point.x - x) * Math.sin(yaw) + (point.z - z) * Math.cos(yaw);
+        return remaining <= 1 + speed ** 2 / 15;
+      }, {}, { point, yaw });
     } finally { await page.keyboard.up('w'); }
+    await stop();
   }
   const click = label => page.locator(`::-p-xpath(//dialog[@open]//button[contains(.,'${label}')])`).click();
   async function enter(position, yaw) {
@@ -96,14 +101,21 @@ try {
     try { await press('j'); } finally { await page.keyboard.up('Shift'); }
   }
 
-  await page.goto(url.href);
+  await page.goto(normal.href);
   await capture();
   assert.equal(await page.$eval('#quality', node => node.textContent), 'MEDIUM');
   const cdp = await browser.target().createCDPSession();
   const info = await cdp.send('SystemInfo.getInfo');
   report.renderer = info.gpu.auxAttributes.glRenderer;
   assert.ok(report.renderer && !/swiftshader|software|basic render/i.test(report.renderer), report.renderer);
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => window.__opencityTest.activities().progress.stats.walked > 2);
+  } finally { await page.keyboard.up('w'); }
+  await snap('default-city');
   console.log('Default MEDIUM, hardware GPU:', report.renderer);
+  await page.goto(url.href);
+  await capture();
   const { courses } = await inspect();
 
   if (run('taxi')) {
@@ -113,16 +125,20 @@ try {
       await page.waitForFunction(() => window.__opencityTest.activities().taxi.leg === 'pickup');
       const { pickup, drop, rider } = (await inspect()).taxi;
       console.log('Taxi pickup', fare, pickup, drop, rider);
-      await driveUntil(pickup.x, pickup.z, 0, fare === 1 ? 2 : 2.4);
-      await stop();
+      await approachStop(pickup, 0);
       await snap('taxi-hail-' + fare);
       await page.waitForFunction(() => window.__opencityTest.activities().taxi.leg === 'dropoff');
       const passengers = (await fixture('car', car)).occupants;
       assert.equal(passengers['front-passenger'], rider);
+      assert.deepEqual(await page.evaluate(() => window.__opencity.navigation.waypoint()), drop);
       await page.mouse.move(840, 395, { steps: 6 });
       await snap('taxi-passenger-' + fare);
-      await driveUntil(drop.x, drop.z, 0, 5);
-      await stop();
+      await page.keyboard.down('c');
+      try {
+        await delay(250);
+        await snap('taxi-windscreen-' + fare);
+      } finally { await page.keyboard.up('c'); }
+      await approachStop(drop, 0);
       await page.waitForFunction(count => window.__opencityTest.activities().progress.stats.fares === count, {}, fare);
       await snap('taxi-paid-' + fare);
     }
@@ -215,6 +231,7 @@ try {
   }
 
   if (run('save')) {
+    await delay(350);
     const before = (await inspect()).progress;
     await press('k');
     await press('o');
@@ -224,8 +241,7 @@ try {
     await capture();
     await press('l');
     assert.deepEqual((await inspect()).progress, before);
-    const home = courses.races[0].grid.z + 37;
-    await walkFrom([7.3 - 48, .16, home + 20], 0);
+    await walkFrom([-48 + 7.3, .16, -48 + 20], 0);
     await press('j');
     await click('Load slot 1');
     await locked();
@@ -236,6 +252,7 @@ try {
     await snap('restored-stats');
     await click('Map');
     await snap('activity-map');
+    report.progress = before;
     report.checks.push('Keyboard quick-load and Wren Flat slot load both restored every stat and completion set after reload.');
     await click('Resume');
     await locked();
@@ -252,7 +269,7 @@ try {
     report.checks.push('A pre-C7 quick-save loaded with empty activity progress.');
     console.log(report.checks.at(-1));
   }
-  report.progress = (await inspect()).progress;
+  report.progress ??= (await inspect()).progress;
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } catch (error) {

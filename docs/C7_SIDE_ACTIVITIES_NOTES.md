@@ -15,6 +15,10 @@ Taxi and race objectives use the C1 mission runner. Corner Courier remains on Pa
 
 ## Verification
 
+`npm test` passed 359 tests, including progression validation, fare pricing and migration from both older checkpoint layouts. `npm --ignore-scripts run build` passed under the shared lock. Skipping package lifecycle scripts preserved the checked-out vendor package during the build.
+
 The read-only `npm run sync -- --check` reported the 11 vendor differences already recorded by B4 across host, adapters, vehicle dynamics and vehicle damage. The build used the shared vendor tree. C7 made no vendor or GameSystems changes.
 
 A direct physics run accelerated the Aster from rest 31 m before every ramp. All six registered clean landings on Jolt and Cannon at each of the four world quality settings, using the usual player vehicle dynamics tiers. Peak vehicle root height ranged from 1.42 m to 1.47 m. A direct traffic run reached both finish lines with two AI opponents per course using the regular path queue and traffic steering.
+
+The first hardware replays reached a passenger seat claim and paid the first $53 fare, including the $12 tip. I corrected the replay's braking point and fixed the passenger-door timer to read the door ID from the vehicle's seat definition. A direct Jolt check then boarded and dropped the passenger and observed the front-right door target return to closed.

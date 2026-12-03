@@ -741,9 +741,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
       const exited = dynamics.exit(id, rider);
       if (!exited.ok) return null;
-      interaction.closeDoorLater(id, exited.door);
+      interaction.closeDoorLater(id, modelFor(id).passenger.door);
       refresh();
-      return exited.position;
+      return exited;
     },
     get impacts() { return activeImpacts; },
     get spectating() { return player.isSeated && !interaction.id; },

@@ -18,7 +18,6 @@ export function createStuntJumps({ courses, progress, wallet, mark, report }) {
       if (!jump) {
         if (car.speed < 11 || upY(car) < .7) return;
         nearby(car.position[0], car.position[2], radius, ramp => {
-          if (progress.has('jumps', ramp.id)) return;
           const { along, side } = rampProgress(ramp, car.position);
           const forwardSpeed = car.linear[0] * ramp.forward.x + car.linear[2] * ramp.forward.z;
           if (along < -ramp.length / 2 - 2 || along > ramp.length / 2 ||
@@ -38,14 +37,16 @@ export function createStuntJumps({ courses, progress, wallet, mark, report }) {
         cueUntil = now + 800;
       }
       if (!jump.airborne || grounded < 2 || y > .6) return;
-      if (now - jump.airborne >= 160 && along > ramp.length / 2 + 4 && jump.peak > 1.18 && upY(car) >= .78) {
-        progress.complete('jumps', ramp.id);
-        progress.add('jumps');
-        wallet.credit(reward);
-        mark(ramp.id, ramp, 'jump-done');
-        report(`${ramp.name} · Clean landing · $${reward} · ${progress.count('jumps')}/${courses.length}`);
-      } else {
-        report(`${ramp.name} · Land upright beyond the ramp`);
+      if (!progress.has('jumps', ramp.id)) {
+        if (now - jump.airborne >= 160 && along > ramp.length / 2 + 4 && jump.peak > 1.18 && upY(car) >= .78) {
+          progress.complete('jumps', ramp.id);
+          progress.add('jumps');
+          wallet.credit(reward);
+          mark(ramp.id, ramp, 'jump-done');
+          report(`${ramp.name} · Clean landing · $${reward} · ${progress.count('jumps')}/${courses.length}`);
+        } else {
+          report(`${ramp.name} · Land upright beyond the ramp`);
+        }
       }
       jump = undefined;
     },

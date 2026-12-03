@@ -46,6 +46,11 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     return entry && clearEntry(entry, position) ? entry : null;
   }
 
+  function closeDoorLater(id, door) {
+    doors = doors.filter(item => item.id !== id || item.door !== door);
+    doors.push({ id, door, remaining: DOOR_TIME });
+  }
+
   function toggle(position, selected = null) {
     if (occupied) {
       const { id, seat } = occupied;
@@ -77,10 +82,7 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       if (occupied.door !== door) core.setPart(id, occupied.door, 0);
       occupied = null;
       protection = { id, remaining: EXIT_TIME };
-      if (door) {
-        doors = doors.filter(item => item.id !== id || item.door !== door);
-        doors.push({ id, door, remaining: DOOR_TIME });
-      }
+      if (door) closeDoorLater(id, door);
       placePlayer(false, target.position, Math.atan2(target.facing[0], target.facing[2]), { id, door });
       emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, ...target });
       return true;
@@ -119,11 +121,7 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
   }
 
   return {
-    nearby, toggle,
-    closeDoorLater(id, door) {
-      doors = doors.filter(item => item.id !== id || item.door !== door);
-      doors.push({ id, door, remaining: DOOR_TIME });
-    },
+    nearby, toggle, closeDoorLater,
     forget(id) {
       doors = doors.filter(door => door.id !== id);
       if (protection?.id === id) protection = null;

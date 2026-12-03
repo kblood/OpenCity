@@ -872,11 +872,12 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     return true;
   }
 
-  function leaveRide(id, position, now) {
+  function leaveRide(id, exit, now) {
     const actor = byId.get(id);
     if (!actor?.riding) return;
-    const at = makePoint(...position);
-    const sidewalk = graph.nearest(at);
+    const at = makePoint(...exit.position);
+    const [dx, , dz] = exit.facing;
+    const sidewalk = graph.nearest(makePoint(at.x + 5 * dx, at.y, at.z + 5 * dz));
     if (!sidewalk) return expire(actor);
     const health = actor.health;
     actor.character.root.position.y = 0;

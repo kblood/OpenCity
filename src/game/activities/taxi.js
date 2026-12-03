@@ -38,8 +38,8 @@ export function createTaxiJob({ fares, vehicles, pedestrians, life, host, wallet
   function cancel(message) {
     if (!carId) return;
     if (rider) {
-      const position = vehicles.dropPassenger(carId, rider);
-      if (position) pedestrians.leaveRide(rider, position, life.time);
+      const exit = vehicles.dropPassenger(carId, rider);
+      if (exit) pedestrians.leaveRide(rider, exit, life.time);
       else {
         vehicles.dropPassenger(carId, rider, true);
         pedestrians.crime.release(rider);
@@ -126,9 +126,9 @@ export function createTaxiJob({ fares, vehicles, pedestrians, life, host, wallet
         if (!pose || !pedestrians.ride(rider, pose)) { cancel(reason); return ''; }
         exitBlocked = false;
         if (separation(vehicles.target, offer.drop) <= 5 && stopped(car)) {
-          const position = vehicles.dropPassenger(carId, rider);
-          if (position) {
-            pedestrians.leaveRide(rider, position, life.time);
+          const exit = vehicles.dropPassenger(carId, rider);
+          if (exit) {
+            pedestrians.leaveRide(rider, exit, life.time);
             rider = undefined;
             ready = true;
           } else exitBlocked = true;

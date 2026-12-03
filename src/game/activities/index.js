@@ -90,6 +90,7 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
     movingAs = mode;
     lastTier = tier;
     const nearby = new Set();
+    let changed = false;
     const radius = visuals.radius(tier);
     findNearby(x, z, radius, token => {
       if (progress.has('finds', token.id)) return;
@@ -105,11 +106,16 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
       if (!shown.has(token.id)) {
         shown.add(token.id);
         mark(token.id, token, 'atlas-tab');
+        changed = true;
       }
     });
-    for (const id of shown) if (!nearby.has(id)) { shown.delete(id); mark(id, null); }
-    visuals.showFinds(nearby);
-    return true;
+    for (const id of shown) if (!nearby.has(id)) {
+      shown.delete(id);
+      mark(id, null);
+      changed = true;
+    }
+    if (changed) visuals.showFinds(nearby);
+    return changed;
   }
 
   return {
