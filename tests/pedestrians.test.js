@@ -5,7 +5,7 @@ import { COMBAT_QUALITY } from '../src/game/combat/quality.js';
 import { createRng } from '../src/vendor/extensions/ai/math.js';
 import { createPopulationSystem, createSidewalkGraph, itinerary, recyclablePerson,
   selectPersonSpawn } from '../src/systems/population/index.js';
-import { approachCorner, pedestrianMotion, stepSidewalk } from '../src/systems/population/motion.js';
+import { approachCorner, leaveCorner, pedestrianMotion, stepSidewalk } from '../src/systems/population/motion.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
 
 const city = generateCity();
@@ -113,4 +113,15 @@ test('a stopped neighbor cannot cancel the final approach to a shared corner', (
     position = stepSidewalk(position, velocity, 0.125, edge);
   }
   assert.deepEqual(position, to);
+});
+
+test('a walker can leave a crowded corner while keeping lateral avoidance', () => {
+  const from = { x: 0, y: 0.16, z: 0 };
+  const to = { x: 0, y: 0.16, z: 10 };
+  const edge = { from, to, length: 10, width: 0.9 };
+  const blocked = { x: 0.4, z: -0.5 };
+  const velocity = leaveCorner(from, blocked, edge, 1.2);
+  assert.equal(velocity.x, blocked.x);
+  assert.ok(stepSidewalk(from, velocity, 0.1, edge).z > 0);
+  assert.equal(leaveCorner({ x: 0, z: 2 }, blocked, edge, 1.2), blocked);
 });

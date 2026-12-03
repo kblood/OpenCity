@@ -9,7 +9,7 @@ import { createAIWorld, createGuardBrain, stepBody } from '../../vendor/extensio
 import { createHitReactor } from '../../vendor/extensions/hitreact/index.js';
 import { createPopulationSystem, createSidewalkGraph, escapePath, itinerary, pinnedPerson, recyclablePerson,
   selectPersonSpawn } from '../../systems/population/index.js';
-import { approachCorner, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
+import { approachCorner, leaveCorner, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
 import { simulationBand } from '../../systems/scheduler/index.js';
 import { plazaBenches } from '../city/generate.js';
 import { COLLISION } from '../physics.js';
@@ -186,7 +186,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, nextHit: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
       sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null,
-      groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
+      travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       generation: (actor.generation ?? 0) + 1 });
     plan(actor);
     actor.animator?.reset();
@@ -432,7 +432,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace;
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
-    const next = stepSidewalk(position, velocity, dt, edge);
+    const next = stepSidewalk(position, leaveCorner(position, velocity, edge, speed), dt, edge);
     if (flatDistance(position, next) > 1e-6 &&
       !blocked({ ...position, y: position.y + 0.65 }, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
     return true;
@@ -674,6 +674,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         present(actor, now);
         const attempted = elapsed > 0 && moving && actor.fixture !== 'hold' && !actor.scripted?.hold &&
           (!reaction || reaction === 'standing' || reaction === 'recovering') && move(actor, elapsed, now);
+        actor.travelAttempted = attempted;
         const motion = pedestrianMotion(before, position, elapsed, actor.yaw);
         actor.yaw = actor.guard ? actor.guard.intent.face : motion.yaw;
         actor.groundSpeed = motion.speed;
@@ -881,7 +882,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         const responding = Boolean(script?.goal && !script.arrived && !script.hold);
         yield { id: actor.id, kind, state, generation: actor.generation, pos: asArray(actor.agent.position),
           rotation: [actor.yaw, ...actor.root.quaternion.toArray()], speed: actor.groundSpeed ?? 0,
-          moving: ['wander', 'cross', 'flee'].includes(state) || responding,
+          moving: Boolean(context?.active && actor.travelAttempted && (['wander', 'cross', 'flee'].includes(state) || responding)),
           crossing: Boolean(actor.crossing || actor.edge.crossing || actor.entry || actor.agent.dead),
           // Arrest and escape scripts can intentionally run across the road.
           intentionalRoadUse: responding && kind !== 'pedestrian' };
