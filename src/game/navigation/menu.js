@@ -23,6 +23,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       <div class="map-actions"><button data-zoom="1.25">Zoom in</button><button data-zoom=".8">Zoom out</button>
       <button data-waypoint="set">Set at center</button><button data-waypoint="clear">Clear waypoint</button></div>
       <p>Click to set a waypoint. Drag to pan. Scroll to zoom.</p>
+      <p class="shop-map-legend">$ ATM · M Market · A Armory · R Repair / respray · G Wren Flat garage</p>
     </section>
     <section data-page="settings" hidden></section>
     <section data-page="controls" hidden><p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.

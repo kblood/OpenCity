@@ -1,19 +1,24 @@
-export const PRICES = Object.freeze({ hospital: 75, bail: 150, ammo: 45, respray: 120 });
+export const PRICES = Object.freeze({ hospital: 75, bail: 150, respray: 120 });
 export const STARTING_CASH = 350;
 export const PICKUP_CAP = Object.freeze({ HIGH: 20, MEDIUM: 14, LOW: 9, MINIMAL: 5 });
 
-export function createWallet(changed = () => {}) {
+export function createWallet(changed = () => {}, earned = () => {}) {
   let cash = STARTING_CASH;
-  function set(value) {
+  let bank = 0;
+  function set(value, savings = bank) {
     const delta = value - cash;
     cash = value;
+    bank = savings;
     if (delta) changed(cash, delta);
   }
   return {
     get cash() { return cash; },
+    get bank() { return bank; },
     credit(amount) {
       if (!Number.isSafeInteger(amount) || amount <= 0) return;
-      set(Math.min(Number.MAX_SAFE_INTEGER, cash + amount));
+      const next = Math.min(Number.MAX_SAFE_INTEGER, cash + amount);
+      earned(next - cash);
+      set(next);
     },
     spend(amount, partial = false) {
       if (!Number.isSafeInteger(amount) || amount <= 0 || !partial && amount > cash) return 0;
@@ -21,12 +26,26 @@ export function createWallet(changed = () => {}) {
       set(cash - paid);
       return paid;
     },
-    capture: () => ({ version: 1, cash }),
+    transfer(direction, amount) {
+      if (!Number.isSafeInteger(amount) || amount <= 0) return false;
+      if (direction === 'deposit' && amount <= cash && Number.isSafeInteger(bank + amount)) {
+        set(cash - amount, bank + amount);
+        return true;
+      }
+      if (direction === 'withdraw' && amount <= bank && Number.isSafeInteger(cash + amount)) {
+        set(cash + amount, bank - amount);
+        return true;
+      }
+      return false;
+    },
+    capture: () => ({ version: 2, cash, bank }),
     prepareRestore(saved) {
-      if (saved?.version !== 1 || !Number.isSafeInteger(saved.cash) || saved.cash < 0) {
+      const savings = saved?.version === 1 ? 0 : saved?.bank;
+      if (![1, 2].includes(saved?.version) || !Number.isSafeInteger(saved.cash) || saved.cash < 0 ||
+          !Number.isSafeInteger(savings) || savings < 0) {
         throw new Error('Invalid saved wallet');
       }
-      return { commit: () => set(saved.cash) };
+      return { commit: () => set(saved.cash, savings) };
     },
   };
 }

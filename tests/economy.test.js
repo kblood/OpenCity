@@ -14,6 +14,22 @@ test('wallet charges partial fees, rejects unaffordable purchases and restores a
   assert.throws(() => wallet.prepareRestore({ version: 2, cash: 400 }));
 });
 
+test('bank transfers conserve funds and old checkpoints migrate with an empty bank', () => {
+  const wallet = createWallet();
+  assert.equal(wallet.transfer('deposit', 150), true);
+  assert.equal(wallet.transfer('deposit', 250), false);
+  assert.equal(wallet.transfer('withdraw', 151), false);
+  assert.equal(wallet.transfer('withdraw', .5), false);
+  assert.equal(wallet.transfer('withdraw', 50), true);
+  const saved = wallet.capture();
+  assert.deepEqual(saved, { version: 2, cash: 250, bank: 100 });
+  wallet.prepareRestore({ version: 1, cash: 80 }).commit();
+  assert.equal(wallet.bank, 0);
+  wallet.prepareRestore(saved).commit();
+  assert.equal(wallet.bank, 100);
+  assert.equal(wallet.cash, 250);
+});
+
 test('mugging delays outcomes, supports all reactions and cancels before handover', () => {
   const mugging = createMugging();
   for (const [i, outcome] of ['pay', 'flee', 'fight', 'report'].entries()) {

@@ -36,6 +36,10 @@ export function nearestHospital(spawns, position) {
 export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator, rain = () => 0,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, gameTime = () => performance.now() }) {
   const states = WEAPONS.map(createWeaponState);
+  let owned = states.map((state, i) => {
+    if (i !== 0) state.restoreAmmo({ rounds: 0, reserve: 0 });
+    return i === 0;
+  });
   const audio = createCitySound({
     host, city, player, trace: test,
     blocked(from, to) {
@@ -270,7 +274,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       pickup.mesh.visible = !pickup.collected && Math.hypot(x - observer.x, z - observer.z) <= quality.far;
       if (pickup.collected || vehicles.driving || deadAt !== null ||
           Math.hypot(x - observer.x, y - observer.y, z - observer.z) > 0.83) continue;
-      const rounds = states.map((state, index) => state.pickup(WEAPONS[index].capacity));
+      const rounds = states.map((state, index) => owned[index] ? state.pickup(WEAPONS[index].capacity) : 0);
       if (!rounds.some(Boolean)) continue;
       pickup.collected = true;
       pickup.mesh.visible = false;
@@ -328,6 +332,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     host.on('vehicle:break-in', detail => audio.play('glass_shatter_large', { position: detail.position, bus: 'vehicles' })),
     host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point, bus: 'vehicles' }); }),
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
+    host.on('vehicle:repaired', ({ id }) => fire.forget(id)),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
     host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
     host.on('vehicle:engine-fire', startVehicleFire),
@@ -389,30 +394,62 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       },
       canReceive({ weapon, rounds }) {
         const i = WEAPONS.findIndex(profile => profile.id === weapon);
-        return i >= 0 && Number.isSafeInteger(rounds) && rounds > 0 && rounds <= WEAPONS[i].capacity &&
+        return owned[i] && Number.isSafeInteger(rounds) && rounds > 0 && rounds <= WEAPONS[i].capacity &&
           states[i].snapshot().reserve + rounds <= WEAPONS[i].capacity * 5;
       },
       receive({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].pickup(rounds); },
       withdraw({ weapon, rounds }) { states[WEAPONS.findIndex(profile => profile.id === weapon)].spendReserve(rounds); },
       capture() {
-        return { selected: WEAPONS[selected].id, ammo: states.map(state => {
+        return { selected: WEAPONS[selected].id, owned: [...owned], health, armor, ammo: states.map(state => {
           const { rounds, reserve } = state.snapshot();
           return { rounds, reserve };
         }), collected: pickups.map(pickup => pickup.collected) };
       },
       prepareRestore(saved) {
         const selectedIndex = saved?.selected === undefined ? selected : WEAPONS.findIndex(weapon => weapon.id === saved.selected);
-        if (selectedIndex < 0 || !Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
+        const access = saved?.owned === undefined ? WEAPONS.map(() => true) : saved.owned;
+        const vitality = saved?.health ?? HEALTH;
+        const protection = saved?.armor ?? ARMOR;
+        if (!Array.isArray(access) || access.length !== WEAPONS.length ||
+            !access.every(value => typeof value === 'boolean') || !access[selectedIndex] ||
+            !Number.isFinite(vitality) || vitality <= 0 || vitality > HEALTH ||
+            !Number.isFinite(protection) || protection < 0 || protection > ARMOR ||
+            !Array.isArray(saved?.ammo) || saved.ammo.length !== WEAPONS.length ||
             !saved.ammo.every(({ rounds, reserve }, i) => Number.isSafeInteger(rounds) && rounds >= 0 && rounds <= WEAPONS[i].capacity &&
-              Number.isSafeInteger(reserve) && reserve >= 0 && reserve <= WEAPONS[i].capacity * 5) ||
+              Number.isSafeInteger(reserve) && reserve >= 0 && reserve <= WEAPONS[i].capacity * 5 &&
+              (access[i] || rounds === 0 && reserve === 0)) ||
             !Array.isArray(saved.collected) || saved.collected.length !== pickups.length ||
             !saved.collected.every(value => typeof value === 'boolean')) throw new Error('Invalid saved ammunition inventory');
         return () => {
           selected = selectedIndex;
+          owned = [...access];
+          health = vitality;
+          armor = protection;
           saved.ammo.forEach((ammo, i) => states[i].restoreAmmo(ammo));
           saved.collected.forEach((value, i) => { pickups[i].collected = value; });
           collected = saved.collected.filter(Boolean).length;
         };
+      },
+    },
+    shop: {
+      stock: () => WEAPONS.map(({ id, name, capacity }, i) => ({
+        id, name, capacity, owned: owned[i], reserve: states[i].snapshot().reserve,
+      })),
+      grantWeapon(id) {
+        const i = WEAPONS.findIndex(weapon => weapon.id === id);
+        if (i < 0 || owned[i]) return false;
+        const { capacity } = WEAPONS[i];
+        states[i].restoreAmmo({ rounds: capacity, reserve: 0 });
+        owned[i] = true;
+        return true;
+      },
+      get health() { return health; },
+      get armor() { return armor; },
+      get healthMax() { return HEALTH; },
+      get armorMax() { return ARMOR; },
+      useAid(kind, amount) {
+        if (kind === 'health') health = Math.min(HEALTH, health + amount);
+        else armor = Math.min(ARMOR, armor + amount);
       },
     },
     action(code) {
@@ -420,14 +457,14 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
       if (code === 'Digit1' || code === 'Digit2' || code === 'SwitchWeapon') {
-        selected = code === 'SwitchWeapon' ? 1 - selected : Number(code.at(-1)) - 1;
+        const next = code === 'SwitchWeapon' ? 1 - selected : Number(code.at(-1)) - 1;
+        if (owned[next]) selected = next;
+        else if (code !== 'SwitchWeapon') return;
         recoil = 0;
         drawn = true;
       } else if (code === 'KeyB') states[selected].toggleMode();
       else if (code === 'KeyR' && drawn && states[selected].reload(clock())) audio.play('reload');
     },
-    canBuyAmmo() { return states[selected].snapshot().reserve < WEAPONS[selected].capacity * 5; },
-    buyAmmo() { states[selected].pickup(WEAPONS[selected].capacity); },
     aimTrace(from, to) { return trace(from, to); },
     get selectedWeapon() { return WEAPONS[selected].id; },
     get aiming() { return input.aiming && !vehicles.driving && deadAt === null; },

@@ -12,7 +12,7 @@ import { cacheVehicleModels } from './visuals.js';
 import { DEFAULT_MODEL, trafficModel, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
-import { reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
+import { newDamage, reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 
 const SOLIDS = COLLISION.city | COLLISION.vehicle;
@@ -54,6 +54,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const cars = parkedCars(city);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
   const retired = new Map();
+  let ownedId;
   // Ambient traffic cars are drawn by the life view; keep their visuals reachable so contact damage dents them too.
   const ambientVisuals = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
@@ -112,6 +113,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
       events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
       if (events.length > 32) events.shift();
+    }
+    if (name === 'vehicle:destroyed' && detail.id === ownedId) {
+      lookup.get(ownedId).lost = true;
+      ownedId = undefined;
+      emit('vehicle:ownership-lost', { id: detail.id });
     }
     if (name.startsWith('vehicle:tire-')) {
       const car = lookup.get(detail.id);
@@ -246,6 +252,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     lookup.delete(car.id);
     movingPanels.delete(car.id);
     cars.splice(cars.indexOf(car), 1);
+    if (ownedId === car.id) ownedId = undefined;
     emit('vehicle:removed', { id: car.id });
   }
 
@@ -372,7 +379,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function parkedInfo(car) {
-    if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || interaction.id === car.id || carjack.state?.id === car.id) return null;
+    if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || car.id === ownedId ||
+        interaction.id === car.id || carjack.state?.id === car.id) return null;
     const { state } = car;
     if (state.destroyed || state.engineFire || car.state.engineStage !== 'clean' || !stopped(state) || upY(state) < 0.75) return null;
     if (WHEEL_NAMES.some(wheel => state.tires[wheel].state !== 'intact')) return null;
@@ -436,6 +444,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
 
   const checkpoint = createDrivingCheckpoint({
     timeWeather,
+    ownership: {
+      get: () => ownedId,
+      set(id) { ownedId = id; },
+    },
     seed: city.seed, core, dynamics, player, interaction, cars, retired, inventory: () => inventory, economy, kerbSlots: true,
     fireFuses: () => fireFuses?.(),
     provision(car) {
@@ -483,15 +495,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       retired.clear();
       for (const car of [...cars]) {
         if (ids.has(car.id)) {
+          car.lost = false;
           car.impacts?.clear();
           car.visual?.resetDamage();
-        }
-        if (ids.has(car.id) && !car.lane) {
-          emit('vehicle:traffic-restored', { id: car.id });
-          car.traffic = null;
-          // A parked car that a thief had driven off is back at its kerb slot.
-          if (slotted.has(car.id)) Object.assign(car, slotted.get(car.id));
-        } else if (!car.ambient && !ids.has(car.id)) forget(car);
+          if (!car.lane) {
+            emit('vehicle:traffic-restored', { id: car.id });
+            car.traffic = null;
+          }
+          Object.assign(car, slotted.get(car.id) ?? { lane: undefined, slot: undefined });
+        } else if (!car.ambient) forget(car);
       }
       emit('city:quick-load', { stages });
     },
@@ -813,14 +825,70 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       car.state = stateOf(car);
       car.dirty = true;
     },
-    respray() {
+    canService() {
       const car = lookup.get(interaction.id);
-      if (!car) return;
-      car.paint = car.paint === '#34776d' ? '#b49565' : '#34776d';
+      return Boolean(car && interaction.seat === modelFor(car.id).driver.id &&
+        !entryRefusal(car.state) && upY(car.state) >= 0.75 && stopped(car.state));
+    },
+    needsRepair() {
+      const car = lookup.get(interaction.id);
+      return Boolean(car && (car.impacts?.size || hasChassisDamage(car.state) ||
+        Object.values(car.state.tires).some(tire => tire.state !== 'intact')));
+    },
+    repair() {
+      if (!this.canService()) return false;
+      const car = lookup.get(interaction.id);
+      dynamics.setBodyDamage(car.id, newDamage());
+      dynamics.repairTires(car.id);
+      car.impacts?.clear();
+      car.visual?.resetDamage();
+      refreshDamage(car);
+      emit('vehicle:repaired', { id: car.id });
+      invalidate();
+      return true;
+    },
+    respray(paint) {
+      const car = lookup.get(interaction.id);
+      if (!this.canService()) return false;
+      paint ??= car.paint === '#34776d' ? '#b49565' : '#34776d';
+      if (paint === car.paint) return false;
+      const previous = car.paint;
+      car.paint = paint;
       car.visual?.dispose();
       car.visual = null;
       car.dirty = true;
+      emit('vehicle:resprayed', { id: car.id, from: previous, paint });
       invalidate();
+      return true;
+    },
+    get currentPaint() { return lookup.get(interaction.id)?.paint; },
+    get ownedId() { return ownedId; },
+    claimCurrent() {
+      const car = lookup.get(interaction.id);
+      if (ownedId || !this.canService() || car.mission || car.ambient) return false;
+      car.lane = car.slot = undefined;
+      ownedId = car.id;
+      return true;
+    },
+    buyCar(position, { modelId, paint }) {
+      if (ownedId || cars.some(({ state }) => Math.hypot(state.position[0] - position[0], state.position[2] - position[2]) < 4)) return false;
+      let id;
+      do id = `aster-${++serial}`; while (lookup.has(id));
+      const car = { id, position, yaw: Math.PI, modelId, paint };
+      addCar(car);
+      lookup.set(id, car);
+      cars.push(car);
+      ownedId = id;
+      invalidate();
+      return true;
+    },
+    sellOwned() {
+      const car = lookup.get(ownedId);
+      if (!car || !stopped(car.state) || Object.keys(car.state.occupants).length) return 'Park your car and get out first.';
+      if (core.state(car.id).cargo.length) return 'Empty the trunk before selling this car.';
+      forget(car);
+      invalidate();
+      return '';
     },
     respawn(spawn) {
       carjack.abort();

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { COLLISION } from '../physics.js';
 import { arrestEligible, createHoldup, createMugging, PICKUP_CAP, PRICES } from './model.js';
 import { economyLocations, storeParts } from './locations.js';
+import { mountShops } from './shops.js';
+import { buildStorefronts } from './storefronts.js';
 import './style.css';
 
 const money = amount => '$' + amount.toLocaleString('en-US');
@@ -17,7 +19,7 @@ export function createMoneyHUD(parent) {
   const prompt = element('wallet-prompt');
   const busted = element('wallet-busted');
   busted.hidden = true;
-  return { prompt, busted, update(balance, delta) {
+  return { parent, prompt, busted, update(balance, delta) {
     cash.textContent = money(balance);
     if (!delta) return;
     if (parent.dataset.reducedMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -29,7 +31,7 @@ export function createMoneyHUD(parent) {
   }, dispose() { cash.remove(); prompt.remove(); busted.remove(); } };
 }
 
-export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake }) {
+export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey }) {
   const locations = economyLocations(city);
   const store = new THREE.Vector3(...locations.store);
   const spray = new THREE.Vector3(...locations.respray);
@@ -42,12 +44,12 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     root.add(mesh);
     return mesh;
   }
-  function sign(text, at, width, height) {
+  function sign(text, at, width, height, background = '#17332f') {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
     canvas.height = 96;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#17332f';
+    ctx.fillStyle = background;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = 'bold 41px sans-serif';
     ctx.textAlign = 'center';
@@ -63,19 +65,14 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       mesh.rotation.y = facing === 1 ? 0 : Math.PI;
       root.add(mesh);
     }
-    box(at, [width, height, 0.07], 0x17332f);
+    box(at, [width, height, 0.07], background);
   }
   for (const { at, size, color } of storeParts) box(store.clone().add(new THREE.Vector3(...at)), size, color);
   sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
-  const spraySign = spray.clone().add(new THREE.Vector3(0, 1.8, 2.6));
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
-  sign('RESPRAY GARAGE', spraySign, 2.8, 0.48);
+  const setShopQuality = buildStorefronts({ box, sign, locations });
   sign('POLICE STATION', stationSign, 2.7, 0.45);
-  for (const signAt of [spraySign, stationSign]) {
-    const post = signAt.clone();
-    post.y = 0.9;
-    box(post, [0.09, 1.5, 0.09], 0x325650);
-  }
+  box(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
   box(spray.clone(), [4, 0.025, 5], 0x346052);
   box(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
   box(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
@@ -95,6 +92,8 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const pedestrians = combat.pedestrians;
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
   let pickupSerial = 0, tracking, alarmUntil = 0;
+  const shops = mountShops({ parent: hud.parent, locations, vehicles, combat, life, host, wallet, pause,
+    key: shopKey, marketClosed: () => time < alarmUntil });
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();
@@ -146,6 +145,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       const paid = wallet.spend(PRICES.hospital, true);
       message('Hospital fee ' + money(paid));
     }),
+    host.on('vehicle:ownership-lost', () => message('Your registered car was destroyed.')),
     host.on('city:quick-load', () => {
       clearEncounter();
       alarmUntil = 0;
@@ -163,13 +163,16 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
 
     setQuality(next) {
       tier = next;
+      setShopQuality(next);
       while (pickups.length > PICKUP_CAP[tier]) removePickup(0);
     },
     get arresting() { return arrestAt !== null; },
     publishLocations() {
       host.emit('map:marker', { id: 'wren-market', position: locations.store, kind: 'store' });
       host.emit('map:marker', { id: 'respray', position: locations.respray, kind: 'respray' });
+      shops.publishLocations();
     },
+    action: shops.action,
     getBlips() {
       return [
         { id: 'wren-market', kind: 'store', x: store.x, z: store.z },
@@ -217,18 +220,9 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         return true;
       }
 
-      let prompt = '';
+      let prompt = shops.prompt;
       if (vehicles.driving && Math.abs(vehicles.current.speed) < 1.2 && at.distanceTo(spray) < 3) {
-        prompt = 'U · Respray ' + money(PRICES.respray);
-        if (use) {
-          if (life.policeSee(at)) message('Police can see this garage.');
-          else if (!wallet.spend(PRICES.respray)) message('Insufficient cash for a respray.');
-          else {
-            vehicles.respray();
-            life.clearWanted();
-            message('Respray complete.');
-          }
-        }
+        if (use) message(shops.respray());
       } else if (!vehicles.driving) {
         const armed = combat.aiming;
         if (!armed) tracking = undefined;
@@ -253,14 +247,6 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         if (bag.visible) {
           bag.scale.y = 0.25 + 0.75 * storeResult.progress;
           prompt = 'Clerk filling bag · ' + Math.round(storeResult.progress * 100) + '% · U to rush';
-        } else if (at.distanceTo(store) < 2.6 && !armed) {
-          prompt = 'U · Ammo counter ' + money(PRICES.ammo);
-          if (use) {
-            if (life.wanted.stars) message('The counter is closed while you are wanted.');
-            else if (!combat.canBuyAmmo()) message('Ammo is full.');
-            else if (!wallet.spend(PRICES.ammo)) message('Insufficient cash for ammo.');
-            else combat.buyAmmo();
-          }
         }
 
         const held = mugging.target;
@@ -313,6 +299,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     },
     dispose() {
       controls.abort();
+      shops.dispose();
       subscriptions.forEach(unsubscribe => unsubscribe());
       const geometries = new Set([pickupGeometry]), materials = new Set([pickupMaterial]);
       root.traverse(node => {

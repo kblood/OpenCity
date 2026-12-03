@@ -1,4 +1,4 @@
-import { economyLocations, storeParts } from './economy/locations.js';
+import { armoryParts, atmParts, economyLocations, repairBayParts, storeParts } from './economy/locations.js';
 import { createPhysics, preloadPhysics } from '../vendor/extensions/host/physics-backends.js';
 import { cityCollisionLayout } from './city/generate.js';
 
@@ -40,12 +40,14 @@ export async function createCityPhysics(city, { backend, tier }) {
     addCompound([...surfaces, ...buildings], 'concrete', surfaces[0].center);
   }
 
-  const store = economyLocations(city).store;
-  const storeBoxes = storeParts.map(({ at, size }) => ({
-    center: at.map((coordinate, i) => coordinate + store[i]), size,
-  }));
-  addCompound(storeBoxes, 'concrete', store);
-  layout.chunks.push({ surfaces: [], buildings: storeBoxes });
+  const { store, armory, atms, respray } = economyLocations(city);
+  const places = [[store, storeParts], [armory, armoryParts], [respray, repairBayParts]];
+  for (const atm of atms) places.push([atm, atmParts.slice(0, 1)]);
+  const shopBoxes = places.flatMap(([origin, parts]) => parts.map(({ at, size }) => ({
+    center: at.map((coordinate, i) => coordinate + origin[i]), size,
+  })));
+  addCompound(shopBoxes, 'concrete', store);
+  layout.chunks.push({ surfaces: [], buildings: shopBoxes });
 
   return {
     adapter,

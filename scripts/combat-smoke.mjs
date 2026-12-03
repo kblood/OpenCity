@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 
 export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000 }) {
-  await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
+  await page.goto(new URL('?quality=high&debug=1&test=1', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
+  await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const combat = report.combat = { tiers: {} };
   const snapshot = () => page.evaluate(() => window.__opencity.combat.getState());
   const teleport = async position => {

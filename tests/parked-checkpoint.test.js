@@ -21,14 +21,15 @@ function fixture(ids) {
       state: { ...dynamics.state(id), engineStage: 'clean' } });
   };
   ids.forEach(([id, slot]) => add(id, slot));
-  let restored;
+  let restored, owner;
   const checkpoint = createDrivingCheckpoint({
     seed: 1, core, dynamics, cars, provision() {}, kerbSlots: true,
+    ownership: { get: () => owner, set: value => { owner = value; } },
     player: { getPose: () => ({ position: [1, 0, 2], velocity: [0, 0, 0], yaw: 0, cameraYaw: 0, pitch: 0 }), restorePose() {}, setSeated() {} },
     interaction: { capture: () => ({ occupied: null, doors: [], protection: null }), restore() {} },
     inventory: () => null, refreshed() {}, restored: (...args) => { restored = args; },
   });
-  return { storage, cars, checkpoint, restored: () => restored,
+  return { storage, cars, checkpoint, restored: () => restored, get owner() { return owner; }, set owner(value) { owner = value; },
     dispose() {
       checkpoint.dispose();
       dynamics.dispose();
@@ -50,6 +51,34 @@ test('a driving save lists the parked set and restores it without the original t
     const [ids, , slotted] = world.restored();
     assert.deepEqual([...ids].sort(), ['aster-1', 'aster-11', 'aster-3']);
     assert.deepEqual(slotted.get('aster-11'), { lane: 'lane-1', slot: 1 });
+    const legacy = world.checkpoint.capture();
+    delete legacy.state.driving.parked;
+    world.checkpoint.restore(legacy);
+    assert.deepEqual(world.restored()[2].get('aster-11'), { lane: 'lane-1', slot: 1 });
+  } finally {
+    world.dispose();
+  }
+});
+
+test('checkpoints reject ownership of absent or kerb cars and omit an abandoned lost car', () => {
+  const world = fixture([['aster-1', 0], ['aster-12']]);
+  try {
+    world.owner = 'aster-12';
+    const saved = world.checkpoint.capture();
+    assert.equal(saved.state.driving.owned, 'aster-12');
+    world.owner = undefined;
+    world.checkpoint.restore(saved);
+    assert.equal(world.owner, 'aster-12');
+    for (const id of ['aster-1', 'aster-89']) {
+      saved.state.driving.owned = id;
+      assert.throws(() => world.checkpoint.restore(saved), /Invalid saved owned vehicle/);
+      assert.equal(world.owner, 'aster-12');
+    }
+    world.owner = undefined;
+    world.cars[1].lost = true;
+    const lost = world.checkpoint.capture().state.driving;
+    assert.equal(lost.owned, undefined);
+    assert.equal(lost.core.vehicles.some(car => car.id === 'aster-12'), false);
   } finally {
     world.dispose();
   }

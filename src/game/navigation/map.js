@@ -1,3 +1,11 @@
+const shopIcons = {
+  store: ['M', '#f1d393'],
+  armory: ['A', '#f8ae86'],
+  atm: ['$', '#9de3bc'],
+  respray: ['R', '#e1c59a'],
+  'home-garage': ['G', '#80cde2'],
+};
+
 export function createMapView(city, navigation, settings) {
   const size = 768, edge = city.cityEdge;
   const base = document.createElement('canvas');
@@ -71,10 +79,30 @@ export function createMapView(city, navigation, settings) {
     for (const point of state.crimes) blip(point, colors.crime, 3.5);
     const markerColors = {
       'mission-enemy': colors.police, 'mission-target': '#fae08a', 'mission-objective': colors.route,
-      'mission-start': '#efbc65', safehouse: '#9fe5fa', shop: '#f1d393', store: '#f1d393', respray: '#f1d393',
+      'mission-start': '#efbc65', safehouse: '#9fe5fa',
     };
     for (const point of state.markers) {
-      blip(point, markerColors[point.kind] ?? '#d4a9ff', 4, point.kind !== 'mission-enemy');
+      const icon = shopIcons[point.kind];
+      if (!icon) {
+        blip(point, markerColors[point.kind] ?? '#d4a9ff', 4, point.kind !== 'mission-enemy');
+        continue;
+      }
+      const [letter, color] = icon;
+      ctx.save();
+      ctx.translate(point.x, point.z);
+      ctx.rotate(-rotation);
+      ctx.scale(1 / pixels, 1 / pixels);
+      ctx.fillStyle = '#18262b';
+      ctx.fillRect(-6, -6, 12, 12);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(-5.5, -5.5, 11, 11);
+      ctx.fillStyle = color;
+      ctx.font = 'bold 9px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(letter, 0, .4);
+      ctx.restore();
     }
     blip(state.car, '#9ccaff', 4, true);
     blip(waypoint, colors.route, 5);

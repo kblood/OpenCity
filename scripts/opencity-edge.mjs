@@ -25,8 +25,9 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   page.on('pageerror', error => report.errors.push(error.message));
-  await page.goto(new URL('?quality=high&debug=1', server.resolvedUrls.local[0]).href, { waitUntil: 'load' });
+  await page.goto(new URL('?quality=high&debug=1&test=1', server.resolvedUrls.local[0]).href, { waitUntil: 'load' });
   await wait(() => window.__opencity?.getState().frames > 0);
+  await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const initial = await state();
   const cars = initial.vehicles.cars;
   const car = cars[0];

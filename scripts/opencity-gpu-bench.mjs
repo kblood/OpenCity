@@ -170,6 +170,7 @@ async function benchmark(page, base, tier, scenario, backend) {
   if (scenario === 'lineup') await page.waitForFunction(ids => ids.every(id => window.__opencityTest.car(id)?.lod != null),
     { timeout: 30_000, polling: 100 }, fixture.cars);
   if (scenario === 'firefight') {
+    await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
     await page.keyboard.press('2');
     const auto = await page.evaluate(() => window.__opencity.combat.getState().weapons
       .some(weapon => weapon.id === 'tern' && weapon.mode === 'auto'));

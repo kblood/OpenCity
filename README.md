@@ -32,9 +32,11 @@ Press Esc for the pause map. Click to set a waypoint, drag to pan, and scroll to
 With a standard gamepad, use the left stick to move or steer and the right stick to look. LT aims or brakes, RT fires or accelerates, A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
 
 - Aim at a civilian with right mouse, or press **U** within reach, to demand their wallet. Walk over cash to collect it.
-- Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush. Use **U** at the counter to buy ammo when the store is clear.
-- Stop in the respray zone and press **U** to pay for a respray outside police sight.
-- **K** and **L** quick-save and quick-load your cash with the rest of the checkpoint.
+- Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush.
+- Press **J** at a Quay Credit ATM to move money between cash and bank. Walk up to the Wren Corner Market counter for first aid or a vest, or the Latch & Lead counter for weapons and ammunition.
+- Stop inside Slant Motor Works and press **J** to repair the car or choose a new paint colour outside police sight. **U** still buys the garage's quick respray.
+- Use **J** at the Wren Flat sales desk to buy a car. Alternatively, stop inside the Wren Flat bay and press **J** from the driver's seat to claim a car. Park your car in the bay and get out. Return to the desk to sell it with an empty trunk.
+- Cash, bank balance, shop purchases and your car save with **K** / **L** and Wren Flat slots.
 
 | Input | Action |
 |---|---|
@@ -44,7 +46,7 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | Shift | Sprint |
 | Space | Jump |
 | Hold right mouse, then left mouse | Aim over the shoulder and fire |
-| 1 / 2 or mouse wheel | Draw the Kestrel pistol or Tern carbine |
+| 1 / 2 or mouse wheel | Draw the Kestrel pistol or the Tern carbine after purchase |
 | R on foot | Reload |
 | B | Switch the Tern between semi and auto |
 | F | Enter a nearby car (driver seat), or exit when stopped |
@@ -59,7 +61,7 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | Hold C while seated | Look back, then return to the previous view on release |
 | K / L | Quick-save / quick-load this city seed |
 | O | Open contacts, save to the active slot, or open the map |
-| J | Start at a mission corona, retry a checkpoint, or use Wren Flat |
+| J | Start or retry a mission, use shops and ATMs, or interact at Wren Flat |
 | Esc | Release the mouse |
 | Q | Cycle HIGH → MEDIUM → LOW → MINIMAL |
 

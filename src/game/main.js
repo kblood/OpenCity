@@ -19,7 +19,7 @@ import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { warmActivation } from './activation.js';
 import './style.css';
-import { loadSettings, saveSettings } from './navigation/settings.js';
+import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
 import { mountNavigationHud } from './navigation/hud.js';
@@ -423,6 +423,7 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
+      if (economy?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -526,7 +527,8 @@ async function start() {
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     moneyHUD = createMoneyHUD(elements.game);
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
-      wallet, hud: moneyHUD, message: vehicleMessage, input, wake });
+      wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause: pauseGameplay,
@@ -603,6 +605,22 @@ async function start() {
       };
       scenarios.api.moneyFixture = {
         person: test.placeWalletPerson,
+        grantWeapon(id) {
+          if (!combat.shop.grantWeapon(id)) return;
+          const { capacity } = combat.shop.stock().find(weapon => weapon.id === id);
+          combat.inventory.receive({ weapon: id, rounds: capacity * 2 });
+        },
+        funds: () => ({ cash: wallet.cash, bank: wallet.bank }),
+        grantCash: wallet.credit,
+        owned: () => vehicles.ownedId ?? null,
+        hurt: amount => test.combat.hitPlayer(amount, 'shot'),
+        wanted: stars => test.life.wanted(stars),
+        wreck: id => vehicles.wreck(id, vehicles.combatCar(id).position),
+        damageCar(id) {
+          const point = vehicles.combatCar(id).position;
+          vehicles.damage(id, { point, localPoint: [0, .8, 2.2], normal: [0, 0, 1] }, .47);
+          vehicles.damage(id, { surface: 'tire', wheel: 'FL', point }, 0, { tireDamage: 1 });
+        },
         arrestOfficer() {
           test.life.wanted(1);
           const { x, y, z } = vehicles.target;
