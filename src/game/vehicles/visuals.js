@@ -11,10 +11,11 @@ import { vehicleDamageRigs } from './damage-rigs.js';
 import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
 
 // `?damageRig=off` drops the per-model part descriptors: every car then crumples through the generic, model-agnostic path alone.
-const RIGS = typeof location !== 'undefined' && new URLSearchParams(location.search).get('damageRig') === 'off' ? {} : vehicleDamageRigs;
+const visualParams = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+const RIGS = visualParams.get('damageRig') === 'off' ? {} : vehicleDamageRigs;
 // Test switch for the generic-damage proof: `?carVisual=box` draws every car as a primitive box-car, `?carVisual=raw` loads the
 // unsplit original GLB from `raw-vehicles/<id>.glb` (a model that was never prepared for damage). Physics is unchanged.
-const CAR_VISUAL = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('carVisual') : null;
+const CAR_VISUAL = visualParams.get('carVisual');
 function primitiveCar(definition, lod) {
   const [width, height, length] = definition.dimensionsM;
   const root = new THREE.Group();
@@ -55,7 +56,8 @@ function primitiveCar(definition, lod) {
 }
 const WHEEL_NODES = WHEEL_NAMES.flatMap(label => [`Steer_${label}`, `Wheel_${label}`, `Tire_${label}`]);
 // `?farGlass=off` keeps the far-LOD windows opaque (the original look, for before/after comparisons of the hidden-driver bug).
-const FAR_GLASS = typeof location === 'undefined' || new URLSearchParams(location.search).get('farGlass') !== 'off';
+const FAR_GLASS = visualParams.get('farGlass') !== 'off';
+const NEAR_GLASS = visualParams.get('test') !== '1' || visualParams.get('nearGlass') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
@@ -133,6 +135,13 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             material.opacity = 0.28;
             material.depthWrite = false;
             material.metalness = 0;
+            if (NEAR_GLASS && !distant && /^Glass(?:_|$)/.test(material.name)) {
+              // Keep the dielectric highlight while alpha blending leaves the occupants readable.
+              material.color.set('#263b4a');
+              material.opacity = 0.55;
+              material.roughness = 0.15;
+              material.specularColor.set('#d0e3f0');
+            }
           }
         });
         for (const resource of owned) {
