@@ -173,11 +173,12 @@ function createCar(vehicles, scene, slot, quality, wake, hero, figures) {
         driver.cloth.color.set('#536670');
         driver.skin.color.set('#9b765b');
         driver.pants.color.set('#303638');
-        driver.root.scale.setScalar(.76);
+        const scale = .76;
+        driver.root.scale.setScalar(scale);
         driver.root.quaternion.fromArray(state.quaternion);
         driver.root.position.fromArray(seat.position).applyQuaternion(driver.root.quaternion).add(pose.position);
         driver.rig.rotation.x = 0;
-        driver.rig.position.y = -.54;
+        driver.rig.position.y = Math.min(-.62, (model.roofHeight - seat.position[1] - .22) / scale - 1.59);
         for (const leg of driver.legs) leg.rotation.x = -1.45;
         for (const arm of driver.arms) arm.rotation.x = -.95;
         driver.root.visible = root.visible;

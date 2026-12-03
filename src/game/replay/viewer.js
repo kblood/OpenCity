@@ -21,6 +21,7 @@ export function openCaptureViewer({ mode, renderer, playScene, scenery, liveCame
   const keys = new Set();
   const canvas = renderer.domElement;
   const screenSize = new Vector2();
+  const initialFocus = Math.min(42, Math.max(1, liveCamera.position.distanceTo(liveFocus)));
   const panel = document.createElement('section');
   panel.className = 'capture-viewer';
   panel.dataset.type = mode;
@@ -43,7 +44,7 @@ export function openCaptureViewer({ mode, renderer, playScene, scenery, liveCame
       <label>Roll <input data-roll type="range" min="-45" max="45" step="1" value="0"></label>
       <label>Exposure <input data-exposure type="range" min="-2" max="2" step=".05" value="0"></label>
       ${advanced ? `<label class="capture-check">Depth of field <input data-dof type="checkbox"></label>
-      <label>Focus distance <input data-focus type="range" min="1" max="42" step=".25" value="7" disabled></label>` : ''}
+      <label>Focus distance <input data-focus type="range" min="1" max="42" step=".25" value="${initialFocus}" disabled></label>` : ''}
       <label class="capture-check">Hide HUD <input data-hud type="checkbox" checked></label>
     </div>
     <div class="capture-actions"><button data-save>Save PNG</button><button data-reset>Reset camera</button></div>
@@ -111,7 +112,7 @@ export function openCaptureViewer({ mode, renderer, playScene, scenery, liveCame
       if (dof?.checked) {
         if (!composer) {
           composer = new EffectComposer(renderer);
-          bokeh = new BokehPass(scene, camera, { aperture: .006, maxblur: .018 });
+          bokeh = new BokehPass(scene, camera, { aperture: .0025, maxblur: .018 });
           output = new OutputPass();
           composer.addPass(new RenderPass(scene, camera));
           composer.addPass(bokeh);

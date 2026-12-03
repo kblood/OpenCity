@@ -131,8 +131,8 @@ async function replayCase(name, car, impact, target) {
   const frozen = await call('capture');
   const live = await call('car', car);
   // Look back at the nose from the near side and frame the bodywork.
-  await drag(305, 10);
-  await page.mouse.wheel({ deltaY: -370 });
+  await drag(170, 38);
+  await page.mouse.wheel({ deltaY: -165 });
   await seek(impact.time - 650);
   await wait(id => window.__opencityTest.capture().viewer?.history?.cars.some(car => car.id === id && car.lod === 0), car);
   check.before = (await call('capture')).viewer;
@@ -173,7 +173,7 @@ async function replayCase(name, car, impact, target) {
   }, frozen.time);
 }
 
-async function photo(quality, menu = false) {
+async function photo(quality, menu = false, name = `${quality.toLowerCase()}-photo`) {
   if (menu) {
     await page.keyboard.press('Escape');
     await wait(() => document.querySelector('.pause-menu[open]'));
@@ -183,7 +183,7 @@ async function photo(quality, menu = false) {
   const advanced = quality === 'MEDIUM' || quality === 'HIGH';
   assert.equal(Boolean(await page.$('[data-dof]')), advanced);
   const before = await call('capture');
-  await drag(-125, 35);
+  await drag(-36, 20);
   await page.keyboard.down('KeyD');
   await delay(250);
   await page.keyboard.up('KeyD');
@@ -197,7 +197,6 @@ async function photo(quality, menu = false) {
   assert.equal(after.steps, before.steps);
   assert.notDeepEqual(after.viewer.camera.position, before.viewer.camera.position);
   assert.equal(await page.$eval('#game', node => node.dataset.captureHud), 'hidden');
-  const name = `${quality.toLowerCase()}-photo`;
   await snap(`${name}-mode`);
   if (quality === 'MEDIUM') {
     const downloads = resolve(out, 'downloads');
@@ -217,7 +216,7 @@ async function photo(quality, menu = false) {
     assert.equal(png.toString('hex', 0, 8), '89504e470d0a1a0a');
     assert.equal(png.readUInt32BE(16), 1280);
     assert.equal(png.readUInt32BE(20), 800);
-    await writeFile(resolve(out, 'medium-photo.png'), png);
+    await writeFile(resolve(out, `${name}.png`), png);
   }
   await page.click('[data-close]');
   return after.viewer;
@@ -254,7 +253,7 @@ try {
     await takeCar(car);
     const impact = await drive(car, 'concrete', [plaza[0] + line.dx, 0, plaza[2] + line.wall + 5]);
     await replayCase('wall', car, impact);
-    report.cases.wall.photo = await photo('MEDIUM');
+    report.cases.wall.photo = await photo('MEDIUM', false, 'wall-photo');
     console.log(`wall: ${(impact.speed * 3.6).toFixed(1)} km/h, dents replayed and PNG saved`);
   });
   if (parts.has('traffic')) await checkPart('traffic', async () => {
