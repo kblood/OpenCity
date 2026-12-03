@@ -185,8 +185,8 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
     done.length = 0;
   }
   const off = [
-    host.on('combat:pedestrian-hit', ({ id, health, reaction, police }) => {
-      if (!police && (reaction === 'downed' || health <= 64)) enqueue({ id, role: 'ambulance' });
+    host.on('combat:pedestrian-hit', ({ id, damage, health, reaction, police }) => {
+      if (!police && damage > 0 && (reaction === 'downed' || health <= 64)) enqueue({ id, role: 'ambulance' });
     }),
     host.on('combat:pedestrian-downed', ({ id }) => enqueue({ id, role: 'ambulance' })),
     host.on('combat:engine-fire', ({ id, dispatch }) => {

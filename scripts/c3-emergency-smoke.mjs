@@ -42,9 +42,11 @@ try {
   page.setDefaultTimeout(22000);
   const invoke = (method, ...args) => page.evaluate(({ method, args }) => window.__opencityTest[method](...args), { method, args });
   const getJob = async () => (await invoke('activities')).emergency;
+  const cash = () => page.evaluate(() => window.__opencity.economy.cash);
   const shot = async aim => {
     await page.mouse.down({ button: 'right' });
     await invoke('aimAt', aim);
+    await page.waitForFunction(() => window.__opencity.camera.fov === 46);
     await delay(170);
     await page.mouse.down({ button: 'left' });
     await delay(65);
@@ -53,11 +55,13 @@ try {
   };
   const picture = name => page.screenshot({ path: resolve(out, name + '.png') });
   async function boot(tier, ambient = true) {
-    const url = new URL('?test=1&debug=1&activationWarmup=off', server.resolvedUrls.local[0]);
+    const url = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
     if (tier !== 'MEDIUM') url.searchParams.set('quality', tier.toLowerCase());
+    if (tier !== 'MEDIUM' || !ambient) url.searchParams.set('activationWarmup', 'off');
     if (!ambient) url.searchParams.set('ambient', 'off');
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => window.__opencityTest?.emergency && window.__opencity?.getFrameCount() > 2);
+    await page.waitForFunction(() => window.__opencityTest?.emergency && window.__opencity?.getFrameCount() > 2, { timeout: 45000 });
+    assert.equal(await page.evaluate(() => window.__opencity.getState().quality), tier);
     await page.click('#capture');
     await page.waitForFunction(() => Boolean(document.pointerLockElement));
   }
@@ -65,10 +69,11 @@ try {
     await page.waitForFunction(id => window.__opencityTest.emergency().calls.some(call => call.id === id && call.phase === 'working'),
       { timeout: 35000 }, id);
     const { position: at } = (await invoke('emergency')).calls.find(call => call.id === id);
-    await invoke('lookAt', [at.x + 7, 3.2, at.z - 7], [at.x, 1, at.z + 2]);
+    await picture(label + '-player');
+    await invoke('lookAt', [1.2, 3.4, at.z - 9], [at.x, 1, at.z + 2]);
     await delay(70);
     await picture(label + '-street');
-    await invoke('lookAt', [at.x - 6, 4.2, at.z + 6], [at.x, 1, at.z]);
+    await invoke('lookAt', [-4.6, 4.2, at.z + 8], [at.x, 1, at.z]);
     await delay(70);
     await picture(label + '-opposite');
     await invoke('clearLookAt');
@@ -119,6 +124,7 @@ try {
   async function job(kind) {
     await boot('MEDIUM', false);
     const { sites } = await getJob();
+    const openingCash = await cash();
     const { position: start, yaw } = sites[kind];
     const id = kind === 'ambulance' ? 'aster-900001' : 'aster-900002';
     await page.evaluate(({ position, yaw }) => window.__opencity.player.teleport({ position, yaw }), { position: position(start), yaw });
@@ -149,6 +155,8 @@ try {
     await page.waitForFunction(() => window.__opencityTest.activities().emergency.level === 1);
     const counter = kind === 'ambulance' ? 'medicLevels' : 'fireLevels';
     assert.equal((await invoke('activities')).progress.stats[counter], 1);
+    const pay = (await cash()) - openingCash;
+    assert.equal(pay, kind === 'ambulance' ? 135 : 115);
     await picture(kind + '-level-paid');
     await page.waitForFunction(() => window.__opencityTest.activities().emergency.call);
     assert.notDeepEqual((await getJob()).call, call);
@@ -157,8 +165,33 @@ try {
     await page.keyboard.press('k');
     await page.keyboard.press('l');
     assert.equal((await invoke('activities')).progress.stats[counter], 1);
-    report.checks.push({ kind, level: 1, counter, chained: true, restored: true });
+    await page.keyboard.press('Escape');
+    await page.locator('dialog[open] [data-tab="stats"]').click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll('dialog[open] dt')).some(term => /Paramedic levels/.test(term.textContent)));
+    await picture(kind + '-stats');
+    report.checks.push({ kind, level: 1, counter, pay, chained: true, restored: true });
     console.log(kind, 'level completed');
+  }
+  async function carjackReaction() {
+    await boot('MEDIUM');
+    const { car } = await invoke('run', 'carjack', { variant: 'fighting' });
+    await page.evaluate(() => {
+      window.__c3Retaliated = false;
+      window.__opencity.on('combat:player-damaged', ({ cause }) => {
+        if (cause === 'fight') window.__c3Retaliated = true;
+      });
+    });
+    await delay(350);
+    await page.keyboard.press('f');
+    await page.waitForFunction(id => window.__opencityTest.player().car === id, {}, car);
+    await page.waitForFunction(id => {
+      const state = window.__opencityTest.car(id);
+      return Math.hypot(...state.linear) <= .5 && Math.hypot(...state.angular) <= .6;
+    }, {}, car);
+    await page.keyboard.press('f');
+    await page.waitForFunction(() => window.__c3Retaliated);
+    report.checks.push({ carjack: 'driver retaliated after zero-damage ejection' });
+    console.log('Fighting carjack retaliation verified');
   }
   for (const tier of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']) if (run(tier.toLowerCase())) {
     await response(tier, 'ambulance');
@@ -166,6 +199,7 @@ try {
   }
   if (run('paramedic')) await job('ambulance');
   if (run('firefighter')) await job('fire');
+  if (run('compatibility')) await carjackReaction();
   assert.deepEqual(report.errors, []);
   report.passed = true;
 } catch (error) {
@@ -173,10 +207,15 @@ try {
   console.error(error);
   if (page) {
     await page.screenshot({ path: resolve(out, 'failed.png') }).catch(() => {});
-    report.last = await page.evaluate(() => ({
-      player: window.__opencityTest?.player(), activities: window.__opencityTest?.activities(),
-      emergency: window.__opencityTest?.emergency(), hud: document.querySelector('.activity-hud')?.textContent,
-    })).catch(() => null);
+    report.last = await page.evaluate(() => {
+      const { __opencity: game, __opencityTest: fixtures } = window;
+      return {
+        player: fixtures?.player(), drive: game?.getDriveState(), activities: fixtures?.activities(),
+        emergency: fixtures?.emergency(), wanted: fixtures?.wanted(), lastShot: game?.combat.getState().lastShot,
+        units: game?.life.getState().cars.filter(car => car.role === 'ambulance' || car.role === 'fire'),
+        hud: document.querySelector('.activity-hud')?.textContent,
+      };
+    }).catch(() => null);
   }
 } finally {
   try {

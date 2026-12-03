@@ -28,3 +28,7 @@ Both shifts use the mission runner. Each level pays more within a cap and automa
 ## Verification
 
 The focused Node tests exercise routing, stopping and departure on all tiers, the idle scheduler, police priority, the cap when switching tiers and migration of pre-C3 activity stats.
+
+- `npm test` passed all 364 tests in the shared checkout.
+- `npm run sync -- --check` reported zero differences with `GAMESYSTEMS_DIR=../temp/gs-visible-dents`, the source of the shared vendor snapshot. The default `../temp/gs-main` comparison reported 11 pre-existing differences.
+- The production Vite compile passed against the shared vendor snapshot. The standard build and hardware run use the matching GameSystems source and the shared build lock.

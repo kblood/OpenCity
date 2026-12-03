@@ -1174,7 +1174,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         const result = actor.reactor.update(dt, actor.pose);
         if (!wasDown && result.state === 'downed') {
           dropWallet(actor);
-          if (!actor.guard && !actor.injury) emit('combat:pedestrian-downed', { id: actor.id });
+          if (!actor.guard && !actor.injury && actor.health < 100) emit('combat:pedestrian-downed', { id: actor.id });
         }
         if (result.state === 'standing' && !result.active && !result.blend) {
           actor.reactor.dispose();

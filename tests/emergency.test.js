@@ -55,6 +55,8 @@ test('dispatch sleeps idle, waits for police to clear and enforces the active ti
   const emergency = createEmergencyDispatch({ host, scheduler, traffic, combat, wanted });
   const context = { active: true, observer: { x: 0, z: 0 } };
   assert.equal(scheduler.tick(0, context), 0);
+  host.emit('combat:pedestrian-hit', { id: 'ejected-driver', damage: 0, health: 100, reaction: 'downed', cause: 'carjack' });
+  assert.equal(emergency.snapshot().calls.length, 0);
   for (let i = 0; i < 6; i++) host.emit('combat:engine-fire', { id: 'fire-' + i, dispatch: true });
   scheduler.tick(.25, context);
   assert.equal(emergency.snapshot().active, 0);
