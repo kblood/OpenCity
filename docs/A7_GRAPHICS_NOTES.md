@@ -156,6 +156,27 @@ The MINIMAL lineup shows the far Tolvan with a darker windscreen, simpler grille
 
 ### Verification
 
-- `npm test` passed 364 tests, including independently posed wheel instances, retained lamp and glass meshes, and the shared geometry fallback before deformation.
+- `npm test` passed 368 tests on the shared checkout, including independently posed wheel instances, retained lamp and glass meshes, and the shared geometry fallback before deformation.
+- `npm run build` passed with the existing asset URL, browser externalization, and bundle size warnings. The integrated hardware smoke passed 25 core checks with clean console and asset loading. Geometry, texture, and material counts matched after 24 runtime quality switches. The scenario and vehicle suites also passed in separate hardware runs. [Core smoke](../test-results/c8-shops/gpu-core-smoke.json) · [Scenarios](../test-results/c8-shops/scenario-final.json) · [Vehicle models](../test-results/c8-shops/vehicle-model-smoke.json)
 - The integrated 300-second MEDIUM city loop at seed 1704 passed every watchdog rule on the RTX 3080 Ti. It completed 50 trips, dropped zero samples, and recorded 17.5 ms frame p95. Three pedestrian stops and three state-duration events stayed within the soft limits. [City loop summary](../test-results/city-loop/2026-12-03T16-01-17.562Z/summary.json)
 - C3's browser checks captured the ambulances and fire units working on all four tiers. The responder kit, exit door, and crew are visible in the reviewed MEDIUM shot. The separate paramedic shift retry passed. [Response checks](../test-results/c3-emergency/report.json) · [Paramedic shift](../test-results/c3-emergency/report-paramedic.json)
+- A targeted MEDIUM hardware probe on the pinned build verified a Vireo at LOD1. Both headlamp intensities changed from 0 during the day to 3 at night. A left-side impact hid the left headlamp, kept the right lamp lit, dented six meshes, and restored the damaged car's original meshes. [Lamp and damage probe](../test-results/a7b/batched-vireo-lamps.json)
+
+The paired captures use pre-C2 bundles. The later shared-source production build included the expanded C2 map.
+
+### HIGH ambulance render cadence
+
+The uncapped test reproduced the C3 street view during active treatment, with the ambulance, open door, paramedic and casualty visible in both captures. Each capture spans about one second of the same treatment phase. The two runs share a post-A3b, pre-C2 bundle. The scheduled run uses the game's normal wake policy. The continuous run uses the benchmark's test-only render override.
+
+| HIGH treatment | Renders | Draws / triangles p50 | Frame p50 / p95 ms | Scene GPU p95 ms | Shadow GPU p95 ms | CPU submit p95 ms | CPU callback p95 ms | Emergency job p95 ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Scheduled | 38 | 525 / 415,347 | 26.10 / 33.00 | 12.49 | 1.25 | 14.00 | 18.00 | 0.10 |
+| Continuous | 65 | 524 / 415,347 | 15.00 / 26.50 | 11.53 | 1.06 | 14.40 | 18.10 | 0.00 |
+
+The 21 FPS HUD value in the C3 screenshot is one observation. The repeat shows that wake cadence accounts for most of the gap between callback cost and observed frame intervals. When the player is stationary, the game schedules around idle deadlines, including HIGH traffic's nominal 20 Hz, and reacts to invalidations. Continuous scheduling increased render throughput by 71% at essentially the same per-frame CPU cost. The emergency update stayed at or below 0.1 ms p95. Render submission dominates the measured CPU work, and the continuous capture still has frame spikes above 16.7 ms. [Scheduled capture and data](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T16-18-43.529Z.json) · [Continuous capture and data](../test-results/t6a/c/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T16-21-52.327Z.json)
+
+## A3b · Close vehicle glass
+
+The close model uses blue-grey window glass (`#263b4a`) at 0.55 opacity, with a lightly tinted dielectric highlight. The prior 0.28 opacity is available for comparison with `?test=1&nearGlass=off`. Lamp lenses and distant glass retain their original material settings.
+
+I reviewed the Aster's chase view at all four tiers after entering with **F** and accelerating with **W**. The dark blue-grey rear pane reads as part of the closed cabin, with the headrests still visible. The HIGH front view shows both the driver and passenger through the darker windscreen. The view and speed are closely matched within each pair, and every occupied Aster used LOD0. [HIGH chase and windscreen](../test-results/a7b/a3b-high-comparison.png) · [MEDIUM chase](../test-results/a7b/a3b-medium-comparison.png) · [LOW chase](../test-results/a7b/a3b-low-comparison.png) · [MINIMAL chase](../test-results/a7b/a3b-minimal-comparison.png) · [Material and occupancy checks](../test-results/a7b/a3b-glass.json)
