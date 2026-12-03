@@ -37,7 +37,7 @@ After Wave A, the coordinator merges and promotes:
 | B2 | Sound pass: engine synth, tyre squeal, crash by material, doors, horn, sirens, footsteps, city ambience — **done** (OpenCity a6ca015, GameSystems 9562ed7 fast-forwarded into `main`); left: barks, police radio, car radio | — | P8 |
 | B3 | Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
 | B4 | **done** (59c6225…5aaf803; left: ATMs, shop inventory, vehicle ownership) Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
-| B5 | **running (Sol)** Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
+| B5 | **done** (5d5bdd9…fa0638f) Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
 | B6 | **running (Sol)** Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
 | B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
 | B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
@@ -47,7 +47,7 @@ After Wave A, the coordinator merges and promotes:
 
 | # | Goal | Notes |
 |---|---|---|
-| C1 | Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
+| C1 | **running (Sol)** Missions: a runner on the `missions` and `checkpoint` extensions, three original missions, save slots, a safehouse, a phone for contacts | P13 |
 | C2 | Districts and a highway: docks with a container yard, downtown, suburbs, a park, a ring highway with ramps, landmarks; then tile streaming for a larger map | new |
 | C3 | Emergency services: an ambulance for the injured, a fire truck for car fires; paramedic and firefighter side jobs | new |
 | C4 | Gangs and turf: gang cars and colours, rival fights, territory heat, drive-bys | needs B3 and drive-by aiming |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: B5 is done (minimap, GPS, pause map, settings, gamepad). Its screenshot shows the player's Aster with no roof, passed to the A3 lane. The rest of Wave B is blocked on A1, A3 or the A6 approval, so C1 missions started (Sol).
 - 2026-12-03: B4 is done and verified with player input. src/vendor differs from gs-main in 11 files because lanes synced from their own branches; reconcile at integration. B6 started (Sol).
 - 2026-12-03 11:10: Opus (A3/A4) and Sonnet (A1/A2) hit the Claude 5-hour limit and were resumed at reset with their uncommitted work. A5 is done. B2 is done, and GameSystems `main` was fast-forwarded to 9562ed7 (sound pass). B4 and B5 started (Sol).
 - 2026-12-03: A7 finished in part (static city batching; the vehicle draws are left for A7b after A3). B2 sound started (Sol). The A6 review page is published at www.dionysus.dk/webxr/OpenCity/ through a tunnel.
