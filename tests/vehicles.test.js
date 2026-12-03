@@ -93,12 +93,19 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     return scene.children.filter(object => object.isInstancedMesh && object.visible);
   };
   try {
+    cars[0].root.getObjectByName('Wheel_FL').position.y = 0.25;
     const meshes = draw();
     assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2]);
     assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 24]);
     const color = new THREE.Color();
     meshes[0].getColorAt(0, color);
     assert.equal(color.getHexString(), '1144aa');
+    const wheelMesh = meshes.find(mesh => mesh.geometry.index.count === 36);
+    const matrix = new THREE.Matrix4();
+    wheelMesh.getMatrixAt(0, matrix);
+    assert.equal(matrix.elements[13], 0.25);
+    wheelMesh.getMatrixAt(1, matrix);
+    assert.equal(matrix.elements[13], 0);
     const { root, setBatched } = cars[0];
     assert.equal(root.getObjectByName('Body').layers.mask, 0);
     assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);
