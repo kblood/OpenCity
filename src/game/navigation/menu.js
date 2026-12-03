@@ -33,6 +33,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
   const pages = Array.from(dialog.querySelectorAll('[data-page]'));
   const preference = pages[1];
   const bindingList = pages[2];
+  let openedAt;
   let tab = 'map', center = { x: 0, z: 0 }, zoom = 1, drag, binding;
   const pixels = () => canvas.height * zoom / (city.cityEdge * 2.12);
   function paint() {
@@ -82,12 +83,17 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       center = { x: 0, z: 0 };
       zoom = 1;
       onPause(true);
+      openedAt = performance.now();
       dialog.showModal();
       show('map');
       canvas.focus();
     }
   }
-  dialog.addEventListener('cancel', event => { event.preventDefault(); toggle(); });
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    // The Escape that releases pointer lock can also reach the newly opened dialog.
+    if (performance.now() - openedAt > 150) toggle();
+  });
   dialog.addEventListener('click', event => {
     const { tab: target, zoom: change, waypoint } = event.target.dataset;
     if (target === 'resume') toggle();

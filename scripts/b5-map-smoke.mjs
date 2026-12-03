@@ -61,7 +61,11 @@ try {
   await page.keyboard.press('f');
   await wait(() => window.__opencity.getDriveState().car?.occupants.driver === 'player');
   await page.keyboard.press('Escape');
-  await page.waitForSelector('.pause-menu[open]');
+  await page.waitForSelector('.pause-menu[open]').catch(async error => {
+    const status = await page.evaluate(() => ({ pointerLock: Boolean(document.pointerLockElement),
+      focused: document.hasFocus(), active: document.activeElement?.outerHTML.slice(0, 100) }));
+    throw new Error(error.message + ' ' + JSON.stringify(status), { cause: error });
+  });
   const paused = (await state()).steps;
   await delay(500);
   assert.equal((await state()).steps, paused);
@@ -76,9 +80,11 @@ try {
       z: car.position[2] + 26 * (1 - 2 * (x * x + y * y)) };
   });
   await page.mouse.click(map.x + destination.x * map.scale, map.y + destination.z * map.scale);
+  await page.screenshot({ path: fileURLToPath(new URL('pause-map.png', out)) });
   await page.click('[data-tab="resume"]');
   await wait(() => window.__opencity.navigation.route().length > 1);
   report.route = await page.evaluate(() => ({ points: window.__opencity.navigation.route(), waypoint: window.__opencity.navigation.waypoint() }));
+  await page.screenshot({ path: fileURLToPath(new URL('gps-driving.png', out)) });
   await page.keyboard.down('w');
   await delay(600);
   await page.keyboard.up('w');
@@ -90,6 +96,7 @@ try {
   report.padDistance = Math.hypot(end[0] - padStart[0], end[2] - padStart[2]);
   assert.ok(report.padDistance > 2);
   report.arrived = await page.evaluate(() => !window.__opencity.navigation.waypoint());
+  assert.ok(report.arrived, 'the car reached the waypoint');
   await pressPad(9, 1);
   await page.waitForSelector('.pause-menu[open]');
   await pressPad(9, 0);

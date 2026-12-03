@@ -93,7 +93,11 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   }, options);
   window.addEventListener('keydown', event => {
     if (!enabled || event.target?.closest?.('dialog')) return;
-    if (event.code === 'Escape' && !event.repeat) { onPause(); return; }
+    if (event.code === 'Escape' && !event.repeat) {
+      event.preventDefault();
+      onPause();
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     onKeyboard();
     const code = codeOf(event);
