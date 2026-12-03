@@ -36,9 +36,9 @@ After Wave A, the coordinator merges and promotes:
 | B1 | Integrate anim-graph into OpenCity: player entry and exit, a visible seated player, carjack pull-out of the driver and passengers, NPC carjacks, police extraction, bailing out at speed | A6 approved by the user, A2 | P6 / P6b |
 | B2 | Sound pass: engine synth, tyre squeal, crash by material, doors, horn, sirens, footsteps, city ambience — **done** (OpenCity a6ca015, GameSystems 9562ed7 fast-forwarded into `main`); left: barks, police radio, car radio | — | P8 |
 | B3 | Melee: jab and cross, block, lock-on; NPCs fight back or flee; police melee | A6 (layers) | P10 |
-| B4 | **running (Sol)** Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
+| B4 | **done** (59c6225…5aaf803; left: ATMs, shop inventory, vehicle ownership) Money and robbery: wallet, cash pickups, mugging, store holdup, hospital fee, busted and bail | — | P11 |
 | B5 | **running (Sol)** Minimap, GPS, pause map, settings menu, gamepad | — | P12 |
-| B6 | Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
+| B6 | **running (Sol)** Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
 | B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
 | B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
 | B9 | Crash replay and photo mode (last 20 s) | A3 | new |
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: B4 is done and verified with player input. src/vendor differs from gs-main in 11 files because lanes synced from their own branches; reconcile at integration. B6 started (Sol).
 - 2026-12-03 11:10: Opus (A3/A4) and Sonnet (A1/A2) hit the Claude 5-hour limit and were resumed at reset with their uncommitted work. A5 is done. B2 is done, and GameSystems `main` was fast-forwarded to 9562ed7 (sound pass). B4 and B5 started (Sol).
 - 2026-12-03: A7 finished in part (static city batching; the vehicle draws are left for A7b after A3). B2 sound started (Sol). The A6 review page is published at www.dionysus.dk/webxr/OpenCity/ through a tunnel.
 - 2026-12-03: A6 is at the review gate (e0baa39; truck climb and hunch/slide poses are stiff, there are no steering wheels in the models). The review page is served on :5491. A7 started (Sol).
