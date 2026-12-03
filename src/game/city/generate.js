@@ -1,4 +1,6 @@
+import { Euler, Quaternion } from 'three';
 import { createLaneGraph } from './lane-graph.js';
+import { expandCity } from './expanded.js';
 
 export const DEFAULT_SEED = 1704;
 export const GRID = Object.freeze({ blocks: 6, pitch: 48, roadWidth: 12, sidewalk: 2.45, curb: 0.16, chunkSize: 2 });
@@ -18,7 +20,7 @@ export function plazaBenches({ x, z }) {
   return [-9, 9].flatMap(dz => [-5, 5].map(dx => ({ x: x + dx, z: z + dz })));
 }
 
-export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {}) {
+export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks, expanded = false } = {}) {
   if (!Number.isSafeInteger(seed)) throw new TypeError('City seed must be a safe integer');
   if (!Number.isInteger(blocks) || blocks < 2 || blocks > 12) throw new RangeError('City needs 2–12 blocks per side');
   const { pitch, roadWidth, sidewalk, curb, chunkSize } = GRID;
@@ -74,17 +76,18 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks } = {})
   const { graph: laneGraph, spawns: vehicleSpawns } = createLaneGraph(coordinates, roadWidth);
   const hospitals = [...new Set([center * blocks + center, 0, blocks - 1, (blocks - 1) * blocks, blocks ** 2 - 1])]
     .map((index, i) => ({ ...sidewalkSpawns[index], id: `hospital-${i + 1}` }));
-  return {
+  const city = {
     seed, grid: { ...GRID, blocks }, coordinates, cityEdge, blocks: plan, chunks, laneGraph, repairLot,
     spawns: { player: sidewalkSpawns[center * blocks + center], sidewalks: sidewalkSpawns, vehicles: vehicleSpawns, hospitals },
   };
+  return expanded ? expandCity(city, randomSequence(seed ^ 0x7d126a95)) : city;
 }
 
 // Each chunk uses one compound body. Camera obstacles use the same boxes as physics.
 export function cityCollisionLayout(city) {
   const { pitch, roadWidth, curb } = city.grid;
   const island = pitch - roadWidth;
-  const chunks = city.chunks.map(({ blocks }) => {
+  const chunks = (city.tiles ?? city.chunks).map(({ blocks, structures, ...tile }) => {
     const surfaces = [];
     const buildings = [];
     for (const block of blocks) {
@@ -92,11 +95,22 @@ export function cityCollisionLayout(city) {
       for (const { x, z, width, height, depth } of block.buildings) {
         buildings.push({ center: [x, curb + height / 2, z], size: [width, height, depth] });
       }
+      for (const prop of block.props ?? []) {
+        if (prop.solid) buildings.push({ center: [prop.x, prop.y, prop.z], size: [prop.width, prop.height, prop.depth] });
+      }
       for (const { x, z } of block.trees) {
-        buildings.push({ center: [x, curb + 0.27, z], size: [2.4, 0.54, 2.4] });
+        buildings.push(block.plaza
+          ? { center: [x, curb + 0.27, z], size: [2.4, 0.54, 2.4] }
+          : { center: [x, curb + 1.25, z], size: [0.35, 2.5, 0.35] });
       }
     }
-    return { surfaces, buildings };
+    for (const prop of structures ?? []) {
+      if (!prop.solid) continue;
+      const { x, y, z, width, height, depth, pitch = 0, yaw = 0 } = prop;
+      const orientation = pitch || yaw ? new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')).toArray() : undefined;
+      buildings.push({ center: [x, y, z], size: [width, height, depth], orientation });
+    }
+    return { ...tile, surfaces, buildings };
   });
   const reach = 2 * city.cityEdge + 2;
   const edge = city.cityEdge + 0.5;

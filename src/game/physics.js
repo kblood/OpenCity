@@ -1,6 +1,7 @@
 import { shopCollisionLayout } from './economy/locations.js';
 import { createPhysics, preloadPhysics } from '../vendor/extensions/host/physics-backends.js';
 import { cityCollisionLayout } from './city/generate.js';
+import { createTileStream } from './city/tile-stream.js';
 
 export const FIXED_STEP = 1 / 120;
 export const COLLISION = { city: 1, player: 2, pedestrian: 4, vehicle: 8 };
@@ -14,6 +15,7 @@ const PHYSICS_QUALITY = {
   low: { iterations: 6, sleepSpeedLimit: 0.12 },
   minimal: { iterations: 6, sleepSpeedLimit: 0.15 },
 };
+const TILE_RADIUS = { high: 132, medium: 112, low: 92, minimal: 80 };
 
 export async function createCityPhysics(city, { backend, tier }) {
   const quality = backend === 'jolt' ? joltQuality(tier) : {};
@@ -26,18 +28,29 @@ export async function createCityPhysics(city, { backend, tier }) {
   const handles = [];
 
   function addCompound(boxes, surface, origin = [0, 0, 0]) {
-    const shapes = boxes.map(({ center, size }) => ({
-      type: 'box', size, offset: center.map((value, i) => value - origin[i]),
+    const shapes = boxes.map(({ center, size, orientation }) => ({
+      type: 'box', size, orientation, offset: center.map((value, i) => value - origin[i]),
     }));
-    handles.push(adapter.addBody(shapes, 0, { position: origin }, {
+    const body = adapter.addBody(shapes, 0, { position: origin }, {
       userData: { surface }, contacts: false, group: COLLISION.city,
-    }));
+    });
+    handles.push(body);
+    return body;
   }
 
   addCompound([layout.ground], 'asphalt', layout.ground.center);
   addCompound(layout.borders, 'perimeter');
-  for (const { surfaces, buildings } of layout.chunks) {
-    addCompound([...surfaces, ...buildings], 'concrete', surfaces[0].center);
+  const tiles = layout.chunks.slice();
+  for (const tile of tiles) {
+    const { surfaces, buildings } = tile;
+    const first = surfaces[0] ?? buildings[0];
+    if (!first) continue;
+    tile.origin = first.center;
+    tile.body = addCompound([...surfaces, ...buildings], 'concrete', tile.origin);
+    if (city.expanded) {
+      adapter.suspendBody(tile.body);
+      tile.active = false;
+    }
   }
 
   for (const { origin, boxes } of shopCollisionLayout(city)) {
@@ -45,12 +58,28 @@ export async function createCityPhysics(city, { backend, tier }) {
     layout.chunks.push({ surfaces: [], buildings: boxes });
   }
 
+  const stream = city.expanded && createTileStream(tiles, tile => {
+    if (tile.body) adapter.resumeBody(tile.body, { position: tile.origin });
+    tile.active = true;
+  }, tile => {
+    if (tile.body) adapter.suspendBody(tile.body);
+    tile.active = false;
+  });
+  let radius = TILE_RADIUS[tier];
+  if (stream) {
+    const [x, , z] = city.spawns.player.position;
+    stream.update(x, z, radius, true);
+    city.isLoaded = ({ x, z }) => stream.contains(x, z);
+  }
   return {
     adapter,
     layout,
-    staticBodies: handles.length,
+    get staticBodies() { return handles.length - (stream ? tiles.filter(tile => tile.body && !tile.active).length : 0); },
+    get streaming() { return stream ? stream.stats() : null; },
+    updateTiles({ x, z }) { return stream && stream.update(x, z, radius); },
     setTier(name) {
       const tier = name.toLowerCase();
+      radius = TILE_RADIUS[tier];
       if (backend === 'jolt') adapter.setWorldQuality(joltQuality(tier));
     },
     dispose() { adapter.dispose(); },

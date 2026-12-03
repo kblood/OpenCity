@@ -14,6 +14,7 @@ import { createPopulationSystem, createSidewalkGraph, escapePath, itinerary, pin
 import { approachCorner, keepWalkProgress, pedestrianMotion, stepSidewalk } from '../../systems/population/motion.js';
 import { simulationBand } from '../../systems/scheduler/index.js';
 import { plazaBenches } from '../city/generate.js';
+import { DISTRICTS, districtAt } from '../city/districts.js';
 import { COLLISION } from '../physics.js';
 import { PLAYER_AVATAR } from '../avatar-config.js';
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
@@ -54,9 +55,9 @@ const CALL = { rightUpperArm: bend(-0.55), rightLowerArm: bend(-1.65) };
 
 export async function createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit, wake,
   scheduler, visibleAt, canCross, onDamagePlayer, test }) {
-  const graph = createSidewalkGraph(city.laneGraph, city.grid);
+  const graph = createSidewalkGraph(city.laneGraph, city.grid, city.parkPaths);
   const random = createRng(city.seed + 153).next;
-  const population = createPopulationSystem({ graph, scheduler, random, emit });
+  const population = createPopulationSystem({ graph, scheduler, eligible: city.isLoaded, random, emit });
   const provider = ccCharacters({ assetsURL, quality: 'low' });
   const origin = makePoint(...city.spawns.player.position);
   const initial = graph.nearest(origin);
@@ -262,7 +263,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         }
       }
       const spawn = selectPersonSpawn(graph.walks, occupied, observer, {
-        inner: 4.5, outer: quality.far - 2, preferred: quality.near * 0.58, visible: () => false, random,
+        inner: 4.5, outer: quality.far - 2, preferred: quality.near * 0.58, visible: () => false, eligible: city.isLoaded, random,
       });
       if (!spawn) break;
       const edge = slot.agent.index % 2 ? spawn.edge.to.links.find(link => link.id === spawn.edge.id) : spawn.edge;
@@ -306,7 +307,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     });
   }
 
-  function chooseLOD(observer) {
+  function chooseLOD(observer, now) {
     const sorted = actors.filter(actor => !actor.expired && !actor.riding).map(actor => ({
       actor, distance: flatDistance(actor.agent.position, observer),
     })).sort((a, b) => a.distance - b.distance);
@@ -315,13 +316,15 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     let civilians = 0;
     let ragdolls = 0;
     for (const { actor, distance } of sorted) {
+      const loaded = city.isLoaded?.(actor.agent.position) !== false;
+      if (!loaded && !pinnedPerson(actor, now) && !actor.reserved) { expire(actor); continue; }
       const activeReaction = Boolean(actor.reactor && actor.reactor.state !== 'standing');
-      actor.visible = distance < quality.far && (actor.protected || civilians < peopleCap());
+      actor.visible = loaded && distance < quality.far && (actor.protected || civilians < peopleCap());
       if (actor.visible && !actor.protected) civilians++;
       const wasNear = actor.near;
       actor.near = Boolean(actor.character) && actor.visible && (distance < quality.near || activeReaction);
       actor.hiddenSimulated = !actor.visible || !visibleAt(actor.agent.position);
-      if (!actor.agent.dead && !actor.injury) simulated.push(actor);
+      if (loaded && !actor.agent.dead && !actor.injury) simulated.push(actor);
       if (actor.near !== wasNear) {
         actor.lastPose = null;
         actor.contacts = null;
@@ -338,7 +341,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (actor.character) actor.character.root.visible = actor.near;
       actor.proxy.visible = actor.visible && !actor.near;
       if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
-      if (!actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
+      if (loaded && !actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
     }
     steer.agents = simulated.map(actor => actor.agent);
@@ -675,7 +678,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       ? quality.hz : 0,
     update(dt, now) {
       prevObserver.copy(context.observer);
-      chooseLOD(context.observer);
+      chooseLOD(context.observer, now);
       context.refresh = false;
       moving = context.active && simulated.length > 0;
       if (context.active && guards.agents.length && dt) {
@@ -1030,6 +1033,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active, nextDensity = 1, wetness = 0) {
       rain = wetness;
+      nextDensity *= DISTRICTS[districtAt(city, observer)].people;
       const changed = Math.round(quality.people * nextDensity) !== peopleCap();
       density = nextDensity;
       context = { observer, active, refresh: context?.refresh || context?.active !== active };

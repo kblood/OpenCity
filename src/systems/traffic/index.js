@@ -60,7 +60,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     if (cars.has(id) || network.isClosed(lane.id)) return null;
     const car = {
-      id, kind: 'traffic', role, edge: lane.id, s, speed: speed ?? lane.speedLimit * (0.28 + random() * 0.25),
+      id, kind: 'traffic', role, edge: lane.id, district: lane.district, s, speed: speed ?? lane.speedLimit * (0.28 + random() * 0.25),
       pace: 0.82 + random() * 0.22, paint: paint ?? random(), passenger: role === 'civilian' && random() < 0.23,
       physics: null, route: route ?? [lane.id], goal, pathVersion: network.version,
       last: now, due: now, waited: null, gate: null, stuck: null, heldUntil: 0,
@@ -95,10 +95,12 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (car.escapeUntil > now) {
       return network.lanes.reduce((best, lane) => dist(observer, lane.b) > dist(observer, best.b) ? lane : best).id;
     }
-    const next = edge.next.map(id => network.byId.get(id)).filter(item => !network.isClosed(item.id) && !network.isClosed(item.next[0]));
+    const next = edge.next.map(id => network.byId.get(id)).filter(item =>
+      !network.isClosed(item.id) && (item.kind === 'lane' || !network.isClosed(item.next[0])));
     if (next.length && random() < 0.58) {
       const index = Math.floor(random() ** 1.4 * next.length);
-      return next.sort((a, b) => (a.turn !== 'straight') - (b.turn !== 'straight'))[index].next[0];
+      const target = next.sort((a, b) => (a.turn !== 'straight') - (b.turn !== 'straight'))[index];
+      return target.kind === 'lane' ? target.id : target.next[0];
     }
     return network.lanes[Math.floor(random() * network.lanes.length)]?.id;
   }
@@ -163,7 +165,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   function roadAhead(car, edge, next) {
     const remaining = edge.length - car.s;
     if (!next) return false;
-    if (edge.kind !== 'lane') return true;
+    if (edge.kind !== 'lane' || next.kind === 'lane') return true;
     const intersection = network.intersections.get(next.intersection);
     if (remaining > 21) return true;
     if (crossing.has(intersection.id) && crossing.get(intersection.id) !== car) return false;
@@ -343,6 +345,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       if ((other.role === 'police' && !other.stationary || other.response?.siren) && car.role === 'civilian') siren = true;
       if (!other.obstacle && other.kind !== 'pedestrian') continue;
       const at = other.kind === 'pedestrian' ? other.agent.position : other.pose;
+      if (Math.abs((at.y ?? 0) - (car.pose.y ?? 0)) > 2.6) continue;
       const dx = at.x - car.pose.x, dz = at.z - car.pose.z;
       const front = dx * forward + dz * along;
       const signedSide = dx * along - dz * forward;
@@ -483,6 +486,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const pose = sampleArc(lane, s);
       const distance = dist(pose, observer);
       if (distance < config.inner || distance > config.outer) continue;
+      if (adapter.loaded?.(pose) === false) continue;
       const visible = Boolean(adapter.visible?.(pose));
       const neighbors = scheduler.spatial.query(pose.x, pose.z, 9, item => ordinary(item) || item.obstacle);
       const gap = neighbors.reduce((min, item) => Math.min(min, dist(pose, item.pose)), Infinity);
@@ -518,7 +522,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       if (!car.physics) continue;
       const held = car.abandoning || now < car.heldUntil || adapter.held?.(car);
       const target = trafficPhysicsTier(dist(car.pose, observer), car.physics, quality, held);
-      if (!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25 && !car.priority) && adapter.detach(car, 'lod') !== false) {
+      if ((!held && (!target || attached > config.bodies && dist(car.pose, observer) > 25 && !car.priority) ||
+          adapter.loaded?.(car.pose) === false) && adapter.detach(car, 'lod') !== false) {
         car.physics = null;
         attached--;
       } else if (target && target !== car.physics && adapter.attach(car, target) !== false) {
@@ -527,7 +532,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     for (const car of sorted) {
       if (attached >= config.bodies && !car.priority) break;
-      if (car.physics || car.stationary) continue;
+      if (car.physics || car.stationary || adapter.loaded?.(car.pose) === false) continue;
       const target = trafficPhysicsTier(dist(car.pose, observer), null, quality);
       if (target && adapter.attach(car, target) !== false) {
         car.physics = target;
@@ -541,7 +546,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   function proxies() {
     if (!adapter.proxy) return;
     for (const car of cars.values()) {
-      const want = !car.physics && dist(car.pose, observer) < (car.proxy ? PROXY_RANGE + 14 : PROXY_RANGE);
+      const want = !car.physics && dist(car.pose, observer) < (car.proxy ? PROXY_RANGE + 14 : PROXY_RANGE) &&
+        adapter.loaded?.(car.pose) !== false;
       if (want !== Boolean(car.proxy)) car.proxy = adapter.proxy(car, want) !== false && want;
     }
   }
@@ -588,11 +594,13 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         const at = sampleArc(lane, lane.length * 0.52);
         const distance = dist(at, position);
         return distance > 32 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
-          !network.isClosed(lane.id) && !scheduler.spatial.query(at.x, at.z, 8, ordinary).length && !avoid?.(at);
+          !network.isClosed(lane.id) && adapter.loaded?.(at) !== false &&
+          !scheduler.spatial.query(at.x, at.z, 8, ordinary).length && !avoid?.(at);
       }).map(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const radial = dist(at, position);
-        if (role === 'roadblock') return { lane, score: Math.abs(radial - 51) + (target ? dist(at, target) * 0.65 : 0) };
+        if (role === 'roadblock') return { lane, score: Math.abs(radial - 51) +
+          (target ? dist(at, target) * 0.65 + Math.abs((at.y ?? 0) - (target.y ?? 0)) * 4 : 0) };
         const direct = goal && lane.next.some(id => network.byId.get(id).outgoing === goal.id);
         return { lane, score: Math.abs(radial - 41) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) };
       }).sort((a, b) => a.score - b.score);
@@ -607,6 +615,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         if (network.isClosed(edge.id)) return [];
         const { s, distance } = projectArc(edge, point);
         if (distance > 16) return [];
+        const match = sampleArc(edge, s);
+        if (point.y !== undefined && Math.abs((match.y ?? 0) - point.y) > 2.7) return [];
         const stop = Math.max(3, Math.min(edge.length - 4, s - 5));
         return [{ edge, stop, distance: dist(sampleArc(edge, stop), point) }];
       }).sort((a, b) => a.distance - b.distance).slice(0, 4);
@@ -618,7 +628,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         const distance = dist(at, point);
         // A clear approach on the scene's own street can avoid the queue
         // coming through a junction, especially when police are arriving too.
-        return distance >= (goalEdges.has(edge.id) ? 14 : 22) && distance <= 72 &&
+        return distance >= (goalEdges.has(edge.id) ? 14 : 22) && distance <= 72 && adapter.loaded?.(at) !== false &&
           !scheduler.spatial.query(at.x, at.z, 7, item => item.kind === 'traffic' || item.obstacle).length ?
           [{ edge, at, s, distance, visible: adapter.visible?.(at) }] : [];
       }).sort((a, b) => a.distance - b.distance).slice(0, 14);

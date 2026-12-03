@@ -104,14 +104,14 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
 
   function drawSignals(traffic, observer, distance) {
     const centerX = Math.floor(observer.x / 6), centerZ = Math.floor(observer.z / 6);
-    const key = [...traffic.network.intersections.values()].filter(item => item.mode === 'signal')
-      .map(item => traffic.phase(item.id).green || '-').join(',');
+    const nearby = [...traffic.network.intersections.values()].filter(item =>
+      item.mode === 'signal' && Math.hypot(item.x - observer.x, item.z - observer.z) <= distance + 8);
+    const key = nearby.map(item => `${item.id}:${traffic.phase(item.id).green || '-'}`).join(',');
     if (cachedSignals.x === centerX && cachedSignals.z === centerZ && cachedSignals.phase === key && cachedSignals.budget === distance) return;
     Object.assign(cachedSignals, { x: centerX, z: centerZ, phase: key, budget: distance });
     let count = 0;
     const control = city.grid.roadWidth / 2 + 0.6;
-    for (const item of traffic.network.intersections.values()) {
-      if (item.mode !== 'signal' || Math.hypot(item.x - observer.x, item.z - observer.z) > distance + 8) continue;
+    for (const item of nearby) {
       const phase = traffic.phase(item.id);
       for (const [dx, dz] of signalDirections) {
         const x = item.x - dx * control - dz * control;
@@ -137,7 +137,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
       display.length = 0;
       for (const car of traffic.cars) {
         const distance = Math.hypot(car.pose.x - observer.x, car.pose.z - observer.z);
-        if (distance >= draw) {
+        if (distance >= draw || city.isLoaded?.(car.pose) === false) {
           retire(car.id);
           continue;
         }
@@ -157,8 +157,10 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
         model.setQuality(quality);
         model.setLOD(visualLOD(distance, quality, { currentLOD: model.lod, limit: draw }));
         const physical = vehicles.trafficState(car.id);
-        const { x, y = 0, z, yaw } = car.pose;
-        const state = physical ?? { position: [x, y, z], quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
+        const { x, y = 0, z, yaw, pitch = 0 } = car.pose;
+        const sin = Math.sin(pitch / 2), cos = Math.cos(pitch / 2);
+        const state = physical ?? { position: [x, y, z], quaternion: [
+          sin * Math.cos(yaw / 2), cos * Math.sin(yaw / 2), -sin * Math.sin(yaw / 2), cos * Math.cos(yaw / 2)],
           destroyed: false, steerRad: 0, wheels: [] };
         const wheelAngle = car.speed * time / definition.dynamics.radiusM % (2 * Math.PI);
         model.update(state, physical ? vehicles.trafficCore(car.id) :

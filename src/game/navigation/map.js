@@ -1,3 +1,5 @@
+import { DISTRICTS } from '../city/districts.js';
+
 const markerIcons = {
   'race-start': ['⚑', '#a8e8ff'],
   'race-gate': ['◇', '#72d9fc'],
@@ -18,7 +20,7 @@ const markerIcons = {
 };
 
 export function createMapView(city, navigation, settings) {
-  const size = 768, edge = city.cityEdge;
+  const size = city.expanded ? 1024 : 768, edge = city.cityEdge;
   const base = document.createElement('canvas');
   base.width = base.height = size;
   const context = base.getContext('2d');
@@ -26,12 +28,24 @@ export function createMapView(city, navigation, settings) {
   context.setTransform(scale, 0, 0, scale, size / 2, size / 2);
   context.fillStyle = '#172328';
   context.fillRect(-edge, -edge, 2 * edge, 2 * edge);
-  for (const block of city.blocks) {
+  const districts = new Map();
+  for (const block of [...city.blocks, ...(city.districtBlocks ?? [])]) {
     const half = (city.grid.pitch - city.grid.roadWidth) / 2;
-    context.fillStyle = block.plaza ? '#38534c' : '#293a41';
+    const district = DISTRICTS[block.district];
+    context.fillStyle = block.plaza ? '#38534c' : district?.color ?? '#293a41';
     context.fillRect(block.x - half, block.z - half, 2 * half, 2 * half);
     context.fillStyle = '#344951';
     for (const b of block.buildings) context.fillRect(b.x - b.width / 2, b.z - b.depth / 2, b.width, b.depth);
+    if (block.pond) {
+      context.fillStyle = '#458197';
+      context.beginPath();
+      context.ellipse(block.x, block.z, 11.3, 8.2, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    if (district) {
+      if (!districts.has(district)) districts.set(district, []);
+      districts.get(district).push(block);
+    }
   }
   const nodes = new Map(city.laneGraph.nodes.map(node => [node.id, node]));
   context.lineWidth = 3.8;
@@ -39,13 +53,37 @@ export function createMapView(city, navigation, settings) {
   context.lineCap = 'round';
   context.beginPath();
   for (const lane of city.laneGraph.edges) {
+    if (lane.type === 'mainline' || lane.type === 'ramp' || lane.type === 'weave') continue;
     const a = nodes.get(lane.from), b = nodes.get(lane.to);
     context.moveTo(a.x, a.z);
     context.lineTo(b.x, b.z);
   }
   context.stroke();
+  function path(points, color, width, closed = false) {
+    context.beginPath();
+    context.moveTo(points[0].x, points[0].z);
+    for (const point of points.slice(1)) context.lineTo(point.x, point.z);
+    if (closed) context.closePath();
+    context.lineWidth = width;
+    context.strokeStyle = color;
+    context.stroke();
+  }
+  for (const walk of city.parkPaths ?? []) path(walk.map(([x, z]) => ({ x, z })), '#68816b', 1.65);
+  if (city.highway) {
+    for (const lane of city.laneGraph.edges) {
+      if (lane.type === 'ramp') path(lane.path, '#aa9e86', 5.2);
+    }
+    path(city.highway.stations, '#404a50', 20, true);
+    path(city.highway.stations, DISTRICTS.highway.color, 14, true);
+    path(city.highway.stations, '#5d544c', 1.4, true);
+  }
+  const labels = [...districts].map(([district, blocks]) => {
+    const average = key => blocks.reduce((sum, block) => sum + block[key], 0) / blocks.length;
+    return { name: district.name, x: average('x'), z: average('z') };
+  });
+  if (city.highway) labels.push({ name: DISTRICTS.highway.name, x: 0, z: -city.highway.edge - 19 });
 
-  function draw(canvas, center, pixels, rotation, state, now) {
+  function draw(canvas, center, pixels, rotation, state, now, showNames = false) {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#131e23';
@@ -74,6 +112,27 @@ export function createMapView(city, navigation, settings) {
       if (square) ctx.rect(p.x - radius / pixels, p.z - radius / pixels, 2 * radius / pixels, 2 * radius / pixels);
       else ctx.arc(p.x, p.z, radius / pixels, 0, Math.PI * 2);
       ctx.fill();
+    }
+    if (showNames) {
+      ctx.font = `650 ${12 / pixels}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3.2 / pixels;
+      ctx.strokeStyle = '#161e23';
+      ctx.fillStyle = '#e5eee7';
+      for (const { name, x, z } of labels) {
+        ctx.strokeText(name, x, z);
+        ctx.fillText(name, x, z);
+      }
+    }
+    for (const landmark of city.landmarks ?? []) {
+      blip(landmark, '#ffe1a3', 3.5, true);
+      if (!showNames) continue;
+      ctx.font = `500 ${10 / pixels}px system-ui`;
+      ctx.strokeStyle = '#182329';
+      ctx.lineWidth = 2.8 / pixels;
+      ctx.strokeText(landmark.name, landmark.x, landmark.z + 15 / pixels);
+      ctx.fillStyle = '#efd3a8';
+      ctx.fillText(landmark.name, landmark.x, landmark.z + 15 / pixels);
     }
     const wanted = state.wanted;
     if (wanted.searchRadius && wanted.lastSeen) {

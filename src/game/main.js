@@ -17,7 +17,7 @@ import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
-import { warmActivation } from './activation.js';
+import { warmActivation, warmCityTiles } from './activation.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
@@ -63,7 +63,7 @@ async function start() {
   const startLevel = qualityLevel(params.get('quality') ?? preferences.quality);
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
-  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED });
+  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: true });
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -186,7 +186,7 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
-    camera.far = settings.distance + 9;
+    camera.far = city.cityEdge * 2.45;
     scene.fog.near = settings.distance * 0.46;
     scene.fog.far = settings.distance;
     sun.castShadow = renderer.shadowMap.enabled = settings.shadows;
@@ -332,6 +332,7 @@ async function start() {
   function frame(now, forceRender = false) {
     raf = 0;
     if (pausedAt !== undefined) return;
+    physics.updateTiles(vehicles.target);
     now = gameTime(now);
     navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
     timeWeather.tick(now);
@@ -584,6 +585,7 @@ async function start() {
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     elements.capture.textContent = 'Click to look around';
@@ -717,6 +719,7 @@ async function start() {
             traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
+            streaming: { view: cityView.streaming, physics: physics.streaming },
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
               sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },
             pointerLocked: document.pointerLockElement === renderer.domElement,

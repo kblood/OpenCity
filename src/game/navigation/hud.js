@@ -1,6 +1,7 @@
 import { createMapView } from './map.js';
 import { createPauseMenu } from './menu.js';
 import { keyLabel } from './settings.js';
+import { DISTRICTS, districtAt } from '../city/districts.js';
 
 const toPoint = array => array && { x: array[0], z: array[2] };
 
@@ -9,12 +10,17 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 192;
   panel.replaceChildren(canvas);
+  const districtLabel = document.createElement('span');
+  districtLabel.setAttribute('role', 'status');
+  districtLabel.className = 'district-label';
+  panel.after(districtLabel);
   panel.setAttribute('aria-label', 'Minimap');
   canvas.setAttribute('aria-hidden', 'true');
   const draw = createMapView(city, navigation, preferences);
   const crimes = [], markers = new Map();
   let nextDraw = -Infinity, lastCar, redraws = 0, cpuMs = 0;
   let time = 0;
+  let district, candidate, candidateSince;
   const unsubscribe = [
     host.on('wanted:reported', ({ position }) => crimes.push({ position, until: time + 12000 })),
     host.on('map:marker', ({ id, position, kind }) => {
@@ -74,6 +80,15 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
       time = now;
       nextDraw = now + [500, 200, 100, 100][level] - 2;
       const snapshot = state();
+      const location = districtAt(city, snapshot.position);
+      if (location !== candidate) {
+        candidate = location;
+        candidateSince = now;
+      }
+      if (location !== district && (!district || now - candidateSince > 450)) {
+        district = location;
+        districtLabel.textContent = DISTRICTS[location].name;
+      }
       const radius = 52 + Math.min(42, snapshot.speed * 1.65);
       draw(canvas, snapshot.position, canvas.width / (2 * radius), snapshot.heading - Math.PI, snapshot, now);
       redraws++;
@@ -84,6 +99,7 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
       for (const off of unsubscribe) off();
       menu.dispose();
       canvas.remove();
+      districtLabel.remove();
     },
   };
 }

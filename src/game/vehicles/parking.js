@@ -1,5 +1,6 @@
 import { chooseModel, DEFAULT_MODEL, PARKING_WEIGHTS, parkingPaints, vehicleModel } from './catalog.js';
 import { batchVehicles } from './vehicle-batches.js';
+import { districtAt } from '../city/districts.js';
 
 const VIEW_RADIUS = { HIGH: 68, MEDIUM: 56, LOW: 44, MINIMAL: 34 };
 const CLOSE = batchVehicles ? { HIGH: 5.5, MEDIUM: 4.5, LOW: 3.25, MINIMAL: 0 }
@@ -52,6 +53,27 @@ export const REFILL_CLEARANCE = 6.5, REFILL_MIN_DISTANCE = 30;
 // Kerb spots a refill can use: the ten starting spots first, then more at the same spacing, so a stolen car left standing
 // near its own slot does not stop the city parking a replacement elsewhere.
 export const PARKED_SLOT_POOL = 24;
+
+export function districtParking(city, firstId) {
+  const found = new Set();
+  const result = [];
+  const rotation = (city.seed >>> 0) % (city.districtVehicleSpawns?.length || 1);
+  const spawns = city.districtVehicleSpawns ?? [];
+  for (const spawn of [...spawns.slice(rotation), ...spawns.slice(0, rotation)]) {
+    const [x, y, z] = spawn.position;
+    const district = districtAt(city, { x, z });
+    if (district === 'highway' || district === 'downtown' || found.has(district)) continue;
+    found.add(district);
+    const { lane, yaw } = spawn;
+    const modelId = { suburbs: 'mote_hatch', docks: 'tolvan_box', industrial: 'halden_suv', park: DEFAULT_MODEL }[district];
+    const offset = city.grid.roadWidth / 4 - vehicleModel().definition.dimensionsM[0] / 2 - 0.46;
+    const anchor = [x - Math.cos(yaw) * offset, y, z + Math.sin(yaw) * offset];
+    const i = result.length;
+    result.push({ id: `aster-${firstId + i}`, lane, slot: PARKED_SLOT_POOL + i, anchor, modelId,
+      paint: ['#53666a', '#ad914b', '#a1493d', '#396c6b'][i], ...placeParked({ anchor, yaw }, modelId) });
+  }
+  return result;
+}
 
 // A fresh kerb car: weighted model and shuffled paint. `placeParked` then shifts it along the kerb so its length fits.
 export function freshParked(random) {

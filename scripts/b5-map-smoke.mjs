@@ -15,11 +15,14 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
 const unlock = await acquireBuildLock(fileURLToPath(root));
+const city = generateCity({ expanded: true });
+const port = Number(process.env.OPENCITY_B5_PORT ?? 5531);
 const report = { tiers: {}, errors: [] };
 let server, browser;
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ preview: { host: '127.0.0.1', port: 5531, strictPort: true } });
+  server = await preview({ build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
+    preview: { host: '127.0.0.1', port, strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });
@@ -40,7 +43,7 @@ try {
   const pressPad = async (id, value) => page.evaluate((id, value) => {
     Object.assign(window.virtualPad.buttons[id], { pressed: value > .5, value });
   }, id, value);
-  await page.goto('http://127.0.0.1:5531/?debug=1&test=1&ambient=off&seed=1704');
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&ambient=off&seed=1704`);
   await wait(() => window.__opencity?.getFrameCount() > 0);
   await page.click('#capture');
   await wait(() => window.__opencity.getState().pointerLocked);
@@ -81,10 +84,10 @@ try {
   const paused = (await state()).steps;
   await delay(500);
   assert.equal((await state()).steps, paused);
-  const map = await page.$eval('.pause-menu canvas', c => {
+  const map = await page.$eval('.pause-menu canvas', (c, edge) => {
     const r = c.getBoundingClientRect();
-    return { x: r.x + r.width / 2, y: r.y + r.height / 2, scale: r.height / (151.5 * 2.12) };
-  });
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, scale: r.height / (edge * 2.12) };
+  }, city.cityEdge);
   const destination = await page.evaluate(() => {
     const { car } = window.__opencity.getDriveState();
     const [x, y, z, w] = car.quaternion;

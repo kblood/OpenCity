@@ -1,5 +1,7 @@
 import { plazaBenches } from './generate.js';
 import * as THREE from 'three';
+import { DISTRICTS } from './districts.js';
+import { createTileStream } from './tile-stream.js';
 
 const ASPHALT = '#363e44';
 const CONCRETE = '#b7b1a2';
@@ -100,7 +102,7 @@ function createMarkings(out, x, z, dx, dz, { pitch, roadWidth }) {
 }
 
 function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
-  const { pitch, curb, roadWidth, blocks } = city.grid;
+  const { pitch, curb, roadWidth } = city.grid;
   const group = new THREE.Group();
   group.name = `City ${chunk.row},${chunk.column}`;
   parent.add(group);
@@ -109,33 +111,57 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
   const roofs = [];
   const markings = [];
   const crowns = [];
+  const gables = [];
+  const ponds = [];
   const bounds = new THREE.Box3();
   const extent = new THREE.Vector3();
   for (const block of chunk.blocks) {
-    const { x, z, row, column } = block;
+    const { x, z, row, column, district } = block;
     bounds.expandByPoint(extent.set(x - pitch / 2, 0, z - pitch / 2));
     bounds.expandByPoint(extent.set(x + pitch / 2, 1, z + pitch / 2));
     const island = pitch - roadWidth;
-    masses.push(box(x, curb / 2, z, island, curb, island, CONCRETE));
+    masses.push(box(x, curb / 2, z, island, curb, island, DISTRICTS[district]?.pavement ?? CONCRETE));
     const west = x - pitch / 2;
     const north = z - pitch / 2;
     createMarkings(markings, west, north, 1, 0, city.grid);
     createMarkings(markings, west, north, 0, 1, city.grid);
-    if (row === blocks - 1) createMarkings(markings, west, north + pitch, 1, 0, city.grid);
-    if (column === blocks - 1) createMarkings(markings, west + pitch, north, 0, 1, city.grid);
+    if (north + pitch === (city.roadCoordinates?.z ?? city.coordinates).at(-1)) {
+      createMarkings(markings, west, north + pitch, 1, 0, city.grid);
+    }
+    if (west + pitch === (city.roadCoordinates?.x ?? city.coordinates).at(-1)) {
+      createMarkings(markings, west + pitch, north, 0, 1, city.grid);
+    }
 
     for (const building of block.buildings) {
-      const { x: bx, z: bz, width, depth, height, color, cap } = building;
+      const { x: bx, z: bz, width, depth, height, color, cap, style, facing } = building;
       const y = curb + height / 2;
       masses.push(box(bx, y, bz, width, height, depth, color));
+      if (style === 'house') {
+        gables.push(box(bx, curb + height - 0.02, bz, width + 0.48, 1.65, depth + 0.55, building.roof));
+        const front = bz + facing * (depth / 2 + 0.04);
+        masses.push(box(bx, curb + 1.05, front, 0.92, 2.1, 0.09, '#5e5147'));
+        for (const ox of [-2.1, 2.1]) {
+          masses.push(box(bx + ox, curb + 1.8, front, 1.2, 1.03, 0.1, '#e9e1d1'));
+          masses.push(box(bx + ox, curb + 1.8, front + facing * 0.061, 0.98, 0.83, 0.035, '#637e83'));
+        }
+        continue;
+      }
       const wallH = height - 1.4;
-      faces.push(
+      if (style !== 'shed') faces.push(
         plane(bx, y, bz + depth / 2 + 0.014, width - 0.55, wallH, color, SOUTH, 0),
         plane(bx, y, bz - depth / 2 - 0.014, width - 0.55, wallH, color, NORTH, 0),
         plane(bx + width / 2 + 0.014, y, bz, depth - 0.55, wallH, color, EAST, 0),
         plane(bx - width / 2 - 0.014, y, bz, depth - 0.55, wallH, color, WEST, 0),
       );
       if (cap) roofs.push(box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'));
+    }
+    for (const prop of block.props ?? []) (prop.shape === 'disc' ? ponds : masses).push({ yaw: 0, pitch: 0, ...prop });
+    if (!block.plaza) {
+      for (const { x: tx, z: tz } of block.trees) {
+        masses.push(box(tx, curb + 1.32, tz, 0.29, 2.64, 0.29, '#6d5943'));
+        crowns.push(box(tx, curb + 3.2, tz, 3.5, 3.4, 3.3, '#4d724d'));
+        crowns.push(box(tx + 0.62, curb + 4.1, tz + 0.4, 2.95, 2.6, 2.7, '#789054'));
+      }
     }
 
     if (block.plaza) {
@@ -166,12 +192,22 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
       }
     }
   }
+  for (const prop of chunk.structures ?? []) {
+    if (prop.hidden) continue;
+    const { x, y, z, height, width, depth } = prop;
+    const extentXZ = Math.hypot(width, depth) / 2;
+    bounds.expandByPoint(extent.set(x - extentXZ, y - height / 2, z - extentXZ));
+    bounds.expandByPoint(extent.set(x + extentXZ, y + height / 2, z + extentXZ));
+    masses.push({ yaw: 0, pitch: 0, ...prop });
+  }
   // Roof caps share the box geometry and material. Keep them at the end so
   // distance LOD can drop them by shortening the draw without uploading data.
   const massBatch = buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.city,
     separateRoofs ? masses : masses.concat(roofs), { cast: true });
   buildBatch(group, 'Road markings', geometries.plane, materials.markings, markings);
   buildBatch(group, 'Canopies', geometries.crown, materials.city, crowns, { cast: true });
+  buildBatch(group, 'Pitched roofs', geometries.gable, materials.city, gables, { cast: true });
+  buildBatch(group, 'Ponds', geometries.disc, materials.city, ponds);
   const facade = buildBatch(group, 'Facades', geometries.plane, materials.facade, faces);
   const roof = separateRoofs ? buildBatch(group, 'Rooflines', geometries.box, materials.city, roofs, { cast: true }) : null;
   return { group, bounds, facade, roof, massBatch, massCount: masses.length, roofCount: roofs.length };
@@ -184,24 +220,45 @@ export function createCityView(scene, city) {
   const geometries = {
     box: new THREE.BoxGeometry(), plane: new THREE.PlaneGeometry(), crown: new THREE.IcosahedronGeometry(0.65, 1),
   };
+  const gable = new THREE.Shape().moveTo(-0.5, 0).lineTo(0.5, 0).lineTo(0, 1).closePath();
+  geometries.gable = new THREE.ExtrudeGeometry(gable, { depth: 1, bevelEnabled: false })
+    .translate(0, 0, -0.5).rotateY(Math.PI / 2);
+  geometries.disc = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
   const materials = {
     city: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     markings: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     facade: facadeMaterial(),
     asphalt: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
+    landmark: new THREE.MeshStandardMaterial({ roughness: 0.84, fog: false }),
     pole: new THREE.MeshStandardMaterial({ color: '#414952' }),
     bulb: new THREE.MeshStandardMaterial({ color: '#e5c597', emissive: '#ffcb81', emissiveIntensity: 0 }),
     pool: new THREE.MeshBasicMaterial({ color: '#ffce80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }),
   };
   const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
-    plane(0, -0.035, 0, 950, 950, '#858b7b'),
+    plane(0, -0.035, 0, Math.max(950, city.cityEdge * 3), Math.max(950, city.cityEdge * 3), '#858b7b'),
   ]);
+  const { minX, maxX, minZ, maxZ } = city.roadBounds ?? {
+    minX: -city.cityEdge, maxX: city.cityEdge, minZ: -city.cityEdge, maxZ: city.cityEdge,
+  };
   buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt, [
-    plane(0, 0, 0, city.cityEdge * 2, city.cityEdge * 2, ASPHALT),
+    plane((minX + maxX) / 2, 0, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, ASPHALT),
   ]);
+  if (city.highway) {
+    const waterWidth = city.cityEdge - maxX;
+    buildBatch(root, 'Brindle Basin', geometries.plane, materials.city, [
+      plane(maxX + waterWidth / 2, 0.01, (minZ + maxZ) / 2, waterWidth, maxZ - minZ, '#4b7480'),
+    ]);
+  }
+  const chimney = geometries.chimney = new THREE.CylinderGeometry(0.43, 0.5, 1, 10);
+  for (const { name, parts } of city.landmarks ?? []) {
+    const instances = parts.map(part => ({ yaw: 0, pitch: 0, ...part }));
+    buildBatch(root, name, geometries.box, materials.landmark, instances.filter(p => !p.shape));
+    buildBatch(root, name, chimney, materials.landmark, instances.filter(p => p.shape === 'chimney'));
+  }
   const poles = [], heads = [], bulbs = [], pools = [];
   const { pitch, roadWidth } = city.grid;
-  for (const x of city.coordinates) for (const z of city.coordinates.slice(0, -1)) {
+  const roadCoordinates = city.roadCoordinates ?? { x: city.coordinates, z: city.coordinates };
+  for (const x of roadCoordinates.x) for (const z of roadCoordinates.z.slice(0, -1)) {
     const curb = x + roadWidth / 2 + 0.25;
     const midpoint = z + pitch / 2;
     poles.push(box(curb, 2.75, midpoint, 0.15, 5.5, 0.15, '#ffffff'));
@@ -232,7 +289,12 @@ export function createCityView(scene, city) {
   background.frustumCulled = false;
   const params = new URLSearchParams(globalThis.location?.search);
   const separateRoofs = params.get('test') === '1' && params.get('cityRoofBatch') === 'off';
-  const chunks = city.chunks.map(chunk => makeChunk(city, chunk, geometries, materials, root, separateRoofs));
+  const chunks = (city.tiles ?? city.chunks).map(tile => ({
+    ...tile, ...makeChunk(city, tile, geometries, materials, root, separateRoofs),
+  }));
+  const stream = city.expanded && createTileStream(chunks,
+    ({ group }) => root.add(group), ({ group }) => group.removeFromParent());
+  if (stream) for (const { group } of chunks) group.removeFromParent();
   const focus = new THREE.Vector3();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
   let settings, night = false;
@@ -240,7 +302,8 @@ export function createCityView(scene, city) {
   const nearby = [];
 
   function updateVisibility(x, z, force = false) {
-    if (!force && Math.hypot(x - last.x, z - last.z) < 1) return false;
+    const streamed = stream && stream.update(x, z, settings.distance + 18, force);
+    if (!force && !streamed && Math.hypot(x - last.x, z - last.z) < 1) return false;
     focus.set(x, 0, z);
     last.copy(focus);
     nearby.length = 0;
@@ -250,9 +313,10 @@ export function createCityView(scene, city) {
     }
     nearby.sort((a, b) => a.distance - b.distance);
     const facadeDistance = settings.facade || (night ? settings.distance * 0.4 : 0);
-    let shadowChanged = false;
+    let shadowChanged = Boolean(streamed);
     visibleChunks = 0;
     for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
+      if (!group.parent) continue;
       const distance = bounds.distanceToPoint(focus);
       const show = distance <= settings.distance;
       shadowChanged ||= group.visible !== show;
@@ -299,9 +363,14 @@ export function createCityView(scene, city) {
       });
     },
     get visibleChunks() { return visibleChunks; },
+    get streaming() { return stream ? stream.stats() : null; },
+    get warmRoots() { return chunks.map(({ group }) => group); },
     dispose() {
       root.removeFromParent();
       root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+      for (const { group } of chunks) {
+        if (!group.parent) group.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
+      }
       materials.facade.map.dispose();
       materials.pool.map.dispose();
       for (const material of Object.values(materials)) material.dispose();

@@ -3,7 +3,7 @@ import { SIMULATION_TIERS } from '../scheduler/index.js';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const cornerKey = (id, x, z) => `${id}:${x}:${z}`;
 
-export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }) {
+export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }, paths = []) {
   const offset = (roadWidth + sidewalk) / 2;
   const intersections = new Map(laneGraph.intersections.map(item => [item.id, item]));
   const laneNodes = new Map(laneGraph.nodes.map(item => [item.id, item]));
@@ -26,7 +26,7 @@ export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }
     }
   }
   for (const lane of laneGraph.edges) {
-    if (lane.kind !== 'lane') continue;
+    if (lane.kind !== 'lane' || lane.walkable === false) continue;
     const { intersection: from } = laneNodes.get(lane.from);
     const { intersection: to } = laneNodes.get(lane.to);
     const [dx, dz] = lane.direction;
@@ -38,6 +38,20 @@ export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }
     const a = nodes.get(cornerKey(from, dx || -1, dz || -1));
     const b = nodes.get(cornerKey(from, dx || 1, dz || 1));
     connect(a, b, from);
+  }
+  const streetCorners = [...nodes.values()].filter(node => node.links.length);
+  for (const [i, path] of paths.entries()) {
+    const route = path.map(([x, z], j) => {
+      const id = `path:${i}:${j}`;
+      const node = { id, x, z, y: curb, links: [] };
+      nodes.set(id, node);
+      return node;
+    });
+    for (let j = 1; j < route.length; j++) connect(route[j - 1], route[j]);
+    for (const end of [route[0], route.at(-1)]) {
+      const corner = streetCorners.reduce((best, node) => distance(end, node) < distance(end, best) ? node : best);
+      connect(end, corner);
+    }
   }
   const walks = edges.filter(edge => !edge.crossing);
   return {
@@ -60,7 +74,7 @@ export function canSpawnPerson({ distance, visible, gap, inner, outer }) {
   return distance >= inner && distance <= outer && !visible && gap >= 2.4;
 }
 
-export function selectPersonSpawn(walks, actors, observer, { inner, outer, preferred, visible, random }) {
+export function selectPersonSpawn(walks, actors, observer, { inner, outer, preferred, visible, eligible, random }) {
   const occupied = new Map();
   for (const actor of actors) {
     const edge = actor.edge;
@@ -79,7 +93,8 @@ export function selectPersonSpawn(walks, actors, observer, { inner, outer, prefe
       const position = { x: from.x + (to.x - from.x) * t, y: from.y, z: from.z + (to.z - from.z) * t };
       const range = distance(position, observer);
       const score = (occupied.get(edge.id) ?? 0) * outer + Math.abs(range - preferred) + variation;
-      if (score >= bestScore || !canSpawnPerson({ distance: range, inner, outer, visible: false, gap: Infinity })) continue;
+      if (score >= bestScore || !canSpawnPerson({ distance: range, inner, outer, visible: false, gap: Infinity }) ||
+          eligible?.(position) === false) continue;
       const gap = Math.min(...actors.map(actor => distance(actor.agent.position, position)));
       if (!canSpawnPerson({ distance: range, inner, outer, visible: visible(position), gap })) continue;
       best = { position, edge };
@@ -137,7 +152,7 @@ export function escapePath(start, danger, maxLinks = 4) {
   return best.path;
 }
 
-export function createPopulationSystem({ graph, scheduler, random = Math.random, emit = () => {} }) {
+export function createPopulationSystem({ graph, scheduler, eligible, random = Math.random, emit = () => {} }) {
   const records = graph.walks.filter((_, i) => i % 3 === 0)
     .map(edge => ({ edge, offset: random() * edge.length, speed: 0.8 + random() * 0.6 }));
   let passed = 0, recycled = 0, statistical = records.length;
@@ -160,7 +175,7 @@ export function createPopulationSystem({ graph, scheduler, random = Math.random,
         recyclablePerson(actor, observer, config.far, now));
       if (!slot) return;
       const spawn = selectPersonSpawn(graph.walks, live, observer, {
-        inner: Math.max(10, config.far * 0.45), outer: config.far - 1, preferred: config.far * 0.65, visible, random,
+        inner: Math.max(10, config.far * 0.45), outer: config.far - 1, preferred: config.far * 0.65, visible, eligible, random,
       });
       if (!spawn) return;
       const { position, edge } = spawn;

@@ -1,6 +1,10 @@
 const length = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const point = (x, z) => ({ x, z });
-const lerp = (a, b, t) => point(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+function lerp(a, b, t) {
+  const at = point(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t);
+  if (a.y !== undefined || b.y !== undefined) at.y = (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * t;
+  return at;
+}
 
 function arc(points) {
   const segments = [];
@@ -18,14 +22,17 @@ function arc(points) {
 export function sampleArc(edge, distance) {
   const at = Math.min(edge.length, Math.max(0, distance));
   const segment = edge.segments.find(item => at < item.start + item.size) ?? edge.segments.at(-1);
-  return { ...lerp(segment.a, segment.b, (at - segment.start) / segment.size), yaw: segment.yaw };
+  const sample = { ...lerp(segment.a, segment.b, (at - segment.start) / segment.size), yaw: segment.yaw };
+  if (sample.y !== undefined) sample.pitch = -Math.atan2((segment.b.y ?? 0) - (segment.a.y ?? 0), segment.size);
+  return sample;
 }
 
 export function projectArc(edge, at) {
   let best = { s: 0, distance: Infinity, yaw: 0 };
   for (const { a, b, start, size, yaw } of edge.segments) {
     const t = Math.min(1, Math.max(0, ((at.x - a.x) * (b.x - a.x) + (at.z - a.z) * (b.z - a.z)) / size ** 2));
-    const distance = length(at, lerp(a, b, t));
+    const sample = lerp(a, b, t);
+    const distance = Math.hypot(length(at, sample), at.y === undefined ? 0 : (at.y - (sample.y ?? 0)) * 1.8);
     if (distance < best.distance) best = { s: start + size * t, distance, yaw };
   }
   return best;
@@ -84,16 +91,16 @@ export function createTrafficGraph(graph, { parallelSpacing = 0, arterialSpeed =
     if (raw.kind !== 'lane') continue;
     const from = nodes.get(raw.from), to = nodes.get(raw.to);
     const [dx, dz] = raw.direction;
-    const offsets = laneOffsets?.(raw) ?? (parallelSpacing && raw.speedLimit >= arterialSpeed ?
+    const offsets = raw.path ? [0] : laneOffsets?.(raw) ?? (parallelSpacing && raw.speedLimit >= arterialSpeed ?
       [-parallelSpacing / 2, parallelSpacing / 2] : [0]);
     const variants = offsets.map((offset, index) => {
-      const a = point(from.x - dz * offset, from.z + dx * offset);
-      const b = point(to.x - dz * offset, to.z + dx * offset);
-      return add({ ...raw, id: index === 0 ? raw.id : `${raw.id}:outer`, base: raw.id, index,
-        a, b, next: [], neighbors: [], ...arc([a, b]) });
+      const points = raw.path ?? [point(from.x - dz * offset, from.z + dx * offset), point(to.x - dz * offset, to.z + dx * offset)];
+      const a = points[0], b = points.at(-1);
+      return add({ ...raw, id: index === 0 ? raw.id : `${raw.id}:outer`, base: raw.id, index: raw.laneIndex ?? index,
+        a, b, next: raw.next?.slice() ?? [], neighbors: [], ...arc(points) });
     });
-    for (const lane of variants) lane.neighbors = variants.filter(other => other !== lane).map(other => other.id);
-    lanes.push(...variants);
+    for (const lane of variants) lane.neighbors = raw.neighbor ? [raw.neighbor] : variants.filter(other => other !== lane).map(other => other.id);
+    if (raw.type !== 'weave') lanes.push(...variants);
     approach.set(raw.to, variants);
     departure.set(raw.from, variants);
   }
@@ -113,7 +120,8 @@ export function createTrafficGraph(graph, { parallelSpacing = 0, arterialSpeed =
       }
       for (const exit of targets) {
         const a = entry.b, b = exit.a;
-        const control = entry.direction[0] === 0 ? point(a.x, b.z) : point(b.x, a.z);
+        const control = raw.uTurn ? point(...raw.path[1])
+          : entry.direction[0] === 0 ? point(a.x, b.z) : point(b.x, a.z);
         const points = raw.turn === 'straight' ? [a, b] :
           Array.from({ length: 13 }, (_, i) => {
             const t = i / 12;

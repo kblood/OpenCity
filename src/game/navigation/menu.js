@@ -43,7 +43,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
   const pixels = () => canvas.height * zoom / (city.cityEdge * 2.12);
   function paint() {
     if (!dialog.open || tab !== 'map') return;
-    draw(canvas, center, pixels(), 0, state(), performance.now());
+    draw(canvas, center, pixels(), 0, state(), performance.now(), true);
     const ctx = canvas.getContext('2d');
     ctx.resetTransform();
     ctx.strokeStyle = '#fff9';

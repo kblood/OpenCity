@@ -69,7 +69,9 @@ export function createCityTelemetry(city) {
   const bus = createEventBus();
   const ring = new Array(32768);
   const agents = new Map(), pending = new Map(), pursued = new Set();
-  const buildings = city.blocks.flatMap(block => block.buildings);
+  const buildings = [...city.blocks, ...(city.districtBlocks ?? [])].flatMap(block => block.buildings);
+  const roads = city.roadCoordinates ?? { x: city.coordinates, z: city.coordinates };
+  const roadHalf = city.grid.roadWidth / 2 - 0.45;
   let written = 0, read = 0, origin, t = 0, lastSample = -Infinity, baseline;
   let lastFrame, frameTimes = [];
   const drift = new Set();
@@ -198,9 +200,8 @@ export function createCityTelemetry(city) {
       check('flipped', flipped, rules.flippedSeconds);
       check('overlap', vehicle && cars.some(other => other.id > id && distance(pos, other.pos) < rules.overlapDistance),
         rules.overlapSeconds);
-      const road = !vehicle && !crossing && !sample.intentionalRoadUse && city.coordinates.some(coordinate =>
-        Math.abs(pos[0] - coordinate) < city.grid.roadWidth / 2 - 0.45 ||
-        Math.abs(pos[2] - coordinate) < city.grid.roadWidth / 2 - 0.45);
+      const road = !vehicle && !crossing && !sample.intentionalRoadUse &&
+        (roads.x.some(x => Math.abs(pos[0] - x) < roadHalf) || roads.z.some(z => Math.abs(pos[2] - z) < roadHalf));
       check('roadway', road, rules.roadwaySeconds);
       emit('agent:sample', { agentId: id, kind, state, pos, extra: { speed, generation, ...sample.extra } });
     }

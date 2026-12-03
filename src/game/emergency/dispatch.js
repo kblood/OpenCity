@@ -73,7 +73,8 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
       const step = Math.min(distance, dt * 3.2);
       position.x += Math.sin(call.yaw) * step;
       position.z += Math.cos(call.yaw) * step;
-      const floor = physics.raycast([position.x, 1, position.z], [position.x, -.25, position.z], { mask: COLLISION.city });
+      const floor = physics.raycast([position.x, position.y + 0.65, position.z],
+        [position.x, position.y - 0.65, position.z], { mask: COLLISION.city });
       if (floor?.normal[1] > .65) position.y = floor.point[1];
     }
     call.crew.pose(position, call.yaw, Math.sin(now * 12));
@@ -99,7 +100,7 @@ export function createEmergencyDispatch({ scene, host, scheduler, traffic, vehic
       const seat = sign < 0 ? model.driver : model.passenger;
       const [x, y, z] = seat.exit;
       call.door = { x: car.pose.x + x * Math.cos(car.pose.yaw) + z * Math.sin(car.pose.yaw),
-        y, z: car.pose.z - x * Math.sin(car.pose.yaw) + z * Math.cos(car.pose.yaw) };
+        y: (car.pose.y ?? 0) + y, z: car.pose.z - x * Math.sin(car.pose.yaw) + z * Math.cos(car.pose.yaw) };
       call.position = { ...call.door };
       call.yaw = car.pose.yaw;
       call.crew = visuals.crew(call.role);

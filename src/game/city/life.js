@@ -45,7 +45,15 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       idAvailable: vehicles.trafficIdAvailable,
       profile: trafficProfile,
       visible: visibleAt,
-      attach: (car, tier) => { release(car); return vehicles.attachTraffic(car, tier, trafficPaint(car)); },
+      loaded: city.isLoaded,
+      attach: (car, tier) => {
+        const had = car.proxy;
+        release(car);
+        const attached = vehicles.attachTraffic(car, tier, trafficPaint(car));
+        // A refused attach leaves the car on its rail: it keeps its stand-in instead of becoming a ghost.
+        if (attached === false && had && !proxiesOff) car.proxy = trafficProxies.add(car);
+        return attached;
+      },
       detach: (car, reason) => reason === 'abandon' ? vehicles.abandonTraffic(car) : vehicles.detachTraffic(car),
       // ?trafficProxies=off restores the old behaviour (bodies only for the nearest few cars) for before/after comparisons.
       proxy: proxiesOff ? undefined : (car, on) => on ? trafficProxies.add(car) : trafficProxies.remove(car.id),
@@ -163,7 +171,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (stars >= 3 && roadblocks.size < config.roadblocks) {
         const drive = vehicles.current;
         const projected = drive && Math.abs(drive.speed) > 2
-          ? { x: target.x + drive.linear[0] / Math.abs(drive.speed) * 55, z: target.z + drive.linear[2] / Math.abs(drive.speed) * 55 }
+          ? { x: target.x + drive.linear[0] / Math.abs(drive.speed) * 55, y: target.y,
+            z: target.z + drive.linear[2] / Math.abs(drive.speed) * 55 }
           : target;
         const roadblock = traffic.dispatch(target, projected, 'roadblock') ?? traffic.dispatch(target, target, 'roadblock');
         if (roadblock) {
@@ -184,13 +193,14 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (wanted.state === 'cooling') continue;
       if (unit.retargetAt == null || now >= unit.retargetAt) {
         const ahead = wanted.state === 'pursuit' && vehicles.current;
-        const goal = ahead ? { x: target.x + ahead.linear[0] * 1.5, z: target.z + ahead.linear[2] * 1.5 } : target;
+        const goal = ahead ? { x: target.x + ahead.linear[0] * 1.5, y: target.y, z: target.z + ahead.linear[2] * 1.5 } : target;
         const lane = traffic.nearestLane(goal);
         if (lane) traffic.retarget(car.id, lane.id);
         unit.retargetAt = now + 1.2;
       }
-      const closeToScene = Math.min(distance, dist(car.pose, target)) < 22 || now - unit.dispatchedAt > 6 &&
-        Math.min(distance, dist(car.pose, target)) < 32 && lineOfSight(car.pose, target);
+      const onLevel = Math.abs((car.pose.y ?? 0) - (target.y ?? 0)) < 2.7;
+      const closeToScene = onLevel && (Math.min(distance, dist(car.pose, target)) < 22 || now - unit.dispatchedAt > 6 &&
+        Math.min(distance, dist(car.pose, target)) < 32 && lineOfSight(car.pose, target));
       if (!unit.deployed && closeToScene) {
         unit.deployed = true;
         arrived++;
@@ -200,7 +210,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
           (car.speed < 3.2 || now - unit.dispatchedAt > 16) &&
           pedestrians.officers.length < config.officers && distance < 35) {
         const { pose } = car;
-        const point = [pose.x - Math.cos(pose.yaw) * 1.84, 0.1, pose.z + Math.sin(pose.yaw) * 1.84];
+        const point = [pose.x - Math.cos(pose.yaw) * 1.84, (pose.y ?? 0) + 0.1, pose.z + Math.sin(pose.yaw) * 1.84];
         const id = pedestrians.occupant(point, now, 'officer', asArray(target));
         if (id) {
           traffic.makeStationary(car.id);
@@ -340,13 +350,13 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   function syncPoliceBodies(observer) {
     for (const [id, body] of policeBodies) {
       const car = traffic.get(id);
-      if (car && dist(car.pose, observer) < 52) continue;
+      if (car && dist(car.pose, observer) < 52 && city.isLoaded?.(car.pose) !== false) continue;
       physics.remove(body);
       policeBodies.delete(id);
     }
     for (const id of [...roadblocks, ...[...units].filter(([, unit]) => unit.onFoot).map(([id]) => id)]) {
       const car = traffic.get(id);
-      if (!car || policeBodies.has(id) || dist(car.pose, observer) > 38) continue;
+      if (!car || policeBodies.has(id) || dist(car.pose, observer) > 38 || city.isLoaded?.(car.pose) === false) continue;
       const { x, y = 0, z, yaw } = car.pose;
       const { chassisSizeM, chassisOffsetM } = vehicleModel(trafficModel(car)).definition.dynamics;
       const quaternion = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];

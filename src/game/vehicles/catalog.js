@@ -71,6 +71,13 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
 }));
 
 const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17], ['tolvan_box', 6]];
+const DISTRICT_TRAFFIC = {
+  suburbs: [['mote_hatch', 40], ['aster_sedan', 31], ['halden_suv', 25], ['tolvan_box', 4]],
+  docks: [['tolvan_box', 56], ['halden_suv', 22], ['aster_sedan', 13], ['mote_hatch', 9]],
+  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['aster_sedan', 20], ['mote_hatch', 15]],
+  park: [['mote_hatch', 43], ['vireo_coupe', 23], ['aster_sedan', 22], ['halden_suv', 12]],
+  highway: [['aster_sedan', 26], ['vireo_coupe', 20], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 10]],
+};
 export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21], ['tolvan_box', 7]];
 
 export function chooseModel(table, roll) {
@@ -95,5 +102,5 @@ export function trafficModel(actor) {
   if (SERVICES[actor.role]) return actor.modelId = SERVICES[actor.role].modelId;
   const serial = Number(actor.id.slice('traffic-'.length));
   const roll = (Math.imul(serial, 0x9e3779b1) >>> 0) / 2 ** 32;
-  return actor.modelId = actor.role === 'civilian' ? chooseModel(TRAFFIC, roll) : POLICE_MODEL;
+  return actor.modelId = actor.role === 'civilian' ? chooseModel(DISTRICT_TRAFFIC[actor.district] ?? TRAFFIC, roll) : POLICE_MODEL;
 }

@@ -16,6 +16,7 @@ const { values } = parseArgs({ options: {
   swiftshader: { type: 'boolean' }, 'soft-screenshots': { type: 'string', default: '6' },
 } });
 const root = fileURLToPath(new URL('../', import.meta.url));
+const outDir = process.env.OPENCITY_CITY_LOOP_BUILD ?? 'dist';
 const tier = values.tier.toUpperCase(), seconds = Number(values.seconds), seed = Number(values.seed);
 const softLimit = Number(values['soft-screenshots']);
 if (!Object.hasOwn(CITY_LOOP_RULES.growth, tier) || !Number.isInteger(seconds) || seconds < 1 || seconds > 300 ||
@@ -29,7 +30,7 @@ const chrome = process.env.CHROME_PATH || [
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync);
 if (!chrome) throw new Error('Set CHROME_PATH to Chrome or Edge');
-if (!existsSync(resolve(root, 'dist/index.html'))) throw new Error('Build dist before running city-loop');
+if (!existsSync(resolve(root, outDir, 'index.html'))) throw new Error('Build the city before running city-loop');
 
 const unlock = await acquireBuildLock(root);
 
@@ -62,7 +63,7 @@ async function capture(event, index) {
 let debrisPeak = 0, debrisFinal = 0;
 
 async function run() {
-  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CITY_LOOP_PORT ?? 5431), strictPort: true } });
+  server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CITY_LOOP_PORT ?? 5431), strictPort: true } });
   if (stopping) { await server.close(); return; }
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 45_000, timeout: 15_000,
@@ -199,9 +200,9 @@ async function report(summary) {
   for (const event of anomalies) {
     if (event.screenshot) screenshots[event.screenshot] = (await readFile(resolve(out, event.screenshot))).toString('base64');
   }
-  const city = generateCity({ seed });
-  const data = JSON.stringify({ summary, events, screenshots, buildings: city.blocks.flatMap(block => block.buildings),
-    edge: city.cityEdge, roads: city.coordinates, width: city.grid.roadWidth }).replaceAll('<', '\\u003c');
+  const city = generateCity({ seed, expanded: true });
+  const data = JSON.stringify({ summary, events, screenshots, buildings: [...city.blocks, ...city.districtBlocks].flatMap(block => block.buildings),
+    edge: city.cityEdge, roads: city.roadCoordinates.x, highway: city.highway.stations, width: city.grid.roadWidth }).replaceAll('<', '\\u003c');
   const template = await readFile(new URL('./city-loop-report.html', import.meta.url), 'utf8');
   return template.replace('/* CITY_LOOP_DATA */', () => data);
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OBB } from 'three/addons/math/OBB.js';
 
 const RADIUS = 0.26;
 const BOOM = 4.65;
@@ -99,20 +100,24 @@ export function createVehicleOrbit() {
   };
 }
 
-function boxBounds({ center, size }) {
+function boxBounds({ center, size, orientation }) {
   const [x, y, z] = center;
   const [a, b, c] = size.map(value => value / 2 + RADIUS);
-  return new THREE.Box3(new THREE.Vector3(x - a, y - b, z - c), new THREE.Vector3(x + a, y + b, z + c));
+  const bounds = new THREE.Box3(new THREE.Vector3(-a, -b, -c), new THREE.Vector3(a, b, c));
+  if (!orientation) return { bounds: bounds.translate(new THREE.Vector3(x, y, z)) };
+  const matrix = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().fromArray(orientation));
+  const box = new OBB(new THREE.Vector3(x, y, z), new THREE.Vector3(a, b, c), new THREE.Matrix3().setFromMatrix4(matrix));
+  return { bounds: bounds.applyMatrix4(matrix.setPosition(x, y, z)), box };
 }
 
 export function createFollowCamera(camera, layout) {
-  const groups = layout.chunks.map(({ buildings }) => {
-    const boxes = buildings.map(boxBounds);
+  const groups = layout.chunks.map(tile => {
+    const entries = tile.buildings.map(boxBounds);
     const bounds = new THREE.Box3();
-    for (const box of boxes) bounds.union(box);
-    return { boxes, bounds };
+    for (const entry of entries) bounds.union(entry.bounds);
+    return { tile, entries, bounds };
   });
-  const borders = layout.borders.map(boxBounds);
+  const borders = layout.borders.map(entry => boxBounds(entry).bounds);
   const pivot = new THREE.Vector3();
   const target = new THREE.Vector3();
   const offset = new THREE.Vector3();
@@ -125,11 +130,17 @@ export function createFollowCamera(camera, layout) {
 
   function sweep() {
     let nearest = fullLength;
-    for (const { boxes, bounds } of groups) {
+    for (const { tile, entries, bounds } of groups) {
+      if (tile.active === false) continue;
       if (bounds.containsPoint(pivot) || (ray.intersectBox(bounds, hit) && hit.distanceTo(pivot) < nearest)) {
-        for (const box of boxes) {
-          if (box.containsPoint(pivot)) return 0.12;
-          if (ray.intersectBox(box, hit)) nearest = Math.min(nearest, hit.distanceTo(pivot));
+        for (const { box, bounds } of entries) {
+          if (box) {
+            if (box.containsPoint(pivot)) return 0.12;
+            if (box.intersectRay(ray, hit)) nearest = Math.min(nearest, hit.distanceTo(pivot));
+            continue;
+          }
+          if (bounds.containsPoint(pivot)) return 0.12;
+          if (ray.intersectBox(bounds, hit)) nearest = Math.min(nearest, hit.distanceTo(pivot));
         }
       }
     }

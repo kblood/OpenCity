@@ -23,13 +23,14 @@ let server, browser, page;
 
 try {
   await mkdir(out, { recursive: true });
-  if (!process.env.OPENCITY_C7_EXISTING_DIST) {
+  if (!process.env.OPENCITY_C7_EXISTING_DIST && !process.env.OPENCITY_SMOKE_BUILD) {
     const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
     const args = existsSync(npm) ? [npm, '--ignore-scripts', 'run', 'build'] : ['node_modules/vite/bin/vite.js', 'build'];
     const build = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
     assert.equal(build.status, 0, 'Vite build');
   }
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5577, strictPort: true } });
+  server = await preview({ root, build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5577), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],

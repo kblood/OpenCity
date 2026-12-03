@@ -20,7 +20,8 @@ export function createNavigation({ THREE, scene, scheduler }) {
       line.visible = level >= 2 && points.length > 1;
       if (!waypoint || pending || now < nextCheck) return;
       nextCheck = now + 650;
-      if (arrival && Math.hypot(position.x - arrival.x, position.z - arrival.z) < 8) {
+      if (arrival && Math.hypot(position.x - arrival.x, position.z - arrival.z,
+          ((position.y ?? 0) - (arrival.y ?? 0)) * 1.8) < 8) {
         this.set(null);
         return;
       }
@@ -29,7 +30,9 @@ export function createNavigation({ THREE, scene, scheduler }) {
         if (!i) return false;
         const a = points[i - 1], dx = b.x - a.x, dz = b.z - a.z;
         const t = Math.max(0, Math.min(1, ((position.x - a.x) * dx + (position.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-        return Math.hypot(position.x - a.x - dx * t, position.z - a.z - dz * t) < 13;
+        const height = (a.y ?? 0) + ((b.y ?? 0) - (a.y ?? 0)) * t;
+        return Math.hypot(position.x - a.x - dx * t, position.z - a.z - dz * t) < 13 &&
+          Math.abs((position.y ?? 0) - height) < 2.6;
       })) return;
       let from = nearestLane(position);
       if (heading !== undefined && from) {
@@ -74,7 +77,7 @@ export function createNavigation({ THREE, scene, scheduler }) {
             .map(segment => segment.a), sample(edge, hi)];
         }) ?? [];
         line.geometry.dispose();
-        line.geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(p.x, .06, p.z)));
+        line.geometry = new THREE.BufferGeometry().setFromPoints(points.map(p => new THREE.Vector3(p.x, (p.y ?? 0) + .06, p.z)));
       });
     },
     dispose() {

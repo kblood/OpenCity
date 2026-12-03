@@ -5,7 +5,7 @@ import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port
 import { COLLISION, FIXED_STEP } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
-import { PARKED_SLOT_POOL, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
+import { PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
@@ -54,6 +54,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   activities }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
   const cars = parkedCars(city);
+  const districtCars = districtParking(city, cars.length + 1);
+  cars.push(...districtCars);
   const ownCar = cars[0]?.id; // the car by the player's spawn is never stolen by an ambient criminal
   const retired = new Map();
   let ownedId;
@@ -61,7 +63,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const ambientVisuals = new Map();
   const curbLanes = new Set(cars.map(car => car.lane));
   const lookup = new Map(cars.map(car => [car.id, car]));
-  const slots = parkedCars(city, PARKED_SLOT_POOL).map(({ slot, lane, anchor, yaw }) => ({ slot, lane, anchor, yaw }));
+  const slots = [...parkedCars(city, PARKED_SLOT_POOL), ...districtCars].map(({ slot, lane, anchor, yaw }) => ({ slot, lane, anchor, yaw }));
   let serial = cars.length; // fresh kerb cars take the next aster-N id, never a reused one
   const modelFor = id => vehicleModel(lookup.get(id).modelId);
   const stateOf = (car, previous = car.state?.engineStage ?? 'clean') => {
@@ -369,13 +371,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
       return true;
     }
-    const { x, z, yaw } = actor.pose;
-    const car = { id: actor.id, modelId: trafficModel(actor), paint, position: [x, 0, z], yaw,
+    const { x, y = 0, z, yaw, pitch = 0 } = actor.pose;
+    const car = { id: actor.id, modelId: trafficModel(actor), paint, position: [x, y, z], yaw,
       ambient: true, driver: true, traffic: actor };
     lookup.set(car.id, car);
     cars.push(car);
-    addCar(car, tier, { position: car.position, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
-      linear: [Math.sin(yaw) * actor.speed, 0, Math.cos(yaw) * actor.speed] });
+    const quaternion = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ')).toArray();
+    addCar(car, tier, { position: car.position, quaternion,
+      linear: [Math.sin(yaw) * actor.speed, -Math.sin(pitch) * actor.speed, Math.cos(yaw) * actor.speed] });
     const parkedDamage = retired.get(car.id);
     if (parkedDamage) {
       retired.delete(car.id);
@@ -397,6 +400,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || car.id === ownedId ||
         interaction.id === car.id || carjack.state?.id === car.id) return null;
     const { state } = car;
+    if (city.isLoaded?.({ x: state.position[0], z: state.position[2] }) === false) return null;
     if (state.destroyed || state.engineFire || car.state.engineStage !== 'clean' || !stopped(state) || upY(state) < 0.75) return null;
     if (WHEEL_NAMES.some(wheel => state.tires[wheel].state !== 'intact')) return null;
     const model = modelFor(car.id);
@@ -1016,9 +1020,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           continue;
         }
         const [x, , z] = car.state.position;
-        const next = vehicleLOD({ distance: Math.hypot(x - observer.x, z - observer.z), quality,
-          occupied: interaction.id === car.id, moving: isMoving(car.state) || upY(car.state) < 0.75,
-          currentTier: car.state.tier, currentLOD: car.visual?.lod });
+        const occupied = interaction.id === car.id;
+        const next = occupied || city.isLoaded?.({ x, z }) !== false ?
+          vehicleLOD({ distance: Math.hypot(x - observer.x, z - observer.z), quality,
+            occupied, moving: isMoving(car.state) || upY(car.state) < 0.75,
+            currentTier: car.state.tier, currentLOD: car.visual?.lod }) : { tier: 'minimal', mesh: null };
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
             physics.setVelocity(dynamics.body(car.id), [0, 0, 0], [0, 0, 0]);

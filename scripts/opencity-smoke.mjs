@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
+import { cityCollisionLayout, generateCity } from '../src/game/city/generate.js';
 import { activityCourses } from '../src/game/activities/courses.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { smokeDriving } from './driving-smoke.mjs';
@@ -16,6 +16,7 @@ import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
 import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
 const out = resolve(root, 'test-results/opencity');
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -30,9 +31,10 @@ const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
-const city = generateCity();
+const city = generateCity({ expanded: true });
 // The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
-const staticBodies = 2 + city.chunks.length + shopCollisionLayout(city).length;
+const persistent = 2 + shopCollisionLayout(city).length;
+const staticBodies = persistent + cityCollisionLayout(city).chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
 const fixedBodies = staticBodies + activityCourses(city).jumps.length;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 const buildingVolumes = city.blocks.flatMap(block => block.buildings);
@@ -85,7 +87,7 @@ async function captureTier(tier, first) {
   await delay(750);
   const sample = await state();
   assert.ok(sample.calls > 0 && sample.triangles > 0);
-  assert.equal(sample.staticBodies, staticBodies);
+  assert.ok(sample.staticBodies > persistent && sample.staticBodies < staticBodies);
   assert.equal(sample.bodies, fixedBodies + 1 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
@@ -291,14 +293,16 @@ async function openSmokePage(context) {
 
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to the Chrome or Edge executable');
-  const index = resolve(root, 'dist/index.html');
+  const index = resolve(root, outDir, 'index.html');
   assert.ok(existsSync(index), 'Run npm run build first');
   const entryFiles = ['index.html', 'vite.config.js', 'package.json'];
   const timestamps = await Promise.all(entryFiles.map(file => stat(resolve(root, file)).then(info => info.mtimeMs)));
   timestamps.push(await newestFile(resolve(root, 'src/game')));
   timestamps.push(await newestFile(resolve(root, 'src/systems')));
-  assert.ok(Math.max(...timestamps) <= (await stat(index)).mtimeMs, 'dist is older than the game source. Run npm run build.');
-  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5328), strictPort: true } });
+  if (!process.env.OPENCITY_SMOKE_BUILD) {
+    assert.ok(Math.max(...timestamps) <= (await stat(index)).mtimeMs, 'dist is older than the game source. Run npm run build.');
+  }
+  server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5328), strictPort: true } });
   const base = server.resolvedUrls.local[0];
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,

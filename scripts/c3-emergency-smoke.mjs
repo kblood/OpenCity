@@ -23,7 +23,8 @@ let server, browser, page;
 
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ root, preview: { host: '127.0.0.1', port: 5593, strictPort: true } });
+  server = await preview({ root, build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5593), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],

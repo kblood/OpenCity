@@ -83,3 +83,16 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
     stage.dispose();
   }
 }
+
+export async function warmCityTiles(renderer, scene, camera, roots, signal) {
+  const stage = createActivationStage(renderer, scene, camera);
+  try {
+    for (const root of roots) {
+      signal.throwIfAborted();
+      stage.draw(root);
+    }
+    await renderer.compileAsync(scene, camera);
+  } finally {
+    stage.dispose();
+  }
+}
