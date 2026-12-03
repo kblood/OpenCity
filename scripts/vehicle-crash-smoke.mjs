@@ -190,6 +190,8 @@ function flankSetup(gap) {
     { modelId: 'vireo_coupe', at: [0, gap], yaw: Math.PI }], [-4, -3.5], -4);
 }
 
+const flankView = { distance: 3.6, lateral: 0.8 };
+
 // ---- Case 1: a car rams the flank of a parked car at ~40 km/h ----
 async function sideCase() {
   const record = caseRecord('side');
@@ -198,7 +200,7 @@ async function sideCase() {
   await clearLog();
   // Before: the victim's flank that the rammer will hit (world +Z side), nothing has moved yet.
   await photograph('side-1-before', record, victim, { position: origin, quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] },
-    [-0.9, 0.55, 0], [0.55, 0.84], { distance: 4.2, lateral: 1.1 });
+    [-0.9, 0.55, 0], [0.55, 0.84], flankView);
   record.before = { victim: summary(await inspect(victim)), rammer: summary(await inspect(rammer)) };
   await launch(rammer, 40 * KMH);
   await wait(id => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === id), victim);
@@ -217,8 +219,8 @@ async function sideCase() {
   assert.equal(victimHit.zone, 'left');
   assert.equal(rammerHit.zone, 'front');
   const now = { victim: await inspect(victim), rammer: await inspect(rammer) };
-  await photograph('side-2-after-victim', record, victim, now.victim, victimContact, outward(now.victim, victimContact), { distance: 3.4, lateral: 1.0, lift: 0.9 }, [rammer]);
-  await photograph('side-3-after-rammer', record, rammer, now.rammer, rammerContact, outward(now.rammer, rammerContact), { distance: 3.4, lateral: 1.0, lift: 0.9 }, [victim]);
+  await photograph('side-2-after-victim', record, victim, now.victim, victimContact, outward(now.victim, victimContact), { distance: 2.45, lateral: 0.9, lift: 0.9 }, [rammer]);
+  await photograph('side-3-after-rammer', record, rammer, now.rammer, rammerContact, outward(now.rammer, rammerContact), { distance: 2.45, lateral: 0.9, lift: 0.9 }, [victim]);
   const after = { victim: await inspect(victim, ['Door_FL', 'Door_FR', 'Door_RL', 'Door_RR']), rammer: await inspect(rammer, ['Bumper_Front', 'Hood']) };
   record.after = { victim: summary(after.victim), rammer: summary(after.rammer) };
   checkDent('victim', after.victim, victimContact, victimHit.localNormal);
@@ -234,7 +236,7 @@ async function bumpCase() {
   Object.assign(record, { victim, bumper, targetKmh: 4 });
   await clearLog();
   const pose = { position: origin, quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
-  await photograph('bump-1-before', record, victim, pose, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 3.6, lateral: 0.8 });
+  await photograph('bump-1-before', record, victim, pose, [-0.9, 0.55, 0], [0.55, 0.84], flankView);
   await launch(bumper, 1.2);
   // Rolls ~4.5 m at 1.2 m/s and touches the flank, then stops against it. Wall-clock time buys less simulation on a slow renderer,
   // so wait for the car to arrive (bounded) instead of for a fixed time, then let it settle against the flank.
@@ -243,7 +245,7 @@ async function bumpCase() {
   const log = record.events = await events();
   record.finalBumperZ = await page.evaluate(id => window.__opencityTest.car(id).position[2], bumper);
   const now = await inspect(victim);
-  await photograph('bump-2-after', record, victim, now, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 3.6, lateral: 0.8 });
+  await photograph('bump-2-after', record, victim, now, [-0.9, 0.55, 0], [0.55, 0.84], flankView);
   const after = { victim: await inspect(victim), bumper: await inspect(bumper) };
   record.after = { victim: summary(after.victim), bumper: summary(after.bumper) };
   // The bump did touch: the rolling car was stopped by the parked one (its nose is at the victim's flank, z ~ origin + 0.9 + 2.2).
