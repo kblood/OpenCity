@@ -41,7 +41,7 @@ After Wave A, the coordinator merges and promotes:
 | B6 | **done** (dd22c37…5181f5a; wet grip on GameSystems `feature/opencity-wet-grip` f35edeb, integrate at the Wave A merge; left: fog, storms, seasons, reflections) Day/night, streetlights, working headlights, rain with wet grip | — | P12 + new |
 | B7 | Police escalation and "police know your car": witnesses describe the model and colour, a scanner voice, losing them by switching or respraying, spike strips, roadblocks with trucks, a heavy unit at 4★, a helicopter with a spotlight | A1 | new |
 | B8 | Smashable street props: lamp posts, hydrants that spray water, bins, benches, fences | A1 | new |
-| B9 | **running (Sol)** Crash replay and photo mode (last 20 s) | A3 | new |
+| B9 | **done** (75d7b08…a58c764; V replay, Z photo; explosion rewind unverified) Crash replay and photo mode (last 20 s) | A3 | new |
 
 ## Wave C: grow into a full open-world crime game (backlog, ordered)
 
@@ -84,6 +84,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-03: B9 is done (V replays 20 s on HIGH/MEDIUM/LOW, Z photo mode, 0.20 ms p95 recording; the 72 km/h wall replay shows the hood gone and the engine bay smoking). Back to four lanes (Opus A6b/B1, Sonnet A1, Sol C2, Sol A7c); B3 melee starts at the next free slot.
 - 2026-12-03: The user approved the A6 animations and asked for a skeleton rig with bend and rotation limits. A6b (joint limits) started on Opus as a fifth lane, because it works in a GameSystems worktree; B1 follows in the same lane. B3 melee and C6 motorbikes are now unblocked and queued.
 - 2026-12-03: A7b and A3b are done (fewer draws, darker near glass, the Aster reads as closed). The C3 21 FPS was the render wake policy, not emergency logic. A7c started (Sol): fix the HIGH/LOW p95 regression and render at the full rate whenever something visible moves.
 - 2026-12-03: C8 is done (ATMs, convenience and ammo shops, repair and respray bay, one registered car stored at Wren Flat; GPU, crash and tyre-shot smokes green again). B9 crash replay and photo mode started (Sol), since A3 is verified.
