@@ -23,8 +23,8 @@ try {
   page = await browser.newPage();
   page.setDefaultTimeout(18000);
   page.on('pageerror', error => console.error(error));
-  async function load(tier) {
-    await page.goto(new URL('?test=1&debug=1&seed=1704&quality=' + tier, server.resolvedUrls.local[0]).href);
+  async function load(tier, isolated = false) {
+    await page.goto(new URL('?test=1&debug=1&seed=1704&quality=' + tier + (isolated ? '&ambient=off' : ''), server.resolvedUrls.local[0]).href);
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0);
     await page.click('#capture');
     await page.waitForFunction(() => Boolean(document.pointerLockElement));
@@ -111,15 +111,21 @@ try {
   for (const [type, message] of ['Wallet dropped', 'Victim fled', 'Victim fought back'].entries()) {
     let aiming = false;
     try {
-      await load('HIGH');
-      await place([22, 0.16, 18]);
-      const person = await page.evaluate(type => window.__opencityTest.moneyFixture.person([22, 0.16, 20], type), type);
+      await load('HIGH', true);
+      await place([22, 0.16, 16.8]);
+      const person = await page.evaluate(type => {
+        window.__walletResults = [];
+        window.__opencity.on('economy:mugging-resolved', detail => window.__walletResults.push(detail));
+        return window.__opencityTest.moneyFixture.person([22, 0.16, 20], type);
+      }, type);
       await page.mouse.down({ button: 'right' });
       aiming = true;
       await page.evaluate(() => window.__opencityTest.aimAt([22, 1.45, 20]));
       await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent === 'Hands up');
       await snap('mugging-' + type);
-      await page.waitForFunction(text => document.querySelector('#vehicle-message').textContent === text, {}, message);
+      await page.waitForFunction(id => window.__walletResults.some(result => result.id === id), {}, person);
+      const result = await page.evaluate(id => window.__walletResults.find(item => item.id === id), person);
+      assert.equal(result.outcome, ['pay', 'flee', 'fight'][type]);
       await page.mouse.up({ button: 'right' });
       aiming = false;
       if (type === 0) {

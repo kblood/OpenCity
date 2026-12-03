@@ -873,6 +873,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     test.placePeople = positions => place(positions, 'hold');
     test.placeWalletPerson = (position, type) => {
       const [id] = place([position], 'hold');
+      for (const actor of actors) if (actor.id !== id && !actor.expired) expire(actor);
       fixtures[0].fixtureArchetype = ARCHETYPES[type];
       return id;
     };

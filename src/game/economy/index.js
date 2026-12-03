@@ -90,7 +90,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const pickupGeometry = new THREE.BoxGeometry(0.28, 0.11, 0.21);
   const pickupMaterial = new THREE.MeshStandardMaterial({ color: 0x87ed91, emissive: 0x1d582e });
   const pickups = [];
-  const direction = new THREE.Vector3(), offset = new THREE.Vector3(), end = new THREE.Vector3();
+  const direction = new THREE.Vector3(), offset = new THREE.Vector3(), end = new THREE.Vector3(), aimEnd = new THREE.Vector3();
   const mugging = createMugging(), holdup = createHoldup();
   const pedestrians = combat.pedestrians;
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
@@ -129,6 +129,11 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   function centered(point, cone) {
     offset.copy(point).sub(camera.position).normalize();
     return direction.dot(offset) >= cone;
+  }
+  function aimedPedestrian() {
+    aimEnd.copy(camera.position).addScaledVector(direction, 20);
+    const hit = combat.aimTrace(camera.position, aimEnd);
+    return hit?.kind === 'pedestrian' ? hit.id : null;
   }
   const subscriptions = [
     host.on('pedestrian:wallet-drop', ({ id, generation, position }) => {
@@ -265,20 +270,20 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
           const valid = target?.generation === held.generation &&
             Math.hypot(end.x - at.x, end.z - at.z) < (held.armed ? 11 : 2.7) &&
             sees(camera.position, end) &&
-            (!held.armed || armed && centered(end, 0.991));
+            (!held.armed || armed && (centered(end, 0.991) || aimedPedestrian() === held.id));
           const result = mugging.tick(time, valid);
           if (result) {
             pedestrians.demand(held.id, held.generation, result.outcome, at, life.time);
             if (result.outcome === 'pay') drop(pedestrians.claimWallet(held.id, held.generation), target.position);
             if (result.outcome !== 'cancel') message({ pay: 'Wallet dropped', flee: 'Victim fled',
               fight: 'Victim fought back', report: 'Victim called it in' }[result.outcome]);
+            host.emit('economy:mugging-resolved', { id: held.id, outcome: result.outcome });
           }
         } else if (!prompt && !aimClerk && time >= nextDemand && (armed || use)) {
           let target;
           if (armed) {
-            end.copy(camera.position).addScaledVector(direction, 20);
-            const hit = combat.aimTrace(camera.position, end);
-            if (hit?.kind === 'pedestrian') target = pedestrians.walletTarget(hit.id);
+            const id = aimedPedestrian();
+            if (id) target = pedestrians.walletTarget(id);
           } else {
             target = pedestrians.walletNearby(at).map(actor => pedestrians.walletTarget(actor.id, true)).filter(Boolean)
               .filter(person => {

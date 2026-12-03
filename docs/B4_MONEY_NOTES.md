@@ -23,7 +23,7 @@ ATMs, shops' inventories, and vehicle ownership are follow-up work.
 - The first hardware GPU smoke hit a minimap error during police response. The shared rerun after the B5 fix passed the full smoke, including all tiers, driving, combat, and police search and escape.
 - Crime smoke passed in the shared hardware rerun, including the assertions that ambient NPC crime leaves the player at zero stars. The first run stopped on the PIT deformation assertion.
 
-The read-only vendor sync check found 13 differences from the default GameSystems source in five extensions. The build used the checkout's existing vendor files.
+The latest read-only vendor sync check found 11 differences from the default GameSystems source across host, adapters, vehicle-dynamics, and vehicle-damage. The build used the checkout's existing vendor files.
 
 Reports are under `test-results/b4-money/`.
 
@@ -32,3 +32,5 @@ Reports are under `test-results/b4-money/`.
 I inspected the four hardware tier captures at the plaza and the later capture after the sign and wallet HUD fixes. The first captures showed mirrored sign backs and a cash counter overlapping the stars. The later capture showed legible sign backs, the garage bay, and the amount below the stars. The focused run on the RTX 3080 Ti also captured and I inspected the market from the front and from an oblique angle at every tier. The name, counter, and clerk stayed visible as the background simplified. The first input run showed the bag filling, the red alarm beacon, and a $96 rushed payout. After collecting it with **W**, the $75 hospital fee reduced $446 to $371. **K** and **L** restored $446. The hospital releases the pointer, and the smoke harness now recaptures it before testing arrest.
 
 The arrest retry showed the BUSTED screen beside an officer, charged $150, and respawned at the station. A patrol was in sight of the first respray attempt and the cash and star stayed unchanged.
+
+The successful respray then reduced $296 to $176 and cleared the active star. I inspected the capture of the repainted car in the bay and the empty star display.
