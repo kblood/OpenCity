@@ -24,7 +24,9 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });
   const session = await browser.target().createCDPSession();
-  report.gpu = (await session.send('SystemInfo.getInfo')).gpu.devices;
+  const { gpu } = await session.send('SystemInfo.getInfo');
+  report.gpu = gpu.devices;
+  report.renderer = gpu.auxAttributes?.glRenderer;
   const page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
   await page.evaluateOnNewDocument(() => {
@@ -56,6 +58,14 @@ try {
     await page.screenshot({ path: fileURLToPath(new URL(tier.toLowerCase() + '.png', out)) });
     await page.keyboard.press('q');
   }
+  await pressPad(4, 1);
+  await wait(() => document.querySelector('#weapon').textContent !== 'Holstered');
+  await pressPad(4, 0);
+  await pressPad(6, 1);
+  await wait(() => !document.querySelector('#crosshair').hidden);
+  await pressPad(6, 0);
+  await wait(() => document.querySelector('#crosshair').hidden);
+  report.padAim = true;
   await page.evaluate(pose => window.__opencity.player.teleport(pose), generateCity({ seed: 1704 }).spawns.player);
   await page.keyboard.down('s');
   await wait(() => !document.querySelector('#vehicle-prompt').hidden);

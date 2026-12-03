@@ -16,12 +16,12 @@ The four walking captures used Chromium with the NVIDIA GeForce RTX 3080 Ti at 1
 
 | Tier | Redraws | Rendered frames | Minimap CPU ms per rendered frame |
 | --- | ---: | ---: | ---: |
-| High | 10 | 64 | 0.022 |
-| Medium | 3 | 10 | 0.050 |
-| Low | 2 | 14 | 0.014 |
-| Minimal | 2 | 16 | 0.025 |
+| High | 11 | 69 | 0.016 |
+| Medium | 2 | 8 | 0.025 |
+| Low | 6 | 66 | 0.009 |
+| Minimal | 2 | 69 | 0.004 |
 
-These are short walking samples of synchronous JavaScript and Canvas 2D submission time. Compositor and GPU raster work are outside that measurement. The shorter tiers included warmup and have few rendered frames.
+These are short walking samples of synchronous JavaScript and Canvas 2D submission time. Compositor and GPU raster work are outside that measurement. Each sample started after 18 walking frames in that tier. Medium still had only eight rendered frames in its 1.2-second sample.
 
 The full hardware GPU smoke passed on the shared build with no page or asset errors. It exercised keyboard walking and driving, pointer-lock loss and Resume, and police pursuit and search. Its screenshots are in the OpenCity smoke results directory. The dedicated B5 test uses Chromium keyboard and mouse events plus a virtual standard-mapped gamepad.
 
@@ -29,6 +29,6 @@ The full crime smoke passed. The staged PIT case recorded contact and damage on 
 
 The MEDIUM city loop on seed 1704 passed after 66 simulated seconds. It reported zero anomalies or dropped samples, nine completed trips, and p50/p95 frame intervals of 17.5/17.6 ms. It generated no ambient crime incident during that window.
 
-The focused browser check confirmed that Esc froze physics steps, a click placed the waypoint, Resume displayed the GPS line, keyboard input drove the Aster, and the virtual controller covered 22.4 m before the waypoint cleared. High quality, inverted vertical look, and a forward-key remap persisted across reload. I inspected the pause-map and driving captures. The pause-map controls frame the city grid without covering it, and the Medium driving view shows a thin cyan ground line alongside the stronger minimap line.
+The focused browser check confirmed that Esc froze physics steps, a click placed the waypoint, Resume displayed the GPS line, keyboard input drove the Aster, and the virtual controller covered 22.4 m on a 26.0 m straight junction route before the waypoint cleared. The controller also drew a weapon, aimed on foot, and opened the pause menu. High quality, inverted vertical look, and a forward-key remap persisted across reload. I inspected the pause-map and driving captures. The pause-map controls frame the city grid without covering it, and the Medium driving view shows a thin cyan ground line alongside the stronger minimap line.
 
-The first browser route reached the marked junction via a detour in the lane graph. A subsequent GPS check with the same parked-car lane offsets confirmed that the refined route stays on the driver's approach inside the junction.
+The first browser route reached the marked junction via a detour in the lane graph. The final browser replay and a direct routing check with the city's parked-car lane offsets confirmed that the refined route stays on the driver's approach inside the junction.
