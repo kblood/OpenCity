@@ -11,7 +11,7 @@ const fields = [
   ['subtitles', 'Subtitles'],
 ];
 
-export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel }) {
+export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'pause-menu';
   dialog.setAttribute('aria-label', 'Pause menu');
@@ -67,6 +67,10 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
   }
   function show(next) {
     tab = next;
+    if (timeWeather && next === 'settings') {
+      weather.value = timeWeather.weather;
+      dayMinutes.value = timeWeather.daySeconds / 60;
+    }
     for (const page of pages) page.hidden = page.dataset.page !== tab;
     for (const button of dialog.querySelectorAll('[data-tab]:not([data-tab="resume"])')) {
       button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
@@ -159,6 +163,29 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
     });
     label.append(input);
     preference.append(label);
+  }
+  const weather = document.createElement('select');
+  const dayMinutes = document.createElement('input');
+  if (timeWeather) {
+    for (const [value, title] of [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']]) {
+      weather.add(new Option(title, value));
+    }
+    const weatherRow = document.createElement('label');
+    weatherRow.textContent = 'Weather';
+    weatherRow.append(weather);
+    weather.addEventListener('change', () => timeWeather.setWeather(weather.value));
+    const timeRow = document.createElement('label');
+    timeRow.textContent = 'Day length in real minutes';
+    dayMinutes.type = 'number';
+    dayMinutes.min = '1';
+    dayMinutes.max = '1440';
+    dayMinutes.step = 'any';
+    dayMinutes.addEventListener('change', () => {
+      if (dayMinutes.validity.valid) timeWeather.setDaySeconds(dayMinutes.valueAsNumber * 60);
+      dayMinutes.value = timeWeather.daySeconds / 60;
+    });
+    timeRow.append(dayMinutes);
+    preference.append(weatherRow, timeRow);
   }
   preference.append(soundPanel);
   const buttons = new Map();

@@ -8,7 +8,7 @@ const smooth = THREE.MathUtils.smoothstep;
 
 export function createTimeWeather({ scene, renderer, hemisphere, sun, params, now }) {
   const daySeconds = Number(params.get('daySeconds'));
-  const dayLength = daySeconds > 0 && Number.isFinite(daySeconds) ? daySeconds : 1440;
+  let dayLength = daySeconds > 0 && Number.isFinite(daySeconds) ? daySeconds : 1440;
   let hour = params.has('hour') && Number.isFinite(Number(params.get('hour'))) ? wrap(Number(params.get('hour'))) : 12;
   let weather = 'clear';
   let cloud = 0;
@@ -56,6 +56,8 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
     get dark() { return 1 - smooth(direction.y, -0.10, 0.18); },
     get hour() { return hour; },
     get weather() { return weather; },
+    get daySeconds() { return dayLength; },
+    setDaySeconds(value) { if (Number.isFinite(value) && value > 0) dayLength = value; },
     setWeather,
     setHour(value) { if (Number.isFinite(value)) hour = wrap(value); },
     tick(time) {

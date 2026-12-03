@@ -512,7 +512,7 @@ async function start() {
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake });
     navigationHud = mountNavigationHud({
-      city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel,
+      city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause(paused) {
         if (paused) {
           pausedAt = performance.now();
@@ -597,6 +597,12 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      window.__opencityTest.setEnvironment = ({ hour, weather }) => {
+        timeWeather.setHour(hour);
+        timeWeather.setWeather(weather);
+        dirty = true;
+        wake();
+      };
       scenarios.api.missionFixture = {
         wreck() {
           const id = missions.inspect().vehicle;
