@@ -31,6 +31,13 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
 
   await page.click('#capture');
   await waitFor(() => window.__opencity.getState().pointerLocked);
+  // Use the open plaza and hold the first target still while the aim camera settles.
+  // Other pedestrians stay active so the shot can still test the hearing response.
+  const [targetId] = await page.evaluate(() => {
+    window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
+    return window.__opencityTest.meleeTargets([[22, .16, 20.8], [24, .16, 20.8]]);
+  });
+  await waitFor(id => window.__opencity.player.getPose().grounded && window.__opencityTest.person(id)?.visible, targetId);
   await page.evaluate(() => {
     window.__combatEvents = {};
     window.__opencity.on('combat:player-died', event => { window.__combatEvents.death = event; });
@@ -42,7 +49,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
   await waitFor(() => !document.getElementById('crosshair').hidden && window.__opencity.combat.getState().drawn);
-  const target = (await snapshot()).pedestrians.actors.find(actor => actor.id === 'pedestrian-1');
+  const target = (await snapshot()).pedestrians.actors.find(actor => actor.id === targetId);
   const chest = [target.position[0], target.position[1] + 1.18, target.position[2]];
   await aimAt(chest);
   await capture('pistol');

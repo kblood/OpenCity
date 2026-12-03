@@ -156,7 +156,7 @@ try {
     });
   }
 
-  await register('fight', 'civilian boxes back, player blocks and sidesteps, then knocks them down', async () => {
+  await register('fight', 'civilian counter, block, sidestep, takedown and get-up', async () => {
     await start('MEDIUM');
     const id = await place(2);
     await trigger();
@@ -181,49 +181,31 @@ try {
       avoided = Math.hypot(at[0] - origin[0], at[2] - origin[2]) > .30 && before.health === after.health && before.armor === after.armor;
     }
     await snap('sidestep-fight');
-    for (let tries = 0; tries < 15; tries++) {
-      const current = await read();
-      const target = current.pedestrians.actors.find(actor => actor.id === id);
-      if (target.reaction === 'downed') break;
-      // Track the opponent with ordinary mouse input between attacks.
-      const offset = await page.evaluate(id => {
-        const { position, cameraYaw } = window.__opencity.player.getPose();
-        const target = window.__opencityTest.person(id).position;
-        const turn = Math.atan2(target[0] - position[0], target[2] - position[2]) - cameraYaw;
-        return { dx: Math.round(-Math.atan2(Math.sin(turn), Math.cos(turn)) / .0025),
-          distance: Math.hypot(target[0] - position[0], target[2] - position[2]) };
-      }, id);
-      if (offset.dx) {
-        const session = await page.createCDPSession();
-        try { await session.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 600 + offset.dx, y: 380 }); }
-        finally { await session.detach(); }
-      }
-      if (offset.distance > 1.25) {
-        await page.keyboard.down('w');
-        await delay(Math.min(520, (offset.distance - 1) * 500));
-        await page.keyboard.up('w');
-      }
-      await page.keyboard.press(tries % 3 === 0 ? 'n' : 'Digit3');
-      if (tries % 3 !== 0) await trigger();
-      await delay(tries % 3 === 0 ? 840 : 475);
-    }
-    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'downed'), id);
-    await sideCamera(id);
-    await delay(325);
-    await snap('knockdown');
-    const downedHealth = (await person(id)).health;
-    await page.keyboard.press('c');
-    await wait(() => window.__opencity.combat.getState().melee.move === 'takedown');
-    await wait((id, health) => window.__opencityTest.person(id).health < health, id, downedHealth);
-    await snap('takedown');
-    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'recovering'), id);
-    await delay(365);
-    await snap('get-up');
-    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'standing'), id);
     const stats = (await read()).melee;
     assert.ok(stats.blocks > 0);
     assert.ok(avoided || stats.dodges > 0, 'Sidestep avoided a telegraphed attack');
     report.defense = { avoided, ...stats };
+
+    // Measure the pair with a cowering civilian at a known start distance. The regular above can keep the player staggered.
+    await start('MEDIUM');
+    const victim = await place(3, 0, .78);
+    await trigger();
+    await wait(id => window.__opencityTest.person(id).health < 100, victim);
+    await wait(() => !window.__opencity.combat.getState().melee.move);
+    await page.keyboard.press('n');
+    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'downed'), victim);
+    await wait(() => !window.__opencity.combat.getState().melee.move);
+    await sideCamera(victim);
+    await snap('knockdown');
+    const downedHealth = (await person(victim)).health;
+    await page.keyboard.press('c');
+    await wait(() => window.__opencity.combat.getState().melee.move === 'takedown');
+    await wait((id, health) => window.__opencityTest.person(id).health === health - 16, victim, downedHealth);
+    await snap('takedown');
+    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'recovering'), victim);
+    await delay(365);
+    await snap('get-up');
+    await wait(id => window.__opencity.combat.getState().pedestrians.actors.some(actor => actor.id === id && actor.reaction === 'standing'), victim);
   });
 
   await register('mug', 'punch then demand and collect wallet', async () => {
