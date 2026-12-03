@@ -175,15 +175,19 @@ const summary = info => info && { health: info.health, engineDamage: info.engine
 const launch = (id, speed) => page.evaluate((id, speed) => window.__opencityTest.launchCar(id, speed), id, speed);
 const firstDamage = (log, id) => log.find(item => item.event === 'vehicle:damaged' && item.id === id);
 
-async function flankSetup(gap) {
+async function openPlaza(entries, watch, z = 0) {
   // Keep the approach between the market and armory and inside the level plaza pavement.
-  const x = 3.8, z = -4;
+  const x = 3.8;
   const { cars, origin } = await fixture('vehicle-crash', {
-    cars: [{ modelId: 'aster_sedan', at: [x, z], yaw: Math.PI / 2 },
-      { modelId: 'vireo_coupe', at: [x, z + gap], yaw: Math.PI }],
-    watch: [x - 4, z - 3.5],
+    cars: entries.map(car => ({ ...car, at: [x + car.at[0], z + car.at[1]] })),
+    watch: [x + watch[0], z + watch[1]],
   });
   return { cars, origin: [origin[0] + x, origin[1], origin[2] + z] };
+}
+
+function flankSetup(gap) {
+  return openPlaza([{ modelId: 'aster_sedan', at: [0, 0], yaw: Math.PI / 2 },
+    { modelId: 'vireo_coupe', at: [0, gap], yaw: Math.PI }], [-4, -3.5], -4);
 }
 
 // ---- Case 1: a car rams the flank of a parked car at ~40 km/h ----
@@ -230,7 +234,7 @@ async function bumpCase() {
   Object.assign(record, { victim, bumper, targetKmh: 4 });
   await clearLog();
   const pose = { position: origin, quaternion: [0, Math.SQRT1_2, 0, Math.SQRT1_2] };
-  await photograph('bump-1-before', record, victim, pose, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 4.2, lateral: 1.1 });
+  await photograph('bump-1-before', record, victim, pose, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 3.6, lateral: 0.8 });
   await launch(bumper, 1.2);
   // Rolls ~4.5 m at 1.2 m/s and touches the flank, then stops against it. Wall-clock time buys less simulation on a slow renderer,
   // so wait for the car to arrive (bounded) instead of for a fixed time, then let it settle against the flank.
@@ -239,7 +243,7 @@ async function bumpCase() {
   const log = record.events = await events();
   record.finalBumperZ = await page.evaluate(id => window.__opencityTest.car(id).position[2], bumper);
   const now = await inspect(victim);
-  await photograph('bump-2-after', record, victim, now, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 4.2, lateral: 1.1 });
+  await photograph('bump-2-after', record, victim, now, [-0.9, 0.55, 0], [0.55, 0.84], { distance: 3.6, lateral: 0.8 });
   const after = { victim: await inspect(victim), bumper: await inspect(bumper) };
   record.after = { victim: summary(after.victim), bumper: summary(after.bumper) };
   // The bump did touch: the rolling car was stopped by the parked one (its nose is at the victim's flank, z ~ origin + 0.9 + 2.2).
@@ -258,19 +262,19 @@ async function bumpCase() {
 // ---- Case 2: head-on at ~50 km/h each ----
 async function headOnCase() {
   const record = caseRecord('head-on');
-  const { cars: [a, b], origin } = await fixture('vehicle-crash', {
-    cars: [{ modelId: 'aster_sedan', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI }],
-    watch: [-5, 0.5] });
+  const { cars: [a, b], origin } = await openPlaza([
+    { modelId: 'aster_sedan', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI },
+  ], [-5, .5]);
   Object.assign(record, { a, b, targetKmhEach: 50 });
   await clearLog();
   await frame([origin[0], origin[1] + 0.7, origin[2]], [-1, 0], { distance: 7.5, lateral: 0.6 });
   await shot('head-on-1-before', record);
-  await launch(a, 50 * KMH);
-  await launch(b, 50 * KMH);
-  await wait(id => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === id), a);
+  await page.evaluate((ids, speed) => ids.forEach(id => window.__opencityTest.launchCar(id, speed)), [a, b], 50 * KMH);
+  await wait((a, b) => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === a && item.other === b), a, b);
   await settle([a, b]);
   const log = record.events = await events();
-  const hits = { a: firstDamage(log, a), b: firstDamage(log, b) };
+  const hits = { a: log.find(item => item.event === 'vehicle:damaged' && item.id === a && item.other === b),
+    b: log.find(item => item.event === 'vehicle:damaged' && item.id === b && item.other === a) };
   assert.ok(hits.a && hits.b, 'both cars report vehicle:damaged');
   record.impactSpeedKmh = Math.round(Math.max(...log.filter(item => item.event === 'vehicle:impact').map(item => item.speed)) * 3.6 * 10) / 10;
   const contacts = { a: localOf(hits.a.pose, hits.a.point), b: localOf(hits.b.pose, hits.b.point) };
@@ -278,7 +282,8 @@ async function headOnCase() {
   const after = {};
   for (const [key, id, label] of [['a', a, 'aster'], ['b', b, 'halden']]) {
     const now = await inspect(id);
-    await photograph(`head-on-${key === 'a' ? 2 : 3}-after-${label}`, record, id, now, contacts[key], [-0.3, key === 'a' ? 0.95 : -0.95], { distance: 3.0, lateral: 0.9, lift: 0.9 }, [key === 'a' ? b : a]);
+    await photograph(`head-on-${key === 'a' ? 2 : 3}-after-${label}`, record, id, now, contacts[key], [-0.88, key === 'a' ? 0.48 : -0.48],
+      { distance: 2.45, lateral: 0.45, lift: 0.9 }, [key === 'a' ? b : a]);
     after[key] = await inspect(id, ['Bumper_Front', 'Hood', 'Glass_Windshield']);
   }
   record.after = { a: summary(after.a), b: summary(after.b) };
@@ -304,15 +309,34 @@ async function trafficCase() {
   for (const role of ['rammer', 'victim']) {
     const run = record.runs[role] = {};
     await clearLog();
-    const setup = await fixture('traffic-crash', { role, gap: role === 'rammer' ? 8 : 14, speed: 15 });
+    // Stage both cars at rest in the same lane. Give the striking car speed just before contact,
+    // so the traffic controller has no approach in which to brake or steer around the other car.
+    const setup = await page.evaluate(role => {
+      const test = window.__opencityTest;
+      const setup = test.run('traffic-crash', { role, gap: 5.6, speed: 0 });
+      const { start: [x, y, z], heading: [dx, , dz], traffic, other } = setup;
+      // Start upstream of the seed's queued traffic at the next intersection.
+      for (const id of [traffic, other]) {
+        const [px, py, pz] = test.car(id).position;
+        test.placeCar(id, [px - 7 * dx, py, pz - 7 * dz], setup.yaw);
+      }
+      window.__opencity.player.teleport({ position: [x - 7 * dx + 5.5 * dz, y, z - 7 * dz - 5.5 * dx], yaw: setup.yaw });
+      test.launchCar(role === 'rammer' ? traffic : other, role === 'rammer' ? 15 : 17);
+      return setup;
+    }, role);
     const { traffic, other } = setup;
     Object.assign(run, { traffic, other, heading: setup.heading });
-    const before = { traffic: await inspect(traffic), other: await inspect(other) };
-    run.trafficBody = { tier: before.traffic.lod, ambient: before.traffic.ambient, speed: before.traffic.speed };
-    // Traffic is already moving and the crash is under a second away, so there is no time for a pre-crash photograph (or even a
-    // reliable pre-crash dent count); the after shots carry the evidence.
-    if (role === 'victim') await launch(other, 25);
-    await wait(id => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === id), role === 'rammer' ? other : traffic);
+    const trafficBody = await page.evaluate(id => window.__opencityTest.car(id), traffic);
+    run.trafficBody = { tier: trafficBody.tier, ambient: trafficBody.ambient, speed: trafficBody.speed };
+    assert.ok(trafficBody.ambient && trafficBody.physicalMassKg > 0, `${role}: the traffic car has no dynamics body`);
+    try {
+      await wait((a, b) => window.__crash.some(item => item.event === 'vehicle:damaged' && item.id === a && item.other === b),
+        role === 'rammer' ? other : traffic, role === 'rammer' ? traffic : other);
+    } catch (error) {
+      run.events = await events();
+      run.final = { traffic: await inspect(traffic), other: await inspect(other) };
+      throw error;
+    }
     await settle([traffic, other]);
     const log = run.events = await events();
     const pairDamage = (id, partner) => log.find(item => item.event === 'vehicle:damaged' && item.id === id && item.other === partner);
@@ -335,7 +359,7 @@ async function trafficCase() {
       else {
         try {
           await photograph(name, record, ids[key], now, contacts[key], outward(now, contacts[key]),
-            { distance: 3.0, lateral: 0.9, lift: 0.9 }, [ids[key === 'traffic' ? 'other' : 'traffic']]);
+            { distance: 2.35, lateral: 0.9, lift: 0.9 }, [ids[key === 'traffic' ? 'other' : 'traffic']]);
         } catch (error) { (run.unphotographed ??= []).push(`${name}: ${error.message}`); }
       }
       const parts = ['Bumper_Front', 'Bumper_Rear', 'Hood', 'Trunk'];
@@ -344,7 +368,7 @@ async function trafficCase() {
       // Follow its current pose long enough for the accumulated dent to replay on LOD0.
       for (let chase = 0; chase < 6 && !after[key].dent; chase++) {
         const pose = await inspect(ids[key]);
-        await frame(worldOf(pose, contacts[key]), outward(pose, contacts[key]), { distance: 3, lateral: 0.5, lift: 0.9 });
+        await frame(worldOf(pose, contacts[key]), outward(pose, contacts[key]), { distance: 2.35, lateral: 0.5, lift: 0.9 });
         await page.waitForFunction(id => window.__opencityTest.visualLod(id) === 0, { polling: 80, timeout: 4_000 }, ids[key]).catch(() => {});
         after[key] = await inspect(ids[key], parts);
       }
@@ -366,7 +390,7 @@ async function trafficCase() {
       try {
         if (pose.speed > 1) throw new Error(`still moving (${pose.speed.toFixed(1)} m/s)`);
         await photograph(`traffic-${role}-4-secondary`, record, secondary, pose, contact, outward(pose, contact),
-          { distance: 3.0, lateral: 0.9, lift: 0.9 }, [traffic]);
+          { distance: 2.35, lateral: 0.9, lift: 0.9 }, [traffic]);
       } catch (error) { (run.unphotographed ??= []).push(`secondary ${secondary}: ${error.message}`); }
       run.secondary = { id: secondary, contact, zone: secondaryHit.zone, ...summary(await inspect(secondary, ['Bumper_Rear', 'Trunk'])) };
       assert.ok(run.secondary.dentedMeshes > 0, `${role}: the ambient car that was shoved into (${secondary}) shows no dent`);
