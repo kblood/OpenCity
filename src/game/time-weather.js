@@ -16,7 +16,8 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
   let last = now;
   const direction = new THREE.Vector3();
   const moon = new THREE.DirectionalLight('#a5bdff');
-  scene.add(moon, moon.target);
+  const ambient = new THREE.AmbientLight('#a6b6d5');
+  scene.add(moon, moon.target, ambient);
   const clock = document.createElement('time');
   clock.setAttribute('aria-label', 'City time');
   clock.style.cssText = 'position:absolute;top:12px;right:16px;color:white;text-shadow:0 1px 3px black;pointer-events:none;z-index:1';
@@ -80,6 +81,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
       sun.intensity = 2.5 * smooth(direction.y, -0.02, 0.42) * (1 - cloud * 0.78);
       moon.intensity = (1 - daylight) * (0.53 - cloud * 0.29);
       moon.position.copy(direction).multiplyScalar(-60);
+      ambient.intensity = 0.15 - daylight * 0.12;
       hemisphere.intensity = 0.42 + daylight * (1.73 - cloud * 0.57);
       renderer.toneMappingExposure = 0.92 + daylight * 0.20;
       streaks.count = Math.round(({ HIGH: 700, MEDIUM: 360, LOW: 170, MINIMAL: 65 }[tier] ?? 65) * rain);
@@ -114,6 +116,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
       }
     },
     dispose() {
+      ambient.removeFromParent();
       moon.removeFromParent();
       moon.target.removeFromParent();
       splashes.removeFromParent();
