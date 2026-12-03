@@ -58,9 +58,27 @@ const WHEEL_NODES = WHEEL_NAMES.flatMap(label => [`Steer_${label}`, `Wheel_${lab
 // `?farGlass=off` keeps the far-LOD windows opaque (the original look, for before/after comparisons of the hidden-driver bug).
 const FAR_GLASS = visualParams.get('farGlass') !== 'off';
 const NEAR_GLASS = visualParams.get('test') !== '1' || visualParams.get('nearGlass') !== 'off';
+const WARM_DAMAGE = visualParams.get('test') !== '1' || visualParams.get('damageWarmup') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
+
+function crackedGlassStage(source, rig, quality) {
+  const parts = rig?.parts.filter(part => part.kind === 'glass') ?? [];
+  const root = new THREE.Group();
+  const zones = {};
+  for (const part of parts) {
+    const pane = source.getObjectByName(part.node);
+    if (!pane) continue;
+    root.add(pane.clone(true));
+    for (const zone of [part.zone].flat()) zones[zone] = part.open;
+  }
+  if (!root.children.length) return null;
+  // Use the real damage path so the map, projected UVs and material flags match gameplay.
+  const damage = createDamageVisual({ THREE, root, rig: { parts }, quality });
+  damage.apply({ health: 1 }, zones);
+  return { root, damage };
+}
 
 // Compares a dented clone with its pristine source node by node. Returns the displaced vertices' centroid and mean
 // displacement in the clone's own (model) space; dents leave untouched geometry shared with the source.
@@ -106,6 +124,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const loader = new GLTFLoader();
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
   const sourceRoots = new WeakMap();
+  const warmedDamage = [];
   let disposed = false;
 
   function source(file) {
@@ -168,12 +187,12 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         const lods = quality === 'MINIMAL' ? [2, 1] : [2, 1, 0];
         for (const lod of lods) {
           const file = vehicleModelFile(definition, lod);
-          if (!files.has(file)) files.set(file, new Set());
-          if (lod > 0) files.get(file).add(simplifyFarWheels(id, lod));
+          if (!files.has(file)) files.set(file, { id, variants: new Set() });
+          if (lod > 0) files.get(file).variants.add(simplifyFarWheels(id, lod));
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
-      const pending = Array.from(files, ([file, variants]) => source(file).then(root => ({ root, variants })).catch(() => {
+      const pending = Array.from(files, ([file, entry]) => source(file).then(root => ({ root, ...entry })).catch(() => {
         // Leave normal LOD selection free to retry a failed speculative load.
         if (!disposed) sources.delete(file);
         return null;
@@ -188,6 +207,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             const staged = batches.warm(asset.root, simplified);
             try { yield staged; }
             finally { staged.clear(); }
+          }
+          if (WARM_DAMAGE && quality !== 'MINIMAL') {
+            const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality);
+            if (cracked) {
+              // Keep a material reference so Three retains the compiled programs.
+              warmedDamage.push(cracked.damage);
+              yield cracked.root;
+            }
           }
         }
       })();
@@ -390,6 +417,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       debris.dispose();
       debrisRoot.removeFromParent();
       batches?.dispose();
+      for (const damage of warmedDamage) damage.dispose();
+      warmedDamage.length = 0;
       for (const resource of resources) resource.dispose();
       resources.clear();
       sources.clear();
