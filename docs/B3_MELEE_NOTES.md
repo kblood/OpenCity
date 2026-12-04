@@ -47,3 +47,50 @@ The [MEDIUM side guard](../test-results/b3-melee/guard-side-medium.png) shows th
 
 - OpenCity `c6b367f`, `b546d5f`, `8c02ac8`, `b42060b`, `90b3bea`, `c173c79`, `62b9825`, `8947a18`, `d377092`.
 - GameSystems `feature/opencity-melee` worktree `../temp/gs-melee` with `542f573`, `7ace148`, `760569d`, `5334c2d`, `f910d34`, `05748b7`, joint-limit merge `f6f2906`, and `552c91f`.
+
+## B3b melee polish
+
+The original side guard capture shows the player in orange with both fists raised. The teal shopper is cowering after the punch. The shopper now bends their knees and shields their face. The civilian boxing fixture uses a regular who fights back, so it can show the opponent's stance between attacks. [Original MEDIUM guard](../test-results/b3-melee/guard-side-medium.png) · [B3b MEDIUM guard](../test-results/b3b-melee/fight/guard-side-medium.png)
+
+The ready and block poses use slightly bent knees, staggered feet, a slight forward lean and hands near the chin. A stationary fighter uses the authored leg stance, and a moving fighter blends it into locomotion. The player holds a ready stance briefly after unarmed attacks and after releasing block. The punches use different shoulder turns and retain the other hand as cover. The kick and sidestep keep a support leg, and the pistol-whip uses a close, bent-arm swing. Melee knockdowns and get-ups share the keyed pose layer between the player and pedestrians. Each tier retains its pose sampling rate. Every sampled combat pose applies the full joint-limit profile and checks boot clearance after blending.
+
+A takedown uses a downed opponent as its anchor. The player's physical capsule eases toward a point 1.11 m from the victim, and the player turns toward the victim during wind-up. The path checks the city and vehicle surfaces, requires walkable ground at the anchor, and checks planar body clearance before contact. The striking arm extends through that clearance. The contact window, damage and stamina cost are unchanged.
+
+The parked-car failure came from counting the currently loaded theft targets against a citywide refill cap. The refill now counts eligible cars in the original kerb pool across loaded and unloaded tiles. The nearby theft query still checks tile residency. District cars have their own slots. The smoke checks the population and then saves the kerb set, steals and refills again, and quick-loads to compare the original IDs.
+
+The OpenCity test suite passed 558 tests. The GameSystems melee timeline suite passed five tests. The two character shapes were sampled across every move and tier, including both sidestep directions. The tests found zero joint-limit or sole-clearance violations. The slow-frame check verifies that the ready pose starts when recovery completes, even when the swing consumes several long frames.
+
+The hardware capture run recorded four successful takedowns on an NVIDIA GeForce RTX 3080 Ti using ANGLE Direct3D 11. The actors began 0.78 m apart and were 1.109 to 1.110 m apart at the captured contact pose. The attack removes 16 health. I inspected the side and three-quarter views for body clearance. The attacker keeps the front boot down and reaches toward the kneeling opponent while their trunks and legs have visible space between them. The get-up transfers weight to the front boot before the rear knee rises. The front pair view has normal camera occlusion. The isolated front views of the opponent and get-up temporarily hide the foreground player model. The same live animation sample supplies the three views.
+
+The guard side view makes the stagger and knee bend clearest. The free hand stays up through the jab, cross and hook. The cross turns farther through the torso, and the hook keeps a visibly bent elbow from the front and three-quarter views. The kick keeps its supporting boot down with a modest backward lean. The sidestep lifts one boot and keeps the fists up. The pistol is visible in the striking hand through the whip. The side block capture shows the regular's strike arriving in front of the player's raised forearms.
+
+I reviewed 144 before and 144 after screenshots across the four tiers. The comparison sheets include front, side and three-quarter views for each pose. The MEDIUM and MINIMAL baseline retakes cap long animation frame intervals at 50 ms so a slow frame cannot skip the combo input window. The after captures and gameplay smoke use the normal clock. [MEDIUM](../test-results/b3b-melee/medium-review.png) · [HIGH](../test-results/b3b-melee/high-review.png) · [LOW](../test-results/b3b-melee/low-review.png) · [MINIMAL](../test-results/b3b-melee/minimal-review.png)
+
+## B3b verification
+
+The coordinator's three problems, in order: the guard is now a boxing stance (side view above), the takedown keeps the two bodies about 1.11 m apart with visible space between them, and the parked-car refill had a real counting bug rather than a wrong fixture, fixed in `51fc0f8`.
+
+Final hardware verification, on the RTX 3080 Ti with ANGLE Direct3D 11, after the last source change:
+
+- `npm test`: 563 tests passed.
+- `npm run build`: passed (the sync step reported zero differences across 20 extensions).
+- Crime smoke: passed fully. The refill case stole `aster-3`, `aster-17` brought the pool back to nine, and the second theft and quick-load restored the saved kerb set of 14 cars (the restored car and the removed replacement differ per run, for example `aster-5` and `aster-18`). In that run the PIT contact was only 7.7 km/h and left no dents, which the check accepts; an earlier run of the same smoke showed dents on both cars. [Crime smoke report](../test-results/b3b-melee/crime/report.json)
+- Combat smoke: passed seven checks. [Combat smoke report](../test-results/b3b-melee/combat/report.json)
+- Melee player check (`scripts/b3-melee-smoke.mjs`): passed all nine checks with real mouse and keyboard input. [Fight report](../test-results/b3b-melee/fight/report.json)
+- 300 s MEDIUM city loop at seed 1704: passed. It ran 307.5 s, p95 16.8 ms, zero hard anomalies, eight stuck episodes and two long states under the soft limits, one flipped car, and one parked-car refill. [City loop summary](../test-results/city-loop/2026-12-03T21-54-31.932Z/summary.json)
+
+### Flaky smoke fixtures found on the way
+
+Two smoke checks failed intermittently while the machine was shared with other lanes. Neither was a game regression, and both fixtures are now deterministic:
+
+- **Combat smoke pistol shot.** The staged target was a person from `meleeTargets`, whose archetype depends on how often the slot was recycled. When it came out as a regular, the regular walked up and punched the player for aiming a gun at them, and the shot never landed on the target (or hit another pedestrian). The smoke now stages a student with `moneyFixture.person` and waits for a clear line before firing.
+- **Sidestep in the civilian boxing check.** The regular's jab opens contact 145 ms after its swing event and the sidestep evades from 35 ms. A key press from the test process takes longer than that on a loaded GPU host, so the punch landed and the player was stunned again by the next one. The key is now dispatched inside the page on the swing event, the test waits until the player is standing, and it hits the regular again if the 13 s fight window ran out.
+
+One existing behaviour is left alone: a regular that jabs every 0.8 to 1.2 s can keep a player who has already taken two hits destabilised, so a missed first sidestep tends to cascade. A grace period after a hit is a balance decision, not a polish one.
+
+The smokes need the shared build lock like every other lane. During this pass another lane's long batch held it for more than an hour, so the runs queued behind it.
+
+### B3b commits
+
+- OpenCity `51fc0f8` (kerb refill count), `979a799` (takedown anchor, grounded poses), `a00974e`, `14920d6`, `40fa1b9`, `c38f9df`, `b4e54f3`, `f111e90` (capture and ready-stance fixtures), `c0216af`, `4636e47` (deterministic player checks).
+- GameSystems `feature/opencity-melee` worktree `../temp/gs-melee` with `ac7f82a` (grounded stances and reactions), `994b986` (takedown contact height) and `ecf7d1d` (face-shielding civilian reactions).
