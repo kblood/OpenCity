@@ -166,15 +166,41 @@ try {
     await snap('civilian-counter');
     await page.mouse.up({ button: 'right' });
     let avoided = false;
-    const swings = id => window.__b3.filter(event => event.type === 'combat:melee-swing' &&
-      event.source === 'pedestrian' && event.id === id && event.kind !== 'dodge').length;
+    // The jab opens its contact window 145 ms after the swing event and the sidestep evades from 35 ms,
+    // so the sidestep key is dispatched inside the page on the swing event. A round trip from the test
+    // process adds enough delay on a loaded GPU host to let the first punch land.
+    await page.evaluate(id => {
+      window.__b3Dodge = false;
+      window.__opencity.on('combat:melee-swing', event => {
+        if (!window.__b3Dodge || event.source !== 'pedestrian' || event.id !== id || event.kind === 'dodge') return;
+        window.__b3Dodge = false;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Comma', key: ',', bubbles: true }));
+      });
+    }, id);
     for (let tries = 0; tries < 4 && !avoided; tries++) {
-      const previous = await page.evaluate(swings, id);
-      const before = await read();
-      const origin = await page.evaluate(() => window.__opencity.player.getPose().position);
-      await wait((id, previous) => window.__b3.filter(event => event.type === 'combat:melee-swing' &&
-        event.source === 'pedestrian' && event.id === id && event.kind !== 'dodge').length > previous, id, previous);
-      await page.keyboard.press(',');
+      let before, origin;
+      // A civilian stops fighting 13 s after the last punch. Hit them again when that happens so the test
+      // measures the sidestep and not how long the earlier waits took.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        await wait(() => { const melee = window.__opencity.combat.getState().melee; return !melee.move && melee.reaction === 'standing'; });
+        if (!(await person(id)).mode.includes('fight')) {
+          await trigger();
+          await wait(id => window.__opencityTest.person(id).mode.includes('fight'), id);
+          await wait(() => { const melee = window.__opencity.combat.getState().melee; return !melee.move && melee.reaction === 'standing'; });
+        }
+        before = await read();
+        origin = await page.evaluate(() => {
+          window.__b3Dodge = true;
+          return window.__opencity.player.getPose().position;
+        });
+        try {
+          await wait(() => !window.__b3Dodge);
+          break;
+        } catch (error) {
+          if (attempt === 2) throw error;
+          await page.evaluate(() => { window.__b3Dodge = false; });
+        }
+      }
       await delay(440);
       const after = await read();
       const at = await page.evaluate(() => window.__opencity.player.getPose().position);

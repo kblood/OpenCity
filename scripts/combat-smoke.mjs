@@ -31,12 +31,13 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
 
   await page.click('#capture');
   await waitFor(() => window.__opencity.getState().pointerLocked);
-  // Use the open plaza and hold the first target still while the aim camera settles.
-  // Other pedestrians stay active so the shot can still test the hearing response.
-  const [targetId] = await page.evaluate(() => {
+  // Use the open plaza and hold one student still while the aim camera settles. A regular would walk up and fight a
+  // player who aims at them, and the archetype of a staged person depends on how often that slot was recycled.
+  const stagedIds = await page.evaluate(() => {
     window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
-    return window.__opencityTest.meleeTargets([[22, .16, 20.8], [24, .16, 20.8]]);
+    return [window.__opencityTest.moneyFixture.person([22, .16, 20.8], 1)];
   });
+  const [targetId] = stagedIds;
   await waitFor(id => window.__opencity.player.getPose().grounded && window.__opencityTest.person(id)?.visible, targetId);
   await page.evaluate(() => {
     window.__combatEvents = {};
@@ -65,6 +66,21 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
     };
     track();
   }, target.id);
+  // An ambient pedestrian can cross the line of fire; the shot must reach the staged target, so wait for a clear line.
+  await waitFor((id, staged) => {
+    const state = window.__opencity.combat.getState();
+    const target = state.pedestrians.actors.find(actor => actor.id === id);
+    const [px, , pz] = window.__opencity.player.getPose().position;
+    if (!target) return false;
+    const [tx, , tz] = target.position;
+    const length = Math.hypot(tx - px, tz - pz) || 1;
+    return state.pedestrians.actors.every(actor => {
+      if (!actor.visible || actor.id === id || staged.includes(actor.id)) return true;
+      const t = ((actor.position[0] - px) * (tx - px) + (actor.position[2] - pz) * (tz - pz)) / (length * length);
+      if (t < -.1 || t > 1.1) return true;
+      return Math.hypot(px + (tx - px) * t - actor.position[0], pz + (tz - pz) * t - actor.position[2]) > 1;
+    });
+  }, targetId, stagedIds);
   await clickTrigger();
   await waitFor(() => Boolean(window.__combatEvents.firstShot));
   const hit = await page.evaluate(() => window.__combatEvents.firstShot);
