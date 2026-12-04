@@ -34,9 +34,50 @@ height. A side impact is a hit by the other car's upper box on the upper box, ab
 it. In a plan-view overlap test the 45 km/h T-bone rolls the struck car onto its roof (upright -1.00, 1.6 m) or lifts the rammer 0.5 m
 on every road model and tier (Jolt, vehicle-dynamics directly). Rear-end and oncoming hits barely show it.
 
-**Fix.** `src/game/vehicles/collider-tuning.js` lowers the clearance to 27 % through the per-car `tuning` of `dynamics.add` (the vendor
-definitions are untouched; the box truck ships 20 %). Upright >= 0.97 and lift <= 0.11 m in every case (`tests/collider-tuning.test.js`).
-Cannon still rolls a T-boned car (its contact solver differs); that backend is the fallback.
+**Fix.** `src/game/vehicles/collider-tuning.js` lowers the clearance to 24 % through the per-car `tuning` of `dynamics.add` (the vendor
+definitions are untouched; the box truck ships 20 %). Upright >= 0.99 and lift <= 0.06 m on Jolt (`tests/collider-tuning.test.js`).
+
+**Cannon.** The clearance fix is not enough there: a T-bone at 58 km/h or more still rolls a light coupe onto its roof and lifts the
+rammer. It is a contact-solver roll spike (the centre of mass, belly length, inertia, friction and solver iterations were tried and do
+nothing), so `configureCannon` in `src/game/physics.js` caps the roll and pitch rate of every vehicle body at 2 rad/s after each step.
+Yaw and spin about the vertical axis are free. `tests/collider-tuning.test.js` T-bones vireo_coupe, mote_hatch and halden_suv at 45 and
+60 km/h on both backends (upright > 0.9, lift < 0.3 m); the 60 km/h cannon coupe fails with the cap removed.
+
+## Verification (final tree, hardware GPU RTX 3080 Ti, real keyboard input)
+
+`npm test` 570/570, `npm run build` ok, `vehicle-crash-smoke` (side, head-on, traffic, pursuit, bump) all PASS, `player-crash-smoke` on
+Jolt and cannon exit 0 (parked, wall, traffic and truck at 40/70 km/h: no lift, 3.2 to 5.7 m separation; reverse works), the 300 s MEDIUM
+city loop at seed 1704 passes every hard and soft rule, and `traffic-occupants-smoke` reports 0 cars without a visible driver over
+164 (MEDIUM), 206 (HIGH), 55 (LOW) and 68 (MINIMAL) in-view samples.
+
+`passthrough-smoke` (parked, moving, stopped, police and truck targets at 30 and 60 km/h, all four tiers, one trial per cell, a
+cell is retried up to 3 times when it never touched the target or touched it below 60 % of the run speed):
+
+| backend | trials | solid | pass-through / ride-over | inconclusive |
+|---|---|---|---|---|
+| Jolt | 40 | 34 | 2 (head-on, see limits) | 4 (2 chase timeouts, 2 grazes) |
+| cannon | 40 | 30 | 0 | 10 (6 chase timeouts, 4 grazes) |
+| cannon, truck only, 2 trials per cell | 16 | 14 | 0 | 2 (grazes) |
+| cannon, side impacts (vireo_coupe, mote_hatch at 30 and 60), all tiers | 16 | 16 | 0 | 0 |
+
+`--targets=side` runs the T-bone on the open plaza from a 20 m run-up and reboots the page for every trial (the plaza is small, so the
+wrecks and the damaged player car of one trial would skew the next). `--targets=tolvan` does the same for the truck fixture. Two
+harness bugs had inflated the earlier results and are fixed: the player's own car could be picked as the "parked" target, and a second
+truck fixture spawned inside the first one's wreck.
+
+**Limits, stated plainly.**
+* A head-on ram into an oncoming car at 60 km/h closes at about 80 km/h. On Jolt it overlaps for a moment and lifts the noses 0.3 to
+  0.5 m in the node probe; in the browser 2 of ~20 head-on trials went past the limit (HIGH police: lift, depth 1.36 m; LOW moving: depth
+  1.70 m, the target's body attached while the cars were closing). The run before found none. Not fixed.
+* A "chase" target (police, moving traffic) sometimes drives out of reach and the trial times out; these cells are inconclusive, not solid.
+* The cannon truck fixture at LOW and MINIMAL reports a first-contact speed of 1.6 to 3.1 m/s although the HUD shows a 44 km/h impact and the
+  overlap is -0.07 m; the sampler's contact event fires early there. Counted inconclusive.
+* The run-up is a launch at 95 % of the target speed 20 to 62 m away, not a drive from rest.
+* The coordinator's reports of a sunk parked target on cannon and of a ride-over on LOW and MINIMAL could not be reproduced after the
+  fixes (the parked target settles at y = 0 on both backends; LOW and MINIMAL coupes and hatches at 30 and 60 km/h are solid on cannon).
+* Screenshots: the proxy drivers of far cars (a skin-coloured head, dark hair cap, grey torso) are in the right seat but read poorly
+  against the Aster's tan seats; at 35 m only a few pixels of them show. One MEDIUM chase frame (hop 3) shows an unexplained dark slab
+  beside a distant car; not investigated.
 
 ## Cars with no visible driver
 
