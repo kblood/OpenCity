@@ -7,6 +7,7 @@ import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
+import { createScratchSystem } from '../../vendor/extensions/vehicle-damage/scratch-gpu.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
 import { createDentBacklog, createDentQueue } from './dent-queue.js';
@@ -60,6 +61,7 @@ const WHEEL_NODES = WHEEL_NAMES.flatMap(label => [`Steer_${label}`, `Wheel_${lab
 const FAR_GLASS = visualParams.get('farGlass') !== 'off';
 const NEAR_GLASS = visualParams.get('test') !== '1' || visualParams.get('nearGlass') !== 'off';
 const WARM_DAMAGE = visualParams.get('test') !== '1' || visualParams.get('damageWarmup') !== 'off';
+const SCRATCHES = visualParams.get('scratches') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
@@ -86,6 +88,12 @@ function skyGlass(material) {
       diffuseColor.a = mix(diffuseColor.a, ${SKY_GLASS.opacity.toFixed(2)}, skyFacing);
       #include <opaque_fragment>`);
   };
+}
+
+function scratchStage(source, scratches, quality) {
+  const root = source.clone(true);
+  const skin = scratches.attach(root, { quality, wheels: WHEEL_NODES });
+  return skin.warm() ? { root, skin } : null;
 }
 
 function crackedGlassStage(source, rig, quality) {
@@ -151,6 +159,9 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const sourceRoots = new WeakMap();
   const warmedDamage = [];
   const dentQueue = createDentQueue();
+  // One mask pool and one shader variant for every car's paint scratches (vehicle-damage scratch-gpu.js); a car allocates nothing
+  // until its first scratch. `?scratches=off` skips the system for before/after comparisons.
+  const scratches = SCRATCHES ? createScratchSystem({ THREE }) : undefined;
   let disposed = false;
 
   function source(file) {
@@ -210,6 +221,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
     clearDebris: debris.clear,
     debrisRoot,
     get debrisCount() { return debris.active; },
+    get scratchPool() { return scratches?.stats; },
     warmRoots(quality, signal) {
       const files = new Map();
       for (const [id] of PARKING_WEIGHTS) {
@@ -238,6 +250,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             const staged = batches.warm(asset.root, simplified, asset.fullDetail);
             try { yield staged; }
             finally { staged.clear(); }
+          }
+          if (WARM_DAMAGE && scratches) {
+            // A staged copy of the car with the scratch shader patched in: compiles the shared variant before the first scratch.
+            const staged = scratchStage(asset.root, scratches, quality);
+            if (staged) {
+              warmedDamage.push(staged.skin);
+              yield staged.root;
+            }
           }
           if (WARM_DAMAGE && quality !== 'MINIMAL') {
             const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality);
@@ -321,10 +341,12 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
 
       function makeDamage() {
         damageRoot = visual.root;
-        damage = createDamageVisual({ THREE, root: damageRoot, rig: RIGS[modelId], quality, wheels: WHEEL_NODES,
+        damage = createDamageVisual({ THREE, root: damageRoot, rig: RIGS[modelId], quality, wheels: WHEEL_NODES, scratches,
           debris: replay ? undefined : debris,
           emit: replay ? undefined : (name, detail) => emit?.(name, { ...detail, id }),
         });
+        // Paint scratches come with the car's state (a live car, a save) or the replay's recorded damage; none allocates nothing.
+        damage.scratch?.set(replay ? replayDamage?.scratches : state?.scratches);
       }
 
       function clearDamage() {
@@ -337,7 +359,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         pose();
         if (!visual.root || !state) return;
         if (replay) {
-          if (!damage && (replayDamage?.impacts?.length || state.health < 1 || WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'detached'))) {
+          if (!damage && (replayDamage?.impacts?.length || replayDamage?.scratches?.length || state.health < 1 || WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'detached'))) {
             makeDamage();
             for (const impact of replayDamage?.impacts ?? []) damage.dent({ ...impact, zone: undefined });
             damage.apply({ health: state.health }, state.zones, false, state.tires);
@@ -346,7 +368,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           return;
         }
         // A crash can crumple the body while costing no health (the crush starts at a far lower delta-v than damage does).
-        const damaged = state.health < 1 || impacts?.()?.size > 0;
+        const damaged = state.health < 1 || impacts?.()?.size > 0 || state.scratches?.length > 0;
         if (!damaged) {
           clearDamage();
           setBatched?.(Boolean(coreState) && !state.destroyed &&
@@ -418,6 +440,9 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           return damage?.stats;
         },
         flushDamage: flushDents,
+        // New or grown scratch strokes (vehicle:scratch). A car with no damage visual yet builds one on its next update.
+        scratched(strokes) { damage?.scratch?.add(strokes); },
+        get scratchStats() { return damage?.scratch && { strokes: damage.scratch.strokes.length, masked: damage.scratch.masked, active: damage.scratch.active }; },
         // Test probe: where the body mesh vertices moved, in model space (the dent's centre and push direction).
         partCentres(names) {
           const { root } = visual;
@@ -488,6 +513,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       debrisRoot.removeFromParent();
       batches?.dispose();
       for (const damage of warmedDamage) damage.dispose();
+      scratches?.dispose();
       warmedDamage.length = 0;
       for (const resource of resources) resource.dispose();
       resources.clear();

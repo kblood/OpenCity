@@ -142,6 +142,20 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     }
     if (name === 'vehicle:damaged') {
       const car = lookup.get(detail.id);
+    if (name === 'vehicle:scratch') {
+      // Paint scratches (a scrape, a bump, gashes round a dent): the strokes live in the car's damage record; the visual paints them.
+      const car = lookup.get(detail.id);
+      if (car) {
+        car.state = stateOf(car);
+        car.dirty = true;
+        (car.visual ?? ambientVisuals.get(car.id))?.scratched(detail.strokes);
+        if (!detail.extended || (performance.now() - (car.scratchRecordedAt ?? -Infinity) > 400)) {
+          car.scratchRecordedAt = performance.now();
+          captureDamage(car);
+        }
+        invalidate();
+      }
+    }
       if (car) {
         const previous = car.state.engineStage;
         refreshDamage(car);
@@ -207,7 +221,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
 
   function captureDamage(car, state = car.state) {
     car.replayDamage = { impacts: car.impacts ? [...car.impacts.values()] : [],
-      health: state.health, zones: state.zones, tires: state.tires };
+      health: state.health, zones: state.zones, tires: state.tires,
+      ...(state.scratches?.length ? { scratches: state.scratches.map(stroke => ({ ...stroke })) } : {}) };
     onReplayDamage?.(car.id, car.replayDamage);
   }
 
@@ -890,6 +905,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       visualStats(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.damageStats; },
       impactDamage(id, amount, localPoint, wheel) {
         const car = lookup.get(id);
+      scratchInfo: id => (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.scratchStats ?? null,
+      scratchPool: () => models.scratchPool ?? null,
         const state = dynamics.state(id);
         const q = new THREE.Quaternion().fromArray(state.quaternion);
         const center = new THREE.Vector3().fromArray(state.position);
@@ -1238,7 +1255,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     needsRepair() {
       const car = lookup.get(interaction.id);
-      return Boolean(car && (car.impacts?.size || hasChassisDamage(car.state) ||
+      return Boolean(car && (car.impacts?.size || car.state.scratches?.length || hasChassisDamage(car.state) ||
         Object.values(car.state.tires).some(tire => tire.state !== 'intact')));
     },
     repair() {
@@ -1323,6 +1340,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           emit('vehicle:exited', { vehicleId: id, occupantId: 'player', seat: seatId, extracted: true });
         },
         onDone(at, yaw) {
+      // A fresh coat covers the scratches (the dents stay).
+      if (dynamics.clearScratches(car.id)) {
+        refreshDamage(car);
+        captureDamage(car);
+      }
           if (interaction.id === id) interaction.release();
           standPlayer([at[0], anchor.exit[1], at[2]], yaw);
           emit('vehicle:transfer-done', { vehicleId: id, kind: 'extract' });

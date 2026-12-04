@@ -138,6 +138,31 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return { cars };
     },
     // Cars parked on the plaza for a crash, e.g. { modelId, at: [dx, dz], yaw }; the player waits a few metres off.
+    // A straight static concrete wall (no mesh: the caller draws one) for scrape tests: `dx`,`dz` from the plaza centre, `lengthM` long.
+    'scratch-wall'({ dx = 0, dz = 0, lengthM = 40, alongX = false, height = 3, thickness = 0.6 }) {
+      const size = alongX ? [lengthM, height, thickness] : [thickness, height, lengthM];
+      const center = at(dx, dz);
+      center[1] = ground + height / 2;
+      physics.addBody([{ type: 'box', size, offset: [0, 0, 0] }], 0, { position: center }, { userData: { surface: 'concrete' }, contacts: false, group: COLLISION.city });
+      return { center, size };
+    },
+    // A car launched along a static concrete wall, touching it (`gap` metres of clearance, negative = overlap), drifting in slightly so it keeps
+    // rubbing: a physics-driven scrape for the scratch smoke. The player waits `watch` metres from the plaza centre.
+    'scratch-scrape'({ modelId = DEFAULT_MODEL, speedKmh = 40, gap = 0.2, drift = 0.35, lengthM = 40, dx = 3.2, dz = 15, watch = [-6, -20], at: where }) {
+      const size = [0.6, 3, lengthM];
+      // `at: 'highway'` puts the wall on the inner lane's right edge on the Outer Reach's long east straight (clear of plaza furniture).
+      const highway = where === 'highway' && city.highway ? { x: city.highway.edge - 2.15 + (vehicleModel(modelId).definition.dimensionsM?.[0] / 2 || 0.9) + gap + size[0] / 2, z: -(city.highway.edge - 48) + 40 + lengthM / 2 - 3 } : null;
+      const center = highway ? [highway.x, ground + size[1] / 2, highway.z] : at(dx, dz);
+      if (!highway) center[1] = ground + size[1] / 2;
+      physics.addBody([{ type: 'box', size, offset: [0, 0, 0] }], 0, { position: center }, { userData: { surface: 'concrete' }, contacts: false, group: COLLISION.city });
+      const face = center[0] - size[0] / 2;
+      const half = vehicleModel(modelId).definition.dimensionsM?.[0] / 2 || 0.9;
+      const start = [face - half - gap, ground + 0.05, center[2] - lengthM / 2 + 3];
+      const car = spawn(start, { modelId, yaw: 0 });
+      if (highway) player.teleport({ position: [start[0] - 8, ground, start[2] - 10], yaw: Math.atan2(8, 10) });
+      else player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
+      return { car, wall: { center, size }, face, start, speedKmh, drift };
+    },
     'vehicle-crash'({ cars, watch = [-9, -9], tuning }) {
       if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
       const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
@@ -322,6 +347,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return setups[name](options);
       },
       reset,
+      // Give a placed car speed along +z (the scratch smoke's launched scrape); not a scenario, because run() resets the fixtures first.
+      scratchLaunch({ car, speedKmh = 40, drift = 0.35 }) {
+        const pose = hooks.vehicles.read(car);
+        hooks.vehicles.pose(car, { position: pose.position, quaternion: [0, 0, 0, 1], linear: [drift, 0, speedKmh / 3.6], angular: [0, 0, 0] });
+        wake();
+      },
       benchmarkAction({ ignite = false } = {}) {
         if (benchmark?.walk) player.teleport({ position: benchmark.walk, yaw: 0 });
         else if (benchmark?.drive) drivingLeg(benchmark.drive);
@@ -412,6 +443,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       tireVisualScale: hooks.vehicles.tireVisualScale,
       flatTire: hooks.vehicles.flatTire,
       aimAt(point) {
+      scratchInfo: hooks.vehicles.scratchInfo,
+      scratchPool: hooks.vehicles.scratchPool,
         tracking = undefined;
         combat.aimAt(point);
       },
@@ -448,3 +481,4 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     },
   };
 }
+      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),

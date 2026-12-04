@@ -842,7 +842,7 @@ async function start() {
             vehicles: vehicles.debug(),
             combat: combat.stats(),
             traffic: life.debug(), simulation: scheduler.stats(),
-            memory: { ...renderer.info.memory, materials: materials.size },
+            memory: { ...renderer.info.memory, materials: materials.size, programs: renderer.info.programs?.length },
             ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
             streaming: streaming(),
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
