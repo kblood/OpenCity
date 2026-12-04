@@ -25,7 +25,7 @@ K saves zone damage and engine wear in the existing dynamics snapshot. The spars
 
 All four quality tiers use the model-agnostic deformer in GameSystems `extensions/vehicle-damage/crumple.js`, described in its `docs/vehicle_damage.md`.
 
-- The deformer discovers the meshes of the loaded LOD, skipping wheels, tires, brakes and fixed cabin furnishings. A discovered door or hatch liner folds behind its outer skin so it stays inside the panel. Glass cracks and lamps go dark when crushed.
+- The deformer discovers the meshes of the loaded LOD, skipping wheels, tires, brakes and fixed cabin furnishings. A discovered door or hatch liner moves behind its outer skin so coarse trim triangles do not cover the crumple. Glass cracks and lamps go dark when crushed.
 - Dynamics emits `vehicle:crumple` from a crash delta-v of 1.2 m/s, before many impacts are strong enough to take chassis health. Each impact's deformation depends on delta-v, contact position, model geometry and tier.
 - OpenCity records each crush by its crash id and 0.5 m cell, keeping 32 per car. It replays them when the visual is rebuilt for an LOD or quality change. The deformer is deterministic, so the replay rebuilds the same shape.
 - Hits without a contact normal, such as the crime world's PIT and box contacts, are guessed outward from the car's centre. They are then moved onto the outermost panel near the point, so a 1–2 cm scrape on a curved door or quarter still dents.
@@ -48,7 +48,7 @@ Test switches:
 
 ## GameSystems dependency
 
-The first A3 integration shipped without visible dents because the GameSystems branch containing `crumple.js` had never reached `main`. OpenCity synced the older radial deformer from `temp/gs-main`. GameSystems `main` now includes the merge `5ba223e`, the tier-fit correction `58ab02c`, the queue fix `a3e5b9d` and the panel liner fix `d8b1b1c`. Sync rejects a vehicle-damage source without `crumple.js`. OpenCity's vendor test checks that a plain box dents through per-mesh jobs and that part effects can run independently.
+The first A3 integration shipped without visible dents because the GameSystems branch containing `crumple.js` had never reached `main`. OpenCity synced the older radial deformer from `temp/gs-main`. GameSystems `main` now includes the merge `5ba223e`, the tier-fit correction `58ab02c`, the queue fix `a3e5b9d` and the liner changes `d8b1b1c` and `c6a9e8f`. Sync rejects a vehicle-damage source without `crumple.js`. OpenCity's vendor test checks that a plain box dents through per-mesh jobs and that part effects can run independently.
 
 OpenCity applies health and tire effects immediately and gives live mesh deformation a 3 ms queue budget per frame. Health and crush updates for the same crash and contact cell share a queued entry. The optional rig updates again after the deformation jobs so delayed changes such as a trunk opening can follow the crumple.
 
@@ -74,6 +74,27 @@ The uncapped MEDIUM drive benchmark used Jolt and ANGLE D3D11 on an NVIDIA GeFor
 No frame reached 85 ms. The 59.0 ms interval followed a benchmark reset. Its preceding callback spent 32.0 ms submitting draws and 6.4 ms in vehicles. Outside the reset windows, the worst intervals within 250 ms of an impact were 31.8, 34.8 and 33.2 ms. The unfiltered 45 ms ceiling was exceeded once.
 
 Default MEDIUM, Jolt and the same GPU ran the S-to-reverse check with held keys. From 30 km/h, the S trace showed full braking above 1 m/s, reverse gear at 0.69 m/s and a minimum of −3.12 m/s. The screenshot at frame 1511 shows gear R at 12 km/h. W braked during reverse and reached positive speed again. The controls are documented in the README.
+
+With `damageRig=off`, the MEDIUM close-ups showed the Aster's front door pressed inward, the Vireo's recessed door and bent nose, the Mote's deforming flank and fascia, a strong diagonal crease on the Halden's door, and the Tolvan's bent side step and underbody. The Tolvan's rammer bumper barely moved by eye at the recorded 33 km/h impact. The peak numbers are changes in rendered vertices, measured after the screenshots.
+
+| Model | Impact frame | Rammer peak | Target peak |
+|---|---:|---:|---:|
+| Aster Sedan | 531 | 13.5 cm | 28.2 cm |
+| Vireo Coupé | 1371 | 23.8 cm | 16.4 cm |
+| Mote Hatch | 2209 | 12.1 cm | 25.9 cm |
+| Halden SUV | 2974 | 15.8 cm | 55.6 cm |
+| Tolvan Box | 3810 | 4.3 cm | 46.2 cm |
+
+For the parked-door impact, the table lists the captured frame interval from the first chase image through the last close-up. I inspected both side orbits, the front orbit and both close-up quarters on each tier. The nose and grille are clearest in front orbit or close-up. The rammer and target frequently obscure each other's hit areas from normal chase and the lower side views. MINIMAL and HIGH used the coarse-liner fix for the frames listed here.
+
+| Tier | Impact frame | After-impact captures | Visible change |
+|---|---:|---:|---|
+| MINIMAL | 1237 | 1407–1525 | Shallow door recess and lowered hood leading edge |
+| LOW | 1443 | 1610–1737 | Recess around the door seam and raised edge above the compressed grille |
+| MEDIUM | 1469 | 1641–1779 | Dent below the side glass and creased hood above the pushed-in bumper |
+| HIGH | 2267 | 2439–2577 | Broad door concavity in both quarter views, with the grille and hood bent inward |
+
+The HIGH wall approach hit traffic before reaching the wall, so it remains in the log as a miss. The regular rear-impact runs mostly caught the target after it had slowed to a crawl. A shorter-gap run is queued to check a moving target. The inherited 300-second MEDIUM loop at seed 1704 passed with zero hard anomalies, four soft pedestrian warnings and a 16.8 ms frame p95. A repeat on `c6a9e8f` is queued with the final variant and performance runs.
 
 ## Verification
 
