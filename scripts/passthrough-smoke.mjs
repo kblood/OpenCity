@@ -2,7 +2,7 @@
 // OPENCITY_SMOKE_GPU=1), seats the player in a car with the real F key, drives at each target class with real W/A/S/D key events
 // at about 30 and 60 km/h, and samples the footprint overlap of the player's car and the target every frame.
 //   node scripts/passthrough-smoke.mjs [--tiers=MEDIUM,HIGH,LOW,MINIMAL] [--physics=jolt] [--speeds=30,60]
-//     [--targets=parked,moving,stopped,police,tolvan,side] [--sidemodels=vireo_coupe,mote_hatch] [--trials=2] [--port=5501] [--probe] [--shots=dir]
+//     [--targets=parked,moving,stopped,police,tolvan,side] [--sidemodels=vireo_coupe,mote_hatch] [--trials=2] [--attempts=3] [--port=5501] [--probe] [--shots=dir]
 // A trial passes when the cars come into contact (so the test is real) and the footprints never interpenetrate by more than
 // MAX_DEPTH metres. `--probe` only logs (target class, body, overlap) and never fails; without it any pass-through fails the run.
 import assert from 'node:assert/strict';
@@ -20,6 +20,7 @@ const flag = name => process.argv.includes(`--${name}`);
 const tiers = arg('tiers', 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
 const physicsList = arg('physics', 'jolt').split(',');
 const speeds = arg('speeds', '30,60').split(',').map(Number);
+const attempts = Number(arg('attempts', '3'));
 const targets = arg('targets', 'parked,moving,stopped,police,tolvan').split(',');
 const trials = Number(arg('trials', '2'));
 const port = Number(arg('port', '5501'));
@@ -280,7 +281,7 @@ async function trial(spec) {
     // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the plaza as a fixture.
     const spawned = await page.evaluate(model => {
       const T = window.__opencityTest, [x, , z] = T.plaza();
-      const id = T.spawnCar([x + 3, 0.05, z + 14], { modelId: model, yaw: 0 });
+      const id = T.spawnCar([x + 6, 0.05, z], { modelId: model, yaw: 0 }); // the open middle of the plaza, as the side trials use
       return id;
     }, model);
     await sleep(600);
@@ -294,7 +295,7 @@ async function trial(spec) {
     const playerId = await ensureSeated();
     const before = await page.evaluate(id => window.__pt.pose(id), target.id);
     if (!before) continue;
-    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 26 : undefined);
+    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 20 : undefined);
     last = { label, ...spec, fixture, target: { id: target.id, model: target.model, physicsAtStart: target.physics, edge: target.edge }, ...r };
     if (r.result === 'contact') break;
   }
@@ -325,11 +326,18 @@ async function main() {
       playerCar = undefined;
       await sleep(6000);
       for (const kind of targets) for (const kmh of speeds) for (const sideModel of kind === 'side' ? sideModels : [undefined]) for (let index = 0; index < trials; index++) {
-        if (kind === 'side') { await boot(tier, physics, proxies); playerCar = undefined; await sleep(5000); }
-        const model = kind === 'tolvan' ? 'tolvan_box' : sideModel;
-        const trialKind = kind === 'tolvan' ? 'moving' : kind;
-        const r = await trial({ tier, physics, kind: trialKind, model, kmh, index }).catch(error => ({ result: `error: ${error.message}`, label: `${physics}/${tier}/${kind}@${kmh}` }));
-        await releaseAll().catch(() => {});
+        let r;
+        // A trial that never touched the target, or touched it only at a crawl (something else stopped the run-up), proves nothing: try again.
+        for (let attempt = 0; attempt < attempts; attempt++) {
+          if (kind === 'side' || kind === 'tolvan') { await boot(tier, physics, proxies); playerCar = undefined; await sleep(5000); } // fixtures and wrecks of a previous trial must not be on the plaza
+          const model = kind === 'tolvan' ? 'tolvan_box' : sideModel;
+          const trialKind = kind === 'tolvan' ? 'moving' : kind;
+          r = await trial({ tier, physics, kind: trialKind, model, kmh, index }).catch(error => ({ result: `error: ${error.message}`, label: `${physics}/${tier}/${kind}@${kmh}` }));
+          await releaseAll().catch(() => {});
+          if (r.result === 'contact' && (r.firstContactSpeed ?? 0) < 0.6 * kmh / 3.6) r.result = 'weak-contact';
+          r.attempt = attempt;
+          if (r.result === 'contact') break;
+        }
         r.label = `proxies-${proxies}/${r.label ?? `${physics}/${tier}/${kind}@${kmh}`}`;
         report.trials.push(r);
         const verdict = r.result === 'contact' ? (r.max > MAX_DEPTH ? 'PASS-THROUGH' : r.lift > 0.55 ? 'ROSE-OVER' : r.upright < 0.2 ? 'FLIPPED' : r.max > SOLID_DEPTH ? 'crushed' : 'solid') : r.result;
@@ -340,7 +348,7 @@ async function main() {
     }
     for (const mode of proxiesList) {
       const judged = report.trials.filter(item => item.label.startsWith(`proxies-${mode}/`));
-      const through = judged.filter(item => item.result === 'contact' && (item.max > MAX_DEPTH || item.lift > 0.55 || item.upright < 0.2));
+      const through = judged.filter(item => (item.result === 'contact' || item.result === 'weak-contact') && (item.max > MAX_DEPTH || item.lift > 0.55 || item.upright < 0.2));
       const inconclusive = judged.filter(item => item.result !== 'contact');
       console.log(`SUMMARY proxies-${mode}: ${judged.length} trials, ${judged.length - through.length - inconclusive.length} solid, `
         + `${through.length} PASS-THROUGH, ${inconclusive.length} inconclusive (${inconclusive.map(item => item.result).join(',')})`);
