@@ -26,7 +26,7 @@ const options = parseArgs({ options: {
   'legacy-render-wake': { type: 'boolean' }, 'freeze-idle-lighting': { type: 'boolean' },
   'compare-city': { type: 'boolean' }, 'ambient-off': { type: 'boolean' }, repeat: { type: 'string', default: '1' },
   'compare-traffic-batches': { type: 'boolean' },
-  'results-dir': { type: 'string' },
+  'results-dir': { type: 'string' }, 'trace-categories': { type: 'string' }, 'cpu-profile': { type: 'boolean' }, 'cdp-probes': { type: 'boolean' },
   'overlap-activation': { type: 'boolean' },
 } }).values;
 const existingDist = options['existing-dist'];
@@ -119,9 +119,15 @@ function summarize(capture, events) {
   const activationEvents = new Set(['police:on-foot', 'vehicle:lod', 'traffic:route']);
   const spikes = samples.flatMap((row, index) => row.frameMs > 25 ? [{ index, atMs: row.atMs, ms: row.frameMs,
     events: events.filter(event => event.atMs >= (samples[index - 1]?.atMs ?? row.atMs - row.frameMs) && event.atMs <= row.atMs) }] : []);
+  // The drive fixture teleports the car back to the start of its straight every 2.5 s, which reveals a new stretch of city in one
+  // frame (about 28 ms, GPU-bound). Real driving never does that, so the spikes it causes are counted apart as well.
+  const jumps = events.filter(event => event.type === 'fixture:action' && event.atMs >= 0).map(event => event.atMs);
+  const atJump = spike => jumps.some(at => spike.atMs >= at - 5 && spike.atMs - at < 90);
+  const steady = spikes.filter(spike => !atJump(spike));
   return {
     frameMs: distribution(samples.map(row => row.frameMs)), callbackMs: distribution(samples.map(row => row.callbackMs)),
     spikes, framesOver25: spikes.length, framesOver33: spikes.filter(row => row.ms > 33).length,
+    steadyFramesOver25: steady.length, steadyFramesOver33: steady.filter(row => row.ms > 33).length,
     cpuMs: group(row => row.cpuMs), gpuMs: distribution(samples.map(row => row.gpuMs)), gpuPassesMs: group(row => row.gpuPassesMs),
     renderer: group(row => row.renderer),
     activationWindows: options['activation-trace'] ? events.filter(event => activationEvents.has(event.type))
@@ -297,17 +303,35 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   const before = await page.evaluate(state, stateArgs);
   if (scenario === 'walk' || scenario === 'drive') await action();
   await startTimeline?.();
-  await page.evaluate(({ timeline, continuous }) => {
+  // The legs and probes of a walk or drive run on page timers: a CDP evaluate every few seconds delays a frame by itself
+  // (A7e measured a 28-30 ms frame at every probe), which the capture would then blame on the game.
+  const legs = scenario === 'walk' || scenario === 'drive'
+    ? { probe: scenario === 'drive' ? DRIVE_LEG_MS : 4000, leg: scenario === 'drive' ? DRIVE_LEG_MS : 8000, inPage: !options['cdp-probes'] } : undefined;
+  await page.evaluate(({ timeline, continuous, legs }) => {
     const startTime = window.__opencityPerf.beginCapture();
     window.__gpuBench.start = startTime ?? performance.now();
     if (timeline) performance.mark('OpenCity capture start', { startTime: window.__gpuBench.start });
     if (continuous) window.__opencityTest.benchmarkContinuousRender();
-  }, { timeline: Boolean(options['browser-timeline']), continuous: scenario === 'emergency' && Boolean(options['emergency-continuous']) });
+    if (legs?.inPage) {
+      window.__gpuBench.legPeaks = [];
+      let offset = 0;
+      window.__gpuBench.legTimer = setInterval(() => {
+        offset += legs.probe;
+        const car = window.__opencity.getDriveState().car;
+        window.__gpuBench.legPeaks.push(car ? { position: car.position, speed: car.speed } : window.__opencity.player.getPose().position);
+        if (offset % legs.leg === 0) {
+          const atMs = performance.now();
+          window.__opencityTest.benchmarkAction();
+          window.__gpuBench.events.push({ type: 'fixture:action', atMs, elapsedMs: performance.now() - atMs });
+        }
+      }, legs.probe);
+    }
+  }, { timeline: Boolean(options['browser-timeline']), continuous: scenario === 'emergency' && Boolean(options['emergency-continuous']), legs });
   const start = performance.now();
   const until = offset => delay(Math.max(0, start + offset - performance.now()));
   const legPeaks = [];
 
-  if (scenario === 'walk' || scenario === 'drive') {
+  if (legs && !legs.inPage) {
     const probeInterval = scenario === 'drive' ? DRIVE_LEG_MS : 4000;
     const legInterval = scenario === 'drive' ? DRIVE_LEG_MS : 8000;
     for (let offset = probeInterval; offset < durationMs; offset += probeInterval) {
@@ -339,6 +363,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   // The paramedic treats for 1.65 seconds. Keep the capture inside that phase.
   await until(scenario === 'emergency' || scenario === 'takedown' ? Math.min(durationMs, 1100) : durationMs);
   const capture = await page.evaluate(() => window.__opencityPerf.finishCapture());
+  if (legs?.inPage) legPeaks.push(...await page.evaluate(() => { clearInterval(window.__gpuBench.legTimer); return window.__gpuBench.legPeaks; }));
   const after = await page.evaluate(state, stateArgs);
   const events = await page.evaluate(() => {
     const { events, start } = window.__gpuBench;
@@ -465,7 +490,7 @@ function markdown() {
     const percentiles = stats => [stats.p50, stats.p95, stats.p99].map(fmt).join(' / ');
     for (const { tier, scenario, vehicleMode, cityMode, repeat, capture, summary: s } of runs) {
       const shadow = s.gpuPassesMs.shadows;
-      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode, cityMode, repeat)} | ${fmt(capture.renderCount * 1000 / capture.elapsedMs)} | ${percentiles(s.frameMs)} / ${fmt(s.frameMs.max)} | ${s.framesOver25} / ${s.framesOver33} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
+      lines.push(`| ${tier} | ${fixtureLabel(scenario, vehicleMode, cityMode, repeat)} | ${fmt(capture.renderCount * 1000 / capture.elapsedMs)} | ${percentiles(s.frameMs)} / ${fmt(s.frameMs.max)} | ${s.framesOver25} / ${s.framesOver33}${s.framesOver25 === s.steadyFramesOver25 ? '' : ` (${s.steadyFramesOver25} / ${s.steadyFramesOver33} away from fixture jumps)`} | ${fmt(s.callbackMs.p95)} | ${percentiles(s.gpuMs)} (${s.gpuMs.n}) | ${fmt(shadow?.p95)} (${shadow?.n ?? 0}) | ${s.renderer.calls?.p50 ?? '—'} / ${s.renderer.triangles?.p50 ?? '—'} |`);
     }
     lines.push('', 'CPU p95 per rendered frame in milliseconds.', '',
       '| Tier | Scenario | Physics | Vehicles | Traffic | Pedestrians | Police | Effects | Animation | Traffic visuals | Emergency | City view | Tile physics | Render submit |',
@@ -521,14 +546,32 @@ async function runBackend(base, angle) {
         page.on('response', response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
         const timeline = options['browser-timeline'] && `${stem}-${filename}.trace.json`;
         let tracing = false;
-        const startTimeline = timeline ? async () => {
-          await page.tracing.start({ path: timeline,
-            categories: ['devtools.timeline', 'blink.user_timing', 'v8', 'disabled-by-default-v8.gc', 'toplevel', 'gpu', 'viz'] });
-          tracing = true;
+        const profilePath = options['cpu-profile'] && `${stem}-${filename}.cpuprofile`;
+        let profiler, profileOrigin;
+        const startTimeline = timeline || profilePath ? async () => {
+          if (timeline) {
+            await page.tracing.start({ path: timeline,
+              categories: (options['trace-categories'] ?? 'devtools.timeline,blink.user_timing,disabled-by-default-v8.gc,toplevel').split(',') });
+            tracing = true;
+          }
+          if (profilePath) {
+            profiler = await page.createCDPSession();
+            await profiler.send('Profiler.enable');
+            await profiler.send('Profiler.setSamplingInterval', { interval: 200 });
+            await profiler.send('Profiler.start');
+            profileOrigin = await page.evaluate(() => performance.now());
+          }
         } : undefined;
         let result;
         try { result = await benchmark(page, base, tier, scenario, backend, mode, cityMode, repeat, startTimeline); }
-        finally { if (tracing) await page.tracing.stop(); }
+        finally {
+          if (tracing) await page.tracing.stop();
+          if (profiler) {
+            const { profile } = await profiler.send('Profiler.stop');
+            await writeFile(profilePath, JSON.stringify({ ...profile, pageStartMs: profileOrigin }));
+            if (result) result.cpuProfile = profilePath;
+          }
+        }
         if (timeline) result.timeline = timeline;
         result.browserErrors = [...new Set(errors)];
         backend.runs.push(result);

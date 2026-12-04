@@ -20,8 +20,9 @@ let server, browser, page;
 
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to a Chrome or Edge executable');
-  assert.ok(existsSync(resolve(root, 'dist/index.html')), 'Run npm run build first');
-  server = await preview({ root, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_DAMAGE_PORT ?? 5441), strictPort: true } });
+  const outDir = process.env.OPENCITY_DAMAGE_BUILD ?? 'dist';
+  assert.ok(existsSync(resolve(root, outDir, 'index.html')), 'Run npm run build first');
+  server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_DAMAGE_PORT ?? 5441), strictPort: true } });
   const gpu = process.env.OPENCITY_SMOKE_GPU === '1';
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
