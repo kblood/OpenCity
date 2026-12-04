@@ -31,6 +31,9 @@ const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'a
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
   'anim-graph', 'melee'];
 const JOINT_LIMIT_FILES = { 'anim-graph': 'limits.js', humanoid: 'joint_limits.js' };
+// Files the game cannot do without. A GameSystems source that lacks them is the wrong branch: vehicle-damage without crumple.js is
+// the old radial dent that leaves most hits on most models invisible (goal A3).
+const REQUIRED_FILES = { 'vehicle-damage': ['crumple.js'] };
 // Files the anim-graph (melee) source adds to an extension the GameSystems source otherwise owns: the car-entry anchors.
 const ANIM_OVERLAY_FILES = { vehicle: ['anchors.js'] };
 const VEHICLE_IDS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
@@ -139,6 +142,9 @@ async function plan() {
     }
     if (!files.length) throw new Error(`GameSystems extension is missing or empty: ${from}`);
     if (required && !files.includes(required)) throw new Error(`Missing ${required} in ${from}. Set GAMESYSTEMS_MELEE_DIR to the joint-limit worktree.`);
+    for (const file of REQUIRED_FILES[name] ?? []) {
+      if (!files.includes(file)) throw new Error(`Missing ${file} in ${from}: that GameSystems source predates what the game needs (see docs/P6A_DAMAGE_NOTES.md).`);
+    }
     const overlay = {};
     for (const file of ANIM_OVERLAY_FILES[name] ?? []) {
       if (files.includes(file)) continue;

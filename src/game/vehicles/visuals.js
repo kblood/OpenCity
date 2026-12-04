@@ -231,8 +231,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       let damage, damageRoot;
       // Live dents wait here and run a few milliseconds per frame (see dent-queue.js); replay mode dents at once.
       const backlog = createDentBacklog();
-      // A cell is split into one job per struck mesh (the clone and normals of a detailed body are the milliseconds); older
-      // GameSystems builds without dentJobs run the cell as one job.
+      // The vendor splits the work by mesh. Apply the optional part effects once the dent is visible.
       let jobs = [];
       const dentJob = {
         runDent() {
@@ -240,7 +239,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             const detail = backlog.shift();
             if (!detail) return false;
             if (!damage) continue;
-            jobs = damage.dentJobs ? damage.dentJobs(detail) : [() => damage.dent(detail)];
+            jobs = damage.dentJobs({ ...detail, zone: undefined });
+            if (jobs.length) jobs.push(() => damage.apply({ ...detail, health: state.health }, state.zones, true, state.tires, { deform: false }));
             jobs.reverse();
           }
           jobs.pop()();
@@ -312,7 +312,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         if (replay) {
           if (!damage && (replayDamage?.impacts?.length || state.health < 1 || WHEEL_NAMES.some(wheel => state.tires[wheel].state === 'detached'))) {
             makeDamage();
-            for (const impact of replayDamage?.impacts ?? []) damage.dent(impact);
+            for (const impact of replayDamage?.impacts ?? []) damage.dent({ ...impact, zone: undefined });
             damage.apply({ health: state.health }, state.zones, false, state.tires);
           }
           damage?.enforce();
@@ -381,8 +381,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             for (const impact of earlier) queueDent(impact);
           }
           if (damage) {
-            // The part and glass states apply now; the crush itself joins the backlog.
-            damage.apply({ ...detail, damage: 0 }, state.zones, true, state.tires);
+            // Apply damage and tire states now. The queue handles mesh deformation.
+            damage.apply(detail, state.zones, true, state.tires, { deform: false });
             queueDent(detail);
           }
         },

@@ -2,7 +2,7 @@
 // with held W/A/S/D key events into a parked car, a wall, a moving traffic car and a parked truck. Nothing is teleported or launched
 // during a run: setup places the cars at rest, then the keys do the driving. Screenshots come from the normal chase camera before and
 // after each hit, plus orbit views (the game's own mouse-look) of both cars. It also checks S: brake, then reverse; W brakes reversing.
-//   OPENCITY_SMOKE_GPU=1 node scripts/player-crash-smoke.mjs [--cases=parked,wall,traffic,truck,reverse] [--speeds=40,70]
+//   OPENCITY_SMOKE_GPU=1 node scripts/player-crash-smoke.mjs [--cases=parked,corner,wall,traffic,truck,reverse] [--speeds=40,70]
 //     [--quality=medium] [--physics=jolt|cannon] [--tag=name]
 // Needs a dist/ build (or OPENCITY_CRASH_DIST=<private build dir>, which skips the lock). Holds .build-lock otherwise.
 import assert from 'node:assert/strict';
@@ -16,20 +16,22 @@ import { acquireBuildLock } from './build-lock.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
-const cases = arg('cases', 'parked,wall,traffic,truck,reverse').split(',');
+const cases = arg('cases', 'parked,corner,wall,traffic,truck,reverse').split(',');
 const speeds = arg('speeds', '40,70').split(',').map(Number);
 const quality = arg('quality', '');
 const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
 const tag = arg('tag', [quality || 'default', backend || 'jolt'].join('-'));
 const out = resolve(root, 'test-results/player-crash', tag);
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
+const visualMode = arg('carVisual');
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync);
 const dist = process.env.OPENCITY_CRASH_DIST;
-const report = { renderer: hardware ? 'hardware' : 'swiftshader', quality: quality || 'default', backend: backend || 'jolt', runs: [], errors: [] };
+const report = { renderer: hardware ? 'hardware' : 'swiftshader', quality: quality || 'default', backend: backend || 'jolt',
+  visualMode: visualMode ?? 'catalog', damageRig: arg('damageRig', 'default'), runs: [], errors: [] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 let server, browser, page, unlock = () => {};
 
@@ -51,6 +53,7 @@ const shot = async (name, run) => {
   const path = resolve(out, `${name}.png`);
   await page.screenshot({ path });
   (run.screenshots ??= []).push(path);
+  (run.screenshotFrames ??= {})[name] = await page.evaluate(() => window.__opencity.getFrameCount());
 };
 
 // Held keys. Puppeteer key events go through the page's keydown/keyup listeners like a real keyboard.
@@ -70,7 +73,7 @@ async function installLog() {
   await page.evaluate(() => {
     window.__crash = [];
     for (const name of ['vehicle:impact', 'vehicle:crumple', 'vehicle:damaged', 'damage:glass', 'damage:lamp', 'damage:part-detached']) {
-      window.__opencity.on(name, detail => window.__crash.push({ event: name, id: detail.id, speed: detail.speed, deltaV: detail.deltaV,
+      window.__opencity.on(name, detail => window.__crash.push({ event: name, frame: window.__opencity.getFrameCount(), id: detail.id, speed: detail.speed, deltaV: detail.deltaV,
         damage: detail.damage, zone: detail.zone, crash: detail.crash, other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? null,
         localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state }));
     }
@@ -87,7 +90,8 @@ async function takeCar(id) {
   }
   await T('approachSeat', id, 'driver');
   // A player presses F once the entry prompt shows (right after a teleport the game has not offered the door yet).
-  await wait(() => document.getElementById('vehicle-prompt')?.hidden === false).catch(() => {});
+  await page.waitForFunction(() => document.getElementById('vehicle-prompt')?.hidden === false,
+    { polling: 80, timeout: 3000 }).catch(() => {});
   await frames(4);
   // Like a player: click back into the game if the pointer lock (and with it the input) was lost, then press F. Logged per try.
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -104,7 +108,10 @@ async function takeCar(id) {
     if (entered) break;
   }
   await wait(id => window.__opencityTest.player().car === id, id);
-  await sleep(900); // door/seat animation
+  await wait(() => {
+    const { transfer } = window.__opencityTest.player();
+    return !transfer || transfer.kind === 'seated';
+  });
 }
 
 // Drive at `target` (world [x, z]) with W and A/D, aiming the nose at it, until `speedKmh` is reached, then keep W held (a player
@@ -164,12 +171,19 @@ async function boot() {
   await wait(() => Boolean(document.pointerLockElement));
   await installLog();
   report.bootQuality = await page.evaluate(() => document.getElementById('quality')?.textContent);
+  report.webglRenderer = await page.evaluate(() => {
+    const gl = document.querySelector('#game canvas').getContext('webgl2');
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  });
+  report.backend = await page.$eval('#physics-backend', element => element.value);
+  if (hardware) assert.ok(report.webglRenderer && !/swiftshader|llvmpipe|software/i.test(report.webglRenderer), 'Hardware WebGL required');
 }
 
 // A parked car side-on on the plaza; the player's car 22 m off, nose towards its doors. The target stands at dz -2: at dz +4 (the old spot)
 // its tail ran through the market kiosk's wall, so the cannon world threw it into the floor (32 m/s impact, wrecked and sunk 0.4 m before
 // the first key press) and Jolt shoved it out of the kiosk.
-async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked' } = {}) {
+async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked', aimX = 0 } = {}) {
   const run = { case: name, speedKmh };
   report.runs.push(run);
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
@@ -178,20 +192,37 @@ async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vi
   const [tx, , tz] = (await car(target)).position;
   await frames(10);
   await shot(`${name}-${speedKmh}-before`, run);
-  const drive = await driveInto(mine, [tx, tz], speedKmh, { impactOn: item => item.other === target });
+  await closeup(`${name}-${speedKmh}-before-closeup-target`, run, target, [1, 0], -2.1);
+  await closeup(`${name}-${speedKmh}-before-closeup-mine`, run, mine, [0, 1], -2.1);
+  const drive = await driveInto(mine, [tx + aimX, tz], speedKmh, { impactOn: item => item.other === target });
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
   await aftermath(run, `${name}-${speedKmh}`, mine, target);
   return run;
 }
 
-// After a hit: let things settle, record both cars, photograph from the chase camera, two mouse-look orbits and close-ups.
+async function closeup(name, run, id, [right, forward], offset, hide) {
+  const { position: [x, y, z], quaternion } = await car(id);
+  const yaw = yawOf(quaternion), fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const dx = right * fz + forward * fx, dz = forward * fz - right * fx;
+  const reach = right ? 4.1 : 4.4, focus = right ? 0.7 : 1.4;
+  if (hide) await T('setHidden', hide, true);
+  try {
+    await T('lookAt', [x + dx * reach - dz * offset, y + 1.6, z + dz * reach + dx * offset],
+      [x + dx * focus, y + 0.5, z + dz * focus]);
+    await frames(6);
+    await shot(name, run);
+  } finally {
+    if (hide) await T('setHidden', hide, false);
+    await T('clearLookAt');
+  }
+}
+
+// After a hit: let things settle and photograph both cars through the chase camera, mouse-look orbits and close-ups.
 async function aftermath(run, name, mine, target, { wallPoint } = {}) {
   await sleep(2500);
   const log = await page.evaluate(() => window.__crash.slice());
   run.events = log.filter(item => item.event !== 'vehicle:impact').slice(0, 24);
   run.crumples = log.filter(item => item.event === 'vehicle:crumple').length;
-  run.mine = await inspect(mine);
-  if (target) run.target = await inspect(target);
   if (target) {
     const a = (await car(mine)).position, b = (await car(target)).position;
     run.separationM = Math.round(Math.hypot(a[0] - b[0], a[2] - b[2]) * 100) / 100;
@@ -201,33 +232,28 @@ async function aftermath(run, name, mine, target, { wallPoint } = {}) {
   await shot(`${name}-after-chase`, run);
   await orbit(`${name}-after-orbit-left`, run, -420);
   await orbit(`${name}-after-orbit-right`, run, 840);
-  await orbit(`${name}-after-orbit-back`, run, -420);
+  await orbit(`${name}-after-orbit-front`, run, 480);
   if (target) {
-    const struck = await car(target);
-    const own = (await car(mine)).position;
-    // Close-up of the struck car from the side the player's car came from, lifted and offset.
-    const dx = own[0] - struck.position[0], dz = own[2] - struck.position[2], d = Math.hypot(dx, dz) || 1;
-    const [x, y, z] = struck.position;
-    await page.evaluate((eye, at) => window.__opencityTest.lookAt(eye, at),
-      [x + dx / d * 3.2 - dz / d * 2.4, y + 1.6, z + dz / d * 3.2 + dx / d * 2.4], [x, y + 0.5, z]);
-    await page.evaluate(id => window.__opencityTest.setHidden(id, true), mine);
-    await frames(8);
-    await shot(`${name}-closeup-target`, run);
-    await page.evaluate(id => window.__opencityTest.setHidden(id, false), mine);
+    const contact = log.find(item => item.event === 'vehicle:crumple' && item.id === target && item.other === mine);
+    const outward = run.case === 'traffic' ? [0, -1] : [Math.sign(contact?.localPoint?.[0] ?? 1) || 1, 0];
+    await closeup(`${name}-closeup-target`, run, target, outward, -2.1, mine);
+    await closeup(`${name}-closeup-target-opposite`, run, target, outward, 2.1, mine);
   }
-  const own = await car(mine);
-  const yaw = yawOf(own.quaternion), fx = Math.sin(yaw), fz = Math.cos(yaw);
-  const [x, y, z] = own.position;
-  await page.evaluate((eye, at) => window.__opencityTest.lookAt(eye, at),
-    [x + fx * 4.6 + fz * 2.2, y + 1.5, z + fz * 4.6 - fx * 2.2], [x + fx * 1.8, y + 0.5, z + fz * 1.8]);
-  if (target) await page.evaluate(id => window.__opencityTest.setHidden(id, true), target);
-  await frames(8);
-  await shot(`${name}-closeup-mine`, run);
-  if (target) await page.evaluate(id => window.__opencityTest.setHidden(id, false), target);
-  await page.evaluate(() => window.__opencityTest.clearLookAt());
+  await closeup(`${name}-closeup-mine`, run, mine, [0, 1], -2.1, target);
+  if (target) await closeup(`${name}-closeup-mine-opposite`, run, mine, [0, 1], 2.1, target);
+  // The probes flush pending dent jobs. Photograph the live result before calling either probe.
+  run.mine = await inspect(mine);
+  if (target) run.target = await inspect(target);
   const dent = item => item?.dent ? `${item.dent.vertices} v / ${item.dent.peak} m` : 'none';
   console.log(`${name}: impact ${run.drive?.impact?.speedKmh ?? '-'} km/h (peak ${run.drive?.peakKmh}), crumples ${run.crumples}, ` +
     `sep ${run.separationM ?? '-'} m lift ${run.targetLift ?? '-'}, mine ${dent(run.mine)}, target ${dent(run.target)}`);
+  assert.ok(run.drive?.impact, `${name}: the driver missed the intended target`);
+  assert.ok(run.mine?.dent?.vertices > 0 && (!target || run.target?.dent?.vertices > 0), `${name}: impact left no deformed vertices`);
+  if (visualMode === 'raw') {
+    for (const { modelId } of [run.mine, run.target].filter(Boolean)) {
+      assert.ok(report.rawModels.includes(modelId), `${name}: did not load the raw ${modelId} GLB`);
+    }
+  }
 }
 
 // Drive across the plaza into the first building wall beyond it.
@@ -269,10 +295,15 @@ async function trafficCase(speedKmh) {
   await takeCar(mine);
   await frames(6);
   await shot(`${name}-before`, run);
-  const aim = async () => (await car(traffic))?.position;
-  let target = await aim();
-  const drive = await driveInto(mine, [target[0], target[2]], speedKmh, { limitS: 18, impactOn: item => item.other === traffic,
-    refresh: async () => { const at = await aim(); if (at) target = at; return [target[0], target[2]]; } });
+  let target = await car(traffic);
+  let approachSpeed = speedOf(target);
+  const drive = await driveInto(mine, [target.position[0], target.position[2]], speedKmh, { limitS: 18, impactOn: item => item.other === traffic,
+    refresh: async () => {
+      approachSpeed = speedOf(target);
+      target = await car(traffic) ?? target;
+      return [target.position[0], target.position[2]];
+    } });
+  run.targetKmhBeforeImpact = Math.round(approachSpeed * 36) / 10;
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
   run.trafficId = traffic;
   await aftermath(run, name, mine, traffic);
@@ -404,6 +435,8 @@ async function roofCase() {
 const scenarios = {
   parked: speed => parkedCase(speed),
   truck: speed => parkedCase(speed, { targetModel: 'tolvan_box', name: 'truck' }),
+  // Aimed 1.9 m off the parked car's middle, along its length: the player's front corner meets the target's corner.
+  corner: speed => parkedCase(speed, { name: 'corner', aimX: 1.9 }),
   // Every catalog model as both rammer and target (with `--damageRig=off` this proves the generic crumple on each model).
   ...Object.fromEntries(['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].map(model => [`model-${model}`,
     speed => parkedCase(speed, { modelId: model, targetModel: model, name: `model-${model}` })])),
@@ -424,6 +457,13 @@ try {
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   page = await browser.newPage();
+  if (visualMode === 'raw') {
+    report.rawModels = [];
+    page.on('response', response => {
+      const match = /\/raw-vehicles\/([^/]+)\.glb$/.exec(new URL(response.url()).pathname);
+      if (match && response.ok() && !report.rawModels.includes(match[1])) report.rawModels.push(match[1]);
+    });
+  }
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   await boot();

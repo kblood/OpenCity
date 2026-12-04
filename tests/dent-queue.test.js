@@ -1,34 +1,43 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createDentBacklog, createDentQueue, dentKey } from '../src/game/vehicles/dent-queue.js';
+import { createDentBacklog, createDentQueue } from '../src/game/vehicles/dent-queue.js';
 
-const hit = (x, damage, zone = 'front') => ({ zone, localPoint: [x, 0.5, 2], damage });
+const hit = (x, deltaV, { zone = 'front', crash = 1 } = {}) => ({ zone, crash, localPoint: [x, 0.5, 2], localNormal: [0, 0, 1], deltaV });
 
-test('reports for one 0.4 m cell merge into a single dent with the summed damage', () => {
+test('reports of one crash at one 0.5 m spot merge into the latest one with the largest delta-v', () => {
   const backlog = createDentBacklog();
-  backlog.push(hit(0.0, 0.02));
-  backlog.push(hit(0.1, 0.03));
-  backlog.push(hit(1.2, 0.01));
+  backlog.push(hit(0.0, 3));
+  backlog.push(hit(0.1, 5));
+  backlog.push(hit(0.2, 4));
+  backlog.push(hit(1.2, 2));
   assert.equal(backlog.size, 2);
   const first = backlog.shift();
-  assert.ok(Math.abs(first.damage - 0.05) < 1e-12);
-  assert.deepEqual(first.localPoint, [0.1, 0.5, 2]);
-  assert.equal(backlog.shift().damage, 0.01);
+  assert.equal(first.deltaV, 5);
+  assert.deepEqual(first.localPoint, [0.2, 0.5, 2]);
+  assert.equal(backlog.shift().deltaV, 2);
   assert.equal(backlog.shift(), undefined);
 });
 
-test('the backlog ignores reports that cannot dent and caps the merged damage at 1', () => {
+test('a crumple report with a delta-v and no damage is queued; reports that cannot crush are not', () => {
   const backlog = createDentBacklog();
+  backlog.push({ zone: 'front', crash: 3, localPoint: [0, 0.5, 2], localNormal: [0, 0, 1], deltaV: 1.4 });
+  assert.equal(backlog.size, 1);
+  backlog.clear();
   backlog.push({ zone: 'front', damage: 0.5 });
   backlog.push({ zone: 'front', localPoint: [0, 0, 0], damage: 0 });
+  backlog.push({ zone: 'front', localPoint: [0, 0, 0], deltaV: 0 });
   assert.equal(backlog.size, 0);
-  backlog.push(hit(0, 0.8));
-  backlog.push(hit(0, 0.8));
-  assert.equal(backlog.shift().damage, 1);
 });
 
-test('zones keep their own cells', () => {
-  assert.notEqual(dentKey(hit(0, 1, 'front')), dentKey(hit(0, 1, 'rear')));
+test('crush and health reports share a spot while different crashes and crash-less hits stay separate', () => {
+  const backlog = createDentBacklog();
+  backlog.push({ ...hit(0, 3), zone: undefined });
+  backlog.push({ ...hit(0, 3), damage: 0.01 });
+  backlog.push(hit(0, 3, { crash: 2 }));
+  backlog.push({ zone: 'left', localPoint: [0.9, 0.6, 0], damage: 0.1 });
+  backlog.push({ zone: 'left', localPoint: [0.9, 0.6, 0], damage: 0.1 });
+  assert.equal(backlog.size, 4);
+  assert.equal(backlog.shift().damage, 0.01);
 });
 
 function owner(count, log, name = 'car') {
