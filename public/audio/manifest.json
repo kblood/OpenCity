@@ -116,11 +116,14 @@
       "latch",
       "ricochet",
       "scream",
+      "prop-snap",
+      "prop-pop",
       "engine",
       "truck",
       "skid",
       "wind",
       "rumble",
+      "spray",
       "pursuit"
     ]
   }

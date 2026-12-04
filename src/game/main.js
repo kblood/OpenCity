@@ -30,6 +30,7 @@ import { mountActivities } from './activities/index.js';
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
+import { createProps } from './props/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -132,7 +133,7 @@ async function start() {
   const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD, missions, activities;
+  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
   let recording, captureViewer, recordingTime, openingCapture = false;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
@@ -210,6 +211,7 @@ async function start() {
     life.setQuality(tier);
     economy?.setQuality(tier);
     recording?.setTier(tier);
+    props?.setTier(tier);
     resize();
   }
 
@@ -266,6 +268,7 @@ async function start() {
     const dt = lastRender === undefined ? FIXED_STEP : Math.min(0.1, (now - lastRender) / 1000);
     const aiming = combat.aiming;
     player.renderPose(alpha, dt, animatePlayerIdle(), aiming, combat.aimPoint, combat.reloading);
+    props?.sync();
     vehicles.setWeatherLighting(timeWeather.lampsOn);
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
     const position = vehicles.target;
@@ -383,7 +386,9 @@ async function start() {
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
-    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics();
+    props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
+    propsAt = now;
+    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active;
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
@@ -409,7 +414,7 @@ async function start() {
     }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
-      animatePlayerIdle() || vehicleOrbit.animating);
+      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity);
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0)
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
@@ -581,6 +586,7 @@ async function start() {
     physics.dispose();
     timeWeather.dispose();
     beams.dispose();
+    props?.dispose();
     cityView.dispose();
     sun.shadow.dispose();
     renderer.dispose();
@@ -642,6 +648,9 @@ async function start() {
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
+    physics.onTileLeave(tile => props.resetTile(tile));
+    host.on('city:quick-load', () => { props.reset(); dirty = true; });
     recording = createReplayRecording({ vehicles, pedestrians: combat.pedestrians, player, burning: combat.replayFire,
       timing: Boolean(test) || params.get('debug') === '1' });
     captureSubscriptions.push(
@@ -718,7 +727,7 @@ async function start() {
     elements.capture.disabled = false;
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
-      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life,
+      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });

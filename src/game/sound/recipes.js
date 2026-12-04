@@ -31,4 +31,7 @@ recipes.shot = [[.029,4800,.95,true,0,'highpass'],[.145,680,.48,true,.012,'lowpa
 recipes.rifle = [[.029,3850,.95,true,0,'highpass'],[.145,510,.48,true,.012,'lowpass'],[.115,92,.72,false,0,'lowpass']];
 recipes.latch = [[.09,190,.65,true,0,'lowpass'],[.022,2100,.4,true,0,'highpass']];
 recipes.ricochet = [[.18,3200,.42,false,0,'bandpass']];
+// Street furniture (goal B8): a lamp post's base cracking, and a hydrant's cap shearing off under pressure.
+recipes['prop-snap'] = [[.05,2400,.5,true,0,'highpass'],[.14,150,.62,false,0,'lowpass'],[.07,640,.3,true,.03,'bandpass']];
+recipes['prop-pop'] = [[.16,330,.6,true,0,'lowpass'],[.07,1500,.38,true,0,'bandpass'],[.11,120,.5,false,0,'lowpass']];
 recipes.scream = [[.45,660,.6,false,0,'bandpass'],[.31,1330,.23,false,.024,'bandpass']];

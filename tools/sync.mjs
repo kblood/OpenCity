@@ -29,7 +29,7 @@ const meleeSource = resolve(process.env.GAMESYSTEMS_MELEE_DIR || join(root, '../
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'anim-graph', 'melee', 'static-instances', 'police-response'];
+  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response'];
 const JOINT_LIMIT_FILES = { 'anim-graph': 'limits.js', humanoid: 'joint_limits.js' };
 // Files the game cannot do without. A GameSystems source that lacks them is the wrong branch: vehicle-damage without crumple.js is
 // the old radial dent that leaves most hits on most models invisible (goal A3).

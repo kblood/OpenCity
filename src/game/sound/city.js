@@ -5,10 +5,11 @@ const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const trafficCaps = { HIGH: 4, MEDIUM: 2, LOW: 1, MINIMAL: 0 };
+const jetCaps = { HIGH: 2, MEDIUM: 2, LOW: 1, MINIMAL: 1 };
 
 export function createCitySound({ host, city, player, blocked, trace }) {
   const audio = createSound({ blocked, trace });
-  const panels = new Set(), impacts = new Map(), traffic = new Map();
+  const panels = new Set(), impacts = new Map(), traffic = new Map(), jets = new Map();
   let listener = [0, 0, 0], stepAt = null, stride = 0, previousGear, shiftUntil = 0;
   let previousCar, siren, emergency, tier = 'MEDIUM', nextMix = -Infinity;
   const plaza = city.blocks.find(block => block.plaza);
@@ -50,7 +51,31 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       audio.loop('scrape-' + id, 'slide_loop_hard', { position: point, gain: clamp(speed * .055, .14, .55),
         rate: clamp(.8 + speed * .065, .8, 1.65), ttl: .2 });
     }),
+    // Street furniture (B8): the crash cue follows the prop's material, a hydrant keeps hissing while its jet runs.
+    host.on('prop:smash', ({ id, kind, mode, surface, speed, point, jetSeconds }) => {
+      if (!point) return;
+      const wood = surface === 'wood';
+      if (kind === 'hydrant') jets.set(id, { position: point, until: performance.now() / 1000 + (jetSeconds ?? 25), seconds: jetSeconds ?? 25 });
+      if (!audio.audible()) return;
+      const gain = clamp(.32 + speed * .045, .32, 1);
+      if (mode === 'snap') {
+        audio.play('prop-snap', { position: point, bus: 'sfx', gain: .95, priority: 7 });
+        audio.play('contact_metal_hard', { position: point, bus: 'vehicles', gain: .7, priority: 6 });
+      } else if (mode === 'pop') {
+        audio.play('prop-pop', { position: point, bus: 'sfx', gain: .95, priority: 7 });
+        audio.play('contact_metal_medium', { position: point, bus: 'vehicles', gain: .6, priority: 6 });
+      } else audio.play(wood ? 'contact_wood_light' : speed > 6 ? 'contact_metal_medium' : 'contact_metal_light',
+        { position: point, bus: 'sfx', gain, priority: 6 });
+    }),
+    host.on('prop:clatter', ({ surface, speed, point }) => {
+      if (!audio.audible() || !point) return;
+      audio.play(surface === 'wood' ? 'contact_wood_light' : speed > 5 ? 'contact_metal_medium' : 'contact_metal_light',
+        { position: point, bus: 'sfx', gain: clamp(.18 + speed * .05, .18, .8), minGap: .12 });
+    }),
+    host.on('prop:reset', ({ id }) => { jets.delete(id); audio.stopLoop('spray-' + id); }),
     host.on('city:quick-load', () => {
+      for (const id of jets.keys()) audio.stopLoop('spray-' + id);
+      jets.clear();
       panels.clear(); traffic.clear(); impacts.clear(); siren = null;
       emergency = null;
       stepAt = null; stride = 0;
@@ -176,6 +201,21 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       audio.loop('emergency', 'pursuit', { position: emergency.position, gain: siren ? .46 : .83,
         rate: sweep, priority: 6, ttl: .7 });
     } else audio.stopLoop('emergency');
+    if (jets.size) {
+      // The nearest jets hiss; each dies down over its last seconds. Out of earshot a jet costs nothing but this loop.
+      const live = [];
+      for (const [id, jet] of jets) {
+        const left = jet.until - wallTime;
+        if (left <= 0) { jets.delete(id); audio.stopLoop('spray-' + id); continue; }
+        live.push([id, jet, left, distance(jet.position, listener)]);
+      }
+      live.sort((a, b) => a[3] - b[3]);
+      live.forEach(([id, jet, left, away], index) => {
+        if (index >= jetCaps[tier] || away > 70) { audio.stopLoop('spray-' + id); return; }
+        audio.loop('spray-' + id, 'spray', { position: jet.position, gain: clamp(.62 - away * .0075, .08, .6) * Math.min(1, left / 4),
+          rate: .9 + .2 * Math.min(1, left / 8), bus: 'sfx', priority: 3, ttl: .2 });
+      });
+    }
     if (traffic.size || drive || poseMoving(player)) {
       const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
       audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .56 });

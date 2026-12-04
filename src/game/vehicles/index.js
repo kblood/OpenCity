@@ -36,6 +36,8 @@ const PARKED = { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: true };
 const position = new THREE.Vector3();
 const forward = new THREE.Vector3();
 const rotation = new THREE.Quaternion();
+const propList = [], propMovers = new Map(), propLocal = new THREE.Vector3();
+let propSerial = 0;
 const heading = quaternion => {
   forward.set(0, 0, 1).applyQuaternion(rotation.fromArray(quaternion));
   return Math.atan2(forward.x, forward.z);
@@ -1255,6 +1257,57 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       physics.applyImpulse(dynamics.body(id), impulse, point);
       car.state = stateOf(car);
       car.dirty = true;
+    },
+    /**
+     * The cars that can knock street furniture over, as smashables movers: the one the player drives and any car moving faster than a
+     * walk within `radius` of `origin`. The list and the movers are reused between calls.
+     */
+    propMovers(origin, radius = 40) {
+      propList.length = 0;
+      for (const car of cars) {
+        const state = car.state;
+        if (!state || state.destroyed) continue;
+        const owned = car.id === interaction.id;
+        const speed = Math.hypot(state.linear[0], state.linear[2]);
+        if (!owned && (speed < 1.5 || Math.hypot(state.position[0] - origin.x, state.position[2] - origin.z) > radius)) continue;
+        let mover = propMovers.get(car.id);
+        if (!mover) {
+          const id = car.id;
+          mover = { id, kind: 'vehicle', owner: 'npc', position: [0, 0, 0], velocity: [0, 0, 0], yaw: 0, half: [1, 2], height: 1.5, massKg: 1300,
+            apply: (impulse, point) => { if (dynamics.body(id)) this.impulse(id, impulse, point); },
+            crumple: hit => this.propImpact(id, hit) };
+          propMovers.set(id, mover);
+        }
+        const [width, height, length] = modelFor(car.id).definition.dimensionsM;
+        mover.owner = owned ? 'player' : 'npc';
+        for (let i = 0; i < 3; i++) { mover.position[i] = state.position[i]; mover.velocity[i] = state.linear[i]; }
+        mover.yaw = heading(state.quaternion);
+        mover.half[0] = width / 2; mover.half[1] = length / 2;
+        mover.height = height;
+        mover.massKg = dynamics.body(car.id)?.mass ?? 1300;
+        propList.push(mover);
+      }
+      return propList;
+    },
+    /**
+     * A street prop hit this car: the visible crush and a little health damage, through the same crumple path as a crash, at the
+     * reduced size the prop's weight gives. `point` and `normal` are world space, the normal pointing out of the car at the prop.
+     */
+    propImpact(id, { point, normal, deltaV = 0, damage = 0, kind = 'prop' }) {
+      const car = lookup.get(id);
+      if (!car?.state || car.state.destroyed) return false;
+      const { state } = car;
+      rotation.fromArray(state.quaternion).invert();
+      const [width, height, length] = modelFor(id).definition.dimensionsM;
+      const local = propLocal.set(point[0] - state.position[0], point[1] - state.position[1], point[2] - state.position[2]).applyQuaternion(rotation);
+      // The prop is a point in the road ahead; the dent lands on the car's body where its centre line meets the bumper.
+      const localPoint = [Math.max(-width / 2, Math.min(width / 2, local.x)), Math.max(0.35, Math.min(height * 0.65, local.y)),
+        Math.max(-length / 2, Math.min(length / 2, local.z))];
+      propLocal.set(normal[0], 0, normal[2]).applyQuaternion(rotation).normalize();
+      vehicleEvent('vehicle:crumple', { id, crash: `prop-${++propSerial}`, deltaV, speed: deltaV * 2, point, localPoint,
+        localNormal: [propLocal.x, 0, propLocal.z], other: null, surface: 'metal', prop: kind });
+      if (damage > 0) dynamics.damageBody(id, { amount: Math.min(1, damage), point, localPoint, cause: 'prop' });
+      return true;
     },
     canService() {
       const car = lookup.get(interaction.id);

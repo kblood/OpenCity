@@ -9,7 +9,7 @@ const length = (value, min, max) => {
   return value;
 };
 
-export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, wake, vehicleMessage, message }) {
+export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
   const { x, z } = city.blocks.find(block => block.plaza);
   const ground = city.grid.curb;
   const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
@@ -398,6 +398,49 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         const forward = new Vector3(0, 0, speed).applyQuaternion(new Quaternion(qx, qy, qz, qw));
         hooks.vehicles.pose(id, { position, quaternion: [qx, qy, qz, qw], linear: forward.toArray(), angular: [0, 0, 0] });
         hooks.vehicles.setControls(id, { throttle: 0, brake: 0, handbrake: false, gear: 1, steer: 0 });
+      },
+      // Street furniture (B8). Staging only places the car or the player; the smash itself is driven with real keys.
+      props: props && {
+        stats: () => props.stats(),
+        list: kind => props.layout.props.filter(prop => !kind || prop.kind === kind).map(({ id, kind, x, z, yaw, tile }) => ({ id, kind, x, z, yaw, tile })),
+        find(kind, [fx, fz] = [x, z], { skip = 0, minGap = 0 } = {}) {
+          const sorted = props.layout.props.filter(prop => prop.kind === kind && Math.hypot(prop.x - fx, prop.z - fz) >= minGap)
+            .sort((a, b) => Math.hypot(a.x - fx, a.z - fz) - Math.hypot(b.x - fx, b.z - fz));
+          const prop = sorted[skip];
+          return prop && { id: prop.id, kind: prop.kind, x: prop.x, y: prop.y, z: prop.z, yaw: prop.yaw, tile: prop.tile };
+        },
+        state(id) {
+          const prop = props.smash.get(id);
+          if (!prop) return null;
+          let pose = null;
+          props.smash.eachLoose((loose, p) => { if (loose.id === id) pose = { position: [...p.position], quaternion: [...p.quaternion] }; });
+          return { id, kind: prop.kind, state: prop.state, x: prop.x, z: prop.z, pose };
+        },
+        // Sets the player's car down `run` metres short of the prop, on the road, aimed straight at it (a diagonal run across the kerb).
+        stage(id, { run = 24, lateral = 6.2, side = 1 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          const car = vehicles.current?.id;
+          if (!prop || !car) throw new Error('Needs a prop id and a car the player sits in');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const start = [prop.x + nx * lateral + nz * run * side, 0.35, prop.z + nz * lateral - nx * run * side];
+          const yaw = Math.atan2(prop.x - start[0], prop.z - start[2]);
+          hooks.vehicles.pose(car, { position: start, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+          wake();
+          return { car, start, yaw, target: [prop.x, prop.z] };
+        },
+        // Stands the player `distance` metres from the prop on the road side, facing it.
+        stand(id, { distance = 7, side = 0 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          if (!prop) throw new Error('Unknown prop');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const start = [prop.x + nx * distance + nz * side, prop.y + 0.1, prop.z + nz * distance - nx * side];
+          const yaw = Math.atan2(prop.x - start[0], prop.z - start[2]);
+          player.teleport({ position: start, yaw });
+          wake();
+          return { start, yaw, target: [prop.x, prop.z] };
+        },
+        reset() { props.reset(); wake(); },
+        jets: () => { const out = []; props.view.eachJet((id, jet, left) => out.push({ id, x: jet.x, z: jet.z, left })); return out; },
       },
       visualStats: hooks.vehicles.visualStats,
       dentField: hooks.vehicles.dentField,

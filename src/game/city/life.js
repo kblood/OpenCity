@@ -140,6 +140,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   });
   const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality });
 
+  let lastVandalism = -Infinity;
   function crime(type, position, candidates, exclude, carId) {
     if (!enabled) return;
     const at = asPoint(position);
@@ -310,6 +311,13 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     host.on('vehicle:tire-flat', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:tire-rim', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
+    // Property damage (B8) is a minor crime: a witnessed smash of a heavy prop (lamp post, hydrant, bench) by the player, at most one
+    // report every few seconds, so ploughing down a row of lamps is a star and not an instant five.
+    host.on('prop:smash', detail => {
+      if (detail.owner !== 'player' || !detail.major || time - lastVandalism < 6) return;
+      lastVandalism = time;
+      crime('vandalism', detail.point);
+    }),
     host.on('vehicle:abandoned', detail => {
       // The driver of a stolen car is the incident's suspect; no second driver steps out.
       if (crimeWorld.isSuspectCar(detail.id)) return;

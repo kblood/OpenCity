@@ -2,6 +2,8 @@ import { plazaBenches } from './generate.js';
 import * as THREE from 'three';
 import { DISTRICTS } from './districts.js';
 import { createTileStream } from './tile-stream.js';
+import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
+import { streetProps } from '../props/layout.js';
 
 const ASPHALT = '#363e44';
 const CONCRETE = '#b7b1a2';
@@ -282,22 +284,18 @@ export function createCityView(scene, city) {
     if (boxes) boxes.frustumCulled = false;
     if (stacks) stacks.frustumCulled = false;
   }
+  // Street lights. The layout owns where they stand (so the props system and the view agree); each lamp is one instance in four
+  // single-draw batches, hidden by id when the post snaps, so a smashed lamp leaves its batches cleanly and its light goes out.
   const poles = [], heads = [], bulbs = [], pools = [];
-  const { pitch, roadWidth } = city.grid;
-  const roadCoordinates = city.roadCoordinates ?? { x: city.coordinates, z: city.coordinates };
-  for (const x of roadCoordinates.x) for (const z of roadCoordinates.z.slice(0, -1)) {
-    const curb = x + roadWidth / 2 + 0.25;
-    const midpoint = z + pitch / 2;
-    poles.push(box(curb, 2.75, midpoint, 0.15, 5.5, 0.15, '#ffffff'));
-    heads.push(box(curb - 0.52, 5.45, midpoint, 1.18, 0.15, 0.32, '#ffffff'));
-    bulbs.push(box(curb - 1, 5.34, midpoint, 0.43, 0.08, 0.26, '#ffffff'));
-    pools.push(plane(curb - 2.5, 0.011, midpoint, 10, 13, '#ffffff'));
-    if ((Math.round(x / pitch) + Math.round(z / pitch)) % 2 === 0) {
-      poles.push(box(midpoint, 2.75, curb, 0.15, 5.5, 0.15, '#ffffff'));
-      heads.push(box(midpoint, 5.45, curb - 0.52, 0.32, 0.15, 1.18, '#ffffff'));
-      bulbs.push(box(midpoint, 5.34, curb - 1, 0.26, 0.08, 0.43, '#ffffff'));
-      pools.push(plane(midpoint, 0.011, curb - 2.5, 13, 10, '#ffffff'));
-    }
+  const lampBulbs = new Map();
+  for (const { id, x, z, axis, bulb } of streetProps(city).lamps) {
+    const along = axis === 'x';
+    poles.push({ id, ...box(x, 2.75, z, 0.15, 5.5, 0.15, '#ffffff') });
+    heads.push({ id, ...(along ? box(x - 0.52, 5.45, z, 1.18, 0.15, 0.32, '#ffffff') : box(x, 5.45, z - 0.52, 0.32, 0.15, 1.18, '#ffffff')) });
+    const lamp = { id, ...(along ? box(x - 1, 5.34, z, 0.43, 0.08, 0.26, '#ffffff') : box(x, 5.34, z - 1, 0.26, 0.08, 0.43, '#ffffff')) };
+    bulbs.push(lamp);
+    lampBulbs.set(id, lamp);
+    pools.push({ id, ...(along ? plane(x - 2.5, 0.011, z, 10, 13, '#ffffff') : plane(x, 0.011, z - 2.5, 13, 10, '#ffffff')) });
   }
   const glow = new Uint8Array(32 * 32 * 4);
   for (let i = 0; i < 32 * 32; i++) {
@@ -307,10 +305,47 @@ export function createCityView(scene, city) {
   materials.pool.map = new THREE.DataTexture(glow, 32, 32);
   materials.pool.map.magFilter = THREE.LinearFilter;
   materials.pool.map.needsUpdate = true;
-  buildBatch(root, 'Streetlight poles', geometries.box, materials.pole, poles);
-  buildBatch(root, 'Streetlight housings', geometries.box, materials.pole, heads);
-  buildBatch(root, 'Streetlight bulbs', geometries.box, materials.bulb, bulbs);
-  const lightPools = buildBatch(root, 'Streetlight pools', geometries.plane, materials.pool, pools);
+  const lampBatch = (name, geometry, material, items) => {
+    const group = new THREE.Group();
+    group.name = name;
+    group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
+    root.add(group);
+    const transform = new THREE.Object3D(), tint = new THREE.Color();
+    const instances = items.map(item => {
+      transform.position.set(item.x, item.y, item.z);
+      transform.rotation.set(item.pitch, item.yaw, 0, 'YXZ');
+      transform.scale.set(item.width, item.height, item.depth);
+      transform.updateMatrix();
+      return { id: item.id, matrix: transform.matrix.clone(), color: tint.set(item.color).clone(), level: 0 };
+    });
+    const batch = createStaticInstances({ THREE, parent: group, geometry, material, instances, cellSize: Infinity, levelCount: 1 });
+    group.traverse(object => { if (object.isInstancedMesh) object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false; });
+    return { group, batch };
+  };
+  const lampPoles = lampBatch('Streetlight poles', geometries.box, materials.pole, poles);
+  const lampHeads = lampBatch('Streetlight housings', geometries.box, materials.pole, heads);
+  const lampBulbBatch = lampBatch('Streetlight bulbs', geometries.box, materials.bulb, bulbs);
+  const lampPools = lampBatch('Streetlight pools', geometries.plane, materials.pool, pools);
+  const lightPools = lampPools.group;
+  const outLamps = new Set();
+  const lamps = {
+    /** The post snapped: the pole, arm, bulb and light pool leave their batches and the local light skips it. */
+    out(id) {
+      if (outLamps.has(id) || !lampBulbs.has(id)) return false;
+      outLamps.add(id);
+      lampPoles.batch.hide(id); lampHeads.batch.hide(id); lampBulbBatch.batch.hide(id); lampPools.batch.hide(id);
+      last.set(Infinity, 0, Infinity);
+      return true;
+    },
+    restore(id) {
+      if (!outLamps.delete(id)) return false;
+      lampPoles.batch.show(id); lampHeads.batch.show(id); lampBulbBatch.batch.show(id); lampPools.batch.show(id);
+      last.set(Infinity, 0, Infinity);
+      return true;
+    },
+    reset() { for (const id of [...outLamps]) this.restore(id); },
+    get outCount() { return outLamps.size; },
+  };
   const localLights = Array.from({ length: 2 }, () => new THREE.PointLight('#ffcd8b', 0, 13));
   root.add(...localLights);
   background.frustumCulled = false;
@@ -402,6 +437,7 @@ export function createCityView(scene, city) {
         if (bulb) light.position.set(bulb.x, bulb.y, bulb.z);
       });
     },
+    lamps,
     get visibleChunks() { return visibleChunks; },
     get streaming() { return stream ? stream.stats() : null; },
     get warmRoots() { return chunks.map(({ group }) => group); },

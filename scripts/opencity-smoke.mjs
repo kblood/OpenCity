@@ -9,6 +9,7 @@ import { preview } from 'vite';
 import { cityCollisionLayout, generateCity } from '../src/game/city/generate.js';
 import { activityCourses } from '../src/game/activities/courses.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
+import { streetProps } from '../src/game/props/layout.js';
 import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
@@ -34,7 +35,9 @@ const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 const city = generateCity({ expanded: true });
 // The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
 const persistent = 2 + shopCollisionLayout(city).length;
-const staticBodies = persistent + cityCollisionLayout(city).chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
+// B8: each tile that has bollards also holds one static compound of them.
+const postBodies = new Set(streetProps(city).bollards.map(post => post.tile)).size;
+const staticBodies = persistent + postBodies + cityCollisionLayout(city).chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
 const fixedBodies = staticBodies + activityCourses(city).jumps.length;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 const buildingVolumes = city.blocks.flatMap(block => block.buildings);

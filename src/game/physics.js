@@ -2,6 +2,7 @@ import { shopCollisionLayout } from './economy/locations.js';
 import { createPhysics, preloadPhysics } from '../vendor/extensions/host/physics-backends.js';
 import { cityCollisionLayout } from './city/generate.js';
 import { createTileStream } from './city/tile-stream.js';
+import { streetProps, tileKey } from './props/layout.js';
 
 export const FIXED_STEP = 1 / 120;
 export const COLLISION = { city: 1, player: 2, pedestrian: 4, vehicle: 8 };
@@ -53,6 +54,22 @@ export async function createCityPhysics(city, { backend, tier }) {
     }
   }
 
+  // Bollards are the one street prop that never breaks, so they are plain static boxes in a compound of their own per tile (the
+  // chase camera reads only layout.chunks, so a post never pulls it in). Everything else in the street is the props system's.
+  const posts = new Map();
+  for (const post of streetProps(city).bollards) {
+    if (!posts.has(post.tile)) posts.set(post.tile, []);
+    posts.get(post.tile).push(post);
+  }
+  for (const tile of tiles) {
+    const list = posts.get(tileKey(tile));
+    if (!list) continue;
+    tile.postOrigin = list[0].center;
+    tile.posts = addCompound(list.map(({ center, size }) => ({ center, size })), 'metal', tile.postOrigin);
+    if (city.expanded) adapter.suspendBody(tile.posts);
+  }
+  const leaveListeners = new Set();
+
   for (const { origin, boxes } of shopCollisionLayout(city)) {
     addCompound(boxes, 'concrete', origin);
     layout.chunks.push({ surfaces: [], buildings: boxes });
@@ -60,10 +77,13 @@ export async function createCityPhysics(city, { backend, tier }) {
 
   const stream = city.expanded && createTileStream(tiles, tile => {
     if (tile.body) adapter.resumeBody(tile.body, { position: tile.origin });
+    if (tile.posts) adapter.resumeBody(tile.posts, { position: tile.postOrigin });
     tile.active = true;
   }, tile => {
     if (tile.body) adapter.suspendBody(tile.body);
+    if (tile.posts) adapter.suspendBody(tile.posts);
     tile.active = false;
+    for (const listener of leaveListeners) listener(tileKey(tile));
   });
   let radius = TILE_RADIUS[tier];
   if (stream) {
@@ -74,8 +94,10 @@ export async function createCityPhysics(city, { backend, tier }) {
   return {
     adapter,
     layout,
-    get staticBodies() { return handles.length - (stream ? tiles.filter(tile => tile.body && !tile.active).length : 0); },
+    get staticBodies() { return handles.length - (stream ? tiles.reduce((n, tile) => n + (tile.active ? 0 : (tile.body ? 1 : 0) + (tile.posts ? 1 : 0)), 0) : 0); },
     get streaming() { return stream ? stream.stats() : null; },
+    /** Calls back with the tile key when a streamed tile unloads, so props knocked loose there can be put back. */
+    onTileLeave(listener) { leaveListeners.add(listener); return () => leaveListeners.delete(listener); },
     updateTiles({ x, z }) { return stream && stream.update(x, z, radius); },
     setTier(name) {
       const tier = name.toLowerCase();
