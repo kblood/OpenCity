@@ -443,6 +443,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         jets: () => { const out = []; props.view.eachJet((id, jet, left) => out.push({ id, x: jet.x, z: jet.z, left })); return out; },
       },
       visualStats: hooks.vehicles.visualStats,
+      scratchInfo: hooks.vehicles.scratchInfo,
+      scratchPool: hooks.vehicles.scratchPool,
       dentField: hooks.vehicles.dentField,
       partCentres: hooks.vehicles.partCentres,
       setHidden: hooks.vehicles.setHidden,
@@ -482,12 +484,11 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return buildings.find(building => y >= ground && y <= ground + building.height &&
           Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
       },
+      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,
       flatTire: hooks.vehicles.flatTire,
       aimAt(point) {
-      scratchInfo: hooks.vehicles.scratchInfo,
-      scratchPool: hooks.vehicles.scratchPool,
         tracking = undefined;
         combat.aimAt(point);
       },
@@ -524,4 +525,3 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     },
   };
 }
-      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),

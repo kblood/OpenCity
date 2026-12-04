@@ -142,8 +142,6 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         invalidate();
       }
     }
-    if (name === 'vehicle:damaged') {
-      const car = lookup.get(detail.id);
     if (name === 'vehicle:scratch') {
       // Paint scratches (a scrape, a bump, gashes round a dent): the strokes live in the car's damage record; the visual paints them.
       const car = lookup.get(detail.id);
@@ -158,6 +156,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         invalidate();
       }
     }
+    if (name === 'vehicle:damaged') {
+      const car = lookup.get(detail.id);
       if (car) {
         const previous = car.state.engineStage;
         refreshDamage(car);
@@ -455,6 +455,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
   });
 
+  // Door-reach and abort mechanics measure from the capsule's own spot (suspended at the door), not from the puppet the player sees.
+  function doorPose() { return (player.getBodyPose ?? player.getPose)(); }
+
+  // While the avatar is in a car the capsule stays suspended at the door; player.getPose() follows the rider puppet, or this seat.
+  player.setSeatTracker?.(() => {
+    const id = interaction.id;
+    return id && lookup.has(id) ? dynamics.seatPose(id, interaction.seat).position : null;
+  });
+
   function addCar(car, tier = 'minimal', motion) {
     const { definition } = vehicleModel(car.modelId);
     core.add(car.id, { position: car.position, heading: car.yaw, definition });
@@ -472,15 +481,6 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   function removeRuntime(car) {
     dynamics.remove(car.id);
     core.remove(car.id);
-  // Door-reach and abort mechanics measure from the capsule's own spot (suspended at the door), not from the puppet the player sees.
-  function doorPose() { return (player.getBodyPose ?? player.getPose)(); }
-
-  // While the avatar is in a car the capsule stays suspended at the door; player.getPose() follows the rider puppet, or this seat.
-  player.setSeatTracker?.(() => {
-    const id = interaction.id;
-    return id && lookup.has(id) ? dynamics.seatPose(id, interaction.seat).position : null;
-  });
-
     car.visual?.dispose();
     car.visual = null;
   }
@@ -905,10 +905,10 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       },
       visualLod(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.lod ?? null; },
       visualStats(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.damageStats; },
-      impactDamage(id, amount, localPoint, wheel) {
-        const car = lookup.get(id);
       scratchInfo: id => (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.scratchStats ?? null,
       scratchPool: () => models.scratchPool ?? null,
+      impactDamage(id, amount, localPoint, wheel) {
+        const car = lookup.get(id);
         const state = dynamics.state(id);
         const q = new THREE.Quaternion().fromArray(state.quaternion);
         const center = new THREE.Vector3().fromArray(state.position);
@@ -1340,6 +1340,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (paint === car.paint) return false;
       const previous = car.paint;
       car.paint = paint;
+      // A fresh coat covers the scratches (the dents stay).
+      if (dynamics.clearScratches(car.id)) {
+        refreshDamage(car);
+        captureDamage(car);
+      }
       car.visual?.dispose();
       car.visual = null;
       car.dirty = true;
@@ -1401,11 +1406,6 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           emit('vehicle:exited', { vehicleId: id, occupantId: 'player', seat: seatId, extracted: true });
         },
         onDone(at, yaw) {
-      // A fresh coat covers the scratches (the dents stay).
-      if (dynamics.clearScratches(car.id)) {
-        refreshDamage(car);
-        captureDamage(car);
-      }
           if (interaction.id === id) interaction.release();
           standPlayer([at[0], anchor.exit[1], at[2]], yaw);
           emit('vehicle:transfer-done', { vehicleId: id, kind: 'extract' });
