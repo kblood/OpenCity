@@ -64,6 +64,30 @@ const materialsOf = node => Array.isArray(node.material) ? node.material : node.
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
 
+// Glass that faces the sky (a raked windshield or rear window, a glass roof) mirrors it: real glass at that angle reads as a pale,
+// nearly opaque sheet from chase height, not as a hole onto the seats. Model-agnostic: it follows each pixel's surface normal, so a
+// car with a short roof and a long, flat backlight (the Aster) no longer reads open-topped, while side windows keep the occupants
+// visible. One shader variant shared by every pane.
+const SKY_GLASS = { opacity: 0.84, from: 0.3, to: 0.8, sky: '0.50, 0.60, 0.68', mix: 0.42 };
+function skyGlass(material) {
+  if (!NEAR_GLASS || Object.hasOwn(material, 'clone')) return;
+  // The scratch and damage layers clone each pane before patching it, and Material.copy drops shader hooks, so a clone re-applies them.
+  material.clone = function () {
+    const copy = Object.getPrototypeOf(this).clone.call(this);
+    skyGlass(copy);
+    return copy;
+  };
+  material.customProgramCacheKey = () => 'opencity-sky-glass';
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float skyFacing = smoothstep(${SKY_GLASS.from.toFixed(2)}, ${SKY_GLASS.to.toFixed(2)},
+        dot(normalize(normal), normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)));
+      outgoingLight = mix(outgoingLight, vec3(${SKY_GLASS.sky}), skyFacing * ${SKY_GLASS.mix.toFixed(2)});
+      diffuseColor.a = mix(diffuseColor.a, ${SKY_GLASS.opacity.toFixed(2)}, skyFacing);
+      #include <opaque_fragment>`);
+  };
+}
+
 function crackedGlassStage(source, rig, quality) {
   const parts = rig?.parts.filter(part => part.kind === 'glass') ?? [];
   const root = new THREE.Group();
@@ -165,6 +189,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               material.roughness = 0.15;
               material.specularColor.set('#d0e3f0');
             }
+            // Mid-distance LODs (the Aster's `_low`, a `_lod1`) still show the cabin, so their raked panes mirror the sky too.
+            if (/^Glass(?:_|$)/.test(material.name)) skyGlass(material);
           }
         });
         for (const resource of owned) {

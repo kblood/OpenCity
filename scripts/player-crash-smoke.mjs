@@ -2,8 +2,8 @@
 // with held W/A/S/D key events into a parked car, a wall, a moving traffic car and a parked truck. Nothing is teleported or launched
 // during a run: setup places the cars at rest, then the keys do the driving. Screenshots come from the normal chase camera before and
 // after each hit, plus orbit views (the game's own mouse-look) of both cars. It also checks S: brake, then reverse; W brakes reversing.
-//   OPENCITY_SMOKE_GPU=1 node scripts/player-crash-smoke.mjs [--cases=parked,corner,wall,traffic,truck,reverse] [--speeds=40,70]
-//     [--quality=medium] [--physics=jolt|cannon] [--tag=name]
+//   OPENCITY_SMOKE_GPU=1 node scripts/player-crash-smoke.mjs [--cases=parked,corner,wall,traffic,truck,reverse,roof,roof-all]
+//     [--speeds=40,70] [--quality=medium] [--physics=jolt|cannon] [--trafficAt=highway] [--tag=name]
 // Needs a dist/ build (or OPENCITY_CRASH_DIST=<private build dir>, which skips the lock). Holds .build-lock otherwise.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -75,7 +75,9 @@ async function installLog() {
     for (const name of ['vehicle:impact', 'vehicle:crumple', 'vehicle:damaged', 'damage:glass', 'damage:lamp', 'damage:part-detached']) {
       window.__opencity.on(name, detail => window.__crash.push({ event: name, frame: window.__opencity.getFrameCount(), id: detail.id, speed: detail.speed, deltaV: detail.deltaV,
         damage: detail.damage, zone: detail.zone, crash: detail.crash, other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? null,
-        localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state }));
+        localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state,
+        // The other car's own speed as the contact is reported (a rear hit on moving traffic: was it still at speed?).
+        otherKmh: name === 'vehicle:impact' && detail.other?.userData?.vehicleId ? (state => state && Math.round(Math.hypot(state.linear[0], state.linear[2]) * 36) / 10)(window.__opencityTest.car(detail.other.userData.vehicleId)) : undefined }));
     }
   });
 }
@@ -183,11 +185,11 @@ async function boot() {
 // A parked car side-on on the plaza; the player's car 22 m off, nose towards its doors. The target stands at dz -2: at dz +4 (the old spot)
 // its tail ran through the market kiosk's wall, so the cannon world threw it into the floor (32 m/s impact, wrecked and sunk 0.4 m before
 // the first key press) and Jolt shoved it out of the kiosk.
-async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked', aimX = 0 } = {}) {
+async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked', aimX = 0, targetYaw = Math.PI / 2 } = {}) {
   const run = { case: name, speedKmh };
   report.runs.push(run);
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
-    cars: [{ modelId: targetModel, at: [0, -2], yaw: Math.PI / 2 }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+    cars: [{ modelId: targetModel, at: [0, -2], yaw: targetYaw }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   const [tx, , tz] = (await car(target)).position;
   await frames(10);
@@ -294,7 +296,8 @@ async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   await orbit(`${name}-after-orbit-front`, run, 480);
   if (target) {
     const contact = log.find(item => item.event === 'vehicle:crumple' && item.id === target && item.other === mine);
-    const outward = run.case === 'traffic' ? [0, -1] : [Math.sign(contact?.localPoint?.[0] ?? 1) || 1, 0];
+    const outward = run.case === 'traffic' || run.case === 'rear' ? [0, -1] : run.case === 'headon' ? [0, 1]
+      : [Math.sign(contact?.localPoint?.[0] ?? 1) || 1, 0];
     await closeup(`${name}-closeup-target`, run, target, outward, -2.1, mine);
     await closeup(`${name}-closeup-target-opposite`, run, target, outward, 2.1, mine);
   }
@@ -357,9 +360,13 @@ async function trafficCase(speedKmh) {
   // The entry animation takes a couple of seconds, and the traffic car often reaches its stop line meanwhile. `--movingTarget=<km/h>`
   // repeats the setup (as a player would walk to another car) until the lead car is still rolling at least that fast once the player sits.
   const needKmh = Number(arg('movingTarget', '0'));
+  // `--trafficAt=highway`: the lead car cruises the Outer Reach's long east straight (no junction to brake for), so the rear hit
+  // lands on a car still at speed. Chase it with `--speeds` above its cruise (about 80-100 km/h).
+  const trafficAt = arg('trafficAt');
   let setup, traffic, mine;
   for (let attempt = 0; attempt < (needKmh ? 8 : 1); attempt++) {
-    setup = await T('run', 'traffic-crash', { role: 'victim', gap, speed: trafficSpeed, testModel: 'aster_sedan' });
+    setup = await T('run', 'traffic-crash', { role: 'victim', gap, speed: trafficSpeed, testModel: 'aster_sedan',
+      ...(trafficAt ? { at: trafficAt === 'highway' ? 'highway' : trafficAt.split(':').map(Number) } : {}) });
     ({ traffic, other: mine } = setup);
     await takeCar(mine);
     await frames(6);
@@ -373,11 +380,19 @@ async function trafficCase(speedKmh) {
   let approachSpeed = speedOf(target);
   const approach = run.approach = [];
   const approachStart = Date.now();
-  const drive = await driveInto(mine, [target.position[0], target.position[2]], speedKmh, { limitS: 18, impactOn: item => item.other === traffic,
+  let lastSample = null;
+  // On the highway a player hits whichever car is ahead of them: the lead, or ambient traffic it is catching up with.
+  const struck = item => trafficAt === 'highway' ? typeof item.other === 'string' && item.other.startsWith('traffic-') && item.other !== mine
+    : item.other === traffic;
+  const drive = await driveInto(mine, [target.position[0], target.position[2]], speedKmh, { limitS: 24, impactOn: struck,
     refresh: async () => {
       approachSpeed = speedOf(target);
-      target = await car(traffic) ?? target;
+      const fresh = await car(traffic);
+      // A lead car that leaves the traffic range is despawned: chasing its last position would drive into the barrier.
+      if (!fresh) throw new Error(`the lead car ${traffic} despawned during the chase`);
+      target = fresh;
       const me = await car(mine);
+      lastSample = { mineKmh: speedOf(me) * 3.6, targetKmh: speedOf(target) * 3.6 };
       if (approach.length === 0 || Date.now() - approachStart - approach.at(-1).ms > 400) {
         approach.push({ ms: Date.now() - approachStart, mineKmh: Math.round(speedOf(me) * 36) / 10, targetKmh: Math.round(speedOf(target) * 36) / 10,
           gapM: Math.round(Math.hypot(me.position[0] - target.position[0], me.position[2] - target.position[2]) * 10) / 10 });
@@ -385,10 +400,20 @@ async function trafficCase(speedKmh) {
       return [target.position[0], target.position[2]];
     } });
   run.targetKmhBeforeImpact = Math.round(approachSpeed * 36) / 10;
-  console.log(`${name}: target travelling at ${run.targetKmhBeforeImpact} km/h at the last pre-impact sample`);
+  // Closing speed at contact: both cars' speeds at the last sample before the impact (about 30 ms apart).
+  if (drive.impact && lastSample) {
+    run.lastSampleKmh = { mine: Math.round(lastSample.mineKmh * 10) / 10, target: Math.round(lastSample.targetKmh * 10) / 10 };
+    run.closingKmh = Math.round((lastSample.mineKmh - lastSample.targetKmh) * 10) / 10;
+  }
+  console.log(`${name}: target travelling at ${run.targetKmhBeforeImpact} km/h at the last pre-impact sample, closing ${run.closingKmh ?? '-'} km/h`);
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
-  run.trafficId = traffic;
-  await aftermath(run, name, mine, traffic);
+  run.trafficId = drive.impact?.log.other ?? traffic;
+  if (drive.impact) {
+    // The contact's normal speed is the closing speed at impact; otherKmh the struck car's speed in that step.
+    run.contact = { closingKmh: Math.round(drive.impact.log.speed * 36) / 10, struckKmh: drive.impact.log.otherKmh, struck: drive.impact.log.other };
+    console.log(`${name}: struck ${run.contact.struck} (${run.contact.struckKmh} km/h) closing at ${run.contact.closingKmh} km/h`);
+  }
+  await aftermath(run, name, mine, run.trafficId);
   return run;
 }
 
@@ -514,9 +539,33 @@ async function roofCase() {
   console.log('roof:', JSON.stringify({ onFoot: run.onFoot, seated: run.seated, drawOrder: run.drawOrder, hidden: body }));
 }
 
+// Every catalog model parked on the plaza, photographed from a chase-height 3/4 behind, from straight above and from a high front 3/4:
+// does any of them read open-topped (a short roof panel, see-through glass)?
+async function roofAllCase() {
+  const run = { case: 'roof-all' };
+  report.runs.push(run);
+  const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+  for (const group of [models.slice(0, 3), models.slice(3)]) {
+    const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [(i - (group.length - 1) / 2) * 5.5, -6], yaw: 0 })),
+      watch: [0, -18] });
+    await frames(30);
+    for (const [i, id] of cars.entries()) {
+      const { position: [x, y, z] } = await car(id);
+      const views = { chase: [[x, y + 3.4, z - 7.2], [x, y + 0.9, z]], top: [[x + 0.01, y + 9, z - 0.4], [x, y, z]],
+        front: [[x + 3.5, y + 4.5, z + 5.5], [x, y + 0.8, z]] };
+      for (const [label, [eye, at]] of Object.entries(views)) {
+        try { await T('lookAt', eye, at); await frames(8); await shot(`roof-${group[i]}-${label}`, run); } finally { await T('clearLookAt'); }
+      }
+    }
+  }
+}
+
 const scenarios = {
   parked: speed => parkedCase(speed),
   truck: speed => parkedCase(speed, { targetModel: 'tolvan_box', name: 'truck' }),
+  // Nose to nose (the parked car faces the rammer) and into a parked car's tail.
+  headon: speed => parkedCase(speed, { name: 'headon', targetYaw: Math.PI }),
+  rear: speed => parkedCase(speed, { name: 'rear', targetYaw: 0 }),
   // Aimed 1.9 m off the parked car's middle, along its length: the player's front corner meets the target's corner.
   corner: speed => parkedCase(speed, { name: 'corner', aimX: 1.9 }),
   // Every catalog model as both rammer and target (with `--damageRig=off` this proves the generic crumple on each model).
@@ -566,6 +615,7 @@ try {
   const alive = () => page.waitForFunction(() => !window.__opencityTest.player().dead, { polling: 250, timeout: 90_000 }).catch(() => {});
   for (const name of cases) {
     await alive();
+    if (name === 'roof-all') { try { await roofAllCase(); } catch (error) { console.log(`FAIL roof-all: ${await failure('roof-all', error)}`); process.exitCode = 1; } continue; }
     if (name === 'roof') { try { await roofCase(); } catch (error) { console.log(`FAIL roof: ${await failure('roof', error)}`); process.exitCode = 1; } continue; }
     if (name === 'reverse') {
       try { await reverseCase(); } catch (error) { const why = await failure('reverse', error); report.runs.push({ case: 'reverse', failure: why }); console.log(`FAIL reverse: ${why}`); process.exitCode = 1; await releaseAll().catch(() => {}); }

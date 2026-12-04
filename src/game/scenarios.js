@@ -146,11 +146,20 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     },
     // A civilian traffic car on its lane and a plain test car on the same lane, `gap` metres ahead of it (role 'rammer': the traffic
     // car drives into the parked car's tail) or behind it (role 'victim': the test car is launched into the traffic car's tail).
-    'traffic-crash'({ role = 'rammer', trafficModel = DEFAULT_MODEL, testModel = 'vireo_coupe', gap = 10, speed = 12 }) {
+    // `at: 'highway'` starts on the inner lane of the Outer Reach's east straight, a long run with no junction for the traffic car to
+    // brake for (a rear hit on a car still at speed); `at: [x, z]` on the lane nearest to that point. The default is the plaza street.
+    'traffic-crash'({ role = 'rammer', trafficModel = DEFAULT_MODEL, testModel = 'vireo_coupe', gap = 10, speed = 12, at: where }) {
       if (!['rammer', 'victim'].includes(role)) throw new RangeError('Expected rammer or victim');
       vehicleModel(trafficModel);
       vehicleModel(testModel);
-      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, 'civilian', { modelId: trafficModel, speed });
+      let point = { x, z: z - city.grid.pitch / 2 + 3.5 };
+      if (where === 'highway') {
+        if (!city.highway) throw new Error('This city has no highway');
+        // The east straight runs from z = -(edge - 48) to +(edge - 48); its inner lanes (x < edge) travel towards +z.
+        point = { x: city.highway.edge - 2.15, z: -(city.highway.edge - 48) + 40 };
+      } else if (Array.isArray(where)) point = { x: where[0], z: where.at(-1) };
+      else if (where !== undefined) throw new RangeError('Expected at: "highway" or [x, z]');
+      const car = lifeTest.traffic(point, 'civilian', { modelId: trafficModel, speed });
       trafficIds.add(car);
       const pose = hooks.vehicles.read(car);
       const heading = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));

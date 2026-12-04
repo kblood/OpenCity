@@ -139,6 +139,99 @@ At 40 km/h the car-to-car dents are visible from every separated view, but they 
 - **300 s MEDIUM city loop**, seed 1704, hardware renderer: all hard rules 0, soft rules within thresholds, frame p95 16.8 ms.
 - **Roof.** The Aster's roof panel is present but short. The chase camera sees the seats and headrests through the windscreen, glass and rear window, so the car reads as open-topped from above. This is a model and glass look, not a missing mesh (`roof` case: 266 roof vertices, mesh shown).
 
+## A3 deep dents (2026-12-04, Opus)
+
+GameSystems `a5af32f` (`extensions/vehicle-damage/crumple.js`). The verification above is the "before" state.
+
+### Root cause
+
+Two causes made car-to-car dents shallow.
+
+- **The contact is not on the skin.** A physics host reports a car-to-car contact on the face of the collision box, 5 to 10 cm outside the door skin (tumblehome, mirrors, wheel arches). The crusher pushed vertices onto a plane `depth` behind that point, so the air gap was subtracted from the dent. At 40 km/h the planned door depth was about 21 cm, so 6 to 10 cm of that disappeared.
+- **The curve was small and broad.** The depth was 21 cm over a 0.70 m radius, a dish rather than a cave, and the shading could not read it from chase height.
+
+"HIGH weaker than MEDIUM" was variance between hits, not a tier bug. On the same contact, the probe crushes HIGH at least as deep as MEDIUM.
+
+### Fix (model-agnostic)
+
+- **Energy mapping.** The crush energy per kilogram is `e = ½(Δv − 0.8 m/s)²` and the crush is `x = √(2e/k)`, the deformation of a crush zone of constant stiffness. The result is linear in Δv above the threshold, at 5.2 cm per m/s. The flank is 1.5× softer than the nose, blended by `n.x²` so a corner falls in between. The cap is 0.7 m. The functions `crumpleEnergy`, `crumpleSoftness` and `crumpleDepth` are exported.
+- **Onto the skin.** Every hit, guessed or reported, first moves P along −n onto the pristine source mesh, then crushes from there. Because it reads the pristine mesh, a soft second knock on a crushed spot does not re-deepen it.
+- **Footprint.** The dent is an ellipse 1.5× wider along the ground than it is tall, the way a bumper or wall band meets a car. The radius is 0.4 m plus 0.9 × depth.
+- **Frame budget.** Hit jobs gained one yield slot for the surface snap. The per-tier vertex caps and A7e time slicing are unchanged.
+
+There are 10 new unit tests in `webxr-demo/tests/vehicle-crumple-curve.test.js`:
+
+- energy and √energy depth;
+- side and corner softness;
+- the 40 km/h T-bone: door at least 0.3 m, nose at least 0.2 m, door deeper than nose, wall at least 2× nose;
+- the depth-to-radius ratio;
+- a contact 6 cm outside the skin crushing the full depth on all four tiers;
+- the soft re-knock;
+- the footprint shape.
+
+### Before and after
+
+Probe on the real GLBs, peak door crush on HIGH at Δv 5.5 m/s:
+
+| Model | Before | After |
+|---|---:|---:|
+| Vireo | 0.15 m | 0.41 m |
+| Halden | 0.22 m | 0.40 m |
+| Mote | 0.26 m | 0.46 m |
+| Aster | 0.26 m | 0.43 m |
+
+The area crushed by more than 10 cm grew 3 to 6 times.
+
+Hardware runs used Jolt, real keys, 40 km/h and the default rigs. Each cell is rammer / target peak in metres.
+
+| Tier | Parked T-bone | Head-on | Rear | Corner |
+|---|---|---|---|---|
+| MINIMAL | 0.32 / 0.40 | 0.42 / 0.19 | 0.30 / 0.32 | 0.23 / 0.41 |
+| LOW | 0.34 / 0.41 | 0.39 / 0.28 | 0.34 / 0.32 | 0.25 / 0.47 |
+| MEDIUM | 0.32 / 0.40 | 0.40 / 0.30 | 0.35 / 0.34 | 0.25 / 0.48 |
+| HIGH | 0.34 / 0.41 | 0.37 / 0.30 | 0.45 / 0.35 | 0.23 / 0.42 |
+| MEDIUM, `damageRig=off` | 0.34 / 0.41 | 0.49 / 0.30 | 0.35 / 0.34 | 0.25 / 0.48 |
+| MEDIUM, `carVisual=box` | 0.39 / 0.55 | – | – | 0.36 / 0.50 |
+| MEDIUM, `carVisual=raw` | 0.43 / 0.39 | – | – | 0.24 / 0.47 |
+
+The MINIMAL rear hit was at 36 km/h. Before the fix the target T-bone peaks were 0.12 m on MINIMAL, 0.15 m on LOW, 0.20 m on MEDIUM and 0.17 m on HIGH.
+
+### What the separated views show
+
+The views are in `test-results/player-crash/a3e-<tier>`, `a3e-rigoff`, `a3e-box`, `a3e-raw` and `a3e-highway2`.
+
+- **T-bone door, all tiers.** The door is caved into a dark recess, with the liner and glass shards showing. It reads from the face, both diagonals and from above.
+- **Head-on target nose.** The grille and bumper are pushed in and the lamps are dished, on every tier.
+- **Rear.** The tail is caved and the trunk lid sprung. From above, the bumper line is folded in.
+- **Rammer's nose.** The grille is pushed in, the hood lip is bent and the hood is sprung on LOW and MEDIUM. It is clear in the face and diagonal views, but less dramatic than the door.
+- **Corner.** The depth is there (0.41 to 0.48 m on the target's front corner), but a straight-on face view shows it only as a folded wing and wheel arch. The diagonals read it better.
+- **Box and raw.** The box car's door and nose cave deeply and visibly. The unsplit raw GLBs dent through the generic per-mesh jobs.
+
+### Rear hit on traffic at speed
+
+The traffic case now takes `--trafficAt=highway`. It spawns the lead car on the inner lane of the east ring-highway straight, and the player drives up the straight with real keys.
+
+On the highway, the smoke accepts any traffic car the player runs into, and it logs the closing speed and the speed of the struck car. Run `a3e-highway2` was MEDIUM with `--trafficGap=26 --trafficSpeed=0`. The player peaked at 98 km/h and struck `traffic-16` while it was moving at 71.8 km/h, a closing speed of 41.2 km/h. The crush was 0.45 m on the rammer and 0.46 m on the target.
+
+The rammer's hood is sprung and its engine bay is exposed, which reads clearly. The struck car's tail is less obvious in its face view, because it drove on and the camera caught it from a distance.
+
+### Aster roof
+
+The Aster has a short roof and a long, flat rear window. Through 0.28- to 0.55-opacity glass, the tan seats read as an open top. `skyGlass` in `src/game/vehicles/visuals.js` blends each glass pixel toward a pale sky tint at 0.84 opacity as its normal turns upward, while side windows stay see-through. One shared program key covers every pane.
+
+Two of my own bugs hid this in the first hardware pass:
+
+- **Clones lost the patch.** The scratch and damage layers clone each pane, and `Material.copy` drops `onBeforeCompile`, so the patch was lost on the clone. The patched material now re-applies the patch on `clone()`.
+- **Mid-distance LODs were skipped.** The Aster's `_low` LOD is classed as distant, so it never got the patch. The patch now applies to every transparent glass material.
+
+`roof-all` shoots all five models from chase height, from above and from the front. Run it with `--cases=roof-all`, and find the shots in `a3g-roof` and `a3g-roof-high`. After the fix the Aster reads closed from chase height and from above: the rear window and windscreen are pale sheets, and only the headrests show through. The Vireo, Mote and Halden already read closed and are unchanged, and the Tolvan is a box truck. The lumpy hood and roof highlights on the parked Aster come from the paint-scratch lane's shader (`scratch-gpu.js`, not committed yet), not from the crumple.
+
+### Performance and tests
+
+- **Uncapped MEDIUM drive bench.** Three passes of 30 s after a 5 s warm-up, on ANGLE D3D11. Frame p95 was 13.6 / 12.7 / 12.5 ms and p99 was 17.8 / 15.4 / 14.7 ms. The worst frames were 34.4 / 31.7 / 34.2 ms; none reached 85 ms. The report is `test-results/a3-bench/`.
+- **300 s MEDIUM city loop, seed 1704** (hardware D3D11, the final A3 build): passed. All six hard rules were 0, the soft rules stayed within thresholds (two counts of 2), there were no errors and frame p95 was 16.8 ms.
+- **Tests.** OpenCity `npm test` passed 609 of 609. The GameSystems vehicle and smashables tests passed 184 of 184 (other lanes' uncommitted scratch tests are included in the working tree).
+
 ## Verification
 
 - OpenCity built with the two updated dynamics files and passed all 49 Node tests. The checkpoint tests cover the four models, both smoke hysteresis bands, a burning wreck, invalid stage rejection and saves without the new effect field.
