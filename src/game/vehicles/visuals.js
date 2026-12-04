@@ -9,6 +9,7 @@ import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
+import { createDentBacklog, createDentQueue } from './dent-queue.js';
 
 // `?damageRig=off` drops the per-model part descriptors: every car then crumples through the generic, model-agnostic path alone.
 const visualParams = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -125,6 +126,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
   const sourceRoots = new WeakMap();
   const warmedDamage = [];
+  const dentQueue = createDentQueue();
   let disposed = false;
 
   function source(file) {
@@ -176,6 +178,8 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
   }
 
   return {
+    pumpDamage: dentQueue.pump,
+    get dentsPending() { return dentQueue.owners; },
     stepDebris: debris.step,
     clearDebris: debris.clear,
     debrisRoot,
@@ -225,6 +229,33 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       const service = Object.keys(SERVICES).find(role => SERVICES[role].modelId === modelId && SERVICES[role].paint === paint);
       const kit = service ? createServiceKit(service, definition.dimensionsM) : null;
       let damage, damageRoot;
+      // Live dents wait here and run a few milliseconds per frame (see dent-queue.js); replay mode dents at once.
+      const backlog = createDentBacklog();
+      // A cell is split into one job per struck mesh (the clone and normals of a detailed body are the milliseconds); older
+      // GameSystems builds without dentJobs run the cell as one job.
+      let jobs = [];
+      const dentJob = {
+        runDent() {
+          while (!jobs.length) {
+            const detail = backlog.shift();
+            if (!detail) return false;
+            if (!damage) continue;
+            jobs = damage.dentJobs ? damage.dentJobs(detail) : [() => damage.dent(detail)];
+            jobs.reverse();
+          }
+          jobs.pop()();
+          return true;
+        },
+        reset() { backlog.clear(); jobs = []; dentQueue.delete(dentJob); },
+      };
+      function flushDents() {
+        while (dentJob.runDent());
+        dentQueue.delete(dentJob);
+      }
+      function queueDent(detail) {
+        backlog.push(detail);
+        if (backlog.size) dentQueue.add(dentJob);
+      }
       const visual = createVehicleVisualLOD({
         definition, THREE, parent,
         async load(file, lod) {
@@ -270,6 +301,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
       }
 
       function clearDamage() {
+        dentJob.reset();
         damage?.dispose();
         damage = damageRoot = null;
       }
@@ -298,7 +330,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         setBatched?.(false);
         if (!damage) {
           makeDamage();
-          for (const impact of impacts?.()?.values() ?? []) damage.dent(impact);
+          for (const impact of impacts?.()?.values() ?? []) queueDent(impact);
           damage.apply({ health: state.health }, state.zones, false, state.tires);
         }
         damage.enforce();
@@ -346,15 +378,24 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             // the last entry: skip it here and let apply() below dent it once (a shot without a crash id would otherwise land twice).
             const earlier = [...impacts?.()?.values() ?? []];
             earlier.pop();
-            for (const impact of earlier) damage.dent(impact);
+            for (const impact of earlier) queueDent(impact);
           }
-          damage?.apply(detail, state.zones, true, state.tires);
+          if (damage) {
+            // The part and glass states apply now; the crush itself joins the backlog.
+            damage.apply({ ...detail, damage: 0 }, state.zones, true, state.tires);
+            queueDent(detail);
+          }
         },
-        get damageStats() { return damage?.stats; },
+        get damageStats() {
+          flushDents();
+          return damage?.stats;
+        },
+        flushDamage: flushDents,
         // Test probe: where the body mesh vertices moved, in model space (the dent's centre and push direction).
         partCentres(names) {
           const { root } = visual;
           if (!root) return {};
+          flushDents();
           root.updateWorldMatrix(true, true);
           const toModel = root.matrixWorld.clone().invert(), box = new THREE.Box3(), at = new THREE.Vector3();
           return Object.fromEntries(names.flatMap(name => {
@@ -363,6 +404,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           }));
         },
         dentField() {
+          flushDents();
           const pristine = sourceRoots.get(visual.root);
           return pristine && measureDents(THREE, visual.root, pristine);
         },
@@ -407,6 +449,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
         },
         dispose() {
           requested = undefined;
+          dentJob.reset();
           visual.dispose();
           kit?.dispose();
         },

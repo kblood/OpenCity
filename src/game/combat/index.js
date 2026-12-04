@@ -369,6 +369,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
 
   const api = {
     warmGore(draw) {
+      fire?.warmSmoke(draw);
       if (!quality.blood || gore) return;
       readyGore();
       const blood = goreRoot.getObjectByName('gore-blood');

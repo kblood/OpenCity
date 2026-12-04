@@ -1453,6 +1453,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     render(collectBeam) {
       const observer = collectBeam ? this.target : null;
+      // Crash dents run a few milliseconds per frame; keep drawing until the backlog is clear.
+      models.pumpDamage();
+      if (models.dentsPending) invalidate();
       for (const car of cars) {
         if (!car.visual) continue;
         const swing = carEntry.bailDoor(car.id);

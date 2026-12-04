@@ -186,6 +186,8 @@ export function createVehicleFire({ scene, city, vehicles, physics, fx, emit, on
       emit('combat:extinguished', { id, point });
       return true;
     },
+    // Compiles the damaged-engine smoke ahead of the first smoking car (the first puff used to stall a frame on the shader link).
+    warmSmoke: draw => engineSmoke.warm?.(draw),
     setStage(id, stage) {
       engineSmoke.setStage(id, stage);
       if (stage !== 'fire' && stage !== 'wreck') stopFire(live.get(id));
