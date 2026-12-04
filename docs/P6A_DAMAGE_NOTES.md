@@ -23,10 +23,10 @@ K saves zone damage and engine wear in the existing dynamics snapshot. The spars
 
 ## Visible crumple
 
-Every car crumples where it is hit, on every quality tier. This uses the model-agnostic deformer in GameSystems `extensions/vehicle-damage/crumple.js`, described in its `docs/vehicle_damage.md`.
+All four quality tiers use the model-agnostic deformer in GameSystems `extensions/vehicle-damage/crumple.js`, described in its `docs/vehicle_damage.md`.
 
-- The deformer discovers every rendered mesh of the loaded LOD by itself. It skips wheels, tires, brakes and the interior. Glass cracks and lamps go dark once they are crushed.
-- Dynamics emits `vehicle:crumple` from a crash delta-v of 1.2 m/s. A 40 km/h hit on a parked car crushes about 19–30 cm on the rammer while costing almost no health. A 40 km/h hit on a wall crushes about 42 cm, and a 70 km/h one reaches the 0.7 m cap.
+- The deformer discovers the meshes of the loaded LOD, skipping wheels, tires, brakes and fixed cabin furnishings. A discovered door or hatch liner folds behind its outer skin so it stays inside the panel. Glass cracks and lamps go dark when crushed.
+- Dynamics emits `vehicle:crumple` from a crash delta-v of 1.2 m/s, before many impacts are strong enough to take chassis health. Each impact's deformation depends on delta-v, contact position, model geometry and tier.
 - OpenCity records each crush by its crash id and 0.5 m cell, keeping 32 per car. It replays them when the visual is rebuilt for an LOD or quality change. The deformer is deterministic, so the replay rebuilds the same shape.
 - Hits without a contact normal, such as the crime world's PIT and box contacts, are guessed outward from the car's centre. They are then moved onto the outermost panel near the point, so a 1–2 cm scrape on a curved door or quarter still dents.
 - The rigs in `src/game/vehicles/damage-rigs.js` are optional extras: doors and trunk lids that pop or jam, and named panes and lamps.
@@ -35,8 +35,8 @@ Every car crumples where it is hit, on every quality tier. This uses the model-a
 |---|---:|---:|---:|
 | HIGH | 14 000 | 0.32 | 0.50 |
 | MEDIUM | 9 000 | 0.30 | 0.45 |
-| LOW | 3 500 | 0.22 | 0.38 |
-| MINIMAL | 1 400 | none | 0.30 |
+| LOW | 5 000 | 0.22 | 0.38 |
+| MINIMAL | 3 000 | none | 0.30 |
 
 Test switches:
 
@@ -44,16 +44,36 @@ Test switches:
 - `?carVisual=box` draws every car as a primitive box-car.
 - `?carVisual=raw` loads `raw-vehicles/<id>.glb`: the unsplit export, never prepared for damage. This file is not part of the build. Copy it in for the test.
 
-[`scripts/player-crash-smoke.mjs`](../scripts/player-crash-smoke.mjs) drives the real game with key input. It takes a car with F, steers with A/D, holds W into a parked car, a wall, a moving traffic car or a box truck, then holds S to brake and reverse. It writes chase-camera, orbit and close-up screenshots and `report.json` under `test-results/player-crash/<tag>/`. The `roof` case photographs the player's Aster on foot and seated from four sides, records its body mesh and material, and adds a body-only shot. Its options are `--cases`, `--speeds`, `--quality`, `--physics`, `--damageRig`, `--carVisual`, `--farGlass`, `--ambient` and `--tag`, with per-model cases `model-<id>`. Set `OPENCITY_SMOKE_GPU=1` for the hardware GPU and `OPENCITY_CRASH_PORT` for the port, which defaults to 5471.
+[`scripts/player-crash-smoke.mjs`](../scripts/player-crash-smoke.mjs) drives the real game with key input. It takes a car with F, steers with A/D, and uses W for door, corner, wall, moving traffic rear and box truck impacts. The reverse case holds S to brake and back up, then W to brake and move forward again. It writes chase, orbit and paired close-up screenshots under `test-results/player-crash/<tag>/`, with the renderer, impact frames and screenshot frame numbers in `report.json`. Captures precede the probes that flush any queued dents. The `roof` case photographs the player's Aster on foot and seated from four sides, records its body mesh and material, and adds a body-only shot. Its options are `--cases`, `--speeds`, `--quality`, `--physics`, `--damageRig`, `--carVisual`, `--farGlass`, `--ambient` and `--tag`, with per-model cases `model-<id>`. Set `OPENCITY_SMOKE_GPU=1` for the hardware GPU and `OPENCITY_CRASH_PORT` for the port, which defaults to 5471.
 
 ## GameSystems dependency
 
-OpenCity needs the dynamics API from GameSystems worktree commit `9c133de` on `feature/vehicle-dynamics`. Sync must include its two runtime files.
+The first A3 integration shipped without visible dents because the GameSystems branch containing `crumple.js` had never reached `main`. OpenCity synced the older radial deformer from `temp/gs-main`. GameSystems `main` now includes the merge `5ba223e`, the tier-fit correction `58ab02c`, the queue fix `a3e5b9d` and the panel liner fix `d8b1b1c`. Sync rejects a vehicle-damage source without `crumple.js`. OpenCity's vendor test checks that a plain box dents through per-mesh jobs and that part effects can run independently.
+
+OpenCity applies health and tire effects immediately and gives live mesh deformation a 3 ms queue budget per frame. Health and crush updates for the same crash and contact cell share a queued entry. The optional rig updates again after the deformation jobs so delayed changes such as a trunk opening can follow the crumple.
+
+The dynamics integration uses the following GameSystems files.
 
 - `extensions/vehicle-dynamics/damage.js`
 - `extensions/vehicle-dynamics/index.js`
 - `docs/vehicle_dynamics.md`
 - `webxr-demo/tests/vehicle-dynamics.test.js`
+
+## A3 and A4 recheck on hardware
+
+OpenCity `61176bd` was built against GameSystems `d8b1b1c`. Sync copied the same `crumple.js` as GameSystems `main`. The shared checkout passed 585 tests and Vite built successfully. The isolated A3 snapshot passed 207 tests, and GameSystems passed 52 targeted damage, crash-zone and dynamics tests.
+
+The uncapped MEDIUM drive benchmark used Jolt and ANGLE D3D11 on an NVIDIA GeForce RTX 3080 Ti. Each of three passes recorded 30 seconds after a 5-second warm-up. Frame numbers are sample indices from the benchmark JSON.
+
+| Pass | Frame p95 | Frame p99 | Worst frame | Worst outside scripted resets |
+|---|---:|---:|---:|---:|
+| 1 | 13.9 ms | 20.5 ms | 34.7 ms at 1962 | 34.7 ms |
+| 2 | 14.2 ms | 19.5 ms | 36.1 ms at 2440 | 36.1 ms |
+| 3 | 12.9 ms | 16.4 ms | 59.0 ms at 2241 | 34.9 ms |
+
+No frame reached 85 ms. The 59.0 ms interval followed a benchmark reset. Its preceding callback spent 32.0 ms submitting draws and 6.4 ms in vehicles. Outside the reset windows, the worst intervals within 250 ms of an impact were 31.8, 34.8 and 33.2 ms. The unfiltered 45 ms ceiling was exceeded once.
+
+Default MEDIUM, Jolt and the same GPU ran the S-to-reverse check with held keys. From 30 km/h, the S trace showed full braking above 1 m/s, reverse gear at 0.69 m/s and a minimum of −3.12 m/s. The screenshot at frame 1511 shows gear R at 12 km/h. W braked during reverse and reached positive speed again. The controls are documented in the README.
 
 ## Verification
 
