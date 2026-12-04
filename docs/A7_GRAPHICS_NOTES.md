@@ -375,3 +375,113 @@ B9 replay passed the wall impact at 71.9 km/h, the traffic impact at 61.5 km/h a
 The full hardware smoke reached 25 passing checks, including keyboard and mouse controls, live quality switching, driving, opening an Aster door, wall collision, seated and on-foot checkpoint restore, and combat hit reactions. Commit `d323fdf` makes the driving smoke sample the actual door opening and wait for the seated animation state before saving a checkpoint.
 
 The full smoke stopped in the MINIMAL B1 carjack fixture. The player claimed the traffic car while the animated victim was still active. The fixture expected a positive pedestrian hit-reaction counter at that point. The B1 path hands the victim from its animation to an upright pedestrian on landing. The report also recorded two `Cannot read properties of null (reading 'kind')` page errors whose source remains unverified. The full GPU smoke has no passing result for this snapshot. [Initial smoke](../test-results/a7d/a7d-smoke-initial.json) · [Full smoke after fixture update](../test-results/a7d/a7d-smoke-full.json) · [Occupied traffic car](../test-results/a7d/a7d-occupied-car.png)
+
+## A7e · Frame spikes and pedestrian skinning
+
+`d424197` adds an uncapped capture that retains every rendered interval in the 60-second fixtures. Each interval over 25 ms identifies the preceding and following callback samples. Samples report physics step counts plus game-system time, GL upload calls, shader calls and resource deltas. Chromium trace events add renderer-main garbage collection, layout and paint inside the interval. Replay, minimap, HUD and audio have their own timings. A frame interval spans the preceding submission and the time until the next render. GPU queries can resolve later, so the report associates them with the submission that created them.
+
+Three r170 links programs during `compileAsync` and reflects their uniforms and attributes on first use. A7e finishes this initialization for compiled programs during warm-up, in slices that yield to the browser. The staging scene uses the visible light configuration, including lights nested under the city root. The HUD reuses text nodes and updates visibility only when it changes.
+
+The earlier pedestrian renderer submitted separate instanced draws for bodies, heads and limbs. The replacement packs the same silhouettes into one draw across outfit colours. Each instance has four independently posed limbs in a shared bone texture. Full rigs use tier-specific entry distances of 18, 13, 10 and 7 m, with a 1.5 m exit margin. Active hit reactions, fights, scripted actors, injuries and guards can keep a full rig at longer distances. The population and simulation distances use the existing settings. Seated people, close melee and the emergency crew retain their normal rig paths.
+
+The A7d MEDIUM drive includes two more clues for A7e. The 45 and 48 ms intervals after a 9.41 m/s impact followed 45.1 and 45.9 ms game callbacks. Vehicle work took 31.8 and 33.3 ms, and submission took 9.8 and 8.1 ms. The two callbacks added nine and one geometries, respectively. That places most of those callbacks in vehicle work around the damage event. A separate 34.3 ms interval had only 17.9 ms of preceding callback time. [A7d MEDIUM capture](../test-results/a7d/gpu-bench-DESKTOP-4CE4B1R-2026-12-03T19-34-00.707Z.json)
+
+The paired source snapshots include the same in-progress gameplay changes. The seven runtime file differences are A7e's warm-up, HUD and pedestrian changes. The production builds are `index-RzOCkCL2.js` for the control and `index-DdupXc2T.js` for A7e, with the same profiling chunk `perf-10wMX2J3.js`. Both use the synced GameSystems sources from `temp/gs-main` and the existing melee overlay. [Source fingerprints](../test-results/a7e/sources.json)
+
+`npm test` passed all 563 discovered cases in the shared checkout. The direct run against the canonical `tests/` directory passed all 183 cases. `npm run build` passed with a zero-difference vendor sync and the existing Vite warnings. Its runtime chunks match the pinned candidate. [Full test log](../test-results/a7e/unit-final.log) · [Canonical test log](../test-results/a7e/unit-canonical.log) · [Build log](../test-results/a7e/build.log)
+
+### A7e results: crash dents, engine-smoke compile and what is left
+
+**What produced the worst frames.** The A7d MEDIUM drive's 45 and 48 ms intervals came from vehicle work around a crash. A hit cloned each dentable body mesh, ran the vertex scan and called `computeVertexNormals` and `computeBoundingSphere`, all in the frame that received the impact event. On the 38 k-vertex Aster the clone cost 1.4 ms, the normal recompute 4.8 ms and the bound 0.6 ms per mesh, and a detailed car has several dentable meshes, so the `vehicles` mark reached 85 ms in one instrumented baseline frame, with 153–173 ms frames on HIGH in the earlier profile runs. The fix has four parts:
+
+- `src/game/vehicles/dent-queue.js` queues dents per car, merges hits on the same 0.4 m cell into one (damage capped at 1, the newest contact point kept) and runs them under one shared 3 ms per-frame budget, with at least one job per call. The vehicle renderer pumps it at the start of its render and keeps the loop awake until the backlog is empty. `damageStats`, `partCentres` and `dentField` flush it first, so every reader sees finished dents. Replay mode dents synchronously. Part and glass state still change in the frame of the impact.
+- GameSystems `vehicle-damage` (branch `feature/a7e-dent-slices`, fast-forwarded into `main` at `b170eb4`) splits a dent into one job per mesh (`dentJobs`). The jobs read the contact point in the vehicle's own frame, so they land in the right place on a car that has moved by the time they run. A unit test checks that the vertex positions equal `dent`'s after the root moved.
+- The same package patches only the vertices a dent moved: it keeps a cached vertex-to-triangle table and re-sums the area-weighted face normals of the touched triangles (0.3–0.4 ms against 4.8 ms). A unit test compares the result with a full recompute on indexed, non-indexed and box geometry (within 1e-5).
+- The damaged-engine smoke built its instanced `ShaderMaterial` on the first puff, a 28 ms link and draw on the first frame a car smoked. `engineSmoke.warm(draw)` builds the mesh early and the combat `warmGore` hook draws it during activation warm-up.
+
+**Attribution of every interval over 25 ms.** Sources: the CPU profile (`--cpu-profile` with `scripts/opencity-profile-spikes.mjs`), the per-system marks and GL resource deltas on each sample, the browser trace for GC, layout and paint, and the fixture's own event log.
+
+| Spike class | Evidence | Size | Status |
+|---|---|---|---|
+| Crash dent (clone, normals, bounds) | `vehicles` mark 32–85 ms in the callback of `vehicle:impact`; the profile shows `dent`, `computeVertexNormals` and `clone` | 45–173 ms | Fixed. Worst `vehicles` mark 21 ms in the A7e runs, worst MEDIUM frame 31–45 ms |
+| First engine-smoke puff compiles its shader | 28 ms frame with one new program and no other work | 28 ms, once per page | Fixed by `warm` during activation |
+| Fixture teleports (`drivingLeg` moves the car every 2.5 s) | Intervals at multiples of 2.5 s, GPU-bound by a whole new street, present with page-timer and CDP probes alike | 26–31 ms, about half of all drive frames over 25 ms | Harness artefact. Counted separately in the report as "away from fixture jumps" |
+| Render cadence waits | 2.5 s in `idle`. 125–140 ms in MINIMAL `crowd`, in 2–4 s episodes at 19.2 s and again at 43 s or 57 s: callback 3–5 ms, GPU idle, interval equal to 1000 / 7 Hz, the MINIMAL traffic idle rate. It happens with the default 60 Hz cap too (54.7 renders/s) | 125–2,500 ms | By design: nothing visible is moving, so the loop sleeps (step 3 found the same for the melee captures). Excluded in the "excluding idle-cadence waits" column |
+| Draw-heavy HIGH frames | Callback 15–23 ms, of which `renderSubmit` 10–17 ms, 450–500 draws, 4 physics steps, interval 33–35 ms. Runs with more draws have more of them, in both builds | 33–35 ms, 1–25 per 60 s | Open. The GPU is not the limit (p95 8–9 ms). Fewer draws or cheaper submission would remove them |
+| Impact and LOD frames in `vehicles` | 17–21 ms marks with no dent function in the profile | 20–33 ms, 0–3 per 60 s | Open, small |
+| Traffic route planning (`traffic` / `cityTick`) | One 16.8 ms frame | 25–33 ms, rare | Open |
+| Garbage collection, layout, paint | One 12 ms major GC in a 60 s trace; layout and paint about 0.4 ms per frame | negligible | No action |
+
+Far-pedestrian instancing (step 2) was not needed. The silhouette batching from `d424197` already puts the crowd under target: HIGH crowd p95 10.2 ms, MEDIUM 8.4 ms, LOW 5.3 ms and MINIMAL 4.9 ms in the first table below.
+
+**Step 3, the low FPS in `test-results/b3-melee/*.png`.** It is the render cadence, not slow frames. The HUD counts renders per second, and a guard or takedown scene with nothing animating renders at the combat idle rate. The bench's melee and takedown fixtures render at 59.99 and 60.08 renders per second on MEDIUM with frame p95 16.8 ms and no frame over 25 ms. The player does not see 17 FPS; the screen is not changing.
+
+**Before and after, 30 s per fixture, uncapped, 5 s warm-up.** Each cell is A7d control → A7e. The control is the pre-A7e build `index-RzOCkCL2` and the candidate is `index-CovJLu6n`, both driven by the same bench, so the counts compare. The `idle` rows count the 2.5 s maintenance renders, so their over-25 numbers are cadence, not hitches. Source: `test-results/a7e/baseline-matrix` and `candidate-matrix`.
+
+| Tier | Fixture | Draws p50 | Frame p50 / p95 / p99 / max ms | Frames over 25 / 33 ms | Same, excluding idle-cadence waits | Renders/s |
+|---|---|---:|---:|---:|---:|---:|
+| HIGH | idle | 217 → 176 | 2508.2 / 2527.6 / 2527.6 / 2527.6 → 2506.8 / 2517.5 / 2517.5 / 2517.5 | 10 / 10 → 11 / 11 | 0 / 0 → 0 / 0 | 0.4 → 0.4 |
+| HIGH | walk | 289 → 274 | 11.3 / 14.6 / 16.4 / 67.9 → 9.5 / 12.3 / 14.7 / 32.6 | 10 / 3 → 3 / 0 | 10 / 3 → 3 / 0 | 85.9 → 103.2 |
+| HIGH | drive | 448 → 413 | 12.0 / 16.1 / 29.6 / 38.5 → 10.7 / 13.6 / 20.0 / 33.7 | 42 / 5 → 25 / 1 | 42 / 5 → 25 / 1 | 79.9 → 90.8 |
+| HIGH | crowd | 281 → 293 | 9.9 / 13.0 / 15.7 / 35.3 → 8.2 / 10.2 / 11.3 / 28.5 | 8 / 2 → 1 / 0 | 8 / 2 → 1 / 0 | 96.6 → 121.5 |
+| HIGH | ambulance | 440 → 438 | 14.6 / 32.8 / 34.3 / 34.3 → 12.7 / 14.4 / 15.2 / 15.2 | 7 / 2 → 0 / 0 | 7 / 2 → 0 / 0 | 65.0 → 77.4 |
+| MEDIUM | idle | 161 → 133 | 2508.7 / 2516.7 / 2516.7 / 2516.7 → 2511.0 / 2515.0 / 2515.0 / 2515.0 | 11 / 11 → 11 / 11 | 0 / 0 → 0 / 0 | 0.4 → 0.4 |
+| MEDIUM | walk | 183 → 152 | 8.0 / 10.2 / 11.9 / 16.4 → 5.7 / 7.7 / 9.0 / 30.0 | 0 / 0 → 1 / 0 | 0 / 0 → 1 / 0 | 127.5 → 171.1 |
+| MEDIUM | drive | 442 → 419 | 11.1 / 14.0 / 18.0 / 46.6 → 9.6 / 11.8 / 14.5 / 30.9 | 20 / 1 → 12 / 0 | 20 / 1 → 12 / 0 | 89.7 → 103.1 |
+| MEDIUM | crowd | 238 → 218 | 8.4 / 10.2 / 11.9 / 15.5 → 6.6 / 8.4 / 9.7 / 12.9 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 117.5 → 147.6 |
+| MEDIUM | ambulance | 398 → 396 | 11.3 / 13.7 / 29.2 / 29.2 → 10.8 / 12.5 / 13.6 / 13.9 | 1 / 0 → 0 / 0 | 1 / 0 → 0 / 0 | 86.6 → 91.7 |
+| LOW | idle | 128 → 113 | 2509.0 / 2519.5 / 2519.5 / 2519.5 → 2506.9 / 2525.5 / 2525.5 / 2525.5 | 11 / 11 → 10 / 10 | 0 / 0 → 0 / 0 | 0.4 → 0.4 |
+| LOW | walk | 142 → 137 | 4.8 / 5.9 / 6.7 / 10.5 → 4.0 / 5.3 / 6.4 / 16.9 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 208.2 → 244.5 |
+| LOW | drive | 308 → 310 | 8.4 / 10.8 / 13.2 / 31.4 → 7.4 / 9.7 / 12.0 / 23.6 | 4 / 0 → 0 / 0 | 4 / 0 → 0 / 0 | 117.7 → 134.6 |
+| LOW | crowd | 176 → 174 | 5.5 / 6.8 / 8.6 / 11.0 → 4.2 / 5.3 / 6.2 / 9.6 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 179.7 → 236.1 |
+| LOW | ambulance | 250 → 262 | 7.1 / 8.7 / 10.6 / 10.7 → 6.7 / 7.5 / 10.7 / 10.8 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 136.8 → 147.2 |
+| MINIMAL | idle | 117 → 102 | 2511.8 / 2523.5 / 2523.5 / 2523.5 → 2507.9 / 2515.2 / 2515.2 / 2515.2 | 10 / 10 → 11 / 11 | 0 / 0 → 0 / 0 | 0.4 → 0.4 |
+| MINIMAL | walk | 118 → 114 | 4.5 / 5.8 / 6.5 / 18.3 → 3.5 / 4.8 / 5.6 / 22.8 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 219.8 → 279.0 |
+| MINIMAL | drive | 187 → 173 | 5.8 / 8.1 / 9.2 / 14.3 → 4.4 / 6.1 / 7.1 / 11.0 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 167.5 → 224.1 |
+| MINIMAL | crowd | 155 → 153 | 4.1 / 5.1 / 6.3 / 138.3 → 3.7 / 4.9 / 6.3 / 140.1 | 21 / 21 → 16 / 16 | 0 / 0 → 0 / 0 | 215.9 → 242.5 |
+| MINIMAL | ambulance | 166 → 178 | 4.8 / 5.3 / 6.6 / 7.8 → 4.4 / 6.2 / 8.3 / 8.7 | 0 / 0 → 0 / 0 | 0 / 0 → 0 / 0 | 205.2 → 217.5 |
+
+**60 s drive and crowd.** The same set-up with 60 s captures (`baseline-long`, `candidate-long`), one run per cell, so read the HIGH drive row together with the repeats below.
+
+| Tier | Fixture | Draws p50 | Frame p50 / p95 / p99 / max ms | Frames over 25 / 33 ms | Same, excluding idle-cadence waits | Renders/s |
+|---|---|---:|---:|---:|---:|---:|
+| HIGH | drive | 423 → 503 | 11.5 / 14.4 / 17.4 / 36.5 → 12.5 / 17.0 / 32.0 / 44.6 | 35 / 2 → 120 / 25 | 35 / 2 → 120 / 25 | 86.2 → 78.3 |
+| HIGH | crowd | 277 → 274 | 10.8 / 12.8 / 15.5 / 48.2 → 8.8 / 10.7 / 13.1 / 30.3 | 10 / 3 → 2 / 0 | 10 / 3 → 2 / 0 | 93.0 → 113.7 |
+| MEDIUM | drive | 494 → 422 | 12.1 / 15.1 / 29.3 / 66.1 → 10.5 / 13.0 / 15.9 / 34.5 | 77 / 18 → 33 / 1 | 77 / 18 → 33 / 1 | 81.1 → 94.2 |
+| MEDIUM | crowd | 215 → 218 | 8.4 / 10.4 / 12.3 / 31.7 → 7.2 / 8.8 / 10.9 / 35.3 | 1 / 0 → 2 / 1 | 1 / 0 → 2 / 1 | 117.6 → 138.5 |
+| LOW | drive | 277 → 266 | 8.2 / 12.2 / 14.6 / 51.4 → 7.1 / 10.6 / 12.0 / 35.1 | 17 / 4 → 3 / 1 | 17 / 4 → 3 / 1 | 118.7 → 135.9 |
+| LOW | crowd | 173 → 154 | 5.5 / 6.6 / 8.0 / 25.3 → 4.4 / 5.7 / 6.9 / 26.4 | 1 / 0 → 2 / 0 | 1 / 0 → 2 / 0 | 181.4 → 221.9 |
+| MINIMAL | drive | 199 → 185 | 6.0 / 8.2 / 9.7 / 34.2 → 4.7 / 7.1 / 11.1 / 16.2 | 1 / 1 → 0 / 0 | 1 / 1 → 0 / 0 | 163.9 → 205.1 |
+| MINIMAL | crowd | 153 → 139 | 4.5 / 5.3 / 6.6 / 140.2 → 3.4 / 4.8 / 7.5 / 136.0 | 46 / 46 → 21 / 20 | 0 / 0 → 1 / 0 | 199.4 → 273.7 |
+
+**Repeated 60 s drives, MEDIUM and HIGH.** Three runs per build. "Away from jumps" excludes the intervals from 5 ms before to 90 ms after each fixture teleport. `Vehicles max` is the worst per-frame `vehicles` mark.
+
+| Tier | Run | Frame p50 / p95 / p99 / max ms | Over 25 / 33 ms | Away from jumps | Vehicles max ms | Draws p50 |
+|---|---|---|---|---|---:|---:|
+| MEDIUM | A7d control 1 | 11.5 / 14.2 / 17.4 / 64.7 | 39 / 4 | 20 / 3 | 17 | 420 |
+| MEDIUM | A7d control 2 | 10.9 / 13.5 / 16.3 / 33.6 | 28 / 1 | 9 / 1 | 22 | 457 |
+| MEDIUM | A7d control 3 | 10.1 / 12.4 / 27.3 / 156.4 | 68 / 28 | 52 / 27 | 41 | 447 |
+| MEDIUM | A7e 1 | 10.5 / 13.2 / 24.1 / 45.2 | 47 / 3 | 30 / 3 | 6 | 450 |
+| MEDIUM | A7e 2 | 9.6 / 12.4 / 15.4 / 33.2 | 16 / 1 | 7 / 1 | 6 | 435 |
+| MEDIUM | A7e 3 | 10.0 / 12.6 / 15.2 / 32.4 | 20 / 0 | 6 / 0 | 18 | 427 |
+| HIGH | A7d control 1 | 12.1 / 14.6 / 28.6 / 64.3 | 62 / 22 | 35 / 10 | 36 | 483 |
+| HIGH | A7d control 2 | 10.3 / 14.3 / 16.7 / 35.0 | 23 / 2 | 7 / 1 | 5 | 422 |
+| HIGH | A7d control 3 | 10.8 / 15.6 / 17.6 / 35.3 | 38 / 7 | 25 / 6 | 9 | 416 |
+| HIGH | A7e 1 | 11.5 / 14.5 / 19.2 / 39.9 | 45 / 6 | 23 / 6 | 21 | 489 |
+| HIGH | A7e 2 | 11.0 / 14.2 / 20.0 / 45.6 | 43 / 6 | 20 / 5 | 11 | 466 |
+| HIGH | A7e 3 | 10.0 / 12.6 / 15.4 / 34.3 | 24 / 1 | 5 / 0 | 10 | 442 |
+
+**Reading the numbers honestly.** The same build varies a lot from run to run on this shared machine, and the variation follows the scene: drives that show 480–500 draws have several times more intervals at 33–35 ms than drives with 420 draws, for both builds. What changed is the tail. The worst MEDIUM drive frame across the five control runs (three repeats, the 30 s and the 60 s run) was 65, 34, 156, 47 and 66 ms; across the five A7e runs it was 45, 33, 32, 31 and 35 ms. The worst `vehicles` mark was 41 ms in the control repeats and 21 ms in A7e. MEDIUM drive p99 is at or below 20 ms in four of five A7e runs against three of five control runs (the 24.1 ms run contains the teleport frames), and p95 is 11.8–13.2 ms against 12.4–15.1 ms. In the 60 s runs MEDIUM drive had one frame over 33 ms against 18, LOW drive one against four and MINIMAL none against one.
+
+The "no frame over 33 ms" target is **not** met on HIGH drive. The five A7e runs have 6, 6, 1, 1 and (the 60 s run, at 503 draws) 25 such intervals against 22, 2, 7, 5 and 2 for the control. Every one is 33–35 ms with the game callback at 15–23 ms and `renderSubmit` at 10–17 ms, so they sit on the 30 Hz boundary of a 500-draw frame rather than being spikes. Removing them needs fewer HIGH draws or cheaper submission; prewarming and amortising cannot. MEDIUM crowd, LOW and MINIMAL meet the target apart from single 33–35 ms intervals.
+
+**Screenshots inspected.** The HIGH drive capture (`m1-c3-profile/…high-drive.png`) shows the Aster on a crossing with traffic and a pedestrian, the HUD at 27 ms for that frame with `renderSubmit` 10 ms and the damage readout at "Front 35%". The scene is intact: facades, cars, the pedestrian, the marker ring and the minimap all draw. The head-on crash captures (`vehicle-crash/head-on-2-after-aster.png`, `head-on-3-after-halden.png`), taken with the queued dents, show the Aster with its bonnet open, a cracked windscreen, steam and a smoking engine, and the Halden with a cracked windscreen and its front end pushed in. There is no stored before image from the control build, so I did not compare the dent depth by eye. Tests cover it instead: `dentJobs` gives the same vertex positions as `dent`, patched normals match a full recompute, and the replay path still reproduces dents on both cars. The melee and takedown captures from the bench (`c1-melee/*.png`) show the same poses as the control, and their low HUD FPS is the cadence described above.
+
+**Verification.**
+
+- `npm test` passed 575 of 575, including the new dent-queue tests ([log](../test-results/a7e/unit-a7e.log)). The ten GameSystems `vehicle-damage` tests passed through a path-rewritten copy run from this checkout before the fast-forward.
+- `npm run build` passed with a zero-difference vendor sync; the bundle is `index-CovJLu6n.js` ([log](../test-results/a7e/build-a7e.log)).
+- Against that build on the RTX 3080 Ti: `vehicle-damage-smoke`, `vehicle-crash-smoke`, `crime-smoke` and `b9-capture-smoke` passed. The 300 s MEDIUM city loop at seed 1704 passed with frame p50 16.7 ms and p95 16.8 ms ([log](../test-results/a7e/verify.log)).
+- `opencity-smoke` (the GPU smoke) failed in `scripts/scenario-smoke.mjs:29` at the `wall-exit` step: after F the player's `car` is still `traffic-1000001` instead of `null`. B1 (`70a72c7`) made the exit an animation that hands the avatar back when it finishes, and the scenario asserts at once. This looks like a stale expectation owned by B1 and touches nothing A7e changed, but I have not run the control, because the A7d build predates B1 and so cannot serve as one.
+
+**Left for later.** Draw reduction or cheaper submission on HIGH street scenes; a `damage` perf system so the queue shows in the HUD marks; amortising traffic route planning; skipping the per-job bounding sphere; sharing the index and UV buffers in the dent clone.
