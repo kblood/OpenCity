@@ -124,6 +124,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     isPedestrian: handle => handle.userData.player === true || Boolean(handle.userData.pedestrianId),
     enginePowerMultiplier: engineMisfire,
     scrapeEvents: true,
+    // ?crashTilt=off turns off the pitch/roll limit during car-to-car contact (head-on ride-over fix) for before/after runs.
+    ...(typeof location !== 'undefined' && new URLSearchParams(location.search).get('crashTilt') === 'off' ? { crashTiltRate: null } : {}),
     emit: vehicleEvent,
   });
 

@@ -43,6 +43,68 @@ nothing), so `configureCannon` in `src/game/physics.js` caps the roll and pitch 
 Yaw and spin about the vertical axis are free. `tests/collider-tuning.test.js` T-bones vireo_coupe, mote_hatch and halden_suv at 45 and
 60 km/h on both backends (upright > 0.9, lift < 0.3 m); the 60 km/h cannon coupe fails with the cap removed.
 
+## Head-on ride-over on Jolt (A1b)
+
+**Symptom.** A 60 km/h ram into an oncoming or police car on Jolt went past the pass-through limit in about 2 of 20 browser trials
+(HIGH police: depth 1.36 m, rammer lifted 0.64 m; LOW moving: depth 1.70 m, lift 1.57 m, upright 0.62).
+
+**Root cause: the pair of chassis boxes pivots into a wedge.** The traces of both failures show the same thing. The cars meet at
+d ~ 0.1 m (no tunnelling), the player's speed drops from 16.7 to about 7 m/s, and then the player keeps full throttle (the smoke holds W,
+as a player does) and pushes the struck car down the lane while the plan overlap keeps growing by 1 to 2 m/s for about half a second,
+with the rammer rising. The chassis collider is a box whose front face meets the other car's well above both centres of mass (Aster: the
+contact centroid is at about 0.98 m, the centre of mass at 0.66 m). The contact pitches both noses up, the two bodies rotate as one rigid
+wedge (one nose climbs, the other dives; the node probe shows both at -0.45 rad of world pitch), and the closing speed that the contact
+should stop is spent sliding up the wedge. The other suspects were checked and ruled out:
+* (a) Body attach/proxy swap: in the 1.70 m trace the target had held its `low` body since before contact and the overlap grew from 0
+  (no deep first frame). `life.js` already spawns an attached body at the stand-in's pose. No new trial with a proxy → body switch during
+  the approach went past 0.26 m.
+* (b) CCD: the step is a fixed 1/120 s, so an 80 km/h closing speed moves 0.19 m per step against a 4.5 m chassis. Contact is caught at
+  ~0.1 m every time. LinearCast would not change this.
+* (c) Substeps: the step is fixed (1/120 s, at most 8 per frame). A frame spike slows the game; it never enlarges a step.
+* (d) Ride-up from chassis shape: yes, this is the cause (above).
+
+**Fix (GameSystems `feature/vehicle-crash-tilt`, `extensions/vehicle-dynamics/index.js`, fast-forwarded into `main`).** While a body
+touches another vehicle body (one that vehicle-dynamics owns, or any body whose `userData.vehicleId` is set, such as a traffic proxy) and
+for 0.25 s after, its spin about any axis except its own up axis is limited to 1 rad/s (`crashTiltRate`, `crashTiltHoldS`). Yaw (spin-outs)
+is untouched. A car in the air, on a ramp, against a wall or rolling on its own is never limited. This works for any vehicle model on both
+backends. `crashTiltRate: null` turns it off, and so does `?crashTilt=off` in OpenCity.
+* Node probe (two real vehicle-dynamics cars, Jolt, HIGH world, vendor 55 % clearance, 60 km/h head-on): depth 1.23 → 0.13 m, lift
+  0.65 → 0.03 m. With the game's 24 % clearance and full throttle: lift 0.32 → 0.03 m. Cannon, T-bones, rear-ends and 30 to 90 km/h
+  are unchanged or better.
+* GameSystems `webxr-demo/tests/vehicle-dynamics-crash-tilt.test.js` (5 tests, fake physics): vehicle contact limits tilt and keeps yaw,
+  a proxy-tagged body counts, ground, wall and no contact never limit, the hold releases, and null or a custom rate work. The 40
+  vehicle-dynamics tests still pass.
+* OpenCity `tests/head-on-ride-over.test.js`: a full-throttle Aster into an oncoming Vireo and Halden at 60 and 90 km/h, Jolt and
+  cannon. Without the guard 3 of the 8 fail (a car rises 0.30, 0.33 and 0.18 m).
+
+**Browser matrix (guard on, Jolt, hardware GPU, real F/W/A/S/D keys, `passthrough-smoke --probe`, vendor checked before and after each run).**
+Every trial is a head-on run into moving and police targets. It is a nose-to-tail run into stopped targets.
+
+| tier | moving 30 | moving 60 | police 30 | police 60 | stopped 30 | stopped 60 |
+|---|---|---|---|---|---|---|
+| LOW (4 per cell) | 4 solid | 2 solid, 2 timeout | 4 solid | 4 solid | 4 solid | 4 solid |
+| HIGH (4 per cell, police 8) | 4 solid | 4 solid | 4 solid, 4 timeout | 6 solid, 2 timeout/lost | 4 solid | 3 solid, 1 weak |
+| MEDIUM (1) | solid | solid | solid | timeout | solid | solid |
+| MINIMAL (1) | solid | no target | solid | timeout | solid | solid |
+| from rest, LOW (1) | solid | solid | solid | solid | solid | solid |
+| from rest, HIGH (1) | solid | solid | timeout | timeout | solid | solid |
+
+80 trials: 66 solid, **0 pass-through, 0 ride-over, 0 flips**, 14 inconclusive (a chase target out of reach or another car in the
+way, one cell with no 60 km/h target, one weak contact). Worst overlap 0.54 m (the 6 t truck at LOW), worst lift 0.03 m, upright 1.00.
+`--fromrest` drives from a standstill with W, 34 or 70 m away, and reaches 8.4 and 16.7 m/s before impact. The chase-camera frames
+taken 120 ms after each impact (`test-results/a1b/*/impact-*.png`) show the player's car level and nose to nose with, or behind, the car
+it hit. Nothing climbs or sinks.
+
+Before/after in the browser: a LOW run that by accident had no guard (another lane's sync had reverted the vendor) was solid as well
+(23 of 24), but lifted a car 0.39 m. With the guard the same cells lift it 0.03 m. A HIGH `?crashTilt=off` run (8 trials) did not hit the
+1-in-10 failure either. The browser rate of the original failure is too low to show in a few dozen trials. The evidence for the cause is
+the two failure traces, the node probe, the lift measured in the browser and the test above.
+
+Harness changes: `--fromrest`, `--crashtilt=off`, an impact frame per trial, and the run takes the pointer lock back first (a lost lock
+paused the game and made every HIGH police trial of the first run time out).
+
+A1b verification: `npm test` 583/583, `npm run build` ok, and the 300 s MEDIUM city loop at seed 1704 passes (frame p95 16.8 ms).
+
 ## Verification (final tree, hardware GPU RTX 3080 Ti, real keyboard input)
 
 `npm test` 570/570, `npm run build` ok, `vehicle-crash-smoke` (side, head-on, traffic, pursuit, bump) all PASS, `player-crash-smoke` on
@@ -66,13 +128,12 @@ harness bugs had inflated the earlier results and are fixed: the player's own ca
 truck fixture spawned inside the first one's wreck.
 
 **Limits, stated plainly.**
-* A head-on ram into an oncoming car at 60 km/h closes at about 80 km/h. On Jolt it overlaps for a moment and lifts the noses 0.3 to
-  0.5 m in the node probe; in the browser 2 of ~20 head-on trials went past the limit (HIGH police: lift, depth 1.36 m; LOW moving: depth
-  1.70 m, the target's body attached while the cars were closing). The run before found none. Not fixed.
+* ~~A head-on ram into an oncoming car at 60 km/h went past the limit in 2 of ~20 Jolt trials.~~ Fixed by the A1b tilt guard (see
+  "Head-on ride-over on Jolt"): 0 of 80 browser trials since.
 * A "chase" target (police, moving traffic) sometimes drives out of reach and the trial times out; these cells are inconclusive, not solid.
 * The cannon truck fixture at LOW and MINIMAL reports a first-contact speed of 1.6 to 3.1 m/s although the HUD shows a 44 km/h impact and the
   overlap is -0.07 m; the sampler's contact event fires early there. Counted inconclusive.
-* The run-up is a launch at 95 % of the target speed 20 to 62 m away, not a drive from rest.
+* The run-up is a launch at 95 % of the target speed 20 to 62 m away. `--fromrest` (A1b) drives from a standstill instead.
 * The coordinator's reports of a sunk parked target on cannon and of a ride-over on LOW and MINIMAL could not be reproduced after the
   fixes (the parked target settles at y = 0 on both backends; LOW and MINIMAL coupes and hatches at 30 and 60 km/h are solid on cannon).
 * Screenshots: the proxy drivers of far cars (a skin-coloured head, dark hair cap, grey torso) are in the right seat but read poorly

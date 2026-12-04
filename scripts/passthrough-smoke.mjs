@@ -3,6 +3,9 @@
 // at about 30 and 60 km/h, and samples the footprint overlap of the player's car and the target every frame.
 //   node scripts/passthrough-smoke.mjs [--tiers=MEDIUM,HIGH,LOW,MINIMAL] [--physics=jolt] [--speeds=30,60]
 //     [--targets=parked,moving,stopped,police,tolvan,side] [--sidemodels=vireo_coupe,mote_hatch] [--trials=2] [--attempts=3] [--port=5501] [--probe] [--shots=dir]
+//     [--fromrest] [--crashtilt=off]
+// --fromrest drives the run-up from a standstill with W (no launch); --crashtilt=off boots with ?crashTilt=off (no pitch/roll limit during
+// car-to-car contact, the behaviour before the head-on ride-over fix). Every trial also saves a chase-camera frame just after the impact.
 // A trial passes when the cars come into contact (so the test is real) and the footprints never interpenetrate by more than
 // MAX_DEPTH metres. `--probe` only logs (target class, body, overlap) and never fails; without it any pass-through fails the run.
 import assert from 'node:assert/strict';
@@ -27,6 +30,8 @@ const port = Number(arg('port', '5501'));
 const sideModels = arg('sidemodels', 'vireo_coupe,mote_hatch').split(','); // models struck on the flank by --targets=side
 const proxiesList = arg('proxies', 'on').split(','); // 'off' boots with ?trafficProxies=off (the behaviour before the proxy colliders)
 const probe = flag('probe');
+const fromRest = flag('fromrest');
+const crashTilt = arg('crashtilt', 'on');
 const out = resolve(root, arg('shots', 'test-results/passthrough'));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const SOLID_DEPTH = 0.6; // metres of footprint overlap that is a plain contact (a soft contact settles within a few cm)
@@ -133,7 +138,7 @@ async function boot(quality, physics, proxies) {
   page.setDefaultTimeout(150_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  const url = new URL(`http://127.0.0.1:${port}/?test=1&debug=1&seed=1704&quality=${quality.toLowerCase()}&physics=${physics}${proxies === 'off' ? '&trafficProxies=off' : ''}`);
+  const url = new URL(`http://127.0.0.1:${port}/?test=1&debug=1&seed=1704&quality=${quality.toLowerCase()}&physics=${physics}${proxies === 'off' ? '&trafficProxies=off' : ''}${crashTilt === 'off' ? '&crashTilt=off' : ''}`);
   await page.goto(url.href);
   const stage = async (name, wait) => wait.catch(async error => {
     await page.screenshot({ path: resolve(out, `boot-fail-${name}.png`) }).catch(() => {});
@@ -201,10 +206,19 @@ function candidates(playerId, kind, model) {
 }
 
 // Drive the player's car at the target with real key presses until the cars touch and settle (or the trial times out).
-async function run(playerId, target, kmh, headOn, runUp) {
+// The game pauses when the pointer lock is lost (a screenshot or a focus change can drop it): take it back before every run.
+async function relock() {
+  if (await page.evaluate(() => Boolean(document.pointerLockElement))) return;
+  await page.click('#capture').catch(() => {});
+  await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100, timeout: 5000 }).catch(() => {});
+}
+
+async function run(playerId, target, kmh, headOn, runUp, shot) {
+  await relock();
   const limit = kmh / 3.6;
-  const dist = runUp ?? (limit > 12 ? 62 : 38);
-  await page.evaluate(({ playerId, target, headOn, dist, limit }) => {
+  // From rest the car needs the run-up to reach the speed (about 4 s and 35 m to 60 km/h), so it starts further away.
+  const dist = runUp ?? (fromRest ? (limit > 12 ? 70 : 34) : limit > 12 ? 62 : 38);
+  await page.evaluate(({ playerId, target, headOn, dist, limit, fromRest }) => {
     const T = window.__opencityTest, pt = window.__pt;
     const h = [Math.sin(target.yaw), Math.cos(target.yaw)];
     const sign = headOn ? 1 : -1;
@@ -212,11 +226,11 @@ async function run(playerId, target, kmh, headOn, runUp) {
     const yaw = headOn ? target.yaw + Math.PI : target.yaw;
     const live = pt.pose(target.id);
     T.placeCar(playerId, [x, 0.06, z], yaw);
-    T.launchCar(playerId, limit * 0.95);
+    T.launchCar(playerId, fromRest ? 0 : limit * 0.95);
     pt.start(playerId, target.id);
-  }, { playerId, target, headOn, dist, limit });
+  }, { playerId, target, headOn, dist, limit, fromRest });
   const began = Date.now();
-  let contactAt = 0, result, stalled;
+  let contactAt = 0, result, stalled, shotTaken = !shot;
   for (;;) {
     const now = await page.evaluate(({ playerId, targetId }) => {
       const pt = window.__pt, p = window.__opencityTest.car(playerId), q = pt.pose(targetId);
@@ -233,12 +247,14 @@ async function run(playerId, target, kmh, headOn, runUp) {
     await key('KeyW', now.speed < limit);
     await key('KeyS', now.speed > limit + 1.2);
     if (now.contact && !contactAt) contactAt = Date.now();
+    // The chase camera a moment after the impact, while the cars are still in contact (the end-of-trial frame shows them settled).
+    if (contactAt && !shotTaken && Date.now() - contactAt > 120) { shotTaken = true; await page.screenshot({ path: shot }).catch(() => {}); }
     if (contactAt && (Date.now() - contactAt > 2500 || centre > now.minCenter + 7)) { result = 'contact'; break; }
     // Something else (a third car, a kerb) has stopped the run before the target: try the next target instead of waiting it out.
     if (now.speed < 0.6 && !now.contact && Date.now() - began > 3500) stalled = (stalled ?? Date.now());
     else stalled = undefined;
     if (stalled && Date.now() - stalled > 1500) { result = 'timeout'; break; }
-    if (Date.now() - began > 16000) { result = now.contact ? 'contact' : 'timeout'; break; }
+    if (Date.now() - began > (fromRest ? 22000 : 16000)) { result = now.contact ? 'contact' : 'timeout'; break; }
     await sleep(25);
   }
   await releaseAll();
@@ -259,7 +275,7 @@ async function sideTrial(spec) {
   const before = await page.evaluate(id => window.__pt.pose(id), id);
   if (!before) return { label, ...spec, result: 'no-target' };
   const playerId = await ensureSeated();
-  const r = await run(playerId, { id, x: before.x, z: before.z, yaw: before.yaw + Math.PI / 2 }, kmh, false, 20);
+  const r = await run(playerId, { id, x: before.x, z: before.z, yaw: before.yaw + Math.PI / 2 }, kmh, false, 20, impactShot(spec));
   return { label, ...spec, fixture: true, target: { id, model, physicsAtStart: before.physics }, ...r };
 }
 
@@ -295,12 +311,15 @@ async function trial(spec) {
     const playerId = await ensureSeated();
     const before = await page.evaluate(id => window.__pt.pose(id), target.id);
     if (!before) continue;
-    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 20 : undefined);
+    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 20 : undefined, impactShot(spec));
     last = { label, ...spec, fixture, target: { id: target.id, model: target.model, physicsAtStart: target.physics, edge: target.edge }, ...r };
     if (r.result === 'contact') break;
   }
   return last ?? { label, ...spec, result: 'no-target' };
 }
+
+const impactShot = ({ tier, physics, kind, model, kmh, index }) =>
+  resolve(out, `impact-${physics}-${tier}-${kind}${model ? `-${model}` : ''}-${kmh}-${index}${fromRest ? '-rest' : ''}${crashTilt === 'off' ? '-tiltoff' : ''}.png`);
 
 let playerCar;
 async function ensureSeated() {
