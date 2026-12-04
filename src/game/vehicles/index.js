@@ -372,7 +372,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     const yaw = carEntry.actor.yaw;
     interaction.release();
     input.setDriving(false);
-    standPlayer([at[0], player.getPose().position[1], at[2]], yaw);
+    standPlayer([at[0], doorPose().position[1], at[2]], yaw);
     if (text) message(text);
   }
   /** After a quick-load / restore: the seated loop when the player is in a car, the on-foot controller otherwise. */
@@ -396,7 +396,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return !physics.raycast(start, end, { mask: SOLIDS, skipBackfaces: false });
     },
     placePlayer(seated, point, yaw, exit, quaternion, transfer) {
-      const start = { position: player.getPose().position, yaw: player.facing };
+      const start = { position: doorPose().position, yaw: player.facing };
       if (seated && transfer?.animate) {
         const modelId = lookup.get(transfer.id).modelId;
         // a carjack pull already chains into this entry; otherwise walk up and enter
@@ -455,6 +455,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   function removeRuntime(car) {
     dynamics.remove(car.id);
     core.remove(car.id);
+  // Door-reach and abort mechanics measure from the capsule's own spot (suspended at the door), not from the puppet the player sees.
+  function doorPose() { return (player.getBodyPose ?? player.getPose)(); }
+
+  // While the avatar is in a car the capsule stays suspended at the door; player.getPose() follows the rider puppet, or this seat.
+  player.setSeatTracker?.(() => {
+    const id = interaction.id;
+    return id && lookup.has(id) ? dynamics.seatPose(id, interaction.seat).position : null;
+  });
+
     car.visual?.dispose();
     car.visual = null;
   }
@@ -572,7 +581,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       // a pulled rear occupant: the carjack ends with the attacker outside the emptied car
       if (!selectedEntry.claimSeat) return true;
       const anchor = dynamics.seatPose(id, selectedEntry.seat);
-      return interaction.toggle(player.getPose().position, { ...selectedEntry, ...anchor });
+      return interaction.toggle(doorPose().position, { ...selectedEntry, ...anchor });
     },
     cancel({ id, door, animated }) {
       if (lookup.has(id) && modelFor(id).doors.includes(door)) core.setPart(id, door, 0);
@@ -584,7 +593,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           const p = [0, 0, 0], q = [0, 0, 0, 1];
           at.placement(p, q);
           standPlayer(p, at.yaw);
-        } else standPlayer(player.getPose().position, player.facing);
+        } else standPlayer(doorPose().position, player.facing);
         landVictim();
       }
       message('Entry interrupted.');
@@ -1378,7 +1387,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         const car = lookup.get(action.id);
         const state = car && dynamics.state(car.id);
         const entry = state && dynamics.seatPose(car.id, selectedEntry.seat).entry;
-        const from = player.getPose().position;
+        const from = doorPose().position;
         carjack.tick(FIXED_STEP, { speed: state ? Math.hypot(state.linear[0], state.linear[2]) : Infinity,
           valid: Boolean(state && !state.destroyed && !state.engineFire &&
             Math.hypot(...entry.map((value, i) => value - from[i])) <= 3.1) });

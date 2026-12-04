@@ -6,6 +6,7 @@ import { createMeleePose } from '../vendor/extensions/melee/index.js';
 import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/animation/animator.js';
 import { PLAYER_AVATAR } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
+import { resolvePlayerPose } from './player-pose.js';
 
 const RADIUS = 0.34;
 const HEIGHT = 1.76;
@@ -86,6 +87,12 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let melee, meleePose, wasMelee = false;
   // A vehicle action (vehicles/car-entry.js) drives the avatar while it is set: entry, the seated loop, exit, carjack.
   let rider = null;
+  // World position of the occupied car seat (vehicles/index.js), for a seated player no vehicle action is drawing.
+  let seatAt = null;
+  const bodyPose = () => {
+    const { position } = seated ? seatedPose : physics.pose(handle);
+    return { position: [position[0], position[1] - HALF_HEIGHT, position[2]], velocity: lastVelocity.slice(), yaw, cameraYaw, pitch, grounded, gait };
+  };
   const hand = character.humanoid.bones.rightHand;
   animator.play('idle', { fade: 0 });
   animator.update(0);
@@ -285,14 +292,13 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       move.set(0, 0);
       bufferedJump = 0;
     },
+    /** The player's pose. While seated the position is the avatar's place in the car (the capsule stays suspended at the door). */
     getPose() {
-      const { position } = seated ? seatedPose : physics.pose(handle);
-      return {
-        position: [position[0], position[1] - HALF_HEIGHT, position[2]],
-        velocity: lastVelocity.slice(),
-        yaw, cameraYaw, pitch, grounded, gait,
-      };
+      return resolvePlayerPose(bodyPose(), { seated, rider: rider ? visual.toArray() : null, seat: seated ? seatAt?.() ?? null : null });
     },
+    /** The capsule's own pose: the door spot while a vehicle action owns the avatar. Entry mechanics (door reach, abort) read this one. */
+    getBodyPose: bodyPose,
+    setSeatTracker(fn) { seatAt = fn; },
     teleport,
     readInput, beforeStep, afterStep, renderPose,
     get active() {
