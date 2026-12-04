@@ -4,9 +4,12 @@ import { arrestEligible, createHoldup, createMugging, PICKUP_CAP, PRICES } from 
 import { economyLocations, storeParts } from './locations.js';
 import { mountShops } from './shops.js';
 import { buildStorefronts } from './storefronts.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
 import './style.css';
 
 const money = amount => '$' + amount.toLocaleString('en-US');
+const levels = { MINIMAL: 0, LOW: 1, MEDIUM: 2, HIGH: 3 };
 
 export function createMoneyHUD(parent) {
   function element(className) {
@@ -37,46 +40,84 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const spray = new THREE.Vector3(...locations.respray);
   const clerk = store.clone().add(new THREE.Vector3(0, 1.44, 0.85));
   const root = new THREE.Group();
+  root.name = 'City economy';
   scene.add(root);
+  const fixedBoxes = [];
+  const transform = new THREE.Object3D();
+  function fixedBox(at, size, color, tier = 'MINIMAL') {
+    transform.position.copy(at);
+    transform.scale.set(...size);
+    transform.updateMatrix();
+    fixedBoxes.push({ matrix: transform.matrix.clone(), color: new THREE.Color(color), level: levels[tier] });
+  }
   function box(at, size, color) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), new THREE.MeshStandardMaterial({ color }));
     mesh.position.copy(at);
     root.add(mesh);
     return mesh;
   }
+  // Every sign face shares one atlas texture and one mesh per 128 m cell instead of a texture and two draws per sign.
+  const signs = [];
   function sign(text, at, width, height, background = '#17332f') {
+    signs.push({ text, at: at.clone(), width, height, background });
+    fixedBox(at, [width, height, 0.07], background);
+  }
+  function buildSigns() {
+    const SLOT = 112, PAD = 8, W = 512, H = 96;
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 96;
+    canvas.width = W;
+    canvas.height = SLOT * signs.length;
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = background;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.font = 'bold 41px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#fff2d6';
-    ctx.fillText(text, 256, 63, 490);
+    signs.forEach(({ text, background }, slot) => {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, slot * SLOT, W, SLOT);
+      ctx.fillStyle = '#fff2d6';
+      ctx.fillText(text, 256, slot * SLOT + PAD + 63, 490);
+    });
     const texture = new THREE.CanvasTexture(canvas);
     texture.colorSpace = THREE.SRGBColorSpace;
     const material = new THREE.MeshBasicMaterial({ map: texture });
-    const geometry = new THREE.PlaneGeometry(width, height);
-    for (const facing of [-1, 1]) {
+    const cells = new Map();
+    signs.forEach(({ at, width, height }, slot) => {
+      const key = Math.floor(at.x / 128) + ',' + Math.floor(at.z / 128);
+      if (!cells.has(key)) cells.set(key, []);
+      const v0 = 1 - (slot * SLOT + PAD + H) / canvas.height, v1 = 1 - (slot * SLOT + PAD) / canvas.height;
+      for (const facing of [-1, 1]) {
+        const face = new THREE.PlaneGeometry(width, height);
+        const uv = face.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
+        face.rotateY(facing === 1 ? 0 : Math.PI);
+        face.translate(at.x, at.y, at.z + facing * 0.039);
+        cells.get(key).push(face);
+      }
+    });
+    for (const faces of cells.values()) {
+      const geometry = mergeGeometries(faces);
+      for (const face of faces) face.dispose();
       const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.copy(at).z += facing * 0.039;
-      mesh.rotation.y = facing === 1 ? 0 : Math.PI;
+      mesh.name = 'Sign faces';
+      mesh.matrixAutoUpdate = false;
       root.add(mesh);
     }
-    box(at, [width, height, 0.07], background);
   }
-  for (const { at, size, color } of storeParts) box(store.clone().add(new THREE.Vector3(...at)), size, color);
+  for (const { at, size, color } of storeParts) fixedBox(store.clone().add(new THREE.Vector3(...at)), size, color);
   sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
-  const setShopQuality = buildStorefronts({ box, sign, locations });
+  buildStorefronts({ box: fixedBox, sign, locations });
   sign('POLICE STATION', stationSign, 2.7, 0.45);
-  box(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
-  box(spray.clone(), [4, 0.025, 5], 0x346052);
-  box(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
-  box(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
-  box(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
+  fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
+  fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
+  fixedBox(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
+  fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
+  fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
+  buildSigns();
+  const fixedGeometry = new THREE.BoxGeometry();
+  const fixedMaterial = new THREE.MeshStandardMaterial();
+  const staticProps = createStaticInstances({ THREE, parent: root, geometry: fixedGeometry, material: fixedMaterial,
+    instances: fixedBoxes, cellSize: 64, levelCount: Object.keys(levels).length });
+  fixedBoxes.length = 0;
   const arms = [-0.28, 0.28].map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
     [0.14, 0.49, 0.15], 0xb47c5e));
   const beacon = box(store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
@@ -163,7 +204,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
 
     setQuality(next) {
       tier = next;
-      setShopQuality(next);
+      staticProps.setLevel(levels[next]);
       while (pickups.length > PICKUP_CAP[tier]) removePickup(0);
     },
     get arresting() { return arrestAt !== null; },
@@ -304,6 +345,9 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     dispose() {
       controls.abort();
       shops.dispose();
+      staticProps.dispose();
+      fixedGeometry.dispose();
+      fixedMaterial.dispose();
       subscriptions.forEach(unsubscribe => unsubscribe());
       const geometries = new Set([pickupGeometry]), materials = new Set([pickupMaterial]);
       root.traverse(node => {

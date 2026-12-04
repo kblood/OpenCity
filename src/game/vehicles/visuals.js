@@ -193,6 +193,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           const file = vehicleModelFile(definition, lod);
           if (!files.has(file)) files.set(file, { id, variants: new Set() });
           if (lod > 0) files.get(file).variants.add(simplifyFarWheels(id, lod));
+          else { files.get(file).variants.add(false); files.get(file).fullDetail = true; }
         }
       }
       // Start fetching while actor buffers are warmed. The caller uploads one source at a time.
@@ -208,7 +209,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
           if (!asset) continue;
           yield asset.root;
           if (batches) for (const simplified of asset.variants) {
-            const staged = batches.warm(asset.root, simplified);
+            const staged = batches.warm(asset.root, simplified, asset.fullDetail);
             try { yield staged; }
             finally { staged.clear(); }
           }
@@ -418,9 +419,9 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               const changed = await visual.setLOD(candidate);
               if (!changed || requested !== lod) return;
               wheelPivots = WHEEL_NAMES.map(label => visual.root.getObjectByName(`Steer_${label}`));
-              if (!replay && batches && visual.lod > 0 && batchedRoot !== visual.root) {
+              if (!replay && batches && batchedRoot !== visual.root) {
                 batchedRoot = visual.root;
-                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod));
+                setBatched = batches.bind(batchedRoot, sourceRoots.get(batchedRoot), paint, simplifyFarWheels(modelId, visual.lod), visual.lod === 0);
               }
               syncDamage();
               if (kit) {

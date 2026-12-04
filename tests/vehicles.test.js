@@ -58,7 +58,7 @@ test('vehicle tiers and mesh distance vary independently with hysteresis', () =>
   }
 });
 
-test('pristine cars batch opaque parts and restore the shared originals before damage', () => {
+test('pristine full-detail cars batch opaque parts and restore the shared originals before damage', () => {
   const scene = new THREE.Scene();
   const source = new THREE.Group();
   const wheel = new THREE.Group();
@@ -68,22 +68,36 @@ test('pristine cars batch opaque parts and restore the shared originals before d
   geometry.clearGroups();
   const paint = new THREE.MeshStandardMaterial({ name: 'Paint' });
   const glass = new THREE.MeshStandardMaterial({ transparent: true });
+  const lamp = new THREE.MeshStandardMaterial({ name: 'Lamp_Atlas' });
+  const trim = new THREE.MeshStandardMaterial({ name: 'Black_Trim' });
+  const housingGeometry = new THREE.BoxGeometry(1, 1, 1, 2, 1, 1);
+  housingGeometry.clearGroups();
+  const lampGroup = new THREE.Group();
+  lampGroup.name = 'Lamp_Tail_L';
+  source.add(lampGroup);
   for (const [name, parent, material] of [
-    ['Body', source, paint], ['Door_Shell', source, paint], ['Glass_Door', source, glass],
+    ['Body', source, paint], ['Door_Shell', source, paint], ['Glass_Door', source, glass], ['Glass_Mirror', source, glass],
     ['Lamp_Head_L', source, paint], ['Tire_FL', wheel, paint],
+    ['Sign', source, lamp], ['Caster', source, paint], ['Receiver', source, paint], ['Housing', lampGroup, trim],
   ]) {
-    const node = new THREE.Mesh(geometry, material);
+    const node = new THREE.Mesh(name === 'Housing' ? housingGeometry : geometry, material);
     node.name = name;
+    node.castShadow = name === 'Caster';
+    node.receiveShadow = name === 'Receiver';
+    if (name === 'Glass_Mirror') {
+      node.scale.x = -1;
+      node.position.x = 3;
+    }
     parent.add(node);
   }
   const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
-  const warmRoot = batches.warm(source, false);
+  const warmRoot = batches.warm(source, false, true);
   const warmed = [...warmRoot.children];
   const cars = [-1.5, 1.5].map(x => {
     const root = source.clone();
     root.position.set(x, 0, -6);
     scene.add(root);
-    const setBatched = batches.bind(root, source, '#1144aa', false);
+    const setBatched = batches.bind(root, source, '#1144aa', false, true);
     setBatched(true);
     return { root, setBatched };
   });
@@ -99,8 +113,9 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     const meshes = draw();
     assert.deepEqual(meshes, warmed, 'use the staged instance buffers in the live scene');
     assert.equal(warmRoot.children.length, 0);
-    assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2]);
-    assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 24]);
+    assert.deepEqual(meshes.map(mesh => mesh.count), [2, 2, 2]);
+    // The dull trim inside a lamp assembly batches too; the lamp assembly's own meshes stay per car.
+    assert.deepEqual(meshes.map(mesh => mesh.geometry.index.count / 3).sort((a, b) => a - b), [12, 20, 24]);
     const color = new THREE.Color();
     meshes[0].getColorAt(0, color);
     assert.equal(color.getHexString(), '1144aa');
@@ -110,7 +125,7 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     assert.equal(matrix.elements[13], 0.25);
     wheelMesh.getMatrixAt(1, matrix);
     assert.equal(matrix.elements[13], 0);
-    const uploads = () => meshes.map(mesh => [mesh.instanceMatrix.version, mesh.instanceColor.version]);
+    const uploads = () => meshes.map(mesh => [mesh.instanceMatrix.version, mesh.instanceColor?.version]);
     const uploaded = uploads();
     draw();
     assert.deepEqual(uploads(), uploaded, 'stationary cars need no new matrix or paint uploads');
@@ -120,16 +135,38 @@ test('pristine cars batch opaque parts and restore the shared originals before d
     assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
     const { root, setBatched } = cars[0];
     assert.equal(root.getObjectByName('Body').layers.mask, 0);
-    assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);
-    assert.equal(root.getObjectByName('Lamp_Head_L').layers.mask, 1);
+    for (const name of ['Lamp_Head_L', 'Sign', 'Caster', 'Receiver']) {
+      assert.equal(root.getObjectByName(name).layers.mask, 1);
+    }
+    // Both panes (one mirrored) hide behind a single merged transparent mesh that keeps the shared material.
+    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name).layers.mask, 0);
+    const panes = root.children.filter(node => node.name === 'Vehicle glass');
+    assert.equal(panes.length, 1);
+    assert.equal(panes[0].material, glass);
+    assert.equal(panes[0].geometry.index.count / 3, 24);
+    const position = panes[0].geometry.attributes.position, normal = panes[0].geometry.attributes.normal, index = panes[0].geometry.index;
+    const [a, b, c, face] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    for (let i = 0; i < index.count; i += 3) {
+      a.fromBufferAttribute(position, index.getX(i));
+      b.fromBufferAttribute(position, index.getX(i + 1));
+      c.fromBufferAttribute(position, index.getX(i + 2));
+      face.subVectors(c, b).cross(a.clone().sub(b));
+      const outward = new THREE.Vector3().fromBufferAttribute(normal, index.getX(i));
+      assert.ok(face.dot(outward) > 0, 'baked mirrored triangles keep their outward winding');
+    }
     setBatched(false);
+    assert.equal(root.getObjectByName('Glass_Door').layers.mask, 1);
+    assert.equal(root.children.filter(node => node.name === 'Vehicle glass').length, 0);
     assert.equal(root.getObjectByName('Body').layers.mask, 1);
     assert.equal(root.getObjectByName('Body').geometry, geometry);
-    assert.deepEqual(draw().map(mesh => mesh.count), [1, 1]);
+    assert.deepEqual(draw().map(mesh => mesh.count), [1, 1, 1]);
     cars[1].root.position.x = 100;
     assert.deepEqual(draw(), []);
   } finally {
     batches.dispose();
+    lamp.dispose();
+    trim.dispose();
+    housingGeometry.dispose();
     glass.dispose();
     paint.dispose();
     geometry.dispose();

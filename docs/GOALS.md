@@ -86,6 +86,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
+- 2026-12-04: A7f is done (Sonnet NT). Pristine cars merge their glass panes into one mesh per car, mirrored parts and lamp housings batch, and the shop signs share one atlas (GameSystems `static-instances` batches the storefront boxes). Uncapped drive, five pairs: HIGH draws 468→322, submit p50 7.9→5.9 ms, p95 15.2→12.7 ms, p99 27.3→16.3 ms, frames over 33 ms 44→22; MEDIUM draws 437→223, p95 13.4→11.2 ms. Screenshots on all four tiers match the control; 592 tests, damage, crash and crime smokes pass; the 300 s city loop passed twice and failed one soft dispatch-timeout once.
 - 2026-12-04 08:11: A3 is in the playable build (`61176bd`, GameSystems `d8b1b1c`). Sync now requires the crumple module, impacts go through the mesh queue, and door liners follow crushed panels. A4 passed on the hardware GPU with real keys. The A3 tier and model screenshot matrix is queued for the shared lock.
 - 2026-12-04 08:36: GameSystems `c6a9e8f` moved coarse door liners behind the bent skin. Hardware Jolt captures showed the parked-door and nose dents in close-ups, with weak visibility from chase. The five rig-free models passed the geometry checks. Sol's 5-hour window reached 100%. The remaining queued A3 runs are under `temp/opencity-a3-verify` and the outstanding review follows the Claude NT standing rule.
 

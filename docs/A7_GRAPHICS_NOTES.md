@@ -485,3 +485,58 @@ The "no frame over 33 ms" target is **not** met on HIGH drive. The five A7e runs
 - `opencity-smoke` (the GPU smoke) failed in `scripts/scenario-smoke.mjs:29` at the `wall-exit` step: after F the player's `car` is still `traffic-1000001` instead of `null`. B1 (`70a72c7`) made the exit an animation that hands the avatar back when it finishes, and the scenario asserts at once. This looks like a stale expectation owned by B1 and touches nothing A7e changed, but I have not run the control, because the A7d build predates B1 and so cannot serve as one.
 
 **Left for later.** Draw reduction or cheaper submission on HIGH street scenes; a `damage` perf system so the queue shows in the HUD marks; amortising traffic route planning; skipping the per-job bounding sphere; sharing the index and UV buffers in the dent clone.
+
+## A7f · Storefront and full-detail vehicle submission
+
+The GameSystems `static-instances` extension batches fixed economy boxes by 64 m cell. The market, armory, ATMs, garage, station props and sign backings share box geometry and material, with the original dimensions and colors stored per instance. The tier change adjusts how many instances each cell draws. The sign faces keep their original textures. Clerk arms, alarm beacons and pickups remain independently animated. GameSystems `defeedf` supplies the batch implementation.
+
+Closed, undamaged full-detail vehicles use the existing opaque material and pivot batches. Wheel transforms and supported lamp channels remain per car. Transparent panes and parts with authored shadow participation keep their original draws. Opening a panel, changing tire geometry or damaging a car restores its original meshes.
+
+### Uncapped driving comparison
+
+The control is OpenCity `61176bd`. The candidate applies the rendering change to that revision. Both production builds use GameSystems `d8b1b1c` so the concurrent crumple work is present in both. The benchmark uses live traffic, seed 1704, D3D11, a five-second warm-up and 30 seconds of uncapped driving per tier. Control and candidate alternate order across five pairs. The harness resets the driving leg every 2.5 seconds, and all frame intervals are counted.
+
+Three further changes finish the A7f candidate:
+
+- **Merged glass.** Pristine vehicles merge their static transparent panes into one `Vehicle glass` mesh per car and material, instead of one draw per pane. The merged geometry is built once per model from the pane meshes (baked into the car's frame) and shared by every car; the mesh uses the car's own glass material, so tint, opacity and `depthWrite` are unchanged. The original panes are hidden with the existing layer switch while the car is batched. Any damage, open panel or tyre change turns batching off and the original panes return. Panes on a wheel anchor, under a `Lamp_` node, in the cargo, or with shadow participation keep their own draws.
+- **Mirrored parts.** The batcher used to skip any node whose transform had a negative determinant. It now bakes the mirror into the vertices and reverses each triangle's winding, so mirrored left/right parts batch too. A mirrored part that has tangents still keeps its own draw. A unit test checks the baked winding against the vertex normals.
+- **Lamp housings.** Dull trim inside a lamp assembly (no emissive colour or map, not paint, not a `Lamp_` material) batches with the other trim. Lamp materials and paint under a lamp node keep their own meshes.
+- **Sign atlas.** The 11 shop signs each had a 512×96 canvas texture and two plane draws. They now share one atlas texture, with 8 px gutters filled in the sign's colour, and one merged mesh per 128 m cell. Text, colours and the two facing sides are the same as before.
+
+Where the HIGH draws went in the plaza profile (`scripts/a7f-draw-profile.mjs`, 3 s window, 2 s after drive start): 296 draws per frame with the first A7f build, 228 with this one. Vehicle glass fell from 62 to 3.9 draws, sign faces from 20 to 2.8, and MoteHatch trim from 6.7 to 0. What remains is mostly the city tiles (37), the batched vehicle instances (67), skinned pedestrians (31 for three near people), marker rings and activity props (30).
+
+### A7f results (uncapped drive, 30 s per tier, seed 1704, D3D11, five alternating pairs)
+
+Control is the `master` build (OpenCity `61176bd` code, GameSystems `c6a9e8f`). Candidate is the same tree plus the changes above. Source: `test-results/a7f/bench3/` and `test-results/a7f/bench3-comparison.json`, built from the `OpenCity-a7f-head` and `OpenCity-a7f-candidate` worktrees. The medians are over five runs; the sums count frames over 33 ms in all five.
+
+| Tier | Build | Draws p50 | `renderSubmit` p50 / p95 ms | Frame p95 ms | Frame p99 ms | Worst frame ms | Frames over 33 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| HIGH | control | 468 | 7.9 / 10.1 | 15.2 | 27.3 | 64.0 | 44 |
+| HIGH | A7f | 322 | 5.9 / 8.0 | 12.7 | 16.3 | 38.9 | 22 |
+| MEDIUM | control | 437 | 7.2 / 9.4 | 13.4 | 17.6 | 35.6 | 10 |
+| MEDIUM | A7f | 223 | 5.7 / 7.2 | 11.2 | 13.7 | 35.4 | 9 |
+
+HIGH draws fall 31%, MEDIUM draws fall 49%. Submission costs 2 ms less at p50. Four of five pairs on each tier show the candidate cleaner; run 5 of the candidate (HIGH 232 draws, 13 frames over 33 ms; MEDIUM 8) is the outlier. It has the lowest draw count but the highest submit time, and it ran while other lanes were using the machine, so I kept it in the totals rather than re-running it. Without it the candidate has 9 HIGH and 1 MEDIUM frames over 33 ms.
+
+| Run | HIGH control draws / p95 / >33 | HIGH A7f | MEDIUM control | MEDIUM A7f |
+|---:|---|---|---|---|
+| 1 | 468 / 15.2 / 7 | 287 / 11.9 / 3 | 440 / 13.8 / 2 | 223 / 11.2 / 0 |
+| 2 | 462 / 14.3 / 9 | 333 / 12.7 / 3 | 425 / 13.4 / 2 | 220 / 10.9 / 0 |
+| 3 | 461 / 16.4 / 12 | 330 / 12.8 / 1 | 424 / 14.0 / 3 | 223 / 10.4 / 0 |
+| 4 | 468 / 16.0 / 11 | 322 / 12.5 / 2 | 437 / 12.3 / 2 | 228 / 11.6 / 1 |
+| 5 | 475 / 15.1 / 5 | 232 / 16.3 / 13 | 440 / 12.7 / 1 | 228 / 14.8 / 8 |
+
+### A7f player check
+
+`scripts/a7f-shots.mjs` (real ArrowUp driving, chase camera at 12 m and 31 m, plus the market plaza) and `scripts/a7f-closeups.mjs` (the five-car lineup, a near view of the Aster and Halden, and a braking chase view) capture both builds on all four tiers with the hardware RTX 3080 Ti. Side-by-side images are in `test-results/a7f/shots2/*-comparison.jpg` and `test-results/a7f/closeups/*-cmp.jpg`. The traffic and pedestrians differ between captures because the simulation is live, but the player's Aster, the parked cars, the glass, the lamps, the sign text (WREN CORNER MARKET, LATCH & LEAD) and the lighting match on HIGH, MEDIUM, LOW and MINIMAL. Nothing pops, disappears or loses shadows in these shots. I did not capture a damaged car beside a pristine one in this pass; the unit test and the smokes cover the restore.
+
+### A7f verification
+
+- `npm test`: 592 of 592 passed, including the merged-glass, mirrored-part and lamp-housing cases ([log](../test-results/a7f/unit-final.log)). `npm run build` passes with a zero-difference sync ([log](../test-results/a7f/build-final.log)).
+- Against the candidate build, on the hardware GPU: `vehicle-damage-smoke`, `vehicle-crash-smoke` (side, head-on, traffic, pursuit, bump) and `crime-smoke` passed ([log](../test-results/a7f/checks2.log)).
+- The 300 s MEDIUM city loop at seed 1704 passed on the control and on a second candidate run. The first candidate run failed only the soft `dispatch-timeout` rule (one incident, threshold 4 per agent-hour) with every hard rule clean, which is simulation timing and not rendering. I did not find a cause beyond that.
+- Not run: `opencity-smoke` (the GPU smoke), whose `wall-exit` step belongs to the carjack-verification lane.
+
+### A7f left
+
+The remaining HIGH draws are the 37 city-tile instances, 67 vehicle batches (one per model, material and LOD variant), the near pedestrians' skinned rigs (about 10 meshes per person), the activity props and marker rings. Skipping the tongue and teeth meshes beyond a few metres would save about five draws per three near people. Batching transparent panes across cars, or one atlas per model for the vehicle lamps, would need a sort fix for blended draws and was left out.

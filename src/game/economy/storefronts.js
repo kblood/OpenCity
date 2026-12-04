@@ -6,10 +6,7 @@ export function buildStorefronts({ box, sign, locations }) {
   const parts = (origin, pieces) => {
     for (const { at, size, color } of pieces) box(place(origin, at), size, color);
   };
-  const detail = [];
-  const decorate = (origin, at, size, color, tier) => detail.push({
-    mesh: box(place(origin, at), size, color), tier,
-  });
+  const decorate = (origin, at, size, color, tier) => box(place(origin, at), size, color, tier);
 
   const { armory, store, atms, respray, homeBay, homeDesk } = locations;
   parts(armory, armoryParts);
@@ -54,8 +51,4 @@ export function buildStorefronts({ box, sign, locations }) {
     for (const x of [-width, width]) box(place(origin, [x, y, 0]), [.072, .023, 5.08], color);
     if (origin === homeBay) box(place(origin, [width, .018, 0]), [.072, .023, 5.08], color);
   }
-  const levels = { MINIMAL: 0, LOW: 1, MEDIUM: 2, HIGH: 3 };
-  return tier => {
-    for (const { mesh, tier: min } of detail) mesh.visible = levels[tier] >= levels[min];
-  };
 }
