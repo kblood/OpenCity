@@ -540,3 +540,57 @@ HIGH draws fall 31%, MEDIUM draws fall 49%. Submission costs 2 ms less at p50. F
 ### A7f left
 
 The remaining HIGH draws are the 37 city-tile instances, 67 vehicle batches (one per model, material and LOD variant), the near pedestrians' skinned rigs (about 10 meshes per person), the activity props and marker rings. Skipping the tongue and teeth meshes beyond a few metres would save about five draws per three near people. Batching transparent panes across cars, or one atlas per model for the vehicle lamps, would need a sort fix for blended draws and was left out.
+
+## A7g · Uncapped frame spikes after B7
+
+B7 reported an uncapped p99 of 297/237 ms on HIGH and 494/220 ms on MEDIUM at 0★/5★. These were real stalls, not artefacts of the fixture. Every one was ANGLE (D3D11, `KHR_parallel_shader_compile`) blocking the main thread inside a draw. The draw either waited on a program link (`GetProgramiv` → `MainLinkLoadEvent::wait` → `D3DCompile`, 150–470 ms each) or uploaded a whole car's buffers in one frame. The stalls were attributed with a per-frame profiler (`scripts/a7g-hitch.mjs`, `scripts/a7g-attribute.mjs`: the renderer's info deltas and the new program names per long interval), Chrome traces (`scripts/a7g-trace-scan.mjs`) and program-key diffs (`scripts/a7g-program-diff.mjs`) against three r170's `cacheKey` layout.
+
+### Spike classes and fixes
+
+1. **The activation warm-up drew programs that were not ready, and in the wrong variant.** The staged draw went into an ordinary render target, so three picked the linear, untone-mapped program, a second variant per material that nothing had compiled. The warm-up target is now flagged as an output target, as WebXR does, so it uses the canvas programs. Every actor waits for `compileAsync` before it is drawn; gore and smoke only compile (`src/game/activation.js`).
+2. **The light count changed in play.** Every change in the number of lights relinks every lit program in the same frame. The helicopter spotlight was added and removed at 5★; city point lights toggled `visible`; the sun's `castShadow` flipped at dusk and dawn; and at night the vehicle headlight spots went from 1 to 5 on HIGH as cars came close (1.4–3 s at dusk). Each light now exists for the whole tier and is switched off by its intensity alone: `beams.setQuality(tier)` (4 spots on HIGH, 2 on MEDIUM, none below), `police-air` and `police-response` persistent spots, city lights by tier, and the sun shadow by tier.
+3. **The first crash made new damage variants.** Cracked lenses and unnamed glass, cracked glass with the scratch skin, and mirrored panes (`flipSided`) each linked at the first impact. The warm-up now cracks every glass mesh that `classifyMesh` finds, on whole-car clones with and without the scratch skin, in place so the mirrored panes keep their sign (`crackGlass` in `src/game/vehicles/visuals.js`).
+4. **The first knocked-over loose prop** used a non-instanced variant with vertex colours. `props.warmRoots` now adds one loose bin and the water-jet points.
+5. **Whole-car uploads.** One staged draw of a car (about a hundred geometries, up to eight textures) held the main thread for 75–130 ms. The warm-up now uploads textures and meshes in slices of about 8 ms (`drawSliced`) and skips geometry an earlier root has already uploaded.
+6. **The race with the warm-up.** A car that appeared before the warm-up reached its model linked its programs and uploaded its buffers in one frame (0.3–0.6 s, 4★ police on HIGH). Before the first car of each model file and wheel variant is shown, `load()` now waits for `prepareRoot`: `compileAsync` of the car and of its batched instances, then a sliced upload. A late car appears a few frames later, without a stall.
+
+### Results (uncapped, D3D11 RTX 3080 Ti, real keys, 5 control and 5 candidate runs per row)
+
+The control is master `8b7f2f2`. The candidate is the same tree with the changes above (build `dist-cand10`). The B7 rows use the B7 fixture (0★, 4★ and 5★, about 10 s each). The long drive is a night drive in rain across districts by highway (about 100 s per run). Source: `test-results/a7g/bench/` (per-run JSON and screenshots). The p95 and p99 columns are medians over the runs. Worst is the worst frame in any run. The last column is the total number of frames over 100 ms in all five runs.
+
+| Tier | Scenario | Control p95 / p99 ms | Candidate p95 / p99 ms | Control worst ms | Candidate worst ms | Control frames >100 ms | Candidate frames >100 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| HIGH | B7 0★ | 11.8 / 127.0 | 17.2 / 43.1 | 749 | 104 | 38 | 1 |
+| HIGH | B7 4★ | 12.6 / 19.5 | 12.5 / 16.5 | 388 | 65 | 7 | 0 |
+| HIGH | B7 5★ | 12.3 / 32.6 | 12.0 / 15.3 | 940 | 88 | 25 | 0 |
+| HIGH | night/rain drive | 7.7 / 10.4 | 9.7 / 12.9 | 1356 | 719 | 91 | 2 |
+| MEDIUM | B7 0★ | 12.0 / 28.6 | 10.4 / 20.9 | 408 | 66 | 37 | 0 |
+| MEDIUM | B7 4★ | 9.2 / 12.2 | 9.7 / 12.5 | 291 | 43 | 3 | 0 |
+| MEDIUM | B7 5★ | 8.7 / 16.1 | 8.4 / 11.9 | 884 | 46 | 34 | 0 |
+| MEDIUM | night/rain drive | 5.2 / 6.8 | 6.1 / 8.4 | 1808 | 80 | 63 | 0 |
+
+Frames over 100 ms went from 298 to 3 across the 40 runs per build. The B7 p99 at 0★/5★ is now 43/15 ms on HIGH and 21/12 ms on MEDIUM.
+
+What it costs:
+
+- **The persistent lights cost GPU time.** Lights that used to be removed are now drawn at zero intensity, so every lit fragment loops over them. Long-drive MEDIUM GPU p50 rose from 1.4–1.7 to 2.0–2.1 ms, and B7 HIGH 5★ GPU time from 5.2–6.4 to 5.9–7.5 ms. Frame time stays CPU-bound, but the long-drive p95 is 1–2 ms higher at the median, and so is the HIGH 0★ p95. The HIGH 0★ p95 is higher partly because the warm-up still runs inside that capture.
+- **Activation takes longer.** The warm-up finishes about 1–3 s later, because uploads are sliced and more variants are staged. In the B7 4★/5★ runs it ends 0.4–1.9 s into the capture; the control ended at or just before its start. On the long drive it ends 7.8–9.5 s in on HIGH and 5.0–6.3 s on MEDIUM; the control ended at 5.7–8.1 s. The game is playable meanwhile, and a car that appears early waits for `prepareRoot`.
+- The candidate creates 143 programs on the long drive where the control ended with 324–331. The control linked those extra variants during play.
+
+The screenshots (`test-results/a7g/bench/*/*.png`) match the control: headlight pools on the wet road at night, street lights, the 5★ helicopter and the crashed Aster's broken glass. The traffic differs, because the simulation is live.
+
+### A7g verification
+
+Commit `3a11af4` (the candidate tree). All runs used the hardware GPU (`OPENCITY_SMOKE_GPU=1`) and the shared build lock, one run at a time. Logs are in `test-results/a7g/regress/`.
+
+- `npm test`: 255 of 255 passed. `npm run build` passed, and the sync made no changes.
+- These passed against the candidate build: `opencity-smoke --scenarios-only`, `vehicle-damage-smoke`, `b7-police-smoke` (every tier: helicopter spotlight, spike strip, roadblock, swap, respray) and `b8-props-smoke`. The 300 s MEDIUM city loop with seed 1704 passed.
+- `vehicle-crash-smoke` failed only the `bump` case (`dentedMeshes` 0, expected null). The control build `8b7f2f2` fails it the same way, so the failure was already there. Side, head-on, traffic and pursuit passed.
+- `crime-smoke` passed every scenario except the staged PIT, which is intermittent on both builds. The candidate passed 1 of 3 runs: one run damaged other cars, and in one a damaged car had a damage visual with no dent. The control passed 2 of 3, and its failing run had the same damaged-other-cars symptom. The no-dent car already had its damage visual, so the candidate's model-load gate did not delay it.
+
+### Left
+
+- The staged PIT in `crime-smoke` and the crash-smoke `bump` expectation need their own fix (above).
+- One HIGH long run of ten had a 719 ms frame at 1.3 s, while activation was still running (`Leather` and `Paint` programs linked in-frame). A car or variant reached the screen before both the warm-up and the load gate. It did not happen again in 9 further runs, and the trace did not identify the variant.
+- Single 100–210 ms frames during the first seconds of activation: a few on the long drive, and the one in the HIGH 0★ run. They have no program or upload delta; they are main-thread time outside the frame sections (warm-up slices and asset decode).
+- To cut the GPU cost of the persistent lights, the spots could be culled to a fixed light count with a shader-side mask instead of intensity 0.
