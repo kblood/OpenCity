@@ -182,6 +182,11 @@ async function roadblock(tier) {
     assert.equal(heavyUnit.modelId, 'tolvan_box');
     const lead = formation.find(actor => actor.modelId === 'halden_suv' && Math.abs(actor.position[0] - highway[0]) < 1);
     assert.ok(lead, JSON.stringify(formation));
+    await page.keyboard.up('w');
+    const strip = (await read()).strip;
+    const startZ = Math.max(lead.position[2] - 22, (strip?.position[2] ?? -Infinity) + 3);
+    await fixture('placeCar', car, [lead.position[0], lead.position[1] + .025, startZ], 0);
+    await page.keyboard.down('w');
     await wait(z => window.__opencity.getDriveState().car.position[2] > z - 22, 16000, lead.position[2]);
     const approach = await shot(`${tier}-4-roadblock-approach`);
     await wait((car, ids) => window.__b7.impacts.some(hit => hit.id === car && ids.includes(hit.other)),
@@ -234,7 +239,12 @@ async function swap(tier) {
   await page.keyboard.press('f');
   await wait(() => window.__opencityTest.player().car === null && !window.__opencityTest.player().transfer, 14000);
   const door = await fixture('seat', replacement, 'driver');
-  await walkTo(door.entry);
+  const { position: exit } = await fixture('player');
+  const middle = highway[2] + 4;
+  const clearX = door.entry[0] + Math.sign(door.entry[0] - highway[0]) * .18;
+  await walkTo([exit[0], exit[1], middle]);
+  await walkTo([clearX, exit[1], middle]);
+  await walkTo([clearX, door.entry[1], door.entry[2]]);
   await sit(replacement, false);
   const changed = await read();
   assert.ok(changed.changedDescription && changed.stars === 1 && changed.description.id === old, JSON.stringify(changed));
@@ -299,7 +309,7 @@ async function benchmark(stars) {
 }
 
 const cases = { 1: tier => patrol(tier, 1), 2: tier => patrol(tier, 2), 3: spike, 4: roadblock, 5: helicopter, swap, respray, witness };
-const casesInOrder = ['1', '2', '5', 'witness', '3', 'swap', 'respray', '4'];
+const casesInOrder = ['1', 'witness', '2', '5', '3', 'swap', 'respray', '4'];
 for (const tier of tiers) {
   const release = await acquireBuildLock(root, { timeoutMs: 45 * 60_000 });
   let deadlineReached = false;
@@ -324,7 +334,7 @@ for (const tier of tiers) {
       assert.ok(!deadlineReached, 'B7 reached its build-lock deadline');
       if (!useCase(name)) continue;
       try {
-        const ambient = bench || !['3', '4', 'swap', 'respray'].includes(String(name));
+        const ambient = bench || !['2', '3', '4', '5', 'swap', 'respray'].includes(String(name));
         const hour = name === '5' ? 21 : 15;
         if (bench || ambient !== activeAmbient) await start(tier, { ambient, hour });
         else await fixture('setEnvironment', { hour, weather: 'clear' });

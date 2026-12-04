@@ -19,6 +19,8 @@ The focused smoke boots the production game with Jolt on the hardware GPU. It st
 
 I opened the HIGH captures and saw the two flat-tyre labels, the blue Aster stopped against the sideways Halden, and the parked Tolvan beyond it. At night the helicopter's visible cone ran down toward the highway, and the cover ray clipped it at the bridge deck. The garage captures show the mulberry finish, the $120 charge, and the star clearing after the car drove out. [Tyres](../test-results/b7-police/final/HIGH-3-tyre-burst.png) · [Roadblock](../test-results/b7-police/final/HIGH-4-roadblock-hit.png) · [Spotlight](../test-results/b7-police/retake-high-medium/HIGH-5-spotlight.png) · [Respray](../test-results/b7-police/final/HIGH-respray-escaped.png)
 
+LOW completed the on-foot transfer to the second car, then cleared the star when the replacement left the new search area. The MINIMAL capture shows the aircraft and its beam with the spotlight shadow disabled. Some patrol runs met civilian traffic before covering the test distance, and a LOW roadblock run did not record an impact. The updated smoke isolates the two-star drive and stages a fresh approach to the deployed block before the player drives into it. [LOW and MINIMAL report](../test-results/b7-police/retake-low-minimal/report.json) · [MINIMAL spotlight](../test-results/b7-police/retake-low-minimal/MINIMAL-5-spotlight.png)
+
 ## Regression checks
 
 - `npm test` passed 1,060 tests. `npm run build` passed with the existing Vite asset and chunk warnings. The six GameSystems pursuit and tyre-burst tests passed.
