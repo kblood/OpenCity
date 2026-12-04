@@ -217,8 +217,67 @@ async function closeup(name, run, id, [right, forward], offset, hide) {
   }
 }
 
+// "From every angle": the rammer and the rammed car hide each other's damaged panels from the chase and low side views. Like a player,
+// back off with the real S key until the cars stand clear, then photograph each damaged face from the gap between them, from above it,
+// and the pair from a high 3/4 on both sides. `wall` is the rammer's heading when it hit a wall (no second car).
+async function separatedViews(run, name, mine, target, { wall } = {}) {
+  const apart = Number(arg('apartM', run.case === 'truck' ? '10.5' : '8.5'));
+  const start = (await car(mine)).position;
+  const separation = async () => {
+    const a = (await car(mine)).position;
+    if (target) { const b = (await car(target))?.position ?? a; return Math.hypot(a[0] - b[0], a[2] - b[2]); }
+    return Math.hypot(a[0] - start[0], a[2] - start[2]) * apart / 7;
+  };
+  const t0 = Date.now();
+  let backed = await separation();
+  if (backed < apart) {
+    await hold('KeyS', true);
+    while (backed < apart && Date.now() - t0 < 5000) { await sleep(80); backed = await separation(); }
+    await hold('KeyS', false);
+    await hold('KeyW', true); // a player taps W to brake a reversing car (W brakes while moving backwards)
+    await sleep(500);
+    await hold('KeyW', false);
+  }
+  await sleep(800);
+  const m = (await car(mine)).position;
+  const t = target ? (await car(target))?.position : null;
+  const yaw = yawOf((await car(mine)).quaternion);
+  let dx, dz;
+  if (t) { dx = t[0] - m[0]; dz = t[2] - m[2]; } else { dx = wall?.[0] ?? Math.sin(yaw); dz = wall?.[1] ?? Math.cos(yaw); }
+  const length = Math.hypot(dx, dz) || 1;
+  dx /= length; dz /= length;
+  const sx = -dz, sz = dx; // 90° to the line between the cars
+  const separationM = t ? Math.hypot(m[0] - t[0], m[2] - t[2]) : null;
+  run.apart = { apartM: apart, separationM: separationM && Math.round(separationM * 100) / 100, reversedM: Math.round(Math.hypot(m[0] - start[0], m[2] - start[2]) * 100) / 100 };
+  const view = async (label, eye, at) => {
+    try {
+      await T('lookAt', eye, at);
+      await frames(8);
+      await shot(`${name}-sep-${label}`, run);
+    } finally { await T('clearLookAt'); }
+  };
+  const mineNose = [m[0] + dx * 2.2, m[1] + 0.6, m[2] + dz * 2.2];
+  // The rammer's nose, from the gap in front of it, from above, and from a high side 3/4.
+  await view('mine-face', [m[0] + dx * 6.2 - sx * 1.4, m[1] + 2.0, m[2] + dz * 6.2 - sz * 1.4], mineNose);
+  await view('mine-high', [m[0] + dx * 4.6 + sx * 1.0, m[1] + 5.6, m[2] + dz * 4.6 + sz * 1.0], mineNose);
+  // Diagonals from the gap show the panel's concavity in raking light better than a head-on view.
+  await view('mine-diag-left', [m[0] + dx * 5.0 + sx * 3.2, m[1] + 1.7, m[2] + dz * 5.0 + sz * 3.2], mineNose);
+  await view('mine-diag-right', [m[0] + dx * 5.0 - sx * 3.2, m[1] + 1.7, m[2] + dz * 5.0 - sz * 3.2], mineNose);
+  if (t) {
+    const hit = [t[0] - dx * 1.0, t[1] + 0.7, t[2] - dz * 1.0];
+    // The rammed car's panel that faces the rammer: from the gap, from above, and from a high 3/4.
+    await view('target-face', [t[0] - dx * 6.0 + sx * 1.4, t[1] + 2.0, t[2] - dz * 6.0 + sz * 1.4], hit);
+    await view('target-high', [t[0] - dx * 4.4 - sx * 1.0, t[1] + 5.6, t[2] - dz * 4.4 - sz * 1.0], hit);
+    await view('target-diag-left', [t[0] - dx * 5.0 + sx * 3.2, t[1] + 1.7, t[2] - dz * 5.0 + sz * 3.2], hit);
+    await view('target-diag-right', [t[0] - dx * 5.0 - sx * 3.2, t[1] + 1.7, t[2] - dz * 5.0 - sz * 3.2], hit);
+    const mid = [(m[0] + t[0]) / 2, (m[1] + t[1]) / 2, (m[2] + t[2]) / 2];
+    await view('overview-a', [mid[0] + sx * 8.5, mid[1] + 8.5, mid[2] + sz * 8.5], [mid[0], mid[1] + 0.5, mid[2]]);
+    await view('overview-b', [mid[0] - sx * 8.5, mid[1] + 8.5, mid[2] - sz * 8.5], [mid[0], mid[1] + 0.5, mid[2]]);
+  }
+}
+
 // After a hit: let things settle and photograph both cars through the chase camera, mouse-look orbits and close-ups.
-async function aftermath(run, name, mine, target, { wallPoint } = {}) {
+async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   await sleep(2500);
   const log = await page.evaluate(() => window.__crash.slice());
   run.events = log.filter(item => item.event !== 'vehicle:impact').slice(0, 24);
@@ -241,6 +300,7 @@ async function aftermath(run, name, mine, target, { wallPoint } = {}) {
   }
   await closeup(`${name}-closeup-mine`, run, mine, [0, 1], -2.1, target);
   if (target) await closeup(`${name}-closeup-mine-opposite`, run, mine, [0, 1], 2.1, target);
+  if (arg('separate', 'on') !== 'off') await separatedViews(run, name, mine, target, { wall: wallHeading });
   // The probes flush pending dent jobs. Photograph the live result before calling either probe.
   run.mine = await inspect(mine);
   if (target) run.target = await inspect(target);
@@ -257,20 +317,21 @@ async function aftermath(run, name, mine, target, { wallPoint } = {}) {
 }
 
 // Drive across the plaza into the first building wall beyond it.
-async function wallCase(speedKmh) {
+async function wallCase(speedKmh, attempt = 0) {
   const name = `wall-${speedKmh}`;
   const run = { case: 'wall', speedKmh };
   report.runs.push(run);
   const plaza = await T('plaza');
   // Find a lateral offset where the line north out of the plaza meets a building wall 45-110 m away.
-  const line = await page.evaluate(([x, y, z]) => {
-    for (const dx of [0, 6, -6, 12, -12, 18, -18]) {
+  const line = await page.evaluate(([x, y, z], attempt) => {
+    // A retry (after traffic got in the way) starts further along the list of lines.
+    for (const dx of [0, 6, -6, 12, -12, 18, -18].slice(attempt)) {
       for (let dz = 30; dz < 140; dz += 0.5) {
         if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return { dx, wall: dz };
       }
     }
     return null;
-  }, plaza);
+  }, plaza, attempt);
   assert.ok(line, 'no wall north of the plaza');
   const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
   await takeCar(mine);
@@ -290,20 +351,41 @@ async function trafficCase(speedKmh) {
   const name = `traffic-${speedKmh}`;
   const run = { case: 'traffic', speedKmh };
   report.runs.push(run);
-  const setup = await T('run', 'traffic-crash', { role: 'victim', gap: 34, speed: 8, testModel: 'aster_sedan' });
-  const { traffic, other: mine } = setup;
-  await takeCar(mine);
-  await frames(6);
+  const gap = Number(arg('trafficGap', '34'));
+  assert.ok(Number.isFinite(gap) && gap >= 8, 'Traffic gap must be at least 8 metres');
+  const trafficSpeed = Number(arg('trafficSpeed', '8'));
+  // The entry animation takes a couple of seconds, and the traffic car often reaches its stop line meanwhile. `--movingTarget=<km/h>`
+  // repeats the setup (as a player would walk to another car) until the lead car is still rolling at least that fast once the player sits.
+  const needKmh = Number(arg('movingTarget', '0'));
+  let setup, traffic, mine;
+  for (let attempt = 0; attempt < (needKmh ? 8 : 1); attempt++) {
+    setup = await T('run', 'traffic-crash', { role: 'victim', gap, speed: trafficSpeed, testModel: 'aster_sedan' });
+    ({ traffic, other: mine } = setup);
+    await takeCar(mine);
+    await frames(6);
+    const rolling = speedOf(await car(traffic)) * 3.6;
+    (run.setupAttempts ??= []).push(Math.round(rolling * 10) / 10);
+    if (rolling >= needKmh) break;
+  }
+  assert.ok(speedOf(await car(traffic)) * 3.6 >= needKmh, `no setup left the lead car rolling at ${needKmh} km/h: ${run.setupAttempts}`);
   await shot(`${name}-before`, run);
   let target = await car(traffic);
   let approachSpeed = speedOf(target);
+  const approach = run.approach = [];
+  const approachStart = Date.now();
   const drive = await driveInto(mine, [target.position[0], target.position[2]], speedKmh, { limitS: 18, impactOn: item => item.other === traffic,
     refresh: async () => {
       approachSpeed = speedOf(target);
       target = await car(traffic) ?? target;
+      const me = await car(mine);
+      if (approach.length === 0 || Date.now() - approachStart - approach.at(-1).ms > 400) {
+        approach.push({ ms: Date.now() - approachStart, mineKmh: Math.round(speedOf(me) * 36) / 10, targetKmh: Math.round(speedOf(target) * 36) / 10,
+          gapM: Math.round(Math.hypot(me.position[0] - target.position[0], me.position[2] - target.position[2]) * 10) / 10 });
+      }
       return [target.position[0], target.position[2]];
     } });
   run.targetKmhBeforeImpact = Math.round(approachSpeed * 36) / 10;
+  console.log(`${name}: target travelling at ${run.targetKmhBeforeImpact} km/h at the last pre-impact sample`);
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
   run.trafficId = traffic;
   await aftermath(run, name, mine, traffic);
@@ -440,7 +522,19 @@ const scenarios = {
   // Every catalog model as both rammer and target (with `--damageRig=off` this proves the generic crumple on each model).
   ...Object.fromEntries(['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].map(model => [`model-${model}`,
     speed => parkedCase(speed, { modelId: model, targetModel: model, name: `model-${model}` })])),
-  wall: wallCase,
+  // Ambient traffic can cross the line to the wall (seen on HIGH): retry on the next line, up to three lines.
+  wall: async speed => {
+    for (let attempt = 0; ; attempt++) {
+      try { return await wallCase(speed, attempt); }
+      catch (error) {
+        if (attempt >= 2 || !/missed the intended target/.test(error.message)) throw error;
+        console.log(`wall-${speed}: missed the wall (attempt ${attempt + 1}), retrying on another line`);
+        const miss = report.runs.pop();
+        (report.wallRetries ??= []).push({ attempt, speed, peakKmh: miss?.drive?.peakKmh });
+        await releaseAll();
+      }
+    }
+  },
   traffic: trafficCase,
 };
 
