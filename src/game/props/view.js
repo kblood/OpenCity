@@ -150,6 +150,16 @@ export function createPropsView({ parent, props, kit, lamps, tier = 'MEDIUM' }) 
     get jets() { return jets.size; },
     get jetPointCount() { return jetGeometry.drawRange.count; },
     get looseMeshes() { return live.size; },
+    // A detached loose piece and hydrant jet for the activation warm-up. Only the instanced kit was warmed before, so
+    // the first prop a car knocked loose linked its program inside the frame (A7g).
+    warmRoot() {
+      const root = new THREE.Group();
+      root.add(new THREE.Mesh(kit.loose.bin, kit.material));
+      const jet = new THREE.Points(jetGeometry, jetMaterial);
+      jet.frustumCulled = false;
+      root.add(jet);
+      return root;
+    },
     get stubCount() { return stubs.size; },
     hidden(kind) { return kind === 'lamp' ? lamps?.outCount ?? 0 : batches.get(kind)?.hiddenCount ?? 0; },
     setTier(name) {

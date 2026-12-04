@@ -59,16 +59,20 @@ export function createVehicleBeams(scene) {
 
   return {
     collect,
-    render(tier, enabled) {
+    // The tier alone sets how many lights exist: a light-count change relinks every lit program in one frame
+    // (A7g, 1.4-3 s at dusk), so night only drives the intensity. Set before the warm-ups compile anything.
+    setQuality(tier) {
       const real = tier === 'HIGH' ? 4 : tier === 'MEDIUM' ? 2 : 0;
+      spots.forEach((light, index) => { light.visible = index < real; });
+    },
+    render(enabled) {
       for (const [root, car] of candidates) {
         if (!enabled || !root.parent || performance.now() - car.seen > 250) candidates.delete(root);
       }
       const ordered = [...candidates.values()].sort((a, b) => a.distance - b.distance);
       spots.forEach((light, index) => {
         const car = ordered[index];
-        light.visible = enabled && index < real;
-        light.intensity = light.visible && car && car.distance < 1600 ? 205 : 0;
+        light.intensity = enabled && light.visible && car && car.distance < 1600 ? 205 : 0;
         if (!light.intensity) return;
         light.position.copy(car.point);
         light.target.position.copy(car.point).addScaledVector(car.forward, 14);

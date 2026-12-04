@@ -589,7 +589,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     get active() { return active; },
     get visualActivity() { return visibleTrafficMotion || visibleResponse || response.moving; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
-    setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
+    setQuality(tier) { quality = tier; nextGraphics = -Infinity; response.setQuality(tier); traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
     get crime() { return crimes; },
     serviceBayClear(point) {
       return !scheduler.spatial.query(point.x, point.z, 7, item => item.kind === 'traffic').length;

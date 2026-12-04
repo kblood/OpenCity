@@ -432,7 +432,9 @@ export function createCityView(scene, city) {
       materials.asphalt.color.setScalar(1 - rain * 0.45);
       localLights.forEach((light, index) => {
         const bulb = index === 0 ? firstBulb : secondBulb;
-        light.visible = localLighting;
+        // Visible for the whole tier and dark by day: switching visibility at dusk changed the point-light count
+        // that every lit program is keyed on and relinked them all in one frame (A7g).
+        light.visible = Boolean(settings.shadows);
         light.intensity = localLighting && bulb ? dark * 29 : 0;
         if (bulb) light.position.set(bulb.x, bulb.y, bulb.z);
       });

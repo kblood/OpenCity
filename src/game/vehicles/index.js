@@ -66,8 +66,8 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
-  activities, onReplayDamage }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit });
+  activities, onReplayDamage, compile }) {
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);

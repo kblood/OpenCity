@@ -51,6 +51,7 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
     get tier() { return smash.tier; },
     /** Physics has work for the frame: a prop is still tumbling, or a hit has not been applied yet. */
     get active() { return enabled && smash.active; },
+    get warmRoots() { return enabled ? [view.warmRoot()] : []; },
     /** Something on screen is moving on this system's account (loose props, a hydrant jet). */
     get visualActivity() { return enabled && (smash.active || view.jets > 0); },
     /** Advances the rules. Call once per frame, before the fixed-step loop. `dt` is the frame time in seconds. */

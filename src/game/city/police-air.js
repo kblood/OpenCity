@@ -3,7 +3,27 @@ import { COLLISION } from '../physics.js';
 
 const spread = .15;
 
-export function createPoliceAir(scene, physics, origin, heading, time, requestShadow) {
+// The spotlight stays in the scene from the start at intensity 0. Three keys every lit program on the number of spot
+// lights and spot shadows, so adding the light when the helicopter arrived (and removing it on stand-down) relinked
+// every lit material in view inside one frame: 0.2-1.5 s on the D3D11 backend (A7g). The shadow follows the tier.
+export function createAirLight(scene) {
+  const light = new THREE.SpotLight(0xffedb5, 0, 68, spread, .54, 2);
+  light.shadow.mapSize.set(256, 256);
+  light.shadow.bias = -.0015;
+  light.shadow.camera.near = 4;
+  light.shadow.autoUpdate = false;
+  scene.add(light, light.target);
+  return {
+    light,
+    setQuality(tier) { light.castShadow = tier === 'HIGH'; },
+    dispose() {
+      scene.remove(light, light.target);
+      light.dispose();
+    },
+  };
+}
+
+export function createPoliceAir(scene, physics, origin, heading, time, requestShadow, light) {
   const root = new THREE.Group(), rotor = new THREE.Group();
   const target = new THREE.Vector3(origin.x, origin.y ?? 0, origin.z);
   const desired = new THREE.Vector3();
@@ -39,11 +59,7 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
   part(box, rotorPaint, [0, 0, 0], [9.6, .035, .28], rotor);
   part(box, rotorPaint, [0, 0, 0], [.28, .035, 9.6], rotor);
 
-  const light = new THREE.SpotLight(0xffedb5, 3100, 68, spread, .54, 2);
-  light.shadow.mapSize.set(256, 256);
-  light.shadow.bias = -.0015;
-  light.shadow.camera.near = 4;
-  light.shadow.autoUpdate = false;
+  light.intensity = 3100;
   const beamGeometry = new THREE.BufferGeometry();
   beamGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -1, 1, 0, 1, 1, 0], 3));
   const beamWidth = { value: 0 };
@@ -80,7 +96,7 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
   station(origin, heading);
   position.copy(desired);
   let observedAt = time, lastFrame = time, lightTarget = null, blocked = false, shadowAt = -Infinity;
-  scene.add(root, light, light.target, beam);
+  scene.add(root, beam);
 
   function ray(point) {
     return physics.raycast([position.x, position.y - .89, position.z], [point.x, (point.y ?? 0) + 1.05, point.z],
@@ -93,7 +109,7 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
       if (!center || Math.hypot(point.x - center.x, point.z - center.z) > 18) return false;
       return !ray(point);
     },
-    update(point, facing, now, contact, quality) {
+    update(point, facing, now, contact) {
       if (contact) observedAt = now;
       const bearing = now - observedAt < 2.4 ? facing : facing + (now - observedAt) * .32;
       station(point, bearing);
@@ -102,7 +118,6 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
       const hit = ray(point);
       blocked = Boolean(hit);
       lightTarget = hit?.point;
-      light.castShadow = quality === 'HIGH';
     },
     render(now) {
       const dt = Math.min(.12, Math.max(0, now - lastFrame));
@@ -124,8 +139,8 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
     },
     info: () => ({ position: position.toArray(), target: target.toArray(), shadow: light.castShadow, blocked }),
     dispose() {
-      scene.remove(root, light, light.target, beam);
-      light.dispose();
+      scene.remove(root, beam);
+      light.intensity = 0;
       for (const resource of [sphere, box, body, glass, steel, lamp, red, rotorPaint, beamGeometry, beamPaint]) resource.dispose();
     },
   };

@@ -4,7 +4,7 @@ import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { projectArc, sampleArc } from '../../systems/traffic/graph.js';
 import { wheelHub } from '../vehicles/trace.js';
 import { trafficModel } from '../vehicles/catalog.js';
-import { createPoliceAir } from './police-air.js';
+import { createAirLight, createPoliceAir } from './police-air.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const coordinates = ({ x, y = 0, z }) => [x, y, z];
@@ -38,6 +38,7 @@ function makeStrip(scene, { x, y = 0, z, yaw, pitch = 0, halfWidth }) {
 export function createPoliceResponse({ scene, city, traffic, scheduler, vehicles, physics, wanted, emit, requestShadow }) {
   const roadblocks = new Set();
   let strip, formation, air, serial = 0, sampleAt = -Infinity, nextRoadblock = 0;
+  const airLight = createAirLight(scene);
   const lanes = traffic.network.lanes;
   const canPlace = (lane, point, clearance) => !traffic.network.isClosed(lane.id) && city.isLoaded?.(point) !== false &&
     !scheduler.spatial.query(point.x, point.z, clearance, item => item.kind === 'traffic' || item.obstacle).length;
@@ -135,10 +136,10 @@ export function createPoliceResponse({ scene, city, traffic, scheduler, vehicles
     update(now, observer, target, stars, heading, quality) {
       if (stars < 5) clearAir();
       else if (!air) {
-        air = createPoliceAir(scene, physics, target, heading ?? 0, now, requestShadow);
+        air = createPoliceAir(scene, physics, target, heading ?? 0, now, requestShadow, airLight.light);
         emit('police:airborne', { id: 'police-air', position: air.position.toArray() });
       }
-      air?.update(target, heading ?? 0, now, wanted.state === 'pursuit', quality);
+      air?.update(target, heading ?? 0, now, wanted.state === 'pursuit');
       if (stars < 3) { clearStrip(); clearRoadblock(); return; }
       if (strip && (distance(observer, strip) > 85 || now - strip.at > 28)) clearStrip();
       if (formation && (distance(observer, formation.point) > 118 || now - formation.at > 42 ||
@@ -150,6 +151,7 @@ export function createPoliceResponse({ scene, city, traffic, scheduler, vehicles
     },
     tick() { if (strip) checkTyres(vehicles.current); },
     render(now) { air?.render(now); },
+    setQuality: airLight.setQuality,
     *blips() {
       if (strip) yield { x: strip.x, z: strip.z, kind: 'spike' };
       if (air) yield { x: air.position.x, z: air.position.z, kind: 'air' };

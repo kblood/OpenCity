@@ -7,6 +7,7 @@ import { WHEEL_NAMES } from '../../vendor/extensions/vehicle-dynamics/index.js';
 import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
+import { classifyMesh } from '../../vendor/extensions/vehicle-damage/deformation.js';
 import { createScratchSystem } from '../../vendor/extensions/vehicle-damage/scratch-gpu.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
@@ -96,21 +97,44 @@ function scratchStage(source, scratches, quality) {
   return skin.warm() ? { root, skin } : null;
 }
 
-function crackedGlassStage(source, rig, quality) {
-  const parts = rig?.parts.filter(part => part.kind === 'glass') ?? [];
-  const root = new THREE.Group();
-  const zones = {};
-  for (const part of parts) {
-    const pane = source.getObjectByName(part.node);
+// Cracks every pane of a staged car copy in place, through the real damage path, so the map, projected UVs and
+// material flags match gameplay. Returns the damage visual and the cracked meshes, or null without glass.
+function crackGlass(root, rig, quality, skin) {
+  const parts = [], zones = {}, staged = new Set();
+  for (const part of rig?.parts ?? []) {
+    const pane = part.kind === 'glass' && root.getObjectByName(part.node);
     if (!pane) continue;
-    root.add(pane.clone(true));
+    parts.push(part);
+    pane.traverse(node => staged.add(node));
     for (const zone of [part.zone].flat()) zones[zone] = part.open;
   }
-  if (!root.children.length) return null;
-  // Use the real damage path so the map, projected UVs and material flags match gameplay.
-  const damage = createDamageVisual({ THREE, root, rig: { parts }, quality });
+  // The crumple's model-agnostic breakage cracks every mesh it classifies as glass, lamp lenses and unnamed panes
+  // included. Crack those too; a first crash otherwise linked their programs inside the frame (0.2-1.6 s in A7g).
+  // They stay in place in the car copy: a mirrored lens needs its flipSided variant.
+  const wheels = [...WHEEL_NODES, ...(rig?.wheels ?? [])];
+  root.updateMatrixWorld(true);
+  root.traverse(node => {
+    if (staged.has(node) || classifyMesh(node, root, { wheels }) !== 'glass') return;
+    node.name = `crack-stage-${parts.length}`;
+    staged.add(node);
+    parts.push({ node: node.name, zone: 'crumple', kind: 'glass', open: 0, detach: Infinity });
+    zones.crumple = 1;
+  });
+  if (!parts.length) return null;
+  // A car scratched before its glass breaks cracks scratch-patched materials: hand the damage visual the stage's skin.
+  const damage = createDamageVisual({ THREE, root, rig: { parts }, quality, scratches: skin && { attach: () => skin } });
   damage.apply({ health: 1 }, zones);
-  return { root, damage };
+  return { damage, staged };
+}
+
+function crackedGlassStage(source, rig, quality) {
+  const root = source.clone(true);
+  const cracked = crackGlass(root, rig, quality);
+  if (!cracked) return null;
+  const drop = [];
+  root.traverse(node => { if (node.isMesh && !cracked.staged.has(node)) drop.push(node); });
+  for (const node of drop) node.removeFromParent();
+  return { root, damage: cracked.damage };
 }
 
 // Compares a dented clone with its pristine source node by node. Returns the displaced vertices' centroid and mean
@@ -149,13 +173,13 @@ function measureDents(THREE, root, pristine) {
     push: vertices ? push.map(value => round(value / vertices, 1e6)) : null };
 }
 
-export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
+export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }) {
   const debrisRoot = new THREE.Group();
   options.scene.add(debrisRoot);
   const debris = createDamageDebris({ ...options, scene: debrisRoot });
   const batches = batchVehicles && !CAR_VISUAL ? createVehicleBatches(options.scene) : null;
   const loader = new GLTFLoader();
-  const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap();
+  const sources = new Map(), resources = new Set(), instanceMaterials = new WeakMap(), compiled = new Set();
   const sourceRoots = new WeakMap();
   const warmedDamage = [];
   const dentQueue = createDentQueue();
@@ -257,6 +281,12 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
             if (staged) {
               warmedDamage.push(staged.skin);
               yield staged.root;
+              // Then the same copy with its glass cracked: the scratch-patched cracked variants.
+              const cracked = quality !== 'MINIMAL' && crackGlass(staged.root, RIGS[asset.id], quality, staged.skin);
+              if (cracked) {
+                warmedDamage.push(cracked.damage);
+                yield staged.root;
+              }
             }
           }
           if (WARM_DAMAGE && quality !== 'MINIMAL') {
@@ -324,6 +354,20 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, ...options }) {
               node.material = copies.get(node.material);
             });
             instanceMaterials.set(root, copies);
+          }
+          // The first car shown from a model file and wheel variant waits until its programs (the batched instances
+          // included) have linked off the main thread and its buffers are uploaded in slices. A car the activation
+          // warm-up had not reached yet otherwise did both inside a frame (0.1-0.6 s at 4 stars in A7g).
+          const simplified = simplifyFarWheels(modelId, lod);
+          const variant = `${file}|${simplified}`;
+          if (compile && !compiled.has(variant)) {
+            const staged = !replay && batches ? batches.warm(pristine, simplified, lod === 0) : null;
+            try { await compile(staged ? new THREE.Group().add(root, staged) : root); }
+            finally {
+              staged?.clear();
+              root.removeFromParent();
+            }
+            compiled.add(variant);
           }
           return root;
         },

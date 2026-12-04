@@ -18,7 +18,7 @@ import { createCityLife, createVisibility } from './city/life.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
-import { warmActivation, warmCityTiles } from './activation.js';
+import { prepareRoot, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
@@ -157,6 +157,7 @@ async function start() {
   let shadowDraw = null;
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
   const shadowDirection = new THREE.Vector3();
+  let sunShadowLive = false;
 
   async function setPerf() {
     if (perfRequested) {
@@ -205,6 +206,7 @@ async function start() {
     shadowFocus.set(Infinity, Infinity);
     shadowDraw = null;
     player.setShadows(settings.shadows);
+    beams.setQuality(tier);
     combat.setQuality(tier);
     vehicles.updateLOD(vehicles.target, tier);
     scheduler.setQuality(tier);
@@ -221,9 +223,11 @@ async function start() {
   }
 
   function updateShadow(x, z, changed) {
+    // sun.castShadow stays on for the tier (setTier). Toggling it at dusk and dawn changed the shadow count every
+    // lit program is keyed on and relinked them all in one frame (A7g); a dark sun just stops refreshing its map.
     const cast = settings.shadows && sun.intensity > 0.015;
-    if (sun.castShadow !== cast) {
-      sun.castShadow = cast;
+    if (sunShadowLive !== cast) {
+      sunShadowLive = cast;
       shadowFocus.set(Infinity, Infinity);
     }
     const sx = Math.round(x / 8) * 8;
@@ -313,7 +317,7 @@ async function start() {
     perf?.recordHud(hudStart);
     life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined, legacyRender);
     recording?.sample(now, position, drive?.id);
-    beams.render(QUALITY_NAMES[level], timeWeather.lampsOn);
+    beams.render(timeWeather.lampsOn);
     hudStart = perf && performance.now();
     if (drive) {
       setHudText(elements.speed, Math.round(Math.abs(drive.speed) * 3.6));
@@ -624,6 +628,7 @@ async function start() {
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
+      compile: root => prepareRoot(renderer, scene, camera, root),
       stepWorld(dt) {
         player.beforeStep();
         physics.adapter.stepFixed(dt);
@@ -880,7 +885,7 @@ async function start() {
       activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         .then(() => {
           events.signal.throwIfAborted();
-          return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots],
+          return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
             vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal);
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
