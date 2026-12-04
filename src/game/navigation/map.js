@@ -145,8 +145,25 @@ export function createMapView(city, navigation, settings) {
       ctx.lineWidth = 1 / pixels;
       ctx.stroke();
     }
-    for (const point of state.police) blip(point, wanted.stars && !settings.reducedMotion && now % 650 > 325
-      ? '#fff4dc' : colors.police, 4, true);
+    for (const point of state.police) {
+      const color = wanted.stars && !settings.reducedMotion && now % 650 > 325 ? '#fff4dc' : colors.police;
+      if (point.kind === 'spike' || point.kind === 'air') {
+        ctx.save();
+        ctx.translate(point.x, point.z);
+        ctx.rotate(-rotation);
+        ctx.scale(1 / pixels, 1 / pixels);
+        ctx.font = 'bold 12px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#182329';
+        ctx.fillStyle = point.kind === 'spike' ? '#ffcb65' : color;
+        const glyph = point.kind === 'spike' ? '▲' : '✣';
+        ctx.strokeText(glyph, 0, 0);
+        ctx.fillText(glyph, 0, 0);
+        ctx.restore();
+      } else blip(point, color, point.kind === 'roadblock' ? 5 : 4, true);
+    }
     for (const point of state.crimes) blip(point, colors.crime, 3.5);
     const markerColors = {
       'mission-enemy': colors.police, 'mission-target': '#fae08a', 'mission-objective': colors.route,

@@ -1,4 +1,5 @@
 import { createSound } from './mixer.js';
+import { createScanner } from './scanner.js';
 
 const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -21,6 +22,9 @@ export function createCitySound({ host, city, player, blocked, trace }) {
         bus: 'sfx', gain, minGap: .07 });
   }
   const off = [
+    createScanner(audio, host),
+    host.on('police:spiked', ({ position }) => audio.play('contact_metal_light',
+      { position, bus: 'vehicles', gain: .52, priority: 8, minGap: .12 })),
     host.on('vehicle:impact', ({ id, other, point, impulse, speed, surface }) => {
       if (!audio.audible() || !point || speed < 1.4) return;
       const otherId = other?.userData?.vehicleId;

@@ -1,12 +1,13 @@
 import { createAudioSystem } from '../../vendor/extensions/audio/system.js';
 import materials from '../../vendor/extensions/audio/sound_materials.json' with { type: 'json' };
 import { generated, renderCue } from './synthesis.js';
+import { scannerBank, scannerSounds } from './scanner.js';
 
 const samples = ['footstep_concrete', 'footstep_grass', 'footstep_metal', 'footstep_wood',
   'contact_metal_hard', 'contact_metal_medium', 'contact_metal_light', 'contact_concrete_hard',
   'contact_concrete_medium', 'contact_concrete_light', 'contact_wood_light',
   'glass_shatter_large', 'glass_shatter_small', 'door_hinge_creak', 'slide_loop_hard'];
-const data = { ...materials, sounds: { ...materials.sounds } };
+const data = { ...materials, sounds: { ...materials.sounds, ...scannerSounds } };
 for (const key of samples) data.sounds[key] = { ...data.sounds[key], variants: 1 };
 for (const key of generated) data.sounds[key] = { variants: 1, gain: 1, gap: .025 };
 const generatedFiles = new Map(generated.map(key => [key + '_01.ogg', key]));
@@ -16,6 +17,7 @@ const volumeKey = 'opencity.sound';
 const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 
 export function createSound({ blocked, trace = false }) {
+  const loadScanner = scannerBank();
   const levels = { ...defaults };
   let muted = false, disposed = false, ready = false, preload, duckUntil = 0, rays = 0, resume;
   let listener = [0, 0, 0], loopTimer, analyser, meter;
@@ -46,7 +48,10 @@ export function createSound({ blocked, trace = false }) {
     assetURL: path => new URL(path, document.baseURI).href,
     acoustics: { path: () => ({ lossDb: 20 }) },
     fetchBuffer(url) {
-      const key = generatedFiles.get(url.split('/').pop());
+      const file = url.split('/').pop();
+      const scanner = file.slice(0, -7);
+      if (Object.hasOwn(scannerSounds, scanner)) return loadScanner(scanner);
+      const key = generatedFiles.get(file);
       if (key) return renderCue(key);
       return fetch(url).then(response => {
         if (!response.ok) throw new Error('Audio fetch failed: ' + response.status);
@@ -138,7 +143,7 @@ export function createSound({ blocked, trace = false }) {
     return Math.sqrt(sum / meter.length);
   }
   return {
-    play, audible,
+    play, audible, preload: pool.preload,
     unlock() {
       if (disposed || globalThis.navigator?.userActivation?.isActive === false) return false;
       if (!resume && (!pool.context || pool.context.state !== 'running')) {

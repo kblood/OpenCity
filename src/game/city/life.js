@@ -14,6 +14,7 @@ import { PROXY_RANGE } from '../../systems/traffic/model.js';
 import { createCrimeWorld } from './crime-world.js';
 import { createLifeView } from './life-view.js';
 import { createEmergencyDispatch } from '../emergency/dispatch.js';
+import { createPoliceResponse } from './police-response.js';
 
 const asPoint = ([x, y, z]) => ({ x, y, z });
 const asArray = ({ x, y = 0, z }) => [x, y, z];
@@ -32,7 +33,8 @@ export function createVisibility(camera) {
   };
 }
 
-export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute, telemetry }) {
+export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute,
+  telemetry, requestShadow }) {
   const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
   // The sweep is not gated on `active`: with the game paused or the pointer lock lost the traffic stops but the player's car still rolls
   // and must not pass through the frozen cars. It only runs inside physics steps, so a still world costs nothing.
@@ -81,7 +83,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     },
   });
   const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
-  const units = new Map(), roadblocks = new Set(), blockers = new Map(), policeBodies = new Map();
+  const units = new Map(), blockers = new Map(), policeBodies = new Map();
+  const response = createPoliceResponse({ scene, city, traffic, scheduler, vehicles, physics, wanted, emit: host.emit, requestShadow });
+  const { roadblocks } = response;
   const raceDrivers = new Set();
   const testPatrols = test && new Set();
   let observedCar = null;
@@ -93,6 +97,13 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
 
   function lineOfSight(a, b) {
     return !physics.raycast([a.x, (a.y ?? 0) + 1.55, a.z], [b.x, (b.y ?? 0) + 1.15, b.z], { mask: COLLISION.city });
+  }
+
+  function suspectVehicle(id) {
+    const drive = vehicles.current;
+    if (!drive || id !== undefined && drive.id !== id) return { vehicle: id === undefined ? undefined : vehicles.identity(id) };
+    const [x, , z] = drive.linear;
+    return { vehicle: vehicles.identity(), heading: Math.hypot(x, z) > 2 ? Math.atan2(x, z) : vehicles.heading };
   }
 
   function witnesses(position, exclude, radius = 30) {
@@ -129,7 +140,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   });
   const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality });
 
-  function crime(type, position, candidates, exclude) {
+  function crime(type, position, candidates, exclude, carId) {
     if (!enabled) return;
     const at = asPoint(position);
     const observer = vehicles.target;
@@ -139,14 +150,13 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     if (type !== 'gunshot' && type !== 'breakIn' && type !== 'killing' && dist(at, observer) < 5 && exclude) {
       reports.push({ id: exclude, delay: 2.05 });
     }
-    wanted.crime(type, at, reports, time);
+    wanted.crime(type, at, reports, time, suspectVehicle(carId));
   }
 
   function removePolice() {
     for (const id of units.keys()) traffic.remove(id, 'stand-down');
-    for (const id of roadblocks) traffic.remove(id, 'stand-down');
     units.clear();
-    roadblocks.clear();
+    response.clear();
     pedestrians.clearOfficers();
     nextDispatch = 0;
   }
@@ -157,41 +167,47 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (!traffic.get(id)) { units.delete(id); continue; }
       if (!unit.onFoot) positions.push({ id, position: unit.actor.pose, range: 48 });
     }
-    wanted.tick(now, { position: observer, units: positions, visible: (unit, at) => lineOfSight(unit.position, at),
+    const aerial = response.contact(wanted.lastSeen);
+    if (aerial) positions.push(aerial);
+    wanted.tick(now, { position: observer, ...suspectVehicle(), units: positions,
+      visible: (unit, at) => unit.visible ? unit.visible(at) : lineOfSight(unit.position, at),
       validWitness: witness => witness.official || pedestrians.validWitness(witness.id) &&
         (witness.generation === undefined || witness.generation === pedestrians.generation(witness.id)) });
     const stars = wanted.stars;
     if (!stars) {
-      if (units.size || roadblocks.size) removePolice();
+      if (units.size || roadblocks.size || response.moving) removePolice();
       return;
     }
     const config = WANTED_QUALITY[quality];
     const target = wanted.lastSeen ?? observer;
-    if (wanted.state !== 'cooling' && now >= nextDispatch) {
-      const ideal = Math.min(config.units, stars + (stars > 2 ? 1 : 0));
-      // A test patrol reserves this slot until entry starts and it joins units.
-      if (units.size + (testPatrols?.size ?? 0) < ideal) {
-        const actor = crimeWorld.lend(target) ?? traffic.dispatch(target, target);
-        if (actor) {
-          units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now });
-          host.emit('police:dispatched', { id: actor.id, modelId: trafficModel(actor), stars, position: asArray(actor.pose) });
-        }
+    if (stars < 4) {
+      for (const [id, unit] of units) {
+        if (!unit.heavy) continue;
+        traffic.remove(id, 'stand-down');
+        units.delete(id);
       }
-      if (stars >= 3 && roadblocks.size < config.roadblocks) {
-        const drive = vehicles.current;
-        const projected = drive && Math.abs(drive.speed) > 2
-          ? { x: target.x + drive.linear[0] / Math.abs(drive.speed) * 55, y: target.y,
-            z: target.z + drive.linear[2] / Math.abs(drive.speed) * 55 }
-          : target;
-        const roadblock = traffic.dispatch(target, projected, 'roadblock') ?? traffic.dispatch(target, target, 'roadblock');
-        if (roadblock) {
-          roadblocks.add(roadblock.id);
-          host.emit('police:roadblock', { id: roadblock.id, modelId: trafficModel(roadblock),
-            lane: roadblock.edge, position: asArray(roadblock.pose) });
+    }
+    if (wanted.state !== 'cooling' && now >= nextDispatch) {
+      const ideal = playerDemand(stars, config.units);
+      const heavy = stars >= 4 && ![...units.values()].some(unit => unit.heavy);
+      const replace = heavy && units.size >= ideal && [...units.values()].find(unit => !unit.onFoot);
+      const free = units.size + (testPatrols?.size ?? 0) < ideal;
+      // A test patrol reserves this slot until entry starts and it joins units.
+      if (free || replace) {
+        const actor = heavy ? traffic.dispatch(target, target, 'police', { modelId: 'tolvan_box' })
+          : crimeWorld.lend(target) ?? traffic.dispatch(target, target);
+        if (actor) {
+          if (replace) {
+            traffic.remove(replace.actor.id, 'heavy-relief');
+            units.delete(replace.actor.id);
+          }
+          units.set(actor.id, { actor, onFoot: false, deployed: false, dispatchedAt: now, heavy });
+          host.emit('police:dispatched', { id: actor.id, modelId: trafficModel(actor), stars, heavy, position: asArray(actor.pose) });
         }
       }
       nextDispatch = now + (units.size > 1 ? 2.5 : 1);
     }
+    response.update(now, observer, target, stars, wanted.heading, quality);
     let siren;
     for (const unit of units.values()) {
       if (unit.onFoot) continue;
@@ -201,8 +217,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       if (distance < 70 && (!siren || distance < dist(siren.pose, observer))) siren = car;
       if (wanted.state === 'cooling') continue;
       if (unit.retargetAt == null || now >= unit.retargetAt) {
-        const ahead = wanted.state === 'pursuit' && vehicles.current;
-        const goal = ahead ? { x: target.x + ahead.linear[0] * 1.5, y: target.y, z: target.z + ahead.linear[2] * 1.5 } : target;
+        const heading = wanted.heading;
+        const goal = wanted.state === 'pursuit' && heading !== undefined
+          ? { x: target.x + Math.sin(heading) * 14, y: target.y, z: target.z + Math.cos(heading) * 14 } : target;
         const lane = traffic.nearestLane(goal);
         if (lane) traffic.retarget(car.id, lane.id);
         unit.retargetAt = now + 1.2;
@@ -236,7 +253,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
 
   const offs = [
     scheduler.register('wanted', {
-      rate: () => wanted.active || units.size ? WANTED_QUALITY[quality].hz : 0,
+      rate: () => wanted.active || units.size || response.moving ? WANTED_QUALITY[quality].hz : 0,
       update: (dt, now, { observer }) => updatePolice(observer, now, dt),
     }),
     scheduler.register('crime', {
@@ -308,12 +325,12 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       for (const exit of detail.flee ?? []) pedestrians.occupant(exit, time, 'flee', detail.position);
       if (detail.animated) return;
       const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position);
-      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
+      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
     host.on('vehicle:carjack-landed', detail => {
       // The puppet already fell and got up: the pedestrian starts upright (flee or fight back), not knocked down again.
       const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'flee', detail.position);
-      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness);
+      crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
     host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position)),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
@@ -390,14 +407,15 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
   }
 
   if (test) test.life = {
-    wanted(stars) {
+    wanted(stars, origin = vehicles.target) {
       removePolice();
       wanted.clear();
-      const { x, y, z } = vehicles.target;
+      const { x, y, z } = origin;
       const reports = [[], ['gunshot'], ...[1, 2, 3, 4].map(count => Array(count).fill('policeAssault'))][stars];
+      const suspect = suspectVehicle();
       reports.forEach((type, i) => wanted.crime(type, { x, y, z },
-        [{ id: `scenario-witness-${i}`, delay: 0, official: true }], time));
-      wanted.tick(time, { position: vehicles.target });
+        [{ id: `scenario-witness-${i}`, delay: 0, official: true }], time, suspect));
+      wanted.tick(time, { position: vehicles.target, ...suspect });
       return wanted.stats();
     },
     traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId } = {}) {
@@ -485,9 +503,10 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }))];
       if (victim) reports.push({ id: victim.id, generation: victim.generation, delay: 2.05 });
       if (type === 'storeRobbery') reports.unshift({ id: 'store-alarm', official: true, delay: 1.4 });
-      wanted.crime(type, point, reports, time);
+      wanted.crime(type, point, reports, time, suspectVehicle());
     },
     policeSee(point) { return officerReports(point).length > 0 ||
+      Boolean(response.air?.sees(point, wanted.lastSeen)) ||
       [...units.values()].some(({ actor }) => dist(actor.pose, point) < 48 && lineOfSight(actor.pose, point)); },
     arrestDistance(point) {
       let nearest = Infinity;
@@ -560,7 +579,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       }
     },
     get active() { return active; },
-    get visualActivity() { return visibleTrafficMotion || visibleResponse; },
+    get visualActivity() { return visibleTrafficMotion || visibleResponse || response.moving; },
     get idleHz() { return active ? TRAFFIC_QUALITY[quality].hz[0] : 0; },
     setQuality(tier) { quality = tier; nextGraphics = -Infinity; traffic.setQuality(tier); crimes.setQuality(tier); emergency.setQuality(tier); },
     get crime() { return crimes; },
@@ -571,7 +590,11 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       project: projectArc, sample: sampleArc },
     mapPolice() {
       const positions = [];
-      for (const car of traffic.cars) if (car.role === 'police' || car.role === 'roadblock') positions.push(car.pose);
+      for (const car of traffic.cars) {
+        if (car.role === 'police') positions.push(car.pose);
+        if (car.role === 'roadblock') positions.push({ ...car.pose, kind: 'roadblock' });
+      }
+      positions.push(...response.blips());
       for (const officer of pedestrians.officers) positions.push(officer.position);
       return positions;
     },
@@ -613,6 +636,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         }
       }
       if (wanted.active || policeBodies.size) syncPoliceBodies(observer);
+      response.tick();
       if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
       lastWasActive = active;
       if (moved) nextGraphics = -Infinity;
@@ -636,6 +660,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return context.didLOD || hadTraffic !== visibleTraffic || wasActive !== active || signalChanged;
     },
     render(observer, lampsOn = false, collectBeam, legacyRender) {
+      response.render(time);
       emergency.render(time, active, legacyRender);
       if (!visibleTrafficMotion && time < nextGraphics) return;
       const start = performance.now();
@@ -691,7 +716,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         cars: [...traffic.cars].map(car => ({ id: car.id, role: car.role, modelId: trafficModel(car), edge: car.edge, position: asArray(car.pose),
           yaw: car.pose.yaw, speed: car.speed, physics: car.physics, proxy: Boolean(car.proxy), proxyBody: trafficProxies.has(car.id), passenger: car.passenger, s: car.s, stationary: Boolean(car.stationary),
           occupants: view.occupancy.get(car.id) ?? null })),
-        wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length },
+        wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length,
+          ...response.stats() },
         crime: crimes.stats() };
     },
     spawnStopped(laneId) {
@@ -714,6 +740,7 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       emergency.dispose();
       crimes.dispose();
       crimeWorld.cleanup();
+      response.clear();
       for (const body of policeBodies.values()) physics.remove(body);
       policeBodies.clear();
       traffic.dispose();

@@ -1060,6 +1060,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     get driving() { return interaction.id !== null; },
     get driver() { return interaction.id && interaction.seat === modelFor(interaction.id).driver.id; },
     get current() { return lookup.get(interaction.id)?.state; },
+    identity(id = interaction.id) {
+      const car = lookup.get(id);
+      return car && { id: car.id, modelId: car.modelId, label: vehicleModel(car.modelId).label, paint: car.paint };
+    },
+    burstTire(id, wheel, point) {
+      if (lookup.get(id)?.state.tires[wheel].state !== 'intact') return false;
+      return dynamics.damageTire(id, wheel, { point, cause: 'spike-strip', burst: true }).state === 'flat';
+    },
     holdActivityStart(hold) { activityBrake = hold; },
     passengerEntry(id) {
       const car = lookup.get(id);

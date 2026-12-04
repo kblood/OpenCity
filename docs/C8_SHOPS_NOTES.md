@@ -12,7 +12,7 @@ Use **J** at the prompt. Shops accept cash. The market and armory counters close
 
 Quick saves and Wren Flat slots share the same world checkpoint. It stores bank and cash, weapons and ammunition, player health and armor, and the registered car’s ID, paint and world pose. Old wallet snapshots restore with an empty bank. Legacy inventories keep both weapons from the previous loadout. Stored cars remain physically parked in the bay. A sale removes the car immediately. A destroyed car loses its registration immediately. Its abandoned wreck is omitted from subsequent checkpoints after the player exits it.
 
-Respraying clears the current wanted level when police lack sight. The wanted system currently tracks one player heat state. B7 can subscribe to `vehicle:resprayed` with the vehicle ID and old and new colours when it adds separate suspect-vehicle memory. Clothing remains a follow-up.
+Respraying out of police sight breaks the vehicle description. Leave the reduced search radius and stay unseen to clear the wanted level. Clothing remains a follow-up. [B7 police notes](B7_POLICE_NOTES.md)
 
 ## Verification
 

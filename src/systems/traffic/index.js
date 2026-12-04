@@ -47,6 +47,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.pose.x -= Math.cos(car.pose.yaw) * lateral;
       car.pose.z += Math.sin(car.pose.yaw) * lateral;
     }
+    if (car.yawOffset) car.pose.yaw += car.yawOffset;
   }
 
   function index(car) {
@@ -54,7 +55,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     scheduler.spatial.set(car.id, x, z, car);
   }
 
-  function create(lane, s, { role = 'civilian', speed, goal = null, route, id, modelId, paint, lateral = 0 } = {}) {
+  function create(lane, s, { role = 'civilian', speed, goal = null, route, id, modelId, paint, lateral = 0,
+    yawOffset = 0, closeLane = false } = {}) {
     if (!id) {
       do { id = `traffic-${++sequence}`; } while (adapter.idAvailable?.(id) === false || cars.has(id));
     }
@@ -64,7 +66,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       pace: 0.82 + random() * 0.22, paint: paint ?? random(), passenger: role === 'civilian' && random() < 0.23,
       physics: null, route: route ?? [lane.id], goal, pathVersion: network.version,
       last: now, due: now, waited: null, gate: null, stuck: null, heldUntil: 0,
-      lateral, changeAt: 0, honkAt: 0, escapeUntil: 0,
+      lateral, yawOffset, closeLane, changeAt: 0, honkAt: 0, escapeUntil: 0,
     };
     if (modelId) car.modelId = modelId;
     const profile = { ...DEFAULT_TRAFFIC_PROFILE, ...adapter.profile?.(car) };
@@ -73,7 +75,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     updatePose(car);
     index(car);
     cars.set(id, car);
-    if (role === 'roadblock') Object.assign(car, { speed: 0, stationary: true, obstacle: true });
+    if (role === 'roadblock') {
+      Object.assign(car, { speed: 0, stationary: true, obstacle: true });
+      if (closeLane) network.setClosed(car.edge);
+    }
     else if (!route) requestRoute(car, goal);
     spawned++;
     emit('traffic:spawned', car);
@@ -84,6 +89,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     scheduler.paths.cancel(car.id);
     scheduler.spatial.remove(car.id);
     cars.delete(car.id);
+    if (car.closeLane) network.setClosed(car.edge, false);
     if (car.physics) adapter.detach?.(car, reason);
     if (car.proxy) adapter.proxy?.(car, false);
     despawned++;
@@ -588,7 +594,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const lane = network.byId.get(laneId);
       return lane?.kind === 'lane' ? create(lane, Math.min(lane.length, Math.max(0, s)), options) : null;
     },
-    dispatch(position, target, role = 'police', { avoid } = {}) {
+    dispatch(position, target, role = 'police', { avoid, modelId } = {}) {
       const goal = target && this.nearestLane(target);
       const candidates = network.lanes.filter(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
@@ -606,9 +612,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       }).sort((a, b) => a.score - b.score);
       const lane = candidates[0]?.lane;
       if (!lane) return null;
-      const car = create(lane, lane.length * 0.52, { role, goal: goal?.id });
-      if (role === 'roadblock' && car) network.setClosed(car.edge);
-      return car;
+      return create(lane, lane.length * 0.52, { role, goal: goal?.id, modelId, closeLane: role === 'roadblock' });
     },
     dispatchResponse(point, role) {
       const goals = network.lanes.flatMap(edge => {
@@ -699,7 +703,6 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     stopDamaged(id) {
       const car = cars.get(id);
       if (!car || car.abandoning) return false;
-      if (car.role === 'roadblock') network.setClosed(car.edge, false);
       if (!car.physics || car.stationary) remove(car, 'abandon');
       else {
         car.abandoning = true;
@@ -776,7 +779,6 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     remove(id, reason = 'removed') {
       const car = cars.get(id);
       if (!car) return false;
-      if (car.role === 'roadblock') network.setClosed(car.edge, false);
       remove(car, reason);
       return true;
     },

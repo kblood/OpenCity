@@ -196,11 +196,7 @@ export function mountShops({ parent, locations, vehicles, combat, life, host, wa
   function respray(paint) {
     if (nearby() !== 'garage') return 'Stop in the garage bay.';
     if (life.policeSee(vehicles.target)) return 'Police can see this garage.';
-    return receipt(PRICES.respray, () => {
-      if (!vehicles.respray(paint)) return false;
-      life.clearWanted();
-      return true;
-    }, 'Choose a different finish.');
+    return receipt(PRICES.respray, () => vehicles.respray(paint), 'Choose a different finish.');
   }
 
   dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });

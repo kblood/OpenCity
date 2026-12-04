@@ -1,5 +1,6 @@
 // Adapted from the original OpenCity weapon recipes (see LICENSE-NOTES.md).
 export const recipes = {
+  'scanner-static': [[.09, 2400, .24, true, 0], [.05, 1120, .13, false, 0]],
     'dry-fire':[[.012,2800,.20,true,0,'highpass'],[.027,730,.12,false,.008,'bandpass']],
     safety:[[.008,3100,.10,true,0,'highpass'],[.016,1150,.08,false,.005,'bandpass']],
     rack:[[.090,1350,.27,true,0,'bandpass'],[.030,460,.20,false,.067,'bandpass'],[.017,3400,.19,true,.075,'highpass']],

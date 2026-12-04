@@ -33,7 +33,7 @@ import { createReplayRecording } from './replay/recording.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'vehicle-action', 'combat-controls',
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'wanted-description', 'vehicle-action', 'combat-controls',
   'vehicle-engine', 'zone-status', 'vehicle-zones', 'tire-status', 'vehicle-tires',
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
@@ -94,6 +94,7 @@ async function start() {
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.normalBias = 0.024;
   sun.shadow.bias = -0.00015;
+  sun.shadow.autoUpdate = false;
   scene.add(sun, sun.target);
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime() });
@@ -231,7 +232,7 @@ async function start() {
     shadowFocus.set(sx, sz);
     sun.target.position.set(sx, 0, sz);
     sun.position.copy(direction).multiplyScalar(74).add(sun.target.position);
-    if (cast) renderer.shadowMap.needsUpdate = true;
+    if (cast) sun.shadow.needsUpdate = renderer.shadowMap.needsUpdate = true;
   }
 
   function wake() {
@@ -302,6 +303,10 @@ async function start() {
       setHudText(elements.wanted, stars);
       elements.wanted.setAttribute('aria-label', `Wanted level ${wanted.stars} of 5`);
     }
+    const description = wanted.description;
+    const notice = wanted.changedDescription ? 'Description broken' : description ? `${description.color} ${description.label}` : '';
+    setHudHidden(elements['wanted-description'], !notice);
+    if (notice) setHudText(elements['wanted-description'], notice);
     perf?.recordHud(hudStart);
     life.render(position, timeWeather.lampsOn, timeWeather.lampsOn ? beams.collect : undefined, legacyRender);
     recording?.sample(now, position, drive?.id);
@@ -635,6 +640,7 @@ async function start() {
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
+      requestShadow() { renderer.shadowMap.needsUpdate = true; },
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
     recording = createReplayRecording({ vehicles, pedestrians: combat.pedestrians, player, burning: combat.replayFire,
       timing: Boolean(test) || params.get('debug') === '1' });
@@ -760,7 +766,7 @@ async function start() {
         grantCash: wallet.credit,
         owned: () => vehicles.ownedId ?? null,
         hurt: amount => test.combat.hitPlayer(amount, 'shot'),
-        wanted: stars => test.life.wanted(stars),
+        wanted: (stars, origin) => test.life.wanted(stars, origin),
         wreck: id => vehicles.wreck(id, vehicles.combatCar(id).position),
         damageCar(id) {
           const point = vehicles.combatCar(id).position;
@@ -778,11 +784,11 @@ async function start() {
           const zone = economy.getBlips().find(blip => blip.kind === 'respray');
           const origin = city.spawns.sidewalks[0];
           player.teleport(origin);
-          test.life.wanted(1);
           const car = scenarios.api.spawnCar([zone.x, 0.1, zone.z]);
           scenarios.api.approachSeat(car, 'driver');
           vehicles.toggle();
           if (vehicles.current?.id !== car) throw new Error('Could not enter the respray fixture car');
+          test.life.wanted(1, { x: zone.x + 29, y: .16, z: zone.z });
           wake();
         },
       };

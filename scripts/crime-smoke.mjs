@@ -237,6 +237,7 @@ const scenarios = {
     const failures = [];
     for (let attempt = 0; attempt < attempts + 2; attempt++) {
       staged = null;
+      await page.evaluate(() => window.__opencityTest.crime.observe(null));
       // Prefer a car that is really driving; settle for a slower one when the traffic around the player is crawling.
       for (let n = 0; n < 300 && !staged; n++) {
         staged = await page.evaluate(speed => window.__opencityTest.crime.stagePit(speed), n < 60 ? 6 : 3);
