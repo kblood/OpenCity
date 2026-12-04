@@ -44,7 +44,9 @@ export async function smokeVehicleCamera({ page, state, waitFor, report, base, s
       speed: game.getDriveState().car.speed };
   });
   await page.keyboard.press('f');
-  await waitFor(() => !window.__opencity.getDriveState().car && window.__opencity.getState().player.grounded);
+  // B1: leaving the car is an animated transfer
+  await page.waitForFunction(() => !window.__opencity.getDriveState().car && window.__opencity.getState().player.grounded && !window.__opencityTest.player().transfer,
+    { polling: 50, timeout: 90_000 });
   report.checks.push('Driver orbit returned to chassis heading and neutral pitch after mouse inactivity');
 
   await page.evaluate(id => window.__opencityTest.approachSeat(id, 'front-passenger'), car);

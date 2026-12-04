@@ -10,6 +10,12 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const car = window.__opencityTest.car(id);
     return Math.hypot(...car.linear) <= 0.5 && Math.hypot(...car.angular) <= 0.6;
   }, id);
+  // B1: fixture entries and exits are animated transfers; F is ignored mid-entry and the seat is released when the exit clip finishes.
+  const transferTimeout = 90_000;
+  const settled = () => page.waitForFunction(() => { const pose = window.__opencityTest.player(); return Boolean(pose.car) && (!pose.transfer || pose.transfer.kind === 'seated'); },
+    { polling: 50, timeout: transferTimeout });
+  const exited = () => page.waitForFunction(() => { const pose = window.__opencityTest.player(); return pose.car === null && !pose.transfer; },
+    { polling: 50, timeout: transferTimeout });
   const open = async tier => {
     await page.goto(new URL(`?test=1&debug=1&quality=${tier}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
@@ -25,16 +31,21 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
 
   const wall = await setup('wall-exit');
   await stopped(wall.car);
+  await settled();
   await page.keyboard.press('f');
+  await exited();
   assert.equal((await player()).car, null);
   assert.ok((await player()).position[0] > wall.wallX + 2.5);
   const boxed = await setup('boxed-exit');
   await stopped(boxed.car);
+  await settled();
   await page.keyboard.press('f');
+  await exited();
   assert.equal((await player()).car, null);
   assert.ok((await player()).position[0] > (await carState(boxed.car)).position[0] + 1.5);
   const enclosed = await setup('boxed-exit', { both: true });
   await stopped(enclosed.car);
+  await settled();
   await page.keyboard.press('f');
   assert.equal((await player()).car, enclosed.car);
   assert.match((await player()).message, /Both exits are blocked/);
@@ -43,6 +54,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   for (const [scenario, message] of [['burning-car', /on fire/], ['destroyed-car', /destroyed/]]) {
     await setup(scenario);
     await page.keyboard.press('f');
+    await exited();
     assert.equal((await player()).car, null);
     assert.match((await player()).message, message);
   }
@@ -59,7 +71,9 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   // The fixture releases the car in the air with zero initial velocity.
   await waitFor(steps => window.__opencity.getDriveState().steps >= steps + 12, tipSteps);
   await stopped(roof.car);
+  await settled();
   await page.keyboard.press('f');
+  await exited();
   assert.equal((await player()).car, null);
   const side = await setup('tipped-car', { orientation: 'side' });
   await stopped(side.car);
@@ -198,12 +212,17 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const trackScenarioEvents = () => page.evaluate(() => {
     const debug = window.__opencity;
     const events = window.__scenarioEvents = { carjacks: {}, breakIns: [], playerHits: [], police: [], blasts: {} };
+    const at = point => point && debug.combat.getState().pedestrians.actors.find(actor => !actor.expired &&
+      Math.hypot(...actor.position.map((value, i) => value - point[i])) < 0.001)?.id;
     debug.on('vehicle:carjacked', event => {
-      const actors = debug.combat.getState().pedestrians.actors;
-      const at = point => point && actors.find(actor => !actor.expired &&
-        Math.hypot(...actor.position.map((value, i) => value - point[i])) < 0.001)?.id;
       events.carjacks[event.id] = { ...event, speed: window.__opencityTest.car(event.id).speed,
-        driverId: at(event.exit), passengerId: at(event.passenger) };
+        driverId: event.animated ? undefined : at(event.exit), passengerId: at(event.passenger) };
+    });
+    // B1: an animated pull-out hands the driver (and any climbing-out occupant) to the pedestrians where the puppets land.
+    debug.on('vehicle:carjack-landed', event => { if (events.carjacks[event.id]) events.carjacks[event.id].driverId = at(event.exit); });
+    debug.on('vehicle:occupant-landed', event => {
+      const record = events.carjacks[event.id];
+      if (record) record.passengerId = at(event.exit) ?? record.passengerId;
     });
     debug.on('vehicle:entry-started', event => { events.entry = event; });
     debug.on('vehicle:break-in', ({ id }) => events.breakIns.push(id));
@@ -259,6 +278,14 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       measured.failedCarjack.variant = variant;
       throw error;
     }
+    // B1: the pull-out and climb-in are animated; the eject event and the seated state arrive with the clip markers.
+    await settled();
+    if (variant !== 'locked') {
+      await page.waitForFunction(id => {
+        const record = window.__scenarioEvents.carjacks[id];
+        return Boolean(record) && (!record.animated || Boolean(record.driverId) && (!record.passenger || record.flee.length > 0 || Boolean(record.passengerId)));
+      }, { polling: 50, timeout: transferTimeout }, car);
+    }
     const seated = await carState(car);
     assert.equal(seated.occupants.driver, 'player');
     assert.equal(seated.driver, false);
@@ -282,6 +309,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     if (variant === 'fighting') {
       await stopped(car);
       await page.keyboard.press('f');
+      await exited();
       assert.equal((await player()).car, null);
       await waitFor(() => window.__scenarioEvents.playerHits.includes('fight'));
     }

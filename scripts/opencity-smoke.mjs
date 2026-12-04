@@ -205,6 +205,10 @@ async function smokeLife(base) {
       if (!fixture) continue;
       window.__lifeEvents = {};
       game.on('vehicle:carjacked', event => { window.__lifeEvents.carjack = event; });
+      // B1: the pull-out is an animated pair; its clip markers drive the release and the climb-in
+      window.__lifeEvents.markers = [];
+      game.on('vehicle:transfer-marker', event => window.__lifeEvents.markers.push(event));
+      game.on('vehicle:carjack-landed', event => { window.__lifeEvents.landed = event; });
       game.player.teleport(fixture);
       return fixture;
     }
@@ -216,8 +220,18 @@ async function smokeLife(base) {
   await capture('occupied-car');
   await page.keyboard.press('f');
   await waitCity(id => window.__lifeEvents.carjack?.id === id && window.__opencity.getDriveState().car?.id === id, victim.id);
-  const stolen = await state();
-  assert.ok(stolen.combat.pedestrians.reactions > 0);
+  // The animated pull-out (B1) replaces the old push-and-hit-reaction: the jack clip's release marker frees the driver,
+  // the player climbs in from the clip's sit point, and the dragged driver gets up and is handed to the pedestrians.
+  await waitCity(() => Boolean(window.__lifeEvents.landed) && !window.__opencity.getState().vehicles.transfer?.victim);
+  const jack = await page.evaluate(() => window.__lifeEvents);
+  const marks = jack.markers.map(event => `${event.kind}:${event.name}`);
+  assert.equal(jack.carjack.animated, true, 'the carjack played animated');
+  assert.ok(marks.includes('jack:release') && marks.includes('enter:seat_contact'), 'pull-out markers: ' + marks);
+  assert.equal(jack.landed.id, victim.id);
+  const car = (await state()).vehicles.cars.find(item => item.id === victim.id);
+  const [lx, ly, lz] = jack.landed.exit;
+  assert.ok([lx, ly, lz].every(Number.isFinite) && Math.abs(ly - car.position[1]) < 1.5 &&
+    Math.hypot(lx - car.position[0], lz - car.position[2]) < 6, 'the driver got up beside the car: ' + JSON.stringify(jack.landed.exit));
   await capture('carjack');
   await page.keyboard.down('w');
   try { await waitCity(() => window.__opencity.getDriveState().car?.speed > 2.4); }
@@ -226,7 +240,7 @@ async function smokeLife(base) {
   life.carjack = { id: victim.id, speed: driven.vehicles.cars.find(car => car.id === victim.id).speed,
     reaction: await page.evaluate(() => window.__lifeEvents.carjack) };
   await capture('stolen-car');
-  report.checks.push('F pulled a visible driver out, triggered a hit reaction and handed the player the car');
+  report.checks.push('F played the animated pull-out: release marker, driver back on their feet beside the car, player at the wheel');
 
   await open('minimal');
   await page.evaluate(() => {

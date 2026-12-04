@@ -96,6 +96,49 @@ For the parked-door impact, the table lists the captured frame interval from the
 
 The HIGH wall approach hit traffic before reaching the wall, so it remains in the log as a miss. The regular rear-impact runs mostly caught the target after it had slowed to a crawl. A shorter-gap run is queued to check a moving target. The inherited 300-second MEDIUM loop at seed 1704 passed with zero hard anomalies, four soft pedestrian warnings and a 16.8 ms frame p95. A repeat on `c6a9e8f` is queued with the final variant and performance runs.
 
+## A3 final verification on hardware (2026-12-04)
+
+Everything below ran on the isolated A3 build (`test-results/a3-build-complete` in `temp/opencity-a3-verify`: OpenCity `435ac09` plus GameSystems `c6a9e8f`), on the RTX 3080 Ti under ANGLE D3D11, with Jolt and real keyboard input. Each run held `.build-lock` alone. Report JSON and screenshots are under `test-results/player-crash/<tag>/`.
+
+### Separated views
+
+The chase, orbit and low side views let the two cars hide each other's damaged panels. After each hit `player-crash-smoke.mjs` now backs the rammer off with the real S key until the centres are 8.5 m apart (10.5 m for the truck), then taps W to brake. It photographs from the free space between the cars. Each file is `<case>-sep-<view>.png`:
+
+- `mine-face` and `target-face`: head-on, 2 m up, 6 m from the damaged face.
+- `mine-high` and `target-high`: 5.6 m up, looking down onto the panel.
+- `mine-diag-left/right` and `target-diag-left/right`: 1.7 m up, 3.2 m to either side of the face, for raking light.
+- `overview-a` and `overview-b`: both cars from 8.5 m up on each side.
+
+For a wall hit only the rammer's views are taken. `--separate=off` skips them, and `--apartM` sets the gap. The wall case retries on the next line when traffic gets in the way. The traffic case takes `--trafficGap`, `--trafficSpeed` and `--movingTarget=<km/h>`.
+
+### What the four tiers show
+
+| Case (40 km/h) | Rammer's front | Rammed door |
+|---|---|---|
+| Wall, MINIMAL / LOW / MEDIUM / HIGH | Hood popped, grille crushed, corner folded, front-left wing flared. Clear on every tier. | – |
+| Parked Vireo, MINIMAL | Bumper lip bent, grille line kinked. Subtle. | Recess and kinked seam. Visible but shallow. |
+| Parked Vireo, LOW | Bumper folded, grille bent. Modest. | Dished panel, ajar door liner. Modest. |
+| Parked Vireo, MEDIUM | Raised bumper, creased hood, bent grille. Clear in the face view. | Dark concave patch and a bent seam. Clear from above and from the gap. |
+| Parked Vireo, HIGH | Folded bumper, bent grille line. Modest. | Dished panel with the liner showing in the seam. The weakest read of the four tiers from the diagonals. |
+
+At 40 km/h the car-to-car dents are visible from every separated view, but they are modest, not a caved-in door. Wall hits, the box car and the raw GLB are unambiguous. The parked plaza cannot reach 70 km/h; 70 km/h runs impacted at 38–42 km/h.
+
+| Tier | Case | Impact | Rammer | Target |
+|---|---|---:|---:|---:|
+| MINIMAL | wall / parked / corner / truck | 40 / 40 / 41 / 40 km/h | 0.41 / 0.28 / 0.20 / 0.46 m | – / 0.12 / 0.27 / 0.09 m |
+| LOW | wall / parked / corner / truck | 41 / 41 / 40 / 41 km/h | 0.54 / 0.30 / 0.20 / 0.42 m | – / 0.15 / 0.29 / 0.07 m |
+| MEDIUM | wall / parked / corner / truck | 41 / 40 / 41 / 41 km/h | 0.56 / 0.34 / 0.21 / 0.47 m | – / 0.20 / 0.31 / 0.05 m |
+| HIGH (a3-v2) | parked / corner / truck | 40 / 41 / 41 km/h | 0.32 / 0.21 / 0.55 m | 0.17 / 0.32 / 0.07 m |
+
+### Open checks
+
+- **HIGH wall retry.** The first HIGH wall run hit crossing traffic and failed to reach the wall. With the retry logic and ambient traffic on, the wall impact came at 29 km/h with a 1.3 m dent. With `--ambient=off` it came at 40 km/h (0.56 m) and 70 km/h (0.94 m, hood gone and engine on fire).
+- **Rear impact on moving traffic.** In six attempts the lead car always slowed to a crawl at the junction ahead before contact. The fastest pre-contact sample was 17.9 km/h at a 40 m gap, and contact came at 5.4 km/h. The best hit was MEDIUM at 66 km/h into a lead car at about 5 km/h (trunk lid and tail lamps detached, rear dent 0.46 m, rammer's hood and bumper detached, front dent 0.44 m). After the hit the lead car rolled off at 37 km/h and was out of reach for the separated views. A rear impact on traffic that is still at speed at contact remains open, because the lane's traffic logic stops it first.
+- **Raw and box.** With `?carVisual=box` and `?carVisual=raw` (rigs off, MEDIUM, ambient off), the box car's door and nose dish in deeply and the unsplit raw Aster and Vireo dent through generic per-mesh jobs. Both wall hits crumple the front.
+- **Final uncapped MEDIUM bench** (3 passes of 30 s after 5 s warm-up, ANGLE D3D11): frame p95 12.0 / 13.3 / 11.6 ms, p99 15.6 / 17.1 / 16.3 ms, worst frame 34.4 / 34.4 / 35.6 ms. No frame reached 85 ms.
+- **300 s MEDIUM city loop**, seed 1704, hardware renderer: all hard rules 0, soft rules within thresholds, frame p95 16.8 ms.
+- **Roof.** The Aster's roof panel is present but short. The chase camera sees the seats and headrests through the windscreen, glass and rear window, so the car reads as open-topped from above. This is a model and glass look, not a missing mesh (`roof` case: 266 roof vertices, mesh shown).
+
 ## Verification
 
 - OpenCity built with the two updated dynamics files and passed all 49 Node tests. The checkpoint tests cover the four models, both smoke hysteresis bands, a burning wreck, invalid stage rejection and saves without the new effect field.

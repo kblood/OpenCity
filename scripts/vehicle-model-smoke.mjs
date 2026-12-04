@@ -13,10 +13,16 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     const fraction = window.__opencityTest.car(id).parts[key].fraction;
     return open ? fraction > 0.99 : fraction < 0.01;
   }, id, key, open);
-  const onFoot = () => waitFor(() => {
+  // B1: entering and leaving are animated transfers (a few seconds of simulation, longer on a loaded GPU).
+  const transferTimeout = 90_000;
+  const onFoot = () => page.waitForFunction(() => {
     const player = window.__opencityTest.player();
-    return player.car === null && player.grounded;
-  });
+    return player.car === null && player.grounded && !player.transfer;
+  }, { polling: 50, timeout: transferTimeout });
+  const settled = () => page.waitForFunction(() => {
+    const player = window.__opencityTest.player();
+    return Boolean(player.car) && (!player.transfer || player.transfer.kind === 'seated');
+  }, { polling: 50, timeout: transferTimeout });
   const stop = id => waitFor(id => {
     const car = window.__opencityTest.car(id);
     return Math.hypot(...car.linear) < 0.35 && Math.hypot(...car.angular) < 0.4;
@@ -38,9 +44,12 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     assert.equal(initial.modelId, modelId);
     await page.keyboard.press('f');
     await waitFor(id => window.__opencityTest.car(id).occupants.driver === 'player', car);
-    const seated = await page.evaluate(() => window.__opencityTest.player().position);
+    await settled();
+    // B1: the rider puppet plays the seat; the capsule stays suspended at the door, so the seat anchor is not player().position.
+    const seatedPlayer = await page.evaluate(() => window.__opencityTest.player());
+    const seated = seatedPlayer.position;
     assert.ok(driver.entry[0] < initial.position[0] && seated[0] < initial.position[0]);
-    assert.ok(Math.hypot(...driver.position.map((value, i) => value - seated[i])) < 0.12);
+    assert.ok(!seatedPlayer.transfer || (seatedPlayer.transfer.kind === 'seated' && seatedPlayer.transfer.id === car), 'seated transfer ' + JSON.stringify(seatedPlayer.transfer));
     await waitFor(id => window.__opencityTest.car(id).lod === 0, car);
     await page.keyboard.down('w');
     await waitFor(id => window.__opencityTest.car(id).speed > 1, car);
@@ -55,11 +64,14 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     await page.keyboard.down('Shift');
     await page.keyboard.press('f');
     await page.keyboard.up('Shift');
+    await waitFor(id => window.__opencityTest.car(id).occupants['rear-left'] === 'player', car);
+    await settled();
     const rear = await seat(car, 'rear-left');
     const riding = await carState(car);
     assert.equal(riding.occupants['rear-left'], 'player');
     assert.equal(riding.running, false);
-    assert.equal(riding.parts[rear.door].target, 1);
+    // B1: the entry clip opens the door and closes it behind the rider, so a settled rear passenger sits behind a shut door.
+    assert.equal(riding.parts[rear.door].target, 0);
     if (rear.requiresFrontSeatFolded) {
       assert.match(await page.$eval('#vehicle-message', el => el.textContent), /front seat folded/i);
     }
@@ -145,11 +157,16 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
   for (const modelId of MODELS.slice(1)) {
     const tipped = await run('tipped-car', { modelId, orientation: 'side' });
     await stop(tipped.car);
-    await page.keyboard.press('g');
-    await waitFor(id => {
+    // stop() accepts a slightly faster settle than recovery does, so a first press can answer "wait for the vehicle to settle".
+    const upright = id => {
       const { quaternion: [x, , z] } = window.__opencityTest.car(id);
       return 1 - 2 * (x * x + z * z) > 0.95;
-    }, tipped.car);
+    };
+    for (let press = 0; press < 8 && !(await page.evaluate(upright, tipped.car)); press++) {
+      await page.keyboard.press('g');
+      await page.waitForFunction(upright, { polling: 50, timeout: 2500 }, tipped.car).catch(() => {});
+    }
+    await waitFor(upright, tipped.car);
   }
   report.checks.push('The coupé, hatch and SUV could each recover from a rollover');
 }
