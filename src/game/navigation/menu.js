@@ -1,6 +1,7 @@
 import { QUALITY_NAMES } from '../quality.js';
 import { actions, keyLabel, saveSettings } from './settings.js';
 import './style.css';
+import { buildInfoSection, buildLabelElement } from '../build-info.js';
 
 const fields = [
   ['quality', 'Quality', ['AUTO', ...QUALITY_NAMES]],
@@ -11,7 +12,7 @@ const fields = [
   ['subtitles', 'Subtitles'],
 ];
 
-export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather, stats, capture }) {
+export function createPauseMenu({ city, draw, navigation, settings, state, onPause, apply, soundPanel, timeWeather, stats, capture, controls }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'pause-menu';
   dialog.setAttribute('aria-label', 'Pause menu');
@@ -31,10 +32,15 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       <p class="shop-map-legend">+ Quay Medical · F Slate Fire &amp; Rescue · H Hospital</p>
     </section>
     <section data-page="settings" hidden></section>
-    <section data-page="controls" hidden><p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.
+    <section data-page="controls" hidden>
+      <p class="controls-lead">F1 or Tab shows this list during play. <button type="button" data-tips="restart">Show first-run tips again</button></p>
+      <div class="onboarding-grid" data-controls-grid></div>
+      <p>Gamepad · Left stick moves or steers. Right stick looks. LT aims or brakes. RT fires or accelerates.
       A jumps or handbrakes. X enters or exits. Hold LB with X to ride as a passenger. Y reloads. LB switches weapon. RB operates vehicle panels. Menu pauses.</p>
-      <p>Hold right mouse to aim. Left mouse fires. Scroll switches weapons.</p></section>
+      <h3 class="remap-heading">Remap keys</h3></section>
     ${stats ? '<section data-page="stats" hidden><dl></dl></section>' : ''}`;
+  dialog.append(buildInfoSection());
+  dialog.querySelector('nav')?.append(buildLabelElement());
   document.body.append(dialog);
   const canvas = dialog.querySelector('canvas');
   const pages = Array.from(dialog.querySelectorAll('[data-page]'));
@@ -81,6 +87,9 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
         Object.assign(document.createElement('dd'), { textContent: value }),
       ]));
     }
+    if (next === 'controls' && controls) {
+      dialog.querySelector('[data-controls-grid]').replaceChildren(...controls.cards());
+    }
     if (timeWeather && next === 'settings') {
       weather.value = timeWeather.weather;
       dayMinutes.value = timeWeather.daySeconds / 60;
@@ -114,7 +123,12 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
     if (performance.now() - openedAt > 150) toggle();
   });
   dialog.addEventListener('click', event => {
-    const { tab: target, zoom: change, waypoint, viewer } = event.target.dataset;
+    const { tab: target, zoom: change, waypoint, viewer, tips } = event.target.dataset;
+    if (tips === 'restart') {
+      controls?.restartTips();
+      event.target.textContent = 'Tips will show when you resume';
+      return;
+    }
     if (viewer) {
       const problem = capture(viewer, true);
       if (problem) {
@@ -178,7 +192,7 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
     const label = document.createElement('label');
     label.textContent = title;
     if (select) {
-      for (const value of values) input.add(new Option(value === 'AUTO' ? 'Auto (Medium for now)' : value, value));
+      for (const value of values) input.add(new Option(value === 'AUTO' ? 'Auto (lowers quality when the frame rate drops)' : value, value));
     } else if (values) {
       input.type = 'range';
       [input.min, input.max, input.step] = values;

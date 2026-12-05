@@ -15,6 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const arg = (name, fallback) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const dists = { before: arg('before', 'dist-w0-before'), after: arg('after', 'dist-w0') };
@@ -147,11 +148,12 @@ try {
   const session = await browser.target().createCDPSession();
   report.renderer = (await session.send('SystemInfo.getInfo')).gpu.auxAttributes?.glRenderer;
   assert.ok(report.renderer && !/swiftshader|llvmpipe/i.test(report.renderer), `hardware WebGL (${report.renderer})`);
-  const page = await browser.newPage();
+  let page;
   for (const tier of tiers) {
     const runs = {};
     for (const [name, build, query] of RUNS) {
       timeLeft();
+      page = await freshPage(browser, page); // a new tab per load: reloading one tab keeps earlier worlds in memory
       runs[name] = await run(page, tier, name, `http://127.0.0.1:${port + (build === 'after' ? 1 : 0)}`, query);
     }
     const summary = report.tiers[tier] = {};

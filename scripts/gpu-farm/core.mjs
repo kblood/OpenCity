@@ -6,6 +6,36 @@ import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_PORT = 47710;
 export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
+// After a step's own process exits, how long processes it started may keep its stdout/stderr open before the runner
+// stops them and moves on (a Chrome, crashpad or server that inherited the pipes would otherwise hang the job).
+export const STEP_GRACE_MS = 15_000;
+
+/**
+ * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
+ * `{ pid, ppid, started }` (started in ms). On Windows an orphan keeps its dead parent's pid as ParentProcessId, so
+ * this still finds what a step left behind after the step itself has exited. The start-time check skips unrelated
+ * processes that got a recycled pid.
+ */
+export function descendantPids(procs, rootPid, sinceMs = 0) {
+  const children = new Map();
+  for (const proc of procs) {
+    if (proc.pid === proc.ppid || !(proc.started >= sinceMs - 1000)) continue;
+    if (!children.has(proc.ppid)) children.set(proc.ppid, []);
+    children.get(proc.ppid).push(proc.pid);
+  }
+  const found = [];
+  const queue = [rootPid];
+  const seen = new Set(queue);
+  while (queue.length) {
+    for (const pid of children.get(queue.shift()) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      found.push(pid);
+      queue.push(pid);
+    }
+  }
+  return found;
+}
 export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
 export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job heartbeat) this recently is live
@@ -260,6 +290,35 @@ export function parseMeminfo(text = '') {
     availableMb: available === null ? null : Math.round(available / 1024),
     swapUsedMb: swapTotal === null || swapFree === null ? null : Math.round((swapTotal - swapFree) / 1024),
   };
+}
+
+/**
+ * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
+ * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
+ * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ */
+export function chromeWrapper(chrome, chromeArgs = []) {
+  const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
+  const lists = new Map([['--enable-features', []], ['--disable-features', []]]);
+  const plain = [];
+  for (const arg of chromeArgs.map(String)) {
+    const at = arg.indexOf('=');
+    const flag = at > 0 ? arg.slice(0, at) : arg;
+    if (at > 0 && lists.has(flag)) lists.get(flag).push(...arg.slice(at + 1).split(',').filter(Boolean));
+    else plain.push(arg);
+  }
+  const lines = ['#!/bin/sh'];
+  const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
+  if (merged.length) {
+    for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
+    lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
+    for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    lines.push('  esac', '  set -- "$@" "$a"', 'done');
+    for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
+  }
+  lines.push(`exec ${[chrome, ...plain].map(quote).join(' ')} "$@"`);
+  return `${lines.join('\n')}\n`;
 }
 
 /** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */

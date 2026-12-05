@@ -6,6 +6,8 @@
 // Local frame of a lot: +z is the front (the street side), +x to the right of a visitor facing +z. A lot is one plot quadrant, or two
 // side by side for a gas station. `frame.yaw` is 0 or PI so the front always faces the street the quadrant borders.
 import { SLOT_SCHEMA } from '../../vendor/extensions/business/index.js';
+import { dressUnit } from './storefront.js';
+import { makeLocal } from './decor.js';
 
 const HALF = 7.775;            // half a plot quadrant: the building footprint reaches this far from its lot centre
 const WALL = 0.25, HEIGHT = 3.4, DOOR = 2.2, DOOR_HEIGHT = 2.4;
@@ -26,20 +28,20 @@ export const LOT_PLAN = Object.freeze([
   { id: 'pizza-1', type: 'pizza', archetype: 'shop', block: [4, 3], quads: [[1, 1]], name: 'Slice Cellar', color: '#b8452f', district: 'downtown' },
 ]);
 
-function makeFrame(block, quads, plot) {
+export function makeFrame(block, quads, plot) {
   const half = plot / 2;
   const oz = quads[0][1];
   const cx = quads.reduce((sum, [ox]) => sum + block.x + ox * half, 0) / quads.length;
   const cz = block.z + oz * half;
   return { cx, cz, yaw: oz > 0 ? 0 : Math.PI, width: quads.length * plot };
 }
-const toWorld = (frame, [x, y, z]) => frame.yaw === 0 ? [frame.cx + x, y, frame.cz + z] : [frame.cx - x, y, frame.cz - z];
+export const toWorld = (frame, [x, y, z]) => frame.yaw === 0 ? [frame.cx + x, y, frame.cz + z] : [frame.cx - x, y, frame.cz - z];
 const yawWorld = (frame, yaw = 0) => yaw + frame.yaw;
 
 /** A box in lot space -> a city structure (world centre, same size: the frame only rotates by 0 or PI, a box is symmetric). */
-function box(frame, [x, y, z], [width, height, depth], color, solid = true) {
+export function box(frame, [x, y, z], [width, height, depth], color, solid = true, extra = {}) {
   const [wx, wy, wz] = toWorld(frame, [x, y, z]);
-  return { x: wx, y: wy, z: wz, width, height, depth, color, solid };
+  return { x: wx, y: wy, z: wz, width, height, depth, color, solid, ...extra };
 }
 
 /** Wall run along a lot x range at depth z, with an optional opening [from, to, sill, head]. */
@@ -59,8 +61,9 @@ function wallX(frame, out, z, x0, x1, color, openings = []) {
   piece(at, x1, 0, HEIGHT);
 }
 
-function shell(frame, structures, { x0 = -HALF + 0.3, x1 = HALF - 0.3, back = -HALF + 0.3, front = 0.8, color, doorX = 0, openings = [] }) {
+export function shell(frame, structures, { x0 = -HALF + 0.3, x1 = HALF - 0.3, back = -HALF + 0.3, front = 0.8, color, doorX = 0, openings = [], windows = [] }) {
   const mid = (back + front) / 2, depth = front - back;
+  openings = [...openings, ...windows.map(([from, to]) => ({ from, to, sill: 0.85, head: 2.6 }))];
   wallX(frame, structures, back, x0, x1, color);
   wallX(frame, structures, front, x0, x1, color, [{ from: doorX - DOOR / 2, to: doorX + DOOR / 2, sill: 0, head: DOOR_HEIGHT }, ...openings]);
   for (const x of [x0, x1]) structures.push(box(frame, [x, FLOOR + HEIGHT / 2, mid], [WALL, HEIGHT, depth], color));
@@ -69,15 +72,19 @@ function shell(frame, structures, { x0 = -HALF + 0.3, x1 = HALF - 0.3, back = -H
 }
 
 const wallColor = base => base;
-const lightColors = { till: '#3d3028', shelf: '#7a6a55', table: '#8b6b4a', glass: '#9fc1c9' };
-
 const SHELF_X = 6.0;
-function interior(frame, structures, back, front) {
-  const counterZ = Math.max(back + 3.2, front - 5.4);
-  structures.push(box(frame, [0, FLOOR + 0.55, counterZ], [5.2, 1.1, 0.8], lightColors.till));
-  for (const side of [-1, 1]) {
-    structures.push(box(frame, [side * SHELF_X, FLOOR + 0.9, (back + counterZ) / 2], [0.5, 1.8, Math.abs(counterZ - back) - 1.2], lightColors.shelf));
-  }
+
+const hash = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); return h >>> 0; };
+function seeded(seed) {
+  let state = seed >>> 0;
+  return () => { state = (state + 0x6d2b79f5) >>> 0; let v = Math.imul(state ^ state >>> 15, 1 | state); v ^= v + Math.imul(v ^ v >>> 7, 61 | v); return ((v ^ v >>> 14) >>> 0) / 4294967296; };
+}
+
+/** Dress a lot: counters, shelves and glass colliders go into the structures; the rest is decor for decor.js. */
+export function dressLot(id, type, color, frame, structures, room) {
+  const { decor, solids } = dressUnit({ type, room: { height: HEIGHT, ...room }, color, rng: seeded(hash(id)) });
+  for (const solid of solids) structures.push(box(frame, [solid.at[0], FLOOR + solid.at[1], solid.at[2]], solid.size, solid.color, true, solid.hidden ? { hidden: true } : {}));
+  return { id, local: makeLocal({ cx: frame.cx, cz: frame.cz, yaw: frame.yaw, y: FLOOR }), boxes: decor };
 }
 
 function standardSlot(plan, frame, structures, extra = {}) {
@@ -97,7 +104,7 @@ function standardSlot(plan, frame, structures, extra = {}) {
     counters: [{ id: 'till', position: w([extra.counterX ?? 0, FLOOR + 1.1, counterZ]), yaw: yawWorld(frame, Math.PI), staff: staffAt }],
     service: [], queue: [0, 1, 2].map(i => w([extra.counterX ?? 0, FLOOR, stand + 0.2 + i * 1.0])),
     staff: [{ id: 'clerk', role: extra.role ?? 'clerk', position: staffAt, yaw: yawWorld(frame) }],
-    customers: [[-4, 1.6], [4, 1.6], [-4, -2.2], [4, -2.2]].map(([x, z]) => w([x, FLOOR, z])),
+    customers: [[-4.6, 1.6], [4.6, 1.6], [-4.6, -2.2], [4.6, -2.2]].map(([x, z]) => w([x, FLOOR, z])),
     stock: [{ id: 'shelf-l', kind: 'shelf', position: w([-SHELF_X, FLOOR, (back + counterZ) / 2]), size: [0.5, 1.8, Math.abs(counterZ - back) - 1.2], yaw: yawWorld(frame) },
       { id: 'shelf-r', kind: 'shelf', position: w([SHELF_X, FLOOR, (back + counterZ) / 2]), size: [0.5, 1.8, Math.abs(counterZ - back) - 1.2], yaw: yawWorld(frame) }],
     seats: [],
@@ -113,29 +120,34 @@ function signFor(plan, frame, x = 0, z = 0.93, y = 3.0, width = 4.6) {
   return { text: plan.name.toUpperCase(), at: [wx, wy, wz], yaw: frame.yaw, width, height: 0.7, background: plan.color };
 }
 
+const roomOf = (frame, extra = {}) => {
+  const front = extra.front ?? 0.8, back = -HALF + 0.3;
+  return { x0: extra.x0 ?? -HALF + 0.3, x1: extra.x1 ?? HALF - 0.3, back, front, counterX: extra.counterX ?? 0, counterZ: Math.max(back + 3.2, front - 5.4),
+    counterW: extra.counterW ?? 5.2, doorX: extra.doorX ?? 0, doorW: DOOR, windows: extra.windows ?? [[-6.7, -1.9], [1.9, 6.7]] };
+};
+
 function buildShop(plan, frame) {
   const structures = [];
-  shell(frame, structures, { color: wallColor('#bdb7a8') });
-  interior(frame, structures, -HALF + 0.3, 0.8);
+  const room = roomOf(frame);
+  shell(frame, structures, { color: wallColor('#bdb7a8'), windows: room.windows });
+  const decor = dressLot(plan.id, plan.type, plan.color, frame, structures, room);
   const slot = standardSlot(plan, frame, structures);
-  if (plan.type === 'diner' || plan.type === 'pizza') {
-    for (const x of [-4.8, 4.8]) for (const z of [-5.2, -3.4]) structures.push(box(frame, [x, FLOOR + 0.4, z], [1.1, 0.8, 1.1], lightColors.table));
-    slot.seats = [-4.8, 4.8].flatMap(x => [-5.2, -3.4].map(z => toWorld(frame, [x + 0.9, FLOOR, z])));
-  }
+  if (plan.type === 'diner' || plan.type === 'pizza') slot.seats = [[-5.2, -2.0], [-5.2, 0.0], [5.2, -2.0], [5.2, 0.0]].flatMap(([x, z]) => [[x - 0.95, z], [x + 0.95, z]].map(([sx, sz]) => toWorld(frame, [sx, FLOOR, sz])));
   if (plan.type === 'convenience' || plan.type === 'liquor' || plan.type === 'bank') {
     // an ATM on the outside of the front wall
     structures.push(box(frame, [5.4, FLOOR + 0.9, 1.15], [0.8, 1.8, 0.5], '#244743'));
     slot.service.push({ id: 'atm', kind: 'atm', position: toWorld(frame, [5.4, FLOOR, 2.1]), yaw: yawWorld(frame), radius: 1.6, vehicle: false });
   }
-  return { slot, structures, signs: [signFor(plan, frame)] };
+  return { slot, structures, signs: [signFor(plan, frame)], decor };
 }
 
 function buildBank(plan, frame) {
   const structures = [];
-  shell(frame, structures, { color: '#a9b5bf' });
-  const back = -HALF + 0.3, front = 0.8;
-  // teller line and the vault door on the back wall
-  structures.push(box(frame, [-2.2, FLOOR + 0.55, -2.2], [4.4, 1.1, 0.8], '#4a4338'));
+  const back = -HALF + 0.3;
+  const room = roomOf(frame, { counterX: -2.2, counterW: 4.4 });
+  shell(frame, structures, { color: '#a9b5bf', windows: room.windows });
+  const decor = dressLot(plan.id, 'bank', plan.color, frame, structures, room);
+  // the vault door on the back wall and the ATM outside
   structures.push(box(frame, [4.6, FLOOR + 1.3, back + 0.3], [2.3, 2.6, 0.25], '#5a6068'));
   structures.push(box(frame, [4.6, FLOOR + 1.3, back + 0.12], [1.5, 1.5, 0.12], '#c9b46a', false));
   structures.push(box(frame, [5.4, FLOOR + 0.9, 1.15], [0.8, 1.8, 0.5], '#244743'));
@@ -145,18 +157,18 @@ function buildBank(plan, frame) {
   slot.staff.push({ id: 'guard', role: 'guard', position: toWorld(frame, [2.6, FLOOR, -0.3]), yaw: yawWorld(frame) });
   slot.robbery.safe = toWorld(frame, [4.6, FLOOR + 1.2, back + 1.0]);
   slot.robbery.alarm = toWorld(frame, [-HALF + 0.8, FLOOR + 2.8, back + 0.4]);
-  void front;
-  return { slot, structures, signs: [signFor(plan, frame)] };
+  return { slot, structures, signs: [signFor(plan, frame)], decor };
 }
 
 function buildDriveThru(plan, frame) {
   const structures = [];
   const front = 1.8;
   const windowX = 3.6;
-  shell(frame, structures, { front, color: '#d8b36a', doorX: -2.6, openings: [{ from: windowX - 0.7, to: windowX + 0.7, sill: 1.0, head: 2.2 }] });
-  structures.push(box(frame, [0.4, FLOOR + 0.55, -2.4], [6.4, 1.1, 0.8], lightColors.till));
-  structures.push(box(frame, [-6.2, FLOOR + 0.9, -4], [0.5, 1.8, 3.4], lightColors.shelf));
-  // order post, menu board, a lane marker
+  const windows = [[-6.8, -4.1], [-1.1, 1.9], [windowX - 0.9, windowX + 0.9]];
+  const room = { ...roomOf(frame, { front, doorX: -2.6, counterX: -2.6, counterW: 5.6, windows }), counterZ: -2.4 };
+  shell(frame, structures, { front, color: '#d8b36a', doorX: -2.6, windows });
+  const decor = dressLot(plan.id, 'fast-food', plan.color, frame, structures, room);
+  // order post and menu board, outside in the lane
   structures.push(box(frame, [-3.8, FLOOR + 0.6, 3.5], [0.18, 1.2, 0.18], '#555b63'));
   structures.push(box(frame, [-3.8, FLOOR + 1.4, 3.5], [0.9, 0.9, 0.12], plan.color, false));
   const slot = standardSlot(plan, frame, structures, { front, doorX: -2.6, counterX: -2.6, staffX: -2.6 });
@@ -169,7 +181,7 @@ function buildDriveThru(plan, frame) {
   slot.robbery.register = toWorld(frame, [-1.8, FLOOR + 1.15, -2.4]);
   slot.service.push({ id: 'order', kind: 'drive-thru', position: toWorld(frame, [-3.8, FLOOR, 5.2]), yaw: yawWorld(frame, Math.PI / 2), radius: 3.2, vehicle: true },
     { id: 'window', kind: 'window', position: toWorld(frame, [windowX, FLOOR, 5.2]), yaw: yawWorld(frame, Math.PI / 2), radius: 3.6, vehicle: true });
-  return { slot, structures, signs: [signFor(plan, frame, -2.6, 1.93, 3.0, 4.2)] };
+  return { slot, structures, signs: [signFor(plan, frame, -2.6, 1.93, 3.0, 4.2)], decor };
 }
 
 function buildGas(plan, frame) {
@@ -177,11 +189,11 @@ function buildGas(plan, frame) {
   const left = -frame.width / 2 + 0.3;
   const storeRight = left + 9.2;
   const front = 0.8;
-  shell(frame, structures, { x0: left, x1: storeRight, front, color: '#d4cbb5', doorX: (left + storeRight) / 2 });
   const doorX = (left + storeRight) / 2;
-  structures.push(box(frame, [doorX, FLOOR + 0.55, -3.1], [4.4, 1.1, 0.8], lightColors.till));
-  structures.push(box(frame, [left + 0.9, FLOOR + 0.9, -3.8], [0.5, 1.8, 3.8], lightColors.shelf));
-  structures.push(box(frame, [storeRight - 0.9, FLOOR + 0.9, -3.8], [0.5, 1.8, 3.8], lightColors.shelf));
+  const windows = [[left + 0.7, doorX - 1.7], [doorX + 1.7, storeRight - 2.2]];
+  const room = { ...roomOf(frame, { x0: left, x1: storeRight, doorX, counterX: doorX, counterW: 4.4, windows }) };
+  shell(frame, structures, { x0: left, x1: storeRight, front, color: '#d4cbb5', doorX, windows });
+  const decor = dressLot(plan.id, 'fuel', plan.color, frame, structures, room);
   // canopy, four posts and two pump islands with two pumps each
   const canopyX = 5.6, canopyW = 16, canopyZ = 3.9, canopyD = 7.6;
   structures.push(box(frame, [canopyX, FLOOR + 4.9, canopyZ], [canopyW, 0.4, canopyD], plan.color, false));
@@ -205,7 +217,7 @@ function buildGas(plan, frame) {
   slot.service.push({ id: 'atm', kind: 'atm', position: toWorld(frame, [storeRight - 1.2, FLOOR, 2.0]), yaw: yawWorld(frame), radius: 1.6, vehicle: false });
   structures.push(box(frame, [storeRight - 1.2, FLOOR + 0.9, 1.15], [0.8, 1.8, 0.5], '#244743'));
   return { slot, structures, signs: [signFor(plan, frame, doorX, 0.93, 3.0, 4.6),
-    { ...signFor(plan, frame, canopyX, canopyZ + canopyD / 2 + 0.07, 4.9, 7.5), height: 0.8 }] };
+    { ...signFor(plan, frame, canopyX, canopyZ + canopyD / 2 + 0.07, 4.9, 7.5), height: 0.8 }], decor };
 }
 
 const BUILDERS = { shop: buildShop, bank: buildBank, 'drive-thru': buildDriveThru, gas: buildGas };
@@ -233,7 +245,7 @@ export function reserveBusinessLots(city, plan = LOT_PLAN) {
     }
     const built = BUILDERS[entry.archetype](entry, frame);
     built.slot.hours ??= null;
-    lots.push({ plan: entry, frame, slot: built.slot, structures: built.structures, signs: built.signs, block });
+    lots.push({ plan: entry, frame, slot: built.slot, structures: built.structures, signs: built.signs, decor: built.decor, block });
     tile.structures.push(...built.structures);
   }
   city.businessLots = { lots, slots: lots.map(lot => lot.slot) };

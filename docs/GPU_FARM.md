@@ -192,7 +192,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
---enable-features=Vulkan`; Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
+--enable-features=Vulkan,HigherRendererMemoryLimit` (the second feature is explained below); Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
 Two things here are not obvious:
 - **Headless Chrome on ANGLE GL/EGL ignores `DRI_PRIME` and `--render-node-override`.** It always picks the Ryzen
   iGPU (`raphael_mendocino`).
@@ -234,10 +234,33 @@ it (`--machine=Mint2026`).
 - **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
   `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
   crash next to plenty of free RAM is something else.
+- **Nothing a step starts outlives it.** A step ends when its own process exits. If processes it started still hold
+  its output (a Chrome or crashpad that inherited the pipes), the runner waits 15 s, then stops them and keeps the
+  step's exit code. The log says `the step exited, but processes it started still held its output`. Before this, the
+  job hung past the step cap and its results never came back. After every step the runner also stops any leftovers.
+  On Windows these are the step's descendants, found through their parent pid even when the parent has exited. On
+  Linux they are processes still running in the job checkout. The log line is `stopped N process(es) the step left
+  running`.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
-change.
+change. Chrome keeps only the last `--enable-features` and `--disable-features` switch, and Puppeteer always passes
+both, after the wrapper's args. So the wrapper merges those two lists into the caller's switches instead of putting
+them in front. Before that merge, Mint's `--enable-features=Vulkan` was silently dropped; ANGLE still drew on Vulkan
+because of `--use-angle=vulkan`.
+
+**Why Mint's renderer died: the Linux sandbox caps a renderer's data segment at 8 GB.** The crashes were not RAM or
+disk. Mint had 4.6 GB free and a 14 GB disk when one happened. A smoke that loads the game several times in one tab
+leaves 3 or 4 old documents alive, each holding wasm and ArrayBuffer memory. A probe measured the renderer's VmData
+at up to 6.6 GB against an `RLIMIT_DATA` of 8 GB (in `/proc/<pid>/limits`). An allocation over the cap makes the
+renderer kill itself on purpose, and the segfault was always at the same spot. Windows has no such limit, which is
+why the 5090 never crashed with the same heap pattern. `HigherRendererMemoryLimit` in Mint's `--enable-features`
+raises the cap to 16 GB.
+
+**A smoke that loads the game more than once should use a new page for each load.** Use `freshPage(browser, page)`
+from `scripts/smoke-page.mjs` before each `goto`. It closes the old page, which frees that load's memory, and opens a
+new one in the same browser context, so storage and the HTTP cache carry over as before. `w0-world-smoke.mjs` (four
+loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `open()`.
 
 ## Pieces
 
@@ -277,7 +300,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "broker": "http://<broker-pc-lan-ip>:47710",
   "checkout": "<a folder for the job checkout>",
   "chrome": "<chrome or chromium binary>",
-  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],   // Linux only
+  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan,HigherRendererMemoryLimit"],   // Linux only
   "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
   "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
   "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },

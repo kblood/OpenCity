@@ -211,7 +211,8 @@ try {
 
     // ---------------------------------------------------------------- player carjack: driver pulled, passengers climb out
     await register('carjack', `${tier} carjack pulls a rolling driver out`, async () => {
-      const { car } = await page.evaluate(() => window.__opencityTest.run('carjack', { variant: 'moving' }));
+      // B11 makes this a running carjack: the driver rolls on (some drivers floor it; b11-moving-car-smoke covers that)
+      const { car } = await page.evaluate(() => { window.__opencityTest.jackReaction('coast'); return window.__opencityTest.run('carjack', { variant: 'moving' }); });
       await wait(() => window.__opencity.player.getPose().grounded);
       await press('f');
       await wait(() => window.__opencityTest.player().transfer?.kind === 'jack', 5000);

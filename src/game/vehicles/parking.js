@@ -92,10 +92,15 @@ export function visualLOD(distance, quality, { occupied = false, currentLOD, lim
   return distance < NEAR[quality] + (currentLOD === 1 ? 3 : 0) ? 1 : 2;
 }
 
-export function vehicleLOD({ distance, quality, occupied, moving, currentTier, currentLOD }) {
-  const near = distance < (currentTier === 'minimal' ? 28 : 35);
-  return {
-    tier: occupied ? (quality === 'HIGH' ? 'high' : 'medium') : moving || near ? 'low' : 'minimal',
-    mesh: visualLOD(distance, quality, { occupied, currentLOD }),
-  };
+// A street-parked car only needs a physics body where something can touch it soon: a moving car closes this in well under a second.
+const PARKED_NEAR = { HIGH: 30, MEDIUM: 24, LOW: 18, MINIMAL: 14 };
+// A street-parked car beyond this distance is drawn as an instanced far silhouette (game/parking/far-cars.js) instead of a model.
+const FAR_FROM = { HIGH: 12, MEDIUM: 9, LOW: 8, MINIMAL: 6 };
+export function vehicleLOD({ distance, quality, occupied, parked, moving, currentTier, currentLOD, currentFar }) {
+  const reach = parked ? PARKED_NEAR[quality] ?? 24 : 35;
+  const near = distance < (currentTier === 'minimal' ? reach * 0.8 : reach);
+  const real = visualLOD(distance, quality, { occupied, currentLOD });
+  const far = parked && !occupied && real !== null && real > 0 && distance >= (FAR_FROM[quality] ?? 14) - (currentFar ? 2 : 0);
+  const tier = occupied ? (quality === 'HIGH' ? 'high' : 'medium') : moving || near ? 'low' : 'minimal';
+  return far ? { tier, mesh: 'far', real } : { tier, mesh: real };
 }

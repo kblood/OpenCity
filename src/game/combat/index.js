@@ -51,6 +51,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const hit = physics.raycast(from, to, { mask: COLLISION.city });
       return !!hit && hit.fraction < .98 && Math.abs(hit.normal[1]) < .8;
     },
+    // S1: how far along from -> to the city geometry starts (0..1), or null; the gunshot tails read the space from it.
+    probe(from, to) {
+      const hit = physics.raycast(from, to, { mask: COLLISION.city });
+      return hit ? hit.fraction : null;
+    },
   });
   const soundSettings = mountSoundSettings(audio);
   const clock = () => gameTime() / 1000;
@@ -338,7 +343,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   offs.push(
     host.on('vehicle:entry-started', melee.interrupt),
     // Bailing out above jogging pace hurts: the landing scales with the car's speed (B1).
-    host.on('vehicle:bailed', ({ speed }) => { if (speed > 7) hitPlayer(Math.min(55, (speed - 7) * 3.2), 'bail'); }),
+    // B11: the dive's damage comes with the event (vehicles/moving-transfer.js diveDamage); the B1 curve for older emitters
+    host.on('vehicle:bailed', ({ speed, damage }) => {
+      const amount = Number.isFinite(damage) ? damage : speed > 7 ? Math.min(55, (speed - 7) * 3.2) : 0;
+      if (amount > 0) hitPlayer(amount, 'bail');
+    }),
     host.on('vehicle:pedestrian-hit', detail => {
       const id = detail.other?.userData.pedestrianId;
       if (!id) return;
@@ -608,8 +617,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
       const state = visible ? weapon.snapshot() : null;
-      const controls = selected < 0 ? 'Block / Punch' : 'Aim / Fire';
-      if (hud['combat-controls'].textContent !== controls) hud['combat-controls'].textContent = controls;
       const supplyLabel = selected < 0 && !vehicles.driving ? 'Stamina' : 'Ammo';
       if (hud.ammo.previousElementSibling.textContent !== supplyLabel) hud.ammo.previousElementSibling.textContent = supplyLabel;
       setHudText(hud.health, Math.ceil(health));
@@ -634,6 +641,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       wake();
     },
     audioStats: audio.stats,
+    // S1 smoke: one layered gunshot ({ sound, position }) and the master peak since the last read.
+    gunshot: options => audio.gunshot(options),
+    resetAudioPeak: () => audio.resetPeak(),
     instrumentAudio(wrap) {
       const original = audio.update;
       audio.update = wrap(original);

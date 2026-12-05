@@ -181,7 +181,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
       const phase = signalPhase(now, signalOffset(intersection));
-      return phase.green === next.group || car.committed === next.id || reckless(car);
+      // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
+      // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
+      return phase.green === next.group || (car.committed === next.id && car.speed > 1) || reckless(car);
     }
     // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
     if (reckless(car)) return true;

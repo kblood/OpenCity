@@ -8,15 +8,18 @@ import { playerAvatar } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
 import { resolvePlayerPose } from './player-pose.js';
 import { createPlayerWeaponPose } from './combat/weapon-pose.js';
+import { RUN_GAIT, RUN_SPEED, WALK_SPEED } from './player-speeds.js';
 
 const RADIUS = 0.34;
 const HEIGHT = 1.76;
 const HALF_HEIGHT = HEIGHT / 2;
 const STEM = HEIGHT - RADIUS * 2;
-const WALK_SPEED = 1.95;
-const RUN_SPEED = 4.55;
 const LOOK_GAIN = 0.0025;
 const IDLE_FADE = 0.18;
+// B11: after stepping off a rolling car the body sheds the car's speed at CARRY_GRIP m/s² for CARRY_SECONDS (a walking-pace
+// step-out, up to 3.25 m/s, runs out in about that time) instead of the on-foot controller's near-instant 36 m/s².
+const CARRY_SECONDS = 0.45;
+const CARRY_GRIP = 7;
 const AIR_CLIP = {
   ...CLIPS.fall,
   sample(t, context) {
@@ -91,6 +94,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   const aimLocal = [0, 0, 0];
   // A vehicle action (vehicles/car-entry.js) drives the avatar while it is set: entry, the seated loop, exit, carjack.
   let rider = null;
+  // B11: seconds left of the softer grip after a hand-back with velocity (stepping off a rolling car)
+  let carryFor = 0;
   // World position of the occupied car seat (vehicles/index.js), for a seated player no vehicle action is drawing.
   let seatAt = null;
   const bodyPose = () => {
@@ -136,7 +141,10 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     const dvx = vx - x;
     const dvz = vz - z;
     const delta = Math.hypot(dvx, dvz);
-    const blend = delta > 0 ? Math.min(1, (grounded ? 36 : 13) * FIXED_STEP / delta) : 0;
+    // B11: stepping off a rolling car the body keeps its momentum a moment (a softer grip), then the normal grip returns
+    const grip = carryFor > 0 ? CARRY_GRIP : grounded ? 36 : 13;
+    carryFor = Math.max(0, carryFor - FIXED_STEP);
+    const blend = delta > 0 ? Math.min(1, grip * FIXED_STEP / delta) : 0;
     let jump = 0;
     if (!melee?.immobilized && !melee?.dodge && !melee?.anchor && bufferedJump > 0 && (grounded || grace > 0)) {
       jump = 5.2 - physics.velocity(handle).linear[1];
@@ -189,7 +197,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
     }
-    const next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > 2.65 ? 'run' : 'walk';
+    const next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > RUN_GAIT ? 'run' : 'walk';
     if (next !== gait) {
       gait = next;
       idleFor = 0;
@@ -237,18 +245,22 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     character.applyPose(out.pose);
   }
 
-  // Position is the base of the capsule in world metres. Yaw is radians from +Z.
-  function teleport({ position, yaw: facing = yaw }) {
+  // Position is the base of the capsule in world metres. Yaw is radians from +Z. velocity (world m/s): the body keeps
+  // moving with it (B11: stepping off a rolling car runs on instead of stopping dead).
+  function teleport({ position, yaw: facing = yaw, velocity = null }) {
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite) || !Number.isFinite(facing)) {
       throw new TypeError('teleport needs { position: [x, y, z], yaw } in world metres and radians');
     }
     before = [position[0], position[1] + HALF_HEIGHT + 0.012, position[2]];
-    lastVelocity = [0, 0, 0];
+    const carry = velocity?.length === 3 && velocity.every(Number.isFinite) ? [velocity[0], 0, velocity[2]] : null;
+    lastVelocity = carry ?? [0, 0, 0];
+    carryFor = carry ? CARRY_SECONDS : 0;
     const pose = { position: before };
     if (seated) seatedPose = pose;
     else {
       physics.suspendBody(handle);
-      physics.resumeBody(handle, pose);
+      if (carry) physics.resumeBody(handle, pose, carry);
+      else physics.resumeBody(handle, pose);
     }
     yaw = cameraYaw = facing;
     root.rotation.y = yaw;
@@ -276,7 +288,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       bufferedJump = 0;
     },
     restorePose(pose) {
-      teleport(pose);
+      teleport({ position: pose.position, yaw: pose.yaw }); // the velocity goes on below, once
       lastVelocity = pose.velocity.slice();
       if (!seated) physics.applyImpulse(handle, lastVelocity.map(value => value * 75));
       cameraYaw = pose.cameraYaw;

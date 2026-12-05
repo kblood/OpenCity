@@ -7,7 +7,8 @@ import { CRIME_QUALITY, createCrimeSystem, playerDemand } from '../../systems/cr
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { traceVehicle } from '../vehicles/trace.js';
-import { trafficModel, trafficPaint, trafficProfile, vehicleModel } from '../vehicles/catalog.js';
+import { trafficModel, trafficPaint, trafficProfile, trafficRear, vehicleModel } from '../vehicles/catalog.js';
+import { ENTER_MAX } from '../vehicles/moving-transfer.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createTrafficProxies } from '../vehicles/traffic-proxy.js';
 import { PROXY_RANGE } from '../../systems/traffic/model.js';
@@ -266,9 +267,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       },
     }),
     scheduler.register('parked-cars', {
-      rate: context => context.lodDirty || context.active || vehicles.active ? (context.active ? 10 : 5) : 0,
+      rate: context => context.lodDirty || context.active || vehicles.active || vehicles.parkingBusy ? (context.active ? 10 : 5) : 0,
       update(dt, now, context) {
-        vehicles.updateLOD(context.observer, quality);
+        vehicles.updateLOD(context.observer, quality, now);
         context.didLOD = true;
       },
     }),
@@ -311,6 +312,16 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     host.on('vehicle:tire-flat', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:tire-rim', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
+    // A car alarm is heard, not seen: anyone within earshot may report it, and officers nearby come to look. Alarms an NPC thief
+    // sets off are ambience (they never raise the player's wanted level).
+    host.on('vehicle:alarm', detail => {
+      if (!detail.byPlayer || !detail.position) return;
+      const at = asPoint(detail.position);
+      const heard = scheduler.spatial.query(at.x, at.z, 38, person => person.kind === 'pedestrian' && !person.agent.dead)
+        .slice(0, 2).map(person => ({ id: person.id, delay: person.guard ? 0.5 : 2 + person.rng.next() * 1.5 }));
+      crime('carAlarm', detail.position, heard);
+      pedestrians.hear(detail.position, 38, time, 'impact');
+    }),
     // Property damage (B8) is a minor crime: a witnessed smash of a heavy prop (lamp post, hydrant, bench) by the player, at most one
     // report every few seconds, so ploughing down a row of lamps is a star and not an instant five.
     host.on('prop:smash', detail => {
@@ -341,6 +352,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
     host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position, detail.look)),
+    // B11: a driver who floored it to shake off a runner keeps fleeing once traffic has the car back
+    host.on('vehicle:jack-shaken', detail => { if (detail.reaction === 'floor') traffic.react(detail.vehicleId, 'flee'); }),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
     host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
   ];
@@ -351,19 +364,24 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     units.set(id, { actor: traffic.get(id), onFoot: false, deployed: true, dispatchedAt: time });
   }));
 
+  // A rail traffic car the player can carjack. B11: a lone driver rolling at up to a sprint (ENTER_MAX) is pulled out on
+  // the run, reached from further off the faster it goes (as vehicles' nearby()); a faster one comes back too, for the
+  // 'too fast' prompt (speed), and is not attached.
   vehicles.setAmbientEntry((from, range) => {
     let best;
     const location = asPoint(from);
-    for (const car of scheduler.spatial.query(location.x, location.z, 5,
-      item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' && item.speed <= CARJACK_SPEED)) {
+    for (const car of scheduler.spatial.query(location.x, location.z, 8,
+      item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' &&
+        (item.speed <= CARJACK_SPEED || (item.speed <= ENTER_MAX * 2.5 && !item.passenger && !trafficRear(item))))) {
       const { x, z, yaw } = car.pose;
       const { driver } = vehicleModel(trafficModel(car));
       const [lateral, , longitudinal] = driver.entry;
       const entry = { x: x + lateral * Math.cos(yaw) + longitudinal * Math.sin(yaw),
         z: z - lateral * Math.sin(yaw) + longitudinal * Math.cos(yaw) };
       const distance = dist(location, entry);
-      if (distance >= range || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
-      best = { actor: car, paint: trafficPaint(car), distance };
+      const reach = car.speed > CARJACK_SPEED ? range + Math.min(2.6, car.speed * 0.6) : range;
+      if (distance >= reach || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
+      best = { actor: car, paint: trafficPaint(car), distance, speed: car.speed };
     }
     return best;
   });
@@ -658,7 +676,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       response.tick();
       if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
       lastWasActive = active;
-      if (moved) nextGraphics = -Infinity;
+      // Traffic does not step with ambient life off (debug), but a physical traffic car can still move under the vehicle
+      // core (one that shook off a carjacker, B11): redraw while vehicles are active, or it freezes on screen
+      if (moved || !active && traffic.physical && vehicles.active) nextGraphics = -Infinity;
       if (legacyRender) return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
       const hadTraffic = visibleTraffic;
       visibleTraffic = visibleTrafficMotion = visibleResponse = false;
@@ -738,6 +758,30 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         wanted: { ...wanted.stats(), units: units.size, roadblocks: roadblocks.size, arrived, officers: pedestrians.officers.length,
           ...response.stats() },
         crime: crimes.stats() };
+    },
+    /**
+     * Test probe (P1): every ambient car's lane, and for a car on a signal intersection's connector, the phase now and how long
+     * ago its own movement last had green, so a smoke can tell a car that crossed on red from one that committed on green.
+     */
+    trafficProbe() {
+      const out = [];
+      for (const car of traffic.cars) {
+        const edge = traffic.network.byId.get(car.edge);
+        const intersection = edge?.intersection ? traffic.network.intersections.get(edge.intersection) : null;
+        let sinceGreen = null, green = null;
+        if (intersection?.mode === 'signal') {
+          const offset = signalOffset(intersection);
+          green = signalPhase(time, offset).green;
+          for (let back = 0; back <= 60; back += 0.1) {
+            if (signalPhase(time - back, offset).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
+          }
+        }
+        out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
+          group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,
+          reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1),
+          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2) });
+      }
+      return out;
     },
     spawnStopped(laneId) {
       const lane = traffic.network.byId.get(laneId);

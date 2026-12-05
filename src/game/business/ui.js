@@ -1,5 +1,7 @@
 // B10 interface: one modal dialog for counters, tills, ATMs and the drive-thru board, and a small HUD (stamina, buffs, bag, fuel).
 // The look comes from the economy's shop-dialog styles; the rules all live in the GameSystems business kit (`biz`).
+import { createPrompt } from '../../vendor/extensions/onboarding/index.js';
+
 const dollars = amount => '$' + Math.round(amount).toLocaleString('en-US');
 
 const REASONS = {
@@ -50,6 +52,7 @@ export function createBusinessUI({ parent, biz, wallet, pause, onClose = () => {
   const prompt = document.createElement('div');
   prompt.className = 'biz-prompt';
   parent.append(style, dialog, hud, prompt);
+  const promptView = createPrompt(prompt);
   const stamina = Object.assign(document.createElement('div'), { className: 'bar' });
   const staminaFill = document.createElement('i');
   stamina.append(staminaFill);
@@ -207,7 +210,7 @@ export function createBusinessUI({ parent, biz, wallet, pause, onClose = () => {
       pause(true);
     },
     close,
-    setPrompt(text) { if (prompt.textContent !== text) prompt.textContent = text; },
+    setPrompt(text) { promptView.set(text || null); },
     /** `fuel`: null or { litres, cost, perL } while a pump runs. */
     updateHud({ vitals, bag, fuel }) {
       const key = JSON.stringify([Math.round(vitals.stamina), vitals.buffs.map(b => b.id), bag, fuel && [Math.round(fuel.litres * 10), fuel.cost | 0]]);

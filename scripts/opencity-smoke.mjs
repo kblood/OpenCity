@@ -218,7 +218,7 @@ async function smokeLife(base) {
     return null;
   }, lanes);
   assert.ok(victim, 'an occupied car waited at a red signal');
-  await waitCity(() => document.getElementById('vehicle-action').textContent === 'carjack' &&
+  await waitCity(() => document.getElementById('vehicle-prompt').dataset.action === 'carjack' &&
     !document.getElementById('vehicle-prompt').hidden && window.__opencity.getState().traffic.drivers > 0);
   await capture('occupied-car');
   await page.keyboard.press('f');

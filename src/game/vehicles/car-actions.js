@@ -4,6 +4,9 @@
 // carjack pair) warped onto the car's interaction anchors (export/vehicles/*.anchors.json). The car's world transform is the
 // action frame, read every update, so a rolling car carries the action. Clips are authored for a -X door (all OpenCity
 // drivers sit at -X, right-hand drive); seats whose door is on +X play the mirrored bake.
+// B11 (moving cars): the locomotion blend also runs (idle / walk / run, feet matched to the ground speed) so the actor can
+// sprint alongside a rolling car, and while a running clip's `legs` curve is up the legs come from that same blend at
+// the root's WORLD ground speed (the action frame carries the root with the car), so the feet do not slide on the road.
 import * as AG from '../../vendor/extensions/anim-graph/index.js';
 import { prepareRig } from '../../vendor/extensions/avatar/rigdata.js';
 import { CLIPS, makeContext } from '../../vendor/extensions/avatar/clips.js';
@@ -34,8 +37,10 @@ export const actionTier = quality => (AG.TIER_NAMES.includes(quality) ? quality 
 
 /** Clip names per seat role. */
 export const ROLE_CLIPS = {
-  driver: { enter: 'enter', idle: 'driveIdle', exit: 'exit', jacked: 'jacked' },
-  passenger: { enter: 'enterPassenger', idle: 'rideIdle', exit: 'exitPassenger', jacked: 'jackedPassenger' },
+  driver: { enter: 'enter', idle: 'driveIdle', exit: 'exit', jacked: 'jacked',
+    enterRunning: 'enterRunning', exitMoving: 'exitMoving', jackRunning: 'jackRunning' },
+  passenger: { enter: 'enterPassenger', idle: 'rideIdle', exit: 'exitPassenger', jacked: 'jackedPassenger',
+    enterRunning: 'enterRunningPassenger', exitMoving: 'exitMovingPassenger', jackRunning: 'jackRunning' },
 };
 export const roleOf = seat => (seat?.data.role === 'driver' ? 'driver' : 'passenger');
 
@@ -46,6 +51,8 @@ const yawOf = q => Math.atan2(2 * (q[0] * q[2] + q[3] * q[1]), 1 - 2 * (q[0] * q
  *   actor.frame        { position, quaternion } world transform of the car (set with setFrame before update)
  *   actor.doorState    { doorFraction, steer } read by the anchors (the actual door fraction of the action's door)
  *   actor.walkTo(position, yaw)  walk the root to an approach point (actor.root holds the world root while walking)
+ *   actor.steer(position, yaw, speed)  place the root for this frame with locomotion at `speed` m/s (B11: the run
+ *                      alongside a rolling car, steered by the caller); actor.groundSpeed: the root's world ground speed
  *   actor.play(name, seat, opts) play a baked vehicle clip on a seat's anchors (mirrored for a +X door)
  *   actor.update(dt) ; actor.placement(outPosition, outQuaternion) ; actor.apply() writes the pose to the bones
  */
@@ -56,9 +63,12 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
   const approach = AG.createApproach({ walkSpeed: 1.55, turnRate: 6 });
   const binding = AG.bindCharacter(character);
   const yawQ = new Float32Array(4);
-  let skel, sm, animator, baked = null, tierName = actionTier(tier), seat = null, clip = null;
+  let skel, sm, move, animator, baked = null, tierName = actionTier(tier), seat = null, clip = null;
   const walkTarget = [0, 0, 0];
   let walkTime = 0;
+  // B11: steered locomotion speed (< 0: none), the root's world ground speed and the legs blend of running clips
+  let steerSpeed = -1, groundSpeed = 0, legsDt = 0, havePrev = false;
+  const prevRoot = [0, 0, 0], legPose = AG.createPose(), legParams = { speed: 0 };
 
   function build() {
     const rig = prepareRig(character.restHeads());
@@ -66,13 +76,35 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
     const context = makeContext(rig);
     const idle = AG.fromAvatarClip(CLIPS.idle, context, { skeleton: skel });
     const walk = AG.fromAvatarClip(CLIPS.walk, context, { skeleton: skel });
-    sm = AG.createStateMachine({ states: { move: { node: AG.blend1D({ samples: [{ clip: idle, at: 0 }, { clip: walk, at: walk.speed }],
-      param: 'speed', matchSpeed: true }) } }, params: { speed: 0 } });
+    const run = AG.fromAvatarClip(CLIPS.run, context, { skeleton: skel });
+    move = AG.blend1D({ samples: [{ clip: idle, at: 0 }, { clip: walk, at: walk.speed }, { clip: run, at: run.speed }],
+      param: 'speed', matchSpeed: true, maxRate: 2.4 });
+    sm = AG.createStateMachine({ states: { move: { node: move } }, params: { speed: 0 } });
     animator = AG.createAnimator({ skeleton: skel, stateMachine: sm, tier: tierName });
     baked = null;
     clip = null;
   }
   build();
+
+  /** World ground speed of the root and, while a running clip's `legs` curve is up, the locomotion legs at that speed. */
+  function runningLegs(dt) {
+    const p = animator.actionActive ? animator.runner.position : root.position;
+    if (havePrev && dt > 0) {
+      const v = Math.hypot(p[0] - prevRoot[0], p[2] - prevRoot[2]) / dt;
+      groundSpeed += (Math.min(v, 12) - groundSpeed) * Math.min(1, dt * 12);
+    } else if (steerSpeed >= 0) groundSpeed = steerSpeed;
+    prevRoot[0] = p[0]; prevRoot[1] = p[1]; prevRoot[2] = p[2]; havePrev = true;
+    const w = animator.actionActive ? animator.runner.curve('legs', 0) : 0;
+    if (w <= 0) { legsDt = 0; return; }
+    // the same blend the run-up used (its stride phase carries on), every tier: MINIMAL has no override layers
+    legsDt += dt;
+    if (!animator.changed) return;
+    legParams.speed = groundSpeed;
+    move.advance(legsDt, legParams);
+    move.evaluate(legPose);
+    AG.blendPose(animator.pose, animator.pose, legPose, Math.min(1, w), AG.MASKS.legs);
+    legsDt = 0;
+  }
 
   const actor = {
     character, frame, doorState, root,
@@ -87,6 +119,8 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
     get t() { return animator.actionActive ? animator.runner.t : 0; },
     get done() { return animator.actionActive && animator.runner.done; },
     get tier() { return tierName; },
+    /** World ground speed of the root (m/s), smoothed: what the legs of a running clip stride at. */
+    get groundSpeed() { return groundSpeed; },
     /** Bake the vehicle clips for this body (lazily; about 10-40 ms once per body). */
     actions() { return (baked ??= AG.bakeVehicleActions(skel)); },
     /** The character's body changed: re-measure (the next action re-bakes). */
@@ -106,7 +140,16 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
     setRoot(position, yaw) {
       root.position[0] = position[0]; root.position[1] = position[1]; root.position[2] = position[2]; root.yaw = yaw;
     },
+    /** B11: the caller steers the root this frame (a sprint alongside a moving car); locomotion plays at `speed`. */
+    steer(position, yaw, speed) {
+      approach.cancel();
+      actor.setRoot(position, yaw);
+      steerSpeed = Math.max(0, speed);
+    },
+    /** The action-space start root [x, y, z, yaw] of a clip on a seat (where a running entry begins beside the door). */
+    startRoot(name, forSeat, out = [0, 0, 0, 0]) { return AG.sampleMotion(actor.clipFor(name, forSeat), 0, out); },
     walkTo(position, yaw) {
+      steerSpeed = -1;
       if (animator.actionActive) animator.stopAction({ blend: 0.25 });
       clip = null;
       walkTarget[0] = position[0]; walkTarget[2] = position[2];
@@ -120,6 +163,7 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
     /** Play a vehicle clip on a seat. opts: from ({ position, yaw }), blend, speed, startAt, onEvent, leader, follow. */
     play(name, forSeat, { blend = 0.3, ...opts } = {}) {
       approach.cancel();
+      steerSpeed = -1;
       seat = forSeat;
       clip = actor.clipFor(name, forSeat);
       animator.playAction(clip, { anchors: forSeat.provider(doorState), frame, blend, ...opts });
@@ -134,11 +178,13 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
       }
       approach.cancel();
       sm.set('speed', 0);
+      steerSpeed = -1;
+      havePrev = false;
       clip = null;
       seat = null;
     },
     update(dt) {
-      sm.set('speed', approach.active ? approach.update(dt, root) : 0);
+      sm.set('speed', approach.active ? approach.update(dt, root) : Math.max(0, steerSpeed));
       if (approach.active) {
         // createApproach only reports arrival once the facing is within 0.25 rad, but inside its arrive radius it stops
         // turning short of the final facing (its align blend is not complete there): stopped at the point is arrived
@@ -148,6 +194,7 @@ export function createCarActor(character, { tier = 'HIGH' } = {}) {
         if ((near && approach.speed < 0.3) || walkTime > 8) approach.cancel();
       }
       animator.update(dt);
+      runningLegs(dt);
     },
     /** World placement of the animation root (ground point under the character, facing). */
     placement(outPosition, outQuaternion) {
@@ -180,7 +227,9 @@ export function playPair(leader, follower, { seat, leaderClip, followerClip, lea
   const lead = leader.clipFor(leaderClip, seat), follow = follower.clipFor(followerClip, seat);
   const grabJoint = follow.meta?.grabJoint ?? 'upperChest';
   follower.runner.exposeGrab(grabJoint);
-  leader.runner.exposeHand('rightHand');
+  // the hand that holds the follower (the running carjack leads with the near, left hand; a mirrored bake swaps it)
+  const hand = lead.meta?.hand ?? 'rightHand';
+  leader.runner.exposeHand(seat.side > 0 ? hand.replace(/^left|^right/, side => (side === 'left' ? 'right' : 'left')) : hand);
   for (const m of lead.markers) if (m.anchor === '@grab') m.source = () => follower.runner;
   leader.play(leaderClip, seat, leaderOpts);
   follower.play(followerClip, seat, { ...followerOpts, leader: leader.runner, follow: follow.meta?.follow ?? null });
@@ -192,8 +241,10 @@ export { yawOf };
  * A small pool of CharacterCreator puppets for the other person in a paired action (the occupant pulled out by the player,
  * an officer or thief pulling the player out). Created lazily in the background (createCharacter(look) -> Promise of a
  * character); take() returns null until one is ready, and the action falls back to its unpaired form.
+ * prepare(root) -> Promise: links the puppet's shaders and uploads its textures and buffers before it joins the pool, so
+ * the first carjack does not stall a frame on them (0.6-1 s on HIGH, B11).
  */
-export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM', dress = null }) {
+export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM', dress = null, prepare = null }) {
   const free = [], all = [];
   let loading = null, quality = tier, disposed = false;
   function preload() {
@@ -202,6 +253,8 @@ export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier
       if (disposed) { character.dispose(); return; }
       character.root.visible = false;
       character.root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+      await prepare?.(character.root).catch(() => {});
+      if (disposed) { character.dispose(); return; }
       const puppet = { character, actor: createCarActor(character, { tier: quality }), look: i % looks.length, busy: false };
       puppet.release = () => {
         if (!puppet.busy) return;

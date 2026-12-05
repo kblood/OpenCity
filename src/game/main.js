@@ -8,6 +8,7 @@ import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { reserveBusinessLots } from './business/lots.js';
+import { reservePlazaUnits } from './business/plaza.js';
 import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
@@ -23,12 +24,14 @@ import { createSocialLayer } from './social/index.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
+import { createQualityGovernor, initialTier, pixelRatioFor } from './auto-quality.js';
 import { prepareRoot, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
+import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
@@ -36,14 +39,16 @@ import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
+import { mountBuildLabel } from './build-info.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
-  'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'wanted-description', 'vehicle-action', 'combat-controls',
+  'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'wanted-description',
   'vehicle-engine', 'zone-status', 'vehicle-zones', 'tire-status', 'vehicle-tires',
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
+mountBuildLabel();
 const params = new URLSearchParams(location.search);
 const requestedBackend = params.get('physics');
 const preferredBackend = localStorage.getItem('opencity.physics');
@@ -69,12 +74,12 @@ async function start() {
   const preloadStart = performance.now();
   const physicsPreload = preloadPhysics(backend).then(() => performance.now() - preloadStart);
   const preferences = loadSettings();
-  const startLevel = qualityLevel(params.get('quality') ?? preferences.quality);
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
   reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
+  reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
@@ -89,6 +94,26 @@ async function start() {
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false; // Include shadow-pass draws when the cache refreshes.
   elements.game.prepend(renderer.domElement);
+  // P1: AUTO (the default) picks the start tier from the GPU and steps down while the game stays slow (auto-quality.js). A test
+  // page keeps the fixed MEDIUM default unless it asks for ?autoQuality=on; ?quality= or a chosen tier turns it off.
+  const testPage = params.get('test') === '1' || import.meta.env.VITE_OPENCITY_TEST === '1';
+  const autoAllowed = testPage ? params.get('autoQuality') === 'on' : params.get('autoQuality') !== 'off';
+  const isAuto = () => autoAllowed && !params.get('quality') && !QUALITY_NAMES.includes(preferences.quality);
+  const gpuName = (() => {
+    const gl = renderer.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    try { return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ''); }
+    catch { return ''; }
+  })();
+  const autoMemory = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('opencity.autoTier'));
+      return saved?.renderer === gpuName ? saved : null;
+    } catch { return null; }
+  })();
+  const startLevel = isAuto()
+    ? initialTier({ renderer: gpuName, cores: navigator.hardwareConcurrency ?? 8, memoryGB: navigator.deviceMemory ?? 8, remembered: autoMemory?.tier })
+    : qualityLevel(params.get('quality') ?? preferences.quality);
   // Debug-only leak tracing (scripts/t6a-b-leak-trace.mjs installs a setter first); no cost otherwise.
   if (params.get('trace') === '1') window.__opencityTrace = { scene, renderer, BufferGeometry: THREE.BufferGeometry, Texture: THREE.Texture, Material: THREE.Material, Object3D: THREE.Object3D };
 
@@ -121,7 +146,7 @@ async function start() {
   const host = createHost({ THREE, scene, renderer, camera, physics: physics.adapter, quality: startLevel, assetURL: p => new URL(p, document.baseURI).href });
   const scheduler = createSimulationScheduler();
   const navigation = createNavigation({ THREE, scene, scheduler });
-  let navigationHud, gamepad;
+  let navigationHud, gamepad, onboarding;
   const visibleAt = createVisibility(camera);
   const renderVisibility = createRenderVisibility(camera);
   const ambientEnabled = params.get('debug') !== '1' || params.get('ambient') !== 'off';
@@ -194,7 +219,8 @@ async function start() {
     const width = elements.game.clientWidth;
     const height = elements.game.clientHeight;
     if (!width || !height) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, settings.pixels));
+    renderer.setPixelRatio(pixelRatioFor({ width, height, deviceRatio: window.devicePixelRatio, tierRatio: settings.pixels,
+      budgetPixels: settings.budgetPixels }));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
@@ -204,6 +230,7 @@ async function start() {
   }
 
   function setTier(tier) {
+    governor.setTier(QUALITY_NAMES.indexOf(tier), gameTime());
     physics.setTier(tier);
     settings = QUALITY[tier];
     elements.quality.textContent = tier;
@@ -233,6 +260,16 @@ async function start() {
     level = next;
     host.setQuality(level);
   }
+
+  const governor = createQualityGovernor({ tier: startLevel, onStep(next, verdict) {
+    setQuality(next);
+    navigationHud?.invalidate();
+    try { localStorage.setItem('opencity.autoTier', JSON.stringify({ tier: next, renderer: gpuName })); }
+    catch { /* not remembered */ }
+    host.emit('quality:auto-step', { tier: QUALITY_NAMES[next], meanMs: verdict.meanMs });
+    vehicleMessage(`Low frame rate: quality lowered to ${QUALITY_NAMES[next]}. Esc › Settings to choose.`);
+  } });
+  governor.setEnabled(isAuto(), 0);
 
   function updateShadow(x, z, changed) {
     // sun.castShadow stays on for the tier (setTier). Toggling it at dusk and dawn changed the shadow count every
@@ -274,6 +311,7 @@ async function start() {
     fpsFrames = 0;
     if (!holdSimulation) { lastFrame = undefined; accumulator = 0; }
     perf?.pause();
+    governor.pause(gameTime());
   }
 
   function animatePlayerIdle() {
@@ -303,15 +341,17 @@ async function start() {
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
     setHudHidden(elements['drive-hud'], !vehicles.driver);
-    setHudHidden(elements['drive-keys'], !vehicles.driver);
-    setHudHidden(elements['walk-keys'], Boolean(drive));
     const hideInteraction = aiming || combat.dead;
-    setHudHidden(elements['vehicle-prompt'], !hud.nearby || hideInteraction);
-    if (hud.nearby) setHudText(elements['vehicle-action'], hud.nearby);
+    onboarding?.update(now, {
+      mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists',
+      nearby: hud.nearby, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      speed: Math.abs(drive?.speed ?? 0), aiming,
+      playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
+    });
     setHudHidden(elements['seat-prompt'], !hud.passenger || hideInteraction);
-    if (hud.passenger) setHudText(elements['seat-action'], `${hud.passenger.replace('-', ' ')} seat`);
+    if (hud.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${hud.passenger.replace('-', ' ')} seat)`);
     setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
-    if (hud.panel) setHudText(elements['panel-action'], hud.panel);
+    if (hud.panel) setHudText(elements['panel-action'], hud.panel[0].toUpperCase() + hud.panel.slice(1));
     setHudHidden(elements['cargo-prompt'], !hud.cargo || hideInteraction);
     if (hud.cargo) setHudText(elements['cargo-load'], `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`);
     setHudHidden(elements['passenger-prompt'], !drive || vehicles.driver);
@@ -365,6 +405,7 @@ async function start() {
     dirty = false;
     lastRender = now;
     renders++;
+    if (!captureViewer && !spectator) governor.frame(now);
     fpsFrames++;
     fpsSince ??= now;
     hudStart = perf && performance.now();
@@ -470,6 +511,7 @@ async function start() {
       const next = (level + QUALITY_NAMES.length - 1) % QUALITY_NAMES.length;
       preferences.quality = QUALITY_NAMES[next];
       saveSettings(preferences);
+      governor.setEnabled(false);
       setQuality(next);
       navigationHud?.invalidate();
     },
@@ -552,6 +594,7 @@ async function start() {
       return;
     }
     if (!combat || combat.dead || economy?.arresting) return;
+    if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
@@ -592,6 +635,7 @@ async function start() {
     clearTimeout(messageTimer);
     missions?.dispose();
     activities?.dispose();
+    onboarding?.dispose();
     input.dispose();
     navigationHud?.dispose();
     navigation.dispose();
@@ -712,13 +756,25 @@ async function start() {
       onPause: pauseGameplay,
       capture: openCapture,
       stats: () => activities?.rows() ?? [],
+      controls: { cards: () => onboarding?.cards() ?? [], restartTips: () => onboarding?.restartTips() },
       apply(key) {
-        if (key === 'quality') setQuality(qualityLevel(preferences.quality));
+        if (key === 'quality') {
+          governor.setEnabled(isAuto(), gameTime());
+          if (!isAuto()) setQuality(qualityLevel(preferences.quality));
+        }
         elements.game.style.setProperty('--hud-scale', preferences.hudScale);
         elements.game.dataset.reducedMotion = preferences.reducedMotion;
         navigationHud?.glyphs(gamepad?.using);
         navigationHud?.invalidate();
+        if (key === 'bindings') onboarding?.invalidate();
       },
+    });
+    // First-run tips stay off on test pages (smokes drive the game themselves) unless ?tips=on asks for them.
+    const tipsParam = params.get('tips');
+    onboarding = mountOnboarding({
+      parent: elements.game, bar: elements['hint-bar'], prompt: elements['vehicle-prompt'], preferences,
+      pause: pauseGameplay, gamepad: () => Boolean(gamepad?.using),
+      tips: tipsParam === 'on' || (!test && tipsParam !== 'off'),
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
@@ -888,7 +944,7 @@ async function start() {
           get character() { return player.character; } },
         on: host.on,
         world: world.inspect,
-        life: { getState: life.debug, spawnStopped: life.spawnStopped },
+        life: { getState: life.debug, spawnStopped: life.spawnStopped, trafficProbe: life.trafficProbe },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
@@ -899,6 +955,7 @@ async function start() {
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+          gunshot: combat.gunshot, resetAudioPeak: combat.resetAudioPeak, grantWeapon: id => combat.shop.grantWeapon(id),
           get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {
           const materials = new Set();
