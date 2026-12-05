@@ -34,3 +34,15 @@ Pure logic lives in `src/game/parking/kit/` (`slots.js` registry, `curb.js` run/
 
 ## Not done
 Parking garages (B9-1), lockpick variant, angled bays in front of shops (B9 sites not in this base: register them through `registerSlots`), real LOD2 meshes for the aster (silhouettes stand in).
+
+## Numbers (RTX 3080 Ti on this PC, 1280x720, standing on the downtown street, 6 s of frames after 15 s settle)
+| Tier | Parked cars off: median / p95 | First cut (every parked car a full model) | Final (real model only within 12/9/8/6 m + far silhouettes) |
+|---|---|---|---|
+| HIGH | 16.7 / 16.8 ms, 173k tris | 16.9 / 83.4 ms, 906k tris | 16.7 / 16.8 ms, 78 live cars, 500k tris |
+| MEDIUM | 16.7 / 16.8 ms, 149k tris | 16.8 / 33.4 ms, 689k tris | 16.7 / 16.8 ms, 60 live cars, 472k tris (measured with the 14 m threshold; 9 m is lower) |
+| LOW | 118k tris | 366k tris | 202k tris; frame times not usable, the PC was shared with other lanes (83 ms median with parking off too) |
+| MINIMAL | 74k tris | - | 156k tris; same caveat |
+
+HIGH went from 83.4 to 16.8 ms p95 with the far silhouettes. LOW and MINIMAL frame times need a rerun on a quiet machine; their triangle counts are dominated by the one or two real aster models within a few metres (aster has no LOD2, `_low` is ~80k tris), the same cost an ordinary traffic car has when close.
+
+Evidence: `docs/evidence/t2/` (before and after street shots per tier, HIGH break-in flow: prompt, window, alarm, seated, crash, back). Scripts: `scripts/t2-parked-shots.mjs`, `scripts/t2-parked-smoke.mjs`, `scripts/t2-profile.mjs` (use `--query=+parking=off` for the A/B).

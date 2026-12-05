@@ -77,9 +77,11 @@ try {
     record.alarmedCar = Boolean(target.alarmed);
     await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), target.id);
     await wait(() => !document.getElementById('vehicle-prompt').hidden, 10_000);
-    const prompt = await page.evaluate(() => document.getElementById('vehicle-action').textContent);
+    const prompt = await page.evaluate(() => document.getElementById('vehicle-prompt').dataset.action);
     step('prompt', { text: prompt, car: target.id, alarmed: target.alarmed });
     assert.match(prompt, /break in/i, 'locked cars offer a break-in');
+    const shown = await page.evaluate(() => document.getElementById('vehicle-prompt').textContent);
+    assert.match(shown, /Break into the car/, 'the prompt text is rendered');
     await page.evaluate(({ eye, look }) => window.__opencityTest.clearLookAt(), STREET);
     await shot('2-prompt');
     const heatBefore = (await page.evaluate(() => window.__opencityTest.wanted())).heat ?? 0;
