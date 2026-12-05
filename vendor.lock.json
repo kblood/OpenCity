@@ -5,13 +5,20 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4"
+      "commit": "9156ec7c25c114c8bf1edae27410418dc6197adc"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
       "commit": "dc664c07cb10b3e8da3b79d510dfd0e80f7a13e7",
       "licence": "MIT snapshot",
       "via": "NightfallContractsWebXR character-cc: GameSystems extensions/character-cc/sync_cc.mjs"
+    },
+    "CreatureKit": {
+      "repo": "https://github.com/kblood/creature-kit.git",
+      "ref": "main",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "licence": "MIT",
+      "via": "tools/animals-bake.mjs bakes public/animal-assets from it"
     }
   },
   "extensions": {
@@ -69,10 +76,10 @@
       }
     },
     "character-cc": {
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "d912a6b7e97d7cd3d4428f96fa2745392e824530aff88adb0a8f26e43b08ad1e",
+        "avatar.js": "3d26d54f25b83792ecc5a9d336055e8ed2afc82c0a4cb1c8816cc39c41d9ea7c",
         "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
         "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
         "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
@@ -132,36 +139,36 @@
       }
     },
     "hitreact": {
-      "commit": "f8554f85828eea9d5e5fe7b76cdea544f991068f",
+      "commit": "75c1b35f7eb39cad5c4ea9dca811dcb1804d7b6a",
       "files": {
         "config.js": "5b40b2956aadd4fec9ea14761461efac76b48dd8452ca5e607cd8a788b0abf13",
         "index.js": "cffc5a5fd13b6eee00e5e8adbce819c07bd0d453ff25fd2d6c3e7978b7ff1acb",
         "pose.js": "c80893c702ed3c6e4ca6e0af9519c3af410fb9e9f0e8e17ded7f863e3b2bde62",
-        "ragdoll-driver.js": "73e9546c8c77e16455dadaa9f29c2e5d659cd4622c803f7e46e3ce50944bf1fe",
+        "ragdoll-driver.js": "2cd4a7a15309c458c167f1aaa21b6784d171a844bc7b1a18f12c366f15c5e597",
         "ragdoll.js": "ec902a368606608b1b1346dc1e311095951c16b7d35850801ed44793354e08b2",
         "reaction.js": "826804c46de6c3b204b6c7e058aa59dbb4c2ee0afbcd8526694d5695ec409eef",
-        "three-layer.js": "6db4802123139ffdf5f5e0eee543cdc2cb5312a16c38d1e19751da34b48b5470"
+        "three-layer.js": "42c70a501c588de4b581234a89dce26dcf63972baee986c7f3671d9d539fb98e"
       }
     },
     "vehicle": {
-      "commit": "2a1cf0d5a1e3dbb05d1b77753f7fa2f692e79887",
+      "commit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "b2653a7fd14ab7ec2c096524eca29e9b3d58c42fdf634ba7a783cbcbffb26eb8",
+        "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
         "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
-        "schema3.js": "b1070a763046cb652ea8d9a0c66de4b1533ab90a8c7faacd7c49470d6d9d5db2",
+        "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
     "vehicle-dynamics": {
-      "commit": "10b883f6d9655a5dddf125a6be36f7b08e6c9ca0",
+      "commit": "84169232f831c2a36a71fa4a997a562255dbade5",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "3c0060ecaf24dbe02b8d0719ed2cab40af3bbf9388d4cf58b277996b64c012ec",
+        "index.js": "cad9c248121d0a1e6fbc16e020c4592f47a714cf9c571a82c26352593b84b73b",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
@@ -256,15 +263,15 @@
       }
     },
     "anim-graph": {
-      "commit": "d37f851acfb2b3a4bbef450be477bee24d3e07a1",
+      "commit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83",
       "files": {
-        "action.js": "22521b71ec8e6dc131687127ac39b748722aa09a6e2e7204ad95c0c0a5fabcec",
+        "action.js": "a6057a4fb4c53723761297549664a839784b5babf178bee0e81a2cb5b4d4c998",
         "additive.js": "9c7fb3a72b00b958b0d2851a21da512584b2a2a3e5ff2ee71d2b9d14ba3b7789",
         "approach.js": "d0b0e019706e16da5f748e38a3477c8792821b614c254db21b88c805d203bb15",
         "clip.js": "ed0d2e2dc1e26ebe5d20e1af9bd0f7b542985d56fa55c9c4e66e581b99324734",
         "graph.js": "1925328bd7c31415f6650c49c279796a5d61be569aac2fbcd0a687726afb7316",
         "ik.js": "f39f6bb30129a9d3bbd5cd9bf5e09d6e4a485f7aee11a10bc85f18422ee5e6a1",
-        "index.js": "49c9bd001570752b03e79277ffd47b25cde7edac6a1a70c91d728adca5a7ca33",
+        "index.js": "94d6bd971f64ad64b1e2f95b6ebb147a999d55abe76de532ad3b710a6f8a6621",
         "inertial.js": "f936f60407c31f752fee8e799a0ceceb6b63a8f6f77ba11bf8be0f85fd06847f",
         "keyed.js": "8179de6676b255f640e29a04639830a7ca66737eff17d0dbc43366687d0a1e0f",
         "limits.js": "4ae57e3fd9bdaa5bbb84d1fa976349694497855b4c82620cbb4aa5fce7672f1d",
@@ -276,7 +283,7 @@
         "state-machine.js": "c37d8db7123a0d3d4ebffcab10a2a92986044c33d51bcd82c8a74bca2ab26f5e",
         "three-binding.js": "4e4479b3aa906edf60ba189af866f2aa7e570d8b89f64ed4925ba9660e6b67ca",
         "tiers.js": "84d92e11e84937aadb7a7d6ad2cf4ea05a671e5f06ca658658c9a1a577afa5ec",
-        "vehicle-actions.js": "0e0375c0913f95359171e7d53fad6606430217aae60bcf91b8561c376943973f",
+        "vehicle-actions.js": "417cb80adbf71bcdbb14805ee40d175bb0571e9ff88e03219273a561fb268afc",
         "warp.js": "25d741b6c7ca641419cb3bfe863a5fbe16e0474cab5024deb0d7bd93f8024617"
       }
     },
@@ -311,17 +318,49 @@
       }
     },
     "weather": {
-      "commit": "d354e1c4567de055f618af19118db1b238097884",
+      "commit": "9156ec7c25c114c8bf1edae27410418dc6197adc",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
         "index.js": "75786fe871a6fa27cce0638fcbdc5cb4b38b083ba7177838cc401e38eea4599c",
-        "presets.js": "4f35a80c22aaaf5d169843659843ed115a07430036c58d0182ece030c345abc3",
+        "presets.js": "daca384c6040d274f4de14b323f05e3d80d9c1b4a18dde34c52fdc2e5f9ea06c",
         "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
         "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
-        "three-precip.js": "a28ccb00a5bad370493e437c88891b281d3475a0c2dcb3a6674833c068ec8662",
-        "three-wet.js": "868c3bcb4441a9366144bec99e3e2b759348bb94df62572f9f5b64bc4a7f111c"
+        "three-precip.js": "5f2513876cab93814db1c7c89b2fa8b7cfe70d8c93481fa9efd2b5207489149d",
+        "three-wet.js": "59f6d8737c2df243ea10343bf94d91ccdba10c4b4e8035926510ae22a142f190"
+      }
+    },
+    "perception": {
+      "commit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
+      "files": {
+        "core.js": "7bca3ef91a3d6d6f42c5f010b1f3f6ed01813370e3ff852b4ca5d60e16bb9b60",
+        "index.js": "2af3a2d2731327ef50d3bcb1ba6549ee40354afce4a8f74d4535309a2953ea8c",
+        "spatial.js": "39e667a2b11c70eb349f73423c54b16d34e4fa09798c2b4694eb7cadd81b7616",
+        "stimuli.js": "def670e63ed6550c19987e58955a6b58afc8428d6444e8e2212d3bb32f408b31"
+      }
+    },
+    "social": {
+      "commit": "d1bafd6a1ecaafafddd95b4c3cd035e685cbd86e",
+      "files": {
+        "conversation.js": "207fd16f4bde63416834fca4b6bb01050b713912e207ad47ae83c36bc7989210",
+        "follow.js": "d69b0427c0d1a96bcaee5cf5c614acd112fab577dd70b75fefe86a4c510530ab",
+        "index.js": "d262cbde8e0680b1e0e065d4594971ff7cdd5ceb744a05185b2d41db4fb5a023",
+        "initiative.js": "c7d2a671477365f4e4fc367a1be9aa287c15d54a8399c1c09edc6d4ee24e4f02",
+        "interaction.js": "3abb8dddcd25126808065bed3a4ec839d1fab937f6ed35a199d0d9fbcfe95f3b",
+        "memory.js": "f80ec9c433ff9cfba5ec7c78ccac73908856710b74a94b8672b981de66dd603c",
+        "temperament.js": "fb345d2a04f7351c5d62fcd964085db751b8eaba5cca93e9be14618c9d7a0311"
+      }
+    },
+    "barks": {
+      "commit": "91cfd9d01613a402ae895d19868c8a65ee965614",
+      "files": {
+        "categories.js": "a0733983ce380605a8461e569ba4ad6a5429368417dd80ba51f999231a5b9597",
+        "index.js": "73b490b679cba2f73a24066637b41522b21a7208bda3e41209ebd4940b11c6bc",
+        "manifest.js": "29f89bb443ba02d9c2b0dec2402cffce38fcedc8c2de673d65a9fdd3fd9dbd8a",
+        "scheduler.js": "c45e0777c32084fcb13179c66e220abf59583c84d3d929c7bff6a675249decbe",
+        "voices.js": "b48928839ff39cec56b67bef59b4cda7212069863ab36d27009b79d665126963",
+        "web-audio.js": "0081f54660206f397f79b6c0be2aa1cc3b39b19c2443b275b8f6b6e476d4f73f"
       }
     },
     "business": {
@@ -343,13 +382,82 @@
       }
     },
     "weapon-pose": {
-      "commit": "1b09bf3f5845139b47521240fc6f6cf32f93bb3e",
+      "commit": "f4c0f0af93c220c3e181d6b8f1d0c791d723be09",
       "files": {
-        "classes.js": "1fb176323788cc310e4cb01ed7aea54d82fea37771cbd78d9f30896d34a413e6",
+        "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "c919a7068a5c92699886cc2b7b7395b05b88d2dd881cd4c72e594c378582e689",
+        "layer.js": "47a15428fe55aca8b994722f3c9cffa65e1b228f299657a64960d790220249be",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
+      }
+    },
+    "transit": {
+      "commit": "61c8e63ae4f8d5d5bf43efc5f5a298eae0a8c05b",
+      "files": {
+        "blocks.js": "0a7113590c6fecc6740ea48e6fa54adf3229041fe9e5a9b9297741eb9bc54fa3",
+        "data.js": "c70c637a334e34b6cd0f24f0ee2e0c1f8c7beabdc7e0ea41e2038f7fec8b33f5",
+        "fares.js": "1ae5738718c48db44e98da719e657dc1400617adf0f04c37e49037c9021edb30",
+        "index.js": "919a3d64b5280345e359caa46a4efadc646a03c2040066fd12c5224e27239a52",
+        "motion.js": "89e651701aa7ab39f6e94f706a9f5ec446670774ce439f5d5d7f90cf6f5e3dc8",
+        "path.js": "825d7af38fa79d474885c3fad272ebfb01ce84ec1f74e9fdc359ef17d68bad77",
+        "profile.js": "967a8753b377ecb14e8c8bf979326e6b4fb60df4f694ce3d7a0d787200a89865",
+        "queues.js": "68da1ac67e5b90ef6bcc95a90287cae3ae24263ef64dbc3c3662e6011ad52bf7",
+        "random.js": "65fe564a2dfd710629874f510cd7435b44994da47b64471897ea91ff26fa6897",
+        "service.js": "f51e6ded0cd7ff449dd19e0986cfd34a78ef5048d1bcf863cbad917d53ec10ff",
+        "shift.js": "3c02d24e9764e08909e7056285094ae9760f7020792a0138c5c3b86225c32eb8",
+        "system.js": "121f62e7fa41359b9b1426108fc4d3c38630be10a0cf22cb38cda1d3313be655"
+      }
+    },
+    "water": {
+      "commit": "9ddaf17627dcc84de322dca9feae9bd5aa2b7728",
+      "files": {
+        "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
+        "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
+        "core.js": "f30d00f5af0c45c54c0a07c0718cfda6f5625d6e620e7295aa60616d4da00481",
+        "index.js": "a8cbc3b307f7db17500781bfe1465949dfe44a945d87f12570ebf8c0a1a2f662",
+        "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
+        "swim-clips.js": "dc6a7af3ae37630afae23d9471acc2705cab114bd083b467feee6e99d5eb0e07",
+        "swim.js": "9a06e11ff5c9ca4e7526273db41553483b323b26003890a8db3fad30116675b6",
+        "three-bed.js": "9f85161b2b6660a3f125508177408bddb7da93106adfe1d682196af013f12a95",
+        "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
+        "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
+        "three-surface.js": "dc1bdcf8e7d9b0327ddde28805cc3c66f62d5d5a6726abf80e090e26dc53e8c9",
+        "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
+      }
+    },
+    "fauna": {
+      "commit": "9f2ab5f83f100c6ac535c73f4c7e0b3fb2b7d5cd",
+      "files": {
+        "core.js": "7982a1eed1e5ba7da768653b967125d0573b72ce3e8ad0d2462dd27a63e42c0e",
+        "flock.js": "20a0b663808540eca9d07cedee574ffa13fc44d000b4022d06042623c01ec66c",
+        "index.js": "f1a495ee60937a6240466ca53004b2d717081e61ee7083d1b5a7f922b64c88e7",
+        "population.js": "490db58161d65a768e1f717724300ee214a3a4dc20f2b352d38e7d93866dabee",
+        "rng.js": "5fd50ed77db6d5e18905236de67e0165ff4db71efc09eb3c0dc3b2760e2dd39f",
+        "species.js": "ec5e62ba4bc60b4caa98e78449628d060c4a3afc217f010f9eb657b76e0d82fb",
+        "temperament.js": "077f93ff1e99176de982b5058d491e68f516ee6734f4de7c08380afc5a29a6cc",
+        "zones.js": "775421f43adb11f31fa1ff0ad86ac7cba79b69eadf615431953911980e31d29f"
+      }
+    },
+    "buildings": {
+      "commit": "48bf13f89785318931fcd11714f0d554baf17f1c",
+      "files": {
+        "README.md": "78121dbad6d1332bef568044ec9ae1cf945b5558d6f1e9ed78cbf2361c04b2da",
+        "catalog.js": "ed6171ce94214b044e19a2c546169e3efdb3695f29ab75ab7b2fd69cc425be68",
+        "generators.js": "29309f2603accbc5720f12f8da92e1327edb2e05791a07046eb908df25e57b95",
+        "grammar.js": "5c31fd337a421af5684c7661065341bf2155e8667042b4bad63ff5e56e34f201",
+        "index.js": "46f9b086b73e15a1390d7d4e6518a2cfba097639b7b12cfafd3eda622045ca5c",
+        "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
+        "names.js": "c9348e38c5596cfd10f873015b49e0341a97bb5414509bba0c620b2fb284dc8e",
+        "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
+        "runtime.js": "9f728cafef64d5c0fba04d0e80a1bd90d4a2236a3dd652ad4c815903c471d5c3",
+        "signs.js": "085f1b3465cc55d4a23673a323df9c521e555fadf6c92945697b0c990a124eb6"
+      }
+    },
+    "garages": {
+      "commit": "be249a548b061d6792e0e5ce15c6e3e7009c4c3b",
+      "files": {
+        "README.md": "ce17b07d11c5fec6dc58b3cd26154f2cdeefe6e6b9c317e140438fffefa798d7",
+        "index.js": "f31d840fb2e674935dcc6f16effd4315e6844168dd46e396874e22991af578a2"
       }
     }
   },
@@ -455,6 +563,28 @@
         "hair_ponytail01.glb": "944efb6fb4bc223017697d4838ba27ec95c58866f2c98eac661e32f50467ebed",
         "hair_short02.glb": "eb341c197acf3948dac1f41f7722e9dad31018149541504a13ebcc8b6aa9d5aa",
         "hair_short04.glb": "ee2b27b2a004297ed5150edb7f6dc321e22cb87a30b5b7dcea582e1cf4789598"
+      }
+    },
+    "public/animal-assets": {
+      "from": "creature-kit real species (CC0-1.0), baked by tools/animals-bake.mjs",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "files": {
+        "cat-black-4.glb": "0b7c5f094f700fe8cc655dd87793c1710fae21e6e767d37ad2ec366003540df6",
+        "cat-brown-tabby-1.glb": "06c28f4c768c4d0ea17eb144fc8fe5c69726c699e52943fbd9dba48d7e9ae0d7",
+        "cat-ginger-3.glb": "8a7998bf17b466e34a3ebfc35c56ba82076f20e0135380f1190e5d1406800e04",
+        "cat-grey-tabby-2.glb": "ef73378fa396dfefc3fc2be996d79d54caef4cf2b35a7aa4620d5f6e2f7e0fcd",
+        "cat-tuxedo-5.glb": "730dc9c813479a3c9f155b96b3646e0503806eddc5519663e07aa2ad8352a664",
+        "cat-white-6.glb": "2ee7880585a821d990142165f5fcfdea86630e81caa1e665a8cc4604a96c7cd5",
+        "dog-beagle-2.glb": "902979ae3d7f51ce175c4c338ceeee22bd3f4bb26523852373547e4031b43099",
+        "dog-border-collie-3.glb": "bb46b0b2359d4a324352dd8afabcaf022c1318ddf49d6ca90e35e674cc692b49",
+        "dog-dachshund-9.glb": "e7015cd91019a94f93ce8a73d554d4b907c66a3da6ce0a7b5f621dd6617119af",
+        "dog-german-shepherd-7.glb": "685edeccdcafdb3c897b06e005a7c4e0da137c39d9f63f106d59a9bc79e0c9b5",
+        "dog-husky-8.glb": "5e08159c7280eeb4ba740ba8e5f021c05a80ec0ce0a158bcda5480f640051621",
+        "dog-jack-russell-1.glb": "c8c45961ac3078e6c94c63fa6f70da854fb8aff64e17aff70c0047aace543acb",
+        "dog-labrador-black-5.glb": "99fe4c5eed525813ea780d01f17a2ce32df3570b30eefe18bb826e5bf2afc4bd",
+        "dog-labrador-chocolate-6.glb": "67ff33414eadd9925170c3ff0f04dc5e13e5e9b9c428a32f1523b6f10480630b",
+        "dog-labrador-yellow-4.glb": "3b23bdb087fbeda7ee0a4f056275f1e13dafb488203db2cc15a597576965e588",
+        "manifest.json": "4f2360ab3fa1ce5fe2057046ad148ceddb54b9a7c20f4904cde40fccea32804e"
       }
     }
   }

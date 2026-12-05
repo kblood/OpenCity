@@ -3,6 +3,8 @@ import { DISTRICTS } from '../city/districts.js';
 const markerIcons = {
   'race-start': ['⚑', '#a8e8ff'],
   'race-gate': ['◇', '#72d9fc'],
+  'transit-bus': ['B', '#ffb54a'],
+  'transit-metro': ['M', '#7cc6ff'],
   'taxi-stop': ['T', '#ffd383'],
   'taxi-drop': ['T', '#96e9c2'],
   'emergency-ambulance': ['+', '#7be6d6'],

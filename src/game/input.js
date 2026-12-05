@@ -106,7 +106,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     onKeyboard();
     const code = codeOf(event);
     if (code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ'].includes(code)) {
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ', 'Digit4', 'Digit5', 'Digit6'].includes(code)) {
       // F is also read as held: holding it in a moving car bails out (B1)
       if (code === 'KeyF') keys.add(code);
       if (!event.repeat) onAction(code, event.shiftKey);
@@ -118,6 +118,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       return;
     }
     if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
+      if (code === 'KeyC') keys.add(code); // C15: C is also held: it dives while swimming
       if (!event.repeat) onAction(code);
       return;
     }

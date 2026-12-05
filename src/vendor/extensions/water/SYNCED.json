@@ -1,0 +1,19 @@
+{
+  "source": "GameSystems/extensions/water",
+  "gameSystemsCommit": "9156ec7c25c114c8bf1edae27410418dc6197adc",
+  "extensionCommit": "9ddaf17627dcc84de322dca9feae9bd5aa2b7728",
+  "files": {
+    "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
+    "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
+    "core.js": "f30d00f5af0c45c54c0a07c0718cfda6f5625d6e620e7295aa60616d4da00481",
+    "index.js": "a8cbc3b307f7db17500781bfe1465949dfe44a945d87f12570ebf8c0a1a2f662",
+    "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
+    "swim-clips.js": "dc6a7af3ae37630afae23d9471acc2705cab114bd083b467feee6e99d5eb0e07",
+    "swim.js": "9a06e11ff5c9ca4e7526273db41553483b323b26003890a8db3fad30116675b6",
+    "three-bed.js": "9f85161b2b6660a3f125508177408bddb7da93106adfe1d682196af013f12a95",
+    "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
+    "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
+    "three-surface.js": "dc1bdcf8e7d9b0327ddde28805cc3c66f62d5d5a6726abf80e090e26dc53e8c9",
+    "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
+  }
+}

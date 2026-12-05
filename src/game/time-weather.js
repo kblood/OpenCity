@@ -64,7 +64,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
 
   return {
     direction,
-    system, wet, precipitation, env,
+    system, wet, env, particles: precipitation,
     get density() {
       const day = 0.62 + 0.38 * smooth(Math.sin((hour - 6) / 24 * TAU), -0.55, 0.52);
       // People stay indoors in bad weather: up to a third fewer on the street in a storm.

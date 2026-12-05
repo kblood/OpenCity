@@ -1,0 +1,16 @@
+{
+  "source": "GameSystems/extensions/weather",
+  "gameSystemsCommit": "9156ec7c25c114c8bf1edae27410418dc6197adc",
+  "extensionCommit": "9156ec7c25c114c8bf1edae27410418dc6197adc",
+  "files": {
+    "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
+    "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
+    "index.js": "75786fe871a6fa27cce0638fcbdc5cb4b38b083ba7177838cc401e38eea4599c",
+    "presets.js": "daca384c6040d274f4de14b323f05e3d80d9c1b4a18dde34c52fdc2e5f9ea06c",
+    "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
+    "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
+    "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
+    "three-precip.js": "5f2513876cab93814db1c7c89b2fa8b7cfe70d8c93481fa9efd2b5207489149d",
+    "three-wet.js": "59f6d8737c2df243ea10343bf94d91ccdba10c4b4e8035926510ae22a142f190"
+  }
+}

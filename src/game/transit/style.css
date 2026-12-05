@@ -1,0 +1,28 @@
+.transit-hud {
+  position: absolute;
+  bottom: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(36rem, 80vw);
+  padding: .5rem .85rem;
+  border-left: 3px solid #ffb54a;
+  background: #10191dec;
+  color: #f4efe3;
+  text-align: center;
+  pointer-events: none;
+  z-index: 4;
+}
+.transit-hud div:first-child { font-weight: 650; }
+.transit-hud div:last-child:not(:empty) { margin-top: .25rem; color: #ffd9a0; font-size: .92em; }
+.transit-fade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity .18s ease-in;
+  pointer-events: none;
+  z-index: 6;
+}
+.transit-fade[data-on="1"] { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .transit-fade { transition: none; } }

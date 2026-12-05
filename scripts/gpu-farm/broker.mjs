@@ -5,7 +5,9 @@
 // Security: submitting, cancelling and reading results is loopback-only. Runner calls are accepted from private LAN
 // addresses only, and every runner write is fenced by the claim token of the job it holds. With `secret` in the
 // config, every call must also send it. The broker never executes anything.
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { homedir, hostname } from 'node:os';
 import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -49,12 +51,13 @@ async function handle(req, res) {
   const local = loopback(address);
   const parts = url.pathname.split('/').filter(Boolean);
   const token = url.searchParams.get('token');
-  queue.reap();
+  reap();
 
   if (req.method === 'GET' && url.pathname === '/health') {
     const counts = {};
     for (const job of queue.jobs.values()) counts[job.status] = (counts[job.status] ?? 0) + 1;
-    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), jobs: counts });
+    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
+      lastStall: queue.lastStall ?? null });
   }
   if (req.method === 'GET' && url.pathname === '/runners') return send(res, 200, queue.liveRunners());
   if (req.method === 'GET' && url.pathname === '/jobs') {
@@ -67,7 +70,7 @@ async function handle(req, res) {
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
     const until = Date.now() + Math.min(Number(runner.waitMs ?? 15_000), 25_000);
     for (;;) {
-      queue.reap();
+      reap();
       const job = queue.claim(runner);
       if (job) {
         mkdirSync(jobDir(job.id), { recursive: true });
@@ -162,11 +165,51 @@ async function handle(req, res) {
   if (req.method === 'POST' && parts[2] === 'done') {
     const result = await readJson(req);
     const files = (result.files ?? []).map(rel => safeResultPath(rel, job.repo)).filter(Boolean);
-    queue.finish(id, token, { exitCode: Number.isInteger(result.exitCode) ? result.exitCode : 1, files, error: result.error, durationMs: result.durationMs });
+    queue.finish(id, token, { exitCode: Number.isInteger(result.exitCode) ? result.exitCode : 1, files, error: result.error, durationMs: result.durationMs,
+      vendor: result.vendor });
     appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} finished on ${job.ranOn}: exit ${job.exitCode}\n`);
     return send(res, 200, queue.view(job));
   }
   return send(res, 404, { error: 'not found' });
+}
+
+// Runner watch: a runner silent for 2 min (no claim poll, no job heartbeat) is reported once, in the broker log and
+// through the logger skill's client (pi-api central log store) when it is installed; again when it comes back.
+// The logger is `alertLogger` in the config, OPENCITY_GPU_FARM_LOGGER, or ~/.claude/skills/logger/log.js. Its own
+// env (PIAPI_URL, PIAPI_TOKEN) holds the endpoint and token. It runs with fixed arguments, never a shell.
+const loggerScript = [config.alertLogger, process.env.OPENCITY_GPU_FARM_LOGGER, join(homedir(), '.claude', 'skills', 'logger', 'log.js')]
+  .find(path => path && existsSync(path));
+const lost = new Set();
+function alert(level, event, message, meta) {
+  console.log(`${new Date().toISOString()} gpu-farm broker: ${message}`);
+  if (!loggerScript) return;
+  execFile(process.execPath, [loggerScript, level, '--source', 'gpu-farm:broker', '--event', event, '--project', 'opencity',
+    '--host', hostname(), '--message', message, '--meta', JSON.stringify(meta)], { timeout: 20_000, windowsHide: true }, () => {});
+}
+function watchRunners() {
+  const stale = queue.staleRunners();
+  for (const runner of stale) {
+    if (lost.has(runner.machine)) continue;
+    lost.add(runner.machine);
+    alert('warn', 'gpu-farm.runner.lost', `runner ${runner.machine} (${runner.gpu ?? '?'}) not heard from for ${runner.silentS} s`, runner);
+  }
+  for (const machine of lost) {
+    if (stale.some(runner => runner.machine === machine)) continue;
+    lost.delete(machine);
+    if (queue.runners.has(machine)) alert('info', 'gpu-farm.runner.back', `runner ${machine} is back`, { machine });
+  }
+}
+setInterval(watchRunners, 30_000).unref();
+
+// A reap that finds the broker did not run for a minute (this PC paging hard, or asleep) has already given every queued
+// job and claim a fresh grace period (JobQueue.reap); say so, since lanes see it as "the broker stopped answering".
+let stallsReported = 0;
+function reap() {
+  queue.reap();
+  if ((queue.stallCount ?? 0) === stallsReported) return;
+  stallsReported = queue.stallCount;
+  const { ms } = queue.lastStall;
+  alert('warn', 'gpu-farm.broker.stall', `the broker did not run for ${Math.round(ms / 1000)} s (this PC stalled or slept); queued jobs and claims keep a fresh grace period`, queue.lastStall);
 }
 
 const server = createServer((req, res) => {
@@ -187,4 +230,4 @@ server.listen(config.listen.port, config.listen.host, () => {
   writeFileSync(join(config.spool, 'broker.pid'), String(process.pid));
   console.log(`gpu-farm broker: listening on ${config.listen.host}:${config.listen.port}, spool ${config.spool}`);
 });
-setInterval(() => queue.reap(), 15_000).unref();
+setInterval(reap, 15_000).unref();

@@ -1,0 +1,528 @@
+import { Quaternion, Vector3 } from 'three';
+import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
+import { COLLISION } from './physics.js';
+import { wheelHub } from './vehicles/trace.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
+
+const length = (value, min, max) => {
+  if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
+  return value;
+};
+
+export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
+  const { x, z } = city.blocks.find(block => block.plaza);
+  const ground = city.grid.curb;
+  const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
+  const fixtureIds = new Set();
+  const trafficIds = new Set();
+  const intervals = [];
+  const buildings = city.blocks.flatMap(block => block.buildings);
+  let lastFrame, tracking, crossingStart;
+  let benchmark, view;
+  // Short straight legs between junctions keep normal traffic in view without crossing its path.
+  const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
+
+  function drivingLeg(car) {
+    hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
+  }
+
+  function spawn(position = at(), options) {
+    const id = hooks.vehicles.spawn(position, options);
+    fixtureIds.add(id);
+    return id;
+  }
+
+  function approach(id, seat = 'driver', extra = 0.27) {
+    const { entry, exit } = hooks.vehicles.entry(id, seat);
+    const out = new Vector3().fromArray(exit).sub(new Vector3().fromArray(entry)).normalize();
+    player.teleport({ position: new Vector3().fromArray(entry).addScaledVector(out, extra).toArray(),
+      yaw: Math.atan2(-out.x, -out.z) });
+  }
+
+  function enter(id, side) {
+    approach(id, side);
+    if (!vehicles.toggle() || vehicles.current?.id !== id) throw new Error(`Could not seat the player in ${id}`);
+  }
+
+  function damage(id, amount) {
+    const hit = { point: hooks.vehicles.read(id).position, localPoint: [0, 0.85, 2.2], normal: [0, 0, 1] };
+    vehicles.damageBodies([{ id, hit, amount, cause: 'fixture' }]);
+  }
+
+  function tip(id, orientation) {
+    if (!['roof', 'side'].includes(orientation)) throw new RangeError('Expected roof or side');
+    const angle = orientation === 'roof' ? Math.PI : Math.PI / 2;
+    const [x, y, z] = hooks.vehicles.read(id).position;
+    hooks.vehicles.pose(id, { position: [x, y + (orientation === 'roof' ? 1.39 : 1.02), z],
+      quaternion: [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+  }
+
+  function reset() {
+    if (combat.dead) throw new Error('Wait for the hospital respawn before setting up another scenario');
+    vehicles.respawn(city.spawns.player);
+    for (const id of trafficIds) lifeTest.remove(id);
+    for (const id of [...fixtureIds, ...trafficIds]) hooks.vehicles.remove(id);
+    fixtureIds.clear();
+    trafficIds.clear();
+    lifeTest.wanted(0);
+    hooks.clearEmergency();
+    hooks.resetPeople();
+    hooks.combat.reset();
+    vehicleMessage('');
+    intervals.length = 0;
+    lastFrame = undefined;
+    tracking = undefined;
+    crossingStart = undefined;
+    benchmark = view = undefined;
+    wake();
+  }
+
+  const lifeTest = hooks.life;
+  hooks.crossingStarted = (id, intersection) => {
+    crossingStart ??= { id, intersection, phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection) };
+  };
+  const setups = {
+    'emergency-patient'() {
+      const position = [7.2, ground, -24];
+      const [person] = hooks.placePeople([position]);
+      player.teleport({ position: [7.5, ground, -31], yaw: 0 });
+      return { person, aim: [position[0], position[1] + 1.24, position[2]] };
+    },
+    'emergency-fire'() {
+      const car = spawn([4.3, 0, -25], { modelId: 'vireo_coupe', yaw: Math.PI });
+      hooks.vehicles.setDamageStage(car, 'dark');
+      player.teleport({ position: [6.9, ground, -34], yaw: 0 });
+      return { car, aim: [4.3, .81, -26.96] };
+    },
+    'perf-idle'() { return { position: city.spawns.player.position }; },
+    'perf-walk'() {
+      const start = at(-4, -11);
+      player.teleport({ position: start, yaw: 0 });
+      benchmark = { walk: start };
+      return { position: start };
+    },
+    'perf-drive'() {
+      const car = spawn(drivingStart);
+      enter(car);
+      drivingLeg(car);
+      benchmark = { drive: car };
+      return { car, position: drivingStart };
+    },
+    'perf-firefight'() {
+      player.teleport({ position: at(0, -8), yaw: 0 });
+      const cars = [spawn(at(-2.8, 6)), spawn(at(3.2, 8), { modelId: 'vireo_coupe' })];
+      const wanted = lifeTest.wanted(3);
+      benchmark = { burn: [...cars] };
+      return { cars, wanted };
+    },
+    'perf-lineup'() {
+      const models = PARKING_WEIGHTS.map(([id]) => id);
+      const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 2.65, 1.9), { modelId, yaw: Math.PI - 0.25 }));
+      player.teleport({ position: at(0, -1), yaw: 0 });
+      benchmark = { lineup: true };
+      return { cars, models };
+    },
+    // `road: true` parks it on the straight lane used by perf-drive, facing down the street (room to reach speed, e.g. to bail).
+    'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0, road = false }) {
+      const { definition, driver, seats } = vehicleModel(modelId);
+      if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
+      const car = road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
+      approach(car, driver.id);
+      return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
+    },
+    'vehicle-damage'({ stage = 'clean', distance = 9.5 }) {
+      const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+      const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 3.1), { modelId }));
+      player.teleport({ position: at(0, distance), yaw: Math.PI });
+      for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
+      return { cars };
+    },
+    // Cars parked on the plaza for a crash, e.g. { modelId, at: [dx, dz], yaw }; the player waits a few metres off.
+    // A straight static concrete wall (no mesh: the caller draws one) for scrape tests: `dx`,`dz` from the plaza centre, `lengthM` long.
+    'scratch-wall'({ dx = 0, dz = 0, lengthM = 40, alongX = false, height = 3, thickness = 0.6 }) {
+      const size = alongX ? [lengthM, height, thickness] : [thickness, height, lengthM];
+      const center = at(dx, dz);
+      center[1] = ground + height / 2;
+      physics.addBody([{ type: 'box', size, offset: [0, 0, 0] }], 0, { position: center }, { userData: { surface: 'concrete' }, contacts: false, group: COLLISION.city });
+      return { center, size };
+    },
+    // A car launched along a static concrete wall, touching it (`gap` metres of clearance, negative = overlap), drifting in slightly so it keeps
+    // rubbing: a physics-driven scrape for the scratch smoke. The player waits `watch` metres from the plaza centre.
+    'scratch-scrape'({ modelId = DEFAULT_MODEL, speedKmh = 40, gap = 0.2, drift = 0.35, lengthM = 40, dx = 3.2, dz = 15, watch = [-6, -20], at: where }) {
+      const size = [0.6, 3, lengthM];
+      // `at: 'highway'` puts the wall on the inner lane's right edge on the Outer Reach's long east straight (clear of plaza furniture).
+      const highway = where === 'highway' && city.highway ? { x: city.highway.edge - 2.15 + (vehicleModel(modelId).definition.dimensionsM?.[0] / 2 || 0.9) + gap + size[0] / 2, z: -(city.highway.edge - 48) + 40 + lengthM / 2 - 3 } : null;
+      const center = highway ? [highway.x, ground + size[1] / 2, highway.z] : at(dx, dz);
+      if (!highway) center[1] = ground + size[1] / 2;
+      physics.addBody([{ type: 'box', size, offset: [0, 0, 0] }], 0, { position: center }, { userData: { surface: 'concrete' }, contacts: false, group: COLLISION.city });
+      const face = center[0] - size[0] / 2;
+      const half = vehicleModel(modelId).definition.dimensionsM?.[0] / 2 || 0.9;
+      const start = [face - half - gap, ground + 0.05, center[2] - lengthM / 2 + 3];
+      const car = spawn(start, { modelId, yaw: 0 });
+      if (highway) player.teleport({ position: [start[0] - 8, ground, start[2] - 10], yaw: Math.atan2(8, 10) });
+      else player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
+      return { car, wall: { center, size }, face, start, speedKmh, drift };
+    },
+    'vehicle-crash'({ cars, watch = [-9, -9], tuning }) {
+      if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
+      const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
+      player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
+      return { cars: ids, origin: at() };
+    },
+    // A civilian traffic car on its lane and a plain test car on the same lane, `gap` metres ahead of it (role 'rammer': the traffic
+    // car drives into the parked car's tail) or behind it (role 'victim': the test car is launched into the traffic car's tail).
+    // `at: 'highway'` starts on the inner lane of the Outer Reach's east straight, a long run with no junction for the traffic car to
+    // brake for (a rear hit on a car still at speed); `at: [x, z]` on the lane nearest to that point. The default is the plaza street.
+    'traffic-crash'({ role = 'rammer', trafficModel = DEFAULT_MODEL, testModel = 'vireo_coupe', gap = 10, speed = 12, at: where }) {
+      if (!['rammer', 'victim'].includes(role)) throw new RangeError('Expected rammer or victim');
+      vehicleModel(trafficModel);
+      vehicleModel(testModel);
+      let point = { x, z: z - city.grid.pitch / 2 + 3.5 };
+      if (where === 'highway') {
+        if (!city.highway) throw new Error('This city has no highway');
+        // The east straight runs from z = -(edge - 48) to +(edge - 48); its inner lanes (x < edge) travel towards +z.
+        point = { x: city.highway.edge - 2.15, z: -(city.highway.edge - 48) + 40 };
+      } else if (Array.isArray(where)) point = { x: where[0], z: where.at(-1) };
+      else if (where !== undefined) throw new RangeError('Expected at: "highway" or [x, z]');
+      const car = lifeTest.traffic(point, 'civilian', { modelId: trafficModel, speed });
+      trafficIds.add(car);
+      const pose = hooks.vehicles.read(car);
+      const heading = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      const yaw = Math.atan2(heading.x, heading.z);
+      const place = new Vector3().fromArray(pose.position).addScaledVector(heading, role === 'rammer' ? gap : -gap);
+      const other = spawn([place.x, pose.position[1] + 0.05, place.z], { modelId: testModel, yaw });
+      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
+    },
+    'wall-exit'() {
+      const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
+      const wall = building.x + building.width / 2;
+      const car = spawn([wall + 1.13, ground, building.z]);
+      enter(car, 'front-passenger');
+      return { car, wallX: wall };
+    },
+    'boxed-exit'({ both = false }) {
+      const car = spawn();
+      enter(car, 'front-passenger');
+      const blockers = [spawn(at(-2.27))];
+      if (both) blockers.push(spawn(at(2.27)));
+      return { car, blockers };
+    },
+    'burning-car'() {
+      const car = spawn();
+      approach(car);
+      damage(car, 0.61);
+      return { car };
+    },
+    'destroyed-car'() {
+      const car = spawn();
+      approach(car);
+      vehicles.wreck(car, at());
+      return { car };
+    },
+    'entry-under-fire'({ damage = 35 } = {}) {
+      if (!Number.isFinite(damage) || damage <= 0) throw new RangeError('Damage must be positive');
+      const car = spawn(at(), { locked: true });
+      approach(car);
+      if (!vehicles.toggle() || !vehicles.carjack) throw new Error('Could not start the break-in');
+      hooks.combat.hitPlayer(damage, 'shot');
+      return { car };
+    },
+    carjack({ variant = 'moving', modelId = variant === 'police' ? undefined : DEFAULT_MODEL }) {
+      if (!['moving', 'fighting', 'passenger', 'full', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
+      vehicleModel(modelId);
+      let car;
+      if (variant === 'locked') car = spawn(at(), { locked: true, modelId });
+      else {
+        const role = variant === 'police' ? 'police' : 'civilian';
+        const speed = variant === 'moving' ? 1.65 : 0;
+        if (role === 'police') lifeTest.wanted(1);
+        car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role,
+          { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger' || variant === 'full',
+            // 'full': a third occupant behind the driver (models with their own rear doors)
+            rear: variant === 'full' ? vehicleModel(modelId).seats.find(seat => seat.id === 'rear-left' && !seat.requiresFrontSeatFolded)?.id ?? null : null,
+            patrol: role === 'police', modelId });
+        trafficIds.add(car);
+      }
+      approach(car);
+      return { car, variant, initialSpeed: hooks.vehicles.read(car).speed };
+    },
+    'tipped-car'({ orientation = 'roof', driver = 'player', modelId = DEFAULT_MODEL }) {
+      if (!['player', 'civilian'].includes(driver)) throw new RangeError('Expected player or civilian');
+      if (driver === 'civilian') {
+        const car = setups['traffic-car']({ modelId }).car;
+        tip(car, orientation);
+        return { car };
+      }
+      const car = spawn(at(), { modelId });
+      enter(car);
+      tip(car, orientation);
+      return { car };
+    },
+    'explosion-chain'({ count = 4, models = [DEFAULT_MODEL] }) {
+      if (!Array.isArray(models) || !models.length) throw new RangeError('Expected at least one vehicle model');
+      const cars = Array.from({ length: length(count, 1, 12) }, (_, i) =>
+        spawn([x - 13 + 2.43 * i, ground, z + 4], { modelId: models[i % models.length] }));
+      player.teleport({ position: at(0, -9), yaw: 0 });
+      for (const id of cars.slice(1)) damage(id, 0.55);
+      damage(cars[0], 0.61);
+      return { cars };
+    },
+    'explosion-blast'({ distances = [3, 5, 9] }) {
+      if (!Array.isArray(distances) || distances.length < 1 || distances.length > 4 ||
+          distances.some(distance => !Number.isFinite(distance) || distance < 3 || distance > 12)) {
+        throw new RangeError('Expected one to four distances from 3 to 12 metres');
+      }
+      const car = spawn();
+      player.teleport({ position: at(0, -11), yaw: 0 });
+      const people = hooks.placePeople(distances.map(distance => at(distance)));
+      damage(car, 0.61);
+      return { car, people, distances };
+    },
+    'pedestrian-crossing'() {
+      const intersection = lifeTest.crosswalk();
+      const { id, from, to } = hooks.placeCrossing(intersection);
+      player.teleport({ position: from, yaw: Math.atan2(to[0] - from[0], to[2] - from[2]) });
+      return { id, intersection, from, to, phase: life.phase(intersection) };
+    },
+    'simultaneous-hits'({ count = 8 }) {
+      player.teleport({ position: at(0, -7), yaw: 0 });
+      const positions = Array.from({ length: length(count, 1, 12) }, (_, i) => at((i % 6 - 2.5) * 1.1, Math.floor(i / 6) * 1.4));
+      const people = hooks.hitPeople(positions, hooks.combat.clock());
+      return { people, effects: effects() };
+    },
+    'seated-death'() {
+      const car = spawn();
+      enter(car);
+      hooks.combat.hitPlayer(200, 'shot');
+      return { car };
+    },
+    'wanted-level'({ stars = 1 }) {
+      return { wanted: lifeTest.wanted(length(stars, 0, 5)) };
+    },
+    'traffic-car'({ role = 'civilian', flat = false, wheel = 'FL', modelId = role === 'police' ? undefined : DEFAULT_MODEL }) {
+      if (!['civilian', 'police'].includes(role)) throw new RangeError('Expected civilian or police');
+      if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
+      vehicleModel(modelId);
+      if (role === 'police') lifeTest.wanted(1);
+      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId });
+      trafficIds.add(car);
+      const pose = hooks.vehicles.read(car);
+      const out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      const [px, py, pz] = new Vector3().fromArray(pose.position).addScaledVector(out, 4.7).toArray();
+      const floor = physics.raycast([px, py + 1, pz], [px, py - 1, pz], { mask: COLLISION.city });
+      const shootFrom = floor?.point ?? [px, py, pz];
+      player.teleport({ position: shootFrom, yaw: Math.atan2(-out.x, -out.z) });
+      if (flat) hooks.vehicles.flatTire(car, wheel);
+      return { car, role, wheel, shootFrom };
+    },
+    'traffic-flat'({ wheel = 'FL', modelId = DEFAULT_MODEL }) {
+      return setups['traffic-car']({ flat: true, wheel, modelId });
+    },
+  };
+
+  function effects() {
+    const state = combat.stats();
+    return { ragdolls: state.pedestrians.ragdolls, particles: state.gore?.particles ?? 0,
+      bloodDecals: state.gore?.splats ?? 0, effects: state.effects, vehicleEffects: state.vehicles, limits: state.quality };
+  }
+
+  function frameTimes() {
+    const ordered = [...intervals].sort((a, b) => a - b);
+    const at = quantile => ordered[Math.ceil(ordered.length * quantile) - 1] ?? null;
+    return { samples: ordered.length, medianMs: at(0.5), p95Ms: at(0.95), maxMs: at(1) };
+  }
+
+  function wheelPoint(id, wheel) {
+    const index = WHEEL_NAMES.indexOf(wheel);
+    const car = hooks.vehicles.read(id);
+    if (!car || index === -1) throw new RangeError('Unknown vehicle or wheel');
+    return wheelHub(car, index);
+  }
+
+  return {
+    api: {
+      run(name, options = {}) {
+        if (!Object.hasOwn(setups, name)) throw new RangeError(`Unknown scenario ${name}`);
+        reset();
+        return setups[name](options);
+      },
+      reset,
+      // Give a placed car speed along +z (the scratch smoke's launched scrape); not a scenario, because run() resets the fixtures first.
+      scratchLaunch({ car, speedKmh = 40, drift = 0.35 }) {
+        const pose = hooks.vehicles.read(car);
+        hooks.vehicles.pose(car, { position: pose.position, quaternion: [0, 0, 0, 1], linear: [drift, 0, speedKmh / 3.6], angular: [0, 0, 0] });
+        wake();
+      },
+      benchmarkAction({ ignite = false } = {}) {
+        if (benchmark?.walk) player.teleport({ position: benchmark.walk, yaw: 0 });
+        else if (benchmark?.drive) drivingLeg(benchmark.drive);
+        else if (benchmark?.burn) {
+          hooks.combat.reset({ resetEffects: false });
+          if (ignite && benchmark.burn.length) damage(benchmark.burn.shift(), 0.61);
+        }
+        else throw new Error('No action is available for this benchmark fixture');
+        wake();
+      },
+      benchmarkContinuousRender() {
+        benchmark ??= {};
+        benchmark.continuous = true;
+        wake();
+      },
+      player() {
+        const { health, armor, dead, hospital } = combat.stats();
+        return { ...player.getPose(), health, armor, dead, hospital, car: vehicles.current?.id ?? null,
+          entry: vehicles.carjack, transfer: vehicles.transfer ?? null, message: message() };
+      },
+      car: hooks.vehicles.read,
+      damageDebris: hooks.vehicles.damageDebris,
+      impactDamage: hooks.vehicles.impactDamage,
+      // Crash fixtures: cars are only placed and given a velocity; contacts and damage are the physics' own.
+      // Test photography: a fixed camera that ignores the follow rig (the avatar can stand behind it, out of shot).
+      lookAt(eye, target) {
+        view = { eye, target };
+        wake();
+      },
+      clearLookAt() {
+        view = undefined;
+        wake();
+      },
+      // Player-view crash tests: set a car down at rest (setup only; the crash itself is driven with real keys).
+      placeCar(id, position, yaw = 0) {
+        hooks.vehicles.pose(id, { position, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+        wake();
+      },
+      spawnCar(position, options) { const id = spawn(position, options); wake(); return id; },
+      plaza: () => at(),
+      launchCar(id, speed) {
+        const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);
+        const forward = new Vector3(0, 0, speed).applyQuaternion(new Quaternion(qx, qy, qz, qw));
+        hooks.vehicles.pose(id, { position, quaternion: [qx, qy, qz, qw], linear: forward.toArray(), angular: [0, 0, 0] });
+        hooks.vehicles.setControls(id, { throttle: 0, brake: 0, handbrake: false, gear: 1, steer: 0 });
+      },
+      // Street furniture (B8). Staging only places the car or the player; the smash itself is driven with real keys.
+      props: props && {
+        stats: () => props.stats(),
+        list: kind => props.layout.props.filter(prop => !kind || prop.kind === kind).map(({ id, kind, x, z, yaw, tile }) => ({ id, kind, x, z, yaw, tile })),
+        find(kind, [fx, fz] = [x, z], { skip = 0, minGap = 0 } = {}) {
+          const sorted = props.layout.props.filter(prop => prop.kind === kind && Math.hypot(prop.x - fx, prop.z - fz) >= minGap)
+            .sort((a, b) => Math.hypot(a.x - fx, a.z - fz) - Math.hypot(b.x - fx, b.z - fz));
+          const prop = sorted[skip];
+          return prop && { id: prop.id, kind: prop.kind, x: prop.x, y: prop.y, z: prop.z, yaw: prop.yaw, tile: prop.tile };
+        },
+        state(id) {
+          const prop = props.smash.get(id);
+          if (!prop) return null;
+          let pose = null;
+          props.smash.eachLoose((loose, p) => { if (loose.id === id) pose = { position: [...p.position], quaternion: [...p.quaternion] }; });
+          return { id, kind: prop.kind, state: prop.state, x: prop.x, z: prop.z, pose };
+        },
+        // Sets the player's car down `run` metres short of the prop, on the road, aimed straight at it (a diagonal run across the kerb).
+        stage(id, { run = 24, lateral = 6.2, side = 1 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          const car = vehicles.current?.id;
+          if (!prop || !car) throw new Error('Needs a prop id and a car the player sits in');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const start = [prop.x + nx * lateral + nz * run * side, 0.35, prop.z + nz * lateral - nx * run * side];
+          const yaw = Math.atan2(prop.x - start[0], prop.z - start[2]);
+          hooks.vehicles.pose(car, { position: start, quaternion: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+          wake();
+          return { car, start, yaw, target: [prop.x, prop.z] };
+        },
+        // Stands the player `distance` metres from the prop on the road side, facing it.
+        stand(id, { distance = 7, side = 0 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          if (!prop) throw new Error('Unknown prop');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const start = [prop.x + nx * distance + nz * side, prop.y + 0.1, prop.z + nz * distance - nx * side];
+          const yaw = Math.atan2(prop.x - start[0], prop.z - start[2]);
+          player.teleport({ position: start, yaw });
+          wake();
+          return { start, yaw, target: [prop.x, prop.z] };
+        },
+        reset() { props.reset(); wake(); },
+        jets: () => { const out = []; props.view.eachJet((id, jet, left) => out.push({ id, x: jet.x, z: jet.z, left })); return out; },
+      },
+      visualStats: hooks.vehicles.visualStats,
+      scratchInfo: hooks.vehicles.scratchInfo,
+      scratchPool: hooks.vehicles.scratchPool,
+      scratchAdd: hooks.vehicles.scratchAdd,
+      dentField: hooks.vehicles.dentField,
+      partCentres: hooks.vehicles.partCentres,
+      setHidden: hooks.vehicles.setHidden,
+      visualLod: hooks.vehicles.visualLod,
+      setDamageStage: hooks.vehicles.setDamageStage,
+      seat: hooks.vehicles.entry,
+      approachSeat(id, seat) { approach(id, seat); },
+      approachPart(id, part) {
+        const point = hooks.vehicles.partPoint(id, part);
+        const [cx, , cz] = hooks.vehicles.read(id).position;
+        const yaw = Math.atan2(cx - point[0], cz - point[2]);
+        player.teleport({ position: [point[0] - 0.2 * Math.sin(yaw), point[1], point[2] - 0.2 * Math.cos(yaw)], yaw });
+      },
+      openPart(id, part, fraction = 1) { return hooks.vehicles.setPart(id, part, fraction); },
+      putCargo: id => hooks.vehicles.cargo(id, false),
+      takeCargo: id => hooks.vehicles.cargo(id, true),
+      inventory: combat.inventory.capture,
+      person: hooks.readPerson,
+      meleeTargets: hooks.placePeople,
+      pedestrians: () => combat.stats().pedestrians,
+      effects,
+      emergency: hooks.emergency,
+      frameTimes,
+      wanted: () => life.debug().wanted,
+      crime: lifeTest.crime,
+      parked: () => ({
+        targets: vehicles.parkedTargets().filter(({ lane }) => lane).map(({ id }) => id),
+        population: vehicles.parkedPopulation(),
+        kerb: vehicles.kerbVehicleIds(), slots: vehicles.parkedSlots(),
+      }),
+      quickSave: () => vehicles.quickSave(),
+      quickLoad: () => vehicles.quickLoad(),
+      crossing(intersection) {
+        return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
+      },
+      buildingAt([x, y, z]) {
+        return buildings.find(building => y >= ground && y <= ground + building.height &&
+          Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
+      },
+      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
+      wheelPoint,
+      tireVisualScale: hooks.vehicles.tireVisualScale,
+      flatTire: hooks.vehicles.flatTire,
+      aimAt(point) {
+        tracking = undefined;
+        combat.aimAt(point);
+      },
+      trackWheel(id, wheel) {
+        combat.aimAt(wheelPoint(id, wheel));
+        tracking = { id, wheel };
+      },
+    },
+    get benchmarkRendersContinuously() { return Boolean(benchmark?.lineup || benchmark?.continuous); },
+    updateBenchmarkCamera(camera) {
+      if (view) {
+        camera.position.set(...view.eye);
+        camera.lookAt(...view.target);
+        return true;
+      }
+      if (!benchmark?.lineup) return false;
+      camera.position.set(x - 1, ground + 3.4, z - 9.5);
+      camera.lookAt(x, ground + 0.8, z + 1.7);
+      return true;
+    },
+    trackAim() {
+      if (!tracking) return false;
+      const car = hooks.vehicles.read(tracking.id);
+      if (!car) return false;
+      combat.aimAt(wheelHub(car, WHEEL_NAMES.indexOf(tracking.wheel)));
+      return true;
+    },
+    recordFrame(time) {
+      if (lastFrame !== undefined) {
+        if (intervals.length === 240) intervals.shift();
+        intervals.push(time - lastFrame);
+      }
+      lastFrame = time;
+    },
+  };
+}

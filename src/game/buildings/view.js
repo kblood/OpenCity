@@ -1,0 +1,277 @@
+// B9 building view. The shells already ride the city's mass batch (sites.js); this draws what the batch cannot.
+// Per site (one group, streamed by distance):
+//   - interior details (one instanced draw, cut at the tier's detail radius);
+//   - lit panels and glass (one draw each). Per-instance light levels live in an instanced attribute, so a light group
+//     changes one attribute range and never a material or a program;
+//   - signs (one draw from a city-wide atlas);
+//   - light pools: the soft disc each downlight throws on the floor below it, one additive decal draw on the same light
+//     levels, so a lit garage, forecourt or deck reads lit at night without a single real light.
+// Doors are one global instanced draw whose matrices move only while a door moves.
+// Every material exists at boot and is warmed with the city (A7): nothing compiles while playing, and lights switch by
+// intensity, never by visibility.
+import * as THREE from 'three';
+import { TIER_RULES, layoutAtlas, paintAtlas } from '../../vendor/extensions/buildings/index.js';
+
+const TIERS = { MINIMAL: 'minimal', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
+const tierRules = name => TIER_RULES[TIERS[name] ?? name] ?? TIER_RULES.mid;
+
+/** Standard material whose emissive comes from the instance colour (or the map) times a per-instance level. */
+function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false } = {}) {
+  const material = new THREE.MeshStandardMaterial(options);
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\nattribute float aLevel;\nvarying float vLevel;${uvRects ? '\nattribute vec4 aRect;' : ''}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLevel = aLevel;')
+      .replace('#include <uv_vertex>', uvRects ? '#include <uv_vertex>\nvMapUv = aRect.xy + uv * aRect.zw;' : '#include <uv_vertex>');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLevel;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = ${fromMap ? 'diffuseColor.rgb' : 'vColor.rgb'} * vLevel * ${gain.toFixed(2)};`);
+  };
+  material.customProgramCacheKey = () => `b9-level-${gain}-${fromMap}-${uvRects}`;
+  return material;
+}
+
+/**
+ * Additive floor decal: a radial falloff map times the instance colour times the per-instance level. Unlit, fogless and
+ * depth-tested without writing depth, so it costs one fill pass on the pixels it covers.
+ */
+function poolMaterial(gain = 0.9) {
+  const size = 64;
+  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(size, size)
+    : Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (const [stop, v] of [[0, 1], [0.3, 0.72], [0.6, 0.28], [0.85, 0.07], [1, 0]]) {
+    const c = Math.round(v * 255);
+    gradient.addColorStop(stop, `rgb(${c},${c},${c})`);
+  }
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  const map = new THREE.CanvasTexture(canvas);
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying float vLevel;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLevel = aLevel;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vLevel;')
+      .replace('#include <alphamap_fragment>', `diffuseColor.rgb *= vLevel * ${gain.toFixed(2)};\n#include <alphamap_fragment>`);
+  };
+  material.customProgramCacheKey = () => `b9-pool-${gain}`;
+  return material;
+}
+
+function instanced(geometry, material, items, name, { level = false, rects = null, cast = false } = {}) {
+  if (!items.length) return null;
+  const mesh = new THREE.InstancedMesh(geometry, material, items.length);
+  const transform = new THREE.Object3D(), tint = new THREE.Color();
+  items.forEach((item, i) => {
+    transform.position.fromArray(item.at);
+    transform.rotation.set(item.pitch ?? 0, item.yaw ?? 0, 0, 'YXZ');
+    transform.scale.fromArray(item.size);
+    transform.updateMatrix();
+    mesh.setMatrixAt(i, transform.matrix);
+    if (!rects) mesh.setColorAt(i, tint.set(item.color ?? '#ffffff'));
+  });
+  if (level) mesh.geometry = geometry.clone(), mesh.geometry.setAttribute('aLevel', new THREE.InstancedBufferAttribute(new Float32Array(items.length), 1));
+  if (rects) mesh.geometry.setAttribute('aRect', new THREE.InstancedBufferAttribute(rects, 4));
+  mesh.name = name;
+  mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+  mesh.castShadow = cast;
+  mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  return mesh;
+}
+
+export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
+  const root = new THREE.Group();
+  root.name = 'B9 buildings';
+  parent.add(root);
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const plane = new THREE.PlaneGeometry(1, 1);
+  const materials = {
+    detail: new THREE.MeshStandardMaterial({ roughness: 0.82 }),
+    lit: levelMaterial({ roughness: 0.6 }, { gain: 2.4 }),
+    glass: levelMaterial({ roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.42, depthWrite: false }, { gain: 1.1 }),
+    sign: levelMaterial({ roughness: 0.55, map: null }, { gain: 1.7, fromMap: true, uvRects: true }),
+    door: new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }),
+    pool: poolMaterial(),
+  };
+
+  // One atlas for every sign in the city, painted once at boot.
+  const allSigns = sites.flatMap(site => site.signs);
+  const atlas = layoutAtlas(allSigns, { width: 1024, maxHeight: 1024 });
+  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(atlas.width, atlas.height)
+    : Object.assign(document.createElement('canvas'), { width: atlas.width, height: atlas.height });
+  paintAtlas(canvas.getContext('2d'), atlas);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  materials.sign.map = texture;
+  const signKey = sign => `${sign.style}|${sign.background}|${sign.color}|${sign.text}|${Math.round(sign.size[0] / sign.size[1] * 4)}`;
+
+  // Light group → [{ mesh, index, share }] so a level change touches exactly its instances.
+  const groupInstances = new Map();
+  const bind = (mesh, items) => items.forEach((item, index) => {
+    if (!item.light) return;
+    let list = groupInstances.get(item.light);
+    if (!list) groupInstances.set(item.light, list = []);
+    list.push({ mesh, index, share: item.level ?? 1 });
+  });
+
+  const views = sites.map(site => {
+    const group = new THREE.Group();
+    group.name = `B9 ${site.id}`;
+    const detail = instanced(box, materials.detail, site.details, `${site.id} details`, { cast: false });
+    const lit = instanced(box, materials.lit, site.lit, `${site.id} lit`, { level: true });
+    const glass = instanced(box, materials.glass, site.glass, `${site.id} glass`, { level: true });
+    // Signs: a plane on the sign's street face, its atlas rectangle per instance.
+    const faces = site.signs.map(sign => {
+      const out = [0, 0, sign.size[2] / 2 + 0.006];
+      const c = Math.cos(sign.yaw), s = Math.sin(sign.yaw);
+      return { at: [sign.at[0] + out[2] * s, sign.at[1], sign.at[2] + out[2] * c], size: [sign.size[0], sign.size[1], 1], yaw: sign.yaw,
+        light: sign.light, level: 1 };
+    });
+    const rects = new Float32Array(site.signs.length * 4);
+    site.signs.forEach((sign, i) => {
+      const uv = atlas.entries.get(signKey(sign))?.uv ?? [0, 0, 0, 0];
+      rects.set([uv[0], uv[1], uv[2] - uv[0], uv[3] - uv[1]], i * 4);
+    });
+    const signs = instanced(plane, materials.sign, faces, `${site.id} signs`, { level: true, rects });
+    // Pools: a floor plane per downlight ([2r, 2r] in plane space, laid flat).
+    const discs = (site.pools ?? []).map(pool => ({ ...pool, size: [pool.size[0], pool.size[2], 1], pitch: -Math.PI / 2 }));
+    const pools = instanced(plane, materials.pool, discs, `${site.id} pools`, { level: true });
+    if (pools) pools.receiveShadow = false;
+    for (const mesh of [detail, lit, glass, signs, pools]) if (mesh) group.add(mesh);
+    if (lit) bind(lit, site.lit);
+    if (glass) bind(glass, site.glass);
+    if (signs) bind(signs, faces);
+    if (pools) bind(pools, discs);
+    // Unlit signs still read by day: their level floor is 0 and the map carries the colour; lit ones glow at night.
+    root.add(group);
+    const [minX, minZ] = site.bounds.min, [maxX, maxZ] = site.bounds.max;
+    return { site, group, detail, lit, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
+  });
+
+  // Doors: one global batch. Each leaf is an instance; matrices are rewritten only when a door moves.
+  const leaves = [];
+  for (const site of sites) for (const door of site.doors) {
+    const count = door.kind === 'slide' ? door.leaves ?? 2 : 1;
+    for (let k = 0; k < count; k++) leaves.push({ door, k, count });
+  }
+  const doorMesh = leaves.length ? new THREE.InstancedMesh(box, materials.door, leaves.length) : null;
+  const doorGroup = new THREE.Group();
+  doorGroup.name = 'B9 doors';
+  root.add(doorGroup);
+  const doorIndex = new Map();
+  const transform = new THREE.Object3D(), tint = new THREE.Color(), offset = new THREE.Vector3();
+  function placeLeaf(i, openness) {
+    const { door, k, count } = leaves[i];
+    const [w, h, d] = door.size;
+    transform.rotation.set(0, door.yaw ?? 0, 0);
+    if (door.kind === 'roller') {
+      const left = Math.max(0.04, 1 - openness);
+      offset.set(0, h / 2 * (1 - left), 0).applyEuler(transform.rotation);
+      transform.position.fromArray(door.at).add(offset);
+      transform.scale.set(w, h * left, d);
+    } else if (door.kind === 'slide') {
+      const leaf = w / count, side = count === 1 ? 1 : (k === 0 ? -1 : 1);
+      const x = count === 1 ? -leaf * openness * 0.95 : side * (leaf / 2 + leaf * openness * 0.92);
+      offset.set(x, 0, 0).applyEuler(transform.rotation);
+      transform.position.fromArray(door.at).add(offset);
+      transform.scale.set(leaf, h, d);
+    } else {
+      // Hinge on the leaf's edge (door.hinge -1 left, 1 right), opening outwards by openAngle.
+      const hinge = door.hinge ?? -1, angle = -hinge * openness * (door.openAngle ?? 1.75);
+      const pivot = new THREE.Vector3(hinge * w / 2, 0, 0).applyEuler(transform.rotation);
+      transform.rotation.set(0, (door.yaw ?? 0) + angle, 0);
+      offset.set(-hinge * w / 2, 0, 0).applyEuler(transform.rotation);
+      transform.position.fromArray(door.at).add(pivot).add(offset);
+      transform.scale.set(w, h, d);
+    }
+    transform.updateMatrix();
+    doorMesh.setMatrixAt(i, transform.matrix);
+  }
+  if (doorMesh) {
+    leaves.forEach((leaf, i) => {
+      const list = doorIndex.get(leaf.door.id) ?? [];
+      list.push(i);
+      doorIndex.set(leaf.door.id, list);
+      doorMesh.setColorAt(i, tint.set(leaf.door.color ?? '#7d878c'));
+      placeLeaf(i, 0);
+    });
+    doorMesh.name = 'B9 doors';
+    doorMesh.matrixAutoUpdate = doorMesh.matrixWorldAutoUpdate = false;
+    doorMesh.castShadow = true;
+    doorMesh.receiveShadow = true;
+    doorMesh.computeBoundingSphere();
+    doorGroup.add(doorMesh);
+  }
+
+  let rules = tierRules(tier), distance = 260;
+  const focus = { x: Infinity, z: Infinity };
+  const dirtyLevels = new Set();
+
+  function updateVisibility(x, z, force = false) {
+    if (!force && Math.hypot(x - focus.x, z - focus.z) < 2) return false;
+    focus.x = x; focus.z = z;
+    let changed = false;
+    for (const view of views) {
+      const { minX, minZ, maxX, maxZ } = view.bounds;
+      const d = Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+      const show = d <= distance;
+      changed ||= view.group.visible !== show;
+      view.group.visible = show;
+      if (view.detail) view.detail.visible = show && d <= rules.detailRadius;
+      if (view.signs) view.signs.visible = show && d <= rules.signRadius;
+      if (view.glass) view.glass.visible = show && rules.panes;
+    }
+    return changed;
+  }
+
+  return {
+    root,
+    views,
+    atlas,
+    /** Tier name (MINIMAL…HIGH) and the city's draw distance. */
+    setQuality(name, drawDistance, x, z) {
+      rules = tierRules(name);
+      distance = drawDistance ?? distance;
+      updateVisibility(x ?? focus.x, z ?? focus.z, true);
+    },
+    updateVisibility,
+    /** A light group's level (0…1). Writes its instances' attribute; uploads happen once per frame in `flush`. */
+    setLevel(id, level) {
+      for (const { mesh, index, share } of groupInstances.get(id) ?? []) {
+        mesh.geometry.attributes.aLevel.array[index] = level * share;
+        dirtyLevels.add(mesh);
+      }
+    },
+    setDoor(id, openness) {
+      if (!doorMesh) return;
+      for (const i of doorIndex.get(id) ?? []) placeLeaf(i, openness);
+      doorMesh.instanceMatrix.needsUpdate = true;
+    },
+    /** Uploads changed light levels. Returns true when something visible changed. */
+    flush() {
+      if (!dirtyLevels.size) return false;
+      for (const mesh of dirtyLevels) mesh.geometry.attributes.aLevel.needsUpdate = true;
+      dirtyLevels.clear();
+      return true;
+    },
+    get warmRoots() { return [...views.map(view => view.group), doorGroup]; },
+    stats() {
+      let draws = doorMesh ? 1 : 0;
+      for (const view of views) if (view.group.visible) for (const mesh of [view.detail, view.lit, view.glass, view.signs, view.pools]) if (mesh?.visible) draws++;
+      return { sites: views.length, visible: views.filter(view => view.group.visible).length, draws, doors: leaves.length,
+        atlas: `${atlas.width}x${atlas.height}`, signFaces: atlas.entries.size };
+    },
+    dispose() {
+      root.removeFromParent();
+      root.traverse(object => { if (object.isInstancedMesh) { object.dispose(); if (object.geometry !== box && object.geometry !== plane) object.geometry.dispose(); } });
+      box.dispose(); plane.dispose(); texture.dispose(); materials.pool.map.dispose();
+      for (const material of Object.values(materials)) material.dispose();
+    },
+  };
+}
