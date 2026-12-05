@@ -149,12 +149,12 @@ export function catPerches(city) {
       const lawn = lawns.find(l => Math.abs(house.x - l.x) < l.width / 2 && Math.abs(house.z - l.z) < l.depth / 2);
       const wall = walls.find(w => lawn && Math.abs(w.x - lawn.x) < lawn.width / 2 && Math.abs(w.z - lawn.z) < lawn.depth / 2 + 1.2);
       const street = house.facing >= 0 ? 0 : Math.PI;
-      if (wall && r < 0.5) {
+      if (wall && r < 0.75) {
         const along = (unitHash(`${key}:x`) - 0.5) * (wall.width - 1);
         spots.push({ key, kind: 'wall', position: [wall.x + along, wall.y + wall.height / 2, wall.z], heading: street + (r - 0.25) * 2 });
       } else {
         const front = house.z + house.facing * (house.depth / 2 + 0.5);
-        spots.push({ key, kind: 'doorstep', position: [house.x + 0.75, curb, front], heading: street + (r - 0.75) * 1.6 });
+        spots.push({ key, kind: 'doorstep', position: [house.x + 0.75, curb, front], heading: street + (r - 0.875) * 3 });
       }
     }
   }

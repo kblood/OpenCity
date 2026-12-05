@@ -199,9 +199,16 @@ async function leashedDog(tier) {
   const [mx, mz] = [(x + wx) / 2, (z + wz) / 2];
   const h = dog.heading;
   const side = [Math.cos(h), -Math.sin(h)];
-  const fixed = await fixedShot(`${tier}-07-leashed-dog`, [mx + side[0] * 4.2, y + 1.6, mz + side[1] * 4.2], [mx, y + 0.6, mz]);
+  // the leash is drawn in the render pass: read it while the fixed camera frames the pair
+  await T('lookAt', [mx + side[0] * 4.2, y + 1.6, mz + side[1] * 4.2], [mx, y + 0.6, mz]);
+  await frames(4);
+  const fixed = await shot(`${tier}-07-leashed-dog`, { fixed: true });
   const d = await pets();
-  return { id: dog.id, walker: dog.walker, leashes: d.leashes, state: dog.state, fixed };
+  const seen = d.animals.find(a => a.id === dog.id);
+  await T('clearLookAt');
+  await frames(2);
+  return { id: dog.id, walker: dog.walker, leashes: d.leashes, visible: seen?.visible ?? false, state: dog.state,
+    apart: walker ? +Math.hypot(x - wx, z - wz).toFixed(2) : null, fixed };
 }
 
 /** A cat on an Alderbank garden wall (or doorstep): spawned out of sight, framed, then a sprint at it. */
@@ -209,18 +216,21 @@ async function perchedCat(tier) {
   const spots = await A('catSpots');
   const spot = spots.find(s => s.kind === 'wall') ?? spots[0];
   const [sx, , sz] = spot.position;
-  // stand 10 m off the wall, looking away, so the cat can appear
+  // stand 10 m off the wall on the street side; streaming puts cats on the spots nearest the player out of view, so
+  // the test hook seats one on this wall spot for a fixed, repeatable shot
   const away = spot.heading;
   await teleport([sx + Math.sin(away) * 10, GROUND, sz + Math.cos(away) * 10], away);
   await A('clear', { stream: true });
+  const placed = await A('perchCat', spot.key);
   let cat = null;
   const t0 = Date.now();
-  while (Date.now() - t0 < 30_000 && !cat) {
-    cat = (await pets())?.animals.find(a => a.perch && a.species === 'cat') ?? null;
-    if (!cat) await sleep(400);
+  while (Date.now() - t0 < 10_000 && !cat) {
+    cat = (await pets())?.animals.find(a => a.id === placed) ?? null;
+    if (!cat) await sleep(200);
   }
   if (!cat) return { spot, cat: null };
   await frames(30);
+  const streamed = (await pets()).animals.filter(a => a.perch && a.id !== placed).map(a => ({ kind: a.perch, perched: a.perched }));
   cat = (await pets()).animals.find(a => a.id === cat.id);
   const [x, y, z] = cat.position;
   const f = [Math.sin(cat.heading), Math.cos(cat.heading)];
@@ -243,7 +253,7 @@ async function perchedCat(tier) {
   await release();
   const after = (await pets()).animals.find(a => a.id === cat.id);
   const fled = await fixedShot(`${tier}-09-cat-bolts`, [x + f[0] * 5 + f[1] * 4, y + 2.2, z + f[1] * 5 - f[0] * 4], [x, y, z]);
-  return { spot: spot.kind, perched: cat.perched, y: cat.position[1], bolted, after: after && { state: after.state, perched: after.perched, y: after.position[1] }, sitting, fled };
+  return { spot: spot.kind, streamed, perched: cat.perched, y: cat.position[1], bolted, after: after && { state: after.state, perched: after.perched, y: after.position[1] }, sitting, fled };
 }
 
 async function playerRun() {
@@ -282,7 +292,8 @@ async function playerRun() {
       console.log(tier, 'leash', JSON.stringify(walked));
       await check(`${tier}: a pedestrian walks a dog on a visible leash`, () => {
         assert.ok(walked, 'no walked dog within 60 s');
-        assert.ok(walked.leashes >= 1, 'no leash line drawn');
+        assert.ok(walked.visible && walked.leashes >= 1, `no leash line drawn (${JSON.stringify(walked)})`);
+        assert.ok(walked.apart <= 1.9, 'the dog is within its leash of the walker');
         return walked;
       });
       const cat = await perchedCat(tier);

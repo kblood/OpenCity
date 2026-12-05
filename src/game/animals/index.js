@@ -223,7 +223,8 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     walkerScratch.sort(byDistance(px, pz));
     for (const actor of walkerScratch) {
       if (count >= c16.leashed) break;
-      if (taken.has(actor.id) || !walksDog(actor, city.seed)) continue;
+      // only a walker the crowd draws (beyond its people cap a pedestrian is simulated unseen)
+      if (taken.has(actor.id) || !actor.visible || actor.concealed || !walksDog(actor, city.seed)) continue;
       const generation = actor.generation ?? 0;
       const key = `walk:${actor.id}:${generation}`;
       if (loading.has(key) || alive.has(key)) continue;
@@ -317,7 +318,9 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     const { view } = record;
     const cam = camera.position;
     const d = Math.hypot(agent.x - cam.x, agent.y - cam.y, agent.z - cam.z);
-    const visible = d < config.draw && inView(agent.x, agent.y, agent.z, 1.1 * record.size);
+    // a walked dog shows only with its walker (the crowd hides people beyond its cap; the dog goes with them)
+    const walkerHidden = Boolean(record.walker && (!record.walker.visible || record.walker.concealed));
+    const visible = !walkerHidden && d < config.draw && inView(agent.x, agent.y, agent.z, 1.1 * record.size);
     view.root.visible = visible;
     if (!visible) { record.accum += dt; return false; }
     // knocked down: a roll onto the side that eases in, holds, and rights itself before the limping flight
@@ -556,6 +559,20 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     /** Tests: a flock at a bird site (key from birds.sites()) or an area, now. */
     placeFlock: options => birds.place(options),
     /** Tests: the Alderbank wall and doorstep spots where cats sit (nearest is used first). */
+    /** Tests: a cat on the perch spot `key` now (its model loaded first). Resolves to the fauna id. */
+    async perchCat(key) {
+      const spot = perchSpots.find(s => s.key === key) ?? catPerches(city).find(s => s.key === key);
+      if (!spot) throw new Error(`No cat spot ${key}`);
+      await models.loadManifest();
+      const k = `perch:${spot.key}`;
+      if (alive.has(k)) despawn(k);
+      const entry = pickVariant(k, models.variants('cat', 'HIGH'));
+      const model = await models.load(entry.id);
+      spawnNow(k, { species: 'cat', zone: null, position: [spot.position[0], spot.position[2]], key: k, seed: null }, model, {
+        spawn: { perch: { y: spot.position[1], radius: spot.kind === 'wall' ? 0.5 : 0.6 }, heading: spot.heading, stray: true },
+        record: { perch: spot } });
+      return alive.get(k).id;
+    },
     catSpots: () => perchSpots.map(({ key, kind, position, heading }) => ({ key, kind, position, heading })),
     get system() { return system; },
     get failed() { return failed; },
