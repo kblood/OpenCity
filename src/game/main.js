@@ -35,6 +35,7 @@ import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
+import { mountTransit } from './transit/index.js';
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
@@ -165,7 +166,7 @@ async function start() {
   const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt, transit;
   let social = null;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
   let businesses = null;
@@ -250,6 +251,7 @@ async function start() {
     life.setQuality(tier);
     social?.setQuality(tier);
     economy?.setQuality(tier);
+    transit?.setQuality(tier);
     businesses?.setQuality(tier);
     recording?.setTier(tier);
     props?.setTier(tier);
@@ -441,6 +443,7 @@ async function start() {
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     social?.frame(now / 1000);
+    transit?.tick(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
@@ -472,7 +475,7 @@ async function start() {
     }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
-      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity);
+      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
@@ -596,9 +599,11 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
     try {
+      if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
+      if (transit?.job(code)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
       if (social?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
@@ -635,6 +640,7 @@ async function start() {
     clearTimeout(messageTimer);
     missions?.dispose();
     activities?.dispose();
+    transit?.dispose();
     onboarding?.dispose();
     input.dispose();
     navigationHud?.dispose();
@@ -791,6 +797,8 @@ async function start() {
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
+    transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,
@@ -851,6 +859,7 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {

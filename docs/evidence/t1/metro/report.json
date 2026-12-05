@@ -1,0 +1,80 @@
+{
+  "knownErrors": [],
+  "mode": "metro",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "minimal: the gate offers the lift; F takes it to the platform": {
+      "hud": "F take the lift to the Old Quarter platform | M1 to Eastport in 19 s · M1 to Westgate in 1 min 30 s",
+      "y": 8.331318969726562
+    },
+    "minimal: a train arrives and F boards it": {
+      "hud": "Metro Line 1 - Old Quarter | F get off · E skip to the next stop"
+    },
+    "minimal: the train leaves and carries the player": {
+      "moved": 19.94347898949951
+    },
+    "minimal: E skips to the next station and F gets off on the platform": {
+      "position": [
+        -168,
+        8.331318969726562,
+        -148.64999389648438
+      ]
+    },
+    "low: the gate offers the lift; F takes it to the platform": {
+      "hud": "F take the lift to the Old Quarter platform | M1 to Eastport in 16 s · M1 to Westgate in 1 min 27 s",
+      "y": 8.30000030517578
+    },
+    "low: a train arrives and F boards it": {
+      "hud": "Metro Line 1 - Old Quarter | F get off · E skip to the next stop"
+    },
+    "low: the train leaves and carries the player": {
+      "moved": 20.49973530550028
+    },
+    "low: E skips to the next station and F gets off on the platform": {
+      "position": [
+        -168,
+        8.30000030517578,
+        -148.64999389648438
+      ]
+    },
+    "medium: the gate offers the lift; F takes it to the platform": {
+      "hud": "F take the lift to the Old Quarter platform | M1 to Westgate in 52 s · M1 to Eastport in 1 min 22 s",
+      "y": 8.30000030517578
+    },
+    "medium: a train arrives and F boards it": {
+      "hud": "Metro Line 1 - Old Quarter | F get off · E skip to the next stop"
+    },
+    "medium: the train leaves and carries the player": {
+      "moved": 19.94215423750027
+    },
+    "medium: E skips to the next station and F gets off on the platform": {
+      "position": [
+        24,
+        8.30000030517578,
+        -139.35000610351562
+      ]
+    },
+    "high: the gate offers the lift; F takes it to the platform": {
+      "hud": "F take the lift to the Old Quarter platform | M1 to Eastport in 33 s · M1 to Westgate in 43 s",
+      "y": 8.30000030517578
+    },
+    "high: a train arrives and F boards it": {
+      "hud": "Metro Line 1 - Old Quarter | F get off · E skip to the next stop"
+    },
+    "high: the train leaves and carries the player": {
+      "moved": 20.276715381999942
+    },
+    "high: E skips to the next station and F gets off on the platform": {
+      "position": [
+        24,
+        8.30000030517578,
+        -139.35000610351562
+      ]
+    }
+  },
+  "errors": [],
+  "failures": [],
+  "rows": [],
+  "passed": true
+}
