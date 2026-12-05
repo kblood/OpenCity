@@ -14,16 +14,21 @@
 // untracked files under 20 MB, src/vendor) into a commit, pushes it to origin as gpu/<lane>/<id>, and deletes the
 // branch when the job is done. The command must be on the allow-list (node scripts/<x>.mjs, npx vite build, npm run
 // <script>); anything else runs here under the build lock exactly like with-build-lock.
+// GameSystems Blender jobs work the same way from a GameSystems checkout (or with an absolute --python path into one):
+//   node <OpenCity>/scripts/gpu-run.mjs -- blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan
+// Renders come back under renders/ and tests/out/; the build lock stays OpenCity's (OPENCITY_LOCK_ROOT, else this checkout).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
-import { gpuMatches, rendererMismatch, renderersIn, safeResultPath, splitSteps, validateSteps } from './gpu-farm/core.mjs';
+import {
+  gpuMatches, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, validateSteps,
+} from './gpu-farm/core.mjs';
 import { call, loadConfig } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -58,6 +63,49 @@ async function reachBroker(config) {
     try { return await call(config, '/health', { timeout: 2000 }); } catch { /* not up yet */ }
   }
   return null;
+}
+
+const toplevel = dir => {
+  try { return resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
+  catch { return null; }
+};
+const isBlender = step => /(^|[\\/])blender(\.exe)?$/i.test(String(step[0] ?? ''));
+
+/**
+ * Which checkout a command belongs to. A Blender step's --python script decides (lanes pass absolute paths into their
+ * GameSystems worktree, often through OpenCity's with-build-lock); paths inside that checkout become relative to it.
+ * Returns { root, repo, steps } with `steps` as argv arrays ready for the allow-list.
+ */
+export function resolveTarget(steps, root, cwd = process.cwd()) {
+  let target = root;
+  const scriptOf = step => {
+    const at = step.findIndex(word => word === '--python' || word === '-P');
+    if (at >= 0) return step[at + 1];
+    return step.find(word => String(word).startsWith('--python='))?.slice(9);
+  };
+  for (const step of steps.filter(isBlender)) {
+    const script = scriptOf(step);
+    if (!script) continue;
+    const absolute = isAbsolute(script) ? script : [resolve(cwd, script), resolve(root, script)].find(existsSync);
+    const top = absolute && toplevel(dirname(absolute));
+    if (top) target = top;
+  }
+  const inside = path => {
+    if (!isAbsolute(path)) return path;
+    const rel = relative(target, resolve(path));
+    return rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.split(sep).join('/') : path;
+  };
+  const rewrite = word => {
+    const text = String(word);
+    const eq = text.indexOf('=');
+    if (text.startsWith('-') && eq > 0) return `${text.slice(0, eq + 1)}${inside(text.slice(eq + 1))}`;
+    return inside(text);
+  };
+  const out = target === root ? steps : steps.map(step => isBlender(step) ? [step[0], ...step.slice(1).map(rewrite)] : step);
+  let repo = 'opencity';
+  try { repo = repoFromUrl(execFileSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? 'opencity'; }
+  catch { /* no origin: treat as OpenCity */ }
+  return { root: target, repo, steps: out };
 }
 
 /** Commits the working tree (without touching HEAD, the index or any branch) and pushes it as gpu/<lane>/<id>. */
@@ -98,16 +146,20 @@ function parseArgs(argv) {
  * The client. `root` is the checkout to run in and to bring results back to (with-build-lock passes its own root).
  * Resolves to the exit code.
  */
-export async function gpuRun(command, { root = here, options = {} } = {}) {
+export async function gpuRun(command, { root: given = here, options = {} } = {}) {
+  const { root, repo, steps } = resolveTarget(splitSteps(command), given);
   if (process.env.OPENCITY_LOCK_HELD === '1') return (await runLocal(command, root, () => {})).code; // a wrapper holds the lock
   const config = loadConfig();
   const me = config.machine;
-  const steps = splitSteps(command);
+  const records = repoInfo(repo).records;
+  // The GPU lock is per machine: OpenCity's, also for a GameSystems checkout (OPENCITY_LOCK_ROOT, else this script's).
+  const lockRoot = process.env.OPENCITY_LOCK_ROOT || (repo === 'opencity' ? root : here);
+  const blenderJob = steps.some(isBlender);
   let remoteProblem = null;
   let normalized = null;
   try {
-    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-    normalized = validateSteps(steps, pkg.scripts);
+    const pkg = repo === 'opencity' ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) : {};
+    normalized = validateSteps(steps, pkg.scripts, repo);
   } catch (error) { remoteProblem = error.message; }
   let machine = options.machine ?? process.env.OPENCITY_GPU_FARM_MACHINE ?? null;
   const gpuClass = options['gpu-class'] ?? process.env.OPENCITY_GPU_FARM_GPU_CLASS ?? null;
@@ -126,7 +178,7 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
   const { gpu, driver } = localGpu();
   const localOk = !options.remote && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass);
   const runners = (broker?.runners ?? []).filter(runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase())
-    && gpuMatches(runner.gpu, gpuClass));
+    && gpuMatches(runner.gpu, gpuClass) && (!blenderJob || runner.blender));
   const remoteOk = !options.local && broker && !remoteProblem && runners.length > 0;
   if (!remoteOk && options.remote) {
     log(`--remote: cannot leave this PC (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`);
@@ -145,8 +197,8 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
         await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null } });
         await call(config, `/jobs/${id}/finish-local`, { method: 'POST', body: { exitCode: code, durationMs } });
       }
-      mkdirSync(join(root, 'test-results', 'gpu-farm'), { recursive: true });
-      writeFileSync(join(root, 'test-results', 'gpu-farm', `${id}.json`), JSON.stringify(meta, null, 2));
+      mkdirSync(join(root, records), { recursive: true });
+      writeFileSync(join(root, records, `${id}.json`), JSON.stringify(meta, null, 2));
     } catch { /* the run itself is what matters */ }
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
@@ -156,10 +208,10 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
     return code;
   };
 
-  if (!remoteOk) return local(await acquirePatiently(root));
+  if (!remoteOk) return local(await acquirePatiently(lockRoot));
   if (localOk) {
     // GPU free here right now: no push, no queue.
-    try { return await local(await acquireBuildLock(root, { timeoutMs: 1500, pollMs: 300 })); }
+    try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300 })); }
     catch (error) { if (!error.message.includes('Timed out')) throw error; }
   }
 
@@ -172,16 +224,16 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
   try { pushed = snapshot(root, lane, id); }
   catch (error) {
     log(`snapshot push failed (${error.message.split('\n')[0]}); running here instead`);
-    return localOk ? local(await acquirePatiently(root)) : 1;
+    return localOk ? local(await acquirePatiently(lockRoot)) : 1;
   }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
   let job;
   try {
-    job = await call(config, '/jobs', { method: 'POST', body: { id, lane, ref: pushed.ref, sha: pushed.sha, steps: normalized, env,
+    job = await call(config, '/jobs', { method: 'POST', body: { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env,
       machine, gpuClass } });
   } catch (error) {
     log(`submit failed: ${error.message}`);
-    return localOk ? local(await acquirePatiently(root)) : 1;
+    return localOk ? local(await acquirePatiently(lockRoot)) : 1;
   }
   log(`job ${id} queued: ${pushed.ref} @ ${pushed.sha.slice(0, 10)}${machine ? ` on ${machine}` : ''}${gpuClass ? ` gpu ${gpuClass}` : ''}`);
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
@@ -193,7 +245,7 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
     (async () => {
       for (;;) {
         try {
-          const release = await acquireBuildLock(root, { signal: abort.signal, timeoutMs: 6 * 3600_000 });
+          const release = await acquireBuildLock(lockRoot, { signal: abort.signal, timeoutMs: 6 * 3600_000 });
           if (abort.signal.aborted) release(); else localRelease = release;
           return;
         }
@@ -229,7 +281,8 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
     if (job.status !== 'pending') abort.abort();
     else if (!localOk && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
-      if (!health.runners.some(runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass))) {
+      if (!health.runners.some(runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
+        && (!blenderJob || runner.blender))) {
         await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => {});
         log('no matching runner for 30 min; giving up');
         cleanup();
@@ -247,7 +300,7 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
   if (text) process.stdout.write(text);
   let copied = 0;
   for (const rel of job.files ?? []) {
-    const safe = safeResultPath(rel);
+    const safe = safeResultPath(rel, repo);
     if (!safe) continue;
     try {
       const response = await fetch(`${config.broker}/jobs/${id}/file?path=${encodeURIComponent(safe)}`,
@@ -260,20 +313,20 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
     } catch (error) { log(`could not copy ${safe}: ${error.message}`); }
   }
   const fullLog = await call(config, `/jobs/${id}/log?from=0`, { headers: { accept: 'text/plain' } }).catch(() => '');
-  mkdirSync(join(root, 'test-results', 'gpu-farm'), { recursive: true });
-  writeFileSync(join(root, 'test-results', 'gpu-farm', `${id}.log`), fullLog);
+  mkdirSync(join(root, records), { recursive: true });
+  writeFileSync(join(root, records, `${id}.log`), fullLog);
   const code = job.status === 'done' ? 0 : job.exitCode ?? 1;
   // `gpu` is the runner's label; `renderers` is what Chrome reported, which is what a bench number actually measured.
   const renderers = renderersIn(fullLog);
   const mismatch = rendererMismatch(job.gpu, renderers);
   if (mismatch) log(`WARNING: ${job.ranOn} is labelled "${job.gpu}" but Chrome rendered on ${mismatch.join(' | ')}`);
-  writeFileSync(join(root, 'test-results', 'gpu-farm', `${id}.json`), JSON.stringify({ job: id, machine: job.ranOn, gpu: job.gpu,
+  writeFileSync(join(root, records, `${id}.json`), JSON.stringify({ job: id, repo, machine: job.ranOn, gpu: job.gpu,
     renderers, rendererMismatch: Boolean(mismatch), driver: job.driver, where: 'farm', ref: pushed.ref, sha: pushed.sha, command,
     exitCode: code, error: job.error, durationMs: job.durationMs, files: job.files, finished: new Date().toISOString() }, null, 2));
   await call(config, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {});
   cleanup();
   log(`job ${id} ran on ${job.ranOn} (${job.gpu}): exit ${code}${job.error ? ` (${job.error})` : ''}; ${copied} result files copied; ` +
-    `record test-results/gpu-farm/${id}.json`);
+    `record ${records}/${id}.json`);
   return code;
 }
 

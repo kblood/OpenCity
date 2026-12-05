@@ -10,7 +10,7 @@ import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirS
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { JobQueue, safeResultPath, validateSteps } from './core.mjs';
+import { JobQueue, repoInfo, safeResultPath, validateSteps } from './core.mjs';
 import { loadConfig } from './config.mjs';
 
 const config = loadConfig();
@@ -86,8 +86,7 @@ async function handle(req, res) {
     if (!local) return send(res, 403, { error: 'submit from the broker host only' });
     const spec = await readJson(req);
     try {
-      if (spec.status !== 'local') spec.steps = validateSteps(spec.steps.map(step => step.argv
-        ? (step.kind === 'vite' ? ['npx', 'vite', ...step.argv] : ['node', ...step.argv]) : step));
+      if (spec.status !== 'local') spec.steps = validateSteps(spec.steps, {}, spec.repo ?? 'opencity');
       const job = queue.add(spec);
       mkdirSync(jobDir(job.id), { recursive: true });
       writeFileSync(join(jobDir(job.id), 'log.txt'), '');
@@ -121,7 +120,7 @@ async function handle(req, res) {
   }
   if (req.method === 'GET' && parts[2] === 'file') {
     if (!local) return send(res, 403, { error: 'loopback only' });
-    const rel = safeResultPath(url.searchParams.get('path'));
+    const rel = safeResultPath(url.searchParams.get('path'), job.repo);
     const file = rel && join(jobDir(id), 'files', rel);
     if (!file || !existsSync(file)) return send(res, 404, { error: 'no such result file' });
     res.writeHead(200, { 'content-type': 'application/octet-stream' });
@@ -144,8 +143,8 @@ async function handle(req, res) {
     return send(res, 200, { ok: true });
   }
   if (req.method === 'PUT' && parts[2] === 'file') {
-    const rel = safeResultPath(url.searchParams.get('path'));
-    if (!rel) return send(res, 400, { error: 'result paths must be test-results/...' });
+    const rel = safeResultPath(url.searchParams.get('path'), job.repo);
+    if (!rel) return send(res, 400, { error: `result paths must be under ${repoInfo(job.repo).results.join('/ or ')}/` });
     if (Number(req.headers['content-length'] ?? 0) > MAX_FILE) return send(res, 413, { error: 'file too large' });
     const file = join(jobDir(id), 'files', rel);
     mkdirSync(dirname(file), { recursive: true });
@@ -155,7 +154,7 @@ async function handle(req, res) {
   }
   if (req.method === 'POST' && parts[2] === 'done') {
     const result = await readJson(req);
-    const files = (result.files ?? []).map(safeResultPath).filter(Boolean);
+    const files = (result.files ?? []).map(rel => safeResultPath(rel, job.repo)).filter(Boolean);
     queue.finish(id, token, { exitCode: Number.isInteger(result.exitCode) ? result.exitCode : 1, files, error: result.error, durationMs: result.durationMs });
     appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} finished on ${job.ranOn}: exit ${job.exitCode}\n`);
     return send(res, 200, queue.view(job));

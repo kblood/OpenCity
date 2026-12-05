@@ -10,12 +10,39 @@ export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
 export const JOB_TTL_MS = 24 * 3600_000;
 
+// ---------------------------------------------------------------- repos
+// The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
+// the client writes its job records to (gitignored in that repo).
+export const REPOS = {
+  opencity: { name: 'OpenCity', results: ['test-results'], records: 'test-results/gpu-farm' },
+  gamesystems: { name: 'GameSystems', results: ['renders', 'tests/out'], records: 'tests/out/gpu-farm' },
+};
+export const repoInfo = repo => {
+  const info = REPOS[repo ?? 'opencity'];
+  if (!info) throw new Error(`unknown repo ${repo} (${Object.keys(REPOS).join(', ')})`);
+  return info;
+};
+/** The farm repo id for a git remote URL (`.../GameSystems.git` -> gamesystems), or null. */
+export function repoFromUrl(url) {
+  const name = String(url ?? '').trim().replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/i, '').toLowerCase();
+  return Object.keys(REPOS).find(id => REPOS[id].name.toLowerCase() === name) ?? null;
+}
+/** The clone URL of another farm repo next to `originUrl` (same host and owner), e.g. OpenCity's -> GameSystems'. */
+export const siblingUrl = (originUrl, repo) => String(originUrl).trim().replace(/[^/:]+?(\.git)?\/*$/i, `${repoInfo(repo).name}.git`);
+
 // ---------------------------------------------------------------- allow-list
 // A job step is argv, never a shell string. Only these shapes run on a runner:
-//   node scripts/<name>.mjs [args]        a repo script at the job's commit (not a wrapper, not *.local.mjs)
-//   npx vite build [args]                 the build (vendor is restored by the runner, so no prebuild sync)
-//   npm run <name>                        only when package.json maps it to one of the two shapes above
+//   OpenCity:
+//     node scripts/<name>.mjs [args]      a repo script at the job's commit (not a wrapper, not *.local.mjs)
+//     npx vite build [args]               the build (vendor is restored by the runner, so no prebuild sync)
+//     npm run <name>                      only when package.json maps it to one of the two shapes above
+//   GameSystems:
+//     blender [--factory-startup] [-b] [file.blend] --python <scripts/...py | tools/blender/...py> [-- args]
+//                                         the runner always adds --factory-startup -b --python-exit-code 1
 const SCRIPT = /^scripts\/[A-Za-z0-9][\w.-]*\.mjs$/;
+const BLENDER_SCRIPT = /^(scripts|tools\/blender)\/([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.py$/;
+const BLEND_FILE = /^([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.blend$/;
+const BLENDER_FLAGS = new Set(['--factory-startup', '-b', '--background', '-noaudio']);
 const WRAPPERS = new Set(['scripts/with-build-lock.mjs', 'scripts/a7g-locked.mjs', 'scripts/gpu-run.mjs']);
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
 const ENV_KEY = /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)[A-Z0-9_]*$/;
@@ -35,12 +62,20 @@ export function argProblem(arg) {
 /**
  * Normalises one step's argv to a runnable shape, or throws with the reason. `pkgScripts` is package.json "scripts" (for
  * `npm run`). Accepts `node`, `node.exe` or an absolute node path as argv[0] so a lane can pass process.execPath.
- * Returns { kind: 'node'|'vite', argv } where argv starts at the script (node) or at `build` (vite).
+ * Returns { kind: 'node'|'vite'|'blender', argv } where argv starts at the script (node, blender) or at `build` (vite);
+ * a blender step may also carry `blend`, the .blend file Blender opens first. `repo` picks the allowed shapes.
  */
-export function normalizeStep(argv, pkgScripts = {}) {
+export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
   if (!Array.isArray(argv) || !argv.length) throw new Error('empty step');
+  repoInfo(repo);
   const [head, ...rest] = argv;
   const exe = String(head).replace(/\\/g, '/').split('/').pop().toLowerCase();
+  if (repo === 'gamesystems') {
+    if (exe !== 'blender' && exe !== 'blender.exe') {
+      throw new Error(`not allowed on the farm for GameSystems: ${argv.join(' ')} (blender ... --python scripts/<name>.py -- args)`);
+    }
+    return normalizeBlender(rest);
+  }
   if (exe === 'node' || exe === 'node.exe') {
     let [script, ...args] = rest;
     script = String(script ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -67,6 +102,50 @@ export function normalizeStep(argv, pkgScripts = {}) {
   throw new Error(`not allowed on the farm: ${argv.join(' ')} (node scripts/<name>.mjs, npx vite build, npm run <script>)`);
 }
 
+/** Blender's args after the executable: a few harmless flags, an optional .blend, one --python script, then `--` args. */
+function normalizeBlender(words) {
+  const cut = words.indexOf('--');
+  const head = cut < 0 ? words : words.slice(0, cut);
+  const args = cut < 0 ? [] : words.slice(cut + 1);
+  let script = null;
+  let blend = null;
+  for (let i = 0; i < head.length; i += 1) {
+    const word = String(head[i]).replace(/\\/g, '/');
+    if (BLENDER_FLAGS.has(word)) continue;
+    if (word === '--python-exit-code') { i += 1; continue; }
+    if (word === '--python' || word === '-P') {
+      if (script) throw new Error('one --python script per step');
+      script = String(head[i + 1] ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+      i += 1;
+      continue;
+    }
+    if (word.startsWith('--python=')) {
+      if (script) throw new Error('one --python script per step');
+      script = word.slice(9).replace(/^\.\//, '');
+      continue;
+    }
+    const file = word.replace(/^\.\//, '');
+    if (!blend && BLEND_FILE.test(file)) { blend = file; continue; }
+    throw new Error(`blender option not allowed on the farm: ${head[i]} (only --factory-startup, -b, a .blend and --python)`);
+  }
+  if (!script || !BLENDER_SCRIPT.test(script)) {
+    throw new Error(`not an allowed Blender script: ${script || '(none)'} (scripts/**/<name>.py or tools/blender/**/<name>.py)`);
+  }
+  for (const arg of args) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+  return blend ? { kind: 'blender', argv: [script, ...args], blend } : { kind: 'blender', argv: [script, ...args] };
+}
+
+/** The command line a normalised step stands for (what normalizeStep accepts again). */
+export function stepArgv(step) {
+  if (!step?.argv) return step;
+  if (step.kind === 'vite') return ['npx', 'vite', ...step.argv];
+  if (step.kind === 'blender') {
+    const [script, ...args] = step.argv;
+    return ['blender', ...(step.blend ? [step.blend] : []), '--python', script, '--', ...args];
+  }
+  return ['node', ...step.argv];
+}
+
 /** Splits argv on `&&` tokens into steps; unwraps a leading lock wrapper (`node scripts/with-build-lock.mjs -- ...`). */
 export function splitSteps(argv) {
   const steps = [[]];
@@ -84,11 +163,11 @@ export function splitSteps(argv) {
   });
 }
 
-/** Validates a whole job spec in place-free form. Returns the normalised steps or throws. */
-export function validateSteps(steps, pkgScripts) {
+/** Validates a job's steps (argv arrays, or already-normalised steps). Returns the normalised steps or throws. */
+export function validateSteps(steps, pkgScripts, repo = 'opencity') {
   if (!Array.isArray(steps) || !steps.length) throw new Error('no steps');
   if (steps.length > MAX_STEPS) throw new Error(`at most ${MAX_STEPS} steps per job`);
-  return steps.map(step => normalizeStep(step, pkgScripts));
+  return steps.map(step => normalizeStep(stepArgv(step), pkgScripts, repo));
 }
 
 /** Keeps only env vars a job may set on a runner (OPENCITY_* and a few lane prefixes), with plain one-line values. */
@@ -106,14 +185,18 @@ export const isGitRef = ref => typeof ref === 'string' && /^(gpu\/[\w.-]+(\/[\w.
 export const isSha = sha => typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha);
 
 // ---------------------------------------------------------------- result paths
-/** A result path from a runner, made safe to write under the lane's checkout: test-results/... only, POSIX, no `..`. */
-export function safeResultPath(rel) {
+/**
+ * A result path from a runner, made safe to write under the lane's checkout: POSIX, no `..`, and under one of the
+ * repo's result roots (OpenCity: test-results/; GameSystems: renders/ and tests/out/).
+ */
+export function safeResultPath(rel, repo = 'opencity') {
   if (typeof rel !== 'string' || !rel || rel.length > 400) return null;
   const clean = rel.replace(/\\/g, '/');
   if (clean.startsWith('/') || /^[A-Za-z]:/.test(clean)) return null;
   const parts = clean.split('/');
   if (parts.some(part => part === '..' || part === '.' || part === '' || /[\0<>:"|?*]/.test(part))) return null;
-  if (parts[0] !== 'test-results' || parts.length < 2) return null;
+  const roots = REPOS[repo ?? 'opencity']?.results ?? [];
+  if (!roots.some(root => clean.startsWith(`${root}/`))) return null;
   return clean;
 }
 
@@ -192,14 +275,14 @@ export class JobQueue {
   add(spec) {
     const id = spec.id ?? `j${this.now().toString(36)}${randomUUID().slice(0, 6)}`;
     const job = {
-      id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null,
+      id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
       attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
-      validateSteps(job.steps.map(step => step.argv ? (step.kind === 'vite' ? ['npx', 'vite', ...step.argv] : ['node', ...step.argv]) : step));
+      job.steps = validateSteps(job.steps, {}, job.repo);
     }
     this.jobs.set(id, job);
     this.save();
@@ -209,6 +292,7 @@ export class JobQueue {
   eligible(job, runner) {
     if (job.status !== 'pending') return false;
     if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
+    if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
     return gpuMatches(runner.gpu, job.gpuClass);
   }
 

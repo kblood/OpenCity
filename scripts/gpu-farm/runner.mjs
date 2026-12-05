@@ -4,6 +4,8 @@
 // Per job: fetch the pushed gpu/... ref from origin (GitHub) into a separate checkout, check the sha, restore vendor
 // (tools/fetch-vendor.mjs) and node_modules (npm ci) when their lock files changed, take this machine's build lock,
 // run the allow-listed steps (each capped at 15 min), and upload test-results/ to the broker.
+// GameSystems jobs (Blender scripts) use a second checkout next to the first (`<checkout>-gamesystems`), skip the
+// npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,14 +13,15 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, shouldYield, validateSteps } from './core.mjs';
+import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, repoInfo, shouldYield, siblingUrl, validateSteps } from './core.mjs';
 import { call, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
 const home = join(farmHome(), 'gpu-farm');
-const work = resolve(config.checkout || join(home, 'work'));
+const baseWork = resolve(config.checkout || join(home, 'work'));
+let work = baseWork; // the checkout of the job being run (OpenCity's, or <checkout>-<repo> for another repo)
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
@@ -62,6 +65,14 @@ const gpuInfo = () => {
     driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8' }).stdout?.trim()}` : null };
 };
 const { gpu, driver } = gpuInfo();
+
+// Blender for GameSystems render jobs: `blender` in the config, else the portable install at C:\Tools\Blender, else
+// blender on PATH (Linux). A runner without it never claims Blender jobs.
+const blenderPath = config.blender || (windows ? 'C:\\Tools\\Blender\\blender.exe'
+  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8' }).stdout ?? '').trim());
+const blender = blenderPath && existsSync(blenderPath)
+  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
+  : null;
 
 // GPU back-off (Mint shares its GPU with TTS voice generation): yield while another process holds VRAM or keeps the GPU
 // busy, and only claim after `quietSeconds` of continuous quiet.
@@ -134,6 +145,10 @@ async function runJob(job) {
   };
   const flusher = setInterval(flush, 1500);
   const note = message => out(`[farm ${config.machine}] ${message}\n`);
+  const repoId = job.repo ?? 'opencity';
+  const info = repoInfo(repoId);
+  const opencity = repoId === 'opencity';
+  work = opencity ? baseWork : `${baseWork}-${repoId}`;
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
   const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => new Promise(done => {
@@ -156,42 +171,51 @@ async function runJob(job) {
   let release = null;
   let before = new Map();
   try {
-    note(`job ${job.id} for lane ${job.lane ?? '?'}: ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
+    note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
     if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
     // 1. Checkout: a separate clone; fetch the pushed ref from origin and insist on the exact sha.
     if (!existsSync(join(work, '.git'))) {
       mkdirSync(work, { recursive: true });
-      execFileSync('git', ['clone', '--no-checkout', '--quiet', git(repo, 'remote', 'get-url', 'origin'), work], { stdio: 'ignore' });
+      const origin = git(repo, 'remote', 'get-url', 'origin');
+      const url = opencity ? origin : config.repos?.[repoId] || siblingUrl(origin, repoId);
+      execFileSync('git', ['clone', '--no-checkout', '--quiet', url, work], { stdio: 'ignore' });
     }
     const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
     if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
     const fetched = git(work, 'rev-parse', 'FETCH_HEAD');
     if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
     git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
-    git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
-      ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
-    rmSync(join(work, 'test-results'), { recursive: true, force: true });
-    const steps = validateSteps(job.steps.map(step => step.kind === 'vite' ? ['npx', 'vite', ...step.argv] : ['node', ...step.argv]));
+    if (opencity) {
+      git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
+        ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
+    } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
+    if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
+    const steps = validateSteps(job.steps, {}, repoId);
     for (const step of steps) {
-      if (step.kind === 'node' && !existsSync(join(work, step.argv[0]))) throw new Error(`${step.argv[0]} is not in ${job.sha.slice(0, 10)}`);
+      for (const file of step.kind === 'vite' ? [] : [step.argv[0], step.blend].filter(Boolean)) {
+        if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
+      }
+      if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
     }
 
-    // 2. node_modules and vendor, only when their locks changed (outside the GPU lock: CPU and network only).
-    const pkgHash = sha256(join(work, 'package-lock.json'));
-    if (stamp('npm') !== pkgHash || !existsSync(join(work, 'node_modules'))) {
-      if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
-      stamp('npm', pkgHash);
+    // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
+    if (opencity) {
+      const pkgHash = sha256(join(work, 'package-lock.json'));
+      if (stamp('npm') !== pkgHash || !existsSync(join(work, 'node_modules'))) {
+        if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
+        stamp('npm', pkgHash);
+      }
+      const vendorHash = sha256(join(work, 'vendor.lock.json'));
+      const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+      if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+        const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
+        if (code === 0) stamp('vendor', vendorHash);
+        else if (VENDOR_DIRS.every(dir => existsSync(join(work, dir)))) note('fetch-vendor failed; keeping the vendor already here');
+        else throw new Error('fetch-vendor failed');
+      }
+      // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
+      if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
     }
-    const vendorHash = sha256(join(work, 'vendor.lock.json'));
-    const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
-    if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
-      const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
-      if (code === 0) stamp('vendor', vendorHash);
-      else if (VENDOR_DIRS.every(dir => existsSync(join(work, dir)))) note('fetch-vendor failed; keeping the vendor already here');
-      else throw new Error('fetch-vendor failed');
-    }
-    // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
-    if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
 
     // 3. This machine's GPU lock, then the steps.
     before = changedFiles();
@@ -212,7 +236,11 @@ async function runJob(job) {
     exitCode = 0;
     for (const step of steps) {
       if (lost) throw new Error('claim lost');
-      if (step.kind === 'vite') {
+      if (step.kind === 'blender') {
+        const [script, ...args] = step.argv;
+        exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [step.blend] : []), '--python-exit-code', '1',
+          '--python', script, '--', ...args], { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+      } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
         exitCode = await run([node, vite, ...step.argv], { env, label: `vite ${step.argv.join(' ')}` });
@@ -239,8 +267,8 @@ async function runJob(job) {
     release?.();
   }
 
-  // 4. Results: everything the steps wrote under test-results/, plus other new or changed files (kept apart, under
-  // test-results/gpu-farm/<job>/extra/, so a result can never overwrite a lane's source file).
+  // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
+  // other new or changed files, kept apart under <records>/<job>/extra/ so a result can never overwrite a lane's source.
   const files = [];
   const upload = async (file, rel) => {
     try {
@@ -253,10 +281,13 @@ async function runJob(job) {
   // Builds under test-results/ (c9's test-results/c9/dist) stay on the runner: a lane needs the evidence, not the bundle.
   const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
     ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
-  for (const file of walk(join(work, 'test-results'))) await upload(file, relative(work, file).split('\\').join('/'));
-  for (const [rel, info] of changedFiles()) {
-    if (rel.startsWith('test-results/') || info.size >= 20 * 1024 * 1024 || before.get(rel)?.mtime === info.mtime) continue;
-    await upload(join(work, rel), `test-results/gpu-farm/${job.id}/extra/${rel}`);
+  for (const root of info.results) {
+    for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
+  }
+  for (const [rel, changed] of changedFiles()) {
+    if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
+    if (before.get(rel)?.mtime === changed.mtime) continue;
+    await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
   }
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
@@ -281,7 +312,7 @@ function codeChanged() {
 
 mkdirSync(home, { recursive: true });
 writeFileSync(join(home, 'runner.pid'), String(process.pid));
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}`);
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`);
 let lastState = '';
 for (;;) {
   if (existsSync(stopFile)) { say('STOP file present, exiting'); process.exit(0); }
@@ -291,7 +322,7 @@ for (;;) {
   if (state !== lastState) { say(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
+      machine: config.machine, gpu, driver, platform: process.platform, blender, yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);
       await runJob(job);

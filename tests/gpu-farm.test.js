@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, safeResultPath, shouldYield,
-  splitSteps, validateSteps,
+  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  shouldYield, siblingUrl, splitSteps, stepArgv, validateSteps,
 } from '../scripts/gpu-farm/core.mjs';
+import { resolveTarget } from '../scripts/gpu-run.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -38,6 +39,55 @@ test('allow-list: refuses shells, other programs, wrappers, local scripts and un
   assert.equal(argProblem('--url=http://127.0.0.1:5393/x'), null);
   assert.match(argProblem('--x=a,../b'), /parent/);
   assert.throws(() => validateSteps(Array(5).fill(['npx', 'vite', 'build'])), /at most/);
+});
+
+test('GameSystems: Blender scripts only, with a fixed set of Blender options', () => {
+  const blender = 'C:\\Tools\\Blender\\blender.exe';
+  const step = normalizeStep([blender, '--factory-startup', '-b', '--python', 'scripts/carkit_build.py', '--', '--vehicle', 'p1_sedan',
+    '--out', 'renders/farm', '--quick'], {}, 'gamesystems');
+  assert.deepEqual(step, { kind: 'blender', argv: ['scripts/carkit_build.py', '--vehicle', 'p1_sedan', '--out', 'renders/farm', '--quick'] });
+  assert.deepEqual(normalizeStep(stepArgv(step), {}, 'gamesystems'), step); // what the broker and runner re-check
+  assert.deepEqual(normalizeStep(['blender', '-b', 'vehicles/p1_sedan/design.blend', '-P', 'tools/blender/shots.py'], {}, 'gamesystems'),
+    { kind: 'blender', argv: ['tools/blender/shots.py'], blend: 'vehicles/p1_sedan/design.blend' });
+  assert.deepEqual(normalizeStep(['blender', '--python=scripts/bpy/weapons/build.py'], {}, 'gamesystems').argv, ['scripts/bpy/weapons/build.py']);
+  const refused = [
+    ['blender', '-b', '--python-expr', 'import os'], ['blender', '-b', '--python', 'demo/x.py'], ['blender', '-b'],
+    ['blender', '--python', 'scripts/../x.py'], ['blender', '--python', 'scripts/a.py', '--python', 'scripts/b.py'],
+    ['blender', '--addons', 'x', '--python', 'scripts/a.py'], ['blender', '-o', '/tmp/x', '--python', 'scripts/a.py'],
+    ['blender', '--python', 'scripts/a.py', '--', '--out', 'C:/Windows'], ['blender', '--python', 'scripts/a.py', '--', '$(id)'],
+    ['node', 'scripts/x.mjs'], ['python', 'scripts/a.py'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv, {}, 'gamesystems'), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['blender', '--python', 'scripts/a.py'], {}, 'opencity'));
+  assert.throws(() => normalizeStep(['node', 'scripts/a.mjs'], {}, 'nope'), /unknown repo/);
+  assert.equal(safeResultPath('renders/carkit/front34.png', 'gamesystems'), 'renders/carkit/front34.png');
+  assert.equal(safeResultPath('tests/out/gpu-farm/j1/extra/export/a.glb', 'gamesystems'), 'tests/out/gpu-farm/j1/extra/export/a.glb');
+  assert.equal(safeResultPath('scripts/carkit_build.py', 'gamesystems'), null);
+  assert.equal(safeResultPath('renders/carkit/a.png', 'opencity'), null);
+  assert.equal(repoFromUrl('https://github.com/someone/GameSystems.git\n'), 'gamesystems');
+  assert.equal(repoFromUrl('git@github.com:someone/OpenCity.git'), 'opencity');
+  assert.equal(repoFromUrl('https://example.com/x/Other.git'), null);
+  assert.equal(siblingUrl('https://github.com/someone/OpenCity.git', 'gamesystems'), 'https://github.com/someone/GameSystems.git');
+  assert.equal(siblingUrl('git@github.com:someone/OpenCity', 'gamesystems'), 'git@github.com:someone/GameSystems.git');
+});
+
+test('gpu-run: a Blender script path picks the GameSystems checkout and becomes relative to it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-gs-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/someone/GameSystems.git']);
+    mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'scripts', 'carkit_build.py'), '');
+    const target = resolveTarget([['C:/Tools/Blender/blender.exe', '-b', '--python', join(dir, 'scripts', 'carkit_build.py'), '--',
+      '--out', join(dir, 'renders', 'farm'), `--save=${join(dir, 'renders', 'a.blend')}`]], process.cwd());
+    assert.equal(target.repo, 'gamesystems');
+    assert.equal(target.root.toLowerCase(), execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+      .replace(/\//g, join('a', 'b').slice(1, 2)).toLowerCase());
+    assert.deepEqual(target.steps[0].slice(1), ['-b', '--python', 'scripts/carkit_build.py', '--', '--out', 'renders/farm', '--save=renders/a.blend']);
+    assert.deepEqual(validateSteps(target.steps, {}, target.repo)[0].argv, ['scripts/carkit_build.py', '--out', 'renders/farm', '--save=renders/a.blend']);
+    const same = resolveTarget([['node', 'scripts/r1-player-smoke.mjs']], process.cwd());
+    assert.equal(same.repo, 'opencity');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('steps: && splits, lock wrappers unwrap', () => {
@@ -122,6 +172,13 @@ test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => 
 
   assert.throws(() => queue.add({ ref: 'master', sha, steps: [['node', 'scripts/a.mjs']] }), /gpu\//);
   assert.throws(() => queue.add(job({ steps: [['bash', '-c', 'x']] })));
+  const renders = new JobQueue({ now: () => now });
+  const render = renders.add(job({ id: 'render', repo: 'gamesystems', steps: [['blender', '-b', '--python', 'scripts/carkit_build.py']] }));
+  assert.equal(renders.claim(mint), null); // Mint has no Blender
+  assert.equal(renders.claim(big), null);
+  assert.equal(renders.claim({ ...big, blender: 'Blender 5.2.2 LTS' }).id, 'render');
+  assert.deepEqual(render.steps, [{ kind: 'blender', argv: ['scripts/carkit_build.py'] }]);
+  assert.throws(() => renders.add(job({ repo: 'gamesystems' })), /GameSystems/); // node steps are OpenCity's
   const local = queue.add({ id: 'l', status: 'local', ranOn: 'THISPC', steps: [] });
   assert.equal(queue.add(job({ id: 'after-local', sameMachineAs: local.id })).machine, 'THISPC');
 });

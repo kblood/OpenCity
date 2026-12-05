@@ -55,6 +55,44 @@ Arguments must match `[\w@%+=:,./-]*`, with no `..` and no absolute paths. Envir
 If a smoke reads `dist/` and the runner has no build for this commit yet, the runner builds it first. To run a smoke on
 the build you just made, put both in one job: `-- npx vite build '&&' node scripts/x-smoke.mjs`.
 
+### GameSystems Blender jobs (renders)
+
+GameSystems lanes (the car work: `scripts/carkit_build.py`, `scripts/car_*.py`, `scripts/bpy/...`) use the same
+client from their GameSystems checkout:
+
+```bash
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=m0 -- C:/Tools/Blender/blender.exe --factory-startup -b \
+  --python scripts/carkit_build.py -- --vehicle p1_sedan --stage full --out renders/carkit/m0
+```
+
+`OPENCITY_GPU_FARM=1` with OpenCity's `with-build-lock.mjs` works too, including with an absolute `--python` path into
+a GameSystems worktree. The checkout that holds the script is the one that gets snapshotted, and absolute paths inside
+it become relative. What happens:
+
+- **Snapshot.** The GameSystems working tree is pushed to GameSystems' origin as `gpu/<lane>/<job>`, then deleted
+  after the job (GameSystems has no CI to trigger).
+- **Where it runs.** A runner that has Blender claims it. Today that is the RTX 5090; Mint has no Blender, and this PC
+  runs it locally when its lock is free.
+  - The runner keeps a second checkout next to the first (`<checkout>-gamesystems`), with no npm or vendor step.
+  - It takes the same build lock and runs `blender --factory-startup -b [file.blend] --python-exit-code 1 --python
+    <script> -- <args>`, capped at 15 min per step.
+  - carkit picks OptiX itself.
+- **The lock.** It is still OpenCity's lock: `OPENCITY_LOCK_ROOT` if set, else the OpenCity checkout that holds
+  `gpu-run.mjs`.
+- **Results** come back under `renders/` and `tests/out/` in the lane's checkout. Both are gitignored there.
+  - The job record and log go to `tests/out/gpu-farm/<job>.{json,log}`.
+  - Other files the script changed (e.g. `export/vehicles/*.glb`) come back under `tests/out/gpu-farm/<job>/extra/`,
+    never over the lane's sources.
+
+The allow-list for GameSystems is Blender only:
+
+| Part | Allowed |
+|---|---|
+| executable | `blender` or `blender.exe`, at any path. The runner uses its own install: `blender` in its config, else `C:\Tools\Blender\blender.exe`, else `blender` on PATH. |
+| options before `--` | `--factory-startup`, `-b`/`--background`, `-noaudio`, `--python-exit-code N`, one optional `<path>.blend` in the repo, and exactly one `--python`/`-P` script under `scripts/` or `tools/blender/` (`.py`). |
+| refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
+| after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
+
 ### Pinning, and benchmarks that must not mix GPUs
 
 | Option | Effect |
@@ -82,7 +120,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 | Machine | GPU | Role |
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
-| DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner. Checkout `C:\LLM\gpu-farm\work`, runner code `C:\LLM\gpu-farm\OpenCity`. |
+| DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Full runner, smokes and benches. Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
@@ -115,7 +153,7 @@ change.
 | `scripts/gpu-farm/broker.mjs` | The queue: HTTP on port 47710 on this PC. State in `~/.opencity/gpu-farm/broker/state.json`; logs and result files spool there until the client copies them. |
 | `scripts/gpu-farm/runner.mjs` | Claims a job, fetches the ref from GitHub, checks the sha, restores vendor and `node_modules` when their locks change, takes this machine's build lock, runs the steps, uploads `test-results/`. |
 | `scripts/gpu-farm/supervise.mjs` | Keeps one runner alive. Fast-forwards the runner clone to `origin/master` before each start; a runner exits 75 when its own code changed upstream. |
-| `scripts/gpu-farm/core.mjs` | The allow-list, queue, pinning, result-path and GPU-yield logic (`tests/gpu-farm.test.js`). |
+| `scripts/gpu-farm/core.mjs` | The repos table, allow-list, queue, pinning, result-path and GPU-yield logic (`tests/gpu-farm.test.js`). |
 | `scripts/gpu-farm/config.mjs` | Per-user config, `~/.opencity/gpu-farm.json`. |
 
 **The queue.** A job is `pending`, then `claimed` (fenced by a random claim token), then `done` or `failed`. A job
@@ -147,6 +185,8 @@ never asked for anything. A job that is already running is not interrupted; it i
   "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
   "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
   "nice": 10,
+  "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
+  "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
 ```
@@ -183,17 +223,19 @@ To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.openci
 
 - **The queue never carries a shell string.** A job is argv, checked against the allow-list by the client, again by
   the broker, and again by the runner before anything runs. Runners spawn without a shell. The only code a runner
-  executes is code in the `kblood/OpenCity` repo at the exact commit the job names. It fetches that commit from
-  GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only the repo owner can push
-  there.
+  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names. It
+  fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
+  the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
+  always starts with `--factory-startup`, so no local add-ons or startup files run.
 - **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
   variables** are limited to the prefixes listed under "Commands that can leave this PC".
 - **Broker access.** Submitting, cancelling and downloading results are loopback-only, so only processes on this PC
   can queue work. Runner calls are accepted only from private and tailnet addresses. Every runner write (log, file,
   done) needs the claim token of a job that runner currently holds. With `secret` in the config, every call must
   also send `x-farm-secret`.
-- **Results** are written only under `test-results/` in the requesting checkout. A path containing `..` or an
-  absolute path is dropped by both the broker and the client.
+- **Results** are written only under the repo's result roots in the requesting checkout: `test-results/` for
+  OpenCity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
+  those roots is dropped by both the broker and the client.
 - **The repo** holds no IPs, user names or secrets; those live in each machine's `~/.opencity/gpu-farm.json`.
   Snapshot branches are public, like the rest of the repo, and are deleted when their job ends. CI ignores `gpu/**`.
   Files that look like secrets are never snapshotted.
