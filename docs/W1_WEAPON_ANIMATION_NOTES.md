@@ -4,8 +4,8 @@ Lane W1 (Opus) makes poses and animation around weapons read as real: firearms a
 shared weapons catalog, attachments and the gun store. Section 3 is the contract between the two lanes: **every weapon
 asset W2 ships follows it**, and W1's pose layer reads only what it defines.
 
-Status: review written (section 1), look target and rubric set (sections 2 and 4), conventions published (section 3).
-Implementation notes, evidence and scores follow in section 5 as they land.
+Status: review written (section 1), look target and rubric set (sections 2 and 4), conventions published (section 3),
+implementation, evidence and scores in section 5.
 
 ---
 
@@ -142,7 +142,7 @@ of the hand.
 | Socket | Classes | Definition |
 |---|---|---|
 | `attach_grip_primary` | all | Firing (or main) hand. The **centre of the grip cross-section at middle-finger height**: for a pistol grip about one third of the way down from the top of the grip, for a bat or sword handle the centre of the main hand's span. The runtime puts the rig's palm centre here. |
-| `attach_grip_support` | all two-handed; pistols too | Support hand. Rifle, SMG, shotgun: the centre of the handguard (or vertical grip) where the support palm sits, typically 0.20–0.35 m ahead of the primary grip. Pistol: the point on the **left** side of the grip, over the firing hand's fingers (x ≈ −0.025, see the note below). Bat: the top hand, just above the bottom hand. Sword: the pommel side (two-handed use only). |
+| `attach_grip_support` | all two-handed; pistols too | Support hand. Rifle, SMG, shotgun: the centre of the handguard (or vertical grip) where the support palm sits, typically 0.20–0.35 m ahead of the primary grip. Pistol: the point on the **left** side of the grip, over the firing hand's fingers (x ≈ −0.025, see the note below). Bat: the **bottom (left) hand at the knob**, just below the primary socket, which is the top (right) hand. Sword: the pommel side (two-handed use only). |
 | `attach_sight_rear` | firearms | The rear sight aperture or notch centre, or an optic's eyepiece. |
 | `attach_sight_front` | firearms | The front sight post tip or the optic's objective centre. The line rear → front is the line of sight. |
 | `attach_muzzle` | firearms | The centre of the bore exit. Flash, tracers and the shot start here. |
@@ -246,4 +246,59 @@ PNGs go under `docs/evidence/w1/`.
 
 ## 5. Implementation log
 
-(Filled in as work lands.)
+### 5.1 What landed
+
+**GameSystems `extensions/weapon-pose`** (engine-agnostic, on `main`: d8b4a2f, 1b09bf3, merge 8a9088f; melee 96f280e,
+merge 5cbb024). A procedural layer over any base pose (anim-graph canonical frame), docs in GameSystems
+`docs/weapon_pose.md`, tests in `tests/weapon-pose.test.js` (24 tests) next to `tests/melee.test.js`.
+
+- `createWeaponPose(rig, {tier, seed, weapon, stance, tune})`, then `update(base, {mode, aim, running, trigger, look,
+  block}, dt)` each frame; `select`/`equip`, `fire`, `reload`, `swing(kind)`, `setTier`, `setStance`.
+- Firearms: torso-frame stance specs per class (pistol, isosceles and weaver; rifle, which SMG, shotgun, carbine, sniper and
+  the rest alias onto); the stock is solved into
+  the shoulder pocket, the sight line onto the eye, the muzzle onto the shot line; spine twist and head look-at split the
+  aim yaw over the locomotion pose; the support hand is placed by two-bone IK on its socket (pistol: wraps the firing hand).
+  Low ready / carry / run carry; recoil as a damped spring on the weapon and the chest with recovery per class; reload as
+  a keyed path per mechanism (pistol: magazine, then the slide rack on an empty gun; rifle: magazine, then the charging
+  handle) with the support hand on the magazine; holster, draw and swap. Tube and cylinder reloads come with the first
+  shotgun or revolver asset (aliases fall back to the magazine path).
+- Melee: knife (slash, thrust), sword (cut, thrust), bat (swing) as Hermite-keyed paths in the torso frame with wind-up,
+  contact window and follow-through events, durations scaled by mass; the hips lead the swing (feet re-solved so they stay
+  planted); a guard and a held block per class (`input.block`), cancelled by a swing.
+- Quality tiers (switchable live): HIGH limit-aware arm IK + fingers + cheek weld + look-at + body recoil + hips lead;
+  MEDIUM drops limit IK; LOW drops fingers and body recoil; MINIMAL is a rigid stance (no look-at, no hips lead).
+- Cost, Node 24, rifle ADS over 40 NPCs: HIGH ~110–125 µs, MEDIUM ~100 µs, LOW ~55–70 µs, MINIMAL ~40–60 µs per update.
+
+**OpenCity** (6fcc023 vendors the extension; 754ca10 wires it in).
+
+- `src/game/combat/weapon-pose.js`: the two view weapons (Kestrel pistol, Tern carbine) as pose descriptors with their own
+  sockets; `createPlayerWeaponPose` turns the layer's output into a world weapon / muzzle transform. `?w1=off` disables the
+  layer (A/B timing).
+- `player.js`: while a firearm is out the layer owns the upper body over locomotion: ADS at the camera's aim point, low
+  ready otherwise; frames keep coming while drawing, recoiling or reloading.
+- `combat/index.js` + `weapon-view.js`: draw on select, the trigger is gated by the draw (a click during the draw fires
+  once up), recoil on every shot, reload per mechanism; the view mesh is placed from the layer's transform.
+- `combat/officer-weapons.js` + `pedestrians.js`: police officers draw, aim, fire and reload a visible pistol through the
+  same layer and the same descriptor (one tier below the player), holster when calm, hide the pistol under hit reactions.
+- `scripts/w1-weapon-captures.mjs`: fixed-camera captures (side, front 3/4, over the shoulder, first person) with probes,
+  officer captures and probes, and an uncapped frame-time bench with the layer on and off.
+- `tests/weapon-pose-glue.test.js`: descriptors, the world muzzle on the aim point, draw gating, officers.
+
+Not done here: melee weapons are not in OpenCity's inventory yet (W2 owns the catalog); the swing and block API is ready
+for them. There is no drive-by system, so no drive-by aiming.
+
+### 5.2 Melee evidence and probes
+
+Strips from the GameSystems layer over the real OpenCity rig (top, side and front rows; the guard, wind-up, contact and
+follow-through left to right): `docs/evidence/w1/melee-knife-slash.png`, `melee-knife-thrust.png`, `melee-sword-cut.png`,
+`melee-sword-thrust.png`, `melee-bat-swing.png`, blocks in `melee-knife-block.png`, `melee-sword-block.png`,
+`melee-bat-block.png`.
+
+Probes on every tier and kind: planted feet drift ≤ 3 mm through the swing, both palms ≤ 2 cm from their sockets, the hips
+turn 0.16–0.36 rad into the swing (none on MINIMAL), contact tips in front of the chest toward the target, no per-frame pops
+(peak elbow speed ~10 m/s mid-swing). Durations: knife 0.42 s, sword 0.78 s, bat 1.05 s; a 1.5 kg bat swings > 15 % slower
+than the reference.
+
+### 5.3 In-game captures, rubric and frame times
+
+(Pending the GPU capture run.)

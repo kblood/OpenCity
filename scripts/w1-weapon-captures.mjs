@@ -34,7 +34,8 @@ const origin = [22, 0.16, 16.8];
 const report = { renderer: null, tiers: {}, errors: [] };
 const only = new Set(opt.only.split(',').filter(Boolean));
 let server, browser, page;
-const release = await acquireBuildLock(root, { timeoutMs: 105 * 60_000 });
+// The lock is a polling queue shared by every lane; W1_LOCK_WAIT_MIN raises the wait when many smokes are queued.
+const release = await acquireBuildLock(root, { timeoutMs: Number(process.env.W1_LOCK_WAIT_MIN || 105) * 60_000 });
 const started = Date.now();
 
 const wait = (fn, timeout = 8000, ...args) => page.waitForFunction(fn, { timeout, polling: 'raf' }, ...args);
