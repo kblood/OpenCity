@@ -1,7 +1,6 @@
-import { mkdirSync, readdirSync, rmdirSync, statSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, utimesSync, watch, writeFileSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 
 // Shared browser-build lock: the directory `<root>/.build-lock` holds one `owner-<pid>-<time>-<uuid>.json`.
 // The directory can vanish at any moment (another lane reclaims a stale owner, a PowerShell wrapper runs
@@ -13,6 +12,18 @@ const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
 const transient = new Set(['ENOENT', 'EPERM', 'EBUSY', 'EACCES', 'ENOTEMPTY', 'EEXIST']);
 // A directory with no owner file is a crash between mkdir and the owner write, or a lane about to write.
 const EMPTY_GRACE_MS = 10_000;
+
+// Fairness: waiters queue in `<root>/.build-lock-queue` with numbered tickets (`ticket-<n>.json`, n = highest + 1,
+// created exclusively), and only the lowest live ticket may take the lock. The winner drops its ticket, so a
+// process that releases and asks again queues behind everyone already waiting. A ticket is reaped when its pid
+// is dead or its waiter stopped refreshing it. The lock directory and owner files are unchanged, so processes
+// running older code still interoperate (they just do not queue). If the queue directory is unusable the lock
+// falls back to the old first-come polling rather than failing.
+const QUEUE = '.build-lock-queue';
+const ticketPattern = /^ticket-(\d+)\.json$/;
+const TICKET_STALE_MS = 60_000;
+const HEAD_POLL_MS = 100;
+const WAITER_POLL_MS = 10_000; // the longest a waiter goes without refreshing its ticket
 
 function dead(pid) {
   try { process.kill(pid, 0); }
@@ -40,6 +51,52 @@ function removeLock(lock, owners) {
   return attempt(() => rmdirSync(lock));
 }
 
+function tickets(queue) {
+  let names;
+  try { names = readdirSync(queue); } catch { return []; }
+  return names.map((name) => [name, ticketPattern.exec(name)]).filter(([, match]) => match)
+    .map(([name, match]) => ({ name, n: Number(match[1]) })).sort((a, b) => a.n - b.n);
+}
+
+// Takes the next ticket; null when the queue cannot be used (then the caller polls the old way).
+function takeTicket(queue, base) {
+  for (let tries = 0; tries < 50; tries += 1) {
+    try { mkdirSync(queue); }
+    catch (error) {
+      if (error.code === 'ENOENT' && !existsSync(base)) throw error;
+      if (error.code !== 'EEXIST' && !transient.has(error.code)) return null;
+    }
+    const n = (tickets(queue).at(-1)?.n ?? 0) + 1;
+    const name = `ticket-${n}.json`;
+    try {
+      writeFileSync(resolve(queue, name), JSON.stringify({ pid: process.pid, time: Date.now() }), { flag: 'wx' });
+      return name;
+    } catch (error) {
+      if (!transient.has(error.code)) return null;
+    }
+  }
+  return null;
+}
+
+// A ticket is live while its pid runs and its waiter keeps touching it. A file still being written (empty) counts
+// as live until it is stale.
+function liveTicket(queue, name) {
+  const path = resolve(queue, name);
+  let age;
+  try { age = Date.now() - statSync(path).mtimeMs; } catch { return false; }
+  let pid = 0;
+  try { pid = Number(JSON.parse(readFileSync(path, 'utf8')).pid) || 0; } catch { /* being written */ }
+  if (age < TICKET_STALE_MS && !(pid && dead(pid))) return true;
+  attempt(() => unlinkSync(path));
+  return false;
+}
+
+// True when no live ticket is older than ours.
+function myTurn(queue, mine) {
+  const n = Number(ticketPattern.exec(mine)[1]);
+  return tickets(queue).every((ticket) => ticket.n >= n || !liveTicket(queue, ticket.name));
+}
+
 function inspect(lock) {
   let entries;
   try { entries = readdirSync(lock); }
@@ -61,13 +118,53 @@ function inspect(lock) {
 export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000 } = {}) {
   if (process.env.OPENCITY_LOCK_HELD === '1') return () => {};
   // OPENCITY_LOCK_ROOT lets agents in separate git worktrees share the main checkout's GPU lock.
-  const lock = resolve(process.env.OPENCITY_LOCK_ROOT || root, '.build-lock');
+  const base = resolve(process.env.OPENCITY_LOCK_ROOT || root);
+  const lock = resolve(base, '.build-lock');
+  const queue = resolve(base, QUEUE);
   const deadline = Date.now() + timeoutMs;
   let owner;
   let time;
+  let ticket = null;
+  let wake = null;
+  let watcher = null;
+  const dropTicket = () => {
+    if (ticket) attempt(() => unlinkSync(resolve(queue, ticket)));
+    ticket = null;
+  };
+  // Sleeps `ms`, or less when the lock root changes (a release), or rejects when the caller aborts.
+  const pause = (ms) => new Promise((done, fail) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      wake = null;
+      if (error) fail(error); else done();
+    };
+    const onAbort = () => finish(signal.reason ?? new DOMException('This operation was aborted', 'AbortError'));
+    const timer = setTimeout(finish, ms);
+    wake = () => finish();
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+  process.once('exit', dropTicket);
+  try {
   while (!owner) {
     signal?.throwIfAborted();
     if (Date.now() >= deadline) throw new Error('Timed out waiting for ' + lock);
+    if (!ticket) {
+      ticket = takeTicket(queue, root);
+      if (ticket && !watcher) {
+        try {
+          watcher = watch(base, (event, name) => { if (!name || name === '.build-lock') wake?.(); });
+          watcher.on('error', () => {}); // a watcher failure only costs the wake-up; polling still works
+        } catch { watcher = null; }
+      }
+    } else if (!attempt(() => { const now = new Date(); utimesSync(resolve(queue, ticket), now, now); })) {
+      ticket = null; // reaped while this process was stalled: queue again at the back
+      continue;
+    }
+    if (ticket && !myTurn(queue, ticket)) {
+      await pause(Math.min(pollMs, WAITER_POLL_MS, Math.max(0, deadline - Date.now())));
+      continue;
+    }
     let made = false;
     try { mkdirSync(lock); made = true; }
     catch (error) {
@@ -92,7 +189,12 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
       continue;
     }
     if (Date.now() >= deadline) throw new Error('Timed out waiting for ' + lock);
-    await delay(pollMs, undefined, { signal });
+    await pause(Math.min(ticket ? HEAD_POLL_MS : pollMs, Math.max(0, deadline - Date.now())));
+  }
+  } finally {
+    watcher?.close();
+    dropTicket(); // held or given up: either way this waiter leaves the queue
+    process.off('exit', dropTicket);
   }
 
   let released = false;

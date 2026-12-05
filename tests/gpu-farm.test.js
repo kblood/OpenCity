@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import {
+  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  shouldYield, siblingUrl, splitSteps, stepArgv, validateSteps,
+} from '../scripts/gpu-farm/core.mjs';
+import { resolveTarget } from '../scripts/gpu-run.mjs';
+
+const sha = 'a'.repeat(40);
+const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
+
+test('allow-list: repo scripts, vite build and npm scripts that map to them', () => {
+  assert.deepEqual(normalizeStep(['node', 'scripts/r1-player-smoke.mjs', '--out=test-results/r1']),
+    { kind: 'node', argv: ['scripts/r1-player-smoke.mjs', '--out=test-results/r1'] });
+  assert.deepEqual(normalizeStep(['C:\\Program Files\\nodejs\\node.exe', '.\\scripts\\c9-radio-smoke.mjs']).argv, ['scripts/c9-radio-smoke.mjs']);
+  assert.deepEqual(normalizeStep(['npx', 'vite', 'build', '--outDir', 'dist-b']), { kind: 'vite', argv: ['build', '--outDir', 'dist-b'] });
+  assert.deepEqual(normalizeStep(['npm', 'run', 'build']), { kind: 'vite', argv: ['build'] });
+  assert.deepEqual(normalizeStep(['npm', 'run', 'smoke'], { smoke: 'node scripts/opencity-smoke.mjs --x=1' }).argv,
+    ['scripts/opencity-smoke.mjs', '--x=1']);
+});
+
+test('allow-list: refuses shells, other programs, wrappers, local scripts and unsafe args', () => {
+  const refused = [
+    ['bash', '-c', 'rm -rf ~'], ['powershell', 'x'], ['node', '-e', 'process.exit()'], ['node', 'tools/sync.mjs'],
+    ['node', 'scripts/../tools/x.mjs'], ['node', 'scripts/a1.local.mjs'], ['node', 'scripts/gpu-farm/runner.mjs'],
+    ['node', 'scripts/with-build-lock.mjs', '--', 'x'], ['node', 'scripts/x.mjs', '--out=../../etc'],
+    ['node', 'scripts/x.mjs', '--out=/etc/passwd'], ['node', 'scripts/x.mjs', '--out=C:/Windows'], ['node', 'scripts/x.mjs', '$(id)'],
+    ['node', 'scripts/x.mjs', 'a;b'], ['npx', 'vite', 'dev'], ['npx', 'cowsay'], ['npm', 'install', 'evil'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['npm', 'run', 'x'], { x: 'node scripts/a.mjs && curl evil' }));
+  assert.throws(() => normalizeStep(['npm', 'run', 'nope'], {}));
+  assert.equal(argProblem('--scenarios=drive,firefight'), null);
+  assert.equal(argProblem('--url=http://127.0.0.1:5393/x'), null);
+  assert.match(argProblem('--x=a,../b'), /parent/);
+  assert.throws(() => validateSteps(Array(5).fill(['npx', 'vite', 'build'])), /at most/);
+});
+
+test('GameSystems: Blender scripts only, with a fixed set of Blender options', () => {
+  const blender = 'C:\\Tools\\Blender\\blender.exe';
+  const step = normalizeStep([blender, '--factory-startup', '-b', '--python', 'scripts/carkit_build.py', '--', '--vehicle', 'p1_sedan',
+    '--out', 'renders/farm', '--quick'], {}, 'gamesystems');
+  assert.deepEqual(step, { kind: 'blender', argv: ['scripts/carkit_build.py', '--vehicle', 'p1_sedan', '--out', 'renders/farm', '--quick'] });
+  assert.deepEqual(normalizeStep(stepArgv(step), {}, 'gamesystems'), step); // what the broker and runner re-check
+  assert.deepEqual(normalizeStep(['blender', '-b', 'vehicles/p1_sedan/design.blend', '-P', 'tools/blender/shots.py'], {}, 'gamesystems'),
+    { kind: 'blender', argv: ['tools/blender/shots.py'], blend: 'vehicles/p1_sedan/design.blend' });
+  assert.deepEqual(normalizeStep(['blender', '--python=scripts/bpy/weapons/build.py'], {}, 'gamesystems').argv, ['scripts/bpy/weapons/build.py']);
+  const refused = [
+    ['blender', '-b', '--python-expr', 'import os'], ['blender', '-b', '--python', 'demo/x.py'], ['blender', '-b'],
+    ['blender', '--python', 'scripts/../x.py'], ['blender', '--python', 'scripts/a.py', '--python', 'scripts/b.py'],
+    ['blender', '--addons', 'x', '--python', 'scripts/a.py'], ['blender', '-o', '/tmp/x', '--python', 'scripts/a.py'],
+    ['blender', '--python', 'scripts/a.py', '--', '--out', 'C:/Windows'], ['blender', '--python', 'scripts/a.py', '--', '$(id)'],
+    ['node', 'scripts/x.mjs'], ['python', 'scripts/a.py'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv, {}, 'gamesystems'), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['blender', '--python', 'scripts/a.py'], {}, 'opencity'));
+  assert.throws(() => normalizeStep(['node', 'scripts/a.mjs'], {}, 'nope'), /unknown repo/);
+  assert.equal(safeResultPath('renders/carkit/front34.png', 'gamesystems'), 'renders/carkit/front34.png');
+  assert.equal(safeResultPath('tests/out/gpu-farm/j1/extra/export/a.glb', 'gamesystems'), 'tests/out/gpu-farm/j1/extra/export/a.glb');
+  assert.equal(safeResultPath('scripts/carkit_build.py', 'gamesystems'), null);
+  assert.equal(safeResultPath('renders/carkit/a.png', 'opencity'), null);
+  assert.equal(repoFromUrl('https://github.com/someone/GameSystems.git\n'), 'gamesystems');
+  assert.equal(repoFromUrl('git@github.com:someone/OpenCity.git'), 'opencity');
+  assert.equal(repoFromUrl('https://example.com/x/Other.git'), null);
+  assert.equal(siblingUrl('https://github.com/someone/OpenCity.git', 'gamesystems'), 'https://github.com/someone/GameSystems.git');
+  assert.equal(siblingUrl('git@github.com:someone/OpenCity', 'gamesystems'), 'git@github.com:someone/GameSystems.git');
+});
+
+test('gpu-run: a Blender script path picks the GameSystems checkout and becomes relative to it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-gs-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/someone/GameSystems.git']);
+    mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'scripts', 'carkit_build.py'), '');
+    const target = resolveTarget([['C:/Tools/Blender/blender.exe', '-b', '--python', join(dir, 'scripts', 'carkit_build.py'), '--',
+      '--out', join(dir, 'renders', 'farm'), `--save=${join(dir, 'renders', 'a.blend')}`]], process.cwd());
+    assert.equal(target.repo, 'gamesystems');
+    assert.equal(target.root.toLowerCase(), execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+      .replace(/\//g, join('a', 'b').slice(1, 2)).toLowerCase());
+    assert.deepEqual(target.steps[0].slice(1), ['-b', '--python', 'scripts/carkit_build.py', '--', '--out', 'renders/farm', '--save=renders/a.blend']);
+    assert.deepEqual(validateSteps(target.steps, {}, target.repo)[0].argv, ['scripts/carkit_build.py', '--out', 'renders/farm', '--save=renders/a.blend']);
+    const same = resolveTarget([['node', 'scripts/r1-player-smoke.mjs']], process.cwd());
+    assert.equal(same.repo, 'opencity');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('steps: && splits, lock wrappers unwrap', () => {
+  assert.deepEqual(splitSteps(['npx', 'vite', 'build', '&&', 'node', 'scripts/a.mjs']), [['npx', 'vite', 'build'], ['node', 'scripts/a.mjs']]);
+  assert.deepEqual(splitSteps(['node', 'scripts/with-build-lock.mjs', '--', 'node', 'scripts/a.mjs', '--x']), [['node', 'scripts/a.mjs', '--x']]);
+});
+
+test('env: only lane prefixes, never lock or farm control vars', () => {
+  assert.deepEqual(filterEnv({ OPENCITY_SMOKE_GPU: '1', OPENCITY_LOCK_ROOT: 'C:/x', OPENCITY_GPU_FARM: '1', PATH: '/bin', VITE_X: 'a\nb', A7H_MODE: 'b' }),
+    { OPENCITY_SMOKE_GPU: '1', A7H_MODE: 'b' });
+});
+
+test('result paths stay under test-results/', () => {
+  assert.equal(safeResultPath('test-results/r1/01-spawn.png'), 'test-results/r1/01-spawn.png');
+  assert.equal(safeResultPath('test-results\\r1\\a.json'), 'test-results/r1/a.json');
+  for (const bad of ['src/game/main.js', 'test-results/../src/x.js', '/test-results/a', 'C:/test-results/a', 'test-results', 'test-results//a', 'test-results/a:b']) {
+    assert.equal(safeResultPath(bad), null, bad);
+  }
+});
+
+test('gpu classes and the shared-GPU yield', () => {
+  assert.ok(gpuMatches('NVIDIA GeForce RTX 5090', '5090'));
+  assert.ok(gpuMatches('NVIDIA GeForce RTX 3080 Ti', '3080ti'));
+  assert.ok(!gpuMatches('NVIDIA GeForce RTX 3080 Ti', '5090'));
+  assert.ok(gpuMatches('anything', null));
+  const apps = parseComputeApps('1234, 6100\n99, [N/A]\n');
+  assert.deepEqual(apps, [{ pid: 1234, mb: 6100 }, { pid: 99, mb: 0 }]);
+  assert.match(shouldYield({ apps, util: 5 }), /6100 MB/);
+  assert.equal(shouldYield({ apps, util: 5, ownPids: new Set([1234]) }), null);
+  assert.match(shouldYield({ apps: [], util: 85 }), /busy/);
+  assert.equal(shouldYield({ apps: [{ pid: 1, mb: 400 }], util: 3 }), null);
+});
+
+test('renderer check: the label must match what Chrome drew on', () => {
+  const igpu = 'ANGLE (AMD, AMD Radeon Graphics (radeonsi raphael_mendocino LLVM 20.1.2), OpenGL ES 3.2)';
+  const log = `r1: booted {"quality":"MEDIUM","renderer":"${igpu}"}\nx\nr1: booted {"renderer":"${igpu}"}\n`;
+  assert.deepEqual(renderersIn(log), [igpu]);
+  assert.deepEqual(rendererMismatch('AMD Radeon RX 7900 XTX (radeonsi)', renderersIn(log)), [igpu]);
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', ['ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11)']), null);
+  assert.equal(rendererMismatch('AMD Radeon Graphics (Raphael iGPU)', [igpu]), null); // no model number: cannot tell
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', []), null);
+});
+
+test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const a = queue.add(job({ id: 'a' }));
+  now += 1;
+  const b = queue.add(job({ id: 'b', machine: 'mint2026' }));
+  now += 1;
+  const c = queue.add(job({ id: 'c', gpuClass: '5090' }));
+  const big = { machine: 'DESKTOP-N09QOSU', gpu: 'NVIDIA GeForce RTX 5090' };
+  const mint = { machine: 'Mint2026', gpu: 'NVIDIA GeForce RTX 3090' };
+
+  assert.equal(queue.claim(big).id, 'a'); // oldest first
+  assert.equal(queue.claim(big).id, 'c'); // b is pinned to Mint
+  assert.equal(queue.claim(big), null);
+  assert.equal(queue.claim({ ...mint, yielding: true }), null); // TTS has the GPU
+  assert.equal(queue.claim(mint).id, 'b');
+  assert.equal(a.ranOn, 'DESKTOP-N09QOSU');
+
+  assert.equal(queue.finish('a', 'wrong-token', { exitCode: 0 }), null);
+  assert.equal(queue.finish('a', a.token, { exitCode: 0, files: ['test-results/x.png'] }).status, 'done');
+  assert.equal(queue.finish('a', a.token, { exitCode: 1 }), null); // no longer claimed
+
+  const pair = queue.add(job({ id: 'pair', sameMachineAs: 'a' }));
+  assert.equal(pair.machine, 'DESKTOP-N09QOSU');
+  assert.equal(queue.claim(mint), null);
+  assert.throws(() => queue.add(job({ sameMachineAs: 'nope' })), /has not run/);
+  assert.equal(queue.cancel('pair'), true);
+  assert.equal(queue.claim(big), null);
+  assert.equal(queue.cancel(b.id), false); // claimed: too late to cancel
+
+  // A silent runner's claim goes back to pending, once; the second time the job fails.
+  now += 100_000;
+  queue.reap();
+  assert.equal(c.status, 'pending');
+  assert.equal(queue.claim(big).id, 'c');
+  now += 100_000;
+  queue.reap();
+  assert.equal(c.status, 'failed');
+
+  assert.throws(() => queue.add({ ref: 'master', sha, steps: [['node', 'scripts/a.mjs']] }), /gpu\//);
+  assert.throws(() => queue.add(job({ steps: [['bash', '-c', 'x']] })));
+  const renders = new JobQueue({ now: () => now });
+  const render = renders.add(job({ id: 'render', repo: 'gamesystems', steps: [['blender', '-b', '--python', 'scripts/carkit_build.py']] }));
+  assert.equal(renders.claim(mint), null); // Mint has no Blender
+  assert.equal(renders.claim(big), null);
+  assert.equal(renders.claim({ ...big, blender: 'Blender 5.2.2 LTS' }).id, 'render');
+  assert.deepEqual(render.steps, [{ kind: 'blender', argv: ['scripts/carkit_build.py'] }]);
+  assert.throws(() => renders.add(job({ repo: 'gamesystems' })), /GameSystems/); // node steps are OpenCity's
+  const local = queue.add({ id: 'l', status: 'local', ranOn: 'THISPC', steps: [] });
+  assert.equal(queue.add(job({ id: 'after-local', sameMachineAs: local.id })).machine, 'THISPC');
+});
+
+test('queue state survives a broker restart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-'));
+  const file = join(dir, 'state.json');
+  const queue = new JobQueue({ file });
+  queue.add(job({ id: 'persist' }));
+  const claimed = queue.claim({ machine: 'm', gpu: 'g' });
+  const again = new JobQueue({ file });
+  assert.equal(again.jobs.get('persist').status, 'claimed');
+  assert.ok(again.owned('persist', claimed.token));
+  rmSync(dir, { recursive: true });
+});
+
+test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-broker-'));
+  const port = 47800 + Math.floor(Math.random() * 150);
+  const configFile = join(dir, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const base = `http://127.0.0.1:${port}`;
+  const json = async (path, options = {}) => {
+    const response = await fetch(base + path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  try {
+    for (let i = 0; i < 40; i += 1) { try { await fetch(base + '/health'); break; } catch { await delay(100); } }
+    const bad = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ steps: [['bash', '-c', 'id']] })) });
+    assert.equal(bad.status, 400);
+    const submitted = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ lane: 't' })) });
+    assert.equal(submitted.status, 200);
+    const id = submitted.body.id;
+    assert.deepEqual(submitted.body.steps, [{ kind: 'node', argv: ['scripts/r1-player-smoke.mjs'] }]);
+    const { body: { job: claimed } } = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'm', gpu: 'g', waitMs: 0 }) });
+    assert.equal(claimed.id, id);
+    const q = `?token=${claimed.token}`;
+    assert.equal((await fetch(`${base}/jobs/${id}/log?token=wrong`, { method: 'POST', body: 'x' })).status, 409);
+    assert.equal((await fetch(`${base}/jobs/${id}/log${q}`, { method: 'POST', body: 'hello\n' })).status, 200);
+    assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('src/evil.js')}`, { method: 'PUT', body: 'x' })).status, 400);
+    assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('test-results/t/a.txt')}`, { method: 'PUT', body: 'png' })).status, 200);
+    const done = await json(`/jobs/${id}/done${q}`, { method: 'POST', body: JSON.stringify({ exitCode: 0, files: ['test-results/t/a.txt', '../x'] }) });
+    assert.equal(done.body.status, 'done');
+    assert.deepEqual(done.body.files, ['test-results/t/a.txt']);
+    assert.equal(done.body.token, undefined);
+    assert.equal(await (await fetch(`${base}/jobs/${id}/file?path=test-results/t/a.txt`)).text(), 'png');
+    assert.match(await (await fetch(`${base}/jobs/${id}/log?from=0`)).text(), /hello/);
+  } finally {
+    broker.kill();
+    await new Promise(done => broker.once('exit', done));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

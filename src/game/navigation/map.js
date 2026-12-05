@@ -15,6 +15,8 @@ const markerIcons = {
   store: ['M', '#f1d393'],
   armory: ['A', '#f8ae86'],
   atm: ['$', '#9de3bc'],
+  outfitter: ['C', '#e7a6c8'],
+  barber: ['✂', '#cfe6a0'],
   respray: ['R', '#e1c59a'],
   'home-garage': ['G', '#80cde2'],
 };

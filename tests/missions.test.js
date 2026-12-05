@@ -57,3 +57,19 @@ test('slot one migrates a legacy checkpoint and slot saves persist independently
   assert.equal(reloaded.read(1).savedAt, null);
   assert.throws(() => decodeSave('{"version":999}'), /Unsupported/);
 });
+
+test('a slot carries the player appearance when given one and drops an unreadable one', () => {
+  const records = new Map();
+  const storage = { getItem: key => records.get(key) ?? null, setItem: (key, value) => records.set(key, String(value)) };
+  const slots = createSaveSlots(storage, 1704);
+  const world = { schema: 'gamesystems.checkpoint.v1', sceneId: 'opencity-1704-p2', state: {} };
+  const appearance = { version: 1, look: { schema: 'gamesystems.look.v1' }, owned: ['boots'] };
+  slots.write(1, world, emptyProfile(), appearance);
+  assert.deepEqual(slots.read(1).appearance, appearance);
+  slots.write(2, world, emptyProfile());
+  assert.equal('appearance' in slots.read(2), false, 'no appearance: the preset look on load');
+  const save = { version: 1, world, profile: emptyProfile(), savedAt: 1 };
+  assert.equal('appearance' in decodeSave(JSON.stringify({ ...save, appearance: 'tuxedo' })), false);
+  assert.equal('appearance' in decodeSave(JSON.stringify({ ...save, appearance: [1] })), false);
+  assert.deepEqual(decodeSave(JSON.stringify({ ...save, appearance })).appearance, appearance);
+});

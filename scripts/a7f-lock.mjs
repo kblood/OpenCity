@@ -1,28 +1,16 @@
-import { existsSync, watch } from 'node:fs';
-import { resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { existsSync } from 'node:fs';
 import { acquireBuildLock } from './build-lock.mjs';
 
-// Wake the normal build-lock acquisition when the current owner releases the directory.
+// Waits as long as it takes for the shared build lock. The wait goes through build-lock's FIFO ticket queue, which
+// wakes the waiter whose turn it is when the lock is released. One call, never re-called on a wake-up: re-calling
+// would drop this waiter's ticket and queue it again at the back.
 export async function acquirePatiently(root) {
-  const lock = resolve(root, '.build-lock');
-  let attempt;
-  const changes = watch(root, (event, name) => {
-    if (name === '.build-lock' && !existsSync(lock)) attempt?.abort();
-  });
-  changes.on('error', () => {}); // A watcher failure only costs the wake-up; polling still works.
-  try {
-    for (;;) {
-      attempt = new AbortController();
-      try {
-        return await acquireBuildLock(root, { signal: attempt.signal });
-      } catch (error) {
-        if (error.name === 'AbortError') continue;
-        if (error.code === 'ENOENT' && existsSync(root)) continue; // The lock vanished mid-step: look again.
-        if (!error.message.includes('Timed out waiting')) throw error;
-        await delay(4000);
-      }
+  for (;;) {
+    try {
+      return await acquireBuildLock(root, { timeoutMs: Infinity });
+    } catch (error) {
+      if (error.code === 'ENOENT' && existsSync(root)) continue; // The lock vanished mid-step: look again.
+      throw error;
     }
-  } finally { changes.close(); }
+  }
 }
-

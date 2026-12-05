@@ -10,6 +10,7 @@ import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
+import { createPlayerLook } from './people/player-look.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
 import { vehicleModel } from './vehicles/catalog.js';
@@ -136,6 +137,7 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
   let recording, captureViewer, recordingTime, openingCapture = false;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
@@ -586,6 +588,7 @@ async function start() {
     combat?.dispose();
     vehicles?.dispose();
     scheduler.dispose();
+    playerLook?.dispose();
     player?.dispose();
     host.dispose();
     physics.dispose();
@@ -623,6 +626,7 @@ async function start() {
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { activities?.resetSample(); orbit.reset(); dirty = true; wake(); },
     });
+    playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
@@ -678,7 +682,7 @@ async function start() {
     const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
-      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
@@ -701,6 +705,7 @@ async function start() {
       openMap: () => navigationHud.menu.toggle(),
       pause: pauseGameplay,
       sideJobActive: () => activities?.active,
+      appearance: playerLook,
     });
     activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
@@ -732,8 +737,16 @@ async function start() {
     await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
-    elements.capture.textContent = 'Click to look around';
-    elements.capture.disabled = false;
+    // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
+    // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
+    const warmsUp = !test || params.get('activationWarmup') !== 'off';
+    const gateEntry = warmsUp && (test ? params.get('activationGate') === 'on' : params.get('activationGate') !== 'off');
+    const openEntry = () => {
+      elements.capture.textContent = 'Click to look around';
+      elements.capture.disabled = false;
+    };
+    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
@@ -848,6 +861,8 @@ async function start() {
         world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
+          hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
         getFrameCount: () => renders,
         getStreaming: streaming,
@@ -885,16 +900,22 @@ async function start() {
     }, { signal: events.signal });
     starting = false;
     wake();
-    if (!test || params.get('activationWarmup') !== 'off') {
+    if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal);
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      if (gateEntry) {
+        // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
+        Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
+          if (!events.signal.aborted) openEntry();
+        });
+      }
     }
   } catch (error) {
     if (events.signal.aborted) return;

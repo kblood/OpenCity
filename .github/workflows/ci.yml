@@ -4,6 +4,8 @@ name: CI
 
 on:
   push:
+    # gpu/<lane>/<job> branches are GPU-farm snapshots (docs/GPU_FARM.md), deleted when their job ends.
+    branches-ignore: ['gpu/**']
   pull_request:
 
 concurrency:
