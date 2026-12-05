@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
+import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { createWallet } from './economy/model.js';
@@ -69,6 +70,7 @@ async function start() {
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -843,6 +845,7 @@ async function start() {
         scene, camera, THREE, weather: timeWeather,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
+        world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         missions: missions.inspect,
