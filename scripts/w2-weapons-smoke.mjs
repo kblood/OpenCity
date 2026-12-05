@@ -84,7 +84,7 @@ try {
       await frames(1);
     }
     assert.equal((await combat()).selected, id ?? 'fists', `slot key reached ${id}`);
-    if (id && slotOf(id) !== 'throwable') await wait(id => {
+    if (id) await wait(id => {
       const state = window.__opencity.combat.getState();
       return state.view.held === id && (!state.weaponPose || state.weaponPose.ready);
     }, id);
@@ -251,6 +251,9 @@ try {
   report.checks.push('Kestrel laser: T while aiming showed the beam and T again hid it.');
 
   // --- Scope: the Tern's 4x scope narrows the FOV to the 4x field and shows the overlay; the shot is suppressed.
+  // Facing up the street (the store counter fills a 4x view); the light is checked facing the store again.
+  await onFoot(range, Math.PI);
+  await page.evaluate(([x, , z]) => window.__opencityTest.aimAt([x, 1.6, z - 60]), range);
   await select('tern');
   await aim(true);
   await wait(() => window.__opencity.combat.getState().zoom === 4);
@@ -263,6 +266,10 @@ try {
   await snap('scope-tern');
   const scoped = await fire();
   assert.equal(scoped.suppressed, true);
+  await aim(false);
+  await page.evaluate(() => window.__opencityTest.missionFixture?.clearWanted?.());
+  await onFoot(range, 0);
+  await aim(true);
   // The flashlight on MEDIUM: one persistent SpotLight, switched by intensity; the light count does not change.
   await act('t');
   await wait(() => window.__opencity.combat.getState().device);
