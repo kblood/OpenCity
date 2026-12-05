@@ -40,6 +40,8 @@ try {
   const money = (method, ...args) => page.evaluate((method, args) => window.__opencityTest.moneyFixture[method](...args), method, args);
   const cash = () => money('funds');
   const onFoot = async (position, yaw = 0) => {
+    // B11: getting out is animated and ends by standing the player at the door, so a teleport before it finishes is undone.
+    await wait(() => !window.__opencityTest.player().transfer);
     const frame = await page.evaluate((position, yaw) => {
       const { player, getFrameCount } = window.__opencity;
       player.teleport({ position, yaw });
