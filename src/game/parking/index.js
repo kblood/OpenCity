@@ -7,8 +7,7 @@
 //     some other empty slot out of view later (refill);
 //   - cars the player owns are never touched: they are plain vehicles that stand on a slot (claim()) and make it unavailable.
 // The manager owns no engine objects. The vehicle layer gives it a host (spawn, inspect, retire, release, ...).
-import { createSlotRegistry } from './kit/slots.js';
-import { occupantOf, refillSlot, stream } from './kit/fill.js';
+import { createSlotRegistry, occupantOf, refillSlot, stream } from '../../vendor/extensions/parking/index.js';
 
 // radius: how far from the viewer slots hold cars (the car mesh view radius plus a margin); hold: how far a car is kept
 // before it is retired; max: live parked cars; perTick: cars built per update (spreads the model and body cost).

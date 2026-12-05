@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ALARM_SECONDS, MOVED_LIMIT, PARKING_TIERS, createParking } from '../../src/game/parking/index.js';
-import { curbRun } from '../../src/game/parking/kit/curb.js';
+import { curbRun } from '../../src/vendor/extensions/parking/index.js';
 
 const pick = random => ({ modelId: random() < 0.5 ? 'aster_sedan' : 'mote_hatch', paint: '#396c6b' });
 

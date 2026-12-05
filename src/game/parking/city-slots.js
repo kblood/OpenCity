@@ -2,7 +2,7 @@
 // bays on the industrial aprons, and the driveways of the suburban houses. Pure and deterministic (city in, same list out).
 import { districtAt } from '../city/districts.js';
 import { streetProps } from '../props/layout.js';
-import { bayRow, curbRun } from './kit/curb.js';
+import { bayRow, curbRun } from '../../vendor/extensions/parking/index.js';
 
 export const CAR_SIZE = Object.freeze([1.9, 4.8]);
 // Centre of a parked car, measured from the lane centre line towards the kerb: the lane is 3 m off the road axis, the

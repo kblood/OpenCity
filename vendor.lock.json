@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "dc8846774e822e2c5956303fe90808291a638bec"
+      "commit": "454d0137521fdcf68423132d8e4f531c60edb830"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -158,10 +158,10 @@
       }
     },
     "vehicle-dynamics": {
-      "commit": "10b883f6d9655a5dddf125a6be36f7b08e6c9ca0",
+      "commit": "5579de8d60c52725393e2dc50d6ca35e6d7b6ef5",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "3c0060ecaf24dbe02b8d0719ed2cab40af3bbf9388d4cf58b277996b64c012ec",
+        "index.js": "16516cfc28f6ba800f82d155d63a04c0a8f28da00f4bf0e603f4e60f0dbc8c04",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
@@ -375,11 +375,11 @@
       }
     },
     "weapon-pose": {
-      "commit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
+      "commit": "ffd2a2e3f4e22095b0bb4d6246fb85e48627a968",
       "files": {
         "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
+        "layer.js": "78d16701a869418d7c47468df0b21d140ae28f44fa9f4d1038bfadbd4faab5d6",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
@@ -434,6 +434,15 @@
         "keys.js": "02202722ca1a93608bd3837883280b84db1449fbd336ce79f5fa19ca0ff22441",
         "sheet.js": "eefcc6c5b78d54e8f67572878266f8777935f42547b877b301ad01b2c009b147",
         "style.js": "a515e1c0817f435beee856030cfe58b92d4d105593b4cde7b520a0ecff914d77"
+      }
+    },
+    "parking": {
+      "commit": "454d0137521fdcf68423132d8e4f531c60edb830",
+      "files": {
+        "curb.js": "e795be1990d95a50bf7db600f7c6e12a8ed0aacf9033205a20cd93dcda9f73e5",
+        "fill.js": "9b227652011084bdbbb18b8318a98101733f5ab03d4ca7451befa471210057dc",
+        "index.js": "697e2dcab7102a91ac9b9c25215e791e1ca4616c09627775cb04fda90234b906",
+        "slots.js": "5a99517e938eaad78a359f068c657554a395bb8e527cda7c95a6c11957a61185"
       }
     }
   },
