@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "75c1b35f7eb39cad5c4ea9dca811dcb1804d7b6a"
+      "commit": "84169232f831c2a36a71fa4a997a562255dbade5"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -158,10 +158,10 @@
       }
     },
     "vehicle-dynamics": {
-      "commit": "5579de8d60c52725393e2dc50d6ca35e6d7b6ef5",
+      "commit": "84169232f831c2a36a71fa4a997a562255dbade5",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "16516cfc28f6ba800f82d155d63a04c0a8f28da00f4bf0e603f4e60f0dbc8c04",
+        "index.js": "cad9c248121d0a1e6fbc16e020c4592f47a714cf9c571a82c26352593b84b73b",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
