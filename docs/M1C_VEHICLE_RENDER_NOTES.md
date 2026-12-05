@@ -68,3 +68,11 @@ Schema. Every example of `vehicle-spec` loads (test `vehicle-schema3.test.js`). 
 * The part schema's `attach` block is where `partRig`'s open and detach thresholds go; the rigs are still code, not data.
 * M1-E (materials) plugs in through `materialHooks` (`onSourceLoaded`, `onVisualCreated`, `onVisualDisposed`, `warm`, `scratches`, `paint`).
 * The OpenCity adapter still resolves models through `catalog.js`; a schema 3 catalog entry needs the loader's `validateSchema3` wired there.
+
+## Verification and known issues
+* `npm test` 440/440, `npm run lint` 0 errors, `npm run build`, `node tools/sync.mjs --check` clean on the merged tree.
+* Real-key smokes on the kit build (before the master merge): `player-crash-smoke` (parked, wall, traffic), `vehicle-damage-smoke`, `vehicle-crash-smoke`, `scratch-smoke` and `r1-player-smoke` pass. `b1-car-entry-smoke` passes 54 checks on HIGH, MEDIUM and LOW; its MINIMAL run passes 29 checks and the NPC carjack case, which waits on ambient crime timing, failed once in the long chain and passed in isolation three times on the kit (and once on the control).
+* `vehicle-damage-smoke` fails at the `explosion-chain` stage (cars not destroyed within 36 s, `scripts/vehicle-damage-smoke.mjs:233`) on current OpenCity master **with and without** M1-C (a build of plain master fails the same way): a regression from another lane after 2026-12-05, not from this refactor. It passed on the kit build before the master merge.
+* After the merge, `player-crash-smoke` (parked, wall) passes on the merged build.
+* P1 added `material.forceSinglePass = true` to the transmission-to-alpha code in `visuals.js` while this lane was open; it was ported into the kit (`glass.js`) and a kit test covers it.
+* Sync now also needs `CREATURE_KIT_DIR` (default `../creature-kit` next to the checkout) once master includes the animals lane; a worktree under `wt/` must set it.
