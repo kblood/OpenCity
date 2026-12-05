@@ -248,8 +248,12 @@ leaves 3 or 4 old documents alive, each holding wasm and ArrayBuffer memory. A p
 at up to 6.6 GB against an `RLIMIT_DATA` of 8 GB (in `/proc/<pid>/limits`). An allocation over the cap makes the
 renderer kill itself on purpose, and the segfault was always at the same spot. Windows has no such limit, which is
 why the 5090 never crashed with the same heap pattern. `HigherRendererMemoryLimit` in Mint's `--enable-features`
-raises the cap to 16 GB. Smokes that reload the game repeatedly should still open a fresh page or browser context per
-load and close the old one.
+raises the cap to 16 GB.
+
+**A smoke that loads the game more than once should use a new page for each load.** Use `freshPage(browser, page)`
+from `scripts/smoke-page.mjs` before each `goto`. It closes the old page, which frees that load's memory, and opens a
+new one in the same browser context, so storage and the HTTP cache carry over as before. `w0-world-smoke.mjs` (four
+loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `open()`.
 
 ## Pieces
 
