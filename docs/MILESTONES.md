@@ -34,7 +34,8 @@ Lane R5. The user approved this model on 2026-12-05. Two scripts do the work: [`
 4. Nothing assigned? Ask the coordinator. A dash in the column means the lane predates the model or is not planned yet.
 
 Some lane ids collide with older GOALS rows: `B9` (buildings, rows `B9-n`) with the done Wave B row B9 (crash replay), `C13`
-(weather) with Wave C C13 (accessibility), and `C14` (animals, branch `c14-animals`) with Wave C C14 (late LHD fleet backlog).
+(weather) with Wave C C13 (accessibility), and `C14` (animals, branch `c14-animals`) with Wave C C14 (late LHD fleet backlog); its GOALS rows are C14-1 (cats and dogs) and
+C14-2 (city birds, walked dogs and perched cats, briefed as `C16`, which collides with the wardrobe row C16).
 The Milestone column is filled only for the rows the milestone lists mean.
 
 ## Commands
