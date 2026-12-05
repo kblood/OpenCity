@@ -3,9 +3,10 @@
 //             a screenshot each plus the program and draw-call count. Works on a build without water too (the C15 baseline).
 //   --bench   uncapped Chrome (no frame limit, no vsync): frame-time distribution per tier for a fixed harbour view, a walk
 //             along the quay and a drive (the vsync-capped p95 says nothing). Run it on the baseline build and on the new one.
-//   --player  plays as the player with real keys: walk down the beach into the sea, wade, swim, dive and surface, then drive a
-//             car off the quay; checks the swim state, breath, the car floating, sinking, flooding and stalling, and that no
-//             program links during any of it (A7g). Screenshots from the chase camera on every tier.
+//   --player  plays as the player with real keys: walk down the beach into the sea, wade, swim, dive and surface, climb out at
+//             the lido's side and the quay wall, then drive a car off the quay; checks the swim state, breath, the climbs,
+//             the car floating, sinking, flooding and stalling, and that no program links during any of it (A7g).
+//             Screenshots from the chase camera on every tier.
 // OPENCITY_SMOKE_GPU=1 node scripts/c15-water-smoke.mjs [--shots|--bench|--player] [--dist=dist] [--out=test-results/c15/<mode>]
 //   --tiers=minimal,low,medium,high  --sites=harbour,sea,...  --hour=14  --seconds=12  --weather=clear
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
@@ -39,10 +40,10 @@ const SITES = {
   harbour: { player: [243.5, 0.05, 40], eye: [238, 7.5, 18], target: [292, -2, 62] },
   sea: { player: [243.5, 0.05, 236], eye: [252, 24, 238], target: [330, -2, 168] },
   beach: { player: [243.5, 0.05, -232], eye: [258, 5.5, -226], target: [296, -2.2, -262] },
-  canal: { player: [192, 0.05, 150], eye: [176, 4.5, 160], target: [212, -1.6, 170] },
+  canal: { player: [192, 0.05, 150], eye: [158, 5.5, 169], target: [215, -1.2, 169] },
   bridge: { player: [192, 0.05, 150], eye: [214, -0.9, 167], target: [190, -0.7, 170] },
   pond: { player: [5, 0.05, 168], eye: [9, 4.5, 154], target: [24, -0.2, 169] },
-  lido: { player: [-96, 0.05, 216], eye: [-92, 5.5, 203], target: [-72, -0.6, 216] },
+  lido: { player: [-96, 0.05, 216], eye: [-72, 8.5, 203.5], target: [-72, -0.8, 216] },
   fen: { player: [-240, 0.05, 216], eye: [-236, 5.5, 199], target: [-214, -0.3, 218] },
 };
 const sites = arg('sites', Object.keys(SITES).join(',')).split(',');
@@ -315,8 +316,42 @@ async function player() {
       assert.ok(surfaced, 'never surfaced');
       return surfaced;
     });
-    newPrograms.push(...linked(names, await programNames()));
-    // 3. Drive a car off the quay into the harbour: it floats, takes water in, sinks, stalls.
+    newPrograms.push(...linked(names, await programNames()).map(name => 'swim:' + name));
+    // 3. Climb out: swim at the lido's side from its deep end, and at the quay wall from the harbour; Space pulls out.
+    //    The quay comes last, next to where the car part starts.
+    for (const [label, start, yaw, landed] of [
+      ['9-climb-lido', [-66, -1.0, 216.5], 0, p => p[2] > 220.6],
+      ['10-climb-quay', [250.5, -2.6, 40], -Math.PI / 2, p => p[0] < 247.3],
+    ]) {
+      await page.evaluate(([position, yaw]) => window.__opencity.player.teleport({ position, yaw }), [start, yaw]);
+      await frames(20);
+      await sleep(900);
+      names = await programNames();
+      const before = (await water()).player;
+      await hold('KeyW', true);
+      let climbing = false, out = null, last = null;
+      const t = Date.now();
+      while (Date.now() - t < 12_000 && !out) {
+        if (!climbing) await page.keyboard.press('Space');
+        await sleep(200);
+        last = await water();
+        if (!climbing && last.player?.climbing) { climbing = true; await shot(`${tier}-${label}-pull`); }
+        const p = (await pose()).position;
+        if (climbing && last.player?.mode === 'dry' && landed(p)) out = p;
+      }
+      await sleep(500);
+      await hold('KeyW', false);
+      await sleep(400);
+      await shot(`${tier}-${label}`);
+      newPrograms.push(...linked(names, await programNames()).map(name => label + ':' + name));
+      await check(`${tier}: swimming to the ${label.split('-').pop()} edge and pressing Space climbs out`, () => {
+        assert.ok(before?.mode === 'swimming', 'did not start swimming: ' + JSON.stringify(before));
+        assert.ok(climbing, 'never climbed: ' + JSON.stringify(last?.player));
+        assert.ok(out, 'not out of the water: ' + JSON.stringify(last?.player));
+        return { from: start, out };
+      });
+    }
+    // 4. Drive a car off the quay into the harbour: it floats, takes water in, sinks, stalls.
     const car = await page.evaluate(() => {
       const id = window.__opencityTest.spawnCar([233, 0.3, 40], { modelId: 'aster_sedan' });
       window.__opencityTest.placeCar(id, [233, 0.3, 40], Math.PI / 2);
@@ -358,7 +393,7 @@ async function player() {
       return { entered, floating, sunk };
     });
     const end = await probe();
-    newPrograms.push(...linked(names, await programNames()));
+    newPrograms.push(...linked(names, await programNames()).map(name => 'car:' + name));
     await check(`${tier}: no program linked while swimming, diving and sinking a car`, () => assert.ok(newPrograms.length <= 1,
       `${newPrograms.length} linked: ${newPrograms.join(', ')}`));
     report.rows.push({ tier, base: { programs: base.programs, calls: base.calls }, end: { programs: end.programs, calls: end.calls }, newPrograms });
