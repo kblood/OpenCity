@@ -120,7 +120,12 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       const state = vehicles.trafficState(car.id);
       if (!state) continue;
       const [x, y, z] = state.position, yaw = car.pose.yaw, dx = point[0] - x, dz = point[2] - z;
-      hits.push({ id: car.id, hit: { point, localPoint: [dx * Math.cos(yaw) - dz * Math.sin(yaw), point[1] - y, dx * Math.sin(yaw) + dz * Math.cos(yaw)] },
+      // The collision box can meet at its bottom edge, and the slow-scrape fallback is also low to the ground.
+      // Keep the lateral contact on the body panel above the sill so the shallow PIT dent reaches the skin.
+      const { chassisOffsetM, chassisSizeM } = model(car).definition.dynamics;
+      const panelHalfHeight = chassisSizeM[1] * 0.15;
+      const height = clamp(point[1] - y, chassisOffsetM[1] - panelHalfHeight, chassisOffsetM[1] + panelHalfHeight);
+      hits.push({ id: car.id, hit: { point, localPoint: [dx * Math.cos(yaw) - dz * Math.sin(yaw), height, dx * Math.sin(yaw) + dz * Math.cos(yaw)] },
         amount: maneuverDamage(speed, massKg(car), massKg(partner)), cause: 'pit' });
     }
     vehicles.damageBodies(hits);

@@ -224,15 +224,31 @@ const scenarios = {
   // (cause 'pit') and the dents show on both models whenever they are close enough to be rendered in detail. (Free-running
   // pursuits end in this stop only where a clean approach lines up; the pursuit scenario covers the logical fallback.)
   pit: async () => {
-    const test = expr => page.evaluate(expr);
-    const probe = suspect => page.evaluate(suspect => {
-      const test = window.__opencityTest, log = window.__stops;
-      const attempt = test.crime.maneuvers().attempts.findLast(item => item.suspect === suspect);
-      const damaged = [...new Set(log.filter(item => item.event === 'vehicle:damaged' && item.cause === 'pit').map(item => item.id))];
+    const playerPose = await page.evaluate(() => window.__opencity.player.getPose());
+    const probe = staged => page.evaluate(({ suspect, unit }) => {
+      const test = window.__opencityTest, game = window.__opencity, log = window.__stops;
+      // Keep the staged stop in the camera frustum and within the player's streamed tiles.
+      const target = test.car(suspect)?.position;
+      if (target) {
+        const [x, y, z] = target;
+        const [px, , pz] = game.player.getPose().position;
+        if (Math.hypot(x - px, z - pz) > 24) game.player.teleport({ position: [x + 8, y + 1, z + 8] });
+        test.lookAt([x + 7, y + 5, z + 7], target);
+      }
+      const attempt = test.crime.maneuvers().attempts.findLast(item => item.suspect === suspect && item.units.includes(unit));
+      const hits = log.filter(item => item.event === 'vehicle:damaged' && item.cause === 'pit' &&
+        (item.id === suspect || item.id === unit));
+      const damaged = [...new Set(hits.map(item => item.id))];
       const dents = damaged.map(id => ({ id, dentedMeshes: test.visualStats(id)?.dentedMeshes ?? null, vertices: test.dentField(id)?.vertices ?? null }));
-      return { attempt, damaged, dents, zones: Object.fromEntries(log.filter(item => item.cause === 'pit').map(item => [item.id, item.zone])),
-        impact: log.findLast(item => item.event === 'vehicle:impact' && (item.id === suspect || item.other === suspect) && item.id && item.other) ?? null };
-    }, suspect);
+      return { attempt, damaged, dents, hits, zones: Object.fromEntries(hits.map(item => [item.id, item.zone])),
+        impact: log.findLast(item => item.event === 'vehicle:impact' &&
+          ((item.id === suspect && item.other === unit) || (item.id === unit && item.other === suspect))) ?? null };
+    }, staged);
+    const clear = staged => page.evaluate(({ suspect, unit }, playerPose) => {
+      window.__opencityTest.crime.clearPit(suspect, unit);
+      window.__opencityTest.clearLookAt();
+      window.__opencity.player.teleport(playerPose);
+    }, staged, playerPose);
     let staged = null, proof = null;
     const failures = [];
     for (let attempt = 0; attempt < attempts + 2; attempt++) {
@@ -245,14 +261,24 @@ const scenarios = {
       }
       assert.ok(staged, 'pit: no rolling car with a physics body to stage a stop on');
       await page.evaluate(id => window.__opencityTest.crime.observe(id), staged.suspect);
+      await probe(staged);
       let started = false;
       for (let n = 0; n < 40 && !started; n++) {
-        started = await page.evaluate(([suspect, unit]) => window.__opencityTest.crime.startPit(suspect, unit), [staged.suspect, staged.unit]);
+        started = await page.evaluate(({ suspect, unit }) => {
+          if (!window.__opencityTest.crime.startPit(suspect, unit)) return false;
+          window.__stops.length = 0;
+          return true;
+        }, staged);
         if (!started) await sleep(300);
       }
-      if (!started) { failures.push(`attempt ${attempt + 1}: the stop never started`); continue; }
+      if (!started) {
+        const refusals = await page.evaluate(() => window.__opencityTest.crime.maneuvers().refusals);
+        failures.push(`attempt ${attempt + 1}: the stop never started (${JSON.stringify(refusals)})`);
+        await clear(staged);
+        continue;
+      }
       for (let n = 0; n < 90; n++) {
-        proof = await probe(staged.suspect);
+        proof = await probe(staged);
         if (proof.attempt?.contact && proof.damaged.length >= 2) break;
         if (proof.attempt?.state === 'failed') break;
         await sleep(500);
@@ -260,21 +286,21 @@ const scenarios = {
       if (proof.attempt?.contact) break;
       failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact`);
       console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}`);
+      await clear(staged);
     }
     assert.ok(proof?.attempt?.contact, `pit: ${failures.join('; ')}`);
     // The visual applies a dent on its next frame, and a car beyond the detail range gets it when its model loads: give both a moment.
-    for (let n = 0; n < 16 && proof.dents.some(item => item.dentedMeshes === 0); n++) { await sleep(500); proof = await probe(staged.suspect); }
-    await page.evaluate(() => window.__opencityTest.crime.observe(null));
+    for (let n = 0; n < 16 && proof.dents.some(item => !item.dentedMeshes); n++) { await sleep(500); proof = await probe(staged); }
     await page.screenshot({ path: resolve(out, 'pit-1.png') });
-    // Measured dents are only a requirement for cars the page could see in detail (null otherwise).
-    const dents = proof.dents.filter(item => item.dentedMeshes !== null);
+    const dents = proof.dents;
     const physical = { suspect: staged.suspect, unit: staged.unit, state: proof.attempt?.state, contactKmh: proof.impact ? Math.round(proof.impact.speed * 36) / 10 : null,
       damaged: proof.damaged, zones: proof.zones, dents };
     assert.ok(proof.attempt?.contact, `pit: no police-suspect contact (${JSON.stringify(proof)})`);
     assert.ok(proof.damaged.includes(staged.suspect) && proof.damaged.includes(staged.unit), `pit: damage on ${proof.damaged.join(',') || 'no car'}`);
-    assert.ok(dents.every(item => item.dentedMeshes > 0), `pit: a damaged car shows no dent ${JSON.stringify(dents)}`);
+    assert.ok(dents.every(item => item.dentedMeshes > 0), `pit: a damaged car shows no dent ${JSON.stringify({ dents, hits: proof.hits })}`);
     report.checks.push({ label: 'pit-1', type: 'pit', variant: 'staged', ...physical });
     console.log(`PASS pit-1: unit ${staged.unit} touched ${staged.suspect} (${physical.state}, ${physical.contactKmh} km/h), zones ${JSON.stringify(physical.zones)}, dents ${JSON.stringify(dents)}`);
+    await clear(staged);
   },
   parked: async () => {
     // Stand next to a parked car other than the player's own, so the forced incident has a driverless target.
@@ -351,7 +377,7 @@ try {
     for (const type of ['vehicle:impact', 'vehicle:damaged']) {
       window.__opencity.on(type, detail => {
         window.__stops.push({ event: type, id: detail.id, other: detail.other?.userData?.vehicleId ?? null, cause: detail.cause, zone: detail.zone,
-          speed: detail.speed, time: window.__opencity.time?.() });
+          speed: detail.speed, localPoint: detail.localPoint, damage: detail.damage });
         if (window.__stops.length > 4000) window.__stops.shift();
       });
     }
