@@ -13,7 +13,9 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, repoInfo, shouldYield, siblingUrl, tierName, validateSteps } from './core.mjs';
+import {
+  STEP_CAP_MS, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+} from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 
@@ -150,6 +152,18 @@ async function runJob(job) {
     }
   };
   const flusher = setInterval(flush, 1500);
+  // RAM during the job (Linux): the lowest MemAvailable and the most swap in use, noted at the end of the log.
+  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null };
+  const sampleMemory = () => {
+    if (windows) return;
+    try {
+      const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
+      if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
+      if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
+    } catch { /* no /proc */ }
+  };
+  const sampler = setInterval(sampleMemory, 2000);
+  sampleMemory();
   const note = message => out(`[farm ${config.machine}] ${message}\n`);
   const repoId = job.repo ?? 'opencity';
   const info = repoInfo(repoId);
@@ -176,6 +190,7 @@ async function runJob(job) {
   let error = null;
   let release = null;
   let vendor = null;
+  let jobTmp = null;
   let before = new Map();
   try {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
@@ -244,8 +259,14 @@ async function runJob(job) {
     note(`waiting for the build lock at ${lockRoot}`);
     release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
     note('build lock held');
+    // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
+    // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
+    // tmpfs.
+    jobTmp = join(tmpRoot, job.id);
+    mkdirSync(jobTmp, { recursive: true });
     const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
-      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu };
+      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
+      TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
     const chrome = chromePath();
     if (chrome) env.CHROME_PATH = chrome;
     const vite = join(work, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -297,6 +318,7 @@ async function runJob(job) {
     exitCode = exitCode || 1;
   } finally {
     release?.();
+    if (jobTmp) rmSync(jobTmp, { recursive: true, force: true, maxRetries: 3 });
   }
 
   // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
@@ -321,6 +343,10 @@ async function runJob(job) {
     if (before.get(rel)?.mtime === changed.mtime) continue;
     await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
   }
+  clearInterval(sampler);
+  if (memory.minAvailableMb !== null) {
+    note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`);
+  }
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
   await flush();
@@ -343,8 +369,14 @@ function codeChanged() {
 }
 
 mkdirSync(home, { recursive: true });
+// Job temp dirs live in a job-tmp folder of their own (never tmpDir itself, which may be /tmp or /dev/shm). Only this
+// runner uses it, so whatever an earlier run left behind (a crash, a kill) goes now.
+const tmpRoot = join(resolve(config.tmpDir || home), 'job-tmp');
+rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
+mkdirSync(tmpRoot, { recursive: true });
 writeFileSync(join(home, 'runner.pid'), String(process.pid));
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`);
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
+  + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
 let lastState = '';
 for (;;) {
   if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
@@ -354,7 +386,7 @@ for (;;) {
   if (state !== lastState) { say(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier),
+      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier), browser: config.browser !== false,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);

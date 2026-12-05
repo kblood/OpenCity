@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
   JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
-  jobTier, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
+  jobTier, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock } from '../scripts/build-lock.mjs';
@@ -457,4 +457,28 @@ test('tiers: a runner capped at maxTier never gets a heavier job, and gpu-run re
   const medium = queue.add(job({ ref: 'gpu/lane/j2', steps: [['node', 'scripts/w0-build-smoke.mjs', '--tier=medium']] }));
   assert.equal(queue.claim(mint).id, medium.id, 'and takes the next job it can run');
   assert.equal(queue.claim(big).id, high.id, 'an uncapped runner takes the HIGH job');
+});
+
+test('browser: false keeps smokes off a runner unless pinned there; builds still go', () => {
+  assert.equal(needsBrowser({ steps: [{ kind: 'vite', argv: ['build'] }] }), false);
+  assert.equal(needsBrowser({ steps: [{ kind: 'vite', argv: ['build'] }, { kind: 'node', argv: ['scripts/r1-player-smoke.mjs'] }] }), true);
+  assert.equal(needsBrowser({ steps: [{ kind: 'blender', argv: ['scripts/x.py'] }] }), false);
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const mint = { machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', browser: false };
+  const smoke = queue.add(job());
+  assert.equal(queue.claim(mint), null, 'a smoke is not for a browser-less runner');
+  now += 1;
+  const build = queue.add(job({ ref: 'gpu/lane/j2', steps: [['npx', 'vite', 'build']] }));
+  assert.equal(queue.claim(mint).id, build.id, 'a build is');
+  now += 1;
+  const pinned = queue.add(job({ ref: 'gpu/lane/j3', machine: 'Mint' }));
+  assert.equal(queue.claim(mint).id, pinned.id, 'a smoke pinned there runs (re-qualifying the runner)');
+  assert.equal(queue.claim({ machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' }).id, smoke.id);
+});
+
+test('meminfo: available RAM and swap in use, in MB', () => {
+  assert.deepEqual(parseMeminfo('MemTotal: 15467772 kB\nMemAvailable:    4816368 kB\nSwapTotal:  2002940 kB\nSwapFree:   751336 kB\n'),
+    { availableMb: 4703, swapUsedMb: 1222 });
+  assert.deepEqual(parseMeminfo(''), { availableMb: null, swapUsedMb: null });
 });

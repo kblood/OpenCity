@@ -247,6 +247,19 @@ export function jobTier(steps = [], declared = null) {
   return TIERS[rank] ?? null;
 }
 
+/** Jobs that may open a browser: every node script step (smokes, captures, benches). Vite builds and Blender do not. */
+export const needsBrowser = job => (job?.steps ?? []).some(step => (Array.isArray(step) ? 'node' : step.kind ?? 'node') === 'node');
+
+/** MemAvailable and used swap, in MB, from /proc/meminfo text; null fields when a line is missing. */
+export function parseMeminfo(text = '') {
+  const kb = name => { const match = new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text); return match ? Number(match[1]) : null; };
+  const [available, swapTotal, swapFree] = [kb('MemAvailable'), kb('SwapTotal'), kb('SwapFree')];
+  return {
+    availableMb: available === null ? null : Math.round(available / 1024),
+    swapUsedMb: swapTotal === null || swapFree === null ? null : Math.round((swapTotal - swapFree) / 1024),
+  };
+}
+
 /** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
 export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 
@@ -348,6 +361,8 @@ export class JobQueue {
     if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
     if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
     if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
+    // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
+    if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
     return gpuMatches(runner.gpu, job.gpuClass);
   }
 

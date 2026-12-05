@@ -165,6 +165,13 @@ gets a job above that tier.
 - **No runner fits.** `gpu-run` prints which runners are capped below the job. If no live runner can take the job, it
   says `nowhere to run` and exits 2.
 
+**Runners without a browser.** A runner whose config sets `"browser": false` takes no job that opens Chrome, that is,
+no job with a `node` step (every smoke and bench is one). It still takes builds (`vite` steps) and Blender jobs.
+- **Pinned jobs still go.** A job pinned with `--machine=<that runner>` runs there anyway. This is how a runner
+  earns its browser jobs back: run the qualifying smokes pinned to it, then drop the flag.
+- **Routing.** `gpu-run` leaves such a runner out when it picks where a browser job can go, the same way it leaves out
+  a runner capped below the job's tier.
+
 **Benches stay on this PC by default.** A command matching `bench|soak|scratch-ab|-ab-|profile` is pinned to this PC,
 so new numbers stay comparable with the 3080 Ti history. Any A/B or before/after pair must run on one machine. Either
 put both halves in one job (`build A && bench A && build B && bench B`), or run the second half with
@@ -182,7 +189,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
-| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for smokes and benches up to MEDIUM (`maxTier`, below). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
 --enable-features=Vulkan`; Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
@@ -211,6 +218,22 @@ functional smokes only.
 
 So HIGH runs go to the 5090 and this PC. Smokes that reload one tab many times at HIGH should open a fresh page per
 run, and fail fast on the page's `error` event instead of waiting for the protocol timeout.
+
+**Mint is off browser jobs (`"browser": false`, 2026-12-05).** Its renderer crashed at every tier, not just HIGH: six
+SIGSEGVs that day, all at the same address in Chrome with the same fault, MINIMAL and LOW jobs among them. The address
+is one deliberate crash site, which is how Chrome's renderer kills itself when an allocation fails. Mint's root disk
+was 97 % full and swap was in heavy use, which fits. Flaky crashes cost the lanes more than a third GPU saves, so Mint
+keeps builds and non-browser jobs only. It gets browser jobs back after 10 back-to-back MEDIUM smokes pass pinned to
+it (`--machine=Mint2026`).
+
+**What a runner does about memory and disk.**
+- **A temp folder per job.** Each job gets `TMPDIR` (and `TMP`, `TEMP`) set to `<tmpDir>/job-tmp/<job id>`, so
+  Puppeteer's Chrome profile, cache and crash dumps land there. The folder is deleted when the job ends, and the whole
+  `job-tmp` folder is cleared when the runner starts, which catches what a killed job left. Puppeteer already passes
+  `--disable-dev-shm-usage`.
+- **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
+  `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
+  crash next to plenty of free RAM is something else.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
@@ -260,6 +283,8 @@ never asked for anything. A job that is already running is not interrupted; it i
   "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
   "nice": 10,
   "maxTier": "MEDIUM",                                                // optional: heaviest quality tier this runner takes
+  "browser": false,                                                   // optional: no Chrome jobs unless pinned here
+  "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"

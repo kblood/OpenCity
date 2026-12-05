@@ -33,7 +33,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, gpuMatches, jobTier, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed, validateSteps,
+  TIERS, gpuMatches, jobTier, needsBrowser, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed, validateSteps,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 
@@ -225,7 +225,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
   const tier = jobTier(steps, options.tier);
   const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
-    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier);
+    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier)
+    && (runner.browser !== false || Boolean(machine) || !needsBrowser({ steps: normalized ?? steps }));
   let remoteProblem = null;
   let normalized = null;
   try {

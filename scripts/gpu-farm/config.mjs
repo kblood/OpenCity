@@ -12,6 +12,9 @@
 //   yield         { vramMb, util, quietSeconds } GPU back-off for shared GPUs (Mint's TTS), see core.shouldYield.
 //   nice          Linux nice level for job steps (default 10 when yield is configured, else 0).
 //   maxTier       heaviest quality tier this runner takes (MINIMAL, LOW, MEDIUM, HIGH); jobs above it go elsewhere.
+//   browser       false: no browser jobs (smokes, benches) unless pinned here with --machine=; builds and Blender only.
+//   tmpDir        folder for <tmpDir>/job-tmp/<job>, each job's own TMPDIR (Chrome profiles, crash dumps), deleted after
+//                 the job; default ~/.opencity/gpu-farm. Put it on a tmpfs or another disk when the main disk is full.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
