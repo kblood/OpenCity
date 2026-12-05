@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "454d0137521fdcf68423132d8e4f531c60edb830"
+      "commit": "60c8e1f30139f2088cf04adde027836055064351"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -132,15 +132,15 @@
       }
     },
     "hitreact": {
-      "commit": "12131303fe69a40e86c7f1439037b244a81409d3",
+      "commit": "75c1b35f7eb39cad5c4ea9dca811dcb1804d7b6a",
       "files": {
         "config.js": "5b40b2956aadd4fec9ea14761461efac76b48dd8452ca5e607cd8a788b0abf13",
         "index.js": "cffc5a5fd13b6eee00e5e8adbce819c07bd0d453ff25fd2d6c3e7978b7ff1acb",
         "pose.js": "c80893c702ed3c6e4ca6e0af9519c3af410fb9e9f0e8e17ded7f863e3b2bde62",
-        "ragdoll-driver.js": "73e9546c8c77e16455dadaa9f29c2e5d659cd4622c803f7e46e3ce50944bf1fe",
+        "ragdoll-driver.js": "2cd4a7a15309c458c167f1aaa21b6784d171a844bc7b1a18f12c366f15c5e597",
         "ragdoll.js": "ec902a368606608b1b1346dc1e311095951c16b7d35850801ed44793354e08b2",
         "reaction.js": "826804c46de6c3b204b6c7e058aa59dbb4c2ee0afbcd8526694d5695ec409eef",
-        "three-layer.js": "4a5a3d0be0f9f6d3891aee6ab37ddf76ed11236f86fdb34382cf9dc016004f62"
+        "three-layer.js": "42c70a501c588de4b581234a89dce26dcf63972baee986c7f3671d9d539fb98e"
       }
     },
     "vehicle": {
@@ -375,11 +375,11 @@
       }
     },
     "weapon-pose": {
-      "commit": "ffd2a2e3f4e22095b0bb4d6246fb85e48627a968",
+      "commit": "f4c0f0af93c220c3e181d6b8f1d0c791d723be09",
       "files": {
         "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "78d16701a869418d7c47468df0b21d140ae28f44fa9f4d1038bfadbd4faab5d6",
+        "layer.js": "47a15428fe55aca8b994722f3c9cffa65e1b228f299657a64960d790220249be",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }

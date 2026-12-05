@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/flow",
+  "gameSystemsCommit": "60c8e1f30139f2088cf04adde027836055064351",
+  "extensionCommit": "c0b0e61fc114fe135a18b9032963713c26ec09c2",
+  "files": {
+    "index.js": "eb645386fc4bbfdaf407977097dc07eb788a16be4ba2abbe5ae23a9ea79e90c1"
+  }
+}
