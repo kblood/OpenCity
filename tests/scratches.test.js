@@ -405,6 +405,31 @@ test('a car allocates nothing until its first scratch, then swaps only paint and
   system.dispose();
 });
 
+test('set replaces a marked car\'s marks, and an empty list hands the mask back so the car draws clean', () => {
+  const system = createScratchSystem({ THREE });
+  const { root } = carRoot();
+  const skin = system.attach(root, { quality: 'HIGH' });
+  const blank = skin.uniforms.uScratchMap.value;
+  const scrape = makeStroke(0, [0.9, 1, 1], [0.9, 1, -1], [1, 0, 0], 0.04, 0.9, 3);
+  const scuff = makeStroke(1, [-0.9, 1, 0], [-0.9, 1, 0], [-1, 0, 0], 0.2, 0.8, 9);
+  skin.set([scrape]);
+  assert.notEqual(skin.uniforms.uScratchMap.value, blank);
+  skin.set([scuff]);
+  // The same car given only the scuff from the start: the scrape must be gone, not kept under the scuff.
+  const fresh = system.attach(carRoot().root, { quality: 'HIGH' });
+  fresh.set([scuff]);
+  assert.deepEqual(Array.from(skin.mask.data), Array.from(fresh.mask.data));
+  fresh.dispose();
+  assert.equal(system.stats.live, 1);
+  skin.set([]);
+  assert.equal(skin.masked, false);
+  assert.equal(skin.uniforms.uScratchMap.value, blank, 'the car samples the empty field again');
+  assert.equal(system.stats.live, 0, 'the mask went back to the pool');
+  skin.tick();
+  assert.equal(skin.masked, false, 'a clean car does not take a mask back');
+  system.dispose();
+});
+
 test('masks are evicted least recently drawn first and come back, repainted, when that car is drawn again', () => {
   let clock = 0;
   const system = createScratchSystem({ THREE, now: () => clock });
