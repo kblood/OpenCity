@@ -111,8 +111,13 @@ export function hintBar(bindings, { mode, armed, exit, transferring }) {
 }
 
 /** The F prompt next to a car, from vehicles.hud().nearby. */
-export function vehiclePrompt(bindings, nearby) {
+export function vehiclePrompt(bindings, nearby, passenger = null, { rideKeys } = {}) {
   if (!nearby) return null;
+  // One car line: a free seat beside an unlocked car folds into its F prompt (main.js then hides the Shift + F line).
+  if (nearby === 'enter' && passenger) {
+    const ride = rideKeys ?? `Shift + ${boundKey(bindings, 'KeyF')}`;
+    return { keys: [boundKey(bindings, 'KeyF')], action: `Get in · ${ride} rides as passenger` };
+  }
   // B11: a car rolling faster than a sprint reads '<action> — too fast'. F cannot do it, so no key is shown.
   if (/\s[—-]\s*too fast$/.test(nearby)) return { keys: [], action: 'Too fast: match its speed first' };
   const key = [boundKey(bindings, 'KeyF')];
