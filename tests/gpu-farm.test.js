@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JobQueue, argProblem, chromeWrapper, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
@@ -497,6 +497,20 @@ test('chrome wrapper: feature lists merge into the caller\'s last-wins switches,
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=A,B,Vulkan,HigherRendererMemoryLimit', '--disable-features=C', '--y=a b']);
   assert.deepEqual(run('--headless').stdout.split('\n').slice(0, -1),
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
+});
+
+test('leftovers: the descendants of a step are found after the step exited, recycled pids are not', () => {
+  const procs = [
+    { pid: 100, ppid: 1, started: 1000 },     // the runner
+    { pid: 300, ppid: 200, started: 5000 },   // Chrome, whose parent (the step, pid 200) has exited
+    { pid: 301, ppid: 300, started: 5100 },   // its crashpad
+    { pid: 400, ppid: 200, started: 100 },    // an old process that happens to name a recycled pid 200 as parent
+    { pid: 500, ppid: 1, started: 6000 },     // unrelated
+    { pid: 302, ppid: 301, started: 5200 },
+  ];
+  assert.deepEqual(descendantPids(procs, 200, 4900).sort(), [300, 301, 302]);
+  assert.deepEqual(descendantPids(procs, 999, 0), []);
+  assert.deepEqual(descendantPids([{ pid: 7, ppid: 7, started: 0 }, { pid: 8, ppid: 7, started: 0 }], 7), [8]);
 });
 
 test('a runner busy with a long job stays live; one silent for 2 min is stale, across a broker restart too', () => {

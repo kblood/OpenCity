@@ -9,12 +9,12 @@
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  STEP_CAP_MS, chromeWrapper, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  STEP_CAP_MS, STEP_GRACE_MS, chromeWrapper, descendantPids, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
@@ -106,10 +106,45 @@ function chromePath() {
   return wrapper;
 }
 
+// Windows: every process with its start time and parent. Orphans keep their dead parent's pid, so a step's leftovers
+// can still be traced back to it after the step exited.
+function windowsProcesses() {
+  const script = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.ToUniversalTime().ToString(\'o\'))" }';
+  const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+  return String(run.stdout ?? '').split(/\r?\n/).map(line => line.trim().split(' ')).filter(parts => parts.length === 3)
+    .map(([pid, ppid, started]) => ({ pid: Number(pid), ppid: Number(ppid), started: Date.parse(started) }));
+}
+
+// Linux: processes still running in the job checkout. A step's leftovers can be in their own process group (Puppeteer
+// starts Chrome detached), and orphans are re-parented, so they are found by working directory instead.
+function linuxLeftovers() {
+  const pids = [];
+  for (const name of readdirSync('/proc')) {
+    const pid = Number(name);
+    if (!pid || pid === process.pid) continue;
+    try {
+      const cwd = readlinkSync(`/proc/${pid}/cwd`);
+      if (cwd === work || cwd.startsWith(`${work}/`)) pids.push(pid);
+    } catch { /* gone, or not ours */ }
+  }
+  return pids;
+}
+
+// Stops a step and everything it started, also after the step's own process has exited (its children may still be
+// running and holding its output pipes). Returns how many leftover processes it found.
 function killTree(child) {
-  if (!child.pid || child.exitCode !== null) return;
-  if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
-  else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
+  if (!child.pid) return 0;
+  const alive = child.exitCode === null && child.signalCode === null;
+  if (windows) {
+    const leftovers = descendantPids(windowsProcesses(), child.pid, child.startedAt);
+    for (const pid of alive ? [child.pid, ...leftovers] : leftovers) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+    return leftovers.length;
+  }
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is gone */ }
+  if (alive) { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
+  const leftovers = linuxLeftovers();
+  for (const pid of leftovers) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+  return leftovers.length;
 }
 
 // Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
@@ -176,12 +211,36 @@ async function runJob(job) {
     const nice = !windows && Number(config.nice ?? (config.yield ? 10 : 0));
     const [command, ...args] = nice ? ['nice', '-n', String(nice), ...argv] : argv;
     const child = spawn(command, args, { cwd, env, detached: !windows, windowsHide: true, shell: false });
+    child.startedAt = Date.now();
     current = child;
     child.stdout.on('data', data => out(data.toString()));
     child.stderr.on('data', data => out(data.toString()));
-    const timer = setTimeout(() => { note(`step cap ${Math.round(cap / 60_000)} min reached, stopping`); killTree(child); child.capped = true; }, cap);
-    child.on('error', error => { note(`spawn failed: ${error.message}`); });
-    child.on('close', (code, signal) => { clearTimeout(timer); current = null; done(child.capped ? 124 : code ?? (signal ? 1 : 0)); });
+    let grace = null;
+    let finished = false;
+    const finish = (code, signal) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      clearTimeout(grace);
+      // Nothing a step starts may outlive it: a leftover browser or server would hold the GPU and the next job's port.
+      const leftovers = killTree(child);
+      if (leftovers) note(`stopped ${leftovers} process(es) the step left running`);
+      current = null;
+      done(child.capped ? 124 : code ?? (signal ? 1 : 0));
+    };
+    const timer = setTimeout(() => { note(`step cap ${Math.round(cap / 60_000)} min reached, stopping`); child.capped = true; killTree(child); }, cap);
+    child.on('error', error => { note(`spawn failed: ${error.message}`); if (child.pid === undefined) finish(127, null); });
+    // 'close' waits for every process holding the step's stdout/stderr. If the step has exited but something it started
+    // still holds them, stop waiting after STEP_GRACE_MS: stop the leftovers and keep the step's own exit code.
+    child.on('exit', (code, signal) => {
+      grace = setTimeout(() => {
+        note(`the step exited, but processes it started still held its output after ${STEP_GRACE_MS / 1000} s; stopping them`);
+        child.stdout.destroy();
+        child.stderr.destroy();
+        finish(code, signal);
+      }, STEP_GRACE_MS);
+    });
+    child.on('close', (code, signal) => finish(code, signal));
   });
   const node = process.execPath;
   const npm = windows ? [process.env.ComSpec || 'cmd.exe', '/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['npm', 'ci', '--no-audit', '--no-fund'];

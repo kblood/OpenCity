@@ -234,6 +234,13 @@ it (`--machine=Mint2026`).
 - **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
   `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
   crash next to plenty of free RAM is something else.
+- **Nothing a step starts outlives it.** A step ends when its own process exits. If processes it started still hold
+  its output (a Chrome or crashpad that inherited the pipes), the runner waits 15 s, then stops them and keeps the
+  step's exit code. The log says `the step exited, but processes it started still held its output`. Before this, the
+  job hung past the step cap and its results never came back. After every step the runner also stops any leftovers.
+  On Windows these are the step's descendants, found through their parent pid even when the parent has exited. On
+  Linux they are processes still running in the job checkout. The log line is `stopped N process(es) the step left
+  running`.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
