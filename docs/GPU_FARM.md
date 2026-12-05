@@ -77,6 +77,9 @@ it become relative. What happens:
   - It takes the same build lock and runs `blender --factory-startup -b [file.blend] --python-exit-code 1 --python
     <script> -- <args>`, capped at 15 min per step.
   - carkit picks OptiX itself.
+  - Blender resolves a plain relative output path against the drive root, not its working directory. The runner
+    therefore passes the script, the `.blend` and every argument under a result root (`--out renders/x`,
+    `--out=tests/out/x`) as absolute paths in its checkout. Lanes keep writing relative paths.
 - **The lock.** It is still OpenCity's lock: `OPENCITY_LOCK_ROOT` if set, else the OpenCity checkout that holds
   `gpu-run.mjs`.
 - **Results** come back under `renders/` and `tests/out/` in the lane's checkout. Both are gitignored there.
