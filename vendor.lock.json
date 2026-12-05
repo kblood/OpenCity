@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "8a9088f55df29ba54914e0618003ec33bb347cc3"
+      "commit": "b441da7810058c641a795a3227f740574a634577"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -139,15 +139,16 @@
       }
     },
     "vehicle": {
-      "commit": "e0baa39dfb0598fe4431c1fa670114fc257336ca",
+      "commit": "3eea6fa68ecdb84fee95e44e43b62f6ebdbbc506",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "bde3f28c1006a262473950706e81300945b121672a622f81c747124fc8aff680",
+        "definition.js": "b2653a7fd14ab7ec2c096524eca29e9b3d58c42fdf634ba7a783cbcbffb26eb8",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
-        "index.js": "af0140ed650402b54545c4e2c7eeb70b1eb94935c99e00d6ff726381a458e597",
+        "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
+        "schema3.js": "b1070a763046cb652ea8d9a0c66de4b1533ab90a8c7faacd7c49470d6d9d5db2",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
@@ -247,6 +248,24 @@
       "commit": "c0b0e61fc114fe135a18b9032963713c26ec09c2",
       "files": {
         "index.js": "eb645386fc4bbfdaf407977097dc07eb788a16be4ba2abbe5ae23a9ea79e90c1"
+      }
+    },
+    "vehicle-render": {
+      "commit": "3eea6fa68ecdb84fee95e44e43b62f6ebdbbc506",
+      "files": {
+        "batches.js": "b9e82362f6ebebde78cc0a3f775f1b40165985171c149afc52eb10fbd9390d21",
+        "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
+        "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
+        "flags.js": "c5870f9971772e831946fb3f9b4326f8b0b3f2b71c3216b8ebc4fb00896e7b3e",
+        "glass.js": "9923339de9db3c5823454c0a8a7744c2f80518f9412d19901ec287e403a46ad9",
+        "index.js": "92499270f6024c081dab8fc6b0661fc5de805979affe0b5788762c889bda15be",
+        "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
+        "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
+        "primitive-car.js": "1810e1ea1bab10f37cadf8a4f72dd6ff5a575c8a9a3d63f7d31cc13d498110b4",
+        "renderer.js": "68112d396fa79f7232e5d1247c253ba001ad994a2f52fc63d797eb8cfc44ad02",
+        "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
+        "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
+        "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
       }
     },
     "anim-graph": {
