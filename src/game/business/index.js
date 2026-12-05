@@ -7,7 +7,7 @@ import { createBusinessSystem } from '../../vendor/extensions/business/index.js'
 import { COLLISION } from '../physics.js';
 import { DISTRICT_PRICE } from '../economy/model.js';
 import { requireVendor } from '../vendor-capabilities.js';
-import { createCaptions } from '../social/captions.js';
+import { createCaptions } from './captions.js';
 import { createStaffFigures } from './staff.js';
 import { buildSigns } from './signs.js';
 import { createBusinessUI, say } from './ui.js';
