@@ -601,7 +601,7 @@ async function runBackend(base, angle) {
 let unlock, server;
 try {
   await mkdir(resultsDir, { recursive: true });
-  unlock = await acquireBuildLock(root, { signal: stop.signal });
+  if (!process.env.OPENCITY_LOCK_HELD) unlock = await acquireBuildLock(root, { signal: stop.signal });
   if (existingDist) {
     assert.ok(existsSync(resolve(bundleDir, 'index.html')), `Existing bundle required at ${bundleDir}`);
     report.build = { existingDist: true };

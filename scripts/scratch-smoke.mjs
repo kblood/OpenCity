@@ -186,6 +186,7 @@ async function boot() {
   }
   await page.goto(url.href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await page.evaluate(() => window.__opencity.waitForActivation());
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   report.bootQuality = await page.evaluate(() => document.getElementById('quality')?.textContent);
@@ -356,24 +357,26 @@ async function parkedCase(name, speedKmh, { targetYaw, aimOffset = null, startX 
   return run;
 }
 
-// Unscratched paint must render exactly as it did before the scratch system: parked clean cars of the four catalogue bodies under fixed
+// Unscratched paint must render exactly as it did before the scratch system: parked clean cars from the catalogue under fixed
 // light, photographed from the hood and roof side. Run once as is and once with --scratches=off (same --tag suffix), then scripts/scratch-ab.mjs.
 async function abCase() {
   const run = { case: 'ab' };
   report.runs.push(run);
   const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
-  const { cars } = await T('run', 'vehicle-crash', { cars: models.map((modelId, i) => ({ modelId, at: [(i - 1.5) * 4.2, 0], yaw: 0 })), watch: [0, -14] });
-  await T('setEnvironment', { hour: 12, weather: 'clear' });
-  await frames(30);
-  for (const [index, id] of cars.entries()) {
-    const state = await car(id);
-    const [x, y, z] = state.position;
-    for (const [label, eye] of [['hood', [x - 1.4, y + 2.4, z + 5.2]], ['roof', [x + 2.2, y + 3.1, z - 2.6]]]) {
-      await T('lookAt', eye, [x, y + 1, z]);
-      await frames(12);
-      await shot(`ab-${models[index]}-${label}`, run);
+  for (const group of [models.slice(0, 4), models.slice(4)]) {
+    const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [(i - (group.length - 1) / 2) * 4.2, 0], yaw: 0 })), watch: [0, -14] });
+    await T('setEnvironment', { hour: 12, weather: 'clear' });
+    await frames(30);
+    for (const [index, id] of cars.entries()) {
+      const state = await car(id);
+      const [x, y, z] = state.position;
+      for (const [label, eye] of [['hood', [x - 1.4, y + 2.4, z + 5.2]], ['roof', [x + 2.2, y + 3.1, z - 2.6]]]) {
+        await T('lookAt', eye, [x, y + 1, z]);
+        await frames(12);
+        await shot(`ab-${group[index]}-${label}`, run);
+      }
+      await T('clearLookAt');
     }
-    await T('clearLookAt');
   }
   return run;
 }
