@@ -224,7 +224,7 @@ Two of my own bugs hid this in the first hardware pass:
 - **Clones lost the patch.** The scratch and damage layers clone each pane, and `Material.copy` drops `onBeforeCompile`, so the patch was lost on the clone. The patched material now re-applies the patch on `clone()`.
 - **Mid-distance LODs were skipped.** The Aster's `_low` LOD is classed as distant, so it never got the patch. The patch now applies to every transparent glass material.
 
-`roof-all` shoots all five models from chase height, from above and from the front. Run it with `--cases=roof-all`, and find the shots in `a3g-roof` and `a3g-roof-high`. After the fix the Aster reads closed from chase height and from above: the rear window and windscreen are pale sheets, and only the headrests show through. The Vireo, Mote and Halden already read closed and are unchanged, and the Tolvan is a box truck. The lumpy hood and roof highlights on the parked Aster come from the paint-scratch lane's shader (`scratch-gpu.js`, not committed yet), not from the crumple.
+`roof-all` shoots all five models from chase height, from above and from the front. Run it with `--cases=roof-all`, and find the shots in `a3g-roof` and `a3g-roof-high`. After the fix the Aster reads closed from chase height and from above: the rear window and windscreen are pale sheets, and only the headrests show through. The Vireo, Mote and Halden already read closed and are unchanged, and the Tolvan is a box truck. The parked Aster’s hood and roof highlights were flagged for the A3d paint comparison below.
 
 ### Performance and tests
 
@@ -240,3 +240,41 @@ Two of my own bugs hid this in the first hardware pass:
 - The shared scenario regression reported 18 passing checks, including civilian and police tire damage and restore, entry refusal for burning cars and wrecks, and four separate blast frames. The browser reports had zero page, console or asset errors.
 
 The [scenario API](TEST_SCENARIOS.md) includes `setDamageStage(id, stage)`. The dedicated [smoke script](../scripts/vehicle-damage-smoke.mjs) writes `clean.png`, `light.png`, `dark.png`, `fire.png`, `restored-dark.png`, `driver-hud.png` and `report.json` under `test-results/opencity-damage/`.
+
+## A3d · Contact scratches and paint verification
+
+Contact strokes live in the vehicle damage record. The renderer projects them onto a pooled object-space mask only when the car has strokes. The test suite checks that a pristine car retains its original materials, a scratch material calls the source compile hook first, and its cache key includes the source key.
+
+GameSystems `05ff3cb` evaluates the source cache key on the source material, so Three.js can still see the source hook. OpenCity `f29b5a5` prewarms both the scratched-then-cracked and cracked-then-scratched glass paths. The smoke and benchmark run under the shared build lock, and the smoke waits for activation warm-up before driving.
+
+The production build, 47 related OpenCity tests and 23 GameSystems damage and scratch tests passed. The GameSystems worktree resolved Three.js 0.170.0 from OpenCity’s installation. A MEDIUM respray cleared three strokes from the rendered skin and from the damage record.
+
+The sampled Aster hood and roof paint regions match exactly on all four tiers with scratches enabled and disabled. Full-frame differences include moving pedestrians and the FPS overlay. The revised Tolvan fixture clears the market stall, and the largest share of full-frame pixels differing by more than 8/255 was 0.302% on HIGH, 0.595% on MEDIUM, 0.160% on LOW and 0.097% on MINIMAL.
+
+### Player captures
+
+The RTX 3080 Ti ran ANGLE D3D11 and Jolt. Each tier used the F key to enter and W/A/D to scrape the concrete wall and hit a parked Vireo. The wall mark runs along the Aster’s doors. The parked-car contact marks both cars at the strike. The chase camera can hide the rubbed face from directly behind, and the wall can block one orbit angle. The marks read when the contact face is exposed. The MINIMAL mask gives the mark a softer edge.
+
+| Quality | Wall and parked-car captures and report |
+| --- | --- |
+| HIGH | `test-results/scratch/verify-high-on/` plus the warmed wall retake in `final-high-wall/` and the 36 km/h parked-car retake in `final-high-on/` |
+| MEDIUM | `test-results/scratch/verify-medium-on/` plus the warmed wall retake in `final-medium-wall/` and the respray in `final-medium-on/` |
+| LOW | `test-results/scratch/verify-low-on/` |
+| MINIMAL | `test-results/scratch/verify-minimal-on/` |
+
+Each folder contains the chase views, the player-camera orbits, the contact close-ups and a JSON report. LOW and MINIMAL held at 178 and 147 shader programs across both contacts. The warmed HIGH and MEDIUM wall retakes held at 143 programs. The HIGH parked-car retake also held at 143 and linked zero WebGL programs during the drive and hit. The early smoke batches recorded program growth while activation was still running. The harness now waits for activation before taking the keys.
+
+### Uncapped frame time
+
+The two 10-second drive sweeps ran the same bundle hashes and seed 1704, with one run per tier and mode and 2 seconds of warm-up. Chrome’s frame limiter and GPU vsync were disabled. The baseline uses `?scratches=off` on the same build. Reports and captures are in `test-results/scratch/final-bench-off/` and `final-bench-on/`.
+
+| Quality | Frame p95 off / on (ms) | GPU p95 off / on (ms) |
+| --- | ---: | ---: |
+| HIGH | 13.3 / 14.4 | 8.82 / 9.44 |
+| MEDIUM | 16.6 / 10.2 | 8.99 / 7.63 |
+| LOW | 13.4 / 9.1 | 7.31 / 5.04 |
+| MINIMAL | 6.7 / 6.4 | 3.94 / 3.97 |
+
+In the MINIMAL first-stroke probe, frame p95 rose from 3.7 ms with the scratch renderer disabled to 5.3 ms with it enabled. Both 1.5-second samples stayed below 25 ms and held the shader program count. The short traffic-drive comparison measures the ordinary drive workload.
+
+A second HIGH pair used the same bundle hashes, 20-second captures and suspended ambient traffic. Frame p95 was 6.5 ms off and 6.3 ms on. GPU p95 was 5.12 ms off and 4.64 ms on. The 1.1 ms HIGH increase in the short traffic run did not recur in the controlled pair. Reports are in `test-results/scratch/high-control-off/` and `high-control-on/`.
