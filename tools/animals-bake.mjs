@@ -10,6 +10,11 @@
 // The bake runs in a child process whose `three` resolves to OpenCity's own three (r170), whatever the kit pins: three's
 // float paths differ slightly between releases, so one pinned three keeps the bytes reproducible. A finished bake is cached
 // in .vendor-cache/animals/<key> (key: kit commit, this file, three version), so a sync only bakes when one of them changes.
+//
+// Node releases differ too: V8's Math functions change in the last bit between releases (Node 22 and 24 disagree on some
+// sRGB-to-linear coat colours), so the bake rounds the numbers under glTF `extras` to float32-level precision
+// (canonicalGlb). The mesh, skin and clip buffers are float32 already and come out bit-identical; CI (Node 24, Linux),
+// this PC and the farm runners then bake the same bytes.
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -110,6 +115,46 @@ function exportCommittedSource(kit, commit, dir) {
   renameSync(staging, dir);
 }
 
+/** Significant digits kept for numbers under glTF `extras`: float32 precision, coarse enough that a last-bit V8 difference
+ * (about 1e-16 relative) lands on the same digits except with about 1e-9 odds per number. */
+export const EXTRAS_DIGITS = 7;
+/** Numbers under `extras` smaller than this are rounding noise (a seam angle of 3e-16 rad) and are written as 0. */
+export const EXTRAS_FLOOR = 1e-9;
+
+/**
+ * Returns the GLB with every non-integer number under an `extras` key rounded to EXTRAS_DIGITS significant digits (and
+ * noise below EXTRAS_FLOOR written as 0), so the bytes do not depend on the Node release that baked them. Only the JSON
+ * chunk changes; the binary chunk is copied. Nothing at runtime reads these extras (creature-kit's composer metadata:
+ * phenotype, anatomy, clip and LOD reports).
+ */
+export function canonicalGlb(glb) {
+  const bytes = Buffer.from(glb.buffer, glb.byteOffset, glb.byteLength);
+  if (bytes.readUInt32LE(0) !== 0x46546c67 || bytes.readUInt32LE(16) !== 0x4e4f534a) throw new Error('canonicalGlb: not a GLB');
+  const jsonLength = bytes.readUInt32LE(12);
+  const round = (value, inExtras) => {
+    if (typeof value === 'number') {
+      if (!inExtras || !Number.isFinite(value) || Number.isInteger(value)) return value;
+      return Math.abs(value) < EXTRAS_FLOOR ? 0 : +value.toPrecision(EXTRAS_DIGITS);
+    }
+    if (Array.isArray(value)) return value.map(item => round(item, inExtras));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, round(item, inExtras || key === 'extras')]));
+    }
+    return value;
+  };
+  const json = round(JSON.parse(bytes.subarray(20, 20 + jsonLength).toString('utf8')), false);
+  let text = Buffer.from(JSON.stringify(json), 'utf8');
+  if (text.length % 4) text = Buffer.concat([text, Buffer.alloc(4 - (text.length % 4), 0x20)]);
+  const rest = bytes.subarray(20 + jsonLength);
+  const header = Buffer.alloc(20);
+  header.writeUInt32LE(0x46546c67, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20 + text.length + rest.length, 8);
+  header.writeUInt32LE(text.length, 12);
+  header.writeUInt32LE(0x4e4f534a, 16);
+  return Buffer.concat([header, text, rest]);
+}
+
 /** The three.js release the game (and so the bake) resolves; its package.json is not exported, so find it beside the entry. */
 function threeVersion() {
   let dir = dirname(fileURLToPath(import.meta.resolve('three')));
@@ -184,10 +229,11 @@ export async function resolve(specifier, context, next) {
     const individual = species.realSpeciesIndividual(breedId, seed, coat);
     const { breed } = individual;
     const id = `${breedId}${coat ? `-${coat}` : ''}-${seed}`;
-    const { glb, report } = exportCreatureGlb(individual.recipe, {
+    const { glb: exported, report } = exportCreatureGlb(individual.recipe, {
       phenotype: individual.phenotype, anatomy: individual.anatomy, clips: clipsFor(breed.kind),
       target: 'quest-3', seamless: true, gloss: 'drop', fps: 30, name: id,
     });
+    const glb = canonicalGlb(exported);
     const file = `${id}.glb`;
     writeFileSync(join(outDir, file), glb);
     const clips = Object.fromEntries(report.clips.map(clip => [clip.name ?? clip.motion,

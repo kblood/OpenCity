@@ -462,22 +462,22 @@
       "from": "creature-kit real species (CC0-1.0), baked by tools/animals-bake.mjs",
       "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
       "files": {
-        "cat-black-4.glb": "a782d6ad9a5eb51755a28980ca8d67c2ca12328775f22f0ba92200fde1e7d87d",
-        "cat-brown-tabby-1.glb": "387717acfeade13aa2185fbc2afecd7ba733e79165249ca6e7250511cbdc9cfb",
-        "cat-ginger-3.glb": "0fb0d83ce44c06f0d0fb53bf7a8078fabf49bd18637f8ff5c466818db8c98b5b",
-        "cat-grey-tabby-2.glb": "b2b5e64311380341ce2489e5aac7512449452e5eaf35f31ad2efadef9e25049b",
-        "cat-tuxedo-5.glb": "1eb03a68c9b76ca962e15af790c6eb1aaa1b864747d4f480977ae4b06a691e8f",
-        "cat-white-6.glb": "0377850e50c8eacb82d0ab128e31f56e37b109c3f4e4789ca911a1e6de15325d",
-        "dog-beagle-2.glb": "db9c9bf341b3cbe6c3094094c6d0fe12d3282d827651fbc88ec15316d6466967",
-        "dog-border-collie-3.glb": "35c7b1ed8b8e1e63f9da86e384cb7b72b1e7c5f3c1309ad43c19b2ed9f90c0a0",
-        "dog-dachshund-9.glb": "0fb8c75c17fe2a6bdd1ba6e28fa2d6b0abe636698450f1cb9ae86d4519687e83",
-        "dog-german-shepherd-7.glb": "8899f21189f4f4b70255cc0355381f5591fd1718f282115cc42bf7cb55f7e859",
-        "dog-husky-8.glb": "7c9febdbadd0ee1f010e810a14a43cda2b90d9ee2d9e8543f0c8704a4814c221",
-        "dog-jack-russell-1.glb": "5da05d64b10f516aefeb5a55e4c6018afa9031fbaa949d0c37dce3ce027b60f6",
-        "dog-labrador-black-5.glb": "f85a2bcfccafda5abf4fbf79681927543711b00793c5541dc55cc99537b0df0c",
-        "dog-labrador-chocolate-6.glb": "8e9a16794067edbf1a4c4dfd36353bad7cbbdf6a6c8bf3737098f7ca3deffd5b",
-        "dog-labrador-yellow-4.glb": "96e52e41a0cd7e631cb827576e3dec97c6b25877a22bf1c01686fea23a351dc9",
-        "manifest.json": "f0210b60a93497ca3cf829cd1064d0fe7e41be30b72e0cad7e867b347dd4d6c9"
+        "cat-black-4.glb": "0b7c5f094f700fe8cc655dd87793c1710fae21e6e767d37ad2ec366003540df6",
+        "cat-brown-tabby-1.glb": "06c28f4c768c4d0ea17eb144fc8fe5c69726c699e52943fbd9dba48d7e9ae0d7",
+        "cat-ginger-3.glb": "8a7998bf17b466e34a3ebfc35c56ba82076f20e0135380f1190e5d1406800e04",
+        "cat-grey-tabby-2.glb": "ef73378fa396dfefc3fc2be996d79d54caef4cf2b35a7aa4620d5f6e2f7e0fcd",
+        "cat-tuxedo-5.glb": "730dc9c813479a3c9f155b96b3646e0503806eddc5519663e07aa2ad8352a664",
+        "cat-white-6.glb": "2ee7880585a821d990142165f5fcfdea86630e81caa1e665a8cc4604a96c7cd5",
+        "dog-beagle-2.glb": "33322fc1ba60231d75762bbcd9873c934a5980ec916f3fb31baf3aed1a9bb3c6",
+        "dog-border-collie-3.glb": "53c8312935ed828fcaa0fd212076fbd88b74834300afb0268771245deb65a7ee",
+        "dog-dachshund-9.glb": "fb8ae010f9f21ecd37104e4afff6c5326388667f5b1078e8cc69e94f0a79e5a4",
+        "dog-german-shepherd-7.glb": "be7f95474afd57e107c510fda91e431d001fc9ca355155752e13ba815810d2b2",
+        "dog-husky-8.glb": "397afb9211e8d23c1ad8aec3f3b68e08878f4b3e9cb2b026d2a0e9cd9d268678",
+        "dog-jack-russell-1.glb": "b02426bb9ef1974248269858d352ecd520810a880eb6b65ab17116bbf3e1c731",
+        "dog-labrador-black-5.glb": "bf854a9728c69081d5a2509ffba4a71c582317cf8887986c825dc14ee0257f3a",
+        "dog-labrador-chocolate-6.glb": "f4a9b33f58d25e9be2fb99772ccc90c5a209c5c8ba97c4a98dab3c92aa8f3fbb",
+        "dog-labrador-yellow-4.glb": "dc634dae56a9d1de28dc041468e8321851ee1b1e3b8208556814d76b262e6566",
+        "manifest.json": "4f2360ab3fa1ce5fe2057046ad148ceddb54b9a7c20f4904cde40fccea32804e"
       }
     }
   }

@@ -7,7 +7,7 @@ import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { HABITAT_FAUNA, cityFaunaTerrain, cityFaunaZones } from '../src/game/animals/zones.js';
 import { ANIMAL_TIERS, carStrikes, clipFor, footNoise, hash32, lodLevel, offersFood, pickVariant, segmentDistance, shotHits,
   sizeJitter, stepKneel, vocalCaption } from '../src/game/animals/logic.js';
-import { ANIMAL_SET } from '../tools/animals-bake.mjs';
+import { ANIMAL_SET, canonicalGlb } from '../tools/animals-bake.mjs';
 import { FAUNA_SPECIES, createFaunaSystem, planPopulation } from '../src/vendor/extensions/fauna/index.js';
 
 const city = generateCity({ seed: DEFAULT_SEED, expanded: true });
@@ -175,6 +175,41 @@ test('the bake set: six cat coats and nine dogs of seven breeds', () => {
   assert.equal(dogs.length, 9);
   assert.equal(new Set(dogs.map(entry => entry.breed)).size, 7);
   assert.equal(new Set(ANIMAL_SET.map(entry => `${entry.breed}:${entry.coat ?? ''}`)).size, ANIMAL_SET.length);
+});
+
+test('the bake writes the same GLB on any Node release: extras rounded, buffers untouched', () => {
+  const chunk = (type, data, pad) => {
+    const padded = Buffer.concat([data, Buffer.alloc((4 - (data.length % 4)) % 4, pad)]);
+    const head = Buffer.alloc(8);
+    head.writeUInt32LE(padded.length, 0);
+    head.writeUInt32LE(type, 4);
+    return Buffer.concat([head, padded]);
+  };
+  const glbOf = json => {
+    const body = Buffer.concat([chunk(0x4e4f534a, Buffer.from(JSON.stringify(json)), 0x20),
+      chunk(0x004e4942, Buffer.from([1, 2, 3, 4, 5, 6, 7, 8]), 0)]);
+    const head = Buffer.alloc(12);
+    head.writeUInt32LE(0x46546c67, 0);
+    head.writeUInt32LE(2, 4);
+    head.writeUInt32LE(12 + body.length, 8);
+    return Buffer.concat([head, body]);
+  };
+  const read = glb => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+  // Node 22 and Node 24 baked these neighbours (one bit apart) for the same coat colour and seam angle
+  const node22 = glbOf({ asset: { version: '2.0', extras: { colour: [0.0062787374773385805, 0.5], seam: 3.269914e-16, joints: 42 } },
+    accessors: [{ min: [0.1234567891] }], animations: [{ extras: { speed: 0.31531288620722575 } }] });
+  const node24 = glbOf({ asset: { version: '2.0', extras: { colour: [0.00627873747733858, 0.5], seam: 3.051884e-16, joints: 42 } },
+    accessors: [{ min: [0.1234567891] }], animations: [{ extras: { speed: 0.3153128862072258 } }] });
+  const a = canonicalGlb(node22);
+  assert.deepEqual(a, canonicalGlb(node24));
+  assert.equal(a.readUInt32LE(8), a.length);
+  assert.equal(a.readUInt32LE(12) % 4, 0);
+  assert.deepEqual(a.subarray(a.length - 16), node22.subarray(node22.length - 16), 'the binary chunk is copied as is');
+  const json = read(a);
+  assert.deepEqual(json.asset.extras, { colour: [0.006278737, 0.5], seam: 0, joints: 42 });
+  assert.equal(json.animations[0].extras.speed, 0.3153129);
+  assert.deepEqual(json.accessors[0].min, [0.1234567891], 'numbers outside extras keep full precision');
+  assert.deepEqual(canonicalGlb(a), a, 'canonical twice is canonical');
 });
 
 const manifestPath = new URL('../public/animal-assets/manifest.json', import.meta.url);
