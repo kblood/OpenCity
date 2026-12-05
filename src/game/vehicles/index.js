@@ -1579,6 +1579,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     damage,
     damageBodies,
+    /** C15 water: visits every car that has a physics body now: (id, body handle, model dynamics: centerM, chassisSizeM, ...). */
+    forEachBody(visit) {
+      for (const car of cars) {
+        const handle = lookup.has(car.id) && dynamics.body(car.id);
+        if (handle) visit(car.id, handle, vehicleModel(car.modelId).definition.dynamics);
+      }
+    },
+    /** C15 water: water in the engine intake stops the engine (and keeps it stopped while it stays under). */
+    stall(id, reason = 'water') { if (lookup.has(id) && core.state(id).running) core.stop(id, reason); },
     wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, { destroy: true }); },
     impulse(id, impulse, point) {
       const car = lookup.get(id);

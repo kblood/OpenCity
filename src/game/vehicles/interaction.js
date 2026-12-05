@@ -5,7 +5,7 @@ const PARKED = { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: true };
 const START_FAILURE = {
   'fuel-empty': 'The tank is empty.', 'battery-flat': 'The battery is flat.',
   'wrong-fuel': 'The tank contains the wrong fuel.', 'starter-power': 'The starter has insufficient power.',
-  'power-loss': 'The engine lost electrical power.',
+  'power-loss': 'The engine lost electrical power.', water: 'Water got into the engine.',
 };
 const COAST = { throttle: 0, brake: 0, steer: 0, gear: 1, handbrake: false };
 const BAIL_PROTECTION = 1.6;
