@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { acquireBuildLock } from '../scripts/build-lock.mjs';
 
+// The lock prefers OPENCITY_LOCK_ROOT over the root it is given; clear it so
+// these tests lock their temp folders, never the shared GPU lock.
+delete process.env.OPENCITY_LOCK_ROOT;
+delete process.env.OPENCITY_LOCK_HELD;
+
 const fresh = () => mkdtempSync(join(tmpdir(), 'build-lock-'));
 
 async function deadPid() {
