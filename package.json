@@ -11,6 +11,10 @@
     "predev": "npm run sync",
     "dev": "vite --host 0.0.0.0",
     "test": "node --test",
+    "lint": "eslint .",
+    "ci": "node tools/ci.mjs",
+    "precommit": "node tools/precommit.mjs",
+    "check:assets": "node tools/asset-licences.mjs",
     "prebuild": "npm run sync",
     "build": "vite build",
     "preview": "vite preview",
@@ -32,6 +36,8 @@
   },
   "devDependencies": {
     "es-module-lexer": "2.0.0",
+    "eslint": "9.39.5",
+    "globals": "17.15.0",
     "puppeteer-core": "25.19.0",
     "vite": "8.3.3"
   }
