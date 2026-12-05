@@ -1,0 +1,10 @@
+{
+  "source": "GameSystems/extensions/checkpoint",
+  "gameSystemsCommit": "c9c58a26799b958acbca5644d715dffcb0203dc6",
+  "extensionCommit": "8260879e5106527fe4c351a27207b2a77e15b269",
+  "files": {
+    "fire-scene.js": "4708a21a3daa33f4ee888dda3871c37beb9ee326f2923a2d1e3fd1ae1e365276",
+    "index.js": "d72f2df0c458b6108b29eb43669abee1349d6886e699399cd0e6a64fe53fd14d",
+    "vehicle-scene.js": "ecacb877b71e144ba5bcf080d580ee94a9d2ef8cc426e8ae45bc39eb89f8e71d"
+  }
+}

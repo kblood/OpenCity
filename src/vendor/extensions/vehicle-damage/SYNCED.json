@@ -1,0 +1,16 @@
+{
+  "source": "GameSystems/extensions/vehicle-damage",
+  "gameSystemsCommit": "c9c58a26799b958acbca5644d715dffcb0203dc6",
+  "extensionCommit": "15513e22d36f19ecdb843af1f2fa29442e9da483",
+  "files": {
+    "crumple.js": "bc316473ce640e5e184993cd8b325a96aa8ad01d73631e4b971ca05e6da8e901",
+    "deformation.js": "f9f6ae507e4d50835f77c0b1f9adfc173c5f13f08685abcbcfd8606f4144d08c",
+    "engine-smoke.js": "44be845959ebc283bd2ac772ed99fe56529e966f352080559661a5c653068f9b",
+    "glass.js": "9b4a8c0cea140914289d2942b2b86b6369a5dfbe00ccb9ef67763e74686236ca",
+    "index.js": "6cfd80571962b58f22629082808169a12a381ddd07c991a444079af1bb156a9e",
+    "scratch-gpu.js": "2830b0cf4e1363b13d2c4f5fe555fcbd221f4aeb0435f493443a4f5cde94f4ff",
+    "scratch-model.js": "78a79df761e0361bd14e35756bc6cc4c854fe1ecdc015c2e00e710dca0b0abeb",
+    "scratch-paint.js": "4d20513ed1b49fd15759c97366fbef2e7955910cccfc7825df67896051729672",
+    "visuals.js": "ba35503d99e2c760bc469496e4b875299975dbe590a1b4da06c535c782b5f82a"
+  }
+}

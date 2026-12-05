@@ -1,0 +1,350 @@
+{
+  "schema": 2,
+  "asset": "mote_hatch",
+  "name": "Mote 3-door hatch",
+  "class": "B-segment city hatchback, front-engine front-wheel drive, 3 doors + hatch",
+  "dimensionsM": [
+    2.007,
+    1.482,
+    4.051
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheelRadiusM": 0.315,
+  "wheelbaseM": 2.55,
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.8,
+        0.62,
+        0.855
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.15,
+      "openSeconds": 1.0,
+      "lockable": true
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.8,
+        0.62,
+        0.855
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.15,
+      "openSeconds": 1.0,
+      "lockable": true
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0.0,
+        0.93671,
+        0.915
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.12,
+      "openSeconds": 1.2,
+      "lockable": false
+    },
+    "hatch": {
+      "node": "Hatch",
+      "kind": "hatch",
+      "side": "rear",
+      "pivot": [
+        0.0,
+        1.36604,
+        -1.452
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": 1.3,
+      "openSeconds": 1.3,
+      "lockable": true
+    },
+    "fuel_flap": {
+      "node": "FuelFlap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "pivot": [
+        0.86507,
+        0.865,
+        -1.035
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.45,
+      "openSeconds": 0.5,
+      "lockable": true
+    }
+  },
+  "cargo": {
+    "node": "Cargo",
+    "part": "hatch",
+    "sizeM": [
+      0.98,
+      0.44,
+      0.6
+    ],
+    "offsetM": [
+      0,
+      0.22,
+      0.045
+    ],
+    "capacityL": 258,
+    "accessFraction": 0.6,
+    "maxItemM": [
+      0.95,
+      0.44,
+      0.58
+    ]
+  },
+  "fuel": {
+    "capacityL": 42,
+    "amountL": 24,
+    "kind": "petrol"
+  },
+  "battery": {
+    "capacityWh": 600,
+    "energyWh": 480,
+    "voltage": 12.6
+  },
+  "dynamics": {
+    "massKg": 1135,
+    "wheelbaseM": 2.55,
+    "trackM": 1.51,
+    "radiusM": 0.315,
+    "centerM": [
+      0,
+      0.53,
+      0.12
+    ],
+    "chassisSizeM": [
+      1.72,
+      1.24,
+      4.0
+    ],
+    "chassisOffsetM": [
+      0,
+      0.84,
+      0.05
+    ],
+    "restM": 0.24,
+    "compressionM": 0.15,
+    "droopM": 0.14,
+    "springNPerM": 26500,
+    "damperNsPerM": 3500,
+    "antiRollNPerM": 6200,
+    "grip": 0.98,
+    "longitudinalStiffnessN": 47000,
+    "corneringStiffnessN": 29500,
+    "wheelInertia": 0.95,
+    "brakeN": 4400,
+    "handbrakeN": 5000,
+    "rollingN": 22,
+    "handbrakeGrip": 0.55,
+    "maxSteerRad": 0.56,
+    "drag": 0.4,
+    "downforce": 0,
+    "finalDrive": 4.05,
+    "reverseRatio": 3.31,
+    "efficiency": 0.9,
+    "reverseLimitMps": 9,
+    "ratios": [
+      3.73,
+      2.05,
+      1.32,
+      0.97,
+      0.78
+    ],
+    "torqueCurve": [
+      [
+        850,
+        98
+      ],
+      [
+        1500,
+        150
+      ],
+      [
+        2000,
+        172
+      ],
+      [
+        3500,
+        172
+      ],
+      [
+        5000,
+        158
+      ],
+      [
+        6000,
+        126
+      ],
+      [
+        6600,
+        0
+      ]
+    ],
+    "idleRpm": 850,
+    "launchRpm": 1800,
+    "shiftUpRpm": 5900,
+    "shiftDownRpm": 2300
+  },
+  "lods": [
+    {
+      "lod": 0,
+      "file": "export/vehicles/mote_hatch.glb",
+      "triangles": 139908,
+      "materials": 23,
+      "textures": [
+        {
+          "name": "T_Plastic_Grain_N",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "T_AO",
+          "size": [
+            2048,
+            2048
+          ]
+        },
+        {
+          "name": "T_Paint_Flake_N",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "T_Carpet_N",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "T_Gauges_C",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "T_Cloth_N",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "T_Cloth_C",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "T_Tire_N",
+          "size": [
+            2048,
+            1024
+          ]
+        }
+      ]
+    },
+    {
+      "lod": 1,
+      "file": "export/vehicles/mote_hatch_lod1.glb",
+      "triangles": 44344,
+      "materials": 11,
+      "textures": [
+        {
+          "name": "T_Plastic_Grain_N",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "T_AO",
+          "size": [
+            1024,
+            1024
+          ]
+        },
+        {
+          "name": "T_Paint_Flake_N",
+          "size": [
+            512,
+            512
+          ]
+        }
+      ]
+    },
+    {
+      "lod": 2,
+      "file": "export/vehicles/mote_hatch_lod2.glb",
+      "triangles": 7512,
+      "materials": 4,
+      "textures": [
+        {
+          "name": "T_Paint_Flake_N",
+          "size": [
+            512,
+            512
+          ]
+        },
+        {
+          "name": "T_LampAtlas_C",
+          "size": [
+            64,
+            8
+          ]
+        }
+      ]
+    }
+  ],
+  "source": "src/vehicles/mote_hatch.blend",
+  "model": "export/vehicles/mote_hatch.glb",
+  "materialNotes": "Paint is the single tintable base-colour material (metallic, clearcoat, flake normal). Lamps ship emissive colour with KHR_materials_emissive_strength 0.",
+  "license": "MIT - original geometry and materials generated by scripts/car_mote_hatch.py"
+}

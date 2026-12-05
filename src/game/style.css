@@ -7,6 +7,12 @@
   --panel: rgb(20 30 33 / 90%);
   --rule: rgb(230 235 220 / 22%);
   --inset: clamp(14px, 2.4vw, 36px);
+  /* The onboarding extension (controls sheet, tips card) reads these, so it matches the HUD. */
+  --onboarding-accent: var(--accent);
+  --onboarding-panel: rgb(20 30 33 / 96%);
+  --onboarding-text: #f7f5ef;
+  --onboarding-muted: #c3cbc4;
+  --onboarding-rule: rgb(230 235 220 / 26%);
 }
 
 * { box-sizing: border-box; }
@@ -126,9 +132,14 @@ dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace
 #capture:disabled { cursor: default; opacity: 0.85; }
 #capture:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 #entry-message { margin: 8px auto 0; max-width: 340px; padding: 5px 9px; background: var(--panel); }
-.bindings { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 10px; background: var(--panel); }
-.bindings span { white-space: nowrap; color: #e3e5dc; font-size: 0.8rem; }
-kbd { color: var(--accent); font: 700 0.79rem ui-monospace, Consolas, monospace; }
+.entry-help { margin: 8px auto 0; width: fit-content; padding: 5px 10px; background: var(--panel); color: #e3e5dc; }
+.bindings { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 16px; padding: 7px 12px; background: var(--panel); }
+.bindings .hint-item { white-space: nowrap; color: #eef0e8; font-size: calc(0.9rem * var(--hud-scale, 1)); }
+/* Key caps: the same look in the hint bar, the prompts, the controls sheet and the tips. */
+kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px;
+  background: rgb(8 14 16 / 70%); color: var(--accent); font: 700 0.82rem / 1.45 ui-monospace, Consolas, monospace; text-align: center; }
+.interaction-prompt { font-size: calc(1rem * var(--hud-scale, 1)); }
+.controls-sheet { z-index: 20; }
 
 @media (max-width: 720px) {
   .controls { bottom: calc(var(--inset) + 108px); }

@@ -297,17 +297,17 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
       if (!atDoor && (!spot || Math.abs(at[1] - spot[1]) > 1.6 || flat(at, spot) > 2.3)) continue;
       const kind = b.type === 'bank' ? 'bank' : b.def.pawn ? 'pawn' : 'shop';
       if (!status.open) return { kind: 'closed', id: b.id, text: status.state === 'robbed' ? `${b.name} · shut after the robbery` : `${b.name} · closed (${status.hours})`, usable: false };
-      return { kind, id: b.id, text: `${b.name} · ${status.hours === '00:00-24:00' ? 'open 24h' : status.hours}` };
+      return { kind, id: b.id, text: `${kind === 'pawn' ? 'Sell or buy' : kind === 'bank' ? 'Bank' : 'Shop'} · ${b.name} · ${status.hours === '00:00-24:00' ? 'open 24h' : status.hours}` };
     }
     const atm = nearestService(at, 'atm');
-    if (atm && atm.d <= atm.service.radius && Math.abs(at[1] - FLOOR) < 1.6) return { kind: 'atm', id: atm.b.id, text: 'ATM' };
+    if (atm && atm.d <= atm.service.radius && Math.abs(at[1] - FLOOR) < 1.6) return { kind: 'atm', id: atm.b.id, text: 'Use ATM' };
     const desk = nearestService(at, 'desk');
-    if (desk && desk.d <= desk.service.radius && biz.status(desk.b.id).open) return { kind: 'bank', id: desk.b.id, text: `${desk.b.name} · teller` };
+    if (desk && desk.d <= desk.service.radius && biz.status(desk.b.id).open) return { kind: 'bank', id: desk.b.id, text: `Talk to the teller · ${desk.b.name}` };
     const pump = nearestService(at, 'pump');
     if (pump && pump.d <= 3.2) {
       const car = carNear(pump.service.position, pump.service.radius);
       const pumpId = `${pump.b.id}/${pump.service.id}`, state = biz.fuel.pump(pumpId)?.state;
-      if (pumpHold) return { kind: 'pump-stop', id: pumpId, text: `Fuelling… ${pumpHold.litres.toFixed(1)} L · ${dollars(pumpHold.cost)} · J to stop` };
+      if (pumpHold) return { kind: 'pump-stop', id: pumpId, text: `${shopKey()} · Stop fuelling · ${pumpHold.litres.toFixed(1)} L · ${dollars(pumpHold.cost)}` };
       if (state && state !== 'ok') return { kind: 'pump-bad', id: pumpId, text: state === 'leaking' ? 'Pump leaking fuel · stay clear' : 'Pump out of order', usable: false };
       if (!car) return { kind: 'pump-nocar', id: pumpId, text: 'Pull a car up to the pump', usable: false };
       const blocked = vehicles.fuel.blocked(car.id);

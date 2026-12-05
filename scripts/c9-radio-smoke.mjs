@@ -76,7 +76,7 @@ async function enterCar(model = 'aster_sedan', at = [0, -26]) {
   await wait(() => window.__opencity.player.getPose().grounded);
   await sleep(400);
   await wait(() => !document.getElementById('vehicle-prompt').hidden &&
-    document.getElementById('vehicle-action').textContent.trim() === 'enter');
+    document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');
   await wait(id => window.__opencity.getDriveState().car?.id === id, car);
   return car;
@@ -228,7 +228,7 @@ async function functional() {
     await wait(() => window.__opencity.player.getPose().grounded);
     await sleep(400);
     await wait(() => !document.getElementById('vehicle-prompt').hidden &&
-      document.getElementById('vehicle-action').textContent.trim() === 'enter');
+      document.getElementById('vehicle-prompt').dataset.action === 'enter');
     await page.keyboard.press('f');
     await wait(() => window.__opencityTest.player().transfer?.kind === 'enter' || window.__opencityTest.player().transfer?.kind === 'seated', 8000)
       .catch(async error => { throw new Error(error.message + ' / ' + JSON.stringify(await page.evaluate(() => ({ player: window.__opencityTest.player(), prompt: document.getElementById('vehicle-prompt').innerText })))); });

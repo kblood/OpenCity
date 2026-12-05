@@ -607,8 +607,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       }
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
       const state = visible ? weapon.snapshot() : null;
-      const controls = selected < 0 ? 'Block / Punch' : 'Aim / Fire';
-      if (hud['combat-controls'].textContent !== controls) hud['combat-controls'].textContent = controls;
       const supplyLabel = selected < 0 && !vehicles.driving ? 'Stamina' : 'Ammo';
       if (hud.ammo.previousElementSibling.textContent !== supplyLabel) hud.ammo.previousElementSibling.textContent = supplyLabel;
       setHudText(hud.health, Math.ceil(health));
