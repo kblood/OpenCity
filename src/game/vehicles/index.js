@@ -71,8 +71,9 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
-  activities, onReplayDamage, compile }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
+  activities, onReplayDamage, compile, reflections }) {
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile,
+    reflections });
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);
@@ -1186,6 +1187,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       return visual;
     },
     warmRoots: models.warmRoots,
+    // After every car (traffic included) is posed for the frame: their contact shadows.
+    drawContactShadows: camera => models.drawContactShadows(camera),
     attachTraffic,
     abandonTraffic,
     detachTraffic(actor) {
@@ -1528,6 +1531,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     updateLOD(observer, quality) {
       carEntry.setTier(quality);
       sceneQuality = quality;
+      models.paintDetail(quality);
       for (const car of cars) {
         if (car.ambient) {
           car.visual?.dispose();

@@ -1,0 +1,220 @@
+{
+  "model": "aster_sedan",
+  "generated": "2026-12-05T10:07:32.515Z",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "tiers": {
+    "HIGH": {
+      "views": {
+        "side": {
+          "pixels": 27987,
+          "outsideBand": 0,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 179.95,
+          "scrapeAngle": 0,
+          "deviation": 0.05,
+          "coherence": 0.943,
+          "shimmer": {
+            "marked": 0.047,
+            "clean": 0.015
+          }
+        },
+        "q34": {
+          "pixels": 1995,
+          "outsideBand": 0.086,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 15.914,
+          "scrapeAngle": 12.581,
+          "deviation": 3.333,
+          "coherence": 0.656,
+          "shimmer": {
+            "marked": 0.146,
+            "clean": 0.116
+          }
+        },
+        "chase": {
+          "pixels": 121,
+          "outsideBand": 1,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 111.725,
+          "scrapeAngle": 100.452,
+          "deviation": 11.272,
+          "coherence": 0.845,
+          "shimmer": {
+            "marked": 0.392,
+            "clean": 0.258
+          }
+        },
+        "top": {
+          "pixels": 1068,
+          "outsideBand": 1,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 1.693,
+          "scrapeAngle": 0,
+          "deviation": 1.693,
+          "coherence": 0.702,
+          "shimmer": {
+            "marked": 0.216,
+            "clean": 0.142
+          }
+        }
+      },
+      "clean": {
+        "side": {
+          "identical": true,
+          "rowsDiffering": 0
+        },
+        "q34": {
+          "identical": true,
+          "rowsDiffering": 0
+        },
+        "chase": {
+          "identical": true,
+          "rowsDiffering": 0
+        },
+        "top": {
+          "identical": false,
+          "rowsDiffering": 2
+        }
+      },
+      "ms": {
+        "side": {
+          "off": 1.019,
+          "marked": 1.016
+        },
+        "chase": {
+          "off": 0.736,
+          "marked": 0.796
+        }
+      },
+      "strokes": [
+        {
+          "k": 0,
+          "a": [
+            1.14,
+            0.64,
+            1.81
+          ],
+          "b": [
+            1.14,
+            0.64,
+            -1.94
+          ],
+          "w": 0.05,
+          "s": 0.66
+        }
+      ]
+    },
+    "LOW": {
+      "views": {
+        "side": {
+          "pixels": 26711,
+          "outsideBand": 0,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 179.927,
+          "scrapeAngle": 0,
+          "deviation": 0.073,
+          "coherence": 0.931,
+          "shimmer": {
+            "marked": 0.04,
+            "clean": 0.015
+          }
+        },
+        "q34": {
+          "pixels": 1891,
+          "outsideBand": 0.064,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 15.705,
+          "scrapeAngle": 12.581,
+          "deviation": 3.125,
+          "coherence": 0.666,
+          "shimmer": {
+            "marked": 0.143,
+            "clean": 0.111
+          }
+        },
+        "chase": {
+          "pixels": 119,
+          "outsideBand": 1,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 110.948,
+          "scrapeAngle": 100.452,
+          "deviation": 10.496,
+          "coherence": 0.848,
+          "shimmer": {
+            "marked": 0.4,
+            "clean": 0.258
+          }
+        },
+        "top": {
+          "pixels": 966,
+          "outsideBand": 1,
+          "white": 0,
+          "dotsPer10k": 0,
+          "lineAngle": 2.033,
+          "scrapeAngle": 0,
+          "deviation": 2.033,
+          "coherence": 0.688,
+          "shimmer": {
+            "marked": 0.231,
+            "clean": 0.155
+          }
+        }
+      },
+      "clean": {
+        "side": {
+          "identical": true,
+          "rowsDiffering": 0
+        },
+        "q34": {
+          "identical": true,
+          "rowsDiffering": 0
+        },
+        "chase": {
+          "identical": false,
+          "rowsDiffering": 15
+        },
+        "top": {
+          "identical": false,
+          "rowsDiffering": 2
+        }
+      },
+      "ms": {
+        "side": {
+          "off": 0.875,
+          "marked": 1.004
+        },
+        "chase": {
+          "off": 0.76,
+          "marked": 0.835
+        }
+      },
+      "strokes": [
+        {
+          "k": 0,
+          "a": [
+            1.14,
+            0.64,
+            1.81
+          ],
+          "b": [
+            1.14,
+            0.64,
+            -1.94
+          ],
+          "w": 0.05,
+          "s": 0.66
+        }
+      ]
+    }
+  },
+  "problems": [
+    "quality=HIGH&scene=none&system=off: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}

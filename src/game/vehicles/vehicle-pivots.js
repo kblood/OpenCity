@@ -41,8 +41,13 @@ export function createVehiclePivots(anchors) {
 
   function material(source) {
     const result = source.clone();
-    result.customProgramCacheKey = () => 'vehicle-pivots';
-    result.onBeforeCompile = shader => {
+    // A clone can carry its source's own shader hook (the car paint's detail): chain it, and keep its key under this one's.
+    const compile = result.onBeforeCompile;
+    const own = Object.prototype.hasOwnProperty.call(result, 'customProgramCacheKey') ? result.customProgramCacheKey : null;
+    const inner = own ? own.call(result) : compile.toString();
+    result.customProgramCacheKey = () => `vehicle-pivots|${inner}`;
+    result.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer);
       shader.uniforms.vehiclePivots = uniform;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>

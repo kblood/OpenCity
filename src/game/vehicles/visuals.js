@@ -9,6 +9,8 @@ import { PARKING_WEIGHTS, vehicleModel } from './catalog.js';
 import { createDamageDebris, createDamageVisual } from '../../vendor/extensions/vehicle-damage/visuals.js';
 import { classifyMesh } from '../../vendor/extensions/vehicle-damage/deformation.js';
 import { createScratchSystem } from '../../vendor/extensions/vehicle-damage/scratch-gpu.js';
+import { createContactShadows } from '../../vendor/extensions/vehicle/contact-shadows.js';
+import { createCarPaint } from '../../vendor/extensions/vehicle/paint.js';
 import { vehicleDamageRigs } from './damage-rigs.js';
 import { batchVehicles, createVehicleBatches } from './vehicle-batches.js';
 import { createDentBacklog, createDentQueue } from './dent-queue.js';
@@ -63,6 +65,11 @@ const FAR_GLASS = visualParams.get('farGlass') !== 'off';
 const NEAR_GLASS = visualParams.get('test') !== '1' || visualParams.get('nearGlass') !== 'off';
 const WARM_DAMAGE = visualParams.get('test') !== '1' || visualParams.get('damageWarmup') !== 'off';
 const SCRATCHES = visualParams.get('scratches') !== 'off';
+// `?contactShadows=off` draws the cars without the ground occlusion under them.
+const CONTACT_SHADOWS = visualParams.get('contactShadows') !== 'off';
+const CONTACT_SHADOW_RANGE_M = 70;
+// `?carPaint=off` draws the paint without its orange peel and flakes.
+const CAR_PAINT = visualParams.get('carPaint') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
 const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
@@ -174,7 +181,7 @@ function measureDents(THREE, root, pristine) {
     push: vertices ? push.map(value => round(value / vertices, 1e6)) : null };
 }
 
-export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }) {
+export function cacheVehicleModels(baseURL, onLOD, { emit, compile, reflections, ...options }) {
   const debrisRoot = new THREE.Group();
   options.scene.add(debrisRoot);
   const debris = createDamageDebris({ ...options, scene: debrisRoot });
@@ -187,6 +194,12 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
   // One mask pool and one shader variant for every car's paint scratches (vehicle-damage scratch-gpu.js); a car allocates nothing
   // until its first scratch. `?scratches=off` skips the system for before/after comparisons.
   const scratches = SCRATCHES ? createScratchSystem({ THREE }) : undefined;
+  // The sky each car hides from the road (vehicle/contact-shadows.js): one instanced draw for the cars near the camera.
+  const contactShadows = CONTACT_SHADOWS ? createContactShadows({ THREE, capacity: 48 }) : undefined;
+  if (contactShadows) options.scene.add(contactShadows.mesh);
+  const shadowed = new Set(), nearby = [];
+  // Paint detail for close views: one shared variant, on MEDIUM and HIGH (paintDetail below; off costs nothing and recompiles nothing).
+  const carPaint = CAR_PAINT ? createCarPaint({ THREE }) : undefined;
   let disposed = false;
 
   function source(file) {
@@ -210,7 +223,10 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
             owned.add(material);
             for (const value of Object.values(material)) if (value?.isTexture) owned.add(value);
             if (material.name === 'Paint' || material.name.startsWith('Paint_DeepPetrol')) {
-              material.metalness = Math.min(0.52, material.metalness);
+              // Without the surround to reflect, metallic paint draws near black: cap it then. With it, the model's own value stands.
+              if (!reflections) material.metalness = Math.min(0.52, material.metalness);
+              // A factory clear coat is close to a mirror (0.02-0.04): the street reflects in it, the strongest cue that it is paint.
+              if (material.clearcoat > 0) material.clearcoatRoughness = Math.min(0.04, material.clearcoatRoughness);
             }
             if (!material.transmission) continue;
             material.transmission = 0;
@@ -228,11 +244,17 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
             // Mid-distance LODs (the Aster's `_low`, a `_lod1`) still show the cabin, so their raked panes mirror the sky too.
             if (/^Glass(?:_|$)/.test(material.name)) skyGlass(material);
           }
+          // The surround's reflections on everything outside the cabin, on every LOD (car-light.js), before the first compile.
+          if (reflections) for (const material of materialsOf(node)) if (reflections.wants(material)) reflections.apply(material);
+          // Orange peel and metal flakes on the paint for close views (vehicle/paint.js), before any scratch or damage clone of it.
+          if (carPaint) for (const material of materialsOf(node)) if (carPaint.wants(material)) carPaint.apply(material);
         });
         for (const resource of owned) {
           if (disposed) resource.dispose();
           else resources.add(resource);
         }
+        // Where the tyres meet the road in the model's frame, for its contact shadow (clones copy userData).
+        scene.userData.groundY = new THREE.Box3().setFromObject(scene).min.y;
         return scene;
       }));
     }
@@ -445,6 +467,11 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
         }
       }
 
+      // Its contact shadow: the body's footprint (a little inside the mirrors and bumpers' extremes).
+      const [shadowWidth, , shadowLength] = definition.dimensionsM;
+      const shadowEntry = { visual, width: shadowWidth * 0.92, length: shadowLength * 0.96, parent };
+      shadowed.add(shadowEntry);
+
       return {
         get root() { return visual.root; },
         get replayPose() { return state; },
@@ -549,14 +576,39 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
         },
         dispose() {
           requested = undefined;
+          shadowed.delete(shadowEntry);
           dentJob.reset();
           visual.dispose();
           kit?.dispose();
         },
       };
     },
+    // The scene's quality tier: the paint's peel and flakes on MEDIUM and HIGH only.
+    paintDetail(quality) {
+      if (carPaint) carPaint.detail = quality === 'MEDIUM' || quality === 'HIGH' ? 1 : 0;
+    },
+    // Once a frame after every car is posed: the contact shadows of the shown cars nearest the camera.
+    drawContactShadows(camera) {
+      if (!contactShadows) return;
+      nearby.length = 0;
+      for (const entry of shadowed) {
+        const root = entry.visual.root;
+        if (!root?.visible || root.parent !== entry.parent || entry.parent !== options.scene) continue;
+        const distance = root.position.distanceTo(camera.position);
+        if (distance < CONTACT_SHADOW_RANGE_M) nearby.push({ entry, root, distance });
+      }
+      if (nearby.length > 48) nearby.sort((a, b) => a.distance - b.distance);
+      contactShadows.begin();
+      for (const { entry, root } of nearby) {
+        contactShadows.add({ position: root.position, quaternion: root.quaternion, width: entry.width, length: entry.length,
+          ground: root.position.y + (root.userData.groundY ?? 0) });
+      }
+      contactShadows.end();
+    },
     dispose() {
       disposed = true;
+      contactShadows?.mesh.removeFromParent();
+      contactShadows?.dispose();
       debris.dispose();
       debrisRoot.removeFromParent();
       batches?.dispose();

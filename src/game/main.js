@@ -31,6 +31,7 @@ import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
+import { createCarLight } from './vehicles/car-light.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -97,6 +98,8 @@ async function start() {
   sun.shadow.bias = -0.00015;
   sun.shadow.autoUpdate = false;
   scene.add(sun, sun.target);
+  // Reflections on the cars only (vehicles/car-light.js): the surround follows this sky, hemisphere and sun.
+  const carLight = createCarLight({ renderer, scene, hemisphere, sun, enabled: params.get('carReflections') !== 'off' });
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
   const cityView = createCityView(scene, city, { wet: timeWeather.wet });
@@ -342,6 +345,8 @@ async function start() {
     }
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
+    carLight.tick(now, timeWeather);
+    vehicles.drawContactShadows(camera);
     timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
@@ -628,6 +633,7 @@ async function start() {
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
       compile: root => prepareRoot(renderer, scene, camera, root),
+      reflections: carLight.reflections,
       stepWorld(dt) {
         player.beforeStep();
         physics.adapter.stepFixed(dt);

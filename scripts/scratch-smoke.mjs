@@ -5,7 +5,7 @@
 //   nudge  - bump a parked car's tail at ~7 km/h
 //   crash  - hit it hard (70 km/h)
 // OPENCITY_SMOKE_GPU=1 node scripts/scratch-smoke.mjs [--cases=wall,side,nudge,crash] [--speeds=30,50] [--quality=medium]
-//   [--model=aster_sedan] [--carVisual=raw] [--tag=name] [--respray]
+//   [--model=aster_sedan] [--carVisual=raw] [--carReflections=off] [--contactShadows=off] [--tag=name] [--respray]
 // Needs a build in OPENCITY_CRASH_DIST (private dist, no lock) or dist/ (holds .build-lock). Logs stroke counts, the strokes' car-frame
 // points and the renderer program count before and after the first scratch.
 import assert from 'node:assert/strict';
@@ -178,7 +178,7 @@ async function summarise(run, name, ids) {
 
 async function boot() {
   const url = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
-  for (const key of ['damageRig', 'carVisual', 'scratches']) if (arg(key)) url.searchParams.set(key, arg(key));
+  for (const key of ['damageRig', 'carVisual', 'scratches', 'carReflections', 'contactShadows']) if (arg(key)) url.searchParams.set(key, arg(key));
   url.searchParams.set('quality', quality);
   if (cases.includes('ab')) {
     url.searchParams.set('ambient', 'off');
