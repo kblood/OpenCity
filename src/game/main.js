@@ -350,11 +350,12 @@ async function start() {
     const hideInteraction = aiming || combat.dead;
     onboarding?.update(now, {
       mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists',
-      nearby: hud.nearby, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      nearby: hud.nearby, passenger: hud.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });
-    setHudHidden(elements['seat-prompt'], !hud.passenger || hideInteraction);
+    // at most one car line: with an F prompt up, the passenger seat is folded into it ('enter') or not on offer
+    setHudHidden(elements['seat-prompt'], !hud.passenger || Boolean(hud.nearby) || hideInteraction);
     if (hud.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${hud.passenger.replace('-', ' ')} seat)`);
     setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
     if (hud.panel) setHudText(elements['panel-action'], hud.panel[0].toUpperCase() + hud.panel.slice(1));

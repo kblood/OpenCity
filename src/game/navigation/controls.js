@@ -31,11 +31,12 @@ export function controlSections(bindings) {
     ] },
     { title: 'Cars', rows: [
       { keys: [k('KeyF')], action: 'Get in a parked car' },
-      { keys: [k('KeyF')], action: 'Steal a car: walk to a stopped car’s door, the driver is pulled out' },
+      { keys: [k('KeyF')], action: 'Steal a car: at the driver’s door, F pulls the driver out' },
+      { keys: [k('KeyF')], action: 'Sprint alongside a slow car (up to about 18 km/h) to board it or pull its driver out on the move' },
       { keys: ['Shift', k('KeyF')], joiner: ' + ', action: 'Ride as a passenger' },
       { keys: [k('KeyE')], action: 'Open or close a door, hood, trunk or fuel flap' },
       { keys: [k('KeyG')], action: 'Push a tipped car back onto its wheels' },
-    ], note: 'Locked cars are broken into with F. A car on the move has to stop first.' },
+    ], note: 'Locked cars are broken into with F once they stop. A car faster than a sprint is too fast to catch.' },
     { title: 'Driving', rows: [
       { keys: [k('KeyW')], action: 'Accelerate' },
       { keys: [k('KeyS')], action: 'Brake, then reverse' },
@@ -110,8 +111,13 @@ export function hintBar(bindings, { mode, armed, exit, transferring }) {
 }
 
 /** The F prompt next to a car, from vehicles.hud().nearby. */
-export function vehiclePrompt(bindings, nearby) {
+export function vehiclePrompt(bindings, nearby, passenger = null, { rideKeys } = {}) {
   if (!nearby) return null;
+  // One car line: a free seat beside an unlocked car folds into its F prompt (main.js then hides the Shift + F line).
+  if (nearby === 'enter' && passenger) {
+    const ride = rideKeys ?? `Shift + ${boundKey(bindings, 'KeyF')}`;
+    return { keys: [boundKey(bindings, 'KeyF')], action: `Get in · ${ride} rides as passenger` };
+  }
   // B11: a car rolling faster than a sprint reads '<action> — too fast'. F cannot do it, so no key is shown.
   if (/\s[—-]\s*too fast$/.test(nearby)) return { keys: [], action: 'Too fast: match its speed first' };
   const key = [boundKey(bindings, 'KeyF')];
@@ -133,7 +139,7 @@ export function firstRunTips(bindings) {
   return [
     { id: 'move', keys: move, text: 'Walk. Move the mouse to look around.', done: ctx => ctx.moved > 6, maxMs: 25_000 },
     { id: 'sprint', keys: [k('ShiftLeft')], text: 'Hold to sprint.', done: ctx => ctx.sprinted, maxMs: 20_000 },
-    { id: 'car', keys: [k('KeyF')], text: 'Walk up to a car’s door and press F to get in. If someone is driving a stopped car, F pulls them out and the car is yours.',
+    { id: 'car', keys: [k('KeyF')], text: 'Walk up to a car’s door and press F to get in. If someone is driving, F pulls them out and the car is yours (sprint alongside to catch a slow one).',
       done: ctx => ctx.driving, maxMs: 90_000 },
     { id: 'drive', keys: [k('KeyW'), k('KeyA'), k('KeyS'), k('KeyD')], text: 'Drive. S brakes, then reverses. Space is the handbrake.',
       skipIf: ctx => !ctx.driving, done: ctx => ctx.speed > 8, minMs: 6000, maxMs: 30_000 },

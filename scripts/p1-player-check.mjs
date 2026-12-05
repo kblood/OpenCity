@@ -3,7 +3,8 @@
 // Per tier, a fresh browser profile (so the first-run tips show), at the player's settings:
 //   tips      the first-run card appears, W walks it on, Shift+W sprints it on, Backspace skips the rest for good;
 //   sheet     F1 opens the controls sheet over a paused game, F1 closes it again; Esc › Controls shows the same list;
-//   prompts   "[F] Get in" at a parked car, "[F] Steal car (pull the driver out)" at an occupied car stopped at a red,
+//   prompts   "[F] Get in" at a parked car (one car line: a free passenger seat folds in), "[F] Steal car (pull the driver out)" at an
+//             occupied car stopped at a red, at most one car line at the C16 kerb spot,
 //             "[J] Use ATM · Quay Credit" at an ATM; the hint bar on foot and in a car;
 //   pole      the player's car set on the road aimed at a traffic-light pole, then W held: the car must stop at the pole;
 //   reds      60 s of ambient traffic near the start: no civilian car may enter a signal crossing on red.
@@ -142,6 +143,18 @@ async function runTier(tier) {
     run.checks.carjackPrompt = await text('#vehicle-prompt');
     await shot('prompt-steal');
     assert.match(run.checks.carjackPrompt, /^F Steal car \(pull the driver out\)$/);
+    const home = (await me()).position;
+    // The C16 cat-wall spot: a suburb kerb with a parked car 1.7 m off, out of a camera aimed away. At most one car line.
+    await page.evaluate(() => window.__opencity.player.teleport({ position: [-218.2, 0, -190], yaw: Math.PI }));
+    await wait(() => !document.getElementById('vehicle-prompt').hidden || !document.getElementById('seat-prompt').hidden, 8000)
+      .catch(() => {});
+    await delay(400);
+    run.checks.kerbLines = { car: await text('#vehicle-prompt'), seat: await text('#seat-prompt'), panel: await text('#panel-prompt') };
+    await shot('prompt-kerb');
+    assert.ok(!(run.checks.kerbLines.car && run.checks.kerbLines.seat), 'at most one car line beside a parked car');
+    // back to the start (parking streams the kerb cars of a spot it left out, so the parked-car search runs here)
+    await page.evaluate(([x, y, z]) => window.__opencity.player.teleport({ position: [x, y, z], yaw: 0 }), home);
+    await delay(1500);
     // A parked car.
     const position = (await me()).position;
     const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -156,8 +169,10 @@ async function runTier(tier) {
     }
     assert.ok(parked, 'a parked car offers F to get in');
     run.checks.enterPrompt = await text('#vehicle-prompt');
+    run.checks.enterSeatLine = await text('#seat-prompt');
     await shot('prompt-enter');
-    assert.match(run.checks.enterPrompt, /^F Get in$/);
+    assert.match(run.checks.enterPrompt, /^F Get in( · Shift \+ F rides as passenger)?$/);
+    assert.equal(run.checks.enterSeatLine, null, 'one car line: the passenger seat folds into the F prompt');
     // An ATM.
     const [ax, ay, az] = atms[0];
     await page.evaluate(([x, y, z]) => window.__opencity.player.teleport({ position: [x, y + 0.05, z - 1.2], yaw: 0 }), [ax, ay, az]); // its front faces -z (shops.js)
