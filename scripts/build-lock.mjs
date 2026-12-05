@@ -1,11 +1,15 @@
 import { mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, utimesSync, watch, writeFileSync, existsSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // Shared browser-build lock: the directory `<root>/.build-lock` holds one `owner-<pid>-<time>-<uuid>.json`.
 // The directory can vanish at any moment (another lane reclaims a stale owner, a PowerShell wrapper runs
 // Remove-Item, antivirus holds a handle on Windows). None of that may end a run: ENOENT or a transient
 // EPERM/EBUSY/EACCES while taking or releasing the lock means "look again", never "exit".
+// The job a holder runs gets an owner file of its own (`release.adopt(child)`), so killing only the holder (as a
+// `Stop-Process` on every gpu-run did on 2026-12-05) cannot hand the GPU to the next lane while the job still runs.
 
 const ownerPattern = /^owner-(\d+)-(\d+)-[\da-f-]+\.json$/;
 const signals = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 };
@@ -111,8 +115,70 @@ function inspect(lock) {
     return age > EMPTY_GRACE_MS ? { state: 'stale', owners: [] } : { state: 'held' };
   }
   const matches = entries.map((name) => ownerPattern.exec(name));
-  if (matches.every((match) => match && dead(Number(match[1])))) return { state: 'stale', owners: entries };
+  if (!matches.every(Boolean)) return { state: 'held' };
+  const live = matches.filter((match) => !dead(Number(match[1])));
+  // A job's own entry (see `adopt`) keeps the lock while the job runs, even after its holder was killed. Its pid only
+  // counts while it is still that job: a process that later got the same pid started after the entry was written.
+  if (live.every((match) => !jobRunning(lock, match[0], Number(match[1])))) return { state: 'stale', owners: entries };
   return { state: 'held' };
+}
+
+// Entries written by `adopt` carry { job: true, time }. Any other live owner is a holder and counts as running.
+const jobVerdicts = new Map();
+function jobRunning(lock, name, pid) {
+  let entry = null;
+  try { entry = JSON.parse(readFileSync(resolve(lock, name), 'utf8')); } catch { return true; } // being written
+  if (!entry?.job) return true;
+  if (!jobVerdicts.has(name)) {
+    const started = processStartMs(pid);
+    jobVerdicts.set(name, started === null || started <= Number(entry.time) + 2000);
+  }
+  return jobVerdicts.get(name);
+}
+
+// When a process started (ms since the epoch), or null when that cannot be told. Only called for an entry whose
+// holder is gone, so the cost of asking PowerShell is rare.
+export function processStartMs(pid) {
+  try {
+    if (process.platform === 'win32') {
+      const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `(Get-Process -Id ${Number(pid)} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`],
+      { encoding: 'utf8', timeout: 15_000, windowsHide: true });
+      const ms = Date.parse(result.stdout.trim());
+      return Number.isFinite(ms) ? ms : null;
+    }
+    if (process.platform === 'linux') {
+      const stat = readFileSync(`/proc/${Number(pid)}/stat`, 'utf8');
+      const ticks = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]);
+      const boot = Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))[1]);
+      return Number.isFinite(ticks) && Number.isFinite(boot) ? boot * 1000 + ticks * 10 : null; // CLK_TCK 100
+    }
+  } catch { /* unknown */ }
+  return null;
+}
+
+// Kills `pid` and everything it started, synchronously (it runs from exit handlers).
+export function killTreeSync(pid) {
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore', timeout: 15_000, windowsHide: true });
+    return;
+  }
+  const children = new Map();
+  try {
+    for (const name of readdirSync('/proc')) {
+      if (!/^\d+$/.test(name)) continue;
+      try {
+        const stat = readFileSync(`/proc/${name}/stat`, 'utf8');
+        const ppid = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+        if (!children.has(ppid)) children.set(ppid, []);
+        children.get(ppid).push(Number(name));
+      } catch { /* exited */ }
+    }
+  } catch { /* no /proc: only the process itself */ }
+  const tree = [pid];
+  for (let i = 0; i < tree.length; i += 1) tree.push(...(children.get(tree[i]) ?? []));
+  for (const each of tree) { try { process.kill(each, 'SIGKILL'); } catch { /* gone */ } }
 }
 
 export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000 } = {}) {
@@ -198,8 +264,9 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
   }
 
   let released = false;
+  let job = null;
   const handlers = Object.entries(signals).map(([name, code]) => [name, () => {
-    // When the caller handles the signal, keep the lock through its cleanup.
+    // When the caller handles the signal, keep the lock through its cleanup. The exit handler (release) stops the job.
     if (process.listenerCount(name) === 1) process.exit(code);
   }]);
   const release = () => {
@@ -207,6 +274,14 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
     released = true;
     process.off('exit', release);
     for (const [name, handler] of handlers) process.off(name, handler);
+    // The lock never outlives this holder while its job runs on: a holder that ends early (signal, crash, error)
+    // stops the job's whole tree before it lets go.
+    if (job && job.child.exitCode === null && job.child.signalCode === null) {
+      try { killTreeSync(job.child.pid); } catch { /* best effort; its owner entry still guards the lock */ }
+      if (!dead(job.child.pid)) return; // still running: leave both entries, the job's keeps the lock until it ends
+    }
+    if (job?.guard) { try { process.kill(job.guard.pid); } catch { /* gone */ } }
+    const mine = job ? [owner, job.name, ...(job.guard ? [job.guard.name] : [])] : [owner];
     // Never throw from release: it runs from `finally` and from the process exit handler.
     for (let tries = 0; tries < 10; tries += 1) {
       let entries;
@@ -218,9 +293,37 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
       }
       // Our owner is gone: the directory was reclaimed and now belongs to another lane (or nobody).
       if (!entries.includes(owner)) return;
-      if (removeLock(lock, [owner]) || !existsSync(lock)) return;
+      if (removeLock(lock, mine) || !existsSync(lock)) return;
       sleepSync(100);
     }
+  };
+  // Registers the job this holder spawned: it gets its own owner entry, so the lock stays held while the job runs
+  // even if the holder itself is killed outright (no exit handler runs then), and release() stops its tree first.
+  release.adopt = (child) => {
+    if (released || job || !child?.pid) return;
+    let entries = [];
+    try { entries = readdirSync(lock); } catch { return; }
+    if (!entries.includes(owner)) return; // reclaimed: not ours to extend
+    const time = Date.now();
+    const name = 'owner-' + child.pid + '-' + time + '-' + randomUUID() + '.json';
+    if (!attempt(() => writeFileSync(resolve(lock, name), JSON.stringify({ pid: child.pid, time, job: true, holder: process.pid }), { flag: 'wx' }))) return;
+    job = { name, child, guard: null };
+    // The guard (scripts/lock-guard.mjs) outlives a holder that is killed outright, stops the job's whole tree, and
+    // only then lets the lock go. Detached, so it is not in this process's Windows job object and survives it.
+    try {
+      const id = randomUUID();
+      const guard = spawn(process.execPath, [fileURLToPath(new URL('./lock-guard.mjs', import.meta.url)), lock,
+        `owner-PID-${time}-${id}.json`, String(process.pid), String(child.pid), String(time - 5000)],
+      { detached: true, stdio: 'ignore', windowsHide: true });
+      guard.on('error', () => {});
+      guard.unref();
+      if (guard.pid) {
+        const guardName = `owner-${guard.pid}-${time}-${id}.json`;
+        if (attempt(() => writeFileSync(resolve(lock, guardName), JSON.stringify({ pid: guard.pid, time, job: true, guard: true }), { flag: 'wx' }))) {
+          job.guard = { name: guardName, pid: guard.pid };
+        } else { try { process.kill(guard.pid); } catch { /* gone */ } }
+      }
+    } catch { /* no guard: the job's own entry still holds the lock while the job's direct child lives */ }
   };
   process.once('exit', release);
   for (const [name, handler] of handlers) process.prependListener(name, handler);

@@ -64,6 +64,7 @@ async function runLocal(command, root, release) {
   console.error(`[lock] held, running: ${command.join(' ')}`);
   const child = spawn(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32', cwd: root,
     env: { ...process.env, OPENCITY_LOCK_HELD: '1' } });
+  release.adopt?.(child); // the lock stays held while this job runs, even if this client is killed
   const code = await new Promise(done => child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0))));
   release();
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);

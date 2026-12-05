@@ -43,6 +43,18 @@ What happens:
    - **Killing a client cancels its job.** Ctrl+C, SIGTERM and SIGHUP cancel the job on the broker, and a runner that
      already claimed it stops within about 2 s. A hard kill (`taskkill /F`) runs no handler; the broker then cancels
      the job once its client has stopped polling for 5 minutes.
+   - **Stop only your own client, with its tree.** Use Ctrl+C or `taskkill /T /F /PID <your client's pid>`. Never kill
+     clients by matching command lines such as `gpu-run`: that kills every lane's clients. On 2026-12-05 one
+     `Get-CimInstance ... -match 'gpu-run' | Stop-Process` did that. Bash reports a node process killed by
+     `Stop-Process` as exit 127.
+     - On Windows, a killed client takes its direct child (`cmd.exe`) with it, through Node's job object. The real job
+       below that child kept running, and the next lane started beside it.
+     - Now a local client that holds the lock adopts its job (`release.adopt` in `scripts/build-lock.mjs`). The job gets
+       a lock entry, and so does a small detached guard (`scripts/lock-guard.mjs`).
+     - If the client dies holding the lock, the guard stops the job's whole tree, found by parent pid and start time.
+       Then it exits, and only then does the lock come free.
+     - A client or `with-build-lock` that ends any other way (a signal or a crash) stops the tree itself before it
+       releases the lock.
    - **A broker that stops answering.** The client keeps polling and backs off to every 10 s, and gives up after
      10 minutes. If the broker dropped the job meanwhile for client silence (`its client stopped polling`), the client
      submits the same snapshot again as a new job, up to three times (`resubmitting it as ...`).
@@ -350,6 +362,16 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
   CommandLine = 'cmd.exe /d /c ""C:\Program Files\nodejs\node.exe" C:\Devstuff\GameDev\OpenCity\scripts\gpu-farm\broker.mjs >> %USERPROFILE%\.opencity\gpu-farm\broker.log 2>&1"'
   CurrentDirectory = 'C:\Devstuff\GameDev\OpenCity' }
 ```
+
+**Updating the farm code on this PC.** The broker and the lanes that call `C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs`
+run from the shared checkout's working tree.
+- Replace each file atomically: write a copy beside it, then rename it over the original
+  (`git show <sha>:<f> > <f>.new && mv -f <f>.new <f>`). Never edit those files in place.
+- Node reads every module when a process starts. So a client that is already running keeps its code, and only a client
+  starting at that same moment could read a half-written file.
+- First check that each file still matches a committed version (`git hash-object`), so you do not overwrite another
+  lane's local edits.
+- Then restart the broker while no runner is uploading results.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the

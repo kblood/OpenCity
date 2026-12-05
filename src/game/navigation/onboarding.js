@@ -90,13 +90,13 @@ export function mountOnboarding({ parent, bar, prompt, preferences, pause, gamep
     /** The player turned the radio (for the radio tip). */
     radioChanged() { flags.radioChanged = true; },
     /**
-     * Once per rendered frame. state: { mode: 'foot' | 'driver' | 'passenger', armed, nearby (vehicles.hud().nearby),
+     * Once per rendered frame. state: { mode: 'foot' | 'driver' | 'passenger', armed, nearby and passenger (vehicles.hud()),
      * hidePrompt, position: {x, z}, sprinting, speed, aiming, playing (pointer locked or gamepad, not paused) }.
      */
     update(now, state) {
       const pad = gamepad();
       row.set(pad ? padBar(state) : hintBar(bindings(), state));
-      const car = state.hidePrompt ? null : vehiclePrompt(bindings(), state.nearby);
+      const car = state.hidePrompt ? null : vehiclePrompt(bindings(), state.nearby, state.passenger, { rideKeys: pad ? 'LB + X' : null });
       carPrompt.set(car && pad ? { ...car, keys: ['X'] } : car);
       if (car) prompt.dataset.action = state.nearby;
       else delete prompt.dataset.action;

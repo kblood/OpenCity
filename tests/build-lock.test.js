@@ -187,3 +187,98 @@ test('a holder running older code (no ticket) is still respected, and a timed-ou
   assert.equal(existsSync(lock), false);
   rmSync(root, { recursive: true });
 });
+
+// A holder in its own process: takes the lock, spawns a job (`node <job.mjs>`, which can start a grandchild), adopts
+// it, prints the pids (its guard's too) and then waits, or exits at once with `exit`.
+function startHolder(root, { grandchild = false, exit = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'build-lock-holder-'));
+  const lockUrl = new URL('../scripts/build-lock.mjs', import.meta.url).href;
+  writeFileSync(join(dir, 'job.mjs'), `import { spawn } from 'node:child_process';
+const extra = ${grandchild} ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }) : null;
+console.log('grandchild ' + (extra?.pid ?? 0));
+setTimeout(() => {}, 60000);
+`);
+  writeFileSync(join(dir, 'holder.mjs'), `import { spawn } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { acquireBuildLock } from ${JSON.stringify(lockUrl)};
+const root = ${JSON.stringify(root)};
+const release = await acquireBuildLock(root, { pollMs: 20 });
+// detached: Node's own Windows job object would kill the job with this holder. On Windows only the holder's direct
+// child dies with it; what that child started survives (silent breakaway), and that is what this job stands in for.
+const job = spawn(process.execPath, [${JSON.stringify(join(dir, 'job.mjs'))}], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+release.adopt(job);
+const lock = join(root, '.build-lock');
+const guard = readdirSync(lock).map((name) => JSON.parse(readFileSync(join(lock, name), 'utf8'))).find((entry) => entry.guard)?.pid ?? 0;
+job.stdout.once('data', (data) => {
+  console.log('job ' + job.pid + ' guard ' + guard + ' ' + String(data).trim());
+  if (${exit}) process.exit(5);
+});
+setTimeout(() => {}, 60000);
+`);
+  const holder = spawn(process.execPath, [join(dir, 'holder.mjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const pids = new Promise((done) => holder.stdout.on('data', (data) => {
+    const match = /job (\d+) guard (\d+) grandchild (\d+)/.exec(String(data));
+    if (match) done({ job: Number(match[1]), guard: Number(match[2]), grandchild: Number(match[3]) });
+  }));
+  return { holder, pids, dir };
+}
+
+const running = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const until = async (check, ms) => { for (const end = Date.now() + ms; !check() && Date.now() < end;) await wait(100); };
+
+test('a holder killed outright (Stop-Process) leaves the lock held until its guard has stopped the whole job', async () => {
+  const root = fresh();
+  const { holder, pids, dir } = startHolder(root, { grandchild: true });
+  const { job, guard, grandchild } = await pids;
+  assert.ok(guard > 0, 'adopt started a guard');
+  assert.equal(readdirSync(join(root, '.build-lock')).length, 3, 'the holder, its job and the guard each own an entry');
+  const gone = new Promise((done) => holder.once('exit', done));
+  holder.kill('SIGKILL'); // TerminateProcess on Windows: no exit handler runs, as with Stop-Process
+  await gone;
+  // While the job runs on, nobody gets the lock.
+  if (running(job)) await assert.rejects(acquireBuildLock(root, { pollMs: 20, timeoutMs: 300 }), /Timed out/);
+  const release = await acquireBuildLock(root, { pollMs: 50, timeoutMs: 60_000 });
+  assert.equal(running(job), false, 'the guard stopped the job before the lock came free');
+  assert.equal(running(grandchild), false, 'and what the job started');
+  release();
+  await until(() => !running(guard), 5000);
+  assert.equal(running(guard), false, 'the guard exits');
+  rmSync(root, { recursive: true });
+  rmSync(dir, { recursive: true });
+});
+
+test('a holder that ends early stops its whole job tree and its guard before it lets go', async () => {
+  const root = fresh();
+  const { holder, pids, dir } = startHolder(root, { grandchild: true, exit: true });
+  const { job, guard, grandchild } = await pids;
+  const code = await new Promise((done) => holder.once('exit', done));
+  assert.equal(code, 5);
+  await until(() => !running(job) && !running(grandchild) && !running(guard), 5000);
+  assert.equal(running(job), false, 'the job was stopped');
+  assert.equal(running(grandchild), false, 'and what the job started');
+  assert.equal(running(guard), false, 'and the guard');
+  assert.equal(existsSync(join(root, '.build-lock')), false, 'then the lock was released');
+  rmSync(root, { recursive: true });
+  rmSync(dir, { recursive: true });
+});
+
+test('a job entry whose pid now belongs to a later process does not hold the lock', async () => {
+  const root = fresh();
+  const lock = join(root, '.build-lock');
+  const later = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  await wait(300);
+  mkdirSync(lock);
+  writeFileSync(join(lock, `owner-${await deadPid()}-1-aaaa.json`), '{}'); // the killed holder
+  // Written a minute before `later` started: the job that had this pid is gone, and the pid was reused.
+  writeFileSync(join(lock, `owner-${later.pid}-2-bbbb.json`), JSON.stringify({ pid: later.pid, time: Date.now() - 60_000, job: true }));
+  const release = await acquireBuildLock(root, { pollMs: 20, timeoutMs: 20_000 });
+  release();
+  // The same entry written after `later` started is that job: it holds.
+  mkdirSync(lock);
+  writeFileSync(join(lock, `owner-${await deadPid()}-3-cccc.json`), '{}');
+  writeFileSync(join(lock, `owner-${later.pid}-4-dddd.json`), JSON.stringify({ pid: later.pid, time: Date.now(), job: true }));
+  await assert.rejects(acquireBuildLock(root, { pollMs: 20, timeoutMs: 1500 }), /Timed out/);
+  later.kill();
+  rmSync(root, { recursive: true, force: true });
+});
