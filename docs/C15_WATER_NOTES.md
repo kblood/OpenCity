@@ -123,6 +123,13 @@ change outcomes.
 - The surface is **one program for every body**. Styles are uniforms: sea, harbour, canal, pond, pool and swamp.
 - Tiles are 96 m with 3 distance LODs, built within a 2.5 ms budget per frame. Each tile is one draw call when it is in
   the frustum.
+- **Far water is filtered in the drawing only.** Each wave fades from the drawn surface once the mesh spacing or the
+  pixel footprint along it is too coarse to carry it (`waveWeight` in GameSystems `waves.js`); detail normals, rain
+  ripples, foam lace and glitter fade by the screen footprint. Without it the open sea and the beach shallows showed
+  stripe and ring moiré on every tier. Near the camera every weight is 1 on low, mid and high, so there the drawing is
+  the query; minimal's 2 m mesh draws the shortest (6 m) wave at about 0.8.
+- The underwater overlay is a raw shader, so the program prewarm compiles is the one it uses after any light, shadow or
+  tone-mapping change (it linked mid-dive on minimal and low before).
 - The beds use one `MeshStandardMaterial` per still level (4) with the bed patch: the wet band, depth tint and caustics.
   There are 6 bed meshes.
 - The water fog and tint under water come from the scene fog and an overlay. `water:camera { underwater, depth, body }`
@@ -137,7 +144,7 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
 
 | §11 | GameSystems water | Notes and deviations |
 |---|---|---|
-| `sampleSurface(pointsXZ, t, out)` | `world.sampleSurface(xz, t = world.time, out)` | **Stride 4**: `out[4i] = height`, then the normal x, y, z. A dry point gives **NaN** height and an up normal. Returns the count of wet points. It is the function the shader draws, with Newton inversion, so a hull sits on the drawn waves. |
+| `sampleSurface(pointsXZ, t, out)` | `world.sampleSurface(xz, t = world.time, out)` | **Stride 4**: `out[4i] = height`, then the normal x, y, z. A dry point gives **NaN** height and an up normal. Returns the count of wet points. It is the function the shader draws, with Newton inversion, so a hull sits on the drawn waves (far from the camera the drawing drops waves too short for its mesh and pixels; the physics keeps them). |
 | `getSurfaceHeight(x, z, t?)`, `getSurfaceNormal(x, z, t?)` | same | NaN height on dry land. |
 | `getDepth(x, z)` | same | **Still-water depth**: level − bed, 0 on land. Add the wave height from `getSurfaceHeight` when needed. `getBedHeight(x, z)` gives the bed height. |
 | `getFlow(x, z)` | `getFlow(x, z, out = [0, 0])` | Returns `[vx, vz]`. The canal flows 0.35 m/s east (channel profile); the bay has none. |
@@ -152,7 +159,7 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
 - **120 Hz safe**: queries are pure, and `step(dt)` accepts any dt.
 - **Batched**: one `sampleSurface` per hull.
 - **Node**: the core and buoyancy run headless. GameSystems tests: `water-core.test.js` (13) and `water-adapters.test.js`
-  (3).
+  (5).
 - **Grounding and beaching**: the beach is a step beach. The bed is 1:20 to 0.6 m deep, then 1:5 to the 9 m floor.
 - **Limit for boats**: the physics border wall is at x = 344.5, and the open sea beyond it is drawn only. To sail out,
   move the east border in `cityCollisionLayout` (`generate.js`, `borders`) and extend the bay bed collider in `layout.js`.

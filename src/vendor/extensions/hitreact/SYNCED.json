@@ -1,0 +1,14 @@
+{
+  "source": "GameSystems/extensions/hitreact",
+  "gameSystemsCommit": "0d2f33ebad8bfbb68897205e823ed56866d5bac8",
+  "extensionCommit": "f8554f85828eea9d5e5fe7b76cdea544f991068f",
+  "files": {
+    "config.js": "5b40b2956aadd4fec9ea14761461efac76b48dd8452ca5e607cd8a788b0abf13",
+    "index.js": "cffc5a5fd13b6eee00e5e8adbce819c07bd0d453ff25fd2d6c3e7978b7ff1acb",
+    "pose.js": "c80893c702ed3c6e4ca6e0af9519c3af410fb9e9f0e8e17ded7f863e3b2bde62",
+    "ragdoll-driver.js": "73e9546c8c77e16455dadaa9f29c2e5d659cd4622c803f7e46e3ce50944bf1fe",
+    "ragdoll.js": "ec902a368606608b1b1346dc1e311095951c16b7d35850801ed44793354e08b2",
+    "reaction.js": "826804c46de6c3b204b6c7e058aa59dbb4c2ee0afbcd8526694d5695ec409eef",
+    "three-layer.js": "6db4802123139ffdf5f5e0eee543cdc2cb5312a16c38d1e19751da34b48b5470"
+  }
+}
