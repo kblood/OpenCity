@@ -1,0 +1,203 @@
+import * as THREE from 'three';
+
+// Submit a single staged draw without yielding while a live object is detached.
+function createActivationStage(renderer, scene, camera) {
+  const stage = new THREE.Scene();
+  stage.fog = scene.fog;
+  scene.traverseVisible(light => {
+    if (!light.isLight) return;
+    const copy = light.clone();
+    // Shadow shader variants do not need a full-resolution staging map.
+    copy.shadow?.mapSize.set(16, 16);
+    stage.add(copy);
+    if (copy.target) stage.add(copy.target);
+  });
+  const view = camera.clone();
+  view.position.set(0, 1, 4);
+  view.lookAt(0, 1, 0);
+  // Three picks a different program for an ordinary render target (no tone mapping, linear output), so a
+  // staged draw into one linked a second program per material that nothing had compiled ahead: its first
+  // draw blocked the main thread until ANGLE's D3D compile finished (0.1-1.4 s per draw in A7g). Flagging
+  // the target as an output target, as WebXR does, makes three use the canvas programs that compileAsync
+  // has already finished. Nothing else in r170 reads the flag for a single-sample target.
+  const target = new THREE.WebGLRenderTarget(1, 1);
+  target.isXRRenderTarget = true;
+  target.texture.colorSpace = renderer.outputColorSpace;
+
+  return {
+    compileAsync(root) {
+      // Three queues the programs synchronously and polls their completion asynchronously.
+      // Compile without changing the root's parent while the game can render.
+      return renderer.compileAsync(root, view, stage);
+    },
+    draw(root) {
+      const parent = root.parent;
+      const visible = root.visible;
+      const culled = [];
+      root.traverse(object => {
+        if (object.isMesh && object.frustumCulled) {
+          culled.push(object);
+          object.frustumCulled = false;
+        }
+      });
+      const previousTarget = renderer.getRenderTarget();
+      const { calls, triangles, points, lines } = renderer.info.render;
+      const shadowUpdate = renderer.shadowMap.needsUpdate;
+      root.visible = true;
+      stage.add(root);
+      try {
+        // Queue the canvas shader variants, then upload buffers on a private framebuffer.
+        renderer.compile(stage, view);
+        renderer.setRenderTarget(target);
+        renderer.shadowMap.needsUpdate = renderer.shadowMap.enabled;
+        renderer.render(stage, view);
+      } finally {
+        renderer.setRenderTarget(previousTarget);
+        Object.assign(renderer.info.render, { calls, triangles, points, lines });
+        renderer.shadowMap.needsUpdate = shadowUpdate;
+        stage.remove(root);
+        parent?.add(root);
+        root.visible = visible;
+        for (const object of culled) object.frustumCulled = true;
+      }
+    },
+    dispose() {
+      target.dispose();
+      for (const object of stage.children) object.shadow?.dispose();
+    },
+  };
+}
+
+// Uploads a private root's textures and buffers a few at a time and yields between slices: one staged draw of a
+// whole car (about a hundred geometries and up to eight textures) held the main thread for 75-130 ms (A7g).
+// Only for roots nothing else renders: the meshes outside the current chunk are hidden during its draw. Staged
+// variants mostly reuse the source car's geometry, so a mesh whose geometry an earlier root already uploaded is
+// skipped: those slices only made the warm-up longer, and a car shown before it finished paid for that (A7g).
+const uploaded = new WeakSet();
+async function drawSliced(renderer, stage, root, signal, budgetMs = 8) {
+  const textures = new Set(), meshes = [];
+  root.traverse(object => {
+    if (!object.geometry || !object.visible) return;
+    if (!uploaded.has(object.geometry) || object.isInstancedMesh) meshes.push(object);
+    for (const material of [object.material].flat()) {
+      for (const value of Object.values(material ?? {})) if (value?.isTexture && !value.isRenderTargetTexture) textures.add(value);
+    }
+  });
+  const pause = () => new Promise(resolve => setTimeout(resolve, 16)).then(() => signal.throwIfAborted());
+  let start = performance.now();
+  for (const texture of textures) {
+    renderer.initTexture(texture);
+    if (performance.now() - start > budgetMs) {
+      await pause();
+      start = performance.now();
+    }
+  }
+  let size = 8;
+  for (let index = 0; index < meshes.length;) {
+    const chunk = new Set(meshes.slice(index, index + size));
+    for (const mesh of meshes) mesh.visible = chunk.has(mesh);
+    const began = performance.now();
+    try { stage.draw(root); }
+    finally { for (const mesh of meshes) mesh.visible = true; }
+    const took = performance.now() - began;
+    index += chunk.size;
+    for (const mesh of chunk) uploaded.add(mesh.geometry);
+    size = took < budgetMs / 2 ? size * 2 : took > budgetMs ? Math.max(1, size >> 1) : size;
+    if (index < meshes.length) await pause();
+  }
+}
+
+// Readies a root shown for the first time outside the activation warm-up: links its programs off the main thread,
+// then uploads its buffers in slices. A car that appeared before the warm-up reached it otherwise linked or
+// uploaded everything inside one frame (0.1-0.6 s in A7g).
+export async function prepareRoot(renderer, scene, camera, root, signal = new AbortController().signal) {
+  const stage = createActivationStage(renderer, scene, camera);
+  try {
+    await stage.compileAsync(root);
+    await drawSliced(renderer, stage, root, signal);
+  } finally {
+    stage.dispose();
+  }
+}
+
+// Three r170's compileAsync waits for linking. The first draw still reflects
+// uniforms and attributes and retrieves driver diagnostics unless a program
+// has already been used. Finish that work for the compiled canvas variants.
+async function initializePrograms(renderer, signal) {
+  let pending = renderer.info.programs.slice();
+  while (pending.length) {
+    signal.throwIfAborted();
+    const deadline = performance.now() + 6;
+    const deferred = [];
+    let index = 0;
+    for (; index < pending.length && performance.now() < deadline; index++) {
+      const program = pending[index];
+      if (!program.program) continue;
+      if (program.isReady()) program.getUniforms();
+      else deferred.push(program);
+    }
+    pending = deferred.concat(pending.slice(index));
+    if (pending.length) await new Promise(resolve => setTimeout(resolve, 16));
+  }
+}
+
+export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal) {
+  const stage = createActivationStage(renderer, scene, camera);
+  const nextSlice = async () => {
+    await new Promise(resolve => setTimeout(resolve, 32));
+    signal.throwIfAborted();
+  };
+  try {
+    await nextSlice();
+    // Never draw a program before its parallel link reports ready: the draw would wait for the link.
+    // Gore and smoke hand over their roots inside temporary state, so they only compile here; the
+    // program initialization below finishes their first use.
+    const effects = [];
+    warmGore(root => effects.push(stage.compileAsync(root)));
+    await Promise.all(effects);
+    for (const root of actorRoots) {
+      await nextSlice();
+      await stage.compileAsync(root);
+      signal.throwIfAborted();
+      stage.draw(root);
+    }
+    for await (const root of vehicleRoots) {
+      await nextSlice();
+      await stage.compileAsync(root);
+      signal.throwIfAborted();
+      await drawSliced(renderer, stage, root, signal);
+    }
+    await initializePrograms(renderer, signal);
+  } finally {
+    stage.dispose();
+  }
+}
+
+export async function warmCityTiles(renderer, scene, camera, roots, signal) {
+  const stage = createActivationStage(renderer, scene, camera);
+  const bundle = new THREE.Group();
+  const entries = roots.map(root => ({ root, parent: root.parent, visible: root.visible,
+    hidden: root.children.filter(child => !child.visible) }));
+  try {
+    signal.throwIfAborted();
+    try {
+      for (const { root, hidden } of entries) {
+        bundle.add(root);
+        root.visible = true;
+        for (const child of hidden) child.visible = true;
+      }
+      stage.draw(bundle);
+    } finally {
+      for (const { root, parent, visible, hidden } of entries) {
+        root.removeFromParent();
+        parent?.add(root);
+        root.visible = visible;
+        for (const child of hidden) child.visible = false;
+      }
+    }
+    await renderer.compileAsync(scene, camera);
+    await initializePrograms(renderer, signal);
+  } finally {
+    stage.dispose();
+  }
+}

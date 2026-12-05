@@ -353,6 +353,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
     host.on('vehicle:repaired', ({ id }) => fire.forget(id)),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
+    // C15: out of breath under water: a hit every second until the head is out (water/swim-player.js).
+    host.on('swim:drowning', ({ id }) => { if (id === 'player') hitPlayer(9, 'drowning'); }),
     host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
     host.on('vehicle:engine-fire', startVehicleFire),
     host.on('vehicle:destroyed', detail => {
@@ -411,6 +413,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     unlock: audio.unlock,
     soundPanel: soundSettings.panel,
+    voiceBus: () => audio.voiceBus(),
     pedestrians,
     replayFire: fire.isBurning,
     firePoint: fire.firePoint,
@@ -464,6 +467,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         };
       },
     },
+    /** B10: world-space hooks for things that are not cars (a fuel pump): a blast with the usual falloff and damage, and a flame. */
+    worldBlast(position, radius, causedByPlayer = false, id = 'world-blast') { burst({ id, position, radius, causedByPlayer }); },
+    worldFire: {
+      start(id, position, size = 1.2) { fx.addFlame({ id, position, normal: [0, 1, 0], size, intensity: 1.1 }); },
+      stop(id) { fx.removeFlame(id); },
+    },
     shop: {
       stock: () => WEAPONS.map(({ id, name, capacity }, i) => ({
         id, name, capacity, owned: owned[i], reserve: states[i].snapshot().reserve,
@@ -488,6 +497,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     action(code) {
       if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
+      if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
       if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
       if (['Digit1', 'Digit2', 'Digit3', 'SwitchWeapon'].includes(code)) {
@@ -497,7 +507,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         if (!slots.includes(next)) return;
         if (selected !== next) {
           states[selected]?.cancelReload();
-      if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
           melee.interrupt();
           input.takeFire();
           releaseTrigger = Boolean(input.firing);

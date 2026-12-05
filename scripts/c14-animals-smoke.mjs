@@ -1,0 +1,332 @@
+// C14 animals smoke: real-world cats and dogs (creature-kit) in the real game, played with real key events.
+//   --player  on every tier: a slow, pausing approach to a cat (short W steps, stand still to kneel, E to feed, E to pet)
+//             succeeds; a sprint (Shift+W) at a dog makes it bolt before the player is close. Chase-camera screenshots of each
+//             body-language cue as it happens, close / mid / far shots of a cat and a dog (LOD levels), and a check that no
+//             program links once the first animal is prepared (A7g).
+//   --bench   uncapped Chrome (no frame limit, no vsync): frame times per tier with animals off and on (same build): a fixed
+//             view over the plaza while the population streams in, and a walk with real keys.
+// OPENCITY_SMOKE_GPU=1 node scripts/c14-animals-smoke.mjs [--player|--bench] [--dist=dist] [--out=test-results/c14/<mode>]
+//   --tiers=minimal,low,medium,high  --seconds=10
+// The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { acquireBuildLock } from './build-lock.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
+const mode = ['bench', 'player'].find(name => process.argv.includes('--' + name)) ?? 'player';
+const dist = resolve(root, arg('dist', 'dist'));
+const out = resolve(root, arg('out', `test-results/c14/${mode}`));
+const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
+const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
+const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const report = { mode, renderer: hardware ? 'hardware' : 'swiftshader', checks: {}, errors: [], failures: [], rows: [] };
+let server, browser, page, unlock = () => {};
+// The shared .build-lock may be held for at most 15 min: no tier starts after 12 min, and the browser is closed at 14.5.
+const HOLD = { start: 0, tiers: 12 * 60_000, hard: 14.5 * 60_000 };
+const inBudget = tier => {
+  if (Date.now() - HOLD.start < HOLD.tiers) return true;
+  report.failures.push({ name: `${tier} not run`, error: 'lock hold budget spent; rerun with --tiers' });
+  return false;
+};
+
+// The downtown plaza (seed 1704): open paving round (24, 24), next to the player's spawn.
+const PLAZA = [24, 0.16, 24];
+const GROUND = 0.16;
+
+const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 40_000 }, ...args)
+  .catch(error => { throw new Error(`${error.message} waiting for ${String(fn).slice(0, 110)}`); });
+const T = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
+const A = (name, ...args) => page.evaluate((name, args) => window.__opencityTest.animals[name](...args), name, args);
+const state = () => page.evaluate(() => {
+  const s = window.__opencity.getState();
+  return { programs: s.memory.programs, calls: s.calls, triangles: s.triangles, player: s.player.position, animals: window.__opencity.animals() };
+});
+const frames = async count => {
+  const start = await page.evaluate(() => window.__opencity.getFrameCount());
+  await wait((start, count) => window.__opencity.getFrameCount() >= start + count, start, count);
+};
+const shot = async name => { const path = resolve(out, name + '.png'); await page.screenshot({ path }); return path; };
+const held = new Set();
+const hold = async (code, on) => {
+  if (on === held.has(code)) return;
+  if (on) { held.add(code); await page.keyboard.down(code); } else { held.delete(code); await page.keyboard.up(code); }
+};
+const release = async () => { for (const code of [...held]) await hold(code, false); };
+const teleport = (position, yaw) => page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
+const animal = (debug, id) => debug.animals.animals.find(entry => entry.id === id);
+
+async function check(name, run) {
+  try { report.checks[name] = (await run()) ?? true; console.log('PASS ' + name); }
+  catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
+}
+
+async function boot(quality, query = '') {
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14${query}`, server.resolvedUrls.local[0]).href);
+  await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await page.evaluate(() => window.__opencity.waitForActivation());
+  await page.click('#capture');
+  await wait(() => Boolean(document.pointerLockElement));
+}
+
+/** Screenshots the first time each body-language cue shows on `id` (chase camera). */
+function cueCamera(tier, label, id) {
+  const seen = new Map();
+  return async debug => {
+    const a = animal(debug, id);
+    if (!a || seen.has(a.cue)) return;
+    const name = `${tier}-${label}-${a.cue}-${a.clip}`;
+    seen.set(a.cue, await shot(name));
+    report.rows.push({ tier, label, cue: a.cue, state: a.state, clip: a.clip, fear: +a.fear.toFixed(3), trust: +a.trust.toFixed(3), shot: name });
+  };
+}
+
+async function slowApproach(tier) {
+  await A('clear');
+  const start = [PLAZA[0] - 10, GROUND, PLAZA[2]];
+  await teleport(start, Math.PI / 2);
+  await frames(10);
+  const id = await A('place', { species: 'cat', model: 'cat-ginger-3', position: [PLAZA[0] - 1, GROUND, PLAZA[2]], heading: -Math.PI / 2 });
+  await frames(20);
+  const base = await state();
+  const snap = cueCamera(tier, 'cat', id);
+  const log = [];
+  let fed = false, petted = false, kneeled = false, fled = null, t0 = Date.now(), lastStep = 0;
+  while (Date.now() - t0 < 75_000 && !petted) {
+    const s = await state();
+    const cat = animal(s, id);
+    if (!cat) throw new Error('the cat despawned');
+    await snap(s);
+    kneeled ||= s.animals.kneeling;
+    const [px, , pz] = s.player;
+    const d = Math.hypot(cat.position[0] - px, cat.position[2] - pz);
+    if (cat.state === 'flee') { fled = { distance: +d.toFixed(2), fear: +cat.fear.toFixed(2) }; log.push(`fled d=${d.toFixed(1)}`); break; }
+    const target = s.animals.target;
+    if (target?.ready && s.animals.keyShown && target.distance < 2.6) {
+      const action = target.action;
+      await page.keyboard.press('KeyE');
+      await frames(8);
+      const after = animal(await state(), id);
+      log.push(`${action} at ${((Date.now() - t0) / 1000).toFixed(1)} s d=${d.toFixed(2)} -> ${after.state}`);
+      await sleep(500);
+      await shot(`${tier}-cat-${action}`);
+      if (action === 'feed') { fed = true; await sleep(5200); } else if (action === 'pet') { petted = after.state === 'pet'; await sleep(1200); }
+      continue;
+    }
+    // A careful player: short walking steps with pauses while the cat is far and not coming; inside about 4 m (its
+    // comfort radius is about 3 m) stand still, which kneels, and let it come. A tiny step only if it stalls, calm.
+    const coming = cat.state === 'curious';
+    const since = Date.now() - lastStep;
+    const step = !coming && d > 4.2 && since > 2000 ? 450 : !coming && d > 2.2 && cat.fear < 0.1 && since > 10_000 ? 200 : 0;
+    if (step) {
+      await teleport([px, s.player[1], pz], Math.atan2(cat.position[0] - px, cat.position[2] - pz));
+      await frames(2);
+      await hold('KeyW', true);
+      await sleep(step);
+      await hold('KeyW', false);
+      lastStep = Date.now();
+      log.push(`step ${step} ms d=${d.toFixed(1)} fear=${cat.fear.toFixed(2)} cue=${cat.cue} state=${cat.state}`);
+    }
+    await sleep(100);
+  }
+  const end = await state();
+  return { id, fed, petted, kneeled, fled, log, base, end, seconds: (Date.now() - t0) / 1000, hint: end.animals.hint };
+}
+
+async function sprintAtDog(tier) {
+  await A('clear');
+  await teleport([PLAZA[0] - 13, GROUND, PLAZA[2]], Math.PI / 2);
+  await frames(10);
+  const id = await A('place', { species: 'dog', model: 'dog-labrador-yellow-4', position: [PLAZA[0] + 1, GROUND, PLAZA[2]], heading: -Math.PI / 2 });
+  await frames(20);
+  await sleep(1200);
+  const snap = cueCamera(tier, 'dog', id);
+  let fled = null;
+  const t0 = Date.now();
+  await hold('ShiftLeft', true);
+  await hold('KeyW', true);
+  while (Date.now() - t0 < 7000) {
+    const s = await state();
+    const dog = animal(s, id);
+    await snap(s);
+    const d = Math.hypot(dog.position[0] - s.player[0], dog.position[2] - s.player[2]);
+    if (dog.state === 'flee' && !fled) fled = { distance: d, seconds: (Date.now() - t0) / 1000, fear: dog.fear };
+    if (fled && Date.now() - t0 > fled.seconds * 1000 + 700) break;
+    if (!fled && d < 1.2) break;
+    await sleep(50);
+  }
+  await release();
+  await sleep(300);
+  await shot(`${tier}-dog-bolting`);
+  const end = animal(await state(), id);
+  return { fled, end: { state: end.state, gait: end.gait, clip: end.clip, rate: end.rate } };
+}
+
+async function distanceShots(tier) {
+  await A('clear');
+  await teleport([PLAZA[0], GROUND, PLAZA[2] - 16], 0);
+  await frames(10);
+  const cat = await A('place', { species: 'cat', model: 'cat-tuxedo-5', position: [PLAZA[0] - 0.8, GROUND, PLAZA[2]], heading: 2.2 });
+  const dog = await A('place', { species: 'dog', model: 'dog-border-collie-3', position: [PLAZA[0] + 0.8, GROUND, PLAZA[2] + 0.4], heading: 1.2 });
+  await frames(20);
+  const rows = {};
+  for (const [label, distance, height] of [['close', 2.6, 0.9], ['mid', 10, 2.2], ['far', 28, 5]]) {
+    const s = await state();
+    const a = animal(s, cat), b = animal(s, dog);
+    const centre = [(a.position[0] + b.position[0]) / 2, GROUND + 0.3, (a.position[2] + b.position[2]) / 2];
+    await T('lookAt', [centre[0] + distance * 0.5, centre[1] + height, centre[2] - distance * 0.866], centre);
+    await frames(20);
+    await sleep(500);
+    await frames(4);
+    const after = await state();
+    rows[label] = { shot: await shot(`${tier}-${label}`), cat: animal(after, cat)?.lod, dog: animal(after, dog)?.lod,
+      visible: after.animals.visible, programs: after.programs, calls: after.calls };
+  }
+  await T('clearLookAt');
+  return rows;
+}
+
+async function player() {
+  for (const tier of tiers) {
+    if (!inBudget(tier)) break;
+    try { await playerTier(tier); } catch (error) {
+      await release().catch(() => {});
+      report.failures.push({ name: `${tier}: run`, error: error.stack });
+      console.error(`FAIL ${tier}: ${error.message}`);
+    }
+  }
+}
+
+async function playerTier(tier) {
+  {
+    await boot(tier);
+    const cat = await slowApproach(tier);
+    console.log(tier, 'cat', cat.log.slice(-4).join(' | '));
+    await check(`${tier}: a slow, pausing approach feeds and then pets the cat (real W steps, E)`, () => {
+      assert.equal(cat.fled, null, `the cat fled: ${cat.log.slice(-5).join(' | ')}`);
+    assert.ok(cat.fed, `not fed: ${cat.log.slice(-5).join(' | ')}`);
+      assert.ok(cat.petted, `not petted: ${cat.log.slice(-5).join(' | ')}`);
+      return { seconds: +cat.seconds.toFixed(1), kneeled: cat.kneeled };
+    });
+    const dog = await sprintAtDog(tier);
+    console.log(tier, 'dog', JSON.stringify(dog));
+    await check(`${tier}: a sprint at the dog makes it bolt before the player is close`, () => {
+      assert.ok(dog.fled, 'the dog never fled');
+      assert.ok(dog.fled.distance > 3, `fled only at ${dog.fled.distance.toFixed(1)} m`);
+      assert.equal(dog.end.gait, 'run');
+      return dog.fled;
+    });
+    const shots = await distanceShots(tier);
+    console.log(tier, 'shots', JSON.stringify(Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, { cat: v.cat, dog: v.dog, programs: v.programs }]))));
+    await check(`${tier}: close / mid / far use coarser LOD levels`, () => {
+      assert.equal(shots.close.cat, 0);
+      assert.ok(shots.far.cat >= shots.mid.cat && shots.mid.cat >= shots.close.cat);
+      assert.equal(shots.far.cat, 2);
+    });
+    const end = await state();
+    await check(`${tier}: no program linked after the first animal was prepared (approach, feeding, flight, LOD switches)`, () => {
+      assert.ok(end.programs <= cat.base.programs + 1, `programs ${cat.base.programs} -> ${end.programs}`);
+      return { from: cat.base.programs, to: end.programs };
+    });
+    report.rows.push({ tier, cat: { seconds: cat.seconds, kneeled: cat.kneeled, log: cat.log }, dog, shots });
+  }
+}
+
+async function frameStats(seconds, during = async () => sleep(seconds * 1000)) {
+  await page.evaluate(() => {
+    window.__frames = [];
+    let last = performance.now();
+    const tick = now => { window.__frames.push(now - last); last = now; window.__frameLoop = requestAnimationFrame(tick); };
+    window.__frameLoop = requestAnimationFrame(tick);
+  });
+  await during();
+  return page.evaluate(() => {
+    cancelAnimationFrame(window.__frameLoop);
+    const sorted = window.__frames.slice(5).sort((a, b) => a - b);
+    const at = q => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+    return { frames: sorted.length, mean: sorted.reduce((sum, value) => sum + value, 0) / sorted.length,
+      p50: at(.5), p95: at(.95), p99: at(.99), max: sorted.at(-1), over33: sorted.filter(value => value > 33).length };
+  });
+}
+
+async function bench() {
+  const seconds = Number(arg('seconds', 10));
+  report.bench = {};
+  const round = value => +value.toFixed(3);
+  for (const tier of tiers) {
+    if (!inBudget(tier)) break;
+    report.bench[tier] = {};
+    for (const animals of ['off', 'on']) {
+      await boot(tier, animals === 'off' ? '&animals=off' : '');
+      await T('benchmarkContinuousRender');
+      await teleport([PLAZA[0] - 12, GROUND, PLAZA[2] - 6], Math.PI / 2);
+      await frames(30);
+      // let the population stream in (models load and prepare outside the measured window)
+      if (animals === 'on') {
+        await page.waitForFunction(() => (window.__opencity.animals()?.animals.length ?? 0) >= 2 && !window.__opencity.animals().loading,
+          { polling: 200, timeout: 30_000 }).catch(() => {});
+      }
+      await sleep(2500);
+      await T('lookAt', [PLAZA[0] - 20, 7, PLAZA[2] - 14], [PLAZA[0], 0.5, PLAZA[2]]);
+      await frames(20);
+      const view = await frameStats(seconds);
+      const s = await state();
+      view.animals = s.animals?.animals.length ?? 0;
+      view.visible = s.animals?.visible ?? 0;
+      view.calls = s.calls;
+      await T('clearLookAt');
+      await frames(10);
+      const walk = await frameStats(seconds, async () => {
+        await hold('KeyW', true);
+        await sleep(seconds * 1000);
+        await release();
+      });
+      const w = await state();
+      walk.animals = w.animals?.animals.length ?? 0;
+      walk.visible = w.animals?.visible ?? 0;
+      report.bench[tier][animals] = Object.fromEntries(Object.entries({ view, walk }).map(([name, stats]) => [name,
+        Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, typeof value === 'number' ? round(value) : value]))]));
+      console.log(tier, animals, JSON.stringify(report.bench[tier][animals]));
+    }
+  }
+}
+
+try {
+  assert.ok(chrome, 'Set CHROME_PATH');
+  await mkdir(out, { recursive: true });
+  unlock = await acquireBuildLock(root, { timeoutMs: 120 * 60_000 });
+  HOLD.start = Date.now();
+  setTimeout(() => { report.failures.push({ name: 'hold', error: 'lock hold budget (14.5 min) spent' }); browser?.close(); }, HOLD.hard).unref();
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C14_PORT ?? 5564), strictPort: true } });
+  browser = await puppeteer.launch({
+    executablePath: chrome, headless: true, protocolTimeout: 180_000,
+    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', ...(mode === 'bench' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])]
+      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
+  });
+  page = await browser.newPage();
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
+  if (mode === 'bench') await bench(); else await player();
+  report.passed = report.failures.length === 0 && report.errors.length === 0;
+  if (!report.passed) process.exitCode = 1;
+} catch (error) {
+  report.failures.push({ name: 'run', error: error.stack });
+  process.exitCode = 1;
+  console.error(error);
+} finally {
+  await release().catch(() => {});
+  await writeFile(resolve(out, 'report.json'), JSON.stringify(report, null, 2)).catch(() => {});
+  await browser?.close().catch(() => {});
+  if (server) { server.httpServer.closeAllConnections?.(); await new Promise(done => server.httpServer.close(done)); }
+  unlock();
+  console.log(report.passed ? `C14 animals ${mode} passed` : `C14 animals ${mode} FAILED: ` + JSON.stringify(report.failures.map(item => item.name)) + ' errors ' + report.errors.length);
+}

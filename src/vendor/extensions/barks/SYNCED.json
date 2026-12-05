@@ -1,0 +1,13 @@
+{
+  "source": "GameSystems/extensions/barks",
+  "gameSystemsCommit": "981078444afb9fce05610bec449f68fb665563c2",
+  "extensionCommit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
+  "files": {
+    "categories.js": "a0733983ce380605a8461e569ba4ad6a5429368417dd80ba51f999231a5b9597",
+    "index.js": "73b490b679cba2f73a24066637b41522b21a7208bda3e41209ebd4940b11c6bc",
+    "manifest.js": "29f89bb443ba02d9c2b0dec2402cffce38fcedc8c2de673d65a9fdd3fd9dbd8a",
+    "scheduler.js": "cf2e57f960fa98481b5e048dcad6619d1c2b989146ffa2206742f360d77666d7",
+    "voices.js": "b48928839ff39cec56b67bef59b4cda7212069863ab36d27009b79d665126963",
+    "web-audio.js": "0081f54660206f397f79b6c0be2aa1cc3b39b19c2443b275b8f6b6e476d4f73f"
+  }
+}

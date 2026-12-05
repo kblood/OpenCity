@@ -53,6 +53,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       visible: visibleAt,
       loaded: city.isLoaded,
       attach: (car, tier) => {
+        // T1 transit: buses are drawn by the transit layer and stay on their rail (a stand-in collider), never a physics body.
+        if (car.role === 'bus') return false;
         const had = car.proxy;
         // The body appears where the stand-in is, not where the rail says: a car the player is already touching must not get a body
         // that overlaps the player's car (the pop-out threw the rammer onto the car's roof once in 20 trials, LOW, 60 km/h).
@@ -514,6 +516,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     activePhysics: () => active && traffic.physical,
     get time() { return time; },
     get wanted() { return wanted; },
+    /** T1 transit: the traffic system buses are spawned into. */
+    get traffic() { return traffic; },
     reportRobbery(type, point, victim) {
       const reports = [...officerReports(point), ...witnesses(point, victim?.id).map(witness => ({
         ...witness, generation: pedestrians.generation(witness.id),
@@ -620,6 +624,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
     },
     phase(id) { return traffic.phase(id); },
+    /** V2 social: a civilian car's driver reacts (the traffic system's own react(): 'flee' drives off). */
+    reactTraffic(id, reaction, seconds) { return traffic.react(id, reaction, seconds); },
     canCross(id, jaywalk = false) {
       const phase = traffic.phase(id);
       if (!jaywalk && phase && !phase.pedestrian) return false;

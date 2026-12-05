@@ -1,10 +1,13 @@
 export const PRICES = Object.freeze({ hospital: 75, bail: 150, respray: 120 });
 export const STARTING_CASH = 350;
 export const PICKUP_CAP = Object.freeze({ HIGH: 20, MEDIUM: 14, LOW: 9, MINIMAL: 5 });
+// Shop price factor by district (B10 businesses read it; the downtown is dearest, the industrial estate and the docks are cheap).
+export const DISTRICT_PRICE = Object.freeze({ downtown: 1.12, suburbs: 1, docks: 0.95, industrial: 0.9, park: 1.06, highway: 1.22 });
 
 export function createWallet(changed = () => {}, earned = () => {}) {
   let cash = STARTING_CASH;
   let bank = 0;
+  const attached = new Map(); // other systems saved with the wallet (B10 businesses: bank statement, stock, bag), each { capture, prepareRestore }
   function set(value, savings = bank) {
     const delta = value - cash;
     cash = value;
@@ -38,14 +41,17 @@ export function createWallet(changed = () => {}, earned = () => {}) {
       }
       return false;
     },
-    capture: () => ({ version: 2, cash, bank }),
+    /** Save `component` inside this wallet's snapshot under `name`; older snapshots without it restore it to its default. */
+    attach(name, component) { attached.set(name, component); },
+    capture: () => ({ version: 2, cash, bank, ...Object.fromEntries([...attached].map(([name, component]) => [name, component.capture()])) }),
     prepareRestore(saved) {
       const savings = saved?.version === 1 ? 0 : saved?.bank;
       if (![1, 2].includes(saved?.version) || !Number.isSafeInteger(saved.cash) || saved.cash < 0 ||
           !Number.isSafeInteger(savings) || savings < 0) {
         throw new Error('Invalid saved wallet');
       }
-      return { commit: () => set(saved.cash, savings) };
+      const plans = [...attached].map(([name, component]) => component.prepareRestore(saved[name]));
+      return { commit: () => { set(saved.cash, savings); for (const plan of plans) plan.commit(); } };
     },
   };
 }

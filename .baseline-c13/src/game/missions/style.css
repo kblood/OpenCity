@@ -1,0 +1,48 @@
+.mission-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  transform: translateX(-50%);
+  max-width: min(38rem, 75vw);
+  padding: .65rem 1rem;
+  background: #10191dec;
+  color: #fff0c8;
+  border-left: 3px solid #efbc65;
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+  z-index: 4;
+}
+.mission-phone {
+  width: min(28rem, 88vw);
+  max-height: 85vh;
+  overflow: auto;
+  padding: 1.25rem;
+  border: 1px solid #66878b;
+  border-radius: .75rem;
+  background: #102731;
+  color: #e6f4f3;
+}
+.mission-phone::backdrop { background: #0a161aac; }
+.mission-phone h2 { margin: 0 0 .65rem; }
+.mission-phone button {
+  margin: .25rem;
+  padding: .55rem;
+  color: inherit;
+  background: #234653;
+  border: 1px solid #78999a;
+  border-radius: .25rem;
+  cursor: pointer;
+}
+.mission-phone button:disabled { opacity: .45; cursor: default; }
+.mission-phone button:focus-visible { outline: 2px solid #f1c778; }
+.mission-phone p { margin: .7rem .25rem .25rem; }
+.mission-hud[data-result="passed"],
+.mission-hud[data-result="failed"] {
+  bottom: auto;
+  top: 16%;
+  padding: .8rem 1.4rem;
+  font-size: clamp(1rem, 2.4vw, 1.8rem);
+  box-shadow: 0 8px 26px #0007;
+}
+.mission-hud[data-result="failed"] { border-color: #ef887f; }
