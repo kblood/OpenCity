@@ -175,6 +175,24 @@ try {
     report.held.push(id);
   }
   report.checks.push(`Selected all ${weaponIds.length} weapons with slot keys 1/2/4/5 and photographed each held.`);
+  // Small meshes within 3.5 m of the player (what else is in the held shots).
+  report.near = await page.evaluate(() => {
+    const { scene, THREE, player } = window.__opencity;
+    const at = new THREE.Vector3(...player.getPose().position);
+    const box = new THREE.Box3(), size = new THREE.Vector3(), centre = new THREE.Vector3();
+    const found = [];
+    scene.traverseVisible(node => {
+      if (!node.isMesh || node.isInstancedMesh || node.isSkinnedMesh) return;
+      box.setFromObject(node);
+      box.getSize(size);
+      box.getCenter(centre);
+      if (centre.distanceTo(at) > 3.5 || size.length() > 6) return;
+      const path = [];
+      for (let n = node; n && n !== scene; n = n.parent) path.push(n.name || n.type);
+      found.push({ path: path.slice(0, 4).join(' < '), size: size.toArray().map(v => +v.toFixed(2)), at: centre.toArray().map(v => +v.toFixed(2)) });
+    });
+    return { player: at.toArray(), found };
+  });
 
   // --- Attachments: before/after on the Tern, with no new shader programs.
   await select('tern');
@@ -197,7 +215,10 @@ try {
 
   // --- Fire: the bare Kestrel is loud; with the pistol suppressor it is suppressed. Real mouse buttons.
   await select('kestrel');
+  const hipFov = await page.evaluate(() => window.__opencity.camera.fov);
   await aim(true);
+  // The camera takes the aim FOV on the next rendered frame after the aim state flips.
+  await wait(hipFov => window.__opencity.camera.fov < hipFov - 1, hipFov);
   const aimFov = await page.evaluate(() => window.__opencity.camera.fov);
   const loud = await fire();
   assert.equal(loud.suppressed, false);

@@ -68,4 +68,18 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 
 ## 7. Left over
 
-<!-- filled in at the end -->
+- **Design sources.** The 26 weapon `.blend` files (about 10 MB) are committed in GameSystems `src/weapons/` as the
+  brief asked; the asset-storage rule keeps design sources on the Pi's RETRODISK git and only exports plus one example in
+  the public repo. Moving them is a one-off decision for the owner.
+- **Silhouettes.** Corvid (AR) and Osprey (battle rifle) read alike at game distance; the magazine and handguard
+  differ, the outline less so.
+- **Hands.** The vertical grip's `attach_grip_support` is a position only, so the support hand keeps the handguard
+  hand frame on a vertical grip. Vesper (revolver) and Brant (tube magazine) have no magazine insertion axis, so W1's
+  magazine reload is the class default for them, not a cylinder or a shell-by-shell load.
+- **Morrow extended magazine** is not fit-checked (the stretch is the generic one).
+- **Godot.** `gs_weapon_catalog` carries weapons only; attachments, finishes and throwables need a Godot port of
+  `three-models.js` `configure()`.
+- **Extended magazines** stretch the stock magazine rather than swapping in a modelled long one.
+- **Late programs elsewhere.** The program diagnostic (`scripts/w2-programs-diag.mjs`) saw vehicle materials link
+  `oc-scratch-v2` variants on the frame near parked cars (vehicle-damage `scratch-gpu.js`); not a weapons issue, noted
+  for the vehicle lane.
