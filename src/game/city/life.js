@@ -620,6 +620,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
     },
     phase(id) { return traffic.phase(id); },
+    /** V2 social: a civilian car's driver reacts (the traffic system's own react(): 'flee' drives off). */
+    reactTraffic(id, reaction, seconds) { return traffic.react(id, reaction, seconds); },
     canCross(id, jaywalk = false) {
       const phase = traffic.phase(id);
       if (!jaywalk && phase && !phase.pedestrian) return false;

@@ -106,6 +106,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 |---|---|---|---|
 | W0 | **World design and world-layout kit.** Phase 1 approved: the Brindle Bay metro, 6.1 × 5.4 km with 22.8 km² of land. Scale decision (2026-12-05): the full **State of Solvarra**, a 16.1 × 12.3 km box with 138 km² of land (above the community estimates for GTA VI land), in 10 sections built one at a time: S1 Metro Core (W2, first, a complete city), then bay and airport, westlands and keys, ridge, North Coast, Port Garrow (second city), Orrin Basin, the Great Sedge, Outer Keys and Thornback Highlands. Density rules and coverage gaps apply per section, and Metro A is elevated. The architecture covers a floating origin (768 m rebase), section manifests and seeds, on-demand tiles with a cache, far-field impostors and a terrain clipmap, map and GPS per section, save stability, and download and memory budgets. Design: [W0_WORLD_DESIGN.md](W0_WORLD_DESIGN.md); maps and data: `docs/evidence/w0/`. Phase 2, now: the GameSystems `world-layout` kit, the legacy adapter (no visible change, `?world=legacy\|solvarra`) and the editor. Each section passes a player check on all four tiers. | Opus W0 | **running** (Phase 2: kit and adapter) |
 
+## Voices and social (V, from the 2026-12-05 brief)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| V2 | **NPC social interaction and voice barks.** People notice the player and each other through one shared perception system (sight cone, hearing, salience), react by temperament and what they witnessed (armed or not, gunfire, carjacks, near misses), talk to each other ("mind your business" when you linger), get suspicious when followed (glance, hurry, then confront, flee or call the police), take initiative (comments, begging, trouble), and answer greet / compliment / insult (4 / 5 / 6) on foot or from a car. Voiced barks with captions, head look-at, gesture and talk motion. Placeholder CC0 voice pack until V1's lands (manifest-driven drop-in). No permanent per-person memory; consequences go through the wanted system (harassment, menacing). Four tiers; near-zero idle cost. Notes: [V2_SOCIAL_NOTES.md](V2_SOCIAL_NOTES.md) | Opus V2 | **done** (GameSystems e2f5375, 91cfd9d; this commit) |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.

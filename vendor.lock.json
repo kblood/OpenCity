@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4"
+      "commit": "d1bafd6a1ecaafafddd95b4c3cd035e685cbd86e"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -144,16 +144,16 @@
       }
     },
     "vehicle": {
-      "commit": "2a1cf0d5a1e3dbb05d1b77753f7fa2f692e79887",
+      "commit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "b2653a7fd14ab7ec2c096524eca29e9b3d58c42fdf634ba7a783cbcbffb26eb8",
+        "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
         "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
-        "schema3.js": "b1070a763046cb652ea8d9a0c66de4b1533ab90a8c7faacd7c49470d6d9d5db2",
+        "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
@@ -324,12 +324,44 @@
         "three-wet.js": "868c3bcb4441a9366144bec99e3e2b759348bb94df62572f9f5b64bc4a7f111c"
       }
     },
-    "weapon-pose": {
-      "commit": "1b09bf3f5845139b47521240fc6f6cf32f93bb3e",
+    "perception": {
+      "commit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
       "files": {
-        "classes.js": "1fb176323788cc310e4cb01ed7aea54d82fea37771cbd78d9f30896d34a413e6",
+        "core.js": "7bca3ef91a3d6d6f42c5f010b1f3f6ed01813370e3ff852b4ca5d60e16bb9b60",
+        "index.js": "2af3a2d2731327ef50d3bcb1ba6549ee40354afce4a8f74d4535309a2953ea8c",
+        "spatial.js": "39e667a2b11c70eb349f73423c54b16d34e4fa09798c2b4694eb7cadd81b7616",
+        "stimuli.js": "def670e63ed6550c19987e58955a6b58afc8428d6444e8e2212d3bb32f408b31"
+      }
+    },
+    "social": {
+      "commit": "d1bafd6a1ecaafafddd95b4c3cd035e685cbd86e",
+      "files": {
+        "conversation.js": "207fd16f4bde63416834fca4b6bb01050b713912e207ad47ae83c36bc7989210",
+        "follow.js": "d69b0427c0d1a96bcaee5cf5c614acd112fab577dd70b75fefe86a4c510530ab",
+        "index.js": "d262cbde8e0680b1e0e065d4594971ff7cdd5ceb744a05185b2d41db4fb5a023",
+        "initiative.js": "c7d2a671477365f4e4fc367a1be9aa287c15d54a8399c1c09edc6d4ee24e4f02",
+        "interaction.js": "3abb8dddcd25126808065bed3a4ec839d1fab937f6ed35a199d0d9fbcfe95f3b",
+        "memory.js": "f80ec9c433ff9cfba5ec7c78ccac73908856710b74a94b8672b981de66dd603c",
+        "temperament.js": "fb345d2a04f7351c5d62fcd964085db751b8eaba5cca93e9be14618c9d7a0311"
+      }
+    },
+    "barks": {
+      "commit": "91cfd9d01613a402ae895d19868c8a65ee965614",
+      "files": {
+        "categories.js": "a0733983ce380605a8461e569ba4ad6a5429368417dd80ba51f999231a5b9597",
+        "index.js": "73b490b679cba2f73a24066637b41522b21a7208bda3e41209ebd4940b11c6bc",
+        "manifest.js": "29f89bb443ba02d9c2b0dec2402cffce38fcedc8c2de673d65a9fdd3fd9dbd8a",
+        "scheduler.js": "c45e0777c32084fcb13179c66e220abf59583c84d3d929c7bff6a675249decbe",
+        "voices.js": "b48928839ff39cec56b67bef59b4cda7212069863ab36d27009b79d665126963",
+        "web-audio.js": "0081f54660206f397f79b6c0be2aa1cc3b39b19c2443b275b8f6b6e476d4f73f"
+      }
+    },
+    "weapon-pose": {
+      "commit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
+      "files": {
+        "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "c919a7068a5c92699886cc2b7b7395b05b88d2dd881cd4c72e594c378582e689",
+        "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
