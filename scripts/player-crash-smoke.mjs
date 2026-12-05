@@ -75,7 +75,7 @@ async function installLog() {
     for (const name of ['vehicle:impact', 'vehicle:crumple', 'vehicle:damaged', 'damage:glass', 'damage:lamp', 'damage:part-detached']) {
       window.__opencity.on(name, detail => window.__crash.push({ event: name, frame: window.__opencity.getFrameCount(), id: detail.id, speed: detail.speed, deltaV: detail.deltaV,
         damage: detail.damage, zone: detail.zone, crash: detail.crash, other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? null,
-        localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state,
+        localPoint: detail.localPoint?.map(v => Math.round(v * 100) / 100), localNormal: detail.localNormal?.map(v => Math.round(v * 100) / 100), part: detail.part, state: detail.state,
         // The other car's own speed as the contact is reported (a rear hit on moving traffic: was it still at speed?).
         otherKmh: name === 'vehicle:impact' && detail.other?.userData?.vehicleId ? (state => state && Math.round(Math.hypot(state.linear[0], state.linear[2]) * 36) / 10)(window.__opencityTest.car(detail.other.userData.vehicleId)) : undefined }));
     }
@@ -278,9 +278,34 @@ async function separatedViews(run, name, mine, target, { wall } = {}) {
   }
 }
 
+// Every damaged corner as a driver or a passer-by sees it: the car's own frame (x right, y up, z forward), so a struck car that drives
+// on (a highway rear hit) stays in shot. Six views a car: the four 3/4 quarters at 5.6 m, the nose and the tail at 6.5 m.
+const QUARTERS = {
+  'front-left': [[-3.6, 2.0, 4.4], [-0.5, 0.6, 1.6]], 'front-right': [[3.6, 2.0, 4.4], [0.5, 0.6, 1.6]],
+  'rear-left': [[-3.6, 2.0, -4.4], [-0.5, 0.6, -1.6]], 'rear-right': [[3.6, 2.0, -4.4], [0.5, 0.6, -1.6]],
+  front: [[0.8, 2.0, 6.5], [0, 0.6, 2]], rear: [[0.8, 2.0, -6.5], [0, 0.6, -2]],
+};
+async function quarterViews(run, name, cars) {
+  for (const [who, id] of Object.entries(cars)) {
+    if (!id) continue;
+    for (const [label, [eye, at]] of Object.entries(QUARTERS)) {
+      if (!await car(id)) break;
+      try {
+        await T('followCar', id, eye, at);
+        await frames(6);
+        await shot(`${name}-quarter-${who}-${label}`, run);
+      } finally { await T('clearLookAt'); }
+    }
+  }
+}
+
 // After a hit: let things settle and photograph both cars through the chase camera, mouse-look orbits and close-ups.
 async function aftermath(run, name, mine, target, { wallHeading } = {}) {
-  await sleep(2500);
+  const quarters = arg('quarters', 'on') !== 'off';
+  // A struck car that is still rolling (traffic) is photographed first, before it drives out of range; the rest after things settle.
+  const rolling = run.case === 'traffic';
+  if (quarters && rolling) { await sleep(500); await quarterViews(run, name, { target, mine }); }
+  await sleep(rolling ? 2000 : 2500);
   const log = await page.evaluate(() => window.__crash.slice());
   run.events = log.filter(item => item.event !== 'vehicle:impact').slice(0, 24);
   run.crumples = log.filter(item => item.event === 'vehicle:crumple').length;
@@ -304,6 +329,8 @@ async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   await closeup(`${name}-closeup-mine`, run, mine, [0, 1], -2.1, target);
   if (target) await closeup(`${name}-closeup-mine-opposite`, run, mine, [0, 1], 2.1, target);
   if (arg('separate', 'on') !== 'off') await separatedViews(run, name, mine, target, { wall: wallHeading });
+  // With the cars apart: every corner of each, in its own frame.
+  if (quarters && !rolling) await quarterViews(run, name, { mine, target });
   // The probes flush pending dent jobs. Photograph the live result before calling either probe.
   run.mine = await inspect(mine);
   if (target) run.target = await inspect(target);

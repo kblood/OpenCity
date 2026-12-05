@@ -241,6 +241,26 @@ Two of my own bugs hid this in the first hardware pass:
 
 The [scenario API](TEST_SCENARIOS.md) includes `setDamageStage(id, stage)`. The dedicated [smoke script](../scripts/vehicle-damage-smoke.mjs) writes `clean.png`, `light.png`, `dark.png`, `fire.png`, `restored-dark.png`, `driver-hud.png` and `report.json` under `test-results/opencity-damage/`.
 
+## A3f · Corner hits and the struck highway tail
+
+A contact reports one box face's normal. A hit near a corner of the box therefore slid along the other face and read as a folded wing, and only from a straight-on view. GameSystems `f5ec628` (`crumple.js`) turns the contact normal towards the diagonal when the point lies within 22% of the car's size from both faces, and adds up to 60% depth at the corner itself. Mid-face, lengthwise-flank and from-above contacts are unchanged, and the per-tier vertex caps still hold (a MINIMAL test checks the 3 000 cap). The crush now takes the wing, the bumper corner and the lamp together, so the chase camera and the 3/4 views see it. Nothing new is compiled and no whole-car upload is added, so the A7g rules hold.
+
+The crash smoke gained `quarterViews`: six views per car (four 3/4 quarters at about 5.6 m, nose and tail at 6.5 m) through a new `followCar(id, eye, at)` test camera that rides in the car's own frame, so the struck highway car stays in shot while it drives on. `--quarters=off` skips them. A rolling target is photographed first (500 ms after the hit), the rest after the cars separate.
+
+| Case (real keys, hardware GPU) | Mine (vertices / m) | Target (vertices / m) | Captures |
+| --- | --- | --- | --- |
+| Corner MEDIUM Jolt, 41 km/h | 2355 / 0.342 | 1397 / 0.495 | `a3f-medium/` |
+| Corner HIGH Jolt, 35 km/h | 2497 / 0.386 | 1091 / 0.432 | `a3f-high/` |
+| Corner LOW Jolt, 41 km/h | 2334 / 0.336 | 1513 / 0.476 | `a3f-low/` |
+| Corner MINIMAL Jolt, 41 km/h | 2435 / 0.385 | 702 / 0.464 | `a3f-minimal/` |
+| Corner MEDIUM Cannon, 41 km/h | 2449 / 0.411 | 1905 / 0.575 | `a3f-medium-cannon/` |
+| Highway tail MEDIUM Jolt, 41 km/h closing, struck car at 79 km/h | 4039 / 0.407 | 1243 / 0.342 | `a3f-hw-medium/` |
+| Highway tail LOW Jolt, 33 km/h closing | 3567 / 0.333 | 1115 / 0.255 | `a3f-hw-low/` |
+| Highway tail MINIMAL Jolt, 42 km/h closing | 4447 / 0.718 | 1394 / 0.366 | `a3f-hw-minimal/` |
+| Highway tail MEDIUM Cannon, 40 km/h closing | 4134 / 0.416 | 1385 / 0.364 | `a3f-hw-cannon/` |
+
+Captures are under `test-results/player-crash/<tag>/`. The corner shows the crushed wing and wheel arch of the struck Vireo and the rammer's crushed front corner from the chase camera, the 3/4 quarters and the close-ups. The highway tail, taken at about 5 m (`traffic-100-quarter-target-rear-left.png` and `-rear-right.png`), shows the tail lamp bar gone, the deck folded and the cabin exposed on every tier; the earlier shots were 12 m or more away. The highway case on HIGH could not be set up (the player's car ran into other traffic before the lead car, a smoke setup limit and not damage), so HIGH's tail is covered by the city rear hit below. Scratches still draw on the dents; they look blotchy and white against the crushed paint, which is the A3e look rework and was left alone.
+
 ## A3d · Contact scratches and paint verification
 
 Contact strokes live in the vehicle damage record. The renderer projects them onto a pooled object-space mask only when the car has strokes. The test suite checks that a pristine car retains its original materials, a scratch material calls the source compile hook first, and its cache key includes the source key.

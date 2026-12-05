@@ -382,6 +382,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         view = { eye, target };
         wake();
       },
+      // A test camera that rides on a car: `eye` and `at` are offsets in the car's frame (x right, y up, z forward), so a car that
+      // drives on after a crash stays in shot.
+      followCar(id, eye, at) {
+        view = { follow: { id, eye, at } };
+        wake();
+      },
       clearLookAt() {
         view = undefined;
         wake();
@@ -500,7 +506,17 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     },
     get benchmarkRendersContinuously() { return Boolean(benchmark?.lineup || benchmark?.continuous); },
     updateBenchmarkCamera(camera) {
-      if (view) {
+      if (view?.follow) {
+        const car = hooks.vehicles.read(view.follow.id);
+        if (car) {
+          const [qx, qy, qz, qw] = car.quaternion;
+          const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx)), sin = Math.sin(yaw), cos = Math.cos(yaw);
+          const world = ([x, y, z]) => [car.position[0] + x * cos + z * sin, car.position[1] + y, car.position[2] - x * sin + z * cos];
+          camera.position.set(...world(view.follow.eye));
+          camera.lookAt(...world(view.follow.at));
+          return true;
+        }
+      } else if (view) {
         camera.position.set(...view.eye);
         camera.lookAt(...view.target);
         return true;
