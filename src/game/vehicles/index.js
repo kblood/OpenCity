@@ -1493,7 +1493,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         }
       }
       interaction.controls(input.drivingControls(), activityBrake || carEntry.transferring);
-      dynamics.setSurfaceGrip?.(1 - (timeWeather?.rain ?? 0) * 0.12);
+      dynamics.setSurfaceGrip?.(timeWeather?.grip?.() ?? 1);
       dynamics.step(FIXED_STEP);
       models.stepDebris(FIXED_STEP);
       for (const id of movingPanels) {

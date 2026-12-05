@@ -195,9 +195,8 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
   const weather = document.createElement('select');
   const dayMinutes = document.createElement('input');
   if (timeWeather) {
-    for (const [value, title] of [['clear', 'Clear'], ['overcast', 'Overcast'], ['rain', 'Rain']]) {
-      weather.add(new Option(title, value));
-    }
+    // 'Automatic' follows the seeded schedule; the rest pin one kind (the debug key Y cycles through them too).
+    for (const value of ['auto', ...timeWeather.kinds]) weather.add(new Option(value === 'auto' ? 'Automatic' : value[0].toUpperCase() + value.slice(1), value));
     const weatherRow = document.createElement('label');
     weatherRow.textContent = 'Weather';
     weatherRow.append(weather);

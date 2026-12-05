@@ -73,7 +73,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
     prepareRestore(saved) {
       const { pose, interaction: state } = saved;
       if (saved.timeWeather !== undefined && (!Number.isFinite(saved.timeWeather?.hour) ||
-          !['clear', 'overcast', 'rain'].includes(saved.timeWeather.weather))) throw new Error('Invalid saved city weather');
+          !['auto', 'clear', 'cloudy', 'overcast', 'rain', 'storm', 'fog', 'snow'].includes(saved.timeWeather.weather))) throw new Error('Invalid saved city weather');
       const adopted = saved.adopted ?? [];
       if (!Array.isArray(adopted) || adopted.some(car => !/^(traffic|aster)-\d+$/.test(car?.id) || !/^#[\da-f]{6}$/i.test(car.paint))) {
         throw new Error('Invalid saved traffic vehicle');
@@ -160,7 +160,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
           ownership?.set(saved.owned);
           if (timeWeather && saved.timeWeather) {
             timeWeather.setHour(saved.timeWeather.hour);
-            timeWeather.setWeather(saved.timeWeather.weather);
+            timeWeather.setWeather(saved.timeWeather.weather, { immediate: true });
           }
         },
         notify() {

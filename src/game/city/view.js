@@ -223,7 +223,7 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
   return { group, bounds, facade, roof, massBatch, massCount: masses.length, roofCount: roofs.length };
 }
 
-export function createCityView(scene, city) {
+export function createCityView(scene, city, { wet } = {}) {
   const root = new THREE.Group();
   root.name = 'City';
   root.matrixAutoUpdate = root.matrixWorldAutoUpdate = false;
@@ -245,7 +245,10 @@ export function createCityView(scene, city) {
     bulb: new THREE.MeshStandardMaterial({ color: '#e5c597', emissive: '#ffcb81', emissiveIntensity: 0 }),
     pool: new THREE.MeshBasicMaterial({ color: '#ffce80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }),
   };
+  // How much of the weather's fog range also applies to the distant landmarks (their fixed 95-620 fade would otherwise ignore it).
+  const landmarkFog = { value: 0 };
   materials.landmark.onBeforeCompile = shader => {
+    shader.uniforms.uWeatherFog = landmarkFog;
     // Keep silhouettes in the same depth buffer while the city camera culls
     // ordinary geometry at the tier's normal far plane.
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
@@ -255,12 +258,15 @@ export function createCityView(scene, city) {
         gl_Position.z = gl_Position.w * distanceDepth;
       }
     `);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', `
+    shader.fragmentShader = 'uniform float uWeatherFog;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `
       #ifdef USE_FOG
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(95.0, 620.0, vFogDepth));
+        float landmarkMist = max(smoothstep(95.0, 620.0, vFogDepth), uWeatherFog * smoothstep(fogNear, fogFar, vFogDepth));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, landmarkMist);
       #endif
     `);
   };
+  // The wet-surface hook patches every city material once, before its first render: weather changes are uniforms only (no relink, A7g).
+  if (wet) for (const key of ['city', 'markings', 'asphalt', 'landmark', 'facade']) wet.apply(materials[key]);
   const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
     plane(0, -0.035, 0, Math.max(950, city.cityEdge * 3), Math.max(950, city.cityEdge * 3), '#858b7b'),
   ]);
@@ -416,7 +422,8 @@ export function createCityView(scene, city) {
       updateVisibility(x, z, true);
     },
     updateVisibility,
-    setWeather({ dark, rain }) {
+    setWeather({ dark, rain, fog = 0 }) {
+      landmarkFog.value = fog > 0.02 ? 1 : 0;
       const nextNight = dark > 0.2;
       const nextLocalLighting = settings.shadows && dark > 0.01;
       if (night !== nextNight || localLighting !== nextLocalLighting) {
@@ -428,8 +435,10 @@ export function createCityView(scene, city) {
       materials.bulb.emissiveIntensity = dark * 3;
       materials.pool.opacity = dark * (0.25 + rain * 0.22);
       lightPools.visible = dark > 0.01;
-      materials.asphalt.roughness = 0.93 - rain * 0.68;
-      materials.asphalt.color.setScalar(1 - rain * 0.45);
+      if (!wet) {
+        materials.asphalt.roughness = 0.93 - rain * 0.68;
+        materials.asphalt.color.setScalar(1 - rain * 0.45);
+      }
       localLights.forEach((light, index) => {
         const bulb = index === 0 ? firstBulb : secondBulb;
         // Visible for the whole tier and dark by day: switching visibility at dusk changed the point-light count

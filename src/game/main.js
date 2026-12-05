@@ -98,8 +98,8 @@ async function start() {
   sun.shadow.autoUpdate = false;
   scene.add(sun, sun.target);
 
-  const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime() });
-  const cityView = createCityView(scene, city);
+  const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
+  const cityView = createCityView(scene, city, { wet: timeWeather.wet });
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -342,8 +342,7 @@ async function start() {
     }
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
-    scene.fog.near = settings.distance * (0.46 - 0.13 * timeWeather.rain);
-    scene.fog.far = settings.distance * (1 - 0.23 * timeWeather.rain);
+    timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
@@ -419,7 +418,7 @@ async function start() {
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
       animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity);
-    const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.rain > 0.01 ? 30 : 0)
+    const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
@@ -558,8 +557,8 @@ async function start() {
         lastFrame = undefined;
       }
       if (code === 'KeyY') {
-        timeWeather.setWeather({ clear: 'overcast', overcast: 'rain', rain: 'clear' }[timeWeather.weather]);
-        vehicleMessage(timeWeather.weather);
+        // Debug weather cycle: clear > cloudy > overcast > rain > storm > fog > snow (Shift goes back).
+        vehicleMessage(`Weather: ${timeWeather.cycle(shifted ? -1 : 1)}`);
       }
       combat.action(code);
     } catch (error) {
@@ -725,6 +724,9 @@ async function start() {
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
     await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    await timeWeather.attachHost(host);
+    // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
+    await timeWeather.prewarm(renderer, camera);
     await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
@@ -756,7 +758,7 @@ async function start() {
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
         timeWeather.setHour(hour);
-        timeWeather.setWeather(weather);
+        if (weather) timeWeather.setWeather(weather, { immediate: true });
         dirty = true;
         wake();
       };
@@ -838,7 +840,7 @@ async function start() {
       const streaming = () => ({ view: cityView.streaming, physics: physics.streaming });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
-        scene, camera, THREE,
+        scene, camera, THREE, weather: timeWeather,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
