@@ -464,6 +464,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         };
       },
     },
+    /** B10: world-space hooks for things that are not cars (a fuel pump): a blast with the usual falloff and damage, and a flame. */
+    worldBlast(position, radius, causedByPlayer = false, id = 'world-blast') { burst({ id, position, radius, causedByPlayer }); },
+    worldFire: {
+      start(id, position, size = 1.2) { fx.addFlame({ id, position, normal: [0, 1, 0], size, intensity: 1.1 }); },
+      stop(id) { fx.removeFlame(id); },
+    },
     shop: {
       stock: () => WEAPONS.map(({ id, name, capacity }, i) => ({
         id, name, capacity, owned: owned[i], reserve: states[i].snapshot().reserve,

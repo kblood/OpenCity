@@ -6,6 +6,8 @@ import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
+import { reserveBusinessLots } from './business/lots.js';
+import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
@@ -70,6 +72,7 @@ async function start() {
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -136,6 +139,7 @@ async function start() {
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
+  let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
@@ -214,6 +218,7 @@ async function start() {
     scheduler.setQuality(tier);
     life.setQuality(tier);
     economy?.setQuality(tier);
+    businesses?.setQuality(tier);
     recording?.setTier(tier);
     props?.setTier(tier);
     resize();
@@ -390,6 +395,7 @@ async function start() {
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
+    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
@@ -424,7 +430,7 @@ async function start() {
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
-    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || combatChanged || activityChanged ||
+    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
         movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
@@ -542,6 +548,7 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
+      if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
@@ -582,6 +589,7 @@ async function start() {
     navigationHud?.dispose();
     navigation.dispose();
     economy?.dispose();
+    businesses?.dispose();
     life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
@@ -681,6 +689,9 @@ async function start() {
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
+    businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+      input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
+      subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
@@ -734,6 +745,7 @@ async function start() {
     await timeWeather.prewarm(renderer, camera);
     await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
+    businesses.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
     // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
@@ -854,7 +866,7 @@ async function start() {
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE, weather: timeWeather,
-        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },

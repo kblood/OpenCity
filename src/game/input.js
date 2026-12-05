@@ -16,6 +16,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   let hadLock = false;
   const codeOf = event => resolveKey(event.code, preferences.bindings);
   let driving = false;
+  let sprintAllowed = () => true; // B10: the business kit's stamina can stop a sprint
   let message = '';
   let dx = 0;
   let dy = 0;
@@ -161,7 +162,9 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     setDriving(value) { driving = value; clear(); },
     get forward() { return Number(keys.has('KeyW')) - Number(keys.has('KeyS')) - (pad.y || 0); },
     get side() { return Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + (pad.x || 0); },
-    get sprint() { return keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.sprint; },
+    get sprint() { return sprintAllowed() && (keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.sprint); },
+    /** B10: `allowed()` returns false when the player is too tired to sprint. */
+    setSprintGate(allowed) { sprintAllowed = allowed ?? (() => true); },
     takeJump() { const pressed = jump; jump = false; return pressed; },
     takeLook(out) { out.set(dx * preferences.sensitivity, dy * preferences.sensitivity * (preferences.invertY ? -1 : 1)); dx = dy = 0; },
     capture: lock,

@@ -1267,6 +1267,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (lookup.get(actor.id)?.ambient && carjack.state?.id !== actor.id) core.setControls(actor.id, controls);
     },
     fuelPort: id => createVehicleFuelPort(core, id),
+    /** B10: a car's fuel store and refuelling it. The vehicle core refuses unless the engine is off, the car stands and the fuel flap is open. */
+    fuel: {
+      state(id) { const fuel = core.state(id).fuel; return { amountL: fuel.amountL, capacityL: fuel.capacityL, kind: fuel.kind }; },
+      refill: (id, liters, kind) => core.refuel(id, liters, kind),
+      /** Why the car cannot be refuelled right now ('engine-on', 'moving', 'flap-closed'), or null when it can. */
+      blocked(id) {
+        const s = core.state(id), flap = core.definition(id).fuelFlap;
+        if (s.running) return 'engine-on';
+        if (Math.abs(s.speed) > 0.1) return 'moving';
+        return flap !== null && flap !== undefined && s.parts[flap].fraction < 0.8 ? 'flap-closed' : null;
+      },
+    },
     trace(from, to) {
       let hit = null;
       for (const car of cars) hit = nearestHit(hit, traceVehicle(from, to, car.state));
