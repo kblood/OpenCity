@@ -58,7 +58,8 @@ export async function createCityPhysics(city, { backend, tier }) {
   // camera reads only layout.chunks, so a post never pulls it in). Everything else in the street is the props system's.
   const posts = new Map();
   const signalBase = city.grid.curb;
-  const solidPosts = [...streetProps(city).bollards, ...signalPoles(city).map(({ x, z, tile }) => ({
+  const P1_NO_POLES = globalThis.location?.search?.includes('signalPoles=off'); // P1 EXPERIMENT, not for commit
+  const solidPosts = [...streetProps(city).bollards, ...(P1_NO_POLES ? [] : signalPoles(city)).map(({ x, z, tile }) => ({
     tile, center: [x, signalBase + SIGNAL_POLE.collider[1] / 2, z], size: SIGNAL_POLE.collider }))];
   for (const post of solidPosts) {
     if (!posts.has(post.tile)) posts.set(post.tile, []);

@@ -1,0 +1,27 @@
+{
+  "source": "GameSystems/extensions/anim-graph",
+  "gameSystemsCommit": "454d0137521fdcf68423132d8e4f531c60edb830",
+  "extensionCommit": "454d0137521fdcf68423132d8e4f531c60edb830",
+  "files": {
+    "action.js": "a6057a4fb4c53723761297549664a839784b5babf178bee0e81a2cb5b4d4c998",
+    "additive.js": "9c7fb3a72b00b958b0d2851a21da512584b2a2a3e5ff2ee71d2b9d14ba3b7789",
+    "approach.js": "d0b0e019706e16da5f748e38a3477c8792821b614c254db21b88c805d203bb15",
+    "clip.js": "ed0d2e2dc1e26ebe5d20e1af9bd0f7b542985d56fa55c9c4e66e581b99324734",
+    "graph.js": "1925328bd7c31415f6650c49c279796a5d61be569aac2fbcd0a687726afb7316",
+    "ik.js": "f39f6bb30129a9d3bbd5cd9bf5e09d6e4a485f7aee11a10bc85f18422ee5e6a1",
+    "index.js": "94d6bd971f64ad64b1e2f95b6ebb147a999d55abe76de532ad3b710a6f8a6621",
+    "inertial.js": "f936f60407c31f752fee8e799a0ceceb6b63a8f6f77ba11bf8be0f85fd06847f",
+    "keyed.js": "8179de6676b255f640e29a04639830a7ca66737eff17d0dbc43366687d0a1e0f",
+    "limits.js": "4ae57e3fd9bdaa5bbb84d1fa976349694497855b4c82620cbb4aa5fce7672f1d",
+    "masks.js": "36b6c49c7d128e2dfb76be30021868bfb3946815e4396b7f07f58d21ab775b29",
+    "math.js": "95d79e8dac19add4a169820b9c6966491d958f2591be12297ba1f8000a614cb1",
+    "nodes.js": "e0f20623c081b3cc74ab513968ab09982cf1eb0d94e7bec948c50b8fdef9d37d",
+    "pose.js": "e89a324c51a31423aac3c5508d564860c22e85b49c80f41254f6ea5ac78f67f4",
+    "skeleton.js": "5f9e6a918dba41eaddfc1a81e1fc43abad02573433c9168f7a48a5f25b57fefd",
+    "state-machine.js": "c37d8db7123a0d3d4ebffcab10a2a92986044c33d51bcd82c8a74bca2ab26f5e",
+    "three-binding.js": "4e4479b3aa906edf60ba189af866f2aa7e570d8b89f64ed4925ba9660e6b67ca",
+    "tiers.js": "84d92e11e84937aadb7a7d6ad2cf4ea05a671e5f06ca658658c9a1a577afa5ec",
+    "vehicle-actions.js": "417cb80adbf71bcdbb14805ee40d175bb0571e9ff88e03219273a561fb268afc",
+    "warp.js": "25d741b6c7ca641419cb3bfe863a5fbe16e0474cab5024deb0d7bd93f8024617"
+  }
+}
