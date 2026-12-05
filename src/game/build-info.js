@@ -9,15 +9,21 @@ export function buildLabel(info = build) {
   return [info.milestone, info.sha, info.date].filter(Boolean).join(' · ');
 }
 
+/** The small label element: "0.2 · 3f3d43c · 2026-12-05". */
+export function buildLabelElement(doc = document, info = build) {
+  const label = doc.createElement('small');
+  label.className = 'build-label';
+  label.textContent = buildLabel(info);
+  label.title = info.branch ? `${info.branch} · ${buildLabel(info)}` : buildLabel(info);
+  return label;
+}
+
 /** A small line under the OpenCity masthead. */
 export function mountBuildLabel(doc = document, info = build) {
   const host = doc.querySelector('.masthead');
   if (!host) return null;
-  const label = doc.createElement('small');
-  label.className = 'build-label';
+  const label = buildLabelElement(doc, info);
   label.id = 'build-label';
-  label.textContent = buildLabel(info);
-  label.title = info.branch ? `${info.branch} · ${buildLabel(info)}` : buildLabel(info);
   host.append(label);
   return label;
 }

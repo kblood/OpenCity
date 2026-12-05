@@ -183,6 +183,7 @@ kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1px solid
 
 /* R5: build label under the masthead and in the pause menu. */
 .masthead .build-label { display: block; margin-top: 4px; font: 600 0.62rem / 1.2 ui-monospace, Consolas, monospace; letter-spacing: 0.04em; color: #bdc9c5; white-space: nowrap; }
+.pause-menu nav .build-label { margin-left: auto; align-self: center; font: 600 0.68rem / 1.2 ui-monospace, Consolas, monospace; color: #bdc9c5; }
 .pause-menu .build-info { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: 0.72rem; color: #bdc9c5; }
 .pause-menu .build-info ul { margin: 6px 0 0; padding-left: 1.1rem; max-height: 9rem; overflow: auto; }
 .pause-menu .build-info li[data-done="false"] { opacity: 0.6; list-style: none; margin-left: -1.1rem; }
