@@ -901,6 +901,7 @@ async function start() {
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+          gunshot: combat.gunshot, resetAudioPeak: combat.resetAudioPeak, grantWeapon: id => combat.shop.grantWeapon(id),
           get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {
           const materials = new Set();

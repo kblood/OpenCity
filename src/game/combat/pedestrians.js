@@ -814,6 +814,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           if (!actor.guard || policeMelee()) continue;
           for (const action of actor.guard.intent.actions) {
             officerWeapons.action(actor, action, now);
+            // S1: police gunfire is heard through the same layered gunshots as the player's (sound/city.js).
+            if (action.type === 'fire' && action.origin) emit('npc:gunfire', { id: actor.id, source: 'police', sound: 'pistol',
+              position: [action.origin.x, action.origin.y, action.origin.z] });
             if (action.type !== 'fire' || Math.hypot(action.aim.x - action.target.x, action.aim.y - action.target.y,
               action.aim.z - action.target.z) > 1.45) continue;
             if (!blocked(action.origin, { ...context.observer, y: context.observer.y + 1.2 })) onDamagePlayer(8, 'police');

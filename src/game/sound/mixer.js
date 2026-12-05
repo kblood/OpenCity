@@ -3,6 +3,8 @@ import materials from '../../vendor/extensions/audio/sound_materials.json' with 
 import { generated, renderCue } from './synthesis.js';
 import { scannerBank, scannerSounds } from './scanner.js';
 import { requireVendor } from '../vendor-capabilities.js';
+import { createGunshotPlayer, createMasterLimiter } from '../../vendor/extensions/gunshot-audio/index.js';
+import weaponCatalog from '../../vendor/extensions/weapons/catalog.json' with { type: 'json' };
 
 const samples = ['footstep_concrete', 'footstep_grass', 'footstep_metal', 'footstep_wood',
   'contact_metal_hard', 'contact_metal_medium', 'contact_metal_light', 'contact_concrete_hard',
@@ -13,6 +15,12 @@ for (const key of samples) data.sounds[key] = { ...data.sounds[key], variants: 1
 for (const key of generated) data.sounds[key] = { variants: 1, gain: 1, gap: .025 };
 const generatedFiles = new Map(generated.map(key => [key + '_01.ogg', key]));
 const tiers = { MINIMAL: 'low', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
+const shotTiers = { MINIMAL: 'minimal', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
+// S1: gunfire cue keys -> gunshot sound kinds (extensions/gunshot-audio). A caller with a resolved weapon passes its own
+// `sound` ({ kind, loudness, profile }) instead. The procedural cue is the fallback until the banks are decoded.
+const shotCues = { shot: 'pistol', rifle: 'rifle', shotgun: 'shotgun', 'shot-suppressed': 'suppressed-pistol',
+  'rifle-suppressed': 'suppressed-rifle' };
+const gunshotURL = file => new URL('gunshot-audio/' + file, document.baseURI).href;
 const defaults = { master: .7, sfx: .8, vehicles: .65, weapons: .8, ambience: .32, ui: .7, voice: .65, radio: .6 };
 const volumeKey = 'opencity.sound';
 const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
@@ -21,30 +29,44 @@ export function createSound({ blocked, trace = false }) {
   const loadScanner = scannerBank();
   const levels = { ...defaults };
   let muted = false, disposed = false, ready = false, preload, duckUntil = 0, rays = 0, resume;
-  let listener = [0, 0, 0], loopTimer, analyser, meter, radioGain;
+  let listener = [0, 0, 0], loopTimer, analyser, meter, radioGain, master, shotGain, duckDepth = 1;
   try {
     const saved = JSON.parse(localStorage.getItem(volumeKey));
     for (const key in levels) if (Number.isFinite(saved?.levels?.[key])) levels[key] = clamp(saved.levels[key]);
     muted = saved?.muted === true;
   } catch { /* Storage can be disabled. */ }
 
-  // The test build measures the final mix: everything, including the radio, ends in this analyser.
-  const tap = trace ? context => {
-    if (!analyser) {
-      analyser = context.createAnalyser();
-      analyser.fftSize = 1024;
-      meter = new Float32Array(analyser.fftSize);
-      analyser.connect(context.destination);
+  // S1: everything (pool, gunshots, radio, voices) ends in one master limiter, so a firefight never clips. The test
+  // build measures the final mix after it: rms over the last 1024 samples, the peak over the last ~0.7 s.
+  const masterIn = context => {
+    if (master?.context !== context) {
+      const limiter = createMasterLimiter(context);
+      let tail = limiter.output;
+      if (trace) {
+        analyser = context.createAnalyser();
+        analyser.fftSize = 32768;
+        meter = new Float32Array(analyser.fftSize);
+        tail.connect(analyser);
+        tail = analyser;
+      }
+      tail.connect(context.destination);
+      master = { context, limiter };
     }
-    return analyser;
-  } : null;
+    return master.limiter.input;
+  };
+  const shots = createGunshotPlayer({ profiles: weaponCatalog.soundProfiles, quality: 'mid',
+    load: file => fetch(gunshotURL(file)).then(response => {
+      if (!response.ok) throw new Error('Gunshot fetch failed: ' + response.status);
+      return response.arrayBuffer();
+    }) });
+  let shotsReady = false;
   const pool = createAudioSystem({
     createContext() {
       const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       const context = new Context();
       return context;
     },
-    destination: tap,
+    destination: masterIn,
     busGains: Object.fromEntries(Object.entries(levels).filter(([bus]) => bus !== 'master')),
     filterAllTiers: true, stereoOnLow: true,
     data, quality: 'mid', masterGain: muted ? 0 : levels.master,
@@ -63,6 +85,7 @@ export function createSound({ blocked, trace = false }) {
     },
   });
   requireVendor('audio', pool);
+  requireVendor('gunshot-audio', shots);
   const active = new Map(), events = [];
   const routed = typeof pool.setBusGain === 'function';
   let duckTimer;
@@ -83,7 +106,11 @@ export function createSound({ blocked, trace = false }) {
   }
   function gainFor(bus, gain) {
     const duck = (pool.context?.currentTime ?? 0) < duckUntil && (bus === 'vehicles' || bus === 'ambience' || bus === 'radio');
-    return gain * levels[bus] * (duck ? .44 : 1);
+    return gain * levels[bus] * (duck ? duckDepth : 1);
+  }
+  // Gunshots bypass the pool (and its tier compressor) into the master limiter at master x weapons.
+  function refreshShots() {
+    if (shotGain) shotGain.gain.setTargetAtTime(muted ? 0 : levels.master * levels.weapons, shotGain.context.currentTime, .02);
   }
   // The radio streams around the voice pool, so it takes the master level and the mute itself.
   function refreshRadio() {
@@ -91,15 +118,21 @@ export function createSound({ blocked, trace = false }) {
   }
   function refreshBusLevels() {
     refreshRadio();
+    refreshShots();
     if (!routed) return;
     for (const bus in levels) if (bus !== 'master' && bus !== 'radio') pool.setBusGain(bus, gainFor(bus, 1));
   }
-  function duck() {
-    duckUntil = pool.context.currentTime + .28;
+  // C9 ducks vehicles, ambience and the radio under gunfire. S1: the player's own shot ducks deepest and longest so it
+  // punches through; a near NPC shot ducks lightly; a deeper duck is never cut short by a lighter one.
+  function duck(depth = .44, seconds = .28) {
+    const time = pool.context.currentTime;
+    if (time < duckUntil && duckDepth <= depth && duckUntil >= time + seconds) return;
+    duckDepth = time < duckUntil ? Math.min(duckDepth, depth) : depth;
+    duckUntil = Math.max(time < duckUntil ? duckUntil : 0, time + seconds);
     refreshBusLevels();
     if (!routed) return;
     clearTimeout(duckTimer);
-    duckTimer = setTimeout(() => { duckUntil = 0; refreshBusLevels(); }, 280);
+    duckTimer = setTimeout(() => { duckUntil = 0; duckDepth = 1; refreshBusLevels(); }, (duckUntil - time) * 1000);
   }
   function roomAt(position, entry) {
     if (!position || !blocked) return null;
@@ -121,11 +154,28 @@ export function createSound({ blocked, trace = false }) {
     if (events.length === 100) events.shift();
     events.push({ key, bus, gain, occluded: !!room, time: pool.context.currentTime });
   }
-  function play(key, { bus = 'weapons', gain = .55, position, priority = 4, rate = 1, minGap, sourceId } = {}) {
+  /**
+   * S1: one layered gunshot. `sound` is a resolved weapon sound ({ kind, loudness, profile }) or a kind ('pistol', 'rifle',
+   * 'suppressed-pistol', ...). No position: the listener fired it. Returns false when it did not play (not unlocked,
+   * muted, out of earshot, or its bank still loading).
+   */
+  function gunshot({ sound = 'pistol', position, own = !position, key = 'shot' } = {}) {
+    if (!audible() || !shotsReady) return false;
+    const at = position ? [position.x ?? position[0], position.y ?? position[1], position.z ?? position[2]] : null;
+    const room = at && !own ? roomAt(at) : null;
+    const mix = shots.fire({ sound, position: own ? null : at, own, occluded: !!room });
+    if (!mix) return false;
+    if (own) duck(.32, .36);
+    else if (mix.crack > .25) duck(.62, .2);
+    record(key, 'weapons', levels.weapons * Math.max(mix.crack, mix.tail), room);
+    return true;
+  }
+  function play(key, { bus = 'weapons', gain = .55, position, priority = 4, rate = 1, minGap, sourceId, sound } = {}) {
     if (!audible()) return false;
+    if (Object.hasOwn(shotCues, key) && gunshot({ sound: sound ?? shotCues[key], position, key })) return true;
     const room = roomAt(position), volume = gainFor(bus, gain);
     if (!volume || !pool.play(key, { position, room, gain: routed ? gain : volume, bus, priority, rate, minGap, sourceId })) return false;
-    if (key === 'shot' || key === 'rifle' || key === 'explosion') duck();
+    if (Object.hasOwn(shotCues, key) || key === 'explosion') duck();
     record(key, bus, volume, room);
     return true;
   }
@@ -147,13 +197,18 @@ export function createSound({ blocked, trace = false }) {
   function outputLevel() {
     if (!meter) return null;
     analyser.getFloatTimeDomainData(meter);
-    let sum = 0;
-    for (const value of meter) sum += value * value;
-    return Math.sqrt(sum / meter.length);
+    let sum = 0, peak = 0;
+    for (let i = meter.length - 1024; i < meter.length; i++) sum += meter[i] * meter[i];
+    for (const value of meter) peak = Math.max(peak, Math.abs(value));
+    outputPeak = Math.max(outputPeak, peak);
+    return Math.sqrt(sum / 1024);
   }
+  let outputPeak = 0;
   let voiceGain = null;
   return {
-    play, audible, preload: pool.preload,
+    play, gunshot, audible, preload: pool.preload,
+    /** S1: the space gunshot tails ring in ({ kind: 'street' | 'open' | 'indoor', take, gain }, from environment.js). */
+    setEnvironment: environment => shots.setEnvironment(environment),
     unlock() {
       if (disposed || globalThis.navigator?.userActivation?.isActive === false) return false;
       if (!resume && (!pool.context || pool.context.state !== 'running')) {
@@ -164,6 +219,13 @@ export function createSound({ blocked, trace = false }) {
               if (pool.context?.state !== 'running') stopAll();
             });
             preload = pool.preload([...generated, ...samples]).then(() => { ready = !disposed; });
+            const context = pool.context;
+            shotGain = context.createGain();
+            shotGain.gain.value = muted ? 0 : levels.master * levels.weapons;
+            shotGain.connect(masterIn(context));
+            shots.attach(context, shotGain);
+            // Every kind the catalog can fire and every tail: ~0.7 MB of Ogg, ~14 MB decoded, so no first shot falls back.
+            shots.preload(Object.keys(weaponCatalog.soundProfiles)).then(() => { shotsReady = !disposed; });
           }
         }).finally(() => { resume = null; });
       }
@@ -175,6 +237,7 @@ export function createSound({ blocked, trace = false }) {
       const limit = tier === 'MINIMAL' ? 8 : Infinity;
       if (next !== pool.quality) { stopAll(); pool.setQuality(next); }
       pool.setVoiceLimit(limit);
+      shots.setQuality(shotTiers[tier]);
     },
     /** The radio's output node, once the context is running: { context, input }. Null before the first gesture. */
     radioBus() {
@@ -183,7 +246,7 @@ export function createSound({ blocked, trace = false }) {
       if (radioGain?.context !== context) {
         radioGain = context.createGain();
         radioGain.gain.value = muted ? 0 : levels.master * levels.radio;
-        radioGain.connect(tap?.(context) ?? context.destination);
+        radioGain.connect(masterIn(context));
       }
       return { context, input: radioGain };
     },
@@ -193,7 +256,7 @@ export function createSound({ blocked, trace = false }) {
       if (disposed || !context || context.state !== 'running') return null;
       if (voiceGain?.context !== context) {
         voiceGain = context.createGain();
-        voiceGain.connect(analyser ?? context.destination);
+        voiceGain.connect(masterIn(context));
       }
       voiceGain.gain.value = muted ? 0 : levels.master * levels.voice;
       return { context, input: voiceGain };
@@ -201,6 +264,7 @@ export function createSound({ blocked, trace = false }) {
     setListener(position, forward, up) {
       listener = position;
       pool.setListener(...position, ...forward, ...up);
+      shots.setListener(position, forward, up);
       pool.setListenerRoom(0);
     },
     setVolume(bus, value) {
@@ -236,11 +300,14 @@ export function createSound({ blocked, trace = false }) {
     },
     step() { if (active.size && loopTimer === undefined) reap(); },
     stats: () => ({ ...pool.stats(), unlocked: pool.context?.state === 'running', ready, muted,
-      levels: { ...levels }, loops: pool.loopCount, rms: outputLevel(),
+      levels: { ...levels }, loops: pool.loopCount, rms: outputLevel(), peak: outputPeak,
+      gunshots: { ...shots.stats(), ready: shotsReady, reductionDb: master?.limiter.reduction() ?? 0 },
       audioTime: pool.context?.currentTime ?? 0, rays, events: events.slice(),
       loopState: trace ? [...active].filter(([, entry]) => entry.handle).map(([id, entry]) =>
         ({ id, key: entry.key, gain: entry.level, rate: entry.rate, occluded: !!entry.room })) : undefined,
     }),
-    dispose() { disposed = true; stopAll(); pool.dispose(); },
+    /** Test builds: the master peak since the last reset (linear), then reset it. */
+    resetPeak() { outputLevel(); const peak = outputPeak; outputPeak = 0; return peak; },
+    dispose() { disposed = true; stopAll(); shots.detach(); master?.limiter.dispose(); pool.dispose(); },
   };
 }

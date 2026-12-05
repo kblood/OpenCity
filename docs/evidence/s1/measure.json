@@ -1,0 +1,144 @@
+{
+  "firefight": {
+    "raw-mid": {
+      "peak": 1.07609224319458,
+      "peakDb": 0.6369900175616376,
+      "renderMs": 322.40000009536743,
+      "stats": {
+        "fired": 60,
+        "skipped": 0,
+        "culled": 0,
+        "stolen": 83,
+        "missing": 0,
+        "nodes": 0,
+        "fireMs": 14.599999904632568,
+        "maxFireMs": 1.0999999046325684,
+        "loadErrors": 0,
+        "live": 0,
+        "liveTails": 0,
+        "cached": 42,
+        "meanFireMs": 0.24333333174387614,
+        "environment": "street",
+        "tier": "mid"
+      },
+      "audioSeconds": 5
+    },
+    "raw-minimal": {
+      "peak": 0.9340659976005554,
+      "peakDb": -0.5924487413268781,
+      "renderMs": 472.5,
+      "stats": {
+        "fired": 60,
+        "skipped": 0,
+        "culled": 0,
+        "stolen": 90,
+        "missing": 0,
+        "nodes": 0,
+        "fireMs": 12.600000143051147,
+        "maxFireMs": 2.200000047683716,
+        "loadErrors": 0,
+        "live": 0,
+        "liveTails": 0,
+        "cached": 42,
+        "meanFireMs": 0.21000000238418579,
+        "environment": "street",
+        "tier": "minimal"
+      },
+      "audioSeconds": 5
+    },
+    "new-mid": {
+      "peak": 0.8285697102546692,
+      "peakDb": -1.6334189421085425,
+      "renderMs": 872.5999999046326,
+      "stats": {
+        "fired": 60,
+        "skipped": 0,
+        "culled": 0,
+        "stolen": 83,
+        "missing": 0,
+        "nodes": 0,
+        "fireMs": 15.700000047683716,
+        "maxFireMs": 1.2999999523162842,
+        "loadErrors": 0,
+        "live": 0,
+        "liveTails": 0,
+        "cached": 42,
+        "meanFireMs": 0.2616666674613953,
+        "environment": "street",
+        "tier": "mid"
+      },
+      "audioSeconds": 5
+    },
+    "new-minimal": {
+      "peak": 0.8098686933517456,
+      "peakDb": -1.83170777984453,
+      "renderMs": 510.7000000476837,
+      "stats": {
+        "fired": 60,
+        "skipped": 0,
+        "culled": 0,
+        "stolen": 90,
+        "missing": 0,
+        "nodes": 0,
+        "fireMs": 13,
+        "maxFireMs": 1.2999999523162842,
+        "loadErrors": 0,
+        "live": 0,
+        "liveTails": 0,
+        "cached": 42,
+        "meanFireMs": 0.21666666666666667,
+        "environment": "street",
+        "tier": "minimal"
+      },
+      "audioSeconds": 5
+    }
+  },
+  "cost": [
+    {
+      "tier": "high",
+      "mode": "new",
+      "live": 24,
+      "baseMs": 33.700000047683716,
+      "loadedMs": 3594.2000000476837,
+      "loadPerLiveShot": 0.014835416666666665,
+      "renderSeconds": 10
+    },
+    {
+      "tier": "mid",
+      "mode": "new",
+      "live": 24,
+      "baseMs": 26.59999990463257,
+      "loadedMs": 1757.7000000476837,
+      "loadPerLiveShot": 0.007212916667262714,
+      "renderSeconds": 10
+    },
+    {
+      "tier": "low",
+      "mode": "new",
+      "live": 24,
+      "baseMs": 26.5,
+      "loadedMs": 987.2000000476837,
+      "loadPerLiveShot": 0.004002916666865349,
+      "renderSeconds": 10
+    },
+    {
+      "tier": "minimal",
+      "mode": "new",
+      "live": 24,
+      "baseMs": 24.899999856948853,
+      "loadedMs": 995.7000000476837,
+      "loadPerLiveShot": 0.004045000000794729,
+      "renderSeconds": 10
+    },
+    {
+      "tier": "mid",
+      "mode": "old",
+      "live": 24,
+      "baseMs": 58,
+      "loadedMs": 243.10000014305115,
+      "loadPerLiveShot": 0.0007712500005960464,
+      "renderSeconds": 10
+    }
+  ],
+  "errors": []
+}

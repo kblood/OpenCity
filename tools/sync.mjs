@@ -41,7 +41,8 @@ const GAMESYSTEMS_REPO = 'https://github.com/kblood/GameSystems.git';
 const CHARACTER_CREATOR_REPO = 'https://github.com/kblood/CharacterCreator.git';
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout'];
+  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
+  'weapons', 'gunshot-audio'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
 // without crumple.js is the old radial dent (goal A3); anim-graph and humanoid without the joint limits are pre-A6b.
 const REQUIRED_FILES = {
@@ -147,8 +148,8 @@ async function sources() {
         + 'again: CI and clean clones fetch the locked commit from GitHub.');
     }
     // Uncommitted work in the synced paths: other lanes' WIP in the shared worktree. Only the synced extensions matter.
-    const synced = new Set([...EXTENSIONS.map(name => `extensions/${name}/`), 'export/vehicles/']);
-    const dirty = (git(gameSystems, 'status', '--porcelain', '--untracked-files=all', '--', 'extensions', 'export/vehicles') ?? '')
+    const synced = new Set([...EXTENSIONS.map(name => `extensions/${name}/`), 'export/vehicles/', 'audio/gunshots/']);
+    const dirty = (git(gameSystems, 'status', '--porcelain', '--untracked-files=all', '--', 'extensions', 'export/vehicles', 'audio/gunshots') ?? '')
       .split('\n').filter(Boolean).map(line => line.slice(3).replace(/^"|"$/g, ''))
       .filter(path => [...synced].some(prefix => path.startsWith(prefix)));
     if (dirty.length) {
@@ -295,6 +296,17 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
     { name: 'Vehicle sidecars', key: rel(vehicleSpecs), commit: vehicleCommit, to: vehicleSpecs, files: sidecars,
       contents: await readSource(reader, 'export/vehicles', sidecars), origin: 'GameSystems/export/vehicles' },
   );
+
+  // S1: the gunshot banks (CC0 procedural renders, listed with hashes in their licences.json) for extensions/gunshot-audio.
+  const gunshotAudio = join(root, 'public', 'gunshot-audio');
+  await assertOwned(gunshotAudio, roots);
+  const gunshotFiles = await reader.list('audio/gunshots');
+  if (!gunshotFiles.includes('licences.json')) {
+    throw new Error(`GameSystems audio/gunshots is missing or has no licences.json in ${reader.label}. Sync from GameSystems main.`);
+  }
+  copies.push({ name: 'Gunshot banks', key: rel(gunshotAudio), to: gunshotAudio, files: gunshotFiles,
+    commit: (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'audio/gunshots')) || rev,
+    contents: await readSource(reader, 'audio/gunshots', gunshotFiles), origin: 'GameSystems/audio/gunshots' });
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
   const cc = join(character, 'vendor', 'cc');
