@@ -2,6 +2,7 @@
   "name": "opencity",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "t6a:a:camera": "node scripts/t6a-a-camera.mjs",
