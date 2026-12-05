@@ -159,7 +159,7 @@ async function runTier(tier) {
     assert.match(run.checks.enterPrompt, /^F Get in$/);
     // An ATM.
     const [ax, ay, az] = atms[0];
-    await page.evaluate(([x, y, z]) => window.__opencity.player.teleport({ position: [x, y + 0.05, z + 1.4], yaw: Math.PI }), [ax, ay, az]);
+    await page.evaluate(([x, y, z]) => window.__opencity.player.teleport({ position: [x, y + 0.05, z - 1.2], yaw: 0 }), [ax, ay, az]); // its front faces -z (shops.js)
     await wait(() => /ATM/.test(document.querySelector('.wallet-prompt')?.innerText ?? '') || /ATM/.test(document.querySelector('.biz-prompt')?.innerText ?? ''), 8000)
       .catch(() => {});
     run.checks.atmPrompt = (await text('.wallet-prompt')) ?? (await text('.biz-prompt'));
