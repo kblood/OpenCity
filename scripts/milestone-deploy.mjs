@@ -15,7 +15,7 @@
 // <DEPLOY_REMOTE_BASE>/OpenCity/play/ (OPENCITY_REMOTE_DIR replaces "OpenCity"). A failed step keeps the previous deploy.
 // Records: <main checkout>/test-results/milestones/<ver>/<sha>.json (OPENCITY_MILESTONE_HOME moves them).
 import { spawn, spawnSync } from 'node:child_process';
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -286,7 +286,8 @@ export async function main(argv = process.argv.slice(2)) {
     if (flags.has('--detach')) {
       mkdirSync(home(), { recursive: true });
       const logFile = join(home(), 'watch.log');
-      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--watch'], { detached: true, stdio: ['ignore', createWriteStream(logFile, { flags: 'a' }), createWriteStream(logFile, { flags: 'a' })], windowsHide: true, cwd: here });
+      const logFd = openSync(logFile, 'a');
+      const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--watch'], { detached: true, stdio: ['ignore', logFd, logFd], windowsHide: true, cwd: here });
       child.unref();
       console.log(`watcher started in the background (pid ${child.pid}); log ${logFile}; stop with: node scripts/milestone-deploy.mjs --stop`);
       return 0;
