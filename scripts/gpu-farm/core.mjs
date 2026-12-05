@@ -42,8 +42,13 @@ export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job 
 export const RUNNER_LOST_MS = 120_000; // silent this long: the broker alerts and gpu-run warns
 export const JOB_TTL_MS = 24 * 3600_000;
 // A client polls its job every second. A queued or running job whose client has been silent this long (killed, even
-// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody.
-export const CLIENT_STALE_MS = 120_000;
+// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody. Five
+// minutes, not two: a PC paging hard stalls the broker and its clients together for minutes (2026-12-05), and a
+// client's retries must outlast that.
+export const CLIENT_STALE_MS = 5 * 60_000;
+// The broker reaps every 15 s. A longer gap between reaps means the broker itself was not running (the PC stalled or
+// slept): nobody could poll or heartbeat meanwhile, so that silence is not held against clients or runners.
+export const REAP_STALL_MS = 60_000;
 
 // ---------------------------------------------------------------- repos
 // The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
@@ -508,9 +513,24 @@ export class JobQueue {
       .map(runner => ({ machine: runner.machine, gpu: runner.gpu, lastSeen: runner.lastSeen, silentS: Math.round((this.now() - runner.lastSeen) / 1000) }));
   }
 
-  /** Requeues claims whose runner went quiet (twice at most), and forgets finished jobs after a day. */
+  /**
+   * Cancels jobs whose client went quiet, requeues claims whose runner went quiet (twice at most), and forgets finished
+   * jobs after a day. After a gap of REAP_STALL_MS between reaps (the broker was not running), first gives every live
+   * client and runner a fresh grace period: their polls and heartbeats could not get through either.
+   */
   reap() {
     let changed = false;
+    const stalledFor = this.lastReap ? this.now() - this.lastReap : 0;
+    this.lastReap = this.now();
+    if (stalledFor > REAP_STALL_MS) {
+      for (const job of this.jobs.values()) {
+        if (!['pending', 'claimed'].includes(job.status)) continue;
+        job.clientSeen = Math.max(job.clientSeen ?? 0, this.now());
+        if (job.status === 'claimed') job.lastBeat = Math.max(job.lastBeat ?? 0, this.now());
+      }
+      this.lastStall = { at: this.now(), ms: stalledFor };
+      this.stallCount = (this.stallCount ?? 0) + 1;
+    }
     for (const job of this.jobs.values()) {
       if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
         this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });
