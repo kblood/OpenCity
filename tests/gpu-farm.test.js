@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, safeResultPath, shouldYield, splitSteps, validateSteps,
+  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, safeResultPath, shouldYield,
+  splitSteps, validateSteps,
 } from '../scripts/gpu-farm/core.mjs';
 
 const sha = 'a'.repeat(40);
@@ -68,6 +69,16 @@ test('gpu classes and the shared-GPU yield', () => {
   assert.equal(shouldYield({ apps, util: 5, ownPids: new Set([1234]) }), null);
   assert.match(shouldYield({ apps: [], util: 85 }), /busy/);
   assert.equal(shouldYield({ apps: [{ pid: 1, mb: 400 }], util: 3 }), null);
+});
+
+test('renderer check: the label must match what Chrome drew on', () => {
+  const igpu = 'ANGLE (AMD, AMD Radeon Graphics (radeonsi raphael_mendocino LLVM 20.1.2), OpenGL ES 3.2)';
+  const log = `r1: booted {"quality":"MEDIUM","renderer":"${igpu}"}\nx\nr1: booted {"renderer":"${igpu}"}\n`;
+  assert.deepEqual(renderersIn(log), [igpu]);
+  assert.deepEqual(rendererMismatch('AMD Radeon RX 7900 XTX (radeonsi)', renderersIn(log)), [igpu]);
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', ['ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11)']), null);
+  assert.equal(rendererMismatch('AMD Radeon Graphics (Raphael iGPU)', [igpu]), null); // no model number: cannot tell
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', []), null);
 });
 
 test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => {

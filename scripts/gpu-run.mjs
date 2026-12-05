@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
-import { gpuMatches, safeResultPath, splitSteps, validateSteps } from './gpu-farm/core.mjs';
+import { gpuMatches, rendererMismatch, renderersIn, safeResultPath, splitSteps, validateSteps } from './gpu-farm/core.mjs';
 import { call, loadConfig } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -263,9 +263,13 @@ export async function gpuRun(command, { root = here, options = {} } = {}) {
   mkdirSync(join(root, 'test-results', 'gpu-farm'), { recursive: true });
   writeFileSync(join(root, 'test-results', 'gpu-farm', `${id}.log`), fullLog);
   const code = job.status === 'done' ? 0 : job.exitCode ?? 1;
+  // `gpu` is the runner's label; `renderers` is what Chrome reported, which is what a bench number actually measured.
+  const renderers = renderersIn(fullLog);
+  const mismatch = rendererMismatch(job.gpu, renderers);
+  if (mismatch) log(`WARNING: ${job.ranOn} is labelled "${job.gpu}" but Chrome rendered on ${mismatch.join(' | ')}`);
   writeFileSync(join(root, 'test-results', 'gpu-farm', `${id}.json`), JSON.stringify({ job: id, machine: job.ranOn, gpu: job.gpu,
-    driver: job.driver, where: 'farm', ref: pushed.ref, sha: pushed.sha, command, exitCode: code, error: job.error,
-    durationMs: job.durationMs, files: job.files, finished: new Date().toISOString() }, null, 2));
+    renderers, rendererMismatch: Boolean(mismatch), driver: job.driver, where: 'farm', ref: pushed.ref, sha: pushed.sha, command,
+    exitCode: code, error: job.error, durationMs: job.durationMs, files: job.files, finished: new Date().toISOString() }, null, 2));
   await call(config, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {});
   cleanup();
   log(`job ${id} ran on ${job.ranOn} (${job.gpu}): exit ${code}${job.error ? ` (${job.error})` : ''}; ${copied} result files copied; ` +

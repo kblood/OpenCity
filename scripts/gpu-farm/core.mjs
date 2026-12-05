@@ -122,6 +122,22 @@ const squash = text => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, ''
 /** `gpu-class=5090` matches "NVIDIA GeForce RTX 5090"; `3080ti` matches "... RTX 3080 Ti". */
 export const gpuMatches = (gpuName, gpuClass) => !gpuClass || squash(gpuName).includes(squash(gpuClass));
 
+/** The WebGL renderer strings the smokes logged ("renderer":"ANGLE (...)"), deduplicated. What Chrome really drew on. */
+export function renderersIn(logText = '') {
+  return [...new Set([...String(logText).matchAll(/"renderer"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(match => match[1]))];
+}
+
+/**
+ * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, ...)
+ * with each renderer; null when it cannot tell (no renderer logged, or a label without a model number).
+ */
+export function rendererMismatch(gpuLabel, renderers) {
+  const model = /\b(\d{4})\b/.exec(gpuLabel ?? '')?.[1];
+  if (!model || !renderers.length) return null;
+  const off = renderers.filter(renderer => !renderer.includes(model));
+  return off.length ? off : null;
+}
+
 /**
  * Should an idle runner leave the GPU alone? `apps` is nvidia-smi compute apps [{ pid, mb }], `util` the GPU utilisation
  * in percent. Another program (the Mint TTS job) holding VRAM or keeping the GPU busy means yield.

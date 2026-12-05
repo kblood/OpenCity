@@ -60,7 +60,7 @@ the build you just made, put both in one job: `-- npx vite build '&&' node scrip
 | Option | Effect |
 |---|---|
 | `--machine=DESKTOP-N09QOSU` | Run on that machine only. This PC's hostname means here. |
-| `--gpu-class=5090` | Run on a GPU whose name contains the text (`3080ti`, `5090`, `igpu`). |
+| `--gpu-class=5090` | Run on a GPU whose name contains the text (`3080ti`, `5090`, `7900xtx`). |
 | `--same-machine-as=<job>` | Run on the machine that ran an earlier job. Use it for before/after and A/B pairs. |
 | `--any-machine` | Let a bench go anywhere. |
 | `--local` / `--remote` | Never leave this PC / never run here. |
@@ -69,8 +69,13 @@ the build you just made, put both in one job: `-- npx vite build '&&' node scrip
 **Benches stay on this PC by default.** A command matching `bench|soak|scratch-ab|-ab-|profile` is pinned to this PC,
 so new numbers stay comparable with the 3080 Ti history. Any A/B or before/after pair must run on one machine. Either
 put both halves in one job (`build A && bench A && build B && bench B`), or run the second half with
-`--same-machine-as=<first job id>`. Never compare numbers from two GPUs; the `machine` and `gpu` fields in each
-`test-results/gpu-farm/<job>.json` show where a run happened.
+`--same-machine-as=<first job id>`. All three GPUs may bench (`--machine=` or `--gpu-class=` moves a bench off this
+PC), but never compare numbers from two GPUs.
+
+Each `test-results/gpu-farm/<job>.json` records where a run happened: `machine`, `gpu` (the runner's label), and
+`renderers`, the WebGL renderer strings Chrome logged. A bench measured whatever is in `renderers`. If the label's
+model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WARNING and sets
+`rendererMismatch: true`. That is how a runner that silently fell back to another GPU shows up.
 
 ## Machines
 
@@ -78,13 +83,25 @@ put both halves in one job (`build A && bench A && build B && bench B`), or run 
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner. Checkout `C:\LLM\gpu-farm\work`, runner code `C:\LLM\gpu-farm\OpenCity`. |
-| Mint2026 (Linux Mint) | Ryzen iGPU (radeonsi); the RX 7900 XTX is busy | Functional-smoke runner. Shared with voice generation and a resident llama.cpp server. Backs off while the XTX is busy. Steps run at `nice 10`. Never use it for benches (`--gpu-class=5090` or the default bench pin). |
+| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Full runner, smokes and benches. Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
-**Mint renders on the iGPU, not the 7900 XTX.** The llama.cpp server holds about 24 GB of the XTX's VRAM. Headless
-Chrome on the XTX (ANGLE on Vulkan) boots, then renders a white scene and loses its WebGL context. ANGLE on OpenGL ES
-(`--use-gl=angle --use-angle=gl-egl`) picks the Ryzen integrated GPU, where r1 passes. Functional smokes are fine
-there; frame times are not comparable with the NVIDIA cards. If the XTX is ever free, switch Mint's `chromeArgs` to
-`--use-angle=vulkan --enable-features=Vulkan` and its `gpu` name back.
+**Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
+--enable-features=Vulkan`; Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
+Two things here are not obvious:
+- **Headless Chrome on ANGLE GL/EGL ignores `DRI_PRIME` and `--render-node-override`.** It always picks the Ryzen
+  iGPU (`raphael_mendocino`).
+- **Bonsai, the local llama.cpp model, is stopped (2026-12-05) to free the XTX.** Its supervisor
+  (`aicc-llamacpp-supervisor`, a `systemd --user` unit that loads Bonsai onto the XTX on demand) is disabled.
+  - Bring it back with `systemctl --user enable --now aicc-llamacpp-supervisor.service`.
+  - The runner then yields while Bonsai holds VRAM (`yield.baselineMb` is the idle XTX, about 30 MB; `vramMb` 4000).
+  - Ollama still runs and loads its models on demand; the runner yields to it the same way.
+
+The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
+functional smokes only.
+
+The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
+`chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
+change.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
@@ -126,9 +143,9 @@ never asked for anything. A job that is already running is not interrupted; it i
   "checkout": "<a folder for the job checkout>",
   "chrome": "<chrome or chromium binary>",
   "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],   // Linux only
-  "env": { "DISPLAY": ":0" },                                         // optional, Linux
-  "gpu": "AMD Radeon RX 7900 XTX",                                    // optional name override (no nvidia-smi)
-  "yield": { "baselineMb": 1500, "vramMb": 2000, "util": 30, "quietSeconds": 120 },
+  "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
+  "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
+  "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
   "nice": 10,
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
