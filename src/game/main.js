@@ -6,6 +6,8 @@ import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
+import { reserveBusinessLots } from './business/lots.js';
+import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
@@ -16,6 +18,7 @@ import { vehicleModel } from './vehicles/catalog.js';
 import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
+import { createSocialLayer } from './social/index.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
@@ -28,10 +31,14 @@ import { createGamepad } from './navigation/gamepad.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
+import { mountTransit } from './transit/index.js';
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
+import { createCityWater } from './water/index.js';
+import { applySites, createCityBuildings } from './buildings/index.js';
+import { createAnimals } from './animals/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
@@ -70,6 +77,9 @@ async function start() {
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  const buildingsOn = params.get('buildings') !== 'off';
+  if (buildingsOn) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
+  reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -134,9 +144,14 @@ async function start() {
   const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let water = null; // C15: the city's water (water/index.js)
+  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt, transit;
+  let social = null;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
+  let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
+  let buildings = null;
+  let animals = null;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
     amount => activityProgress.add('earned', amount));
@@ -157,8 +172,8 @@ async function start() {
   let onFrame = frame;
   let unprofiledFrame;
   let shadowDraw = null;
-  const shadowFocus = new THREE.Vector2(Infinity, Infinity);
   const shadowDirection = new THREE.Vector3();
+  const shadowFocus = new THREE.Vector2(Infinity, Infinity);
   let sunShadowLive = false;
 
   async function setPerf() {
@@ -213,9 +228,15 @@ async function start() {
     vehicles.updateLOD(vehicles.target, tier);
     scheduler.setQuality(tier);
     life.setQuality(tier);
+    social?.setQuality(tier);
     economy?.setQuality(tier);
+    businesses?.setQuality(tier);
     recording?.setTier(tier);
     props?.setTier(tier);
+    water?.setTier(tier.toLowerCase());
+    buildings?.setQuality(tier, settings.distance);
+    animals?.setQuality(tier);
+    transit?.setQuality(tier);
     resize();
   }
 
@@ -289,6 +310,7 @@ async function start() {
       dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
     navigationHud?.draw(now, level);
     combat.render(dt);
+    animals?.render(dt);
     renderVisibility.update();
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
@@ -345,6 +367,7 @@ async function start() {
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
     timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
+    water?.render(dt, now);
     cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
@@ -381,19 +404,24 @@ async function start() {
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
     recordingTime = now;
-    navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
     timeWeather.tick(now);
+    navigation.update(now, vehicles.target, level, life.navigation, vehicles.driver ? vehicles.heading : undefined);
     if (economy?.arresting) input.clear();
     const movedOnFoot = !vehicles.driving && player.readInput();
     const lifeChanged = life.tick(now / 1000, { observer: (test && life.observerOverride()) || vehicles.target, enabled: ambientEnabled, density: timeWeather.density, rain: timeWeather.rain,
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty, legacyRender,
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
+    social?.frame(now / 1000);
+    transit?.tick(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
+    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
+    if (buildings?.tick(now, input.locked && !spectator)) { dirty = true; wake(); }
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
-    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active;
+    const animalsChanged = animals?.tick(now / 1000, { running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead });
+    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active || Boolean(water?.active);
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
@@ -407,6 +435,7 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
+    const waterChanged = water?.tick(now) ?? false;
     const activityChanged = activities?.tick(now, !spectator && (input.locked || gamepad?.using), QUALITY_NAMES[level]);
 
     if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
@@ -417,15 +446,15 @@ async function start() {
       input.takeLook(vehicleLook);
       movedInVehicle = vehicleOrbit.update(now, drive.speed, vehicleLook, input.lookBack);
     }
-    const active = player.active || player.settling || vehicles.active || combat.continuous;
+    const active = player.active || player.settling || vehicles.active || combat.continuous || Boolean(water?.active);
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
-      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity);
+      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(animals?.visualActivity) || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
-      : Math.max(combat.idleHz, life.idleHz);
+      : Math.max(combat.idleHz, life.idleHz, water?.idleHz ?? 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
-    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || combatChanged || activityChanged ||
-        movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
+    const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged || waterChanged;
+    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
+        animalsChanged || movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     recordingTime = undefined;
@@ -541,9 +570,15 @@ async function start() {
     }
     if (!combat || combat.dead || economy?.arresting) return;
     try {
+      if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
+      if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
+      if (transit?.job(code)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (buildings?.action(code)) { dirty = true; wake(); return; }
+      if (animals?.action(code)) { dirty = true; wake(); return; }
+      if (social?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -578,10 +613,14 @@ async function start() {
     clearTimeout(messageTimer);
     missions?.dispose();
     activities?.dispose();
+    transit?.dispose();
     input.dispose();
     navigationHud?.dispose();
     navigation.dispose();
     economy?.dispose();
+    buildings?.dispose();
+    businesses?.dispose();
+    social?.dispose();
     life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
@@ -590,9 +629,11 @@ async function start() {
     player?.dispose();
     host.dispose();
     physics.dispose();
+    water?.dispose();
     timeWeather.dispose();
     beams.dispose();
     props?.dispose();
+    animals?.dispose();
     cityView.dispose();
     sun.shadow.dispose();
     renderer.dispose();
@@ -626,13 +667,14 @@ async function start() {
     });
     playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
-      timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
+      timeWeather, activities: activityProgress,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
       compile: root => prepareRoot(renderer, scene, camera, root),
       stepWorld(dt) {
+        water?.beforeStep(dt);
         player.beforeStep();
         physics.adapter.stepFixed(dt);
         player.afterStep();
@@ -640,25 +682,43 @@ async function start() {
       },
     });
     combat = await createCombat({
-      rain: () => timeWeather.rain,
       camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: (id, jaywalk) => life?.canCross(id, jaywalk),
       wanted: () => life?.wanted.stars ?? 0,
       gamepadActive: () => Boolean(gamepad?.using),
+      rain: () => timeWeather.rain,
       spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options), gameTime,
     });
     vehicles.setInventory(combat.inventory);
+    // C15: the sea, harbour, canal and park water: cars float and sink, the player swims (docs/C15_WATER_NOTES.md).
+    if (city.water && params.get('water') !== 'off') {
+      water = createCityWater({ city, scene, camera, renderer, adapter: physics.adapter, emit: host.emit,
+        tier: QUALITY_NAMES[level].toLowerCase(), timeWeather, sun, vehicles });
+      player.setWater(water.swim);
+    }
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
+    if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
+      subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+    social?.setRain(() => timeWeather.rain);
+    social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
+    // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
+    if (params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+      parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
+      aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
+      hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
+      signal: events.signal });
     recording = createReplayRecording({ vehicles, pedestrians: combat.pedestrians, player, burning: combat.replayFire,
       timing: Boolean(test) || params.get('debug') === '1' });
     captureSubscriptions.push(
@@ -681,6 +741,15 @@ async function start() {
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
+    businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+      input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
+      subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
+    // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
+    if (buildingsOn && city.buildingSites?.length) {
+      buildings = createCityBuildings({ scene, city, physics, vehicles, host, wallet, parent: elements.game, message: vehicleMessage,
+        pause: pauseGameplay, timeWeather, life, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), test });
+      buildings.setQuality(QUALITY_NAMES[level], settings.distance);
+    }
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
@@ -710,6 +779,8 @@ async function start() {
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
+    transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,
@@ -732,8 +803,11 @@ async function start() {
     await timeWeather.attachHost(host);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await timeWeather.prewarm(renderer, camera);
-    await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
+    await water?.prewarm();
+    await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal);
     economy.publishLocations();
+    buildings?.publishLocations();
+    businesses.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
     // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
@@ -751,6 +825,8 @@ async function start() {
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
+      scenarios.api.social = { stats: () => social?.stats(), debug: () => social?.debug(), act: code => social?.action(code),
+        converse: (id, other) => social?.converse(id, other) };
       if (telemetry) scenarios.api.cityLoop = {
         start() {
           spectator = { since: performance.now(), focus: null };
@@ -767,6 +843,10 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
+      scenarios.api.animals = { debug: () => animals?.debug(), act: code => animals?.action(code) ?? false,
+        place: options => animals.place(options), clear: options => animals.clear(options) };
+      scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
@@ -854,13 +934,15 @@ async function start() {
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE, weather: timeWeather,
-        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
+        animals: () => animals?.debug(),
+        water: water && { inspect: water.inspect, world: water.world },
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => activationReady,

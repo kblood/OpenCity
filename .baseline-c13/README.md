@@ -1,0 +1,94 @@
+# OpenCity
+
+OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, traffic, police and four drivable car models (Aster sedan, Vireo coupe, Mote hatch, Halden SUV), four quality tiers, and a local driving quick-save slot.
+
+## Run and test
+
+Use Node.js 24 and keep the two source checkouts beside OpenCity. The Contracts checkout must already contain its synced CharacterCreator files.
+
+| Environment variable | Default |
+|---|---|
+| `GAMESYSTEMS_DIR` | `../temp/gs-main` if present, otherwise `../GameSystems` |
+| `CONTRACTS_DIR` | `../NightfallContractsWebXR-interaction` |
+| `CHROME_PATH` | Auto-detected Chrome or Edge for the browser smoke |
+
+```sh
+npm install
+npm run dev                 # Sync, then start Vite at http://localhost:5173/
+npm test                    # Run the city, quality, driving and combat unit tests
+npm run build               # Sync, then build dist/
+npm run test:browser        # Test that build and write test-results/opencity/
+npm run sync -- --check     # Compare generated copies against their sources without writes
+```
+
+Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`. Until GameSystems promotes the melee and joint-limit branches, sync falls back to `../temp/gs-melee` for `melee`, `anim-graph`, and the humanoid joint-limit profile. Set `GAMESYSTEMS_MELEE_DIR` to override that fallback.
+
+`npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each extension has a generated `SYNCED.json` with its source revision and file hashes. The tool checks the game's relative import graph, including transitive imports, and copies the Aster sedan assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts. The generated copies and browser results are Git-ignored.
+
+## Controls
+
+Press Esc for the pause map. Click to set a waypoint, drag to pan, and scroll to zoom. The minimap shows the GPS route. High and Medium also draw it on the road. Use Settings for quality, sound, camera and HUD preferences, and Controls to rebind keys.
+
+Press **V** or choose **Crash replay** in the pause menu to watch the last 20 seconds on Low, Medium or High. Scrub or play at 0.25×, 0.5× or 1×. Drag to orbit and scroll to zoom, or switch to chase or free camera.
+
+Press **Z** or choose **Photo mode** to freeze the scene. Drag to look, use **WASD** to move, **Q** and **E** to descend and rise, and **Shift** to move faster. Set field of view, roll and exposure, or enable depth of field on High and Medium. **Save PNG** downloads the scene without the interface.
+
+With a standard gamepad, use the left stick to move or steer and the right stick to look. On foot, LT blocks with fists or aims with a firearm, and RT punches or fires. In a car, LT brakes and RT accelerates. A jumps or handbrakes, X enters or exits, Y reloads, LB switches weapons and RB operates vehicle panels. Menu opens the pause screen. Use the D-pad to focus options, A to select, and B to go back.
+
+- Aim a firearm at a civilian with right mouse, or press **U** within reach, to demand their wallet. A recent punch prioritizes that civilian for an unarmed demand. Walk over cash to collect it.
+- Aim at the Wren Corner Market clerk to start a holdup. Keep aiming for the full bag or press **U** to rush.
+- Press **J** at a Quay Credit ATM to move money between cash and bank. Walk up to the Wren Corner Market counter for first aid or a vest, or the Latch & Lead counter for weapons and ammunition.
+- Stop inside Slant Motor Works and press **J** to repair the car or choose a new paint colour outside police sight. **U** still buys the garage's quick respray.
+- Use **J** at the Wren Flat sales desk to buy a car. Alternatively, stop inside the Wren Flat bay and press **J** from the driver's seat to claim a car. Park your car in the bay and get out. Return to the desk to sell it with an empty trunk.
+- Cash, bank balance, shop purchases and your car save with **K** / **L** and Wren Flat slots.
+
+| Input | Action |
+|---|---|
+| Click the button or city view | Capture the mouse |
+| Mouse | Orbit the camera on foot or in a car. The seated view recenters after a short pause. |
+| W, A, S, D | Move relative to the camera |
+| Shift | Sprint |
+| Space | Jump |
+| Left mouse with fists | Punch. Follow-up presses chain jab, cross, and hook. |
+| Hold right mouse with fists / . (period) | Block and soft-lock / switch targets while blocking |
+| N / , (comma) | Kick / sidestep (hold A or D to choose the side) |
+| I with a firearm / C with fists | Pistol-whip / takedown on a downed opponent |
+| Hold right mouse, then left mouse with a firearm | Aim over the shoulder and fire |
+| 1 / 2 / 3 or mouse wheel | Select Kestrel, Tern after purchase, or fists (the starting slot) |
+| R on foot | Reload |
+| B | Switch the Tern between semi and auto |
+| F | Enter a nearby car (driver seat), or exit when stopped. At an occupied car, F at any occupied door drags that occupant out (the others climb out and run); from the front passenger door you slide to the wheel, from a rear door you stay outside. |
+| Hold F while driving | Bail out of a moving car (about 0.4 s). Landing above jogging pace hurts. A short tap at speed only shows the hint. |
+| Shift+F | Enter a nearby car's passenger seat |
+| E | Open or close the nearest door, hood or trunk |
+| X / T | With the trunk open: store / take reserve ammo |
+| G | Right a flipped car |
+| W or ↑ while driving | Accelerate (brakes first while rolling backwards) |
+| S or ↓ while driving | Brake; keep holding below ~1 m/s (3.6 km/h) to reverse |
+| A/D or ←/→ while driving | Steer |
+| R while driving | Same as S (brake, then reverse) |
+| Space while driving | Handbrake |
+| Hold C while seated | Look back, then return to the previous view on release |
+| K / L | Quick-save / quick-load this city seed |
+| O | Open contacts, save to the active slot, or open the map |
+| J | Start or retry a mission, use shops and ATMs, or interact at Wren Flat |
+| Esc | Release the mouse |
+| Q | Cycle HIGH → MEDIUM → LOW → MINIMAL |
+
+Open the phone with **O** to call Iona Vale, Neri Moss, Mara Silt, or courier dispatcher Pax Reed.
+Amber coronas also start jobs. Follow the objective marker and GPS. Press **J** after a mission failure
+to restore its latest objective checkpoint. Mission payouts and completion are autosaved in the active slot.
+At **Wren Flat** northwest of the plaza, the blue ring opens three numbered save slots and
+the violet ring advances the city clock by six hours.
+
+- **Shift+J** starts or ends a taxi shift from the driver's seat of a car with a free front passenger seat. Follow the taxi marker, stop by the hailer, and wait for them to get in. Stop again at the destination. Fast, clean trips earn a tip, and consecutive fares earn a streak bonus.
+- Press **J** on foot at **Quay Medical (+)** or **Slate Fire & Rescue (F)** to request a service vehicle. Enter its driver seat and press **Shift+J** to start or end the shift. For paramedic work, stop near the patient, wait for loading, and stop at the hospital drop-off **(H)**. For firefighter work, stop within hose range of the burning car before it spreads. Completed levels pay cash and start another call. The pause menu's **Stats** tab tracks both services.
+- **J** enters **Survey Mile** or **Foundry Dash** from the driver's seat at the blue race grid. Line up facing the course and wait for the countdown. Pass each checkpoint in order. **J** leaves the race, and you can return to the grid to try again.
+- Approach the orange stunt ramps straight at **40 km/h or more** and land upright beyond the ramp. Walk over violet atlas tabs in the alleys to collect them. The minimap shows nearby tabs.
+- The pause menu's **Stats** tab tracks travel, thefts, jumps, wins, fares, earnings and atlas tabs. **K** / **L** and Wren Flat slots save that progress.
+
+Use `?quality=high|medium|low|minimal` to choose a starting tier. MEDIUM is the default. `?seed=1704` selects the default city seed. The FPS readout counts game renders and drops to zero when LOW or MINIMAL sleeps. `?debug=1` exposes the controller and frame counters used by the smoke.
+
+Walk over gold ammo packs to replenish your reserves. The nearest hospital restores health and armor after death.
+
+See the [phase plan](docs/PLAN.md), [P0 implementation notes](docs/P0_NOTES.md), [P2 driving notes](docs/P2_NOTES.md), and [P3 combat notes](docs/P3_NOTES.md), [P5 vehicle notes](docs/P5_NOTES.md), [test scenarios](docs/TEST_SCENARIOS.md) for measurements and integration contracts.

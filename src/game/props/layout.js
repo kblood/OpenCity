@@ -95,9 +95,12 @@ export function streetProps(city) {
       const pick = () => EDGES[Math.floor(random() * 4)];
       const sign = () => random() < 0.5 ? -1 : 1;
       const clear = (x, z, radius) => !(block.trees ?? []).some(tree => Math.hypot(tree.x - x, tree.z - z) < radius);
+      // B9 building sites keep their lots and driveways free. A skipped prop still takes its number, so ids elsewhere stay put.
+      const onSite = (x, z) => (block.siteClear ?? []).some(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1]);
       const place = (kind, edge, inset, along, radius = 0.9) => {
         const [x, z] = at(edge, inset, along);
-        if (clear(x, z, radius)) push(kind, x, z, yawOf(edge.n), entry.key);
+        if (onSite(x, z)) counts[kind] = (counts[kind] ?? 0) + 1;
+        else if (clear(x, z, radius)) push(kind, x, z, yawOf(edge.n), entry.key);
       };
       const district = block.district ?? 'downtown';
 
@@ -113,6 +116,7 @@ export function streetProps(city) {
         for (const edge of [pick(), pick()]) for (const along of [-13.2, 13.2]) {
           const [x, z] = at(edge, 0.4, along);
           if (!clear(x, z, 0.8)) continue;
+          if (onSite(x, z)) { counts.bollard = (counts.bollard ?? 0) + 1; continue; }
           const prop = push('bollard', x, z, yawOf(edge.n), entry.key);
           bollards.push({ tile: entry.key, center: [x, curb + 0.45, z], size: [0.32, 0.9, 0.32], id: prop.id });
         }
