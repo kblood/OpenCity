@@ -209,7 +209,7 @@ try {
   await snap('wren-purchased');
   await enter(id);
   await driveInto(id, respray, 1);
-  await prompt('Repair / Respray');
+  await prompt('Repair or respray');
   await money('damageCar', id);
   await wait(id => window.__opencityTest.car(id).tires.FL.state !== 'intact', id);
   const damaged = await wheelAndPaint(id);
@@ -230,7 +230,7 @@ try {
   assert.equal(repaired.paint, damaged.paint);
   await back();
   await money('grantCash', 120);
-  await prompt('Repair / Respray');
+  await prompt('Repair or respray');
   await shopTitle('Slant Motor Works');
   await money('wanted', 1, { x: respray[0] + 29, y: respray[1], z: respray[2] });
   assert.equal((await fixture('wanted')).stars, 1);
