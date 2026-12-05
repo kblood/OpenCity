@@ -6,12 +6,49 @@ import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_PORT = 47710;
 export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
+// After a step's own process exits, how long processes it started may keep its stdout/stderr open before the runner
+// stops them and moves on (a Chrome, crashpad or server that inherited the pipes would otherwise hang the job).
+export const STEP_GRACE_MS = 15_000;
+
+/**
+ * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
+ * `{ pid, ppid, started }` (started in ms). On Windows an orphan keeps its dead parent's pid as ParentProcessId, so
+ * this still finds what a step left behind after the step itself has exited. The start-time check skips unrelated
+ * processes that got a recycled pid.
+ */
+export function descendantPids(procs, rootPid, sinceMs = 0) {
+  const children = new Map();
+  for (const proc of procs) {
+    if (proc.pid === proc.ppid || !(proc.started >= sinceMs - 1000)) continue;
+    if (!children.has(proc.ppid)) children.set(proc.ppid, []);
+    children.get(proc.ppid).push(proc.pid);
+  }
+  const found = [];
+  const queue = [rootPid];
+  const seen = new Set(queue);
+  while (queue.length) {
+    for (const pid of children.get(queue.shift()) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      found.push(pid);
+      queue.push(pid);
+    }
+  }
+  return found;
+}
 export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
+export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job heartbeat) this recently is live
+export const RUNNER_LOST_MS = 120_000; // silent this long: the broker alerts and gpu-run warns
 export const JOB_TTL_MS = 24 * 3600_000;
 // A client polls its job every second. A queued or running job whose client has been silent this long (killed, even
-// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody.
-export const CLIENT_STALE_MS = 120_000;
+// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody. Five
+// minutes, not two: a PC paging hard stalls the broker and its clients together for minutes (2026-12-05), and a
+// client's retries must outlast that.
+export const CLIENT_STALE_MS = 5 * 60_000;
+// The broker reaps every 15 s. A longer gap between reaps means the broker itself was not running (the PC stalled or
+// slept): nobody could poll or heartbeat meanwhile, so that silence is not held against clients or runners.
+export const REAP_STALL_MS = 60_000;
 
 // ---------------------------------------------------------------- repos
 // The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
@@ -187,6 +224,24 @@ export function filterEnv(env = {}) {
 export const isGitRef = ref => typeof ref === 'string' && /^(gpu\/[\w.-]+(\/[\w.-]+)*|[0-9a-f]{40})$/.test(ref) && !ref.includes('..');
 export const isSha = sha => typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha);
 
+/**
+ * The vendor a job ran on, as a runner reports it: vendor.lock.json's sha256, the commits it pins, where src/vendor came
+ * from ('lock', or 'lane' when the snapshot carried the lane's own src/vendor) and whether it was restored for this job.
+ * Anything else a runner sends is dropped.
+ */
+export function vendorInfo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const hex = value => (typeof value === 'string' && /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(value) ? value : null);
+  return {
+    lockSha256: hex(raw.lockSha256),
+    gameSystems: hex(raw.gameSystems),
+    creatureKit: hex(raw.creatureKit),
+    characterCreator: hex(raw.characterCreator),
+    srcVendor: ['lock', 'lane'].includes(raw.srcVendor) ? raw.srcVendor : null,
+    restored: typeof raw.restored === 'boolean' ? raw.restored : null,
+  };
+}
+
 // ---------------------------------------------------------------- result paths
 /**
  * A result path from a runner, made safe to write under the lane's checkout: POSIX, no `..`, and under one of the
@@ -207,6 +262,72 @@ export function safeResultPath(rel, repo = 'opencity') {
 const squash = text => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** `gpu-class=5090` matches "NVIDIA GeForce RTX 5090"; `3080ti` matches "... RTX 3080 Ti". */
 export const gpuMatches = (gpuName, gpuClass) => !gpuClass || squash(gpuName).includes(squash(gpuClass));
+
+// Quality tiers, lightest first. A runner whose config sets `maxTier` only takes jobs up to that tier: Mint's renderer
+// crashed on W0's HIGH run (three back-to-back HIGH page loads in one tab, 15 GB of RAM), so Mint runs MEDIUM at most.
+export const TIERS = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'];
+const tierRank = name => TIERS.indexOf(String(name ?? '').toUpperCase());
+export const tierName = name => TIERS[tierRank(name)] ?? null;
+
+/**
+ * The heaviest tier a job's steps ask for, from `--tier=`, `--tiers=a,b` or `--quality=` arguments; or `declared` (gpu-run
+ * --tier=) when that is heavier; null when nothing names a tier (the job is then not routed by tier).
+ */
+export function jobTier(steps = [], declared = null) {
+  let rank = tierRank(declared);
+  for (const step of steps) {
+    for (const arg of Array.isArray(step) ? step : step?.argv ?? []) {
+      const match = /^--(?:tiers?|quality)=(.+)$/i.exec(String(arg));
+      if (match) for (const name of match[1].split(',')) rank = Math.max(rank, tierRank(name.trim()));
+    }
+  }
+  return TIERS[rank] ?? null;
+}
+
+/** Jobs that may open a browser: every node script step (smokes, captures, benches). Vite builds and Blender do not. */
+export const needsBrowser = job => (job?.steps ?? []).some(step => (Array.isArray(step) ? 'node' : step.kind ?? 'node') === 'node');
+
+/** MemAvailable and used swap, in MB, from /proc/meminfo text; null fields when a line is missing. */
+export function parseMeminfo(text = '') {
+  const kb = name => { const match = new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text); return match ? Number(match[1]) : null; };
+  const [available, swapTotal, swapFree] = [kb('MemAvailable'), kb('SwapTotal'), kb('SwapFree')];
+  return {
+    availableMb: available === null ? null : Math.round(available / 1024),
+    swapUsedMb: swapTotal === null || swapFree === null ? null : Math.round((swapTotal - swapFree) / 1024),
+  };
+}
+
+/**
+ * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
+ * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
+ * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ */
+export function chromeWrapper(chrome, chromeArgs = []) {
+  const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
+  const lists = new Map([['--enable-features', []], ['--disable-features', []]]);
+  const plain = [];
+  for (const arg of chromeArgs.map(String)) {
+    const at = arg.indexOf('=');
+    const flag = at > 0 ? arg.slice(0, at) : arg;
+    if (at > 0 && lists.has(flag)) lists.get(flag).push(...arg.slice(at + 1).split(',').filter(Boolean));
+    else plain.push(arg);
+  }
+  const lines = ['#!/bin/sh'];
+  const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
+  if (merged.length) {
+    for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
+    lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
+    for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    lines.push('  esac', '  set -- "$@" "$a"', 'done');
+    for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
+  }
+  lines.push(`exec ${[chrome, ...plain].map(quote).join(' ')} "$@"`);
+  return `${lines.join('\n')}\n`;
+}
+
+/** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
+export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 
 /** The WebGL renderer strings the smokes logged ("renderer":"ANGLE (...)"), deduplicated. What Chrome really drew on. */
 export function renderersIn(logText = '') {
@@ -253,8 +374,12 @@ export class JobQueue {
     this.jobs = new Map();
     this.runners = new Map();
     if (file && existsSync(file)) {
-      try { for (const job of JSON.parse(readFileSync(file, 'utf8')).jobs ?? []) this.jobs.set(job.id, job); }
-      catch { /* a torn state file only loses history */ }
+      try {
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        for (const job of state.jobs ?? []) this.jobs.set(job.id, job);
+        // Known runners survive a restart too, so one that never comes back is still noticed (staleRunners).
+        for (const runner of state.runners ?? []) if (runner?.machine) this.runners.set(runner.machine, runner);
+      } catch { /* a torn state file only loses history */ }
     }
     // After a broker restart every live client gets a full grace period to poll again.
     for (const job of this.jobs.values()) if (['pending', 'claimed'].includes(job.status)) job.clientSeen = this.now();
@@ -264,7 +389,7 @@ export class JobQueue {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
     const temp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()] }));
+    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()], runners: [...this.runners.values()] }));
     renameSync(temp, this.file);
   }
 
@@ -289,11 +414,12 @@ export class JobQueue {
       id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
-      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(),
+      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
       job.steps = validateSteps(job.steps, {}, job.repo);
+      job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
     }
     this.jobs.set(id, job);
     this.save();
@@ -304,6 +430,9 @@ export class JobQueue {
     if (job.status !== 'pending') return false;
     if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
     if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
+    if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
+    // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
+    if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
     return gpuMatches(runner.gpu, job.gpuClass);
   }
 
@@ -328,7 +457,14 @@ export class JobQueue {
 
   beat(id, token) {
     const job = this.owned(id, token);
-    if (job) job.lastBeat = this.now();
+    if (job) {
+      job.lastBeat = this.now();
+      // A runner busy with a long job does not ask for work, so its job's heartbeat is what keeps it live. Without
+      // this the 5090 dropped off /runners during a 10-minute bench and gpu-run said "no matching runner is live".
+      const runner = this.runners.get(job.claimedBy);
+      if (runner) Object.assign(runner, { lastSeen: this.now(), busy: job.id });
+      else this.runners.set(job.claimedBy, { machine: job.claimedBy, gpu: job.gpu, driver: job.driver, busy: job.id, lastSeen: this.now() });
+    }
     return job;
   }
 
@@ -336,7 +472,7 @@ export class JobQueue {
     const job = this.owned(id, token);
     if (!job) return null;
     Object.assign(job, { status: result.exitCode === 0 ? 'done' : 'failed', finished: this.now(), exitCode: result.exitCode,
-      files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null });
+      files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null, vendor: vendorInfo(result.vendor) });
     this.save();
     return job;
   }
@@ -365,13 +501,36 @@ export class JobQueue {
     this.runners.set(runner.machine, { ...runner, lastSeen: this.now() });
   }
 
+  /** Runners that asked for work, or heartbeat a job (`busy`: its id), in the last 30 s. */
   liveRunners() {
-    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < 30_000);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < RUNNER_LIVE_MS);
   }
 
-  /** Requeues claims whose runner went quiet (twice at most), and forgets finished jobs after a day. */
+  /** Runners not heard from for `ms` (default 2 min): stopped, crashed, rebooted or cut off. Forgotten after a week. */
+  staleRunners(ms = RUNNER_LOST_MS) {
+    for (const [machine, runner] of this.runners) if (this.now() - runner.lastSeen > 7 * 24 * 3600_000) this.runners.delete(machine);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen > ms)
+      .map(runner => ({ machine: runner.machine, gpu: runner.gpu, lastSeen: runner.lastSeen, silentS: Math.round((this.now() - runner.lastSeen) / 1000) }));
+  }
+
+  /**
+   * Cancels jobs whose client went quiet, requeues claims whose runner went quiet (twice at most), and forgets finished
+   * jobs after a day. After a gap of REAP_STALL_MS between reaps (the broker was not running), first gives every live
+   * client and runner a fresh grace period: their polls and heartbeats could not get through either.
+   */
   reap() {
     let changed = false;
+    const stalledFor = this.lastReap ? this.now() - this.lastReap : 0;
+    this.lastReap = this.now();
+    if (stalledFor > REAP_STALL_MS) {
+      for (const job of this.jobs.values()) {
+        if (!['pending', 'claimed'].includes(job.status)) continue;
+        job.clientSeen = Math.max(job.clientSeen ?? 0, this.now());
+        if (job.status === 'claimed') job.lastBeat = Math.max(job.lastBeat ?? 0, this.now());
+      }
+      this.lastStall = { at: this.now(), ms: stalledFor };
+      this.stallCount = (this.stallCount ?? 0) + 1;
+    }
     for (const job of this.jobs.values()) {
       if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
         this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });

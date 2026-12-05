@@ -1,0 +1,22 @@
+.sound-settings {
+  display: inline-block;
+  vertical-align: middle;
+  text-align: left;
+}
+
+.sound-settings[open] {
+  padding: .5rem;
+  background: #172124;
+}
+
+.sound-settings label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  margin-top: .2rem;
+}
+
+.sound-settings input {
+  width: 7rem;
+}

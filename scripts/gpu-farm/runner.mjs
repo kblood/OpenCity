@@ -13,8 +13,10 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, repoInfo, shouldYield, siblingUrl, validateSteps } from './core.mjs';
-import { call, farmHome, loadConfig } from './config.mjs';
+import {
+  STEP_CAP_MS, chromeWrapper, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+} from './core.mjs';
+import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
@@ -95,12 +97,12 @@ function yieldReason() {
 }
 
 // Linux Chrome needs ANGLE-on-Vulkan flags for a hardware GPU in headless mode, and the smokes hard-code their Chrome
-// args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at.
+// args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at. Feature lists are merged with
+// Puppeteer's own --enable-features/--disable-features, since Chrome keeps only the last of each (see chromeWrapper).
 function chromePath() {
   if (!config.chrome || !config.chromeArgs?.length || windows) return config.chrome ?? null;
   const wrapper = join(home, 'chrome-gpu.sh');
-  const quote = text => `'${String(text).replace(/'/g, `'\''`)}'`;
-  writeFileSync(wrapper, `#!/bin/sh\nexec ${quote(config.chrome)} ${config.chromeArgs.map(quote).join(' ')} "$@"\n`, { mode: 0o755 });
+  writeFileSync(wrapper, chromeWrapper(config.chrome, config.chromeArgs), { mode: 0o755 });
   return wrapper;
 }
 
@@ -150,6 +152,18 @@ async function runJob(job) {
     }
   };
   const flusher = setInterval(flush, 1500);
+  // RAM during the job (Linux): the lowest MemAvailable and the most swap in use, noted at the end of the log.
+  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null };
+  const sampleMemory = () => {
+    if (windows) return;
+    try {
+      const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
+      if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
+      if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
+    } catch { /* no /proc */ }
+  };
+  const sampler = setInterval(sampleMemory, 2000);
+  sampleMemory();
   const note = message => out(`[farm ${config.machine}] ${message}\n`);
   const repoId = job.repo ?? 'opencity';
   const info = repoInfo(repoId);
@@ -175,6 +189,8 @@ async function runJob(job) {
   let exitCode = 1;
   let error = null;
   let release = null;
+  let vendor = null;
+  let jobTmp = null;
   let before = new Map();
   try {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
@@ -211,16 +227,31 @@ async function runJob(job) {
         if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
         stamp('npm', pkgHash);
       }
+      // The vendor must be exactly what this commit's vendor.lock.json names. A lock that cannot be restored fails the job:
+      // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
+      // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
       const vendorHash = sha256(join(work, 'vendor.lock.json'));
       const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+      let restored = false;
       if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+        stamp('vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
         const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
-        if (code === 0) stamp('vendor', vendorHash);
-        else if (VENDOR_DIRS.every(dir => existsSync(join(work, dir)))) note('fetch-vendor failed; keeping the vendor already here');
-        else throw new Error('fetch-vendor failed');
+        if (code !== 0) {
+          throw new Error(`vendor.lock.json of ${job.sha.slice(0, 10)} cannot be restored (tools/fetch-vendor.mjs exit ${code}), so the `
+            + 'job does not run on an older vendor. Usually the lock pins a GameSystems commit that is not pushed or lacks an '
+            + 'extension the sync config needs: push GameSystems, run `npm run sync` and commit vendor.lock.json.');
+        }
+        stamp('vendor', vendorHash);
+        restored = true;
       }
       // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
       if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
+      let sources = {};
+      try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
+      vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
+        characterCreator: sources.CharacterCreator?.commit, srcVendor: tracksVendor ? 'lane' : 'lock', restored };
+      note(`vendor: lock ${vendorHash.slice(0, 12)}, GameSystems ${String(vendor.gameSystems).slice(0, 10)}; `
+        + `src/vendor from the ${tracksVendor ? 'lane snapshot' : 'lock'}; ${restored ? 'restored for this job' : 'already restored for this lock'}`);
     }
 
     // 3. This machine's GPU lock, then the steps.
@@ -228,8 +259,14 @@ async function runJob(job) {
     note(`waiting for the build lock at ${lockRoot}`);
     release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
     note('build lock held');
+    // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
+    // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
+    // tmpfs.
+    jobTmp = join(tmpRoot, job.id);
+    mkdirSync(jobTmp, { recursive: true });
     const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
-      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu };
+      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
+      TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
     const chrome = chromePath();
     if (chrome) env.CHROME_PATH = chrome;
     const vite = join(work, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -281,6 +318,7 @@ async function runJob(job) {
     exitCode = exitCode || 1;
   } finally {
     release?.();
+    if (jobTmp) rmSync(jobTmp, { recursive: true, force: true, maxRetries: 3 });
   }
 
   // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
@@ -305,11 +343,15 @@ async function runJob(job) {
     if (before.get(rel)?.mtime === changed.mtime) continue;
     await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
   }
+  clearInterval(sampler);
+  if (memory.minAvailableMb !== null) {
+    note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`);
+  }
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
   await flush();
   if (!lost) {
-    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started } }); }
+    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started, vendor } }); }
     catch (caught) { say(`could not report ${job.id}: ${caught.message}`); }
   }
 }
@@ -327,18 +369,25 @@ function codeChanged() {
 }
 
 mkdirSync(home, { recursive: true });
+// Job temp dirs live in a job-tmp folder of their own (never tmpDir itself, which may be /tmp or /dev/shm). Only this
+// runner uses it, so whatever an earlier run left behind (a crash, a kill) goes now.
+const tmpRoot = join(resolve(config.tmpDir || home), 'job-tmp');
+rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
+mkdirSync(tmpRoot, { recursive: true });
 writeFileSync(join(home, 'runner.pid'), String(process.pid));
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`);
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
+  + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
 let lastState = '';
 for (;;) {
-  if (existsSync(stopFile)) { say('STOP file present, exiting'); process.exit(0); }
-  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); process.exit(75); }
+  if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
+  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); exitWith(75); break; }
   const reason = yieldReason();
   const state = reason ? `yielding: ${reason}` : 'idle';
   if (state !== lastState) { say(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
+      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);
       await runJob(job);

@@ -1,0 +1,10 @@
+{
+  "source": "GameSystems/extensions/police-response",
+  "gameSystemsCommit": "d8290d9520ea421babf605f01fa4800dc6cea62c",
+  "extensionCommit": "916e89769a563bd864363ccf35ef9247192ab041",
+  "files": {
+    "index.js": "ef51e28b49addbdca9a8486114b9cf17e5ffaae114154843bb838ba5d7bef0c6",
+    "placement.js": "5c2c2a670547f72a3a01b92846baf3235e69078436aa4bf2899c4579d1be128f",
+    "search.js": "25c74b1cc59fb3df768c81ad923b07744fa1afc4aeec9bda217f259c69580317"
+  }
+}

@@ -213,6 +213,9 @@ holsters or slings; a visible holster mesh is optional.
 1. Faces −Z, +Y up, metres, no cant, sights on x = 0.
 2. `attach_grip_primary` present; `attach_grip_support` present for every two-handed weapon and for pistols.
 3. Firearms: `attach_muzzle`, `attach_sight_rear`, `attach_sight_front`; long guns: `attach_stock`.
+   Long guns: the sight line 8–10 cm above `attach_stock` (the butt-pad centre) and the rear sight (or the optic's rear
+   lens) 25–32 cm ahead of it. Iron-sight eye relief is 7–16 cm; a sight line lower than that, or further forward, cannot
+   be reached with a real neck and the layer then lifts the butt off the shoulder (the box Tern did, 8.8 cm, see 5.3).
 4. Magazine-fed: `part_magazine` as its own node, `attach_magazine_well`.
 5. Blades and bats: the contact sockets.
 6. Catalog entry has `animClass`, `massKg` and `holster`.

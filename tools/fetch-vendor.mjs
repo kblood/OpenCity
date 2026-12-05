@@ -8,8 +8,9 @@
 //    extensions/ and export/vehicles/ only.
 // 2. CharacterCreator (public) at the locked MIT commit: output/ and web/. GameSystems' own character-cc sync_cc.mjs turns
 //    it into the character-cc snapshot that the private Contracts repo would otherwise supply (assets + vendor/cc).
-// 3. tools/sync.mjs --locked with GAMESYSTEMS_DIR and CONTRACTS_DIR pointing at the cache. The sync refuses to finish unless
-//    every vendored file matches the sha256 in vendor.lock.json.
+// 3. creature-kit (public, MIT) at the locked commit: src/ only. tools/animals-bake.mjs bakes public/animal-assets from it.
+// 4. tools/sync.mjs --locked with GAMESYSTEMS_DIR, CONTRACTS_DIR and CREATURE_KIT_DIR pointing at the cache. The sync refuses
+//    to finish unless every vendored file matches the sha256 in vendor.lock.json.
 // Needs git and network access to github.com; no sibling checkouts.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -58,13 +59,14 @@ function checkoutAt({ repo, commit }, dir, paths) {
 }
 
 try {
-  const { GameSystems, CharacterCreator } = lock.sources ?? {};
+  const { GameSystems, CharacterCreator, CreatureKit } = lock.sources ?? {};
   if (!GameSystems || !CharacterCreator) throw new Error('vendor.lock.json lacks sources.GameSystems or sources.CharacterCreator');
   if (!MIT_CHARACTER_CREATOR.has(CharacterCreator.commit)) {
     throw new Error(`CharacterCreator ${CharacterCreator.commit} is not an allowed MIT commit; see LICENSE-NOTES.md`);
   }
   const gameSystems = checkoutAt(GameSystems, join(cache, 'GameSystems'), ['extensions', 'export/vehicles']);
   const characterCreator = checkoutAt(CharacterCreator, join(cache, 'CharacterCreator'), ['output', 'web']);
+  const creatureKit = CreatureKit ? checkoutAt(CreatureKit, join(cache, 'creature-kit'), ['src']) : null;
 
   // The character-cc snapshot, laid out the way the Contracts checkout holds it.
   const contracts = join(cache, 'contracts');
@@ -77,10 +79,12 @@ try {
   log(`character-cc snapshot: ${snapshot.files.length} files from CharacterCreator ${CharacterCreator.commit.slice(0, 7)}`);
 
   const result = spawnSync(process.execPath, [join(root, 'tools', 'sync.mjs'), '--locked'], {
-    cwd: root, stdio: 'inherit', env: { ...process.env, GAMESYSTEMS_DIR: gameSystems, CONTRACTS_DIR: contracts },
+    cwd: root, stdio: 'inherit',
+    env: { ...process.env, GAMESYSTEMS_DIR: gameSystems, CONTRACTS_DIR: contracts, ...(creatureKit ? { CREATURE_KIT_DIR: creatureKit } : {}) },
   });
   if (result.status !== 0) throw new Error('tools/sync.mjs --locked failed');
-  log(`src/vendor, public/vehicle-assets and public/avatar-assets match vendor.lock.json (GameSystems ${GameSystems.commit.slice(0, 7)})`);
+  log(`src/vendor, public/vehicle-assets, public/avatar-assets${creatureKit ? ' and public/animal-assets' : ''} match vendor.lock.json `
+    + `(GameSystems ${GameSystems.commit.slice(0, 7)}${creatureKit ? `, creature-kit ${CreatureKit.commit.slice(0, 7)}` : ''})`);
 } catch (error) {
   console.error(`fetch-vendor: ${error.message}`);
   process.exitCode = 1;

@@ -1,0 +1,2022 @@
+{
+  "knownErrors": [],
+  "mode": "bus",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "low: a bus comes and the board prompt appears": {
+      "waitedSeconds": 281.395,
+      "hud": "F board B1 Downtown Loop | to Old Quarter · $3"
+    },
+    "low: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B1#10",
+      "hud": "Downtown Loop - Harbour Gate | F get off · E skip to the next stop"
+    },
+    "low: the bus leaves the stop and the player moves with it": {
+      "moved": 9.432231292620145,
+      "hud": "Downtown Loop - next: Ledger Plaza | 13 s · E skip to the next stop"
+    },
+    "low: E skips to the next stop": {
+      "jumped": 88.38706108385375,
+      "hud": "Downtown Loop - Ledger Plaza | F get off · E skip to the next stop"
+    },
+    "low: F gets off at the stop": {
+      "position": [
+        88.80000305175781,
+        0.13453948020935058,
+        25.5
+      ]
+    }
+  },
+  "errors": [],
+  "failures": [],
+  "rows": [],
+  "samples": [
+    {
+      "tier": "low",
+      "at": 10,
+      "stats": {
+        "spawned": 12,
+        "retired": 0,
+        "promoted": 7,
+        "demoted": 1,
+        "boarded": 2,
+        "alighted": 51,
+        "runs": 12,
+        "near": 6,
+        "byLevel": {
+          "schedule": 6,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 4,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 647,
+          "next": 8,
+          "load": 0,
+          "x": -93,
+          "z": -22,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:1:i:2:1",
+          "stopAt": {
+            "edge": "lane:i:3:1:i:2:1",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#2",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 426,
+          "next": 5,
+          "load": 1,
+          "x": 14,
+          "z": 94,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:5:3",
+          "stopAt": {
+            "edge": "lane:i:5:3:i:5:2",
+            "s": 17.999999999999943,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 194,
+          "next": 3,
+          "load": 9,
+          "x": 93,
+          "z": -62,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:5:i:2:5",
+          "stopAt": {
+            "edge": "lane:i:3:5:i:4:5",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 298,
+          "next": 9,
+          "load": 6,
+          "x": 51,
+          "z": -130,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:4:i:0:4",
+          "stopAt": {
+            "edge": "lane:i:-1:4:i:-2:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#6",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 286,
+          "next": 4,
+          "load": 2,
+          "x": 45,
+          "z": 70,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:4:4:i:5:4",
+          "stopAt": {
+            "edge": "lane:i:4:4:i:5:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "M1#8",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 118,
+          "next": 7,
+          "load": 1,
+          "x": 120,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 30,
+      "stats": {
+        "spawned": 12,
+        "retired": 1,
+        "promoted": 7,
+        "demoted": 1,
+        "boarded": 5,
+        "alighted": 51,
+        "runs": 11,
+        "near": 6,
+        "byLevel": {
+          "schedule": 5,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 658,
+          "next": 8,
+          "load": 0,
+          "x": -93,
+          "z": -34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:1:i:2:1",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#2",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 426,
+          "next": 5,
+          "load": 1,
+          "x": 14,
+          "z": 94,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:5:3",
+          "stopAt": {
+            "edge": "lane:i:5:3:i:5:2",
+            "s": 17.999999999999943,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 242,
+          "next": 3,
+          "load": 9,
+          "x": 93,
+          "z": -14,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:5:i:3:5",
+          "stopAt": {
+            "edge": "lane:i:3:5:i:4:5",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 346,
+          "next": 9,
+          "load": 6,
+          "x": 51,
+          "z": -178,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:0:4:i:-1:4",
+          "stopAt": {
+            "edge": "lane:i:-1:4:i:-2:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#6",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 346,
+          "next": 4,
+          "load": 2,
+          "x": 45,
+          "z": 130,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:6:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#8",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 208,
+          "next": 7,
+          "load": 1,
+          "x": 30,
+          "z": -146,
+          "v": 4,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 50,
+      "stats": {
+        "spawned": 13,
+        "retired": 1,
+        "promoted": 7,
+        "demoted": 1,
+        "boarded": 12,
+        "alighted": 54,
+        "runs": 12,
+        "near": 6,
+        "byLevel": {
+          "schedule": 6,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 658,
+          "next": 8,
+          "load": 0,
+          "x": -93,
+          "z": -34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:1:i:2:1",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#2",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 463,
+          "next": 6,
+          "load": 1,
+          "x": -22,
+          "z": 93,
+          "v": 0,
+          "speed": 0.1,
+          "edge": "lane:i:5:3:i:5:2",
+          "stopAt": {
+            "edge": "lane:i:5:3:i:5:2",
+            "s": 17.999999999999943,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 242,
+          "next": 3,
+          "load": 9,
+          "x": 93,
+          "z": -14,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:5:i:3:5",
+          "stopAt": {
+            "edge": "lane:i:3:5:i:4:5",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 346,
+          "next": 9,
+          "load": 6,
+          "x": 51,
+          "z": -178,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:0:4:i:-1:4",
+          "stopAt": {
+            "edge": "lane:i:-1:4:i:-2:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#6",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 346,
+          "next": 4,
+          "load": 2,
+          "x": 45,
+          "z": 130,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:6:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#8",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 214,
+          "next": 8,
+          "load": 5,
+          "x": 24,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 70,
+      "stats": {
+        "spawned": 15,
+        "retired": 1,
+        "promoted": 8,
+        "demoted": 2,
+        "boarded": 22,
+        "alighted": 66,
+        "runs": 14,
+        "near": 6,
+        "byLevel": {
+          "schedule": 8,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 706,
+          "next": 8,
+          "load": 0,
+          "x": -93,
+          "z": -82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:1:i:1:1",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#2",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 474,
+          "next": 6,
+          "load": 1,
+          "x": -33,
+          "z": 93,
+          "v": 0,
+          "speed": 0.3,
+          "edge": "lane:i:5:3:i:5:2",
+          "stopAt": {
+            "edge": "lane:i:5:1:i:4:1",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 278,
+          "next": 4,
+          "load": 7,
+          "x": 93,
+          "z": 22,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:5:i:4:5",
+          "stopAt": {
+            "edge": "lane:i:3:5:i:4:5",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 382,
+          "next": 10,
+          "load": 0,
+          "x": 51,
+          "z": -214,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:-1:4:i:-2:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "M1#8",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 310,
+          "next": 8,
+          "load": 5,
+          "x": -72,
+          "z": -146,
+          "v": 1,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 22,
+          "next": 6,
+          "load": 0,
+          "x": 216,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 90,
+      "stats": {
+        "spawned": 15,
+        "retired": 1,
+        "promoted": 9,
+        "demoted": 3,
+        "boarded": 33,
+        "alighted": 71,
+        "runs": 14,
+        "near": 6,
+        "byLevel": {
+          "schedule": 8,
+          "sim": 3,
+          "external": 3
+        },
+        "buses": 3,
+        "stuck": 0,
+        "drawn": 10,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 706,
+          "next": 8,
+          "load": 0,
+          "x": -93,
+          "z": -82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:1:i:1:1",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 290,
+          "next": 4,
+          "load": 7,
+          "x": 93,
+          "z": 34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:5:i:4:5",
+          "stopAt": {
+            "edge": "lane:i:5:5:i:5:4",
+            "s": 18.000000000000057,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 382,
+          "next": 10,
+          "load": 0,
+          "x": 51,
+          "z": -214,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:-1:4:i:-2:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "M1#8",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 312,
+          "next": 9,
+          "load": 8,
+          "x": -74,
+          "z": -146,
+          "v": 2,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 82,
+          "next": 6,
+          "load": 0,
+          "x": 156,
+          "z": -146,
+          "v": 9,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 358,
+          "next": 4,
+          "load": 5,
+          "x": 120,
+          "z": -142,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 110,
+      "stats": {
+        "spawned": 16,
+        "retired": 1,
+        "promoted": 10,
+        "demoted": 4,
+        "boarded": 43,
+        "alighted": 89,
+        "runs": 15,
+        "near": 6,
+        "byLevel": {
+          "schedule": 9,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 9,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 735,
+          "next": 9,
+          "load": 0,
+          "x": -74,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:1:i:1:2",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 338,
+          "next": 4,
+          "load": 7,
+          "x": 93,
+          "z": 81,
+          "v": 0,
+          "speed": 0.1,
+          "edge": "lane:i:4:5:i:5:5",
+          "stopAt": {
+            "edge": "lane:i:5:5:i:5:4",
+            "s": 18.000000000000057,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -223,
+          "v": 2,
+          "speed": 2.1,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:-2:4:i:-1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 118,
+          "next": 7,
+          "load": 2,
+          "x": 120,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 114,
+          "next": 2,
+          "load": 2,
+          "x": 45,
+          "z": -102,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:0:4:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:2:4:i:3:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 130,
+      "stats": {
+        "spawned": 16,
+        "retired": 2,
+        "promoted": 10,
+        "demoted": 4,
+        "boarded": 55,
+        "alighted": 90,
+        "runs": 14,
+        "near": 6,
+        "byLevel": {
+          "schedule": 8,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 735,
+          "next": 9,
+          "load": 0,
+          "x": -74,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:1:i:1:2",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 338,
+          "next": 4,
+          "load": 7,
+          "x": 93,
+          "z": 82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:4:5:i:5:5",
+          "stopAt": {
+            "edge": "lane:i:5:5:i:5:4",
+            "s": 18.000000000000057,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -228,
+          "v": 1,
+          "speed": 0.6,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 204,
+          "next": 7,
+          "load": 2,
+          "x": 34,
+          "z": -146,
+          "v": 5,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "transfer",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 154,
+          "next": 2,
+          "load": 2,
+          "x": 45,
+          "z": -62,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:4:i:2:4",
+          "stopAt": {
+            "edge": "lane:i:2:4:i:3:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 150,
+      "stats": {
+        "spawned": 17,
+        "retired": 2,
+        "promoted": 10,
+        "demoted": 4,
+        "boarded": 71,
+        "alighted": 97,
+        "runs": 15,
+        "near": 6,
+        "byLevel": {
+          "schedule": 9,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 11,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 735,
+          "next": 1,
+          "load": 0,
+          "x": -74,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:1:i:1:2",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 366,
+          "next": 5,
+          "load": 7,
+          "x": 74,
+          "z": 93,
+          "v": 0,
+          "speed": 0.2,
+          "edge": "lane:i:5:5:i:5:4",
+          "stopAt": {
+            "edge": "lane:i:5:5:i:5:4",
+            "s": 18.000000000000057,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -231,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 214,
+          "next": 8,
+          "load": 10,
+          "x": 24,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "transfer",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 156,
+          "next": 2,
+          "load": 2,
+          "x": 45,
+          "z": -60,
+          "v": 2,
+          "speed": 2.1,
+          "edge": "lane:i:1:4:i:2:4",
+          "stopAt": {
+            "edge": "lane:i:2:4:i:3:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 170,
+      "stats": {
+        "spawned": 19,
+        "retired": 2,
+        "promoted": 10,
+        "demoted": 4,
+        "boarded": 98,
+        "alighted": 113,
+        "runs": 17,
+        "near": 6,
+        "byLevel": {
+          "schedule": 11,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 12,
+        "people": 3,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 760,
+          "next": 1,
+          "load": 0,
+          "x": -50,
+          "z": -93,
+          "v": 5,
+          "speed": 5,
+          "edge": "turn:lane:i:1:1:i:1:2:lane:i:1:2:i:1:3",
+          "stopAt": {
+            "edge": "lane:i:1:3:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 394,
+          "next": 5,
+          "load": 7,
+          "x": 46,
+          "z": 94,
+          "v": 6,
+          "speed": 6.4,
+          "edge": "turn:lane:i:5:5:i:5:4:lane:i:5:4:i:5:3",
+          "stopAt": {
+            "edge": "lane:i:5:3:i:5:2",
+            "s": 17.999999999999943,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -233,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-1:4:i:-2:4",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 310,
+          "next": 9,
+          "load": 11,
+          "x": -72,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 22,
+          "next": 6,
+          "load": 0,
+          "x": 216,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 190,
+          "next": 3,
+          "load": 5,
+          "x": 45,
+          "z": -26,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:4:i:3:4",
+          "stopAt": {
+            "edge": "lane:i:2:4:i:3:4",
+            "s": 18,
+            "reached": true
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 190,
+      "stats": {
+        "spawned": 19,
+        "retired": 2,
+        "promoted": 10,
+        "demoted": 4,
+        "boarded": 123,
+        "alighted": 124,
+        "runs": 17,
+        "near": 6,
+        "byLevel": {
+          "schedule": 11,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "stuck": 0,
+        "drawn": 15,
+        "people": 4,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:3:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:1:3:i:1:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 463,
+          "next": 6,
+          "load": 7,
+          "x": -22,
+          "z": 93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:3:i:5:2",
+          "stopAt": {
+            "edge": "lane:i:5:3:i:5:2",
+            "s": 17.999999999999943,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 14,
+          "z": -243,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-2:4:i:-2:3",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#9",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 313,
+          "next": 9,
+          "load": 11,
+          "x": -75,
+          "z": -146,
+          "v": 2,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 85,
+          "next": 6,
+          "load": 0,
+          "x": 153,
+          "z": -146,
+          "v": 8,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 202,
+          "next": 3,
+          "load": 5,
+          "x": 45,
+          "z": -14,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:4:i:3:4",
+          "stopAt": {
+            "edge": "lane:i:4:4:i:5:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 210,
+      "stats": {
+        "spawned": 21,
+        "retired": 2,
+        "promoted": 11,
+        "demoted": 5,
+        "boarded": 136,
+        "alighted": 153,
+        "runs": 19,
+        "near": 6,
+        "byLevel": {
+          "schedule": 13,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 0,
+        "drawn": 14,
+        "people": 4,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:3:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:1:3:i:1:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B1#3",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 474,
+          "next": 6,
+          "load": 7,
+          "x": -34,
+          "z": 93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:3:i:5:2",
+          "stopAt": {
+            "edge": "lane:i:5:1:i:4:1",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 14,
+          "z": -243,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:-2:4:i:-2:3",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 202,
+          "next": 8,
+          "load": 2,
+          "x": 51,
+          "z": -34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:4:i:2:4",
+          "stopAt": {
+            "edge": "lane:i:1:4:i:0:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 118,
+          "next": 7,
+          "load": 3,
+          "x": 120,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 250,
+          "next": 3,
+          "load": 5,
+          "x": 45,
+          "z": 34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:4:i:4:4",
+          "stopAt": {
+            "edge": "lane:i:4:4:i:5:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 230,
+      "stats": {
+        "spawned": 21,
+        "retired": 3,
+        "promoted": 12,
+        "demoted": 6,
+        "boarded": 143,
+        "alighted": 162,
+        "runs": 18,
+        "near": 6,
+        "byLevel": {
+          "schedule": 12,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 0,
+        "drawn": 14,
+        "people": 6,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:3:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:1:3:i:1:4",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": -2,
+          "z": -228,
+          "v": 5,
+          "speed": 5.3,
+          "edge": "lane:i:-2:3:i:-1:3",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 298,
+          "next": 4,
+          "load": 0,
+          "x": 45,
+          "z": 82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:4:4:i:5:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 202,
+          "next": 8,
+          "load": 2,
+          "x": 51,
+          "z": -34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:4:i:2:4",
+          "stopAt": {
+            "edge": "lane:i:1:4:i:0:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 204,
+          "next": 7,
+          "load": 3,
+          "x": 34,
+          "z": -146,
+          "v": 4,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 250,
+          "next": 3,
+          "load": 5,
+          "x": 45,
+          "z": 34,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:3:4:i:4:4",
+          "stopAt": {
+            "edge": "lane:i:4:4:i:5:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 250,
+      "stats": {
+        "spawned": 22,
+        "retired": 3,
+        "promoted": 13,
+        "demoted": 7,
+        "boarded": 168,
+        "alighted": 183,
+        "runs": 19,
+        "near": 6,
+        "byLevel": {
+          "schedule": 13,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 1,
+        "drawn": 14,
+        "people": 6,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 737,
+          "next": 9,
+          "load": 0,
+          "x": -72,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:1:i:1:2",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 12,
+          "z": -141,
+          "v": 5,
+          "speed": 5.1,
+          "edge": "lane:i:0:3:i:0:4",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 346,
+          "next": 4,
+          "load": 0,
+          "x": 45,
+          "z": 130,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:6:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 243,
+          "next": 8,
+          "load": 2,
+          "x": 51,
+          "z": -75,
+          "v": 0,
+          "speed": 0.2,
+          "edge": "lane:i:2:4:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:1:4:i:0:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 214,
+          "next": 8,
+          "load": 11,
+          "x": 24,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 286,
+          "next": 4,
+          "load": 2,
+          "x": 45,
+          "z": 70,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:4:4:i:5:4",
+          "stopAt": {
+            "edge": "lane:i:4:4:i:5:4",
+            "s": 18,
+            "reached": true
+          }
+        }
+      ]
+    },
+    {
+      "tier": "low",
+      "at": 270,
+      "stats": {
+        "spawned": 24,
+        "retired": 3,
+        "promoted": 13,
+        "demoted": 7,
+        "boarded": 206,
+        "alighted": 203,
+        "runs": 21,
+        "near": 6,
+        "byLevel": {
+          "schedule": 15,
+          "sim": 1,
+          "external": 5
+        },
+        "buses": 5,
+        "stuck": 1,
+        "drawn": 15,
+        "people": 7,
+        "riding": null,
+        "shift": false
+      },
+      "period": "day",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 737,
+          "next": 1,
+          "load": 0,
+          "x": -72,
+          "z": -93,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:1:1:i:1:2",
+          "stopAt": {
+            "edge": "lane:i:1:1:i:1:2",
+            "s": 18,
+            "reached": true
+          }
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 45,
+          "z": -122,
+          "v": 0,
+          "speed": 0.4,
+          "edge": "lane:i:0:4:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:0:4:i:1:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 346,
+          "next": 4,
+          "load": 0,
+          "x": 45,
+          "z": 130,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:5:4:i:6:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 250,
+          "next": 8,
+          "load": 2,
+          "x": 51,
+          "z": -82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:2:4:i:1:4",
+          "stopAt": {
+            "edge": "lane:i:1:4:i:0:4",
+            "s": 18,
+            "reached": false
+          }
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 310,
+          "next": 9,
+          "load": 5,
+          "x": -72,
+          "z": -146,
+          "v": 0,
+          "speed": null,
+          "edge": null,
+          "stopAt": null
+        },
+        {
+          "id": "B2#14",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 298,
+          "next": 4,
+          "load": 2,
+          "x": 45,
+          "z": 82,
+          "v": 0,
+          "speed": 0,
+          "edge": "lane:i:4:4:i:5:4",
+          "stopAt": {
+            "edge": "lane:i:6:4:i:7:4",
+            "s": 18,
+            "reached": false
+          }
+        }
+      ]
+    }
+  ],
+  "passed": true
+}

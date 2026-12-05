@@ -46,8 +46,28 @@ What happens:
 4. **Results come home.** When the job ends, everything it wrote under `test-results/` is copied into your checkout at
    the same paths. Files it changed outside `test-results/` go to `test-results/gpu-farm/<job>/extra/<path>`, so they
    can never overwrite your source. The full log goes to `test-results/gpu-farm/<job>.log`, and the run record to
-   `test-results/gpu-farm/<job>.json`: machine, GPU, driver, ref, sha, exit code and duration. The `gpu/...` branch
-   is then deleted.
+   `test-results/gpu-farm/<job>.json`: machine, GPU, driver, ref, sha, exit code, duration and `vendor` (below). The
+   `gpu/...` branch is then deleted.
+5. **The exit code is the job's.** `gpu-run` and `with-build-lock` end by setting `process.exitCode` and letting Node
+   drain (`exitWith` in `scripts/gpu-farm/config.mjs`), never with `process.exit()` right after a broker call. On
+   Windows, Node aborted there with `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING) ... src\win\async.c` and
+   exit 127 even when the job exited 0 (12 of 12 runs in the repro). A signal still exits 130.
+
+### The vendor a job runs on
+
+A farm job runs on exactly the vendor its commit's `vendor.lock.json` names, or it fails.
+- The runner restores `src/vendor` and `public/{avatar,vehicle,animal}-assets` with `tools/fetch-vendor.mjs` whenever
+  the lock's hash differs from the last restore. If that fails, the job fails with `vendor.lock.json of <sha> cannot be
+  restored`. It never runs on the vendor an earlier job left behind. W0 did exactly that on Mint: its lock pinned a
+  GameSystems commit without the `world-layout` extension its sync config wanted, so the HIGH run used stale assets.
+- The fix on the lane side is always the same: push GameSystems, run `npm run sync`, and commit `vendor.lock.json`.
+- A snapshot that carries `src/vendor` (your live sync) still wins for `src/vendor`; the public assets come from the
+  lock.
+- Every record has `vendor`:
+  - `lockSha256`: the sha256 of `vendor.lock.json`.
+  - `gameSystems`, `creatureKit`, `characterCreator`: the locked commits.
+  - `srcVendor`: `lane` (the snapshot's own `src/vendor`), `lock`, or `checkout` (a run on this PC).
+  - `restored`: whether the runner restored the vendor for this job.
 
 ### The build lock is first come, first served
 
@@ -134,6 +154,23 @@ The allow-list for GameSystems is Blender only:
 | `--any-machine` | Let a bench go anywhere. |
 | `--local` / `--remote` | Never leave this PC / never run here. |
 | `OPENCITY_GPU_FARM_MACHINE`, `OPENCITY_GPU_FARM_GPU_CLASS` | The same pins from the environment, for wrapper scripts. |
+| `--tier=HIGH` | Declares the heaviest quality tier the command renders, when its arguments do not say it. |
+
+**Quality tiers and runner caps.** A runner whose config sets `maxTier` (`MINIMAL`, `LOW`, `MEDIUM` or `HIGH`) never
+gets a job above that tier.
+- **Where the tier comes from.** The broker reads it from the job's arguments: `--tier=`, `--tiers=a,b` (the heaviest
+  one counts) or `--quality=`. A `--tier=` given to `gpu-run` can raise it, never lower it.
+- **No tier named.** A job that names no tier is not routed by tier. If a smoke runs HIGH by default, pass `--tiers`
+  or `gpu-run --tier=HIGH`.
+- **No runner fits.** `gpu-run` prints which runners are capped below the job. If no live runner can take the job, it
+  says `nowhere to run` and exits 2.
+
+**Runners without a browser.** A runner whose config sets `"browser": false` takes no job that opens Chrome, that is,
+no job with a `node` step (every smoke and bench is one). It still takes builds (`vite` steps) and Blender jobs.
+- **Pinned jobs still go.** A job pinned with `--machine=<that runner>` runs there anyway. This is how a runner
+  earns its browser jobs back: run the qualifying smokes pinned to it, then drop the flag.
+- **Routing.** `gpu-run` leaves such a runner out when it picks where a browser job can go, the same way it leaves out
+  a runner capped below the job's tier.
 
 **Benches stay on this PC by default.** A command matching `bench|soak|scratch-ab|-ab-|profile` is pinned to this PC,
 so new numbers stay comparable with the 3080 Ti history. Any A/B or before/after pair must run on one machine. Either
@@ -152,10 +189,10 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
-| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Full runner, smokes and benches. Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
---enable-features=Vulkan`; Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
+--enable-features=Vulkan,HigherRendererMemoryLimit` (the second feature is explained below); Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
 Two things here are not obvious:
 - **Headless Chrome on ANGLE GL/EGL ignores `DRI_PRIME` and `--render-node-override`.** It always picks the Ryzen
   iGPU (`raphael_mendocino`).
@@ -168,13 +205,51 @@ Two things here are not obvious:
 The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
 functional smokes only.
 
-The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
-`chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
-change.
+**Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
+`Runtime.callFunctionOn timed out`:
+- **What crashed.** The third of four back-to-back HIGH page loads in one tab crashed Chrome's renderer process
+  (SIGSEGV, core dumped, 15:55 UTC), about a minute into the run.
+- **Why it hung.** Puppeteer then waited out its 180 s protocol timeout on the dead page.
+- **What it was not.** The GPU process survived, the kernel logged no amdgpu reset or ring timeout, and nothing lost
+  its context.
+- **The likely cause.** Memory pressure on Mint's 15 GB of RAM: available memory fell from 10.4 to 4.8 GB during the
+  run, with 1.2 of 2 GB swap in use.
+- **The 5090 is fine.** The same job passed there.
+
+So HIGH runs go to the 5090 and this PC. Smokes that reload one tab many times at HIGH should open a fresh page per
+run, and fail fast on the page's `error` event instead of waiting for the protocol timeout.
+
+**Mint is off browser jobs (`"browser": false`, 2026-12-05).** Its renderer crashed at every tier, not just HIGH: six
+SIGSEGVs that day, all at the same address in Chrome with the same fault, MINIMAL and LOW jobs among them. The address
+is one deliberate crash site, which is how Chrome's renderer kills itself when an allocation fails. Mint's root disk
+was 97 % full and swap was in heavy use, which fits. Flaky crashes cost the lanes more than a third GPU saves, so Mint
+keeps builds and non-browser jobs only. It gets browser jobs back after 10 back-to-back MEDIUM smokes pass pinned to
+it (`--machine=Mint2026`).
+
+**What a runner does about memory and disk.**
+- **A temp folder per job.** Each job gets `TMPDIR` (and `TMP`, `TEMP`) set to `<tmpDir>/job-tmp/<job id>`, so
+  Puppeteer's Chrome profile, cache and crash dumps land there. The folder is deleted when the job ends, and the whole
+  `job-tmp` folder is cleared when the runner starts, which catches what a killed job left. Puppeteer already passes
+  `--disable-dev-shm-usage`.
+- **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
+  `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
+  crash next to plenty of free RAM is something else.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
-change.
+change. Chrome keeps only the last `--enable-features` and `--disable-features` switch, and Puppeteer always passes
+both, after the wrapper's args. So the wrapper merges those two lists into the caller's switches instead of putting
+them in front. Before that merge, Mint's `--enable-features=Vulkan` was silently dropped; ANGLE still drew on Vulkan
+because of `--use-angle=vulkan`.
+
+**Why Mint's renderer died: the Linux sandbox caps a renderer's data segment at 8 GB.** The crashes were not RAM or
+disk. Mint had 4.6 GB free and a 14 GB disk when one happened. A smoke that loads the game several times in one tab
+leaves 3 or 4 old documents alive, each holding wasm and ArrayBuffer memory. A probe measured the renderer's VmData
+at up to 6.6 GB against an `RLIMIT_DATA` of 8 GB (in `/proc/<pid>/limits`). An allocation over the cap makes the
+renderer kill itself on purpose, and the segfault was always at the same spot. Windows has no such limit, which is
+why the 5090 never crashed with the same heap pattern. `HigherRendererMemoryLimit` in Mint's `--enable-features`
+raises the cap to 16 GB. Smokes that reload the game repeatedly should still open a fresh page or browser context per
+load and close the old one.
 
 ## Pieces
 
@@ -214,11 +289,14 @@ never asked for anything. A job that is already running is not interrupted; it i
   "broker": "http://<broker-pc-lan-ip>:47710",
   "checkout": "<a folder for the job checkout>",
   "chrome": "<chrome or chromium binary>",
-  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],   // Linux only
+  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan,HigherRendererMemoryLimit"],   // Linux only
   "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
   "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
   "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
   "nice": 10,
+  "maxTier": "MEDIUM",                                                // optional: heaviest quality tier this runner takes
+  "browser": false,                                                   // optional: no Chrome jobs unless pinned here
+  "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
@@ -241,16 +319,36 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 ```
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
-`curl http://127.0.0.1:47710/health` lists the live runners and job counts, and `/jobs` lists the last 50 jobs.
+`curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the
+last 50 jobs.
+
+**Which runners are live.** A runner is live when the broker heard from it in the last 30 s, either asking for work or
+heartbeating the job it runs (then `busy` names that job). Until 2026-12-05 only asking for work counted, so the 5090
+dropped off `/runners` during every long bench and `gpu-run` said `no matching runner is live` while it was working.
+Known runners are kept in `state.json`, so a restarted broker still knows which ones should come back.
+
+**When a runner goes quiet.** After 2 min of silence:
+- **The broker alerts once.** It writes a line to `broker.log` and sends a `warn` with event `gpu-farm.runner.lost` to
+  the central log store through the logger skill's client. When the runner returns it sends an `info` with event
+  `gpu-farm.runner.back`.
+  - The client is `alertLogger` in the broker's config, `OPENCITY_GPU_FARM_LOGGER`, or
+    `~/.claude/skills/logger/log.js`.
+  - It reads `PIAPI_URL` and `PIAPI_TOKEN` from the environment and runs with fixed arguments, never through a shell.
+- **`gpu-run` warns.** It prints `warning: runner <name> ... not heard from for N min` before it routes a job.
 
 **Runners.**
 
 | Machine | Starts at login | Start now | Stop |
 |---|---|---|---|
-| DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`) | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
+| DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
 | Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
 
 Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
+
+**The supervisor is single-instance.** It touches `~/.opencity/gpu-farm/supervisor.alive` every 30 s. A second copy
+exits at once while the pid in `supervisor.pid` runs and that file is under 90 s old. So the watchdog task can start
+it every few minutes: it brings back a supervisor that died, and does nothing while one runs. `STOP` still wins: a
+supervisor that finds it exits, and the watchdog's next start exits too until `STOP` is deleted.
 
 To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.opencity/gpu-farm.json`, and start
 `scripts/gpu-farm/supervise.mjs` the same way.

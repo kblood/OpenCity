@@ -201,6 +201,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
     render(traffic, observer, quality, time, draw, lampsOn, collectBeam, interpolate) {
       display.length = 0;
       for (const car of traffic.cars) {
+        if (car.role === 'bus') continue; // T1 transit draws its own buses
         const distance = Math.hypot(car.pose.x - observer.x, car.pose.z - observer.z);
         if (distance >= draw || city.isLoaded?.(car.pose) === false) {
           retire(car.id);

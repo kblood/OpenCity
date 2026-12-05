@@ -1,0 +1,6 @@
+/* C14 animals: the context hint and short captions (shares .interaction-prompt with the vehicle panel prompt). */
+.animal-prompt { display: flex; gap: 0.35em; align-items: baseline; max-width: min(92vw, 34rem); }
+.animal-prompt[hidden] { display: none; }
+.animal-prompt kbd[hidden] { display: none; }
+.animal-prompt .animal-cue { opacity: 0.72; font-size: 0.86em; white-space: nowrap; }
+@media (max-width: 520px) { .animal-prompt .animal-cue { display: none; } }

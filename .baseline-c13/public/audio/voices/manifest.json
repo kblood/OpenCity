@@ -1,0 +1,2522 @@
+{
+ "schema": "opencity.voices.v1",
+ "generator": "tools/voice-placeholders.py (procedural placeholder babble, CC0)",
+ "license": "CC0-1.0",
+ "voices": [
+  {
+   "id": "f_young",
+   "sex": "female",
+   "age": 0.2,
+   "build": -0.3,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "f_adult",
+   "sex": "female",
+   "age": 0.42,
+   "build": 0.1,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "f_old",
+   "sex": "female",
+   "age": 0.78,
+   "build": 0.2,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m_young",
+   "sex": "male",
+   "age": 0.2,
+   "build": -0.2,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m_adult",
+   "sex": "male",
+   "age": 0.45,
+   "build": 0.0,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m_adult_heavy",
+   "sex": "male",
+   "age": 0.5,
+   "build": 0.8,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "m_old",
+   "sex": "male",
+   "age": 0.8,
+   "build": 0.0,
+   "tags": [],
+   "lines": {
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Hello.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Hi there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l03.opus",
+      "text": "Morning.",
+      "duration": 0.555
+     }
+    ],
+    "compliment": [
+     {
+      "file": "l01.opus",
+      "text": "Oh, thanks!",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "That is kind of you.",
+      "duration": 1.207
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch your mouth.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Excuse me?",
+      "duration": 0.99
+     },
+     {
+      "file": "l03.opus",
+      "text": "Say that again, I dare you.",
+      "duration": 1.859
+     }
+    ],
+    "threaten": [
+     {
+      "file": "l01.opus",
+      "text": "You want trouble? Keep walking.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Back off. Now.",
+      "duration": 0.772
+     }
+    ],
+    "trouble": [
+     {
+      "file": "l01.opus",
+      "text": "What are you looking at?",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Got a problem?",
+      "duration": 0.99
+     }
+    ],
+    "mind_your_business": [
+     {
+      "file": "l01.opus",
+      "text": "Do you mind? This is private.",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Can we help you with something?",
+      "duration": 1.859
+     }
+    ],
+    "following_suspicion": [
+     {
+      "file": "l01.opus",
+      "text": "Why are you following me?",
+      "duration": 1.859
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop following me.",
+      "duration": 1.207
+     }
+    ],
+    "call_police": [
+     {
+      "file": "l01.opus",
+      "text": "Hello, police? Someone is threatening people.",
+      "duration": 3.163
+     },
+     {
+      "file": "l02.opus",
+      "text": "I am calling the police.",
+      "duration": 1.859
+     }
+    ],
+    "gunfire_panic": [
+     {
+      "file": "l01.opus",
+      "text": "Gun! Get down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Run! Run!",
+      "duration": 0.477
+     }
+    ],
+    "flee": [
+     {
+      "file": "l01.opus",
+      "text": "Get away from me!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Help!",
+      "duration": 0.299
+     }
+    ],
+    "witness_crime": [
+     {
+      "file": "l01.opus",
+      "text": "Did you see that?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Somebody call the police!",
+      "duration": 2.077
+     }
+    ],
+    "comment_armed": [
+     {
+      "file": "l01.opus",
+      "text": "Is that a gun?",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Put that thing away.",
+      "duration": 1.207
+     }
+    ],
+    "bumped": [
+     {
+      "file": "l01.opus",
+      "text": "Hey, watch it!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Careful!",
+      "duration": 0.656
+     }
+    ],
+    "near_miss": [
+     {
+      "file": "l01.opus",
+      "text": "Whoa! Slow down!",
+      "duration": 0.656
+     },
+     {
+      "file": "l02.opus",
+      "text": "Are you out of your mind?",
+      "duration": 1.37
+     }
+    ],
+    "carjacked": [
+     {
+      "file": "l01.opus",
+      "text": "Hey! That is my car!",
+      "duration": 1.013
+     },
+     {
+      "file": "l02.opus",
+      "text": "Stop! Thief!",
+      "duration": 0.477
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ow!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Argh!",
+      "duration": 0.299
+     }
+    ],
+    "beg": [
+     {
+      "file": "l01.opus",
+      "text": "Spare some change?",
+      "duration": 1.424
+     },
+     {
+      "file": "l02.opus",
+      "text": "Anything helps, friend.",
+      "duration": 1.207
+     }
+    ],
+    "comment_player": [
+     {
+      "file": "l01.opus",
+      "text": "Hey there.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Nice day, is it not?",
+      "duration": 1.424
+     }
+    ],
+    "comment_car": [
+     {
+      "file": "l01.opus",
+      "text": "Nice car.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Love the wheels.",
+      "duration": 0.99
+     }
+    ],
+    "weather_rain": [
+     {
+      "file": "l01.opus",
+      "text": "Some weather, huh?",
+      "duration": 1.207
+     },
+     {
+      "file": "l02.opus",
+      "text": "Of course it rains today.",
+      "duration": 1.642
+     }
+    ],
+    "animal_aww": [
+     {
+      "file": "l01.opus",
+      "text": "Aww, look at that.",
+      "duration": 0.99
+     },
+     {
+      "file": "l02.opus",
+      "text": "Who is a good one?",
+      "duration": 1.424
+     }
+    ],
+    "taxi_passenger": [
+     {
+      "file": "l01.opus",
+      "text": "Just drop me at the corner.",
+      "duration": 1.642
+     },
+     {
+      "file": "l02.opus",
+      "text": "Take the quick way, please.",
+      "duration": 1.642
+     }
+    ],
+    "smalltalk": [
+     {
+      "file": "pair01_a.opus",
+      "text": "Did you catch the game last night?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "a"
+     },
+     {
+      "file": "pair01_b.opus",
+      "text": "Missed it. Was it any good?",
+      "duration": 1.859,
+      "pair": 1,
+      "role": "b"
+     },
+     {
+      "file": "pair02_a.opus",
+      "text": "The new bakery on the corner is great.",
+      "duration": 2.511,
+      "pair": 2,
+      "role": "a"
+     },
+     {
+      "file": "pair02_b.opus",
+      "text": "I will have to try it.",
+      "duration": 1.642,
+      "pair": 2,
+      "role": "b"
+     },
+     {
+      "file": "pair03_a.opus",
+      "text": "Traffic was terrible this morning.",
+      "duration": 2.077,
+      "pair": 3,
+      "role": "a"
+     },
+     {
+      "file": "pair03_b.opus",
+      "text": "It always is on Mondays.",
+      "duration": 1.642,
+      "pair": 3,
+      "role": "b"
+     },
+     {
+      "file": "pair04_a.opus",
+      "text": "Are you still moving next month?",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "a"
+     },
+     {
+      "file": "pair04_b.opus",
+      "text": "If the landlord ever calls back.",
+      "duration": 1.859,
+      "pair": 4,
+      "role": "b"
+     }
+    ]
+   }
+  },
+  {
+   "id": "police_m",
+   "sex": "male",
+   "age": 0.4,
+   "build": 0.4,
+   "tags": [
+    "police"
+   ],
+   "lines": {
+    "police_orders": [
+     {
+      "file": "l01.opus",
+      "text": "Police! Stop right there!",
+      "duration": 1.37
+     },
+     {
+      "file": "l02.opus",
+      "text": "Drop the weapon!",
+      "duration": 0.834
+     },
+     {
+      "file": "l03.opus",
+      "text": "Hands where I can see them!",
+      "duration": 1.37
+     }
+    ],
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Evening.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Move along, please.",
+      "duration": 1.424
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch it.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Keep talking and see what happens.",
+      "duration": 1.859
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ugh!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Officer down!",
+      "duration": 0.834
+     }
+    ]
+   }
+  },
+  {
+   "id": "police_f",
+   "sex": "female",
+   "age": 0.38,
+   "build": 0.1,
+   "tags": [
+    "police"
+   ],
+   "lines": {
+    "police_orders": [
+     {
+      "file": "l01.opus",
+      "text": "Police! Stop right there!",
+      "duration": 1.37
+     },
+     {
+      "file": "l02.opus",
+      "text": "Drop the weapon!",
+      "duration": 0.834
+     },
+     {
+      "file": "l03.opus",
+      "text": "Hands where I can see them!",
+      "duration": 1.37
+     }
+    ],
+    "greeting": [
+     {
+      "file": "l01.opus",
+      "text": "Evening.",
+      "duration": 0.772
+     },
+     {
+      "file": "l02.opus",
+      "text": "Move along, please.",
+      "duration": 1.424
+     }
+    ],
+    "insult_reply": [
+     {
+      "file": "l01.opus",
+      "text": "Watch it.",
+      "duration": 0.555
+     },
+     {
+      "file": "l02.opus",
+      "text": "Keep talking and see what happens.",
+      "duration": 1.859
+     }
+    ],
+    "pain": [
+     {
+      "file": "l01.opus",
+      "text": "Ugh!",
+      "duration": 0.299
+     },
+     {
+      "file": "l02.opus",
+      "text": "Officer down!",
+      "duration": 0.834
+     }
+    ]
+   }
+  }
+ ]
+}

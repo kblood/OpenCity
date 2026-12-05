@@ -1,0 +1,850 @@
+{
+ "started": "2026-12-05T16:36:30.755Z",
+ "errors": [],
+ "scenarios": {},
+ "tiers": {
+  "HIGH": {
+   "ticks": 6,
+   "people": 28,
+   "perceivers": 28,
+   "notices": 0,
+   "verbs": 0,
+   "conversations": 1,
+   "warned": 0,
+   "follows": 0,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 4.299999989569187,
+   "maxMs": 3.099999997764826,
+   "time": 4.9186000000000005,
+   "tier": "HIGH",
+   "records": 28,
+   "barks": {
+    "requested": 0,
+    "started": 0,
+    "ended": 0,
+    "preempted": 0,
+    "rejected": {},
+    "active": 0,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 0,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 0,
+    "late": 0,
+    "failed": 0,
+    "played": 0,
+    "cached": 0,
+    "bytes": 0,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 6,
+    "visits": 144,
+    "checks": 144,
+    "rays": 0,
+    "deferred": 0,
+    "notices": 0,
+    "emitted": 1,
+    "dropped": 0,
+    "perceivers": 28,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "MINIMAL": {
+   "ticks": 0,
+   "people": 0,
+   "perceivers": 0,
+   "notices": 0,
+   "verbs": 0,
+   "conversations": 0,
+   "warned": 0,
+   "follows": 0,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 0,
+   "maxMs": 0,
+   "time": 4.108398,
+   "tier": "MINIMAL",
+   "records": 0,
+   "barks": {
+    "requested": 0,
+    "started": 0,
+    "ended": 0,
+    "preempted": 0,
+    "rejected": {},
+    "active": 0,
+    "pending": 0,
+    "limit": 1
+   },
+   "audio": {
+    "decoded": 0,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 0,
+    "late": 0,
+    "failed": 0,
+    "played": 0,
+    "cached": 0,
+    "bytes": 0,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 0,
+    "visits": 0,
+    "checks": 0,
+    "rays": 0,
+    "deferred": 0,
+    "notices": 0,
+    "emitted": 0,
+    "dropped": 0,
+    "perceivers": 0,
+    "live": 0,
+    "tier": "minimal"
+   },
+   "captions": [],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  }
+ },
+ "checks": [
+  {
+   "ok": false,
+   "text": "HIGH: the social job keeps its rate while playing (5.18 of 10 Hz)"
+  },
+  {
+   "ok": true,
+   "text": "MINIMAL: the social job keeps its rate while playing (4.2 of 5 Hz)"
+  }
+ ],
+ "rates": {
+  "HIGH": {
+   "died": false,
+   "lockedAtEnd": true,
+   "seconds": 5.02,
+   "fps": 18.9,
+   "schedulerTicksPerSecond": 13.4,
+   "jobs": {
+    "population": {
+     "hz": 1.99,
+     "msPerCall": 0.42
+    },
+    "pedestrians": {
+     "hz": 9.97,
+     "msPerCall": 0.396
+    },
+    "traffic": {
+     "hz": 8.57,
+     "msPerCall": 0.416
+    },
+    "wanted": {
+     "hz": 0,
+     "msPerCall": 0
+    },
+    "crime": {
+     "hz": 1,
+     "msPerCall": 0
+    },
+    "parked-cars": {
+     "hz": 5.58,
+     "msPerCall": 0.039
+    },
+    "emergency": {
+     "hz": 0,
+     "msPerCall": 0
+    },
+    "social": {
+     "hz": 5.18,
+     "msPerCall": 0.415
+    }
+   }
+  },
+  "MINIMAL": {
+   "died": false,
+   "lockedAtEnd": true,
+   "seconds": 5,
+   "fps": 15.4,
+   "schedulerTicksPerSecond": 8.8,
+   "jobs": {
+    "population": {
+     "hz": 2,
+     "msPerCall": 0.14
+    },
+    "pedestrians": {
+     "hz": 4.2,
+     "msPerCall": 0.205
+    },
+    "traffic": {
+     "hz": 4.6,
+     "msPerCall": 0.209
+    },
+    "wanted": {
+     "hz": 0,
+     "msPerCall": 0
+    },
+    "crime": {
+     "hz": 0,
+     "msPerCall": 0
+    },
+    "parked-cars": {
+     "hz": 4.4,
+     "msPerCall": 0.023
+    },
+    "emergency": {
+     "hz": 0,
+     "msPerCall": 0
+    },
+    "social": {
+     "hz": 4.2,
+     "msPerCall": 0.281
+    }
+   }
+  }
+ },
+ "final": {
+  "stats": {
+   "ticks": 32,
+   "people": 28,
+   "perceivers": 28,
+   "notices": 1,
+   "verbs": 0,
+   "conversations": 1,
+   "warned": 0,
+   "follows": 0,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 15.099999982863665,
+   "maxMs": 6.099999997764826,
+   "time": 9.9542,
+   "tier": "HIGH",
+   "records": 30,
+   "barks": {
+    "requested": 1,
+    "started": 1,
+    "ended": 1,
+    "preempted": 0,
+    "rejected": {},
+    "active": 0,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 1,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 1,
+    "late": 1,
+    "failed": 0,
+    "played": 0,
+    "cached": 1,
+    "bytes": 356952,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 32,
+    "visits": 768,
+    "checks": 768,
+    "rays": 20,
+    "deferred": 0,
+    "notices": 1,
+    "emitted": 1,
+    "dropped": 0,
+    "perceivers": 28,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "debug": {
+   "log": [
+    {
+     "t": 5.78,
+     "id": 1,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair7a"
+    }
+   ],
+   "interactions": [],
+   "conversations": [
+    {
+     "a": "pedestrian-13",
+     "b": "pedestrian-14",
+     "turn": 1,
+     "phase": "talking",
+     "lingering": 0,
+     "overheard": false
+    }
+   ],
+   "people": [
+    {
+     "id": "pedestrian-38",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-8",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-13",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": true
+    },
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-14",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": true
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-35",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-34",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-4",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-5",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-6",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-39",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-40",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-7",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-15",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-16",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-41",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-17",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-18",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-21",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-42",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-19",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-20",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-43",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-22",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-44",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-23",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-26",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-33",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  }
+ },
+ "lockSeconds": 20
+}

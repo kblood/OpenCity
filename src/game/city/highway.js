@@ -233,7 +233,7 @@ export function addHighway(city, plan, add) {
     slab(add, a, b, WIDTH, 0.72, '#343d45', { solid: true, surface: true, overlap: 1.65 });
     const support = i % 2 === 0 && Math.abs(p.x - accessX) > 10;
     if (support) add({ x: p.x, y: 2.36, z: p.z, width: 2.65, height: 4.72, depth: 2.65,
-      color: '#a39f94', solid: true });
+      color: '#a39f94', solid: true, support: true });
     for (const [k, rail] of rails.entries()) {
       if (!open || k === 1) barrier(add, rail[i], rail[j]);
       if (k !== 1) paint(add, rail[i], rail[j], '#e8d8ae');

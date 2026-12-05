@@ -1,0 +1,261 @@
+{
+  "note": "scheduler tick + bus layer sync + transit update, per 30 Hz frame; 1800 frames per row after 10 simulated minutes; single JS thread",
+  "rows": [
+    {
+      "k": 1,
+      "tier": "HIGH",
+      "vehicles": 28,
+      "near": 13,
+      "byLevel": {
+        "schedule": 15,
+        "sim": 3,
+        "external": 10
+      },
+      "cars": 10,
+      "meanMs": 0.4309,
+      "coreMeanMs": 0.0442,
+      "p99Ms": 5.1405,
+      "maxMs": 9.0891
+    },
+    {
+      "k": 1,
+      "tier": "MEDIUM",
+      "vehicles": 28,
+      "near": 10,
+      "byLevel": {
+        "schedule": 18,
+        "sim": 3,
+        "external": 7
+      },
+      "cars": 7,
+      "meanMs": 0.2302,
+      "coreMeanMs": 0.03,
+      "p99Ms": 3.2934,
+      "maxMs": 10.7896
+    },
+    {
+      "k": 1,
+      "tier": "LOW",
+      "vehicles": 22,
+      "near": 6,
+      "byLevel": {
+        "schedule": 16,
+        "sim": 2,
+        "external": 4
+      },
+      "cars": 4,
+      "meanMs": 0.2356,
+      "coreMeanMs": 0.0307,
+      "p99Ms": 4.6187,
+      "maxMs": 10.8983
+    },
+    {
+      "k": 1,
+      "tier": "MINIMAL",
+      "vehicles": 16,
+      "near": 1,
+      "byLevel": {
+        "schedule": 15,
+        "sim": 1,
+        "external": 0
+      },
+      "cars": 0,
+      "meanMs": 0.2169,
+      "coreMeanMs": 0.0225,
+      "p99Ms": 3.8932,
+      "maxMs": 40.7015
+    },
+    {
+      "k": 4,
+      "tier": "HIGH",
+      "vehicles": 115,
+      "near": 14,
+      "byLevel": {
+        "schedule": 101,
+        "sim": 4,
+        "external": 10
+      },
+      "cars": 10,
+      "meanMs": 1.3473,
+      "coreMeanMs": 0.6383,
+      "p99Ms": 21.2809,
+      "maxMs": 369.7731
+    },
+    {
+      "k": 4,
+      "tier": "MEDIUM",
+      "vehicles": 107,
+      "near": 10,
+      "byLevel": {
+        "schedule": 97,
+        "sim": 4,
+        "external": 6
+      },
+      "cars": 6,
+      "meanMs": 1.0062,
+      "coreMeanMs": 0.3273,
+      "p99Ms": 8.2806,
+      "maxMs": 272.282
+    },
+    {
+      "k": 4,
+      "tier": "LOW",
+      "vehicles": 95,
+      "near": 6,
+      "byLevel": {
+        "schedule": 89,
+        "sim": 3,
+        "external": 3
+      },
+      "cars": 3,
+      "meanMs": 0.4394,
+      "coreMeanMs": 0.2108,
+      "p99Ms": 5.6026,
+      "maxMs": 18.3208
+    },
+    {
+      "k": 4,
+      "tier": "MINIMAL",
+      "vehicles": 71,
+      "near": 1,
+      "byLevel": {
+        "schedule": 70,
+        "sim": 1,
+        "external": 0
+      },
+      "cars": 0,
+      "meanMs": 0.2483,
+      "coreMeanMs": 0.1112,
+      "p99Ms": 4.0878,
+      "maxMs": 20.5373
+    },
+    {
+      "k": 10,
+      "tier": "HIGH",
+      "vehicles": 290,
+      "near": 14,
+      "byLevel": {
+        "schedule": 276,
+        "sim": 11,
+        "external": 3
+      },
+      "cars": 3,
+      "meanMs": 2.6907,
+      "coreMeanMs": 1.8675,
+      "p99Ms": 21.9213,
+      "maxMs": 122.0007
+    },
+    {
+      "k": 10,
+      "tier": "MEDIUM",
+      "vehicles": 274,
+      "near": 10,
+      "byLevel": {
+        "schedule": 264,
+        "sim": 7,
+        "external": 3
+      },
+      "cars": 3,
+      "meanMs": 1.9311,
+      "coreMeanMs": 1.4528,
+      "p99Ms": 11.6763,
+      "maxMs": 82.5944
+    },
+    {
+      "k": 10,
+      "tier": "LOW",
+      "vehicles": 242,
+      "near": 6,
+      "byLevel": {
+        "schedule": 236,
+        "sim": 5,
+        "external": 1
+      },
+      "cars": 1,
+      "meanMs": 1.2121,
+      "coreMeanMs": 0.9788,
+      "p99Ms": 11.0802,
+      "maxMs": 26.3972
+    },
+    {
+      "k": 10,
+      "tier": "MINIMAL",
+      "vehicles": 192,
+      "near": 3,
+      "byLevel": {
+        "schedule": 189,
+        "sim": 3,
+        "external": 0
+      },
+      "cars": 0,
+      "meanMs": 0.8459,
+      "coreMeanMs": 0.59,
+      "p99Ms": 9.8568,
+      "maxMs": 31.8111
+    },
+    {
+      "k": 25,
+      "tier": "HIGH",
+      "vehicles": 733,
+      "near": 14,
+      "byLevel": {
+        "schedule": 719,
+        "sim": 9,
+        "external": 5
+      },
+      "cars": 5,
+      "meanMs": 4.9793,
+      "coreMeanMs": 4.6344,
+      "p99Ms": 19.6821,
+      "maxMs": 70.736
+    },
+    {
+      "k": 25,
+      "tier": "MEDIUM",
+      "vehicles": 684,
+      "near": 10,
+      "byLevel": {
+        "schedule": 674,
+        "sim": 7,
+        "external": 3
+      },
+      "cars": 3,
+      "meanMs": 4.3885,
+      "coreMeanMs": 4.0751,
+      "p99Ms": 11.2219,
+      "maxMs": 59.0097
+    },
+    {
+      "k": 25,
+      "tier": "LOW",
+      "vehicles": 608,
+      "near": 6,
+      "byLevel": {
+        "schedule": 602,
+        "sim": 5,
+        "external": 1
+      },
+      "cars": 1,
+      "meanMs": 4.2564,
+      "coreMeanMs": 4.0437,
+      "p99Ms": 13.3924,
+      "maxMs": 388.8783
+    },
+    {
+      "k": 25,
+      "tier": "MINIMAL",
+      "vehicles": 501,
+      "near": 2,
+      "byLevel": {
+        "schedule": 499,
+        "sim": 2,
+        "external": 0
+      },
+      "cars": 0,
+      "meanMs": 2.3859,
+      "coreMeanMs": 2.1541,
+      "p99Ms": 6.8039,
+      "maxMs": 122.3483
+    }
+  ]
+}
