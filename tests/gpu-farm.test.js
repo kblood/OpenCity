@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
   JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
-  shouldYield, siblingUrl, splitSteps, stepArgv, validateSteps,
+  jobTier, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock } from '../scripts/build-lock.mjs';
@@ -225,8 +225,11 @@ test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async 
     assert.equal((await fetch(`${base}/jobs/${id}/log${q}`, { method: 'POST', body: 'hello\n' })).status, 200);
     assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('src/evil.js')}`, { method: 'PUT', body: 'x' })).status, 400);
     assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('test-results/t/a.txt')}`, { method: 'PUT', body: 'png' })).status, 200);
-    const done = await json(`/jobs/${id}/done${q}`, { method: 'POST', body: JSON.stringify({ exitCode: 0, files: ['test-results/t/a.txt', '../x'] }) });
+    const vendor = { lockSha256: 'a'.repeat(64), gameSystems: 'b'.repeat(40), srcVendor: 'lane', restored: true, note: '<script>' };
+    const done = await json(`/jobs/${id}/done${q}`, { method: 'POST', body: JSON.stringify({ exitCode: 0, files: ['test-results/t/a.txt', '../x'], vendor }) });
     assert.equal(done.body.status, 'done');
+    assert.deepEqual(done.body.vendor, { lockSha256: 'a'.repeat(64), gameSystems: 'b'.repeat(40), creatureKit: null, characterCreator: null,
+      srcVendor: 'lane', restored: true }, 'the job record carries the vendor lock it ran on, and nothing else the runner sent');
     assert.deepEqual(done.body.files, ['test-results/t/a.txt']);
     assert.equal(done.body.token, undefined);
     assert.equal(await (await fetch(`${base}/jobs/${id}/file?path=test-results/t/a.txt`)).text(), 'png');
@@ -399,4 +402,59 @@ test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --a
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('exit: a client that just used fetch() exits with its own code (Windows: process.exit() there aborted with 127)', async () => {
+  const configUrl = new URL('../scripts/gpu-farm/config.mjs', import.meta.url).href;
+  const body = `
+    import { createServer } from 'node:http';
+    import { exitWith } from ${JSON.stringify(configUrl)};
+    const server = createServer((req, res) => res.end('ok')).listen(0, '127.0.0.1', async () => {
+      const url = 'http://127.0.0.1:' + server.address().port + '/';
+      for (let i = 0; i < 3; i += 1) await (await fetch(url)).text();
+      server.close();
+      exitWith(7);
+    });`;
+  const codes = await Promise.all(Array.from({ length: 6 }, () => new Promise((done) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', body], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('exit', (code) => done({ code, stderr }));
+  })));
+  for (const { code, stderr } of codes) {
+    assert.equal(code, 7, stderr);
+    assert.doesNotMatch(stderr, /Assertion failed/);
+  }
+});
+
+test('vendor info: only hashes, commits and known values survive', () => {
+  assert.equal(vendorInfo(null), null);
+  assert.equal(vendorInfo('x'), null);
+  assert.deepEqual(vendorInfo({ lockSha256: 'not hex', gameSystems: 'C'.repeat(40), srcVendor: 'elsewhere', restored: 'yes' }),
+    { lockSha256: null, gameSystems: null, creatureKit: null, characterCreator: null, srcVendor: null, restored: null });
+});
+
+test('tiers: a runner capped at maxTier never gets a heavier job, and gpu-run reads the tier from the command', () => {
+  assert.equal(jobTier([['node', 'scripts/w0-world-smoke.mjs', '--tiers=LOW,HIGH']]), 'HIGH');
+  assert.equal(jobTier([{ kind: 'node', argv: ['scripts/w0-build-smoke.mjs', '--tier=medium'] }]), 'MEDIUM');
+  assert.equal(jobTier([['node', 'scripts/c1-missions-smoke.mjs', '--quality=low']]), 'LOW');
+  assert.equal(jobTier([['node', 'scripts/r1-player-smoke.mjs']]), null, 'no tier named: not routed by tier');
+  assert.equal(jobTier([['node', 'scripts/r1-player-smoke.mjs']], 'high'), 'HIGH', 'gpu-run --tier= declares it');
+  assert.equal(jobTier([['node', 'scripts/x.mjs', '--tiers=HIGH']], 'LOW'), 'HIGH', 'a declaration never makes a job lighter');
+  assert.equal(tierAllowed('HIGH', 'MEDIUM'), false);
+  assert.equal(tierAllowed('MEDIUM', 'medium'), true);
+  assert.equal(tierAllowed('HIGH', null), true);
+  assert.equal(tierAllowed(null, 'LOW'), true);
+
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const mint = { machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', maxTier: 'MEDIUM' };
+  const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' };
+  const high = queue.add(job({ steps: [['node', 'scripts/w0-build-smoke.mjs', '--tier=high']], tier: 'LOW' }));
+  assert.equal(high.tier, 'HIGH');
+  assert.equal(queue.claim(mint), null, 'Mint (max MEDIUM) leaves the HIGH job alone');
+  now += 1;
+  const medium = queue.add(job({ ref: 'gpu/lane/j2', steps: [['node', 'scripts/w0-build-smoke.mjs', '--tier=medium']] }));
+  assert.equal(queue.claim(mint).id, medium.id, 'and takes the next job it can run');
+  assert.equal(queue.claim(big).id, high.id, 'an uncapped runner takes the HIGH job');
 });

@@ -187,6 +187,24 @@ export function filterEnv(env = {}) {
 export const isGitRef = ref => typeof ref === 'string' && /^(gpu\/[\w.-]+(\/[\w.-]+)*|[0-9a-f]{40})$/.test(ref) && !ref.includes('..');
 export const isSha = sha => typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha);
 
+/**
+ * The vendor a job ran on, as a runner reports it: vendor.lock.json's sha256, the commits it pins, where src/vendor came
+ * from ('lock', or 'lane' when the snapshot carried the lane's own src/vendor) and whether it was restored for this job.
+ * Anything else a runner sends is dropped.
+ */
+export function vendorInfo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const hex = value => (typeof value === 'string' && /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(value) ? value : null);
+  return {
+    lockSha256: hex(raw.lockSha256),
+    gameSystems: hex(raw.gameSystems),
+    creatureKit: hex(raw.creatureKit),
+    characterCreator: hex(raw.characterCreator),
+    srcVendor: ['lock', 'lane'].includes(raw.srcVendor) ? raw.srcVendor : null,
+    restored: typeof raw.restored === 'boolean' ? raw.restored : null,
+  };
+}
+
 // ---------------------------------------------------------------- result paths
 /**
  * A result path from a runner, made safe to write under the lane's checkout: POSIX, no `..`, and under one of the
@@ -207,6 +225,30 @@ export function safeResultPath(rel, repo = 'opencity') {
 const squash = text => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 /** `gpu-class=5090` matches "NVIDIA GeForce RTX 5090"; `3080ti` matches "... RTX 3080 Ti". */
 export const gpuMatches = (gpuName, gpuClass) => !gpuClass || squash(gpuName).includes(squash(gpuClass));
+
+// Quality tiers, lightest first. A runner whose config sets `maxTier` only takes jobs up to that tier: Mint's renderer
+// crashed on W0's HIGH run (three back-to-back HIGH page loads in one tab, 15 GB of RAM), so Mint runs MEDIUM at most.
+export const TIERS = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'];
+const tierRank = name => TIERS.indexOf(String(name ?? '').toUpperCase());
+export const tierName = name => TIERS[tierRank(name)] ?? null;
+
+/**
+ * The heaviest tier a job's steps ask for, from `--tier=`, `--tiers=a,b` or `--quality=` arguments; or `declared` (gpu-run
+ * --tier=) when that is heavier; null when nothing names a tier (the job is then not routed by tier).
+ */
+export function jobTier(steps = [], declared = null) {
+  let rank = tierRank(declared);
+  for (const step of steps) {
+    for (const arg of Array.isArray(step) ? step : step?.argv ?? []) {
+      const match = /^--(?:tiers?|quality)=(.+)$/i.exec(String(arg));
+      if (match) for (const name of match[1].split(',')) rank = Math.max(rank, tierRank(name.trim()));
+    }
+  }
+  return TIERS[rank] ?? null;
+}
+
+/** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
+export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 
 /** The WebGL renderer strings the smokes logged ("renderer":"ANGLE (...)"), deduplicated. What Chrome really drew on. */
 export function renderersIn(logText = '') {
@@ -289,11 +331,12 @@ export class JobQueue {
       id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
-      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(),
+      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
       job.steps = validateSteps(job.steps, {}, job.repo);
+      job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
     }
     this.jobs.set(id, job);
     this.save();
@@ -304,6 +347,7 @@ export class JobQueue {
     if (job.status !== 'pending') return false;
     if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
     if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
+    if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
     return gpuMatches(runner.gpu, job.gpuClass);
   }
 
@@ -336,7 +380,7 @@ export class JobQueue {
     const job = this.owned(id, token);
     if (!job) return null;
     Object.assign(job, { status: result.exitCode === 0 ? 'done' : 'failed', finished: this.now(), exitCode: result.exitCode,
-      files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null });
+      files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null, vendor: vendorInfo(result.vendor) });
     this.save();
     return job;
   }

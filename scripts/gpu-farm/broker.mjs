@@ -162,7 +162,8 @@ async function handle(req, res) {
   if (req.method === 'POST' && parts[2] === 'done') {
     const result = await readJson(req);
     const files = (result.files ?? []).map(rel => safeResultPath(rel, job.repo)).filter(Boolean);
-    queue.finish(id, token, { exitCode: Number.isInteger(result.exitCode) ? result.exitCode : 1, files, error: result.error, durationMs: result.durationMs });
+    queue.finish(id, token, { exitCode: Number.isInteger(result.exitCode) ? result.exitCode : 1, files, error: result.error, durationMs: result.durationMs,
+      vendor: result.vendor });
     appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} finished on ${job.ranOn}: exit ${job.exitCode}\n`);
     return send(res, 200, queue.view(job));
   }

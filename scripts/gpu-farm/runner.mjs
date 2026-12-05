@@ -13,8 +13,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, wri
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, repoInfo, shouldYield, siblingUrl, validateSteps } from './core.mjs';
-import { call, farmHome, loadConfig } from './config.mjs';
+import { STEP_CAP_MS, isGitRef, isSha, parseComputeApps, repoInfo, shouldYield, siblingUrl, tierName, validateSteps } from './core.mjs';
+import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
@@ -175,6 +175,7 @@ async function runJob(job) {
   let exitCode = 1;
   let error = null;
   let release = null;
+  let vendor = null;
   let before = new Map();
   try {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
@@ -211,16 +212,31 @@ async function runJob(job) {
         if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
         stamp('npm', pkgHash);
       }
+      // The vendor must be exactly what this commit's vendor.lock.json names. A lock that cannot be restored fails the job:
+      // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
+      // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
       const vendorHash = sha256(join(work, 'vendor.lock.json'));
       const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+      let restored = false;
       if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+        stamp('vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
         const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
-        if (code === 0) stamp('vendor', vendorHash);
-        else if (VENDOR_DIRS.every(dir => existsSync(join(work, dir)))) note('fetch-vendor failed; keeping the vendor already here');
-        else throw new Error('fetch-vendor failed');
+        if (code !== 0) {
+          throw new Error(`vendor.lock.json of ${job.sha.slice(0, 10)} cannot be restored (tools/fetch-vendor.mjs exit ${code}), so the `
+            + 'job does not run on an older vendor. Usually the lock pins a GameSystems commit that is not pushed or lacks an '
+            + 'extension the sync config needs: push GameSystems, run `npm run sync` and commit vendor.lock.json.');
+        }
+        stamp('vendor', vendorHash);
+        restored = true;
       }
       // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
       if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
+      let sources = {};
+      try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
+      vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
+        characterCreator: sources.CharacterCreator?.commit, srcVendor: tracksVendor ? 'lane' : 'lock', restored };
+      note(`vendor: lock ${vendorHash.slice(0, 12)}, GameSystems ${String(vendor.gameSystems).slice(0, 10)}; `
+        + `src/vendor from the ${tracksVendor ? 'lane snapshot' : 'lock'}; ${restored ? 'restored for this job' : 'already restored for this lock'}`);
     }
 
     // 3. This machine's GPU lock, then the steps.
@@ -309,7 +325,7 @@ async function runJob(job) {
   clearInterval(flusher);
   await flush();
   if (!lost) {
-    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started } }); }
+    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started, vendor } }); }
     catch (caught) { say(`could not report ${job.id}: ${caught.message}`); }
   }
 }
@@ -331,14 +347,15 @@ writeFileSync(join(home, 'runner.pid'), String(process.pid));
 say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`);
 let lastState = '';
 for (;;) {
-  if (existsSync(stopFile)) { say('STOP file present, exiting'); process.exit(0); }
-  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); process.exit(75); }
+  if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
+  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); exitWith(75); break; }
   const reason = yieldReason();
   const state = reason ? `yielding: ${reason}` : 'idle';
   if (state !== lastState) { say(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
+      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier),
+      yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);
       await runJob(job);

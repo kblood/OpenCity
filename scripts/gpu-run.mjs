@@ -12,6 +12,9 @@
 //   --allow-local-fallback   if the farm cannot take the job (broker down, push or submit failed), wait for this PC's
 //                            lock instead of failing (OPENCITY_GPU_FARM_ALLOW_LOCAL=1 does the same). Without it such
 //                            a failure exits 3, loudly, so a lane never ends up with a duplicate client on the lock.
+//   --tier=<MINIMAL|LOW|MEDIUM|HIGH>  the heaviest quality tier the command renders, when its args do not say it
+//                            (--tier=, --tiers=, --quality= in the command are read anyway); runners with a lower
+//                            maxTier never get the job
 //   --lane=<name>            names the pushed snapshot branch gpu/<lane>/<job> (default: branch or folder name)
 // Remote runs need the farm (docs/GPU_FARM.md): the client snapshots this checkout's working tree (tracked changes,
 // untracked files under 20 MB, src/vendor) into a commit, pushes it to origin as gpu/<lane>/<id>, and deletes the
@@ -21,7 +24,7 @@
 //   node <OpenCity>/scripts/gpu-run.mjs -- blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan
 // Renders come back under renders/ and tests/out/; the build lock stays OpenCity's (OPENCITY_LOCK_ROOT, else this checkout).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -30,9 +33,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  gpuMatches, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, validateSteps,
+  TIERS, gpuMatches, jobTier, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed, validateSteps,
 } from './gpu-farm/core.mjs';
-import { call, droppedConnection, loadConfig } from './gpu-farm/config.mjs';
+import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const log = message => console.error(`[farm] ${message}`);
@@ -42,6 +45,17 @@ function localGpu() {
   const result = spawnSync('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader'], { encoding: 'utf8', timeout: 10_000 });
   const [gpu = 'unknown GPU', driver = null] = result.status === 0 ? result.stdout.split(/\r?\n/)[0].split(',').map(s => s.trim()) : [];
   return { gpu, driver };
+}
+
+/** The vendor a local run used: this checkout's vendor.lock.json hash and pins; src/vendor is whatever the checkout holds. */
+function localVendor(root, repo) {
+  const file = join(root, 'vendor.lock.json');
+  if (repo !== 'opencity' || !existsSync(file)) return null;
+  const text = readFileSync(file);
+  let sources = {};
+  try { sources = JSON.parse(text).sources ?? {}; } catch { /* hash only */ }
+  return { lockSha256: createHash('sha256').update(text).digest('hex'), gameSystems: sources.GameSystems?.commit ?? null,
+    creatureKit: sources.CreatureKit?.commit ?? null, characterCreator: sources.CharacterCreator?.commit ?? null, srcVendor: 'checkout' };
 }
 
 /** Runs the command here, holding (or already inside) the build lock, exactly as with-build-lock does. */
@@ -205,6 +219,13 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // The GPU lock is per machine: OpenCity's, also for a GameSystems checkout (OPENCITY_LOCK_ROOT, else this script's).
   const lockRoot = process.env.OPENCITY_LOCK_ROOT || (repo === 'opencity' ? root : here);
   const blenderJob = steps.some(isBlender);
+  if (options.tier && !TIERS.includes(String(options.tier).toUpperCase())) {
+    log(`--tier=${options.tier}: expected one of ${TIERS.join(', ')}`);
+    return 2;
+  }
+  const tier = jobTier(steps, options.tier);
+  const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
+    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier);
   let remoteProblem = null;
   let normalized = null;
   try {
@@ -238,22 +259,26 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     if (!machine) { log(`--same-machine-as=${sameAs}: that job has not run yet`); return 2; }
   }
   const { gpu, driver } = localGpu();
-  const localOk = !options.remote && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass);
-  const runners = (broker?.runners ?? []).filter(runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase())
-    && gpuMatches(runner.gpu, gpuClass) && (!blenderJob || runner.blender));
+  const localOk = !options.remote && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
+    && tierAllowed(tier, config.maxTier);
+  const runners = (broker?.runners ?? []).filter(fits);
+  const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(tier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
+  if (capped.length) log(`${tier}: not on ${capped.join(', ')}`);
   const remoteOk = !options.local && broker && !remoteProblem && runners.length > 0;
   if (!remoteOk && options.remote) {
     log(`--remote: cannot leave this PC (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`);
     return 2;
   }
   if (!localOk && !remoteOk) {
-    log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} has no live runner${remoteProblem ? ` (${remoteProblem})` : ''}`);
+    log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${tier ? `tier ${tier}` : ''} has no live runner`
+      + `${capped.length ? ` (capped below ${tier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
     return 2;
   }
 
   const id = `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   const record = async (code, durationMs) => {
-    const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, finished: new Date().toISOString() };
+    const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
+      finished: new Date().toISOString() };
     try {
       if (broker) {
         await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null } });
@@ -290,7 +315,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
   try {
-    job = await submitJob(config, { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass }, submit);
+    job = await submitJob(config, { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier }, submit);
   } catch (error) {
     // The job may exist after all (a response lost on every attempt): make sure no runner picks it up.
     await call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {});
@@ -300,13 +325,17 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 
   // Killed while the job is queued or running: cancel it on the broker, so a runner that claimed it stops. (A hard kill
   // runs no handler; then the broker cancels the job once this client stops polling, after CLIENT_STALE_MS.)
+  // The handler only cancels and marks the run; the polling loop below then returns 130 and the process drains (no
+  // process.exit() here: see exitWith). The timer covers a local child that ignores the signal.
   let finished = false;
+  let signalled = false;
   const onSignal = signal => {
     if (finished) return;
     finished = true;
+    signalled = true;
     log(`${signal}: cancelling job ${id}`);
-    call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {})
-      .finally(() => { cleanup(); process.exit(130); });
+    call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {}).finally(cleanup);
+    exitWith(130, 15_000);
   };
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
   for (const signal of signals) process.on(signal, onSignal);
@@ -332,6 +361,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   let pendingSince = Date.now();
   for (;;) {
     await delay(1000);
+    if (signalled) { abort.abort(); localRelease?.(); return 130; }
     if (localRelease) {
       const { cancelled } = await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => ({ cancelled: false }));
       if (cancelled) {
@@ -355,8 +385,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     if (job.status !== 'pending') abort.abort();
     else if (!localOk && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
-      if (!health.runners.some(runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
-        && (!blenderJob || runner.blender))) {
+      if (!health.runners.some(fits)) {
         await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => {});
         log('no matching runner for 30 min; giving up');
         cleanup();
@@ -396,7 +425,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   if (mismatch) log(`WARNING: ${job.ranOn} is labelled "${job.gpu}" but Chrome rendered on ${mismatch.join(' | ')}`);
   writeFileSync(join(root, records, `${id}.json`), JSON.stringify({ job: id, repo, machine: job.ranOn, gpu: job.gpu,
     renderers, rendererMismatch: Boolean(mismatch), driver: job.driver, where: 'farm', ref: pushed.ref, sha: pushed.sha, command,
-    exitCode: code, error: job.error, durationMs: job.durationMs, files: job.files, finished: new Date().toISOString() }, null, 2));
+    exitCode: code, error: job.error, durationMs: job.durationMs, vendor: job.vendor ?? null, files: job.files,
+    finished: new Date().toISOString() }, null, 2));
   await call(config, `/jobs/${id}`, { method: 'DELETE' }).catch(() => {});
   cleanup();
   log(`job ${id} ran on ${job.ranOn} (${job.gpu}): exit ${code}${job.error ? ` (${job.error})` : ''}; ${copied} result files copied; ` +
@@ -412,10 +442,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const { options, command } = parseArgs(process.argv.slice(2));
   if (!command.length) {
     console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] -- <command>');
-    process.exit(2);
+    exitWith(2);
+  } else {
+    // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
+    let root = here;
+    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); } catch { /* not in git */ }
+    const code = await gpuRun(command, { root: resolve(root), options });
+    exitWith(process.exitCode === 130 ? 130 : code); // a signal's 130 wins over a local child's own code
   }
-  // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
-  let root = here;
-  try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); } catch { /* not in git */ }
-  process.exit(await gpuRun(command, { root: resolve(root), options }));
 }

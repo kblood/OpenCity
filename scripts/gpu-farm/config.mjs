@@ -11,12 +11,22 @@
 //   env           extra env for job steps, e.g. { "DISPLAY": ":0" } on Linux.
 //   yield         { vramMb, util, quietSeconds } GPU back-off for shared GPUs (Mint's TTS), see core.shouldYield.
 //   nice          Linux nice level for job steps (default 10 when yield is configured, else 0).
+//   maxTier       heaviest quality tier this runner takes (MINIMAL, LOW, MEDIUM, HIGH); jobs above it go elsewhere.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { DEFAULT_PORT } from './core.mjs';
 
 export const farmHome = () => join(homedir(), '.opencity');
+
+// Ends the process with `code` without calling process.exit() now. On Windows, process.exit() shortly after a fetch()
+// can abort Node inside libuv (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, src\win\async.c) and exit 127
+// instead of `code`. So set the code and let the event loop drain; an unref'd timer forces the exit only if some handle
+// keeps the process alive past `graceMs`.
+export function exitWith(code, graceMs = 10_000) {
+  process.exitCode = code;
+  setTimeout(() => process.exit(code), graceMs).unref();
+}
 
 export function loadConfig() {
   const file = process.env.OPENCITY_GPU_FARM_CONFIG || join(farmHome(), 'gpu-farm.json');
