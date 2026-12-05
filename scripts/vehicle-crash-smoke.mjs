@@ -240,7 +240,7 @@ async function bumpCase() {
   await launch(bumper, 1.2);
   // Rolls ~4.5 m at 1.2 m/s and touches the flank, then stops against it. Wall-clock time buys less simulation on a slow renderer,
   // so wait for the car to arrive (bounded) instead of for a fixed time, then let it settle against the flank.
-  await page.waitForFunction((id, limit) => window.__opencityTest.car(id).position[2] < limit, { polling: 100, timeout: 45_000 }, bumper, origin[2] + 3.6).catch(() => {});
+  await wait((id, limit) => window.__opencityTest.car(id).position[2] < limit, bumper, origin[2] + 3.6);
   await sleep(2000);
   const log = record.events = await events();
   record.finalBumperZ = await page.evaluate(id => window.__opencityTest.car(id).position[2], bumper);
@@ -256,7 +256,7 @@ async function bumpCase() {
     assert.equal(state.health, 1);
     assert.equal(state.engineDamage, 0);
     assert.ok(Object.values(state.zones).every(zone => zone === 0));
-    assert.equal(state.dentedMeshes, null);
+    assert.equal(state.dentedMeshes, 0);
   }
   record.passed = true;
 }
