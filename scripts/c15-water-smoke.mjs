@@ -9,6 +9,7 @@
 //             Screenshots from the chase camera on every tier.
 // OPENCITY_SMOKE_GPU=1 node scripts/c15-water-smoke.mjs [--shots|--bench|--player] [--dist=dist] [--out=test-results/c15/<mode>]
 //   --tiers=minimal,low,medium,high  --sites=harbour,sea,...  --hour=14  --seconds=12  --weather=clear
+//   --parts=swim,climb,car  (player mode: which parts to play)
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -28,6 +29,7 @@ const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
 const hour = Number(arg('hour', 14));
 const weather = arg('weather', 'clear');
+const parts = arg('parts', 'swim,climb,car').split(',');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -254,75 +256,84 @@ async function player() {
     await boot(tier);
     assert.ok((await probe()).water, 'this build has no water debug API (window.__opencity.water)');
     const newPrograms = [];
-    // 1. Walk down the beach into the sea (east), wade, then swim.
-    await page.evaluate(() => window.__opencity.player.teleport({ position: [280, 0.6, -262], yaw: Math.PI / 2 }));
-    await frames(20);
-    await sleep(600);
-    // Program baselines are taken where each part starts: arriving streams in that part of the city, with its programs.
-    const base = await probe();
     let names = await programNames();
-    await shot(`${tier}-1-beach`);
-    await hold('KeyW', true);
-    let waded = null, swam = null;
-    const t0 = Date.now();
-    while (Date.now() - t0 < 30_000 && !swam) {
-      await sleep(150);
-      const state = await water();
-      if (!waded && state.player?.mode === 'wading') { waded = { ...state.player, at: (await pose()).position }; await shot(`${tier}-2-wading`); }
-      if (state.player?.mode === 'swimming') { swam = { ...state.player, at: (await pose()).position }; }
+    const base = await probe();
+    if (parts.includes('swim')) {
+      // 1. Walk down the beach into the sea (east), wade, then swim.
+      await page.evaluate(() => window.__opencity.player.teleport({ position: [280, 0.6, -262], yaw: Math.PI / 2 }));
+      await frames(20);
+      await sleep(600);
+      // Program baselines are taken where each part starts: arriving streams in that part of the city, with its programs.
+      names = await programNames();
+      Object.assign(base, await probe());
+      await shot(`${tier}-1-beach`);
+      await hold('KeyW', true);
+      let waded = null, swam = null;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 30_000 && !swam) {
+        await sleep(150);
+        const state = await water();
+        if (!waded && state.player?.mode === 'wading') { waded = { ...state.player, at: (await pose()).position }; await shot(`${tier}-2-wading`); }
+        if (state.player?.mode === 'swimming') { swam = { ...state.player, at: (await pose()).position }; }
+      }
+      await sleep(1200);
+      await shot(`${tier}-3-swimming`);
+      await hold('KeyW', false);
+      // C16's wardrobe follows the player's water:soaked events (people/player-look.js), when the build has it.
+      const wetness = await page.evaluate(() => window.__opencity.wardrobe?.wetness?.() ?? null);
+      await check(`${tier}: walking into the sea wades then swims`, () => {
+        assert.ok(waded, 'never waded');
+        assert.ok(swam, 'never swam');
+        if (wetness !== null) assert.ok((wetness.level ?? wetness) > 0, 'clothes not wet after swimming: ' + JSON.stringify(wetness));
+        return { waded: waded.at, swam: swam.at, wetness };
+      });
+      // 2. Dive (hold C while swimming forward), check breath falls, then surface (Space).
+      await hold('KeyW', true); await hold('KeyC', true);
+      let dived = null;
+      const t1 = Date.now();
+      while (Date.now() - t1 < 5000) {
+        await sleep(150);
+        const state = await water();
+        if (state.player?.mode === 'diving' && state.player.headDepth > 0.8) { dived = state.player; break; }
+      }
+      await sleep(900);
+      await shot(`${tier}-4-diving`);
+      const under = await water();
+      await hold('KeyC', false); await hold('KeyW', false);
+      await check(`${tier}: diving goes under and spends breath`, () => {
+        assert.ok(dived, 'never dived: ' + JSON.stringify(under.player));
+        assert.ok(under.player.breath < 1, 'breath did not fall: ' + under.player.breath);
+        assert.ok(under.camera?.underwater, 'camera not underwater: ' + JSON.stringify(under.camera));
+        return { headDepth: dived.headDepth, breath: under.player.breath };
+      });
+      await hold('Space', true);
+      const t2 = Date.now();
+      let surfaced = null;
+      while (Date.now() - t2 < 8000) {
+        await sleep(150);
+        const state = await water();
+        if (state.player?.mode === 'swimming' && state.player.headDepth < 0.05) { surfaced = state.player; break; }
+      }
+      await hold('Space', false);
+      await sleep(1200);
+      await shot(`${tier}-5-surfaced`);
+      await check(`${tier}: Space surfaces and breath recovers`, () => {
+        assert.ok(surfaced, 'never surfaced');
+        return surfaced;
+      });
+      newPrograms.push(...linked(names, await programNames()).map(name => 'swim:' + name));
     }
-    await sleep(1200);
-    await shot(`${tier}-3-swimming`);
-    await hold('KeyW', false);
-    // C16's wardrobe follows the player's water:soaked events (people/player-look.js), when the build has it.
-    const wetness = await page.evaluate(() => window.__opencity.wardrobe?.wetness?.() ?? null);
-    await check(`${tier}: walking into the sea wades then swims`, () => {
-      assert.ok(waded, 'never waded');
-      assert.ok(swam, 'never swam');
-      if (wetness !== null) assert.ok((wetness.level ?? wetness) > 0, 'clothes not wet after swimming: ' + JSON.stringify(wetness));
-      return { waded: waded.at, swam: swam.at, wetness };
-    });
-    // 2. Dive (hold C while swimming forward), check breath falls, then surface (Space).
-    await hold('KeyW', true); await hold('KeyC', true);
-    let dived = null;
-    const t1 = Date.now();
-    while (Date.now() - t1 < 5000) {
-      await sleep(150);
-      const state = await water();
-      if (state.player?.mode === 'diving' && state.player.headDepth > 0.8) { dived = state.player; break; }
-    }
-    await sleep(900);
-    await shot(`${tier}-4-diving`);
-    const under = await water();
-    await hold('KeyC', false); await hold('KeyW', false);
-    await check(`${tier}: diving goes under and spends breath`, () => {
-      assert.ok(dived, 'never dived: ' + JSON.stringify(under.player));
-      assert.ok(under.player.breath < 1, 'breath did not fall: ' + under.player.breath);
-      assert.ok(under.camera?.underwater, 'camera not underwater: ' + JSON.stringify(under.camera));
-      return { headDepth: dived.headDepth, breath: under.player.breath };
-    });
-    await hold('Space', true);
-    const t2 = Date.now();
-    let surfaced = null;
-    while (Date.now() - t2 < 8000) {
-      await sleep(150);
-      const state = await water();
-      if (state.player?.mode === 'swimming' && state.player.headDepth < 0.05) { surfaced = state.player; break; }
-    }
-    await hold('Space', false);
-    await sleep(1200);
-    await shot(`${tier}-5-surfaced`);
-    await check(`${tier}: Space surfaces and breath recovers`, () => {
-      assert.ok(surfaced, 'never surfaced');
-      return surfaced;
-    });
-    newPrograms.push(...linked(names, await programNames()).map(name => 'swim:' + name));
-    // 3. Climb out: swim at the lido's side from its deep end, and at the quay wall from the harbour; Space pulls out.
-    //    The quay comes last, next to where the car part starts.
-    for (const [label, start, yaw, landed] of [
-      ['9-climb-lido', [-66, -1.0, 216.5], 0, p => p[2] > 220.6],
-      ['10-climb-quay', [250.5, -2.6, 40], -Math.PI / 2, p => p[0] < 247.3],
+    // 3. Climb out: swim to the lido's side from its deep end, wade to its end wall in the shallow end, and swim to the
+    //    quay wall from the harbour; Space pulls out. The quay comes last, next to where the car part starts.
+    //    Each starts from the dry edge (so the swimmer's mode starts from dry, as when walking in), then in the water.
+    if (parts.includes('climb')) for (const [label, dry, start, yaw, landed, from] of [
+      ['9-climb-lido', [-84.5, 0.3, 216], [-66, -1.0, 216.5], 0, p => p[2] > 220.6, 'swimming'],
+      ['11-climb-lido-shallow', [-84.5, 0.3, 216], [-80.6, -1.2, 216], -Math.PI / 2, p => p[0] < -82.1, 'wading'],
+      ['10-climb-quay', [243, 0.1, 40], [250.5, -2.6, 40], -Math.PI / 2, p => p[0] < 247.3, 'swimming'],
     ]) {
+      await page.evaluate(([position, yaw]) => window.__opencity.player.teleport({ position, yaw }), [dry, yaw]);
+      await frames(10);
+      await sleep(600);
       await page.evaluate(([position, yaw]) => window.__opencity.player.teleport({ position, yaw }), [start, yaw]);
       await frames(20);
       await sleep(900);
@@ -331,11 +342,16 @@ async function player() {
       await hold('KeyW', true);
       let climbing = false, out = null, last = null;
       const t = Date.now();
-      while (Date.now() - t < 12_000 && !out) {
+      // 25 s: on a software renderer the game runs at a few fps and the fixed step slows to 0.1 s a frame
+      while (Date.now() - t < 25_000 && !out) {
         if (!climbing) await page.keyboard.press('Space');
         await sleep(200);
         last = await water();
-        if (!climbing && last.player?.climbing) { climbing = true; await shot(`${tier}-${label}-pull`); }
+        // a climb lasts about a second: the debug record of the last attempt says one started even between polls
+        if (!climbing && (last.player?.climbing || last.player?.climbTry?.reason === 'climb')) {
+          climbing = true;
+          await shot(`${tier}-${label}-pull`);
+        }
         const p = (await pose()).position;
         if (climbing && last.player?.mode === 'dry' && landed(p)) out = p;
       }
@@ -345,56 +361,58 @@ async function player() {
       await shot(`${tier}-${label}`);
       newPrograms.push(...linked(names, await programNames()).map(name => label + ':' + name));
       await check(`${tier}: swimming to the ${label.split('-').pop()} edge and pressing Space climbs out`, () => {
-        assert.ok(before?.mode === 'swimming', 'did not start swimming: ' + JSON.stringify(before));
+        assert.ok(before?.mode === from, `did not start ${from}: ` + JSON.stringify(before));
         assert.ok(climbing, 'never climbed: ' + JSON.stringify(last?.player));
         assert.ok(out, 'not out of the water: ' + JSON.stringify(last?.player));
         return { from: start, out };
       });
     }
     // 4. Drive a car off the quay into the harbour: it floats, takes water in, sinks, stalls.
-    const car = await page.evaluate(() => {
-      const id = window.__opencityTest.spawnCar([233, 0.3, 40], { modelId: 'aster_sedan' });
-      window.__opencityTest.placeCar(id, [233, 0.3, 40], Math.PI / 2);
-      return id;
-    });
-    await T('approachSeat', car, 'driver');
-    await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-action').textContent.trim() === 'enter');
-    await page.keyboard.press('f');
-    await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
-    await frames(10);
-    names = await programNames();
-    await hold('KeyW', true);
-    let entered = null;
-    const t3 = Date.now();
-    while (Date.now() - t3 < 9000) {
-      await sleep(100);
-      const state = await water();
-      const info = state.vehicles?.[car];
-      if (info?.submerged > 0.05) { entered = info; break; }
+    if (parts.includes('car')) {
+      const car = await page.evaluate(() => {
+        const id = window.__opencityTest.spawnCar([233, 0.3, 40], { modelId: 'aster_sedan' });
+        window.__opencityTest.placeCar(id, [233, 0.3, 40], Math.PI / 2);
+        return id;
+      });
+      await T('approachSeat', car, 'driver');
+      await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-action').textContent.trim() === 'enter');
+      await page.keyboard.press('f');
+      await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
+      await frames(10);
+      names = await programNames();
+      await hold('KeyW', true);
+      let entered = null;
+      const t3 = Date.now();
+      while (Date.now() - t3 < 9000) {
+        await sleep(100);
+        const state = await water();
+        const info = state.vehicles?.[car];
+        if (info?.submerged > 0.05) { entered = info; break; }
+      }
+      await hold('KeyW', false);
+      await sleep(500);
+      await shot(`${tier}-6-car-splash`);
+      await sleep(1500);
+      const floating = (await water()).vehicles?.[car];
+      await shot(`${tier}-7-car-floating`);
+      let sunk = null;
+      const t4 = Date.now();
+      while (Date.now() - t4 < 40_000) {
+        await sleep(400);
+        const info = (await water()).vehicles?.[car];
+        if (info?.stalled && info.flooded > 0.8 && info.depthBelowSurface > 1.2) { sunk = info; break; }
+      }
+      await shot(`${tier}-8-car-sunk`);
+      await check(`${tier}: the car off the quay floats, floods, sinks and stalls`, () => {
+        assert.ok(entered, 'car never reached the water');
+        assert.ok(floating && floating.buoyancy > 0, 'no buoyancy: ' + JSON.stringify(floating));
+        assert.ok(sunk, 'car did not sink and stall: ' + JSON.stringify(floating));
+        return { entered, floating, sunk };
+      });
+      newPrograms.push(...linked(names, await programNames()).map(name => 'car:' + name));
     }
-    await hold('KeyW', false);
-    await sleep(500);
-    await shot(`${tier}-6-car-splash`);
-    await sleep(1500);
-    const floating = (await water()).vehicles?.[car];
-    await shot(`${tier}-7-car-floating`);
-    let sunk = null;
-    const t4 = Date.now();
-    while (Date.now() - t4 < 40_000) {
-      await sleep(400);
-      const info = (await water()).vehicles?.[car];
-      if (info?.stalled && info.flooded > 0.8 && info.depthBelowSurface > 1.2) { sunk = info; break; }
-    }
-    await shot(`${tier}-8-car-sunk`);
-    await check(`${tier}: the car off the quay floats, floods, sinks and stalls`, () => {
-      assert.ok(entered, 'car never reached the water');
-      assert.ok(floating && floating.buoyancy > 0, 'no buoyancy: ' + JSON.stringify(floating));
-      assert.ok(sunk, 'car did not sink and stall: ' + JSON.stringify(floating));
-      return { entered, floating, sunk };
-    });
     const end = await probe();
-    newPrograms.push(...linked(names, await programNames()).map(name => 'car:' + name));
-    await check(`${tier}: no program linked while swimming, diving and sinking a car`, () => assert.ok(newPrograms.length <= 1,
+    await check(`${tier}: no program linked while swimming, diving, climbing out and sinking a car`, () => assert.ok(newPrograms.length <= 1,
       `${newPrograms.length} linked: ${newPrograms.join(', ')}`));
     report.rows.push({ tier, base: { programs: base.programs, calls: base.calls }, end: { programs: end.programs, calls: end.calls }, newPrograms });
     await page.keyboard.press('f').catch(() => {});

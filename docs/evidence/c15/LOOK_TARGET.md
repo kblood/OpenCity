@@ -1,7 +1,7 @@
 # C15 water: look target and rubric
 
 Written before any water rendering landed in OpenCity. The fixed cameras are in `scripts/c15-water-smoke.mjs` (`SITES`); the
-baseline is these cameras before the change (`baseline/`), the result is the same cameras after (`after/`).
+baseline is these cameras before the change (`baseline-{tier}.jpg`), the result is the same cameras after (`after-{tier}.jpg`).
 
 ## Target
 
@@ -46,7 +46,7 @@ Each tier must look like the same water with less garnish, never a different bod
 
 ## Process
 
-1. Baseline shots (all tiers, every site) before the change: `node scripts/c15-water-smoke.mjs --shots`. Saved in `baseline/`.
-2. After shots at the same cameras: `after/`. These are scored here by the author.
+1. Baseline shots (all tiers, every site) before the change: `node scripts/c15-water-smoke.mjs --shots`. Saved as `baseline-{tier}.jpg`.
+2. After shots at the same cameras: `after-{tier}.jpg`. These are scored here by the author.
 3. A blind review by a separate agent with only this file and the pictures (no code). Its scores are recorded in `REVIEW.md`.
 4. Frame time is measured uncapped before and after (`--bench`): the static harbour view, a walk along the quay, and the C13 drive route. The results are in `bench.md`.

@@ -69,8 +69,11 @@ The player uses the GameSystems swimmer (`createSwimmer`); `swim-player.js` move
 
 - **Breath**: one full breath lasts 32 s under water and comes back in 6 s in the air. `swim:breath-low` fires at 25 %.
   - Each second of drowning emits `swim:drowning`, and combat takes 9 health per tick (`cause: 'drowning'`).
-- **Climbing out**: while swimming, Space at a quay wall, pool edge or canal side pulls the swimmer out. The edge must be
-  at most 2.5 m above the water, with a walkable top and head room. The climb rises up the face, then steps over.
+- **Climbing out**: W towards a quay wall, pool edge or canal side, then Space, pulls the swimmer out. This also works
+  while wading (the lido's shallow end). The edge must be at most 2.5 m above the water, with a walkable top and head room.
+  - The climb rises up the face, then steps over the edge (the step has its own 0.45 s, however long the rise took).
+  - A Space press keeps reaching for 0.3 s, so pressing just before touching the wall still climbs.
+  - `swim:climb` fires when a climb starts. `inspect().climbTry` records why the last press did or did not climb.
 - **Soaking** (the wet-clothing hook): `water:soaked { regions: { feet, legs, torso, arms, head } }` fires when any region
   changes by 0.1. Regions under water soak in about 0.6 s, dry in 180 s, and rain soaks the upper body slowly.
   - C16's wardrobe already listens (`people/player-look.js`, `soakToWetness`): a swim darkens the player's clothes up
@@ -190,11 +193,34 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
 
 ## Evidence
 
-- Look target and rubric: [evidence/c15/LOOK_TARGET.md](evidence/c15/LOOK_TARGET.md).
-- Baseline (clean HEAD build, before water) and after shots: `evidence/c15/baseline/`, `evidence/c15/after/`.
-- Bench: `evidence/c15/bench.md`. Blind review: `evidence/c15/REVIEW.md`.
+Everything is in [evidence/c15/](evidence/c15/):
 
-(Numbers below are filled from the hardware runs.)
+- **Look target and rubric**: [LOOK_TARGET.md](evidence/c15/LOOK_TARGET.md).
+- **Fixed-camera shots**: `baseline-{tier}.jpg` (a clean build before the water) and `after-{tier}.jpg`. Each sheet has eight
+  sites: sea, beach, harbour, canal, bridge, pond, lido and fen.
+  - The baseline canal camera is inside a container block that the canal later replaced, so that tile shows the block.
+- **Storm**: `storm-low.jpg` and `storm-high.jpg` (`?weather=storm`).
+- **Player, real keys**: `player-{tier}.jpg`. It shows the beach, wading, swimming, diving and surfacing, the three
+  climb-outs (lido deep end, lido shallow end, quay wall, each mid-pull and out), and a car off the quay (splash,
+  floating, sunk).
+- **Key frames** at 960 px: `key-*.jpg`.
+- **Scores and blind review**: [REVIEW.md](evidence/c15/REVIEW.md).
+- **Frame times**: [bench.md](evidence/c15/bench.md).
+
+Runs (R3 GPU farm; the full PNGs stay under `test-results/c15/`):
+
+| Run | Machine | Result |
+|---|---|---|
+| `--player`, all tiers | RTX 5090 (job `jmxapv8sz65e5`) | 32 of 32 checks pass: wade then swim, dive, surface, three climb-outs, the car, and no program linked during any of it |
+| `--shots`, MINIMAL to MEDIUM | RX 7900 XTX (Mint) | pass, eight sites |
+| `--shots`, HIGH | RTX 5090 | pass |
+| `--shots --weather=storm` | Mint (LOW), 5090 (HIGH) | pass; no stripes or moiré |
+| `--bench` A/B, all tiers | RTX 5090, back to back | at most +0.1 ms at p50 and p95; the mean rises 0.02 to 0.14 ms |
+
+Unit tests: 18 in GameSystems (`water-core`, `water-adapters`) and 6 in OpenCity (`water-layout`), all in `npm run ci`.
+
+The car part of `--player` needs a GPU. Under SwiftShader the game runs at about 3 fps and the car never builds speed
+off the quay.
 
 ## Left
 
@@ -206,3 +232,4 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
 - **NPCs**: pedestrians never path into water. A pedestrian thrown into the harbour falls to the bed (no swim).
 - **Authored swim clips**: the procedural fallback is used. Authored clips can replace `SWIM_CLIPS` by name.
 - **Burning cars** that sink are not put out by the water.
+- **Ladders and steps**: the lido and the quays have none. Climbing out is the Space pull at the edge.
