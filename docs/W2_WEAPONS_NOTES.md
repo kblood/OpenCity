@@ -64,7 +64,53 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 
 ## 6. Verification
 
-<!-- filled in from the smokes and the bench -->
+**Player smoke** (`OPENCITY_SMOKE_GPU=1 node scripts/w2-weapons-smoke.mjs`, RTX 3080 Ti, under the shared build lock;
+report in `test-results/w2-weapons/report.json`). Weapons and parts are granted as setup (the store smoke buys them);
+everything the player does is real keys and mouse:
+
+- all 25 catalog weapons load their GLB and are selected with the slot keys (1, 2, 4, 5) and photographed held from a
+  fixed camera (MEDIUM, 13:30, clear): firearms come out through W1's weapon-pose layer, upright, both hands on;
+- Tern before and after mounting the 4× scope, rifle suppressor, vertical grip and light plus a finish: the weapon's
+  meshes draw with programs that all existed before the mount (no link; checked per mesh with `?trace=1`);
+- Kestrel fires loud, then suppressed after `supp-pistol` (`combat:shot.suppressed`); the laser switches on and off
+  with T while aiming;
+- the Tern's 4× scope narrows the aim FOV from 46.0° to 12.11° (the 4× field), shows the overlay and hides the
+  crosshair; the suppressed shot fires; the weapon light lights with the scene's light count unchanged;
+- a Pip grenade thrown with the mouse (count 3 → 2) detonates up the street with the player unhurt; the bat swings;
+- K saves, unmounting the scope and suppressor changes the build, L restores the parts and the finish;
+- on HIGH, MEDIUM, LOW and MINIMAL: a scoped Tern shot and a Corvid chase-camera shot; the weapon light exists only on
+  HIGH and MEDIUM; no page errors.
+
+Evidence (`docs/evidence/w2/`): `ingame_held_contact-sheet.jpg` (every weapon held),
+`ingame_attach_tern_before-after.jpg`, `ingame_scope-tern.jpg`, `ingame_laser-kestrel.jpg`, `ingame_light-tern.jpg`,
+`ingame_grenade-flight.jpg`, `ingame_bat-swing.jpg`, `ingame_chase-corvid_tiers.jpg`; the library renders
+(`look-target_*.jpg`, `fit_*.jpg`, `library_contact-sheet.jpg`) from GameSystems.
+
+**Frame time.** `scripts/opencity-gpu-bench.mjs --uncapped --existing-dist`, walk and firefight on HIGH and MEDIUM,
+2 s warm-up and 10 s capture, ANGLE D3D11.
+- **Where:** the R3 farm's RTX 5090, all four runs on one machine, in the order master, W2, W2, master (farm jobs
+  `jmxaoa1a22284`, `jmxaonmfg345e`, `jmxap1a1wf515`, `jmxapkcus0a02`).
+- **Control:** master `1a3a411`, vendor at its locked GameSystems `2f8584b`.
+- **Candidate:** the merged W2 branch, vendor at GameSystems `4095c2d`.
+- **Reports:** `docs/evidence/w2/bench/`.
+
+Each cell is the two runs of each build, control → W2:
+
+| Tier | Scenario | Renders / s | Frame p95 ms | GPU p95 ms | Draws p50 |
+|---|---|---:|---:|---:|---:|
+| HIGH | walk | 389, 393 → 393, 393 | 3.4, 3.3 → 3.4, 3.4 | 1.86, 1.83 → 1.85, 1.84 | 208, 226 → 211, 211 |
+| HIGH | firefight | 358, 365 → 346, 349 | 3.7, 3.6 → 3.8, 3.7 | 1.46, 1.42 → 1.54, 1.54 | 216, 216 → 244, 233 |
+| MEDIUM | walk | 684, 657 → 672, 661 | 2.0, 2.1 → 2.0, 2.1 | 0.93, 1.03 → 0.96, 0.96 | 129, 135 → 135, 135 |
+| MEDIUM | firefight | 407, 401 → 388, 390 | 3.1, 3.2 → 3.2, 3.2 | 1.19, 1.21 → 1.31, 1.27 | 229, 233 → 246, 245 |
+
+- **Walking costs nothing.** The weapon is holstered there.
+- **In the firefight the held rifle costs about 0.1 ms.** Frame and GPU p95 each rise by about 0.1 ms and renders per
+  second fall by about 4 %. The rifle is now the modelled GLB, not W1's box stand-in: the Tern alone has
+  17 primitives, plus its shadow draws on HIGH. That accounts for the 12 to 28 extra draws.
+- **Programs.** No program links when a weapon is drawn or a part is mounted (the smoke checks this).
+
+On this PC's RTX 3080 Ti the same alternating pair could not be measured. Other lanes held CPU load between 35 and
+96 %, and frame p50 swung from 10 to 29 ms within one build. The farm numbers replace those runs.
 
 ## 7. Left over
 
@@ -76,6 +122,13 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 - **Hands.** The vertical grip's `attach_grip_support` is a position only, so the support hand keeps the handguard
   hand frame on a vertical grip. Vesper (revolver) and Brant (tube magazine) have no magazine insertion axis, so W1's
   magazine reload is the class default for them, not a cylinder or a shell-by-shell load.
+- **Draw calls of a held weapon.** A firearm GLB draws one primitive per material per node: the Tern draws 17, the
+  Corvid and Osprey 21. Merging the static nodes per material at template load would cut this to about 6 to 8 per
+  weapon. This is the A7 vehicle approach. The magazine, the stock and the folding sight stay separate, because
+  they stretch or hide. The merge belongs in GameSystems `three-models.js`. It is the fix for the 0.1 ms firefight
+  cost in section 6.
+- **Grenade grip.** A held grenade sits in the palm (60 % of the way from the wrist to the middle knuckle), but the
+  hand stays open. W1 has no closed throwable grip yet.
 - **Morrow extended magazine** is not fit-checked (the stretch is the generic one).
 - **Godot.** `gs_weapon_catalog` carries weapons only; attachments, finishes and throwables need a Godot port of
   `three-models.js` `configure()`.
