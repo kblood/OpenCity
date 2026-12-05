@@ -1,0 +1,16 @@
+{
+  "source": "GameSystems/extensions/vehicle",
+  "gameSystemsCommit": "087d58fa6d4907830b341640d9650e2256aa2bed",
+  "extensionCommit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
+  "files": {
+    "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
+    "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
+    "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
+    "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
+    "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
+    "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
+    "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
+    "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
+    "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
+  }
+}
