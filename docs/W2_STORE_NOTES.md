@@ -33,8 +33,9 @@ Opened at the armory counter with the shop key (J by default), as in C8 ([C8_SHO
 
 ## Known gaps
 
-- GameSystems `loadout.serialize()` does not record an unmounted default part, so removing the Heron's factory scope
-  returns after a save and load. No other weapon has a default part.
+- Removing the Heron's factory scope came back after a save and load: GameSystems `loadout.serialize()` did not record an
+  unmounted default part. GameSystems `523a4a7` fixes this (`slot: null`), and the fix arrives with the next vendor sync.
+  No other weapon has a default part.
 - The held weapon is re-dressed by the arsenal's `changed` callback; the preview loads its own GLBs (the browser cache
   serves them) rather than sharing the game's instances.
 

@@ -53,7 +53,25 @@ never changes the light count, so it never relinks programs.
 
 ## 4. Gun store and workbench
 
-<!-- filled in when lane D lands -->
+Latch & Lead, the armory counter, opened with the shop key (J). Rules, prices and the workbench in detail:
+[W2_STORE_NOTES.md](W2_STORE_NOTES.md).
+
+- **Sells through `src/game/economy`.** Six tabs: Sidearms, Long guns, Melee, Throwables, Ammo and Workbench. Weapon rows
+  come from the catalog and `WEAPON_PRICES`; a firearm comes with a loaded magazine. Ammo is one catalog box per purchase,
+  or the rounds that still fit, priced pro rata. Grenades sell one at a time up to the carry cap of 6. The money goes
+  through the wallet and the shop receipt, like C8's counters.
+- **Workbench.** A picker over the owned firearms, then:
+  - an orbit preview on its own small `WebGLRenderer`, created when the tab opens and disposed when it closes, while the
+    game is paused, so no compile happens during play;
+  - stat bars with green and red deltas while a part is hovered or focused;
+  - buy, mount and remove per slot;
+  - finishes.
+- **Gating.** The counter is closed while the player is wanted, and outside 09:00–21:00 game time (the day-cycle clock). It
+  closes mid-dialog when 21:00 passes.
+- **Saved** through the existing checkpoint, K and L: parts, mounts and finishes are part of `combat.inventory.capture()`
+  (section 5). Nothing new is needed.
+- **Store UI evidence:** `docs/evidence/w2/w2-store-*.jpg` (tabs, workbench before / hover / after, scoped view, closed at
+  night, closed while wanted). The real-input smoke is `scripts/w2-store-smoke.mjs`.
 
 ## 5. Saves
 
@@ -134,6 +152,10 @@ On this PC's RTX 3080 Ti the same alternating pair could not be measured. Other 
 - **Godot.** `gs_weapon_catalog` carries weapons only; attachments, finishes and throwables need a Godot port of
   `three-models.js` `configure()`.
 - **Extended magazines** stretch the stock magazine rather than swapping in a modelled long one.
+- **Heron's factory scope.** Removing it did not survive a save and load. GameSystems `523a4a7` fixes this: the loadout
+  saves a removed default part as `slot: null`. OpenCity's vendor is still locked at `d8290d9`, so the fix arrives with the
+  next `npm run sync`. I did not bump the lock here, because that would also pull in other lanes' unsynced buildings, water
+  and weather changes.
 - **Late programs elsewhere.** The program diagnostic (`scripts/w2-programs-diag.mjs`) saw vehicle materials link
   `oc-scratch-v2` variants on the frame near parked cars (vehicle-damage `scratch-gpu.js`); not a weapons issue, noted
   for the vehicle lane.

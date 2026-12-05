@@ -145,6 +145,14 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   // C16: clothes store and barber (needs the renderer and the player's wardrobe; without them there are no outfitters).
   const outfitters = renderer && player && look ? mountOutfitters({ parent: hud.parent, renderer, scene, player, look, locations,
     vehicles, combat, life, host, wallet, pause, key: shopKey }) : null;
+  // T2 street parking fills the kerb in front of the drive-in bays. A parked car there blocks the garage's car delivery
+  // (buyCar refuses within 4 m) and the drive-in, so the Wren Flat bay and the respray stay clear. Only when kerb parking
+  // is on: registering rebakes the kerb, which would undo ?parking=off.
+  const parking = vehicles.parking;
+  const keepClear = parking?.registry?.ownedBy?.('kerb')?.length > 0;
+  if (keepClear) {
+    parking.registerExclusions('economy', [locations.homeBay, locations.respray].map(([x, , z]) => ({ x, z, r: 2.5, fit: true })));
+  }
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();
@@ -357,6 +365,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     },
     dispose() {
       controls.abort();
+      if (keepClear) parking.unregisterExclusions('economy');
       shops.dispose();
       outfitters?.dispose();
       staticProps.dispose();
