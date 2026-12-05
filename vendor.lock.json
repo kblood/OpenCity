@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83"
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -69,10 +69,10 @@
       }
     },
     "character-cc": {
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "d912a6b7e97d7cd3d4428f96fa2745392e824530aff88adb0a8f26e43b08ad1e",
+        "avatar.js": "3d26d54f25b83792ecc5a9d336055e8ed2afc82c0a4cb1c8816cc39c41d9ea7c",
         "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
         "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
         "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
@@ -311,7 +311,7 @@
       }
     },
     "weather": {
-      "commit": "d354e1c4567de055f618af19118db1b238097884",
+      "commit": "a6a71529b74a510529ddf6b4c807fd34a346b22e",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
@@ -320,7 +320,7 @@
         "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
         "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
-        "three-precip.js": "a28ccb00a5bad370493e437c88891b281d3475a0c2dcb3a6674833c068ec8662",
+        "three-precip.js": "5f2513876cab93814db1c7c89b2fa8b7cfe70d8c93481fa9efd2b5207489149d",
         "three-wet.js": "868c3bcb4441a9366144bec99e3e2b759348bb94df62572f9f5b64bc4a7f111c"
       }
     },
@@ -423,6 +423,17 @@
         "limiter.js": "792e477020e73448862573dcaf188dcc11d9779f4b998994835e58b05b15b657",
         "mix.js": "46c1335e3384d1093efcee01f27d617c9c4a0ec6229a92609a71c11f7a59f1eb",
         "player.js": "3f66933c79c8b10508cfad46c58bd9045454359a4e32a0e8efa644e5a80544af"
+      }
+    },
+    "onboarding": {
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
+      "files": {
+        "card.js": "db08e8d03b78b80d91d65b700adfbbf781386e1da401c674d66c02b6d2490726",
+        "hints.js": "8f70527e37294e8730d6385b5ad7ed676fa823ee09ef8433e1f516cba69f835b",
+        "index.js": "b4b2a9637f3f7f387bbb892517cc05ef2f6b5529f6127e1e3e37d460fe92cf99",
+        "keys.js": "02202722ca1a93608bd3837883280b84db1449fbd336ce79f5fa19ca0ff22441",
+        "sheet.js": "eefcc6c5b78d54e8f67572878266f8777935f42547b877b301ad01b2c009b147",
+        "style.js": "a515e1c0817f435beee856030cfe58b92d4d105593b4cde7b520a0ecff914d77"
       }
     }
   },

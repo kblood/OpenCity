@@ -129,7 +129,9 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   const poles = instance(scene, 'Traffic signal poles', new THREE.BoxGeometry(0.115, 3.1, 0.115), hardware, capacity);
   const heads = instance(scene, 'Traffic signal housings', new THREE.BoxGeometry(0.28, 0.49, 0.15), hardware, capacity);
   const lamps = instance(scene, 'Traffic signal faces', new THREE.BoxGeometry(0.17, 0.17, 0.04), bulbs, capacity);
-  const beacons = instance(scene, 'Police light bars', new THREE.BoxGeometry(0.41, 0.1, 0.2), bulbs, 40);
+  // Its own material: the bars get per-instance colours only once a police car shows up, and a material shared between an
+  // InstancedMesh with colours and one without makes three re-pick its shader program twice per frame.
+  const beacons = instance(scene, 'Police light bars', new THREE.BoxGeometry(0.41, 0.1, 0.2), bulbs.clone(), 40);
   const red = new THREE.Color('#fa343d'), blue = new THREE.Color('#3b72ff');
   const proxyHeads = instance(scene, 'Distant driver heads', new THREE.BoxGeometry(0.18, 0.23, 0.19), people, PROXY_CAPACITY);
   const proxyBodies = instance(scene, 'Distant driver bodies', new THREE.BoxGeometry(0.33, 0.4, 0.22), people, PROXY_CAPACITY);
@@ -299,6 +301,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
       proxyHair.material.dispose();
       hardware.dispose();
       bulbs.dispose();
+      beacons.material.dispose();
       people.dispose();
     },
   };
