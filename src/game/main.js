@@ -868,7 +868,10 @@ async function start() {
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE, weather: timeWeather,
-        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView },
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
+          // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
+          get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },
+          get character() { return player.character; } },
         on: host.on,
         world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
@@ -881,7 +884,8 @@ async function start() {
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
-        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats },
+        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+          get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {
           const materials = new Set();
           scene.traverse(object => {

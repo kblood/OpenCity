@@ -3,7 +3,7 @@
 // probes of the weapon-pose layer next to every picture (docs/W1_WEAPON_ANIMATION_NOTES.md section 4).
 //
 //   OPENCITY_SMOKE_GPU=1 node scripts/w1-weapon-captures.mjs [--existing-dist] [--tiers=MEDIUM,HIGH,LOW,MINIMAL] [--evidence]
-//     [--bench] [--no-firearms]
+//     [--bench] [--no-firearms] [--src=test-results/w1/src-head]
 //
 // Builds into test-results/w1/dist under the shared build lock (or reuses it with --existing-dist). --evidence copies the
 // first tier's PNGs into docs/evidence/w1/. Every tier also spawns the four reserved police officers around the player and
@@ -23,8 +23,12 @@ const { values: opt } = parseArgs({ options: {
   'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'MEDIUM' }, evidence: { type: 'boolean' },
   out: { type: 'string', default: 'test-results/w1/captures' }, port: { type: 'string', default: '5613' },
   only: { type: 'string', default: '' }, bench: { type: 'boolean' }, 'no-firearms': { type: 'boolean' },
+  src: { type: 'string', default: '' },
 } });
 const root = process.cwd();
+// --src builds another source tree (a clean `git archive HEAD` export with its own vendor) when the shared checkout has
+// other lanes' half-written work in it.
+const srcRoot = opt.src ? resolve(root, opt.src) : root;
 const dist = resolve(root, 'test-results/w1/dist');
 const out = resolve(root, opt.out);
 const evidence = resolve(root, 'docs/evidence/w1');
@@ -285,10 +289,10 @@ async function benchRun(tier, off) {
     p50: q(0.5), p95: q(0.95), p99: q(0.99), max: +sorted.at(-1).toFixed(2), officers: ids.length, held: st.held, layerUpdates: st.updates, ...state };
 }
 
+await mkdir(out, { recursive: true });
 try {
-  if (!opt['existing-dist']) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
+  if (!opt['existing-dist']) await build({ root: srcRoot, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
   assert.ok(existsSync(resolve(dist, 'index.html')), 'Build first');
-  await mkdir(out, { recursive: true });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(opt.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
