@@ -176,7 +176,8 @@ export function createWeaponView(scene, { baseURL = '', compile = null, fetchJSO
         applyBuild(value);
         fresh.push(instance.root);
       }
-      warmGroup = null;
+      // Later activations (a tier change) warm what is loaded now, not what was loaded at the first one.
+      if (warmGroup && (fresh.length || withAttachments)) await api.prepareWarm();
       if (compile) for (const object of fresh) await compile(object);
     },
     /** Mounted attachments ({ slot: id }), finish and magazine stretch of a weapon, as the arsenal resolves them. */
@@ -304,6 +305,7 @@ export function createWeaponView(scene, { baseURL = '', compile = null, fetchJSO
     get active() { return flash.visible || tracer.visible; },
     /** Everything the view can draw (models, attachments, finish variants, laser and flash) for the activation warm-up. */
     async prepareWarm() {
+      for (const node of warmGroup?.children ?? []) node.userData.dispose?.();
       warmGroup = new THREE.Group();
       warmGroup.name = 'Weapon view warm-up';
       if (attachmentsReady || entries.size) warmGroup.add(await models.warmRoot());
@@ -319,7 +321,7 @@ export function createWeaponView(scene, { baseURL = '', compile = null, fetchJSO
       if (warmGroup) draw(warmGroup);
     },
     stats: () => ({ ...models.stats(), entries: entries.size, models: [...entries.values()].filter(value => value.instance).length,
-      flashlight: Boolean(spot), laser: beam.visible }),
+      held: current, flashlight: Boolean(spot), laser: beam.visible }),
     dispose() {
       root.removeFromParent();
       flash.removeFromParent();

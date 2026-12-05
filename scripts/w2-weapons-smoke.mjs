@@ -38,7 +38,8 @@ try {
   page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  const url = new URL('?debug=1&test=1&ambient=off', server.resolvedUrls.local[0]);
+  // trace=1 exposes the renderer, to tell the weapon's own programs from the rest of the city's.
+  const url = new URL('?debug=1&test=1&ambient=off&trace=1', server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 20_000, polling: 30 }, ...args);
   const ready = () => wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2);
   const locked = () => wait(() => document.pointerLockElement?.tagName === 'CANVAS');
@@ -54,7 +55,19 @@ try {
     const value = window.__opencityTest.arsenal[method];
     return typeof value === 'function' ? value(...args) : value;
   }, method, args);
-  const programs = () => page.evaluate(() => window.__opencity.getState().memory.programs);
+  // Every linked program, and the programs the held weapon's meshes (with their mounted parts) draw with.
+  const programs = () => page.evaluate(() => {
+    const { renderer, scene } = window.__opencityTrace;
+    const weapon = new Set();
+    scene.getObjectByName('Selected weapon')?.traverseVisible(node => {
+      if (!node.isMesh) return;
+      for (const material of [node.material].flat()) {
+        const program = renderer.properties.get(material).currentProgram;
+        if (program) weapon.add(program.id);
+      }
+    });
+    return { all: renderer.info.programs.map(program => ({ id: program.id, name: program.name })), weapon: [...weapon] };
+  });
   const snap = label => page.screenshot({ path: `${out}/${label}.png` });
   const onFoot = async (position, yaw = 0) => {
     await page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
@@ -62,14 +75,19 @@ try {
   };
 
   // Select `id` the way a player does: press its slot key until it comes up (each press cycles the slot).
+  // A firearm then comes out through W1's weapon-pose layer: wait until the view shows it and the draw has finished.
   async function select(id) {
     const key = id === null ? 'Digit3' : SLOT_KEY[slotOf(id)];
     for (let press = 0; press < weaponIds.length + 1; press++) {
-      if ((await combat()).selected === (id ?? 'fists')) return;
+      if ((await combat()).selected === (id ?? 'fists')) break;
       await act(key);
       await frames(1);
     }
     assert.equal((await combat()).selected, id ?? 'fists', `slot key reached ${id}`);
+    if (id && slotOf(id) !== 'throwable') await wait(id => {
+      const state = window.__opencity.combat.getState();
+      return state.view.held === id && (!state.weaponPose || state.weaponPose.ready);
+    }, id);
   }
 
   async function aim(down) {
@@ -83,7 +101,10 @@ try {
   }
 
   async function fire() {
-    await wait(() => window.__opencity.combat.getState().readyToFire);
+    await wait(() => {
+      const state = window.__opencity.combat.getState();
+      return state.readyToFire && (!state.weaponPose || state.weaponPose.ready);
+    });
     const before = (await combat()).shots;
     await page.mouse.down({ button: 'left' });
     await delay(40);
@@ -166,9 +187,13 @@ try {
   for (const finish of await arsenal('finishes', 'tern')) if (finish.id !== 'factory') { await arsenal('addFinish', 'tern', finish.id); await arsenal('setFinish', 'tern', finish.id); break; }
   await heldShot('attach-after-tern', { side: 1, ahead: .3 });
   const after = await programs();
-  report.programs.attach = { before, after };
-  assert.equal(after, before, 'mounting four parts and a finish linked no new shader program');
-  report.checks.push(`Mounted scope4, supp-rifle, vgrip and light plus a finish on the Tern: shader programs ${before} → ${after}.`);
+  const known = new Set(before.all.map(program => program.id));
+  const linked = after.weapon.filter(id => !known.has(id));
+  const elsewhere = after.all.filter(program => !known.has(program.id) && !linked.includes(program.id)).map(program => program.name || program.id);
+  report.programs.attach = { before: before.all.length, after: after.all.length, weapon: after.weapon, linked, elsewhere };
+  assert.deepEqual(linked, [], 'mounting four parts and a finish linked no new shader program for the weapon');
+  report.checks.push(`Mounted scope4, supp-rifle, vgrip and light plus a finish on the Tern: the weapon draws with ${after.weapon.length} `
+    + `programs, none new (city total ${before.all.length} → ${after.all.length}${elsewhere.length ? `; new elsewhere: ${elsewhere.join(', ')}` : ''}).`);
 
   // --- Fire: the bare Kestrel is loud; with the pistol suppressor it is suppressed. Real mouse buttons.
   await select('kestrel');
