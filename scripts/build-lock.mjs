@@ -60,7 +60,8 @@ function inspect(lock) {
 
 export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000 } = {}) {
   if (process.env.OPENCITY_LOCK_HELD === '1') return () => {};
-  const lock = resolve(root, '.build-lock');
+  // OPENCITY_LOCK_ROOT lets agents in separate git worktrees share the main checkout's GPU lock.
+  const lock = resolve(process.env.OPENCITY_LOCK_ROOT || root, '.build-lock');
   const deadline = Date.now() + timeoutMs;
   let owner;
   let time;
