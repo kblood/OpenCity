@@ -213,6 +213,9 @@ holsters or slings; a visible holster mesh is optional.
 1. Faces −Z, +Y up, metres, no cant, sights on x = 0.
 2. `attach_grip_primary` present; `attach_grip_support` present for every two-handed weapon and for pistols.
 3. Firearms: `attach_muzzle`, `attach_sight_rear`, `attach_sight_front`; long guns: `attach_stock`.
+   Long guns: the sight line 8–10 cm above `attach_stock` (the butt-pad centre) and the rear sight (or the optic's rear
+   lens) 25–32 cm ahead of it. Iron-sight eye relief is 7–16 cm; a sight line lower than that, or further forward, cannot
+   be reached with a real neck and the layer then lifts the butt off the shoulder (the box Tern did, 8.8 cm, see 5.3).
 4. Magazine-fed: `part_magazine` as its own node, `attach_magazine_well`.
 5. Blades and bats: the contact sockets.
 6. Catalog entry has `animClass`, `massKg` and `holster`.
@@ -301,4 +304,114 @@ than the reference.
 
 ### 5.3 In-game captures, rubric and frame times
 
-(Pending the GPU capture run.)
+`scripts/w1-weapon-captures.mjs` drives the built game as the player with real keys and mouse. It runs under the shared
+build lock (`OPENCITY_SMOKE_GPU=1`, through `scripts/gpu-run.mjs`). It draws the Kestrel (1) and the Tern (2), holds the
+right mouse for ADS, strafes with A/D, clicks to fire, reloads with R and holsters. Each state is shot from four fixed
+cameras (side, front three-quarter, over the shoulder, first person) with the layer's probes read in the same frame. Then
+it starts a fight with the police and shoots the officers who draw and aim at the player. The renderer was the RTX 3080
+Ti on this PC (ANGLE, D3D11) for every tier.
+
+**Evidence** (`docs/evidence/w1/`; each sheet is the four cameras of one state on MEDIUM):
+`medium-pistol-{draw,carry,run,ads,strafe,fire,reload}.png`,
+`medium-rifle-{draw,carry,run,ads,strafe,fire,reload,holster}.png`, `medium-officer-aim.png` (side, front three-quarter,
+behind, over the shoulder). `tiers-compare.png` puts the same five shots side by side on HIGH, MEDIUM, LOW and MINIMAL:
+pistol ADS front three-quarter, rifle ADS side and first person, pistol reload side and officer aim. The full-size frames
+and `report.json` stay in `test-results/w1/`.
+
+**Probes per tier** (the final run, all four tiers passing; worst value over the states). The columns are the game's
+quality. The player's layer runs one step up (HIGH and MEDIUM use the layer's HIGH, LOW uses MEDIUM, MINIMAL uses LOW),
+and officers one step down from that (MEDIUM, MEDIUM, LOW, MINIMAL).
+
+| Probe (rubric) | HIGH | MEDIUM | LOW | MINIMAL |
+|---|---|---|---|---|
+| Palms on their sockets, held states (R1, mm) | 0.01 | 0.02 | 0.14 | 1.33 |
+| Eye to the sight line in ADS, pistol / rifle (R3, mm) | 0.03 / 0.37 | 0.03 / 0.37 | 0.03 / 0.31 | 0.03 / 0.32 |
+| Muzzle off the aim point in ADS, pistol / rifle (R4, °) | 0.000 / 0.004 | 0.000 / 0.004 | 0.000 / 0.003 | 0.000 / 0.003 |
+| Butt to shoulder pocket: ADS / strafe / recoil peak (R5, cm) | 3.48 / 3.46 / 4.17 | 3.47 / 3.47 / 4.08 | 2.89 / 2.89 / 3.10 | 2.89 / 2.88 / 3.25 |
+| Carry: muzzle below the aim line, pistol / rifle (R6, °) | 33 / 30 | 33 / 30 | 31 / 31 | 31 / 31 |
+| Pistol recoil: peak, time to peak, back to 10 % (R7) | 7.3°, 32 ms, 0.18 s | 7.2°, 44 ms, 0.18 s | 7.3°, 44 ms, 0.18 s | 7.5°, 35 ms, 0.17 s |
+| Rifle recoil: peak, time to peak, back to 10 % (R7) | 3.3°, 49 ms, 0.21 s | 3.3°, 46 ms, 0.22 s | 3.3°, 46 ms, 0.21 s | 3.4°, 50 ms, 0.21 s |
+| Mid-reload: magazine in the support hand, palms (R8) | yes, 0 mm | yes, 0 mm | yes, 0 mm | yes, 0 mm |
+| Planted-foot drift strafing in ADS, pistol / rifle (R9, cm) | 0.78 / 0.53 | 0.72 / 0.89 | 0.79 / 0.88 | 0.93 / 1.01 |
+| Officers holding / aiming (R11) | 4 / 4 | 4 / 4 | 4 / 4 | 4 / 4 |
+| Officer palms, settled, worst over 2 s (R11, mm) | 0.02 | 0.02 | 0.02 | 0.02 |
+| Officer muzzle: settled / at the recoil peak (R11, °) | 0.0001 / 8.5 | 0.0001 / 8.3 | 0.0001 / 8.3 | 0.0001 / 8.4 |
+
+**Rubric** (scores read from the sheets, with the probes as the check):
+
+| # | Score | Why |
+|---|---|---|
+| R1 hands on the weapon | 5 | palms within 1.4 mm of their sockets in every held state on every tier (0.02 mm on HIGH and MEDIUM); the support hand only leaves the gun mid-draw, mid-holster or when the pistol goes one-handed to run |
+| R2 grip per class | 4 | the pistol's support hand wraps the firing hand (isosceles); the rifle hand sits on the grip, the support hand on the handguard, the stock in the shoulder. LOW and MINIMAL drop the finger curl, so the hands read as mitts up close |
+| R3 sights on the eye | 5 | eye to sight line 0.03 mm (pistol) and 0.4 mm (rifle) in ADS, standing and strafing; first person looks through the Tern's reflex tube and over the Kestrel's sights |
+| R4 muzzle on target | 5 | 0.004° or less settled in ADS for the player and 0.0001° for aiming officers |
+| R5 stock shouldered | 4 | 3.5 cm from butt to shoulder pocket in ADS and strafe on HIGH and MEDIUM, 2.9 cm on LOW and MINIMAL (limit 4 cm). At the recoil peak it opens to 4.1–4.2 cm for a frame on HIGH and MEDIUM: the body recoil moves the shoulder back faster than the rifle's spring follows. The cheek weld shows on HIGH and MEDIUM. Before the fix below it was 8.8 cm |
+| R6 safe carry | 4 | low ready with the muzzle 30–33° below the aim line and finger off the trigger; running, the pistol goes one-handed and points at the ground beside the thigh; the rifle hangs diagonally on its sling when holstered |
+| R7 recoil and recovery | 4 | in game on every tier: the pistol rises 7.2–7.5° in 32–44 ms and is back to 10 % in 0.17–0.18 s; the rifle 3.3–3.4° in 46–50 ms, back in 0.21–0.22 s (budgets 0.30 / 0.36 s). It reads as a kick and a settle, with no snap |
+| R8 reload per mechanism | 4 | the magazine leaves the gun into the support hand (probe `magazine: hand` mid-reload) and the head dips to the magwell. The slide or charging handle is pulled only on an empty gun. The rifle reload is quick for its mass |
+| R9 no foot sliding | 4 | planted-foot drift ≤ 1.01 cm per contact while strafing in ADS on every tier (limit 2 cm) |
+| R10 melee weight | 4 | from the strips in §5.2 (the GameSystems layer on the OpenCity rig). Melee items are not in the game yet (W2 owns the catalog), so this has no in-game capture |
+| R11 NPCs match | 4 | on every tier 4 of 4 officers draw, aim and fire the Kestrel in isosceles with muzzle flash, palms within 0.02 mm, settled aim 0.0001°. They run without limit-aware IK, and without finger curl on LOW and MINIMAL |
+
+Every item scores 4 or more; nothing blocks.
+
+**Officer aim, settled versus firing.** Officer aim was first reported at 7–8°. That error was recoil: aim error is the
+muzzle against the line from the muzzle to the target, so it peaks with every shot. The officer probe now reports
+settled aim (`aimErrorDeg`, no recoil running) and firing error (`firingErrorDeg`, the peak while recoil runs)
+separately. Settled aim is 0.0001–0.013°, and the firing peak is 3–8°, the pistol's kick. Officer hits are tested from
+the aim and target distance, not from the posed muzzle, so the kick does not change hit rates.
+
+Officer palm gaps are split the same way. The first LOW runs showed 3–4 cm on an officer while the pictures showed both
+hands on the pistol. The pistol is one-handed when an officer moves and two-handed when it stops to aim, so the support
+hand lets go and takes hold many times in a fight. The probe had caught it mid-blend. `palmGap` now covers hands meant
+to be on the gun (drawn, support weight settled), and `palmGapBlending` covers a grip change or draw under way. The glue
+test runs an officer from aiming to running and back, and requires the settled gap ≤ 1.5 cm throughout.
+
+**Stock gap: root cause and fix.** The first box Tern put its sight line 3 cm above the stock socket and 45 cm ahead
+of the butt (`attach_sight_rear` at y 0.11, z −0.135; `attach_stock` at y 0.08, z 0.315). No real neck reaches a cheek
+weld there, so the solve brought the sights to the eye by lifting the butt 8.8 cm off the shoulder pocket. The Tern now
+has a raised reflex sight, as real carbines do: the sight sockets sit on its tube (`attach_sight_rear` / `_front` at
+y 0.15, z 0.01 / −0.09), 9.5 cm above the butt-pad centre and 30.5 cm ahead of it, and `attach_stock` sits on the bore
+line (`[0, 0.055, 0.315]`). The player's rifle ADS also rides 1.5 cm higher in the shoulder (`drop` −0.045 against the
+class's −0.03). In Node (rifle ADS, HIGH) the stock gap goes from 8.8 to 4.0 cm with the sockets alone and to 3.5 cm with
+the tune, and the eye gap from 1.9 to 0.5 mm. In game it is 3.5 cm with an eye gap of 0.4 mm. §3.6 now has the long-gun
+sight-line check.
+
+**Draw stuck on LOW and MINIMAL: root cause and fix.** An idle player is not animated on LOW and MINIMAL (idle animation
+runs at 0 Hz), so the layer runs only while `busy`. `out.busy` was set only by `update()`. After `select()` started a draw
+on an idle player, nothing asked for the first frame and the draw stayed at u = 0. GameSystems ffd2a2e marks `out.busy`
+(and clears `out.ready`) at once in `select`, `reload` and `swing`. The OpenCity glue `busy` also reads the draw, holster
+and reload state, so the vendored layer works without a re-sync. The glue test asserts `busy` right after `select`
+(draw and holster).
+
+**Support hand frozen off the gun on LOW and MINIMAL: root cause and fix.** With the draw fixed, the first LOW and
+MINIMAL run showed the idle carry with the support palm 13.5 cm off the Tern's handguard and 9.7 cm off the Kestrel. The
+probes caught it; the R1 check had passed on HIGH and MEDIUM, where the idle player animates at 12 Hz. `out.busy` went
+false the frame the draw ended. The support-hand and stance weights are critically damped followers and were still
+blending in, so the host stopped animating and froze the pose mid-blend (Node reproduces it: 13.8–18.8 cm). GameSystems
+f4c0f0a keeps `out.busy` true until the aim, ADS, run, trigger, block and support followers settle. `ready` keeps its
+meaning as the trigger gate. The glue's `busy` also reads the follower velocities, for the vendored layer. Tests on both
+sides drive a host that stops at the first not-busy frame and require both palms within 1.5 cm.
+
+**Frame time** (uncapped, Chrome `--disable-gpu-vsync --disable-frame-rate-limit`, ABBA `?w1=off` / on, MEDIUM, 4 armed
+officers aiming at the player and the player in ADS; the time between frames the game actually rendered):
+
+Pending. The ABBA run is queued behind other lanes for the shared build lock and lands in a follow-up commit. Two
+runs on the RTX 5090 farm runner passed, but their reports never came back (see the notes below).
+
+Layer cost per update (Node 24, rifle ADS, averaged over 40 rigs): HIGH 110–125 µs, MEDIUM ~100 µs, LOW 55–70 µs,
+MINIMAL 40–60 µs. The game runs at most 5 armed rigs (the player and the 4 reserved officer slots), and officers run the
+layer only inside the near band, so the layer costs at most about 0.5 ms a frame on MEDIUM.
+
+**Notes for whoever picks this up.**
+- Benches on this PC are unreliable while other lanes run: CPU at 92–100 %. The script records `cpuBusy` per run, and
+  the ABBA order pairs the noise.
+- On the farm runner (RTX 5090) the bench passed twice, but the runner step never closed after the script exited, so
+  the results were not uploaded. `killTree` in `scripts/gpu-farm/runner.mjs` returns early once the direct child has
+  exited, so processes that still hold the step's stdio pipes are never killed, not even at the 15-minute step cap.
+  Reported to R3. Until it is fixed, run this bench locally.
+- The game renders on demand, so a bench must count frames where `getFrameCount()` advanced, not rAF ticks.
+- `fetch-vendor` (a partial clone) can hang on lazy blob fetches. Workaround: a GameSystems worktree at the locked commit,
+  then `GAMESYSTEMS_DIR=<it> node tools/sync.mjs --locked` and `--check`.
+- Pre-existing failures, not W1: `tests/districts.test.js` "expanded district plans repeat…", and in GameSystems 2 of 52
+  `webxr-demo` boundary tests.
