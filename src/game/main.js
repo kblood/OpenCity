@@ -7,6 +7,7 @@ import { createCityView } from './city/view.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { reserveBusinessLots } from './business/lots.js';
+import { reservePlazaUnits } from './business/plaza.js';
 import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
@@ -73,6 +74,7 @@ async function start() {
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
   reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
+  reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -866,7 +868,10 @@ async function start() {
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE, weather: timeWeather,
-        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView },
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
+          // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
+          get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },
+          get character() { return player.character; } },
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },

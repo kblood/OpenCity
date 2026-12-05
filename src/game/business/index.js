@@ -10,9 +10,10 @@ import { requireVendor } from '../vendor-capabilities.js';
 import { createCaptions } from './captions.js';
 import { createStaffFigures } from './staff.js';
 import { buildSigns } from './signs.js';
+import { buildDecor } from './decor.js';
 import { createBusinessUI, say } from './ui.js';
 
-const ACTIVE_RADIUS = 72, FLOOR = 0.16;
+const ACTIVE_RADIUS = 72, DECOR_RADIUS = 110, FLOOR = 0.16;
 const CUSTOMER_BODIES = { MINIMAL: 2, LOW: 4, MEDIUM: 8, HIGH: 12 };
 const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -59,8 +60,14 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   scene.add(root);
   const staff = createStaffFigures({ parent: root });
   const figures = new Map(), lamps = new Map(), shutters = new Map(), pumpMarks = new Map();
-  const signs = (city.businessLots?.lots ?? []).flatMap(lot => lot.signs);
+  const plazaUnits = city.plazaUnits?.units ?? [];
+  const signs = [...(city.businessLots?.lots ?? []), ...plazaUnits].flatMap(lot => lot.signs);
   const signMesh = buildSigns(root, signs);
+  // storefront decor: glass, awnings, shelf goods, ceiling lights (decor.js); a few merged meshes per unit, culled by distance
+  const decorUnits = [...(city.businessLots?.lots ?? []).map(lot => ({ unit: lot.decor, at: [lot.frame.cx, 0, lot.frame.cz] })),
+    ...plazaUnits.map(unit => ({ unit: unit.decor, at: unit.center }))].filter(entry => entry.unit);
+  const decor = buildDecor({ parent: root, units: decorUnits.map(entry => entry.unit), tier: startTier });
+  let decorNear = '', decorLamps = null;
   const captions = createCaptions(parent);
   const ui = createBusinessUI({ parent, biz, wallet, pause });
   const lampGeometry = new THREE.BoxGeometry(0.5, 0.2, 0.06);
@@ -375,7 +382,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     biz,
     ui,
     get located() { return located; },
-    setQuality(next) { tier = next; biz.setQuality(next); },
+    setQuality(next) { tier = next; biz.setQuality(next); decor.setTier(next); },
     publishLocations() {
       for (const b of biz.list()) host.emit('map:marker', { id: 'biz-' + b.id, position: b.slot.entrances?.[0]?.position ?? b.slot.interior.center, kind: b.type === 'bank' ? 'atm' : 'store' });
     },
@@ -415,6 +422,11 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
           for (const fig of figures.get(b.id) ?? []) fig.group.visible = isActive && !fig.gone;
         }
         biz.setActive([...active]);
+        const nearIds = decorUnits.filter(entry => flat(from, entry.at) < DECOR_RADIUS).map(entry => entry.unit.id);
+        const key = nearIds.join();
+        if (key !== decorNear) { decorNear = key; decor.setNear(new Set(nearIds)); }
+        const nightOn = Boolean(timeWeather.lampsOn);
+        if (nightOn !== decorLamps) { decorLamps = nightOn; decor.setNight(nightOn ? 1 : 0); }
         for (const b of biz.list()) if (!active.has(b.id) && b.flow.customers.length) { for (const c of b.flow.customers) dropCustomer(c.id); b.flow.clear(); }
       }
       // robbery aim and rush
@@ -490,6 +502,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
       ui.dispose();
       captions.dispose();
       signMesh.dispose();
+      decor.dispose();
       staff.dispose();
       lampGeometry.dispose();
       charGeometry.dispose();
