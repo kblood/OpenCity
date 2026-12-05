@@ -344,7 +344,7 @@ async function start() {
     const hideInteraction = aiming || combat.dead;
     onboarding?.update(now, {
       mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists',
-      nearby: hud.nearby, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      nearby: hud.nearby, exit: hud.exit, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });

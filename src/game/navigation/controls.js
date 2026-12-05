@@ -44,7 +44,7 @@ export function controlSections(bindings) {
       { keys: [k('Comma'), k('Period')], action: 'Radio: previous / next station' },
       { keys: [k('KeyH')], action: 'Horn' },
       { keys: [k('KeyC')], action: 'Look back' },
-      { keys: [k('KeyF')], action: 'Get out (hold at speed to bail out)' },
+      { keys: [k('KeyF')], action: 'Get out (hold at speed to jump out)' },
     ] },
     { title: 'Fighting', rows: [
       { keys: ['LMB'], action: 'Punch, or fire a weapon' },
@@ -78,20 +78,22 @@ export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick lo
  * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, or riding.
  * Only the keys that matter here; the rest live behind F1.
  */
-export function hintBar(bindings, { mode, armed }) {
+export function hintBar(bindings, { mode, armed, exit }) {
   const { k, move } = keysOf(bindings);
   const help = { keys: [HELP_KEYS[0]], action: 'All controls' };
+  // vehicles.hud().exit (B11): F does whichever way out fits the speed.
+  const out = { keys: [k('KeyF')], action: { 'step out': 'Step out', 'jump out': 'Hold to jump out' }[exit] ?? 'Get out' };
   if (mode === 'driver') return [
     { keys: [k('KeyW'), k('KeyS')], action: 'Gas / brake' },
     { keys: [k('KeyA'), k('KeyD')], action: 'Steer' },
     { keys: [k('Space')], action: 'Handbrake' },
     { keys: [k('Comma'), k('Period')], action: 'Radio' },
     { keys: [k('KeyH')], action: 'Horn' },
-    { keys: [k('KeyF')], action: 'Get out' },
+    out,
     help,
   ];
   if (mode === 'passenger') return [
-    { keys: [k('KeyF')], action: 'Get out' },
+    out,
     help,
   ];
   return [
@@ -108,6 +110,8 @@ export function hintBar(bindings, { mode, armed }) {
 /** The F prompt next to a car, from vehicles.hud().nearby. */
 export function vehiclePrompt(bindings, nearby) {
   if (!nearby) return null;
+  // B11: a car rolling faster than a sprint reads '<action> — too fast'. F cannot do it, so no key is shown.
+  if (/\s[—-]\s*too fast$/.test(nearby)) return { keys: [], action: 'Too fast: match its speed first' };
   const key = [boundKey(bindings, 'KeyF')];
   return { keys: key, action: {
     enter: 'Get in',
@@ -133,7 +137,7 @@ export function firstRunTips(bindings) {
       skipIf: ctx => !ctx.driving, done: ctx => ctx.speed > 8, minMs: 6000, maxMs: 30_000 },
     { id: 'radio', keys: [k('Comma'), k('Period')], text: 'Change the radio station.', skipIf: ctx => !ctx.driving,
       done: ctx => ctx.radioChanged, maxMs: 20_000 },
-    { id: 'exit', keys: [k('KeyF')], text: 'Get out of the car. Hold F at speed to bail out.', skipIf: ctx => !ctx.driving,
+    { id: 'exit', keys: [k('KeyF')], text: 'Get out of the car. Hold F at speed to jump out.', skipIf: ctx => !ctx.driving,
       done: ctx => !ctx.driving, maxMs: 45_000 },
     { id: 'weapons', keys: ['1', '2', k('Digit3')], text: 'Pick a weapon (or fists). Hold right mouse to aim, left mouse to fire.',
       skipIf: ctx => ctx.driving, done: ctx => ctx.aimed, maxMs: 30_000 },
