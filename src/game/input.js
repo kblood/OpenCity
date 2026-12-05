@@ -118,6 +118,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       return;
     }
     if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
+      if (code === 'KeyC') keys.add(code); // C15: C is also held: it dives while swimming
       if (!event.repeat) onAction(code);
       return;
     }

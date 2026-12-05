@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4"
+      "commit": "fa628bcd0cb371d2f9bc035f3c76231a00f220ab"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -144,16 +144,16 @@
       }
     },
     "vehicle": {
-      "commit": "2a1cf0d5a1e3dbb05d1b77753f7fa2f692e79887",
+      "commit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "b2653a7fd14ab7ec2c096524eca29e9b3d58c42fdf634ba7a783cbcbffb26eb8",
+        "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
         "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
-        "schema3.js": "b1070a763046cb652ea8d9a0c66de4b1533ab90a8c7faacd7c49470d6d9d5db2",
+        "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
@@ -343,13 +343,30 @@
       }
     },
     "weapon-pose": {
-      "commit": "1b09bf3f5845139b47521240fc6f6cf32f93bb3e",
+      "commit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
       "files": {
-        "classes.js": "1fb176323788cc310e4cb01ed7aea54d82fea37771cbd78d9f30896d34a413e6",
+        "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "c919a7068a5c92699886cc2b7b7395b05b88d2dd881cd4c72e594c378582e689",
+        "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
+      }
+    },
+    "water": {
+      "commit": "fa628bcd0cb371d2f9bc035f3c76231a00f220ab",
+      "files": {
+        "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
+        "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
+        "core.js": "4c8a336cfdb55e74881319f81e94bf5ae29e3c7c66a112494928d006a8725e8b",
+        "index.js": "88e40130b61efcc6dc5b90efb5bc69877d9c19e638a080f047d480e22e31e813",
+        "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
+        "swim-clips.js": "dc6a7af3ae37630afae23d9471acc2705cab114bd083b467feee6e99d5eb0e07",
+        "swim.js": "9a06e11ff5c9ca4e7526273db41553483b323b26003890a8db3fad30116675b6",
+        "three-bed.js": "90f24e195559456ea673fb3842a92008f1fc6e41d6a08bdbfa8df97161d3699e",
+        "three-effects.js": "1c6992380b6d3004f4a53398ac808a06a28486ee85077350c1f9afdfbc7a7645",
+        "three-layer.js": "5c4b23ab8f5a815d6cf460dec5cfefc1babe003f8f9ebf29ca6760a5d6126ef3",
+        "three-surface.js": "5061fe3401d834990ad8f4a65f266d8e94aca1eb1f307256d57d7e5fcde7f6a9",
+        "waves.js": "1aab432c1ae7e9acbd99f9a65658156a918b5804deea6a982c14319378b73c90"
       }
     }
   },
