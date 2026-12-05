@@ -98,10 +98,17 @@ async function handle(req, res) {
   const job = queue.jobs.get(id);
   if (!job) return send(res, 404, { error: `no job ${id}` });
 
+  if (req.method === 'GET' && local && (parts.length === 2 || parts[2] === 'log')) queue.touch(id); // the client is alive
   if (req.method === 'GET' && parts.length === 2) return send(res, 200, queue.view(job));
   if (req.method === 'POST' && parts[2] === 'cancel') {
     if (!local) return send(res, 403, { error: 'loopback only' });
-    return send(res, 200, { cancelled: queue.cancel(id), job: queue.view(job) });
+    // Plain cancel only takes a job nobody claimed (the "this PC came free first" race); ?running=1 also stops a claimed
+    // one (a client that is being killed).
+    const running = url.searchParams.get('running') === '1';
+    const wasClaimed = job.status === 'claimed';
+    const cancelled = queue.cancel(id, { running });
+    if (cancelled && wasClaimed) appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} cancelled by its client; ${job.ranOn} stops it\n`);
+    return send(res, 200, { cancelled, job: queue.view(job) });
   }
   if (req.method === 'POST' && parts[2] === 'finish-local') {
     if (!local || job.status !== 'local') return send(res, 403, { error: 'loopback, local jobs only' });
@@ -166,6 +173,11 @@ const server = createServer((req, res) => {
   handle(req, res).catch(error => { if (!res.headersSent) send(res, error.status ?? 500, { error: error.message }); else res.destroy(); });
 });
 server.requestTimeout = 0; // uploads and long polls
+// Idle keep-alive sockets stay open for a minute. A client whose event loop was blocked (snapshot() runs git push
+// synchronously) longer than the old 5 s default reused a socket the broker had just closed: ECONNRESET, "fetch failed".
+// Clients retry such failures too; this just makes them rare.
+server.keepAliveTimeout = 60_000;
+server.headersTimeout = 65_000;
 server.on('error', error => {
   if (error.code === 'EADDRINUSE') { console.error(`gpu-farm broker: port ${config.listen.port} already in use (another broker?)`); process.exit(0); }
   throw error;

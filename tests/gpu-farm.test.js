@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,7 +10,8 @@ import {
   JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   shouldYield, siblingUrl, splitSteps, stepArgv, validateSteps,
 } from '../scripts/gpu-farm/core.mjs';
-import { resolveTarget } from '../scripts/gpu-run.mjs';
+import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
+import { acquireBuildLock } from '../scripts/build-lock.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -161,12 +163,14 @@ test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => 
   assert.equal(queue.claim(big), null);
   assert.equal(queue.cancel(b.id), false); // claimed: too late to cancel
 
-  // A silent runner's claim goes back to pending, once; the second time the job fails.
+  // A silent runner's claim goes back to pending, once; the second time the job fails. (Its client keeps polling.)
   now += 100_000;
+  queue.touch('c');
   queue.reap();
   assert.equal(c.status, 'pending');
   assert.equal(queue.claim(big).id, 'c');
   now += 100_000;
+  queue.touch('c');
   queue.reap();
   assert.equal(c.status, 'failed');
 
@@ -230,6 +234,169 @@ test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async 
   } finally {
     broker.kill();
     await new Promise(done => broker.once('exit', done));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('queue: a resubmitted id is the same job, a client can cancel a running job, a silent client is reaped', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const first = queue.add(job({ id: 'r' }));
+  assert.equal(queue.add(job({ id: 'r' })), first); // a submit retried after a lost response
+  assert.equal(queue.jobs.size, 1);
+  assert.throws(() => queue.add(job({ id: 'r', sha: 'b'.repeat(40) })), /already exists/);
+  const runner = { machine: 'Mint2026', gpu: 'AMD Radeon RX 7900 XTX' };
+  const claimed = queue.claim(runner);
+  assert.equal(queue.cancel('r'), false); // the "this PC came free first" cancel never takes a running job
+  assert.equal(queue.cancel('r', { running: true }), true);
+  assert.equal(first.status, 'cancelled');
+  assert.equal(queue.owned('r', claimed.token), null); // the runner's next write gets 409 and it stops
+
+  const orphan = queue.add(job({ id: 'o' }));
+  const { token } = queue.claim(runner);
+  now += 60_000;
+  queue.touch('o'); // the client still polls
+  now += 60_000;
+  queue.beat('o', token); // and the runner still works on it
+  now += 50_000;
+  queue.beat('o', token);
+  queue.reap();
+  assert.equal(orphan.status, 'claimed');
+  now += 20_000; // the client went silent 130 s ago (killed with no chance to cancel)
+  queue.reap();
+  assert.equal(orphan.status, 'cancelled');
+  assert.match(orphan.error, /client stopped polling/);
+});
+
+// A throwaway broker config on a free port with its own spool.
+function brokerConfig() {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-start-'));
+  const port = 47960 + Math.floor(Math.random() * 30);
+  const file = join(dir, 'config.json');
+  writeFileSync(file, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
+  return { dir, file, base: `http://127.0.0.1:${port}` };
+}
+const runChild = (code, env) => new Promise((done, fail) => {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: process.cwd(), env: { ...process.env, ...env } });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', data => { out += data; });
+  child.stderr.on('data', data => { err += data; });
+  child.on('exit', status => (status === 0 ? done({ out, err }) : fail(new Error(`child exit ${status}: ${err}`))));
+});
+
+test('four parallel clients with the broker down start it once and all submit', async () => {
+  const { dir, file, base } = brokerConfig();
+  const client = `
+    import { reachBroker, submitJob } from './scripts/gpu-run.mjs';
+    import { loadConfig } from './scripts/gpu-farm/config.mjs';
+    const config = loadConfig();
+    const health = await reachBroker(config);
+    const job = await submitJob(config, { id: 'j' + process.pid, lane: 't', ref: 'gpu/t/j' + process.pid, sha: '${sha}',
+      steps: [['node', 'scripts/r1-player-smoke.mjs']] });
+    console.log(JSON.stringify({ broker: health.pid, job: job.id }));`;
+  let brokerPid = null;
+  try {
+    const results = await Promise.all(Array.from({ length: 4 }, () => runChild(client, { OPENCITY_GPU_FARM_CONFIG: file })));
+    const parsed = results.map(({ out }) => JSON.parse(out.trim().split('\n').pop()));
+    brokerPid = parsed[0].broker;
+    assert.equal(results.filter(({ err }) => /starting it/.test(err)).length, 1, 'exactly one client starts the broker');
+    assert.deepEqual(new Set(parsed.map(p => p.broker)).size, 1, 'all four talk to the same broker');
+    const jobs = await (await fetch(`${base}/jobs`)).json();
+    assert.equal(jobs.length, 4);
+    assert.equal(existsSync(join(dir, 'spool', 'start.lock')), false);
+  } finally {
+    if (brokerPid) { try { process.kill(brokerPid); } catch { /* gone */ } }
+    await delay(300);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A broker stand-in that drops the first `drops` POST /jobs connections without answering (or all of them).
+async function droppingBroker(drops) {
+  let posts = 0;
+  const server = createServer((req, res) => {
+    if (req.url === '/health') return res.end(JSON.stringify({ ok: true, pid: 1, runners: [{ machine: 'FARM', gpu: 'NVIDIA GeForce RTX 5090' }] }));
+    if (req.method === 'POST' && req.url === '/jobs') {
+      posts += 1;
+      if (posts <= drops) return req.socket.destroy();
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      return req.on('end', () => res.end(JSON.stringify({ ...JSON.parse(body), status: 'pending' })));
+    }
+    res.end('{}');
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  return { server, posts: () => posts, config: { broker: `http://127.0.0.1:${server.address().port}`, spool: tmpdir() } };
+}
+
+test('submit: a dropped connection is retried with backoff; one that never answers fails loudly', async () => {
+  const flaky = await droppingBroker(3);
+  try {
+    const submitted = await submitJob(flaky.config, job({ id: 'drop' }), { backoffMs: 10 });
+    assert.equal(submitted.id, 'drop');
+    assert.equal(flaky.posts(), 4);
+  } finally { flaky.server.close(); }
+  const dead = await droppingBroker(Infinity);
+  try {
+    await assert.rejects(submitJob(dead.config, job({ id: 'dead' }), { attempts: 3, backoffMs: 10, reach: async () => null }),
+      /submit failed after 3 attempts/);
+  } finally { dead.server.close(); }
+});
+
+test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --allow-local-fallback', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-fallback-'));
+  const origin = join(dir, 'origin.git');
+  const root = join(dir, 'lane');
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  execFileSync('git', ['init', '--quiet', '--bare', origin]);
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  git(root, 'init', '--quiet');
+  git(root, 'config', 'user.email', 'farm@example.invalid');
+  git(root, 'config', 'user.name', 'farm test');
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(join(root, 'scripts', 'mark-smoke.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync('ran.txt', 'yes');\n");
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'lane');
+  git(root, 'remote', 'add', 'origin', origin);
+  const saved = Object.fromEntries(['OPENCITY_GPU_FARM_CONFIG', 'OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM_ALLOW_LOCAL',
+    'OPENCITY_GPU_FARM_URL', 'OPENCITY_GPU_FARM_MACHINE', 'OPENCITY_GPU_FARM_GPU_CLASS'].map(key => [key, process.env[key]]));
+  for (const key of Object.keys(saved)) delete process.env[key];
+  process.env.OPENCITY_LOCK_ROOT = dir; // never the shared GPU lock
+  const command = ['node', 'scripts/mark-smoke.mjs'];
+  const quiet = console.error;
+  console.error = () => {};
+  const broker = await droppingBroker(Infinity);
+  try {
+    // 1. The broker cannot be reached (a non-loopback URL, so nothing is started).
+    const configFile = join(dir, 'unreachable.json');
+    writeFileSync(configFile, JSON.stringify({ broker: 'http://127.0.0.2:9', spool: join(dir, 'spool') }));
+    process.env.OPENCITY_GPU_FARM_CONFIG = configFile;
+    assert.equal(await gpuRun(command, { root, options: {} }), 3);
+    assert.equal(existsSync(join(root, 'ran.txt')), false);
+    assert.equal(await gpuRun(command, { root, options: { 'allow-local-fallback': true } }), 0);
+    assert.equal(existsSync(join(root, 'ran.txt')), true);
+    rmSync(join(root, 'ran.txt'));
+
+    // 2. The broker answers but every submit is dropped, while this PC's lock is busy.
+    const liveFile = join(dir, 'live.json');
+    writeFileSync(liveFile, JSON.stringify({ broker: broker.config.broker, spool: join(dir, 'spool') }));
+    process.env.OPENCITY_GPU_FARM_CONFIG = liveFile;
+    const busy = await acquireBuildLock(dir, { pollMs: 20 });
+    const started = Date.now();
+    assert.equal(await gpuRun(command, { root, options: { lane: 't' }, submit: { attempts: 2, backoffMs: 10 } }), 3);
+    assert.ok(Date.now() - started < 20_000);
+    assert.ok(broker.posts() >= 2);
+    assert.equal(execFileSync('git', ['-C', origin, 'branch', '--list', 'gpu/*'], { encoding: 'utf8' }).trim(), '', 'the snapshot ref is deleted');
+    const fallback = gpuRun(command, { root, options: { lane: 't', 'allow-local-fallback': true }, submit: { attempts: 2, backoffMs: 10 } });
+    await delay(500);
+    busy(); // the lane asked to fall back, so it waits for this PC's lock and runs once it is free
+    assert.equal(await fallback, 0);
+    assert.equal(existsSync(join(root, 'ran.txt')), true);
+  } finally {
+    console.error = quiet;
+    broker.server.close();
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(dir, { recursive: true, force: true });
   }
 });

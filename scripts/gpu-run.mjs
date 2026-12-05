@@ -9,6 +9,9 @@
 //   --same-machine-as=<job>  run on the machine that ran that job (A/B and before/after bench pairs)
 //   --any-machine            let a bench run anywhere (benches default to this PC, so numbers stay comparable)
 //   --local / --remote       never / always leave this PC
+//   --allow-local-fallback   if the farm cannot take the job (broker down, push or submit failed), wait for this PC's
+//                            lock instead of failing (OPENCITY_GPU_FARM_ALLOW_LOCAL=1 does the same). Without it such
+//                            a failure exits 3, loudly, so a lane never ends up with a duplicate client on the lock.
 //   --lane=<name>            names the pushed snapshot branch gpu/<lane>/<job> (default: branch or folder name)
 // Remote runs need the farm (docs/GPU_FARM.md): the client snapshots this checkout's working tree (tracked changes,
 // untracked files under 20 MB, src/vendor) into a commit, pushes it to origin as gpu/<lane>/<id>, and deletes the
@@ -19,7 +22,7 @@
 // Renders come back under renders/ and tests/out/; the build lock stays OpenCity's (OPENCITY_LOCK_ROOT, else this checkout).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +32,7 @@ import { acquirePatiently } from './a7f-lock.mjs';
 import {
   gpuMatches, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, validateSteps,
 } from './gpu-farm/core.mjs';
-import { call, loadConfig } from './gpu-farm/config.mjs';
+import { call, droppedConnection, loadConfig } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const log = message => console.error(`[farm] ${message}`);
@@ -53,16 +56,63 @@ async function runLocal(command, root, release) {
   return { code, durationMs: Date.now() - started };
 }
 
-/** Starts the broker detached when nobody answers on the configured URL (loopback brokers only). */
-async function reachBroker(config) {
+const startBroker = () => spawn(process.execPath, [join(here, 'scripts', 'gpu-farm', 'broker.mjs')],
+  { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+
+/**
+ * The broker's /health, starting the broker detached when nobody answers (loopback brokers only). Parallel clients
+ * agree through `<spool>/start.lock` (exclusive create): one starts it, the others wait for it to answer.
+ */
+export async function reachBroker(config, { start = startBroker, waitMs = 30_000 } = {}) {
   try { return await call(config, '/health', { timeout: 3000 }); } catch { /* start it below */ }
   if (!/^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(config.broker) && process.env.OPENCITY_GPU_FARM_BROKER_HOST !== '1') return null;
-  spawn(process.execPath, [join(here, 'scripts', 'gpu-farm', 'broker.mjs')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-  for (let i = 0; i < 20; i += 1) {
-    await delay(250);
-    try { return await call(config, '/health', { timeout: 2000 }); } catch { /* not up yet */ }
+  const lock = join(config.spool, 'start.lock');
+  let mine = false;
+  const deadline = Date.now() + waitMs;
+  try {
+    while (Date.now() < deadline) {
+      if (!mine) {
+        try {
+          mkdirSync(config.spool, { recursive: true });
+          writeFileSync(lock, JSON.stringify({ pid: process.pid, time: Date.now() }), { flag: 'wx' });
+          mine = true;
+          log('broker not running; starting it');
+          start();
+        } catch (error) {
+          if (error.code !== 'EEXIST') throw error;
+          // Another client is starting it. Its lock is stale once that client died or it had 20 s.
+          let holder = {};
+          try { holder = JSON.parse(readFileSync(lock, 'utf8')); } catch { /* being written */ }
+          if ((holder.pid && !alive(holder.pid)) || Date.now() - (holder.time ?? Date.now()) > 20_000) { try { unlinkSync(lock); } catch { /* raced */ } }
+        }
+      }
+      await delay(250);
+      try { return await call(config, '/health', { timeout: 2000 }); } catch { /* not up yet */ }
+    }
+    return null;
+  } finally { if (mine) { try { unlinkSync(lock); } catch { /* gone */ } } }
+}
+
+/**
+ * Submits a job, retrying with backoff (0.5, 1, 2, 4, 8 s) on anything but a 4xx: a dropped connection, a timeout, a
+ * broker that is restarting (it is started again if it went away). The job id makes a retry idempotent.
+ */
+export async function submitJob(config, body, { attempts = 6, backoffMs = 500, reach = reachBroker } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try { return await call(config, '/jobs', { method: 'POST', body, timeout: 15_000 }); }
+    catch (error) {
+      last = error;
+      if (error.status >= 400 && error.status < 500) throw error; // the broker refused the job itself
+      if (attempt === attempts) break;
+      const wait = backoffMs * 2 ** (attempt - 1);
+      log(`submit attempt ${attempt} failed (${error.message}${error.cause?.code ? ` ${error.cause.code}` : ''}); retrying in ${wait} ms`);
+      await delay(wait);
+      if (droppedConnection(error) && error.cause?.code === 'ECONNREFUSED') await reach(config);
+    }
   }
-  return null;
+  throw new Error(`submit failed after ${attempts} attempts: ${last.message}${last.cause?.code ? ` (${last.cause.code})` : ''}`);
 }
 
 const toplevel = dir => {
@@ -146,7 +196,7 @@ function parseArgs(argv) {
  * The client. `root` is the checkout to run in and to bring results back to (with-build-lock passes its own root).
  * Resolves to the exit code.
  */
-export async function gpuRun(command, { root: given = here, options = {} } = {}) {
+export async function gpuRun(command, { root: given = here, options = {}, submit = {} } = {}) {
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
   if (process.env.OPENCITY_LOCK_HELD === '1') return (await runLocal(command, root, () => {})).code; // a wrapper holds the lock
   const config = loadConfig();
@@ -169,6 +219,18 @@ export async function gpuRun(command, { root: given = here, options = {} } = {})
     machine = me;
     log(`bench: pinned to ${me} so numbers stay comparable (--any-machine or --gpu-class=... to move it)`);
   }
+  const allowFallback = Boolean(options['allow-local-fallback']) || process.env.OPENCITY_GPU_FARM_ALLOW_LOCAL === '1';
+  // A farm failure ends here unless the lane asked to fall back: lanes run many clients, and a silent fallback onto this
+  // PC's lock turned W0's eleven submits into eleven extra waiters.
+  const farmFailed = async (message, cleanupRef) => {
+    cleanupRef?.();
+    if (allowFallback && localOk) {
+      log(`${message}; --allow-local-fallback: waiting for this PC's lock instead`);
+      return local(await acquirePatiently(lockRoot));
+    }
+    log(`ERROR: ${message}. Not falling back to this PC's lock (pass --allow-local-fallback for that).`);
+    return 3;
+  };
   const broker = options.local ? null : await reachBroker(config);
   if (sameAs && broker) {
     try { machine = (await call(config, `/jobs/${sameAs}`)).ranOn ?? machine; }
@@ -208,6 +270,7 @@ export async function gpuRun(command, { root: given = here, options = {} } = {})
     return code;
   };
 
+  if (!remoteOk && !options.local && !broker) return farmFailed(`the broker at ${config.broker} is not answering and could not be started`);
   if (!remoteOk) return local(await acquirePatiently(lockRoot));
   if (localOk) {
     // GPU free here right now: no push, no queue.
@@ -222,21 +285,32 @@ export async function gpuRun(command, { root: given = here, options = {} } = {})
   })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
   let pushed;
   try { pushed = snapshot(root, lane, id); }
-  catch (error) {
-    log(`snapshot push failed (${error.message.split('\n')[0]}); running here instead`);
-    return localOk ? local(await acquirePatiently(lockRoot)) : 1;
-  }
+  catch (error) { return farmFailed(`snapshot push failed (${error.message.split('\n')[0]})`); }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
+  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
   try {
-    job = await call(config, '/jobs', { method: 'POST', body: { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env,
-      machine, gpuClass } });
+    job = await submitJob(config, { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass }, submit);
   } catch (error) {
-    log(`submit failed: ${error.message}`);
-    return localOk ? local(await acquirePatiently(lockRoot)) : 1;
+    // The job may exist after all (a response lost on every attempt): make sure no runner picks it up.
+    await call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {});
+    return farmFailed(error.message, cleanup);
   }
   log(`job ${id} queued: ${pushed.ref} @ ${pushed.sha.slice(0, 10)}${machine ? ` on ${machine}` : ''}${gpuClass ? ` gpu ${gpuClass}` : ''}`);
-  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
+
+  // Killed while the job is queued or running: cancel it on the broker, so a runner that claimed it stops. (A hard kill
+  // runs no handler; then the broker cancels the job once this client stops polling, after CLIENT_STALE_MS.)
+  let finished = false;
+  const onSignal = signal => {
+    if (finished) return;
+    finished = true;
+    log(`${signal}: cancelling job ${id}`);
+    call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {})
+      .finally(() => { cleanup(); process.exit(130); });
+  };
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
+  for (const signal of signals) process.on(signal, onSignal);
+  try {
 
   // Race: this PC's lock against a runner's claim.
   const abort = new AbortController();
@@ -328,12 +402,16 @@ export async function gpuRun(command, { root: given = here, options = {} } = {})
   log(`job ${id} ran on ${job.ranOn} (${job.gpu}): exit ${code}${job.error ? ` (${job.error})` : ''}; ${copied} result files copied; ` +
     `record ${records}/${id}.json`);
   return code;
+  } finally {
+    finished = true;
+    for (const signal of signals) process.off(signal, onSignal);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { options, command } = parseArgs(process.argv.slice(2));
   if (!command.length) {
-    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] -- <command>');
+    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] -- <command>');
     process.exit(2);
   }
   // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).

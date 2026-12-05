@@ -37,14 +37,31 @@ export function loadConfig() {
   };
 }
 
-/** fetch() against the broker with the shared secret and a timeout. Returns parsed JSON (or text for log reads). */
-export async function call(config, path, { method = 'GET', body, raw, timeout = 15_000, headers = {} } = {}) {
-  const response = await fetch(config.broker + path, {
-    method,
-    headers: { ...(config.secret ? { 'x-farm-secret': config.secret } : {}), ...(body && !raw ? { 'content-type': 'application/json' } : {}), ...headers },
-    body: raw ?? (body ? JSON.stringify(body) : undefined),
-    signal: AbortSignal.timeout(timeout),
-  });
+// Failures where the request never reached the broker's handler: refused, or a pooled keep-alive socket the broker had
+// already closed. Retrying them cannot do anything twice.
+const DROPPED = new Set(['ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'ECONNABORTED', 'UND_ERR_SOCKET', 'UND_ERR_CLOSED']);
+export const droppedConnection = error => error?.name === 'TypeError' && DROPPED.has(error.cause?.code ?? error.cause?.cause?.code);
+
+/**
+ * fetch() against the broker with the shared secret and a timeout. Returns parsed JSON (or text for log reads).
+ * A dropped connection is retried `retries` times (100 ms, 200 ms, ...); timeouts and HTTP errors are not.
+ */
+export async function call(config, path, { method = 'GET', body, raw, timeout = 15_000, headers = {}, retries = 2 } = {}) {
+  let response;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      response = await fetch(config.broker + path, {
+        method,
+        headers: { ...(config.secret ? { 'x-farm-secret': config.secret } : {}), ...(body && !raw ? { 'content-type': 'application/json' } : {}), ...headers },
+        body: raw ?? (body ? JSON.stringify(body) : undefined),
+        signal: AbortSignal.timeout(timeout),
+      });
+      break;
+    } catch (error) {
+      if (attempt >= retries || !droppedConnection(error)) throw error;
+      await new Promise(done => setTimeout(done, 100 * 2 ** attempt));
+    }
+  }
   const text = await response.text();
   if (!response.ok) {
     const error = new Error(`${method} ${path}: ${response.status} ${text.slice(0, 300)}`);

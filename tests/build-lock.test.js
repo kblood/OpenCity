@@ -122,7 +122,10 @@ test('waiters are served in arrival order and a greedy re-acquirer queues behind
   const greedy = (async () => {
     let release = await acquireBuildLock(root, { pollMs: 1 });
     order.push('greedy');
-    await wait(150); // the three waiters queue meanwhile
+    // Hold until the three waiters have queued (by ticket, not by a fixed sleep: timers drift under load).
+    for (const until = Date.now() + 3000; Date.now() < until; await wait(5)) {
+      if (existsSync(queueOf(root)) && readdirSync(queueOf(root)).length >= 3) break;
+    }
     release();
     release = await acquireBuildLock(root, { pollMs: 1, timeoutMs: 10_000 });
     await hold('greedy again', release);

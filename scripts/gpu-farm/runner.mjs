@@ -133,13 +133,19 @@ async function runJob(job) {
   let buffer = '';
   let lost = false;
   let current = null;
+  const stop = new AbortController(); // the claim is gone (cancelled by its client, or reaped): stop waiting and running
   const out = text => { buffer += text; };
   const flush = async () => {
     const chunk = buffer;
     buffer = '';
     try { await call(config, `/jobs/${job.id}/log${q}`, { method: 'POST', raw: chunk, headers: { 'content-type': 'text/plain' } }); }
     catch (error) {
-      if (error.status === 409) { lost = true; if (current) killTree(current); }
+      if (error.status === 409) {
+        if (!lost) say(`${job.id}: claim gone on the broker (cancelled by its client?); stopping it`);
+        lost = true;
+        stop.abort();
+        if (current) killTree(current);
+      }
       else buffer = chunk + buffer; // broker briefly away: keep the text and try again
     }
   };
@@ -220,7 +226,7 @@ async function runJob(job) {
     // 3. This machine's GPU lock, then the steps.
     before = changedFiles();
     note(`waiting for the build lock at ${lockRoot}`);
-    release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000 }); // the log flusher keeps the claim alive
+    release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
     note('build lock held');
     const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
       OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu };
@@ -291,10 +297,10 @@ async function runJob(job) {
   // Builds under test-results/ (c9's test-results/c9/dist) stay on the runner: a lane needs the evidence, not the bundle.
   const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
     ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
-  for (const root of info.results) {
+  for (const root of lost ? [] : info.results) {
     for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
   }
-  for (const [rel, changed] of changedFiles()) {
+  for (const [rel, changed] of lost ? [] : changedFiles()) {
     if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
     if (before.get(rel)?.mtime === changed.mtime) continue;
     await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);

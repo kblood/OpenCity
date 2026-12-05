@@ -30,6 +30,19 @@ What happens:
    branch, and is pushed as `gpu/<lane>/<job>`. The job is then queued on the broker.
 3. **First to start wins.** If this PC's lock comes free before a runner claims the job, the job is cancelled and the
    command runs here. Otherwise the runner's log streams into your terminal.
+   - **A farm failure is an error, not a fallback.** If the broker cannot be reached or started, the snapshot push
+     fails, or the submit still fails after its retries, `gpu-run` prints `[farm] ERROR: ...` and exits **3**. It does
+     not quietly join this PC's lock queue; that once turned W0's eleven submits into eleven extra local waiters.
+   - Pass `--allow-local-fallback`, or set `OPENCITY_GPU_FARM_ALLOW_LOCAL=1`, to wait for this PC's lock instead.
+   - `--local`, and commands that are not on the allow-list, still run here under the lock as before.
+   - **Retries.** Submits retry with backoff (0.5, 1, 2, 4 and 8 s) on anything but a 4xx. A broker that went away is
+     started again between attempts. The job id makes a retry safe: the broker returns the job it already has.
+   - **Dropped connections.** Every other broker call retries a dropped connection twice. The broker keeps idle
+     connections open for 60 s; the old 5 s let a client blocked in its synchronous `git push` reuse a socket the
+     broker had just closed (`ECONNRESET`, printed as `fetch failed`).
+   - **Killing a client cancels its job.** Ctrl+C, SIGTERM and SIGHUP cancel the job on the broker, and a runner that
+     already claimed it stops within about 2 s. A hard kill (`taskkill /F`) runs no handler; the broker then cancels
+     the job once its client has stopped polling for 2 minutes.
 4. **Results come home.** When the job ends, everything it wrote under `test-results/` is copied into your checkout at
    the same paths. Files it changed outside `test-results/` go to `test-results/gpu-farm/<job>/extra/<path>`, so they
    can never overwrite your source. The full log goes to `test-results/gpu-farm/<job>.log`, and the run record to
@@ -175,8 +188,11 @@ change.
 | `scripts/gpu-farm/config.mjs` | Per-user config, `~/.opencity/gpu-farm.json`. |
 
 **The queue.** A job is `pending`, then `claimed` (fenced by a random claim token), then `done` or `failed`. A job
-can also be `cancelled` (only while pending) or `local` (a run on this PC, recorded so `--same-machine-as` can point at
-it). Claims are atomic because one broker process owns the table. A claimed job whose runner is silent for 90 s goes
+can also be `cancelled` or `local` (a run on this PC, recorded so `--same-machine-as` can point at it).
+- A plain cancel only takes a pending job; that is the "this PC came free first" race.
+- `POST /jobs/<id>/cancel?running=1` also cancels a claimed job by voiding its claim token. The runner's next log
+  flush (every 1.5 s) gets 409, and it kills the step tree and skips the upload.
+- The broker also cancels a job whose client has not polled for 2 minutes. Claims are atomic because one broker process owns the table. A claimed job whose runner is silent for 90 s goes
 back to pending once; the second time it fails. Finished jobs are forgotten after 24 h.
 
 The Pi's agent-db task queue was the first choice for the backbone. Its credentials were rotated and no new tokens may
@@ -213,8 +229,10 @@ never asked for anything. A job that is already running is not interrupted; it i
 
 ## Start and stop
 
-**Broker (this PC).** `gpu-run` starts it detached if nothing answers on 127.0.0.1:47710. To start it by hand so it
-outlives the shell:
+**Broker (this PC).** `gpu-run` starts it detached if nothing answers on 127.0.0.1:47710.
+- Parallel clients agree through `~/.opencity/gpu-farm/broker/start.lock`, created exclusively. One client starts the
+  broker, and the others wait up to 30 s for it to answer. The lock is stale once its client has died or after 20 s.
+- To start it by hand so it outlives the shell:
 
 ```powershell
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{

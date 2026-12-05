@@ -9,6 +9,9 @@ export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min p
 export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
 export const JOB_TTL_MS = 24 * 3600_000;
+// A client polls its job every second. A queued or running job whose client has been silent this long (killed, even
+// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody.
+export const CLIENT_STALE_MS = 120_000;
 
 // ---------------------------------------------------------------- repos
 // The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
@@ -253,6 +256,8 @@ export class JobQueue {
       try { for (const job of JSON.parse(readFileSync(file, 'utf8')).jobs ?? []) this.jobs.set(job.id, job); }
       catch { /* a torn state file only loses history */ }
     }
+    // After a broker restart every live client gets a full grace period to poll again.
+    for (const job of this.jobs.values()) if (['pending', 'claimed'].includes(job.status)) job.clientSeen = this.now();
   }
 
   save() {
@@ -274,11 +279,17 @@ export class JobQueue {
 
   add(spec) {
     const id = spec.id ?? `j${this.now().toString(36)}${randomUUID().slice(0, 6)}`;
+    // A client retrying a submit whose response was lost gets the job it already made, never a second one.
+    const known = this.jobs.get(id);
+    if (known) {
+      if ((known.ref ?? null) !== (spec.ref ?? null) || (known.sha ?? null) !== (spec.sha ?? null)) throw new Error(`job ${id} already exists`);
+      return known;
+    }
     const job = {
       id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
-      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null,
+      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(),
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
@@ -330,14 +341,24 @@ export class JobQueue {
     return job;
   }
 
-  /** Cancels a job only while nobody has claimed it. Returns true when it is now cancelled. */
-  cancel(id) {
+  /**
+   * Cancels a job while nobody has claimed it; with `running`, a claimed job too (its claim token is voided, so the
+   * runner's next write gets 409 and it stops the step). Returns true when the job is now cancelled.
+   */
+  cancel(id, { running = false, reason = null } = {}) {
     const job = this.jobs.get(id);
-    if (!job || job.status !== 'pending') return job?.status === 'cancelled';
-    job.status = 'cancelled';
-    job.finished = this.now();
+    if (!job || !(job.status === 'pending' || (running && job.status === 'claimed'))) return job?.status === 'cancelled';
+    Object.assign(job, { status: 'cancelled', finished: this.now(), token: null, exitCode: job.exitCode ?? 130,
+      error: reason ?? (job.status === 'claimed' ? 'cancelled by its client while running' : null) });
     this.save();
     return true;
+  }
+
+  /** A client poll: keeps its queued or running job alive. */
+  touch(id) {
+    const job = this.jobs.get(id);
+    if (job) job.clientSeen = this.now();
+    return job;
   }
 
   seen(runner) {
@@ -352,6 +373,11 @@ export class JobQueue {
   reap() {
     let changed = false;
     for (const job of this.jobs.values()) {
+      if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
+        this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });
+        changed = true;
+        continue;
+      }
       if (job.status === 'claimed' && this.now() - job.lastBeat > RUNNER_STALE_MS) {
         Object.assign(job, job.attempts >= 2 ? { status: 'failed', error: `runner ${job.claimedBy} went silent`, exitCode: 1, finished: this.now() }
           : { status: 'pending', token: null, claimedBy: null, ranOn: null });
