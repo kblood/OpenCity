@@ -33,16 +33,23 @@ npm run build               # Build dist/
 | `CHROME_PATH` | Auto-detected Chrome or Edge for the browser smoke |
 
 ```sh
-npm run sync                # Copy from the sources and rewrite vendor.lock.json (also runs before dev and build)
-npm run sync -- --check     # Verify the vendor copy against vendor.lock.json; reports drift from the sources
+npm run sync                # Copy GameSystems as committed at main HEAD (git blobs) and rewrite vendor.lock.json
+npm run sync -- --worktree  # Copy the live GameSystems files, uncommitted work included (dev and build run this)
+npm run sync -- --check     # Verify the vendor copy against vendor.lock.json; reports drift from committed main
 npm run test:browser        # Test the build and write test-results/opencity/
 ```
 
-OpenCity syncs from GameSystems **main only**. Merge a GameSystems branch into main before the game uses it. The sync
-warns when `GAMESYSTEMS_DIR` is not on main or has uncommitted changes in `extensions/` or `export/vehicles/`. In that
-case, it still copies the files for local iteration but does **not** update `vendor.lock.json`. `--check` then fails
-until you sync again from clean, committed main. Commit `vendor.lock.json` with the change that needs the new vendor
-code.
+OpenCity syncs from GameSystems **main only**, and locks only committed, pushed code. To land a change that needs new
+GameSystems code:
+
+1. Commit the extension change to GameSystems main and push it.
+2. Run `npm run sync` in OpenCity. It reads the files through git as committed at HEAD, so other lanes' uncommitted work
+   in the shared gs-main worktree never reaches the copy or the lock.
+3. Commit `vendor.lock.json` with the OpenCity change. CI restores exactly that commit from GitHub.
+
+`npm run sync` leaves the lock alone, with a warning, when HEAD is not on `origin/main` yet or `GAMESYSTEMS_DIR` is on
+another branch. `npm run dev` and `npm run build` copy the live files (`--worktree`) so you can iterate on uncommitted
+GameSystems work; `--check` then lists how that copy differs from the lock.
 
 `npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each one gets a generated
 `SYNCED.json` naming its source commit. Text files are copied with LF line endings, so the locked hashes do not depend on
