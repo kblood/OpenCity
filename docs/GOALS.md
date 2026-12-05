@@ -103,6 +103,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 | B9-1 | **Building kit, garages and the first shells.** GameSystems `buildings` (catalog, grammar, generators, names, doors and locks, interiors, lights, spawn points, business slots, property) and `garages` (class-aware vehicle-ownership registry: store, retrieve, display slots, insurance, impound, valet, capacity tiers, checkpoint). Shells: Wren Flat safehouse garage, lock-up garage row, warehouse garage, gas station with store, motel with pool, public parking garage with ramps and roof access. Acceptance: visual gate (look target, fixed-camera baselines and results in `docs/evidence/b9/`, rubric every item 4 or more, blind review); walked and driven as the player on all four tiers; own several cars across garages and get them back after a reload; uncapped frame time no worse. | Opus B9 | **running** |
 | B9-2 … B9-9 | Archetype families (storefront units and strip mall, big box, roadside, civic, hospitality and nightlife, waterfront and air, skyline and homes, new land): §8 of the plan. Function layer: B10. | sub-agents after B9-1 | queued |
 
+## Street life (T, from the 2026-12-05 play-test)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| T2 | **Parked cars.** Parallel kerb parking along every through street with gaps for junctions, hydrants, driveways and bus stops; nose-in apron bays and suburban driveways; district density; varied models and paint. Real vehicle-system cars (crash, damage, persistence, refill out of view); break-in prompt, alarm that reaches the wanted system; slot API for B9 garages. Far instanced silhouettes. Notes: docs/T2_PARKED_CARS_NOTES.md. | Sonnet T2 | **done** (see loop log) |
+
 ## World (W0, from the 2026-12-05 brief)
 
 | # | Goal and acceptance | Lane | Status |
@@ -135,6 +141,7 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 
 ## Loop log
 
+- 2026-12-05: T2 parked cars: about 1650 kerb, driveway and apron slots, 14 cars before and 20 to 90 live now (tier-capped), deterministic occupants, break-in with alarm and witnessed heat, damage kept while away, refills out of view, far instanced silhouettes, `vehicles.parking` slot API for B9 (docs/T2_PARKED_CARS_NOTES.md).
 - 2026-12-05: S1 gunshots (Opus): GameSystems `gunshot-audio` (layered player, distance model, environment tails, master limiter) and 84 CC0 procedural banks; the weapons catalog gains `soundProfiles`. OpenCity routes every gunfire cue and police fire through it, with a master limiter and environment probes. A/B in `docs/evidence/s1/`.
 - 2026-12-05: R3 GPU farm live (34044c6, 66a22bb; docs/GPU_FARM.md). `scripts/gpu-run.mjs` sends a GPU job to the first free GPU: this PC, DESKTOP-N09QOSU (RTX 5090) or Mint2026 (iGPU). Results come back under the lane's own `test-results/`, with machine and GPU recorded. Lanes switch with `OPENCITY_GPU_FARM=1` or by calling gpu-run. r1 passes through the farm on the 5090 and on Mint. Mint's 7900 XTX is not usable while llama.cpp holds its VRAM.
 - 2026-12-05: R3 Mint now renders on its RX 7900 XTX (ANGLE on Vulkan; GL/EGL ignores DRI_PRIME and lands on the iGPU). Bonsai's supervisor is disabled to free the XTX (`systemctl --user enable --now aicc-llamacpp-supervisor.service` brings it back). Benches may run on any farm GPU, paired with `--same-machine-as`. Job records now list the renderer Chrome used.

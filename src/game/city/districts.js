@@ -34,12 +34,15 @@ export function addDistrictBlock(block, random, curb) {
   }
   const choose = colors => colors[Math.floor(random() * colors.length)];
   if (district === 'suburbs') {
+    block.driveways = [];
     for (const side of [-1, 1]) for (const end of [-1, 1]) {
       const dx = side * (8.5 + random() * 1.1), dz = end * 8.6;
       const color = choose(['#dfc8a9', '#a8b7b1', '#c18e74', '#e3d8bb', '#a89ea6']);
       const roof = choose(['#72584b', '#645c51', '#526166', '#8e6354']);
       prop(dx, 0.012, dz, 14.8, 0.024, 14.8, '#74885d');
       prop(dx - 3.8, 0.029, dz + end * 4.7, 2.8, 0.032, 8.8, '#aca79b');
+      // The strip's mouth meets the kerb at the block's edge; the parking layer keeps the kerb in front of it clear.
+      block.driveways.push({ x: x + dx - 3.8, z: z + dz + end * 4.7, mouth: [x + dx - 3.8, z + end * 18], end });
       building(dx + 0.8, dz - end * 1.8, 7.5, 3.1 + random() * 0.6, 6, color,
         { style: 'house', roof, facing: end });
       prop(dx + 5.2, 0.45, dz + end * 6.7, 0.45, 0.9, 0.45, '#596562');
@@ -72,12 +75,14 @@ export function addDistrictBlock(block, random, curb) {
       }
     }
   } else if (district === 'industrial') {
+    block.aprons = [];
     for (const side of [-1, 1]) {
       const height = 5.4 + random() * 3;
       building(side * 8.3, -2.6, 14.3, height, 20.5, choose(['#968775', '#b7a283', '#a39188', '#848c80']),
         { style: 'shed', cap: true, facing: 1 });
       prop(side * 8.3, 1.25, 8.1, 6.2, 2.5, 0.68, '#5d605e');
       prop(side * 8.3, 0.05, 11, 12, 0.08, 4.8, '#999389');
+      block.aprons.push({ index: block.aprons.length, x: x + side * 8.3, z: z + 11, width: 12, depth: 4.8 });
       prop(side * 10, height + 0.65, -7.5, 1.7, 1.3, 2.9, '#6d665d');
     }
   } else if (district === 'park') {

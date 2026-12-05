@@ -482,6 +482,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         population: vehicles.parkedPopulation(),
         kerb: vehicles.kerbVehicleIds(), slots: vehicles.parkedSlots(),
       }),
+      // Street parking (game/parking): the manager's counts plus every car it holds, with where each one stands.
+      parking: () => ({ ...vehicles.parking.stats(), cars: vehicles.parking.liveCars().map(car => ({ ...car,
+        position: vehicles.trafficState(car.id)?.position, tier: vehicles.trafficState(car.id)?.tier,
+        slotPosition: vehicles.parking.registry.get(car.slot)?.position })) }),
+      parkingSlots: (x, z, radius = 40) => vehicles.parking.registry.near(x, z, radius).map(({ slot, distance }) =>
+        ({ id: slot.id, kind: slot.kind, district: slot.district, position: slot.position, yaw: slot.yaw, distance,
+          occupant: vehicles.parking.occupantAt(slot.id), car: vehicles.parking.carAt(slot.id) })),
       quickSave: () => vehicles.quickSave(),
       quickLoad: () => vehicles.quickLoad(),
       crossing(intersection) {

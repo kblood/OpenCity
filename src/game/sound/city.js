@@ -134,6 +134,8 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
       audio.play(cue, { position, priority: 7, gain: kind === 'kick' || kind === 'takedown' ? .95 : .7 });
     }),
     host.on('traffic:honk', ({ pose }) => audio.play('honk', { position: xyz(pose), bus: 'vehicles', gain: .8 })),
+    // A parked car's alarm: short honks on a steady beat while it sounds (see game/parking).
+    host.on('vehicle:alarm-pulse', ({ position }) => position && audio.play('honk', { position: xyz(position), bus: 'vehicles', gain: .7, minGap: .3 })),
     host.on('traffic:audio', ({ id, pose, speed, modelId }) => {
       if (!audio.audible()) return;
       const position = xyz(pose);

@@ -34,7 +34,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
   const parked = new Map(cars.map(({ id, lane, slot }) => [id, { lane, slot }]));
   checkpoint.register('driving', {
     capture() {
-      const saved = new Map(cars.filter(car => !car.ephemeral && (!car.lost || interaction.id === car.id) &&
+      const saved = new Map(cars.filter(car => !car.ephemeral && !car.parkedSlot && (!car.lost || interaction.id === car.id) &&
         (!car.ambient || hasChassisDamage(car.state) || Object.values(car.state.tires).some(tire => tire.state !== 'intact')))
         .map(car => [car.id, car]));
       const carCore = core.capture(), carDynamics = dynamics.capture();

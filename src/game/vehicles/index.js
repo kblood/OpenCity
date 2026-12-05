@@ -9,7 +9,7 @@ import { PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, REFILL_CLEA
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
-import { DEFAULT_MODEL, trafficModel, trafficRear, vehicleModel } from './catalog.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
@@ -24,6 +24,9 @@ import { DRIVER_CAST, OFFICER_CAST, adoptLook, castOptions, driverLook, lookRand
 import { dressRig, loadHats, prepareRig, showHat } from '../people/dress.js';
 import { occupantLook, occupantRole } from '../people/occupants.js';
 import { requireVendor } from '../vendor-capabilities.js';
+import { createParking } from '../parking/index.js';
+import { createFarCars } from '../parking/far-cars.js';
+import { kerbSlots, lotSlots } from '../parking/city-slots.js';
 
 // C12: carjack puppets are the traffic drivers' rigs (people/appearance.js DRIVER_CAST); each pull-out dresses its
 // puppet in the look the seat showed (people/occupants.js). Looks are cast indices or { cast, ...look }.
@@ -73,6 +76,7 @@ function escapeAnchors(car, model) {
 export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
   activities, onReplayDamage, compile }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
+  const far = createFarCars({ scene, dimensions: id => vehicleModel(id).definition.dimensionsM });
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);
@@ -502,13 +506,20 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function removeRuntime(car) {
+    far.remove(car.id);
     dynamics.remove(car.id);
     core.remove(car.id);
     car.visual?.dispose();
     car.visual = null;
   }
 
-  function forget(car) {
+  // Why a street-parked car left the vehicle table (the parking layer reads it: a theft empties the slot, a quick load does not).
+  const parkedGone = new Map();
+  function forget(car, reason = 'removed') {
+    if (car.parkedSlot) {
+      parkedGone.set(car.id, reason);
+      if (parkedGone.size > 256) parkedGone.delete(parkedGone.keys().next().value);
+    }
     endOccupantExits(car.id);
     if (carjack.state?.id === car.id) carjack.abort();
     if (carEntry.action?.id === car.id) {
@@ -594,7 +605,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   const carjack = createCarjack({
     unlock({ id, door }) {
       lockDoors(id, false, true);
+      if (lookup.get(id)) lookup.get(id).brokenIn = true;
       emit('vehicle:break-in', { id, door, position: dynamics.state(id).position });
+      parking.brokeIn(id, parkClock, { byPlayer: true });
     },
     opened({ id, door }) { core.setPart(id, door, 1); },
     eject({ id, animated }) {
@@ -841,8 +854,9 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
             car.traffic = null;
           }
           Object.assign(car, slotted.get(car.id) ?? { lane: undefined, slot: undefined });
-        } else if (!car.ambient) forget(car);
+        } else if (!car.ambient) forget(car, 'restore');
       }
+      parking.reset();
       emit('city:quick-load', { stages });
     },
   });
@@ -1003,6 +1017,99 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     };
   }
 
+  // Only a car at rest in its slot, with no dents, open panels or broken window, may be drawn as a far silhouette.
+  function farSilhouette(car) {
+    return Boolean(car.parkedSlot) && !car.brokenIn && !(car.impacts?.size > 0) && !car.replayDamage &&
+      !movingPanels.has(car.id) && car.state.engineStage === 'clean' && !hasChassisDamage(car.state) && stopped(car.state) &&
+      carjack.state?.id !== car.id && interaction.id !== car.id;
+  }
+
+  // Street parking (src/game/parking): the manager turns slots near the viewer into real cars through this host.
+  let parkClock = 0;
+  const parkingPick = random => ({ modelId: chooseModel(PARKING_WEIGHTS.filter(([id]) => id !== 'tolvan_box'), random()),
+    paint: parkingPaints(random)[0] });
+  const parking = createParking({
+    seed: city.seed,
+    pick: parkingPick,
+    rebake: exclusions => kerbSlots(city, exclusions),
+    host: {
+      emit,
+      curbLane: lane => curbLanes.add(lane),
+      loaded: (x, z) => city.isLoaded?.({ x, z }) !== false,
+      // Something already stands there: a legacy kerb car, traffic, the player's own car, or the player.
+      blocked([x, , z]) {
+        const [px, , pz] = player.getPose().position;
+        if (Math.hypot(px - x, pz - z) < 2.4) return true;
+        return cars.some(car => car.state && Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < 3.4);
+      },
+      spawn({ slot, id: hint, modelId, paint, position, yaw, locked, damage }) {
+        if (!vehicleModel(modelId)) return null;
+        let id = hint && !lookup.has(hint) ? hint : null;
+        if (!id) do id = `aster-${++serial}`; while (lookup.has(id));
+        parkedGone.delete(id);
+        const car = { id, lane: slot.lane, modelId, paint, position, yaw, parkedSlot: slot.id };
+        lookup.set(id, car);
+        cars.push(car);
+        addCar(car);
+        if (locked && !damage?.unlocked) lockDoors(id, true);
+        if (damage?.unlocked) car.brokenIn = true;
+        if (damage?.body) {
+          dynamics.setBodyDamage(id, damage.body);
+          car.impacts = damage.impacts;
+          car.replayDamage = damage.replayDamage;
+          car.state = stateOf(car, damage.stage);
+        }
+        car.dirty = true;
+        return id;
+      },
+      inspect(id) {
+        const car = lookup.get(id);
+        if (!car) return { gone: parkedGone.get(id) ?? 'removed' };
+        if (!car.state) return null;
+        const { state } = car;
+        return { position: state.position, destroyed: state.destroyed, upset: upY(state) < 0.75,
+          occupied: interaction.id === id, driver: Boolean(car.driver) };
+      },
+      // Takes the car out of the world; returns its damage to keep (null when intact), or false when it cannot go right now.
+      retire(id) {
+        const car = lookup.get(id);
+        if (!car) return null;
+        if (interaction.id === id || carjack.state?.id === id || carEntry.action?.id === id || car.driver) return false;
+        const damaged = hasChassisDamage(car.state) || car.state.engineStage !== 'clean' ||
+          WHEEL_NAMES.some(wheel => car.state.tires[wheel].state !== 'intact');
+        let snapshot = null;
+        if (damaged || car.brokenIn) {
+          const drive = dynamics.capture().vehicles.find(entry => entry.id === id);
+          snapshot = { body: drive?.damage, stage: car.state.engineStage, impacts: car.impacts, replayDamage: car.replayDamage,
+            unlocked: Boolean(car.brokenIn) };
+        }
+        forget(car, 'retired');
+        return snapshot;
+      },
+      // The car is no longer a street-parked one (stolen, shoved out of its slot, entered): it becomes an ordinary vehicle.
+      release(id) {
+        const car = lookup.get(id);
+        if (car) car.parkedSlot = undefined;
+      },
+      ownedCars() {
+        const car = ownedId && lookup.get(ownedId);
+        return car?.state ? [{ id: car.id, position: car.state.position, parked: interaction.id !== car.id && stopped(car.state) }] : [];
+      },
+      setLights(id, on) {
+        const car = lookup.get(id);
+        if (!car) return;
+        core.setLights(id, on === null ? weatherLights : on);
+        car.dirty = true;
+        invalidate();
+      },
+    },
+  });
+  // ?parking=off leaves the street empty (before/after comparisons); the legacy kerb cars stay.
+  if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('parking') === 'off')) {
+    parking.registerSlots('kerb', kerbSlots(city));
+    parking.registerSlots('lot', lotSlots(city));
+  }
+
   return {
     toggle(ride = false) {
       if (carjack.state || carEntry.transferring) return false;
@@ -1142,6 +1249,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     combatCar: id => lookup.get(id)?.state,
     get obstacles() { return cars.filter(car => !car.ambient).map(car => car.state); },
     get curbLanes() { return curbLanes; },
+    parking,
+    get parkingBusy() { return parking.busy; },
     trafficIdAvailable: id => !lookup.has(id),
     replayVehicles(visit) {
       for (const car of cars) {
@@ -1185,7 +1294,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       };
       return visual;
     },
-    warmRoots: models.warmRoots,
+    warmRoots(quality, signal) {
+      const base = models.warmRoots(quality, signal);
+      return (async function* () {
+        yield* base;
+        yield far.warmRoot(PARKING_WEIGHTS.map(([id]) => id));
+      }());
+    },
+    get farParked() { return far.stats(); },
     attachTraffic,
     abandonTraffic,
     detachTraffic(actor) {
@@ -1214,6 +1330,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     breakInParked(id) {
       if (!parkedInfo(lookup.get(id) ?? {})) return false;
       lockDoors(id, false, true);
+      if (lookup.get(id)) lookup.get(id).brokenIn = true;
+      parking.brokeIn(id, parkClock, { byPlayer: false });
       return true;
     },
     setParkedPart(id, part, fraction) {
@@ -1244,7 +1362,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const car = lookup.get(id);
       const info = car && parkedInfo(car);
       if (!info) return null;
-      forget(car);
+      forget(car, 'taken');
       return info;
     },
     // Opens or closes a panel on a rail-or-physics traffic car (ambient crime carjacks).
@@ -1537,9 +1655,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       }
     },
     refresh,
-    updateLOD(observer, quality) {
+    updateLOD(observer, quality, now) {
       carEntry.setTier(quality);
       sceneQuality = quality;
+      if (now !== undefined) parkClock = now;
+      parking.update(observer, quality, parkClock);
       for (const car of cars) {
         if (car.ambient) {
           car.visual?.dispose();
@@ -1550,8 +1670,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         const occupied = interaction.id === car.id;
         const next = occupied || city.isLoaded?.({ x, z }) !== false ?
           vehicleLOD({ distance: Math.hypot(x - observer.x, z - observer.z), quality,
-            occupied, moving: isMoving(car.state) || upY(car.state) < 0.75,
-            currentTier: car.state.tier, currentLOD: car.visual?.lod }) : { tier: 'minimal', mesh: null };
+            occupied, parked: Boolean(car.parkedSlot), moving: isMoving(car.state) || upY(car.state) < 0.75,
+            currentTier: car.state.tier, currentLOD: car.visual?.lod, currentFar: far.has(car.id) }) : { tier: 'minimal', mesh: null };
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
             physics.setVelocity(dynamics.body(car.id), [0, 0, 0], [0, 0, 0]);
@@ -1561,7 +1681,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           car.dirty = true;
           syncMasks();
         }
-        if (next.mesh === null) {
+        // A still, undamaged street-parked car far from the player is one instance of a shared silhouette mesh, not a model.
+        if (next.mesh === 'far' && farSilhouette(car)) {
+          if (!far.has(car.id)) far.set(car.id, car.modelId, car.paint, car.state.position, heading(car.state.quaternion));
+          if (car.visual) { car.visual.dispose(); car.visual = null; }
+          continue;
+        }
+        far.remove(car.id);
+        const mesh = next.mesh === 'far' ? next.real : next.mesh;
+        if (mesh === null) {
           car.visual?.dispose();
           car.visual = null;
         } else {
@@ -1570,7 +1698,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
             car.dirty = true;
           }
           car.visual.setQuality(quality);
-          car.visual.setLOD(next.mesh);
+          car.visual.setLOD(mesh);
         }
       }
     },

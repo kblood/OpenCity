@@ -266,9 +266,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       },
     }),
     scheduler.register('parked-cars', {
-      rate: context => context.lodDirty || context.active || vehicles.active ? (context.active ? 10 : 5) : 0,
+      rate: context => context.lodDirty || context.active || vehicles.active || vehicles.parkingBusy ? (context.active ? 10 : 5) : 0,
       update(dt, now, context) {
-        vehicles.updateLOD(context.observer, quality);
+        vehicles.updateLOD(context.observer, quality, now);
         context.didLOD = true;
       },
     }),
@@ -311,6 +311,16 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     host.on('vehicle:tire-flat', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:tire-rim', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:break-in', detail => crime('breakIn', detail.position)),
+    // A car alarm is heard, not seen: anyone within earshot may report it, and officers nearby come to look. Alarms an NPC thief
+    // sets off are ambience (they never raise the player's wanted level).
+    host.on('vehicle:alarm', detail => {
+      if (!detail.byPlayer || !detail.position) return;
+      const at = asPoint(detail.position);
+      const heard = scheduler.spatial.query(at.x, at.z, 38, person => person.kind === 'pedestrian' && !person.agent.dead)
+        .slice(0, 2).map(person => ({ id: person.id, delay: person.guard ? 0.5 : 2 + person.rng.next() * 1.5 }));
+      crime('carAlarm', detail.position, heard);
+      pedestrians.hear(detail.position, 38, time, 'impact');
+    }),
     // Property damage (B8) is a minor crime: a witnessed smash of a heavy prop (lamp post, hydrant, bench) by the player, at most one
     // report every few seconds, so ploughing down a row of lamps is a star and not an instant five.
     host.on('prop:smash', detail => {
