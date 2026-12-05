@@ -111,7 +111,7 @@
       "pois": 16,
       "services": 3,
       "stations": 2,
-      "roadKm": 30.8,
+      "roadKm": 30.9,
       "gapP95m": 338,
       "gapMaxM": 456,
       "poisPerKm2": 1.1
@@ -152,9 +152,9 @@
       "pois": 12,
       "services": 4,
       "stations": 2,
-      "roadKm": 35.6,
-      "gapP95m": 459,
-      "gapMaxM": 715,
+      "roadKm": 34.9,
+      "gapP95m": 466,
+      "gapMaxM": 719,
       "poisPerKm2": 1
     },
     {
@@ -169,7 +169,7 @@
       "pois": 19,
       "services": 1,
       "stations": 0,
-      "roadKm": 33.3,
+      "roadKm": 33.8,
       "gapP95m": 765,
       "gapMaxM": 1303,
       "poisPerKm2": 0.5
@@ -454,9 +454,9 @@
   "roadsKm": {
     "highway": 38.72,
     "causeway": 13.79,
-    "rural": 69.59,
-    "arterial": 79.32,
-    "dirt": 32.85,
+    "rural": 68.82,
+    "arterial": 79.49,
+    "dirt": 33.41,
     "local": 4.31
   },
   "railKm": {
