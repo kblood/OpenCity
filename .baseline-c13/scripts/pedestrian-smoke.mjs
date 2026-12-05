@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+import { generateCity } from '../src/game/city/generate.js';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const out = new URL('../test-results/pedestrian-smoke.json', import.meta.url);
+const chrome = process.env.CHROME_PATH || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/google-chrome', '/usr/bin/chromium',
+].find(existsSync);
+const { seed, grid, spawns } = generateCity();
+const report = { seed, tier: 'MEDIUM', renderer: 'ANGLE SwiftShader', durationMs: 125_000, samples: [], errors: [] };
+let browser, server;
+try {
+  assert.ok(chrome, 'Set CHROME_PATH to a Chrome or Edge executable');
+  server = await preview({ root, preview: { host: '127.0.0.1', port: 0 } });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  report.browser = await browser.version();
+  const page = await browser.newPage({ viewport: { width: 800, height: 520 } });
+  page.on('pageerror', error => report.errors.push(error.message));
+  await page.goto(new URL(`?test=1&quality=medium&debug=1&seed=${seed}`, server.resolvedUrls.local[0]).href);
+  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { timeout: 36_000 });
+  const snapshot = () => page.evaluate(() => {
+    const { population, actors } = window.__opencityTest.pedestrians();
+    return { ...population, time: performance.now(), activeActors: actors.filter(actor => !actor.expired && actor.health > 0) };
+  });
+  const teleport = (position, yaw) => page.evaluate(
+    (position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
+  report.startup = await snapshot();
+  await page.click('#capture');
+  await page.waitForFunction(() => Boolean(document.pointerLockElement));
+  const start = Date.now();
+  const [x, y, z] = spawns.player.position;
+  const observerChanges = [
+    { after: 40_000, position: [x, y, z], yaw: 0 },
+    { after: 80_000, position: [x, y, z + grid.pitch], yaw: 0 },
+    { after: 101_000, position: [x, y, z + grid.pitch * 2], yaw: Math.PI },
+  ];
+  while (Date.now() - start < report.durationMs) {
+    if (Date.now() - start >= observerChanges[0]?.after) {
+      const { position, yaw } = observerChanges.shift();
+      await teleport(position, yaw);
+    }
+    report.samples.push(await snapshot());
+    await delay(2_000);
+  }
+  const final = report.final = await snapshot();
+  assert.equal(report.startup.active, 6);
+  assert.ok(report.startup.routes >= 3, 'startup needs at least three sidewalk routes');
+  assert.ok(report.startup.activeActors.every(actor => actor.destination), 'every walker needs a destination');
+  assert.equal(final.stallEvents, 0, 'a walker tried to advance for over three seconds without displacement');
+  assert.ok(final.destinationsReached >= 3, 'walkers should finish multiple trips');
+  assert.ok(final.crossings > 0, 'unprompted trips should complete signal-controlled crossings');
+  assert.ok(final.recycled > 0 && final.hiddenDistance > 30, 'exercise recycling and hidden travel');
+  assert.ok(report.samples.some(sample => sample.hiddenSimulated > 0));
+  for (const window of [0, 40_000, 80_000]) {
+    const samples = report.samples.filter(sample => {
+      const elapsed = sample.time - report.samples[0].time;
+      return elapsed >= window && elapsed < window + 40_000;
+    });
+    assert.ok(samples.some(sample => sample.meanSpeed > 0.3 && sample.routes >= 3), `motion and route coverage at ${window} ms`);
+  }
+  assert.ok(report.samples.every(sample => Math.abs(sample.meanSpeed - sample.meanClipSpeed) < 0.011));
+  assert.ok(final.footSlide.samples >= 100, 'collect at least 100 continuous planted-foot samples');
+  assert.ok(final.footSlide.meanMetersPerSecond < 0.04 && final.footSlide.maxMeters < 0.01,
+    'planted foot drift exceeds limits');
+  assert.deepEqual(report.errors, []);
+  report.passed = true;
+} catch (error) {
+  report.failure = error.stack;
+  console.error(error);
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close();
+  if (server) { server.httpServer.closeAllConnections(); await new Promise(resolve => server.httpServer.close(resolve)); }
+  await mkdir(new URL('../test-results/', import.meta.url), { recursive: true });
+  await writeFile(out, JSON.stringify(report, null, 2) + '\n');
+  console.log(`Pedestrian smoke report: ${fileURLToPath(out)}`);
+}

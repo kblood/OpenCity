@@ -1,0 +1,17 @@
+{
+  "source": "GameSystems/extensions/buildings",
+  "gameSystemsCommit": "981078444afb9fce05610bec449f68fb665563c2",
+  "extensionCommit": "4095c2ddc0e53257164c7b2a56d6f58b76781800",
+  "files": {
+    "README.md": "5eda972f56bfa248527e971b304935fba08849de9965a7bec516424b9b8b1946",
+    "catalog.js": "6721ca35133a0dfdfe1e54dc5fc36055b2a2e4c8bc397dcc17608821ca9961e9",
+    "generators.js": "44a3d7374160e97a6140a4d1966277eaf58e998bca3bf7be47725416b9da5ef7",
+    "grammar.js": "6ba1fd1886c489afb73a34a08771883c0e9020ec63a148846e3f27d84e7f77c3",
+    "index.js": "46f9b086b73e15a1390d7d4e6518a2cfba097639b7b12cfafd3eda622045ca5c",
+    "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
+    "names.js": "c9348e38c5596cfd10f873015b49e0341a97bb5414509bba0c620b2fb284dc8e",
+    "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
+    "runtime.js": "9f728cafef64d5c0fba04d0e80a1bd90d4a2236a3dd652ad4c815903c471d5c3",
+    "signs.js": "64e53a09c3faf099ae2071b6e3243c135d75fea1ebb415e968acb12ba4851acb"
+  }
+}

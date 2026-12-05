@@ -1,0 +1,51 @@
+#game[data-capture-hud="hidden"] > :not(canvas, .capture-viewer) { visibility: hidden; }
+#game:has(.capture-viewer) > canvas:first-child { touch-action: none; cursor: grab; }
+#game:has(.capture-viewer) > canvas:first-child:active { cursor: grabbing; }
+
+.capture-viewer {
+  position: absolute;
+  z-index: 20;
+  padding: 14px 18px;
+  border: 1px solid #58717a;
+  border-radius: 9px;
+  background: #172328ef;
+  color: #eef6f5;
+  box-shadow: 0 6px 25px #0a141c50;
+  accent-color: #75eedc;
+}
+.capture-viewer[data-type="replay"] {
+  bottom: var(--inset);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(660px, calc(100vw - var(--inset) * 2));
+}
+.capture-viewer[data-type="photo"] {
+  top: var(--inset);
+  right: var(--inset);
+  width: min(320px, calc(100vw - var(--inset) * 2));
+}
+.capture-viewer h2 { margin: 0; font-size: 1rem; font-weight: 720; }
+.capture-viewer header, .capture-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.capture-viewer header { justify-content: space-between; margin-bottom: 10px; }
+.capture-viewer button, .capture-viewer select {
+  background: #293d45;
+  border: 1px solid #607c84;
+  border-radius: 5px;
+  padding: 6px 10px;
+  color: inherit;
+  font: inherit;
+}
+.capture-viewer :focus-visible { outline: 2px solid #75eedc; outline-offset: 2px; }
+.capture-viewer [data-play], .capture-viewer [data-save] { border-color: #75eedc; }
+.capture-viewer [data-time] { margin-left: auto; font: 600 .86rem ui-monospace, monospace; }
+.capture-viewer [data-play] { min-width: 62px; }
+.capture-timeline { position: relative; margin-bottom: 8px; }
+.capture-timeline input { width: 100%; margin: 7px 0 0; }
+.capture-markers { position: absolute; inset: 0 8px auto; }
+.capture-markers i { position: absolute; width: 2px; height: 6px; background: #f0c77e; }
+.capture-lens { display: grid; gap: 8px; margin-bottom: 12px; }
+.capture-lens label { display: grid; grid-template-columns: 1fr 1.15fr; align-items: center; gap: 8px; }
+.capture-lens .capture-check { grid-template-columns: 1fr auto; }
+.capture-lens input[type="range"] { width: 100%; }
+.capture-viewer p { margin-top: 8px; color: #c3d6da; font-size: .83rem; }
+.capture-viewer p:empty { display: none; }

@@ -1,0 +1,21 @@
+.activity-hud {
+  position: absolute;
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(38rem, 78vw);
+  padding: .55rem .85rem;
+  border-left: 3px solid #92def2;
+  background: #10191dec;
+  color: #e9f8fa;
+  text-align: center;
+  white-space: pre-line;
+  pointer-events: none;
+  z-index: 4;
+}
+.activity-hud [role="status"]:not(:empty) { color: #ffdd99; }
+.activity-hud div:first-child:not(:empty) + [role="status"]:not(:empty) { margin-top: .35rem; }
+.pause-menu [data-page="stats"] dl { display: grid; grid-template-columns: 1fr auto; margin: 0; }
+.pause-menu [data-page="stats"] :is(dt, dd) { padding: .55rem .4rem; border-bottom: 1px solid #58717a65; margin: 0; }
+.pause-menu [data-page="stats"] dd { text-align: right; font-variant-numeric: tabular-nums; }

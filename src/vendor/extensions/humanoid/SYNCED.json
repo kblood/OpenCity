@@ -1,0 +1,19 @@
+{
+  "source": "GameSystems/extensions/humanoid",
+  "gameSystemsCommit": "981078444afb9fce05610bec449f68fb665563c2",
+  "extensionCommit": "d37f851acfb2b3a4bbef450be477bee24d3e07a1",
+  "files": {
+    "LICENSE-NOTES.md": "a1f56ddb333f475e5f7d29ac7cdd7113613ebe151a2812b0cd0a265ad51ee6cd",
+    "bone_maps.data.json": "1fdd19928393969e02ff044e3f0f53fa41b894d405a22ef4e91f4a6da4435125",
+    "bone_maps.js": "1d05f79021356d86d3cde5305069c3a39e263a77ad9824dd0f2e3b38750b1574",
+    "canonical.js": "a413b3b2d11cedc96ec3a002cf3d1e245fb6ab30eb72e3f184a786dffd860a02",
+    "contract.js": "1fd58a9966ee65fb9dbcb4dc01b5a7e50a88158bcd1349e6c0779e5069fa0bee",
+    "humanoid.js": "3412d62786d28fb7708e9ae5bbffc9cc346506b09a4b530155ab433af587651a",
+    "index.js": "4048397ce2f1932b6a049abe47098cba80a68c79f71bc3c6c32f49370787a853",
+    "joint_limits.js": "2c326478494020b06acf791a500d9ceb64c539b6b3c293602be54fa2963e1e95",
+    "layers.js": "dd54336babe77eaf378bd6c92f3f57c9e4d37daed9c82cb54ca2f58d4b878492",
+    "qmath.js": "efd908f38376bcf04ed2def244f1249a849661f7d30f2b295c63a5e530356366",
+    "rig.js": "7503f9f8029c466a29eb364b93575395745c703d2dbfe7dce97a1c393df4f67a",
+    "skeleton_check.js": "3a164ce8692e6da9e154fd395c4f53d60ab3e11cd0397d806e2cfea892925b9a"
+  }
+}
