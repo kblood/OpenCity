@@ -739,6 +739,29 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
           ...response.stats() },
         crime: crimes.stats() };
     },
+    /**
+     * Test probe (P1): every ambient car's lane, and for a car on a signal intersection's connector, the phase now and how long
+     * ago its own movement last had green, so a smoke can tell a car that crossed on red from one that committed on green.
+     */
+    trafficProbe() {
+      const out = [];
+      for (const car of traffic.cars) {
+        const edge = traffic.network.byId.get(car.edge);
+        const intersection = edge?.intersection ? traffic.network.intersections.get(edge.intersection) : null;
+        let sinceGreen = null, green = null;
+        if (intersection?.mode === 'signal') {
+          const offset = signalOffset(intersection);
+          green = signalPhase(time, offset).green;
+          for (let back = 0; back <= 60; back += 0.1) {
+            if (signalPhase(time - back, offset).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
+          }
+        }
+        out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
+          group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,
+          reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1) });
+      }
+      return out;
+    },
     spawnStopped(laneId) {
       const lane = traffic.network.byId.get(laneId);
       if (!lane) return null;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { missions } from './data.js';
 import { createMissionRunner } from './runner.js';
 import { createSaveSlots, emptyProfile } from './saves.js';
+import { createPrompt } from '../../vendor/extensions/onboarding/index.js';
 import './style.css';
 
 const point = ([x, y, z]) => ({ x, y, z });
@@ -29,6 +30,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   hud.className = 'mission-hud';
   hud.hidden = true;
   parent.append(hud, dialog);
+  const hudPrompt = createPrompt(hud);
 
   const geometry = new THREE.TorusGeometry(1, .075, 8, 32);
   const marker = (where, color, size, parent = scene) => {
@@ -42,6 +44,9 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   const coronaGeometry = new THREE.CylinderGeometry(.96, 1.05, 1.7, 24, 1, true);
   const coronaMaterial = new THREE.MeshBasicMaterial({
     color: 0xf0c879, transparent: true, opacity: .14, depthWrite: false, side: THREE.DoubleSide,
+    // One flat colour: back and front layers blend the same in either order, so skip three's two-pass draw (it re-picks the
+    // shader program on every draw).
+    forceSinglePass: true,
   });
   const starts = missions.map(mission => {
     const location = sidewalk(mission.start);
@@ -336,14 +341,14 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
         } else text = report;
       } else if (!text && !vehicles.driving) {
         if (distance(vehicles.target, bed) < 2) text = 'J · Rest for six hours';
-        else if (distance(vehicles.target, safehouse) < 2.5) text = 'J · Wren Flat save slots';
+        else if (distance(vehicles.target, safehouse) < 2.5) text = 'J · Save or load · Wren Flat';
         else {
           const index = starts.findIndex(mesh => mesh.visible && distance(vehicles.target, mesh.position) < 2.5);
-          if (index >= 0) text = 'J · ' + missions[index].name;
+          if (index >= 0) text = 'J · Start mission · ' + missions[index].name;
         }
       }
       hud.dataset.result = text.startsWith('Mission passed') ? 'passed' : text.startsWith('Mission failed') ? 'failed' : '';
-      if (hud.textContent !== text) hud.textContent = text;
+      hudPrompt.set(text || null); // "J · Start mission · …" gets a key cap
       hud.hidden = !text;
     },
     dispose() {

@@ -5,7 +5,7 @@ import { DISTRICTS, districtAt } from '../city/districts.js';
 
 const toPoint = array => array && { x: array[0], z: array[2] };
 
-export function mountNavigationHud({ city, navigation, preferences, vehicles, player, life, host, onPause, apply, soundPanel, timeWeather, stats, capture }) {
+export function mountNavigationHud({ city, navigation, preferences, vehicles, player, life, host, onPause, apply, soundPanel, timeWeather, stats, capture, controls }) {
   const panel = document.querySelector('.minimap');
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 192;
@@ -41,34 +41,15 @@ export function mountNavigationHud({ city, navigation, preferences, vehicles, pl
       markers: markers.values(),
     };
   }
-  const menu = createPauseMenu({ city, draw, navigation, settings: preferences, state, onPause, apply, soundPanel, timeWeather, stats, capture });
+  const menu = createPauseMenu({ city, draw, navigation, settings: preferences, state, onPause, apply, soundPanel, timeWeather, stats, capture, controls });
   const prompts = [
-    ['#vehicle-prompt kbd', 'KeyF', '✕'], ['#passenger-prompt kbd', 'KeyF', '✕'],
+    ['#passenger-prompt kbd', 'KeyF', '✕'],
     ['#panel-prompt kbd', 'KeyE', 'RB'], ['#seat-prompt kbd:first-of-type', 'ShiftLeft', 'LB'], ['#seat-prompt kbd:last-of-type', 'KeyF', '✕'],
   ];
-  const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
-  const hintBindings = {
-    WASD: moveKeys, Shift: ['ShiftLeft'], Space: ['Space'], R: ['KeyR'],
-    S: ['KeyS'], C: ['KeyC'], F: ['KeyF'], G: ['KeyG'],
-  };
-  const walkGlyphs = { WASD: 'LS', Shift: 'LS click', Space: 'A', 'RMB / LMB': 'LT / RT', '1 / 2': 'LB', R: 'Y' };
-  const driveGlyphs = { WASD: 'LT / RT / LS', S: 'LT', Space: 'A', C: 'RS click', F: 'X' };
-  const hintGroups = [
-    { glyphs: walkGlyphs, selector: '#walk-keys kbd' },
-    { glyphs: driveGlyphs, selector: '#drive-keys kbd' },
-  ].flatMap(group => [...document.querySelectorAll(group.selector)].map(element => ({
-    element, label: element.textContent, padLabel: group.glyphs[element.textContent],
-  })));
   const labelFor = action => keyLabel(preferences.bindings[action] ?? action);
   function glyphs(gamepad) {
     for (const [selector, action, glyph] of prompts) {
       document.querySelector(selector).textContent = gamepad ? glyph : labelFor(action);
-    }
-    for (const { element, label, padLabel } of hintGroups) {
-      const keys = hintBindings[label];
-      const mapped = keys?.some(key => preferences.bindings[key] && preferences.bindings[key] !== key);
-      const keyboardLabel = mapped ? keys.map(labelFor).join(' / ') : label;
-      element.textContent = gamepad && padLabel ? padLabel : keyboardLabel;
     }
   }
   return {

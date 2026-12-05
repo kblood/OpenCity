@@ -139,8 +139,8 @@ export function createTaxiJob({ fares, vehicles, pedestrians, life, host, wallet
       if (!offer) return '';
       const seconds = Math.ceil(runner.objective.limit - runner.state().elapsed);
       return runner.objective.type === 'pickup'
-        ? `Taxi · Stop beside the hailing passenger · ${seconds}s\nShift+${key()} to end shift`
-        : `Taxi · ${exitBlocked ? 'Leave room by the passenger door' : 'Stop at ' + offer.name} · ${seconds}s\nShift+${key()} to end shift`;
+        ? `Taxi · Stop beside the hailing passenger · ${seconds}s\nShift + ${key()} ends the shift`
+        :`Taxi · ${exitBlocked ? 'Leave room by the passenger door' : 'Stop at ' + offer.name} · ${seconds}s\nShift + ${key()} ends the shift`;
     },
     cancel,
     inspect: () => ({ active: Boolean(carId), rider, leg: runner.objective?.type,

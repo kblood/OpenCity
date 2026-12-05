@@ -1,0 +1,142 @@
+// OpenCity's words for its controls: the full controls sheet (F1 / Tab, and the pause menu's Controls page), the
+// context-correct hint bar along the bottom of the screen, the vehicle prompts, and the first-run tips. The onboarding
+// extension (GameSystems) draws them; this file only says what they are. Every key goes through the player's bindings, so a
+// remapped key shows as remapped.
+import { keyLabel } from './settings.js';
+
+export const HELP_KEYS = ['F1', 'Tab'];
+export const SKIP_TIPS_KEY = 'Backspace';
+
+/** Key label for an action code after the player's remapping (KeyF -> 'F', or what F was rebound to). */
+export function boundKey(bindings, code) {
+  return keyLabel(bindings?.[code] ?? code);
+}
+
+function keysOf(bindings) {
+  const k = code => boundKey(bindings, code);
+  return { k, move: [k('KeyW'), k('KeyA'), k('KeyS'), k('KeyD')] };
+}
+
+export function controlSections(bindings) {
+  const { k, move } = keysOf(bindings);
+  return [
+    { title: 'On foot', rows: [
+      { keys: move, action: 'Walk' },
+      { keys: [k('ShiftLeft')], action: 'Sprint (hold)' },
+      { keys: [k('Space')], action: 'Jump' },
+      { keys: ['Mouse'], action: 'Look around' },
+      { keys: [k('KeyJ')], action: 'Use shop, ATM, phone job or safehouse' },
+      { keys: [k('KeyO')], action: 'Phone (jobs and contacts)' },
+      { keys: [k('KeyH')], action: 'Eat something you carry' },
+    ] },
+    { title: 'Cars', rows: [
+      { keys: [k('KeyF')], action: 'Get in a parked car' },
+      { keys: [k('KeyF')], action: 'Steal a car: walk to a stopped car’s door, the driver is pulled out' },
+      { keys: ['Shift', k('KeyF')], joiner: ' + ', action: 'Ride as a passenger' },
+      { keys: [k('KeyE')], action: 'Open or close a door, hood, trunk or fuel flap' },
+      { keys: [k('KeyG')], action: 'Push a tipped car back onto its wheels' },
+    ], note: 'Locked cars are broken into with F. A car on the move has to stop first.' },
+    { title: 'Driving', rows: [
+      { keys: [k('KeyW')], action: 'Accelerate' },
+      { keys: [k('KeyS')], action: 'Brake, then reverse' },
+      { keys: [k('KeyA'), k('KeyD')], action: 'Steer' },
+      { keys: [k('Space')], action: 'Handbrake' },
+      { keys: [k('Comma'), k('Period')], action: 'Radio: previous / next station' },
+      { keys: [k('KeyH')], action: 'Horn' },
+      { keys: [k('KeyC')], action: 'Look back' },
+      { keys: [k('KeyF')], action: 'Get out (hold at speed to bail out)' },
+    ] },
+    { title: 'Fighting', rows: [
+      { keys: ['LMB'], action: 'Punch, or fire a weapon' },
+      { keys: ['RMB'], action: 'Block, or aim a weapon' },
+      { keys: ['1', '2', k('Digit3')], action: 'Weapon 1 / weapon 2 / fists (or mouse wheel)' },
+      { keys: [k('KeyR')], action: 'Reload' },
+      { keys: [k('KeyB')], action: 'Switch fire mode' },
+      { keys: [k('KeyN')], action: 'Kick' },
+      { keys: [k('KeyC')], action: 'Takedown from behind' },
+      { keys: [k('KeyI')], action: 'Pistol-whip' },
+      { keys: [k('Comma'), k('Period')], action: 'Sidestep / next target' },
+      { keys: ['U'], action: 'Rob: aim at a clerk or a passer-by, U to hurry' },
+    ] },
+    { title: 'Game', rows: [
+      { keys: ['Esc'], action: 'Pause, map, settings, key remapping' },
+      { keys: HELP_KEYS, joiner: ' / ', action: 'This controls list' },
+      { keys: [k('KeyV')], action: 'Crash replay' },
+      { keys: [k('KeyZ')], action: 'Photo mode' },
+      { keys: ['K', 'L'], action: 'Quick save / quick load' },
+      { keys: ['M'], action: 'Mute sound' },
+      { keys: ['Q'], action: 'Change graphics quality' },
+    ] },
+  ];
+}
+
+export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick looks, LT aims or brakes, RT fires or accelerates, '
+  + 'A jumps or handbrakes, X gets in or out (hold LB with X to ride as a passenger), Y reloads, LB switches weapon, '
+  + 'RB opens vehicle doors and panels, Menu pauses.';
+
+/**
+ * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, or riding.
+ * Only the keys that matter here; the rest live behind F1.
+ */
+export function hintBar(bindings, { mode, armed }) {
+  const { k, move } = keysOf(bindings);
+  const help = { keys: [HELP_KEYS[0]], action: 'All controls' };
+  if (mode === 'driver') return [
+    { keys: [k('KeyW'), k('KeyS')], action: 'Gas / brake' },
+    { keys: [k('KeyA'), k('KeyD')], action: 'Steer' },
+    { keys: [k('Space')], action: 'Handbrake' },
+    { keys: [k('Comma'), k('Period')], action: 'Radio' },
+    { keys: [k('KeyH')], action: 'Horn' },
+    { keys: [k('KeyF')], action: 'Get out' },
+    help,
+  ];
+  if (mode === 'passenger') return [
+    { keys: [k('KeyF')], action: 'Get out' },
+    help,
+  ];
+  return [
+    { keys: move, action: 'Move' },
+    { keys: [k('ShiftLeft')], action: 'Sprint' },
+    { keys: [k('Space')], action: 'Jump' },
+    armed ? { keys: ['RMB', 'LMB'], joiner: ' / ', action: 'Aim / fire' } : { keys: ['LMB', 'RMB'], joiner: ' / ', action: 'Punch / block' },
+    ...(armed ? [{ keys: [k('KeyR')], action: 'Reload' }] : []),
+    { keys: ['1', '2', k('Digit3')], action: 'Weapons' },
+    help,
+  ];
+}
+
+/** The F prompt next to a car, from vehicles.hud().nearby. */
+export function vehiclePrompt(bindings, nearby) {
+  if (!nearby) return null;
+  const key = [boundKey(bindings, 'KeyF')];
+  return { keys: key, action: {
+    enter: 'Get in',
+    carjack: 'Steal car (pull the driver out)',
+    'break in': 'Break into the car',
+    'check vehicle': 'Try the door',
+  }[nearby] ?? nearby };
+}
+
+/**
+ * First-run tips. Each waits until the player has done the thing (or a few seconds pass for the ones that only explain), and
+ * the whole run can be skipped; once finished or skipped it never comes back (the onboarding extension stores that).
+ * ctx: { moved (metres on foot), sprinted, driving, speed (m/s), radioChanged, aimed }
+ */
+export function firstRunTips(bindings) {
+  const { k, move } = keysOf(bindings);
+  return [
+    { id: 'move', keys: move, text: 'Walk. Move the mouse to look around.', done: ctx => ctx.moved > 6, maxMs: 25_000 },
+    { id: 'sprint', keys: [k('ShiftLeft')], text: 'Hold to sprint.', done: ctx => ctx.sprinted, maxMs: 20_000 },
+    { id: 'car', keys: [k('KeyF')], text: 'Walk up to a car’s door and press F to get in. If someone is driving a stopped car, F pulls them out and the car is yours.',
+      done: ctx => ctx.driving, maxMs: 90_000 },
+    { id: 'drive', keys: [k('KeyW'), k('KeyA'), k('KeyS'), k('KeyD')], text: 'Drive. S brakes, then reverses. Space is the handbrake.',
+      skipIf: ctx => !ctx.driving, done: ctx => ctx.speed > 8, minMs: 6000, maxMs: 30_000 },
+    { id: 'radio', keys: [k('Comma'), k('Period')], text: 'Change the radio station.', skipIf: ctx => !ctx.driving,
+      done: ctx => ctx.radioChanged, maxMs: 20_000 },
+    { id: 'exit', keys: [k('KeyF')], text: 'Get out of the car. Hold F at speed to bail out.', skipIf: ctx => !ctx.driving,
+      done: ctx => !ctx.driving, maxMs: 45_000 },
+    { id: 'weapons', keys: ['1', '2', k('Digit3')], text: 'Pick a weapon (or fists). Hold right mouse to aim, left mouse to fire.',
+      skipIf: ctx => ctx.driving, done: ctx => ctx.aimed, maxMs: 30_000 },
+    { id: 'help', keys: [HELP_KEYS[0]], text: 'Shows every control. Esc pauses, with the map and settings.', minMs: 6000, maxMs: 9000 },
+  ];
+}

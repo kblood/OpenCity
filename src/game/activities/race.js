@@ -77,7 +77,7 @@ export function createStreetRaces({ courses, vehicles, life, wallet, progress, m
     prompt(position, car) {
       const course = atGrid(position);
       if (!course) return '';
-      return car ? `${key()} · ${course.name} · $${course.fee} entry · $${course.prize} first prize`
+      return car ? `${key()} · Start race · ${course.name} · $${course.fee} entry · $${course.prize} first prize`
         : `${course.name} · Bring a car to the grid`;
     },
     action(car) {

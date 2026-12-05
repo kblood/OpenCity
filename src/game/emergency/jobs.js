@@ -162,7 +162,7 @@ export function createEmergencyJobs({ sites, scene, vehicles, combat, life, host
     },
     prompt(car) {
       const service = serviceForVehicle(car?.id);
-      if (service && Math.abs(car.speed) < .5) return `Shift+${key()} · Start ${names[service].toLowerCase()} shift`;
+      if (service && Math.abs(car.speed) < .5) return `Shift + ${key()} · Start ${names[service].toLowerCase()} shift`;
       const kind = station();
       return kind ? `${key()} · Request ${SERVICES[kind].name} vehicle` : '';
     },
