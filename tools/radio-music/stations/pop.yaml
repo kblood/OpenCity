@@ -1,0 +1,263 @@
+# SUNDIAL 98.3 - mainstream pop. ORIGINAL lyrics, no real artists/songs referenced.
+id: pop
+name: "Sundial 98.3"
+tagline: "All the hits, all day, all over OpenCity."
+identity: >
+  The bright, friendly top-40 station. Big hooks, clap-and-kick grooves, shiny
+  synths and singalong choruses. The station every taxi, cafe and rooftop party defaults to.
+genre_tags: [pop, modern pop, catchy, radio-friendly, polished production, bright synths, danceable]
+tempo_bpm: 118
+mood: upbeat, feel-good
+duration: 150
+takes: 2
+tracks:
+  - id: window_seat_summer
+    title: "Window Seat Summer"
+    tags: [female vocals, sunny, handclaps, sing-along chorus]
+    tempo_bpm: 112
+    mood: carefree, sunny
+    lyrics: |
+      [verse]
+      Sunscreen on the dashboard
+      Playlist on repeat
+      Windows rolled all the way down
+      Sunlight on the street
+
+      [pre-chorus]
+      No plans, no clocks
+      Just you and the open blocks
+
+      [chorus]
+      It's a window seat summer
+      Let the whole world go by
+      Hands up in the breeze
+      Nothing but blue sky
+      It's a window seat summer
+      And I'm feeling alive
+
+      [verse]
+      Ice cream melting down my wrist
+      Laughing at nothing at all
+      Every song is our song now
+      Every stop sign's a ball
+
+      [chorus]
+      It's a window seat summer
+      Let the whole world go by
+      Hands up in the breeze
+      Nothing but blue sky
+      It's a window seat summer
+      And I'm feeling alive
+
+      [bridge]
+      Don't wake me up
+      If this is a dream
+      Just turn it up
+      And let it stream
+
+      [chorus]
+      It's a window seat summer
+      Let the whole world go by
+      Hands up in the breeze
+      Nothing but blue sky
+  - id: text_me_back
+    title: "Text Me Back"
+    tags: [female vocals, playful, bouncy, finger snaps, earworm hook]
+    tempo_bpm: 122
+    mood: playful, flirty
+    lyrics: |
+      [verse]
+      Three little dots and then they disappear
+      Am I overthinking, is the coast clear
+      Typed it out and deleted it twice
+      Send it now or think it over thrice
+
+      [chorus]
+      Text me back, text me back
+      Don't leave me on read
+      Text me back, text me back
+      Tell me what you said
+      I'm standing by the window
+      With my heart in my hand
+      Text me back, text me back
+      If you understand
+
+      [verse]
+      Phone face down and I'm acting cool
+      Check it every minute, what a fool
+      Your name lights up and I jump a mile
+      Just a weather alert, I smile
+
+      [chorus]
+      Text me back, text me back
+      Don't leave me on read
+      Text me back, text me back
+      Tell me what you said
+
+      [bridge]
+      Ring ring, ring ring
+      Is that you
+      Ring ring, ring ring
+      Say it's true
+
+      [chorus]
+      Text me back, text me back
+      Don't leave me on read
+      Text me back, text me back
+      Tell me what you said
+  - id: golden_hour_people
+    title: "Golden Hour People"
+    tags: [male vocals, warm, anthemic, stomp and clap, uplifting]
+    tempo_bpm: 108
+    mood: warm, communal, uplifting
+    lyrics: |
+      [verse]
+      We came from every corner of town
+      With our hopes and our hand-me-downs
+      Rooftop lights and a borrowed song
+      Somehow we all belong
+
+      [chorus]
+      We are the golden hour people
+      Shining when the day is done
+      Arms around each other
+      Singing as one
+      Golden hour people
+      We're only just begun
+
+      [verse]
+      Strangers on the evening train
+      Dancing in the summer rain
+      Every face a different tune
+      Underneath the same bright moon
+
+      [chorus]
+      We are the golden hour people
+      Shining when the day is done
+      Arms around each other
+      Singing as one
+
+      [bridge]
+      Hold on tight, hold on tight
+      Tonight is ours tonight
+
+      [chorus]
+      We are the golden hour people
+      Shining when the day is done
+      Arms around each other
+      Singing as one
+      Golden hour people
+      We're only just begun
+  - id: break_the_loop
+    title: "Break the Loop"
+    tags: [female vocals, dance pop, four on the floor, energetic, big drop chorus]
+    tempo_bpm: 126
+    mood: empowering, energetic
+    lyrics: |
+      [verse]
+      Same old Monday, same old day
+      Alarm clock tells me what to say
+      Coffee, commute, repeat, rewind
+      Tired of the pattern in my mind
+
+      [pre-chorus]
+      Something's gotta give
+      Something's gotta give
+
+      [chorus]
+      I'm gonna break the loop
+      Turn the music up
+      Kick the door wide open
+      And never look back
+      Break the loop
+      Break the loop
+      Feel the rhythm take control
+
+      [verse]
+      Shoes on, lights off, out the door
+      City's waiting, I want more
+      Every step a brand new beat
+      Dancing down the empty street
+
+      [chorus]
+      I'm gonna break the loop
+      Turn the music up
+      Kick the door wide open
+      And never look back
+      Break the loop
+      Break the loop
+      Feel the rhythm take control
+
+      [outro]
+      Break the loop
+  - id: paper_hearts
+    title: "Paper Hearts"
+    tags: [female vocals, acoustic guitar, soft pop ballad, piano, emotional, strings]
+    tempo_bpm: 76
+    mood: tender, bittersweet
+    lyrics: |
+      [verse]
+      I folded all my feelings into paper hearts
+      Left them on your doorstep in the dark
+      Never wrote my name, never made a sound
+      Just hoped you'd find them lying on the ground
+
+      [chorus]
+      Paper hearts, paper hearts
+      Light enough to float away
+      Paper hearts, paper hearts
+      Hope you'll read them someday
+
+      [verse]
+      Seasons turned and the paper wore thin
+      Still I fold the same old thing
+      Maybe someone's gathering them all
+      Maybe nobody's there at all
+
+      [chorus]
+      Paper hearts, paper hearts
+      Light enough to float away
+      Paper hearts, paper hearts
+      Hope you'll read them someday
+
+      [outro]
+      Someday
+  - id: skyline_confetti
+    title: "Skyline Confetti"
+    tags: [male and female vocals, duet, party, shiny, stadium pop, sing-along]
+    tempo_bpm: 120
+    mood: celebratory, euphoric
+    lyrics: |
+      [verse]
+      Fireworks on the harbor wall
+      Everybody here is having a ball
+      Streamers falling from the tower
+      This is our golden hour
+
+      [chorus]
+      Skyline confetti raining down
+      Dancing in the middle of the town
+      Skyline confetti, sing it loud
+      We are one big happy crowd
+
+      [verse]
+      Strangers swaying side by side
+      Nothing left to hide
+      Every window's lit up bright
+      City's singing through the night
+
+      [chorus]
+      Skyline confetti raining down
+      Dancing in the middle of the town
+      Skyline confetti, sing it loud
+      We are one big happy crowd
+
+      [bridge]
+      Hands up high, touch the sky
+      Never say goodbye
+
+      [chorus]
+      Skyline confetti raining down
+      Dancing in the middle of the town
+      Skyline confetti, sing it loud
+      We are one big happy crowd

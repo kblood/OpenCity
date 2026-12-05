@@ -1,0 +1,25 @@
+# QUIET HOURS 105.9 - ambient / chill instrumental. Original prompts, genre tags only.
+id: ambient
+name: "Quiet Hours 105.9"
+tagline: "For when the engine is the loudest thing left."
+identity: >
+  Slow evolving pads, soft piano and distant textures. Pure instrumental, gentle
+  pulse, built for empty highways and long night drives.
+genre_tags: [ambient, chill, downtempo, instrumental, evolving synth pads, soft piano, airy textures, subtle pulse, no vocals]
+tempo_bpm: 70
+mood: calm, spacious, dreamy
+duration: 110
+takes: 2
+tracks:
+  - id: empty_overpass
+    title: "Empty Overpass"
+    instrumental: true
+    tags: [wide reverb, slow arpeggio, distant drones]
+    tempo_bpm: 68
+    mood: spacious, lonely
+  - id: harbour_haze
+    title: "Harbour Haze"
+    instrumental: true
+    tags: [warm pads, gentle piano, soft ocean texture, light beat]
+    tempo_bpm: 80
+    mood: dreamy, warm

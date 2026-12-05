@@ -81,6 +81,22 @@ Everything lives under `public/audio/radio/`. Edit `stations.json` and add files
 
 `python tools/radio-placeholders.py` regenerates the placeholder content (mono Ogg Vorbis, 377 KB): three stations (Placeholder Pulse 88.1, Placeholder Pad 94.7, Placeholder Blips 101.3) with two procedural test loops each (17 to 25 s), a station-ID chime as the DJ clip and a fake ad spot. These are test signals. Delete them with the stations.
 
+## Real music (test batch, 2026-12-05)
+
+Five stations carry original ACE-Step v1 music (2 tracks each, about 110 s, Ogg Vorbis about 110 kbps stereo, normalised to -16 LUFS integrated, true peak under -1.5 dBTP). They sit first in the manifest, ahead of the three `placeholder-*` test stations, which stay until the voice lane's DJ and ad clips replace them.
+
+| Station | Genre | Tracks |
+| --- | --- | --- |
+| Chrome Hours 107.3 | Synthwave | Night Lane (vocal), Afterglow District |
+| Low Tide 93.9 | Lo-fi hip hop, instrumental | Red Light Rain, Corner Store Sunrise |
+| Rustline 89.5 | Rock | Last Bus Home, Highway Nine (both vocal) |
+| Sol y Asfalto 97.7 | Latin urban, instrumental | Calle Verano, Malecon Nocturno |
+| Quiet Hours 105.9 | Ambient / chill, instrumental | Empty Overpass, Harbour Haze |
+
+**Licence.** Model: ACE-Step v1 3.5B, weights and code Apache-2.0 (no use or output restriction beyond the licence's own terms; the card asks users to disclose AI involvement and not to generate copyrighted content). Prompts are genre and mood tags only and the lyrics are original. The authors do not itemise the training data (the paper only says about 1.8 million pieces, 100,000 hours), so originality cannot be guaranteed by the model's licence alone; the tracks are labelled "AI-generated (ACE-Step)" in the toast. Per track model, HF commit, seed, prompt, lyrics and parameters are in `public/audio/radio/provenance.json`; the generator, prompt sheets and QA script are in `tools/radio-music/`.
+
+**Not heard yet.** The batch passed mechanical QA only (no clipping, no long gaps, no hard-cut endings, loudness on target). Whether the vocals are intelligible and the music is any good needs a listener. The unused second take of every track is kept outside the repo.
+
 ## Test hooks
 
 `window.__opencity.combat.audioStats().radio` returns the manifest state, the tuned station, the item on air and the schedule's expected position, the fader level, the lowpass cutoff, the per-car memory and both media elements. `?radio=off` keeps the radio out of a build for A/B runs.

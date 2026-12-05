@@ -17,14 +17,16 @@ const build = (raw = station('one')) => {
   return createSchedule(stations[0]);
 };
 
-test('the shipped placeholder manifest is valid and its durations match its files', () => {
+test('the shipped manifest is valid and its durations match its files', () => {
   const file = new URL('../public/audio/radio/stations.json', import.meta.url);
   const { stations, problems } = normalizeManifest(JSON.parse(readFileSync(file, 'utf8')), base);
   assert.deepEqual(problems, []);
   assert.ok(stations.length >= 3);
   for (const item of stations) {
-    assert.ok(item.placeholder, item.id + ' is labelled as a placeholder');
-    assert.ok(item.tracks.length && item.dj.length && item.ads.length);
+    // Placeholder stations are test signals with a DJ clip and an ad; real stations only need music (the voice lane adds dj/ads later).
+    assert.equal(item.placeholder, item.id.startsWith('placeholder-'), item.id + ' placeholder flag matches its id');
+    assert.ok(item.tracks.length);
+    if (item.placeholder) assert.ok(item.dj.length && item.ads.length);
     for (const entry of [...item.tracks, ...item.dj, ...item.ads]) {
       assert.ok(entry.srcs[0].startsWith('http://localhost/audio/radio/'));
       const file = new URL('../public' + new URL(entry.srcs[0]).pathname, import.meta.url);

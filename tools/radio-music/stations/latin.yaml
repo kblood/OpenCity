@@ -1,0 +1,25 @@
+# SOL Y ASFALTO 97.7 - latin / reggaeton-style instrumental. Original prompts, genre tags only.
+id: latin
+name: "Sol y Asfalto 97.7"
+tagline: "Windows down, bass up, all summer long."
+identity: >
+  Sunny latin street party: dembow-style rhythm, nylon guitar, brass stabs and percussion.
+  Pure instrumental.
+genre_tags: [latin urban, reggaeton-style instrumental, dembow rhythm, deep sub bass, nylon string guitar, congas, latin percussion, instrumental, no vocals]
+tempo_bpm: 95
+mood: sunny, festive, groovy
+duration: 110
+takes: 2
+tracks:
+  - id: calle_verano
+    title: "Calle Verano"
+    instrumental: true
+    tags: [brass stabs, bright synth lead, summer party]
+    tempo_bpm: 96
+    mood: festive, sunny
+  - id: malecon_nocturno
+    title: "Malecon Nocturno"
+    instrumental: true
+    tags: [smooth, sensual, warm pads, plucked guitar melody, late night seaside]
+    tempo_bpm: 90
+    mood: smooth, nocturnal

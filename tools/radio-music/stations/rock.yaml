@@ -1,0 +1,224 @@
+# RUSTLINE 89.5 - rock. ORIGINAL lyrics, no real artists/songs referenced.
+id: rock
+name: "Rustline 89.5"
+tagline: "Guitars, grit and the last bus home."
+identity: >
+  The industrial-district rock station: crunchy guitars, live drums, shout-along
+  choruses. Garage rock, hard rock and a little power ballad for the long drives out of town.
+genre_tags: [rock, electric guitar, distorted guitar riffs, live drums, bass guitar, energetic, raw]
+tempo_bpm: 136
+mood: gritty, energetic
+duration: 150
+takes: 2
+tracks:
+  - id: last_bus_home
+    title: "Last Bus Home"
+    tags: [male vocals, garage rock, shout-along chorus, driving]
+    tempo_bpm: 148
+    mood: restless, rebellious
+    lyrics: |
+      [verse]
+      Missed the early, missed the late
+      Standing at the empty gate
+      Pockets full of nothing much
+      Fingers cold, a broken touch
+
+      [pre-chorus]
+      Hear the engine roar
+      Hear it at the door
+
+      [chorus]
+      Last bus home, last bus home
+      Take me where I belong
+      Last bus home, last bus home
+      Singing the same old song
+
+      [verse]
+      Neon sign above the stop
+      Bottle rolling, tick and drop
+      Driver nods and lets me in
+      The night is thin, the night is thin
+
+      [chorus]
+      Last bus home, last bus home
+      Take me where I belong
+      Last bus home, last bus home
+      Singing the same old song
+
+      [bridge]
+      Raise your hands, you made it through
+      The city's falling out of view
+
+      [chorus]
+      Last bus home, last bus home
+      Take me where I belong
+      Last bus home, last bus home
+      Singing the same old song
+  - id: steel_and_smoke
+    title: "Steel and Smoke"
+    tags: [male vocals, hard rock, heavy riffs, powerful drums, gravelly vocal, guitar solo]
+    tempo_bpm: 128
+    mood: heavy, powerful
+    lyrics: |
+      [verse]
+      Chimneys rising in the haze
+      Factory lights on the blaze
+      Boots on the iron stair
+      Smoke is drifting in the air
+
+      [chorus]
+      We are steel and smoke
+      Forged in the fire, never broke
+      We are steel and smoke
+      Raise the hammer, raise the roar
+
+      [verse]
+      Furnace glow on a midnight shift
+      Every spark a little gift
+      Sweat and rust and a heavy hand
+      Building something grand
+
+      [chorus]
+      We are steel and smoke
+      Forged in the fire, never broke
+      We are steel and smoke
+      Raise the hammer, raise the roar
+
+      [bridge]
+      Hear the whistle, hear the sound
+      Never gonna back down
+
+      [chorus]
+      We are steel and smoke
+      Forged in the fire, never broke
+      We are steel and smoke
+      Raise the hammer, raise the roar
+  - id: radio_static_heart
+    title: "Radio Static Heart"
+    tags: [female vocals, alternative rock, jangly guitars, melodic, anthemic chorus]
+    tempo_bpm: 140
+    mood: bittersweet, anthemic
+    lyrics: |
+      [verse]
+      Tuning through the midnight band
+      Searching with a shaking hand
+      Voices drifting, signals fade
+      Static is the song I made
+
+      [chorus]
+      Radio static heart
+      Beating out of tune
+      Radio static heart
+      Singing to the moon
+      Every crackle holds a part
+      Of my radio static heart
+
+      [verse]
+      Dial turned to nowhere known
+      Lonely in the monotone
+      Yet in the hiss I hear your name
+      Nothing ever sounds the same
+
+      [chorus]
+      Radio static heart
+      Beating out of tune
+      Radio static heart
+      Singing to the moon
+  - id: highway_nine
+    title: "Highway Nine"
+    tags: [male vocals, rootsy rock, driving rhythm, slide guitar, road trip, stomp]
+    tempo_bpm: 120
+    mood: free, open-road
+    lyrics: |
+      [verse]
+      Highway nine, I'm on my way
+      Leaving it all in yesterday
+      Dust on the dash and the sun in my eyes
+      A thousand miles of open skies
+
+      [chorus]
+      Highway nine, oh highway nine
+      Take me down the line
+      Highway nine, oh highway nine
+      Everything's gonna be fine
+
+      [verse]
+      Diner lights and a cup of black
+      Never looking back
+      Mile marker counting out the time
+      Lost the map but I'm doing fine
+
+      [chorus]
+      Highway nine, oh highway nine
+      Take me down the line
+      Highway nine, oh highway nine
+      Everything's gonna be fine
+
+      [outro]
+      Highway nine
+  - id: basement_fireworks
+    title: "Basement Fireworks"
+    tags: [male vocals, punk rock, fast, raw, shouted gang vocals, high energy]
+    tempo_bpm: 175
+    mood: wild, frantic
+    lyrics: |
+      [verse]
+      Down in the basement, amps on ten
+      Neighbours bang on the floor again
+      Drums too loud and the guitars too wild
+      We're acting like a bunch of kids
+
+      [chorus]
+      Basement fireworks!
+      Light the fuse and let it blow!
+      Basement fireworks!
+      Everybody sing along!
+
+      [verse]
+      Broken strings and a busted snare
+      Don't have a care, we don't care
+      One more song before the dawn
+      Dance until the speakers are gone
+
+      [chorus]
+      Basement fireworks!
+      Light the fuse and let it blow!
+      Basement fireworks!
+      Everybody sing along!
+  - id: lighthouse_keeper
+    title: "Lighthouse Keeper"
+    tags: [male vocals, rock power ballad, clean guitar intro, big drums, soaring guitar solo, emotional]
+    tempo_bpm: 72
+    mood: emotional, soaring
+    lyrics: |
+      [verse]
+      On a hill above the harbour
+      Where the lonely waves collide
+      There's a light that keeps on turning
+      Through the storm and through the tide
+
+      [chorus]
+      Lighthouse keeper, keep the flame
+      Guide us home again
+      Lighthouse keeper, call my name
+      Through the wind and rain
+
+      [verse]
+      Ships are gone and the fog rolls in
+      Still you hold the light
+      Every sailor knows your sign
+      Burning through the night
+
+      [chorus]
+      Lighthouse keeper, keep the flame
+      Guide us home again
+      Lighthouse keeper, call my name
+      Through the wind and rain
+
+      [bridge]
+      Don't let the dark take hold
+      You're never alone
+
+      [chorus]
+      Lighthouse keeper, keep the flame
+      Guide us home again

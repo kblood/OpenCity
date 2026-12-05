@@ -1,0 +1,164 @@
+# RADIO PIGEON 77.7 - local / odd-genre station. ORIGINAL lyrics, fictional community-notice spoken word.
+# NOTE: ACE-Step is a music model; "talk" here means spoken/half-sung delivery of lyrics over music,
+# not a real DJ. If real DJ chatter/ads are wanted later, pair with a separate permissive TTS (not part of this batch).
+id: odd
+name: "Radio Pigeon 77.7"
+tagline: "Lost cats, lost causes and polka. Mostly polka."
+identity: >
+  A pirate community station run from a rooftop coop. Spoken-word community notices,
+  deadpan weather reports and oompah polka-meets-electro. Absurd, warm, and slightly unhinged.
+genre_tags: [spoken word, deadpan delivery, quirky, accordion, folk, electro, eccentric, lo-fi]
+tempo_bpm: 110
+mood: quirky, deadpan, warm
+duration: 150
+takes: 2
+tracks:
+  - id: lost_cat_bulletin
+    title: "Lost Cat Bulletin"
+    tags: [spoken word, male voice, deadpan, accordion, lo-fi beat, talking rhythm]
+    tempo_bpm: 98
+    mood: deadpan, funny
+    lyrics: |
+      [verse]
+      Good evening, citizens of OpenCity
+      This is your community bulletin
+      Item one, a ginger cat named Biscuit
+      Last seen on the ledge of the old bakery
+
+      [verse]
+      Biscuit answers to no one
+      Biscuit is hungry and smug
+      If found, please do not chase him
+      Simply place a sardine on the floor
+
+      [chorus]
+      Lost cat, lost cat
+      Reward of one warm bagel
+      Lost cat, lost cat
+      Please call the rooftop coop
+
+      [verse]
+      Item two, someone has taken the bench
+      The entire park bench, outside number twelve
+      We do not want to know why
+      We simply want it back by Thursday
+
+      [chorus]
+      Lost cat, lost cat
+      Reward of one warm bagel
+      Lost cat, lost cat
+      Please call the rooftop coop
+  - id: pigeon_polka_electro
+    title: "Pigeon Polka (Electro Remix)"
+    tags: [male and female vocals, polka, oompah, accordion, tuba, electronic beat, chaotic, party]
+    tempo_bpm: 132
+    mood: manic, festive
+    lyrics: |
+      [verse]
+      Coo coo coo, the pigeons dance
+      Round the fountain, take a chance
+      One two three, and four and five
+      Wings are flapping, feeling alive
+
+      [chorus]
+      Pigeon polka! Pigeon polka!
+      Everybody spin around
+      Pigeon polka! Pigeon polka!
+      Bread crumbs falling on the ground
+
+      [verse]
+      Tuba blasting, drums go thump
+      Tiny feet go jump jump jump
+      Neon sign above the square
+      Pigeons dancing everywhere
+
+      [chorus]
+      Pigeon polka! Pigeon polka!
+      Everybody spin around
+      Pigeon polka! Pigeon polka!
+      Bread crumbs falling on the ground
+  - id: weather_for_pedestrians
+    title: "Weather for Pedestrians"
+    tags: [spoken word, female voice, calm, ambient pads, soft piano, dry humour, weather report]
+    tempo_bpm: 80
+    mood: dry, serene
+    lyrics: |
+      [verse]
+      And now the weather for pedestrians
+      Expect a light drizzle between the hours of two and four
+      Followed by a stiff breeze near the old fish market
+      And a sudden sunny spell outside the post office
+
+      [verse]
+      Umbrellas are advised, but not required
+      Puddles are deeper than they look
+      Especially the one outside the bus station
+      Which has been there since March
+
+      [outro]
+      That is all, stay dry
+      Or don't, we are not your parents
+  - id: elevator_to_nowhere
+    title: "Elevator to Nowhere"
+    instrumental: true
+    tags: [instrumental, absurd elevator music, vaporwave, detuned electric piano, slow, glitchy, no vocals]
+    tempo_bpm: 90
+    mood: surreal, eerie, kitschy
+  - id: sandwich_epic
+    title: "The Sandwich Epic"
+    tags: [male vocals, sea shanty, accordion, group chant, stomping, humorous, folk punk]
+    tempo_bpm: 124
+    mood: rowdy, humorous
+    lyrics: |
+      [verse]
+      Oh, we sailed upon the lunchtime tide
+      With bread on either side
+      A slice of ham and a slice of cheese
+      And a pickle floating in the breeze
+
+      [chorus]
+      Haul away, the sandwich! (Haul away!)
+      Haul away, the sandwich! (Haul away!)
+      Mustard high and mayo low
+      Haul away, the sandwich, oh!
+
+      [verse]
+      The captain's got a pickle jar
+      The cook has gone too far
+      A tomato on the mast
+      We'll eat the lot at last
+
+      [chorus]
+      Haul away, the sandwich! (Haul away!)
+      Haul away, the sandwich! (Haul away!)
+      Mustard high and mayo low
+      Haul away, the sandwich, oh!
+  - id: night_shift_lullaby
+    title: "Night Shift Lullaby"
+    tags: [female vocals, whispered, music box, lullaby, glockenspiel, ambient, gentle]
+    tempo_bpm: 66
+    mood: gentle, sleepy
+    lyrics: |
+      [verse]
+      Hush now, the baker's up
+      Kneading dough beneath the lamp
+      Hush now, the bus drives by
+      Empty seats beneath the sky
+
+      [chorus]
+      Sleep, little city, sleep
+      The pigeons guard the street
+      Sleep, little city, sleep
+      Dreams are warm and sweet
+
+      [verse]
+      The moon is on the roofs tonight
+      The window glass is silver white
+      Hush now, the baker's up
+      Closing time for every cup
+
+      [chorus]
+      Sleep, little city, sleep
+      The pigeons guard the street
+      Sleep, little city, sleep
+      Dreams are warm and sweet
