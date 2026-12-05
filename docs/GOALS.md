@@ -106,6 +106,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 |---|---|---|---|
 | W0 | **World design and world-layout kit.** Phase 1: an original subtropical coastal state (Solvarra, Brindle Bay metro), 6.1 × 5.4 km with 22.8 km² of land, 20 districts in 7 regions, highways and causeways, rail and bus corridors, airfields, water with depths, habitats, weather and police regions, and phases W1–W4 that keep the legacy C2 city in place. Design: [W0_WORLD_DESIGN.md](W0_WORLD_DESIGN.md); map and data: `docs/evidence/w0/`. Phase 2, after approval: the GameSystems `world-layout` kit (versioned data, generators, editor with validation), the legacy adapter, lazy tile streaming, far field. Each phase passes a player check on all four tiers (drive and walk the new layout, screenshots, p95 no worse). | Opus W0 | **review** (Phase 1 map waiting for the user) |
 
+## Vehicle system (M, from docs/VEHICLE_SYSTEM_DIRECTION_2026-12.md)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| M1-C | **Vehicle rendering and loading as a GameSystems kit, plus the schema 3 loader.** `extensions/vehicle-render` (GameSystems main) holds the visuals, instanced batches, pivots, lamp batches, dent queue, damage rigs helper and render flags, with `materialHooks` for M1-E; `src/game/vehicles/*` are thin adapters; `loadVehicleDefinition` accepts schema 3 (classes, part and seat metadata, optional injected `validateSchema3`) and loads every `vehicle-spec` example. Behaviour identical: A/B screenshots on all four tiers (fixed cameras, run-to-run noise measured) show no car difference, lineup draws and triangles are bit-identical on every tier, `npm test` 270/270, build, and the real-key crash, damage, scratch, B1 and R1 smokes pass. Notes and evidence: `docs/M1C_VEHICLE_RENDER_NOTES.md`. | Sonnet M1-C | **done** (see loop log for SHAs) |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
