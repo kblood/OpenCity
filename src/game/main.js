@@ -645,6 +645,8 @@ async function start() {
       spectator: () => Boolean(spectator),
       ambientTrace: (from, to) => life?.trace(from, to),
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options), gameTime,
+      // A weapon bought or restored after activation links and uploads off the frame, as a late car does.
+      compile: root => prepareRoot(renderer, scene, camera, root, events.signal),
     });
     vehicles.setInventory(combat.inventory);
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,

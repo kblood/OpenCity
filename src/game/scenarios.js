@@ -469,6 +469,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       putCargo: id => hooks.vehicles.cargo(id, false),
       takeCargo: id => hooks.vehicles.cargo(id, true),
       inventory: combat.inventory.capture,
+      // W2: the loadout API, for smoke setup and for reading the mounted parts back.
+      arsenal: combat.arsenal,
       person: hooks.readPerson,
       meleeTargets: hooks.placePeople,
       pedestrians: () => combat.stats().pedestrians,
