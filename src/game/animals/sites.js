@@ -101,13 +101,16 @@ export function cityBirdSites(city) {
 
 /**
  * The top of whatever stands at (x, z): building roofs (plus the house gable), solid props (containers, crane legs),
- * tree crowns, else the ground (curb on an island, 0 on the road). One block lookup and a few boxes per call.
+ * tree crowns, else the ground (curb on an island, 0 on the road). Each block is rasterised to a 0.5 m height grid the
+ * first time a bird flies over it, so a query is one array read (birds ask several times a frame each).
  */
-export function cityFloor(city) {
+export function cityFloor(city, { cell: step = 0.5 } = {}) {
   const { pitch, roadWidth, curb } = city.grid;
   const h = (pitch - roadWidth) / 2;
   const origin = city.coordinates[0];
-  const cells = new Map();
+  const n = Math.ceil(pitch / step);
+  const KEY = 4096;
+  const cells = new Map(); // row * KEY + column -> { block, boxes, grid: Float32Array | null }
   for (const block of allBlocks(city)) {
     const boxes = [];
     for (const b of block.buildings) {
@@ -119,15 +122,30 @@ export function cityFloor(city) {
       boxes.push([p.x - p.width / 2 - 0.2, p.z - p.depth / 2 - 0.2, p.x + p.width / 2 + 0.2, p.z + p.depth / 2 + 0.2, p.y + p.height / 2 + 0.1]);
     }
     for (const t of block.trees) boxes.push([t.x - 2.2, t.z - 2.2, t.x + 2.8, t.z + 2.6, curb + 5.6]);
-    cells.set(`${block.row}:${block.column}`, { block, boxes });
+    cells.set((block.row + KEY / 2) * KEY + block.column + KEY / 2, { block, boxes, grid: null });
   }
-  return (x, z) => {
-    const cell = cells.get(`${Math.floor((z - origin) / pitch)}:${Math.floor((x - origin) / pitch)}`);
-    if (!cell) return 0;
+  // the exact query, sampled at each grid cell's centre to fill a block's grid
+  const exact = (cell, x, z) => {
     const { block, boxes } = cell;
     let top = Math.abs(x - block.x) <= h && Math.abs(z - block.z) <= h ? curb : 0;
     for (const [x0, z0, x1, z1, y] of boxes) if (y > top && x > x0 && x < x1 && z > z0 && z < z1) top = y;
     return top;
+  };
+  const rasterise = (cell, x0, z0) => {
+    const grid = new Float32Array(n * n);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      grid[r * n + c] = exact(cell, x0 + (c + 0.5) * step, z0 + (r + 0.5) * step);
+    }
+    return grid;
+  };
+  return (x, z) => {
+    const row = Math.floor((z - origin) / pitch), column = Math.floor((x - origin) / pitch);
+    const cell = cells.get((row + KEY / 2) * KEY + column + KEY / 2);
+    if (!cell) return 0;
+    const x0 = origin + column * pitch, z0 = origin + row * pitch;
+    cell.grid ??= rasterise(cell, x0, z0);
+    const c = Math.min(n - 1, Math.floor((x - x0) / step)), r = Math.min(n - 1, Math.floor((z - z0) / step));
+    return cell.grid[r * n + c];
   };
 }
 
