@@ -163,15 +163,13 @@ test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => 
   assert.equal(queue.claim(big), null);
   assert.equal(queue.cancel(b.id), false); // claimed: too late to cancel
 
-  // A silent runner's claim goes back to pending, once; the second time the job fails. (Its client keeps polling.)
-  now += 100_000;
-  queue.touch('c');
-  queue.reap();
+  // A silent runner's claim goes back to pending, once; the second time the job fails. (Its client keeps polling, and
+  // the broker keeps running: it reaps every few seconds, so this is no broker stall.)
+  const pass = ms => { for (let t = 0; t < ms; t += 25_000) { now += 25_000; queue.touch('c'); queue.reap(); } };
+  pass(100_000);
   assert.equal(c.status, 'pending');
   assert.equal(queue.claim(big).id, 'c');
-  now += 100_000;
-  queue.touch('c');
-  queue.reap();
+  pass(100_000);
   assert.equal(c.status, 'failed');
 
   assert.throws(() => queue.add({ ref: 'master', sha, steps: [['node', 'scripts/a.mjs']] }), /gpu\//);
@@ -265,10 +263,39 @@ test('queue: a resubmitted id is the same job, a client can cancel a running job
   queue.beat('o', token);
   queue.reap();
   assert.equal(orphan.status, 'claimed');
-  now += 20_000; // the client went silent 130 s ago (killed with no chance to cancel)
+  now += 20_000; // the client has been silent for 130 s: maybe only a stalled PC, so the job stays
   queue.reap();
-  assert.equal(orphan.status, 'cancelled');
+  assert.equal(orphan.status, 'claimed');
+  for (let i = 0; i < 4; i += 1) { now += 45_000; queue.beat('o', token); queue.reap(); }
+  assert.equal(orphan.status, 'cancelled'); // silent for 310 s: killed with no chance to cancel
   assert.match(orphan.error, /client stopped polling/);
+});
+
+test('queue: a broker that did not run for minutes holds that silence against no client or runner', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const runner = { machine: 'DESKTOP-N09QOSU', gpu: 'NVIDIA GeForce RTX 5090' };
+  const running = queue.add(job({ id: 'run' }));
+  const { token } = queue.claim(runner);
+  const waiting = queue.add(job({ id: 'wait' }));
+  queue.reap();
+  now += 6 * 60_000; // this PC paged for 6 min: no poll and no heartbeat reached the broker
+  queue.reap();
+  assert.equal(running.status, 'claimed');
+  assert.equal(waiting.status, 'pending');
+  assert.equal(queue.stallCount, 1);
+  assert.equal(queue.lastStall.ms, 6 * 60_000);
+  now += 30_000;
+  queue.touch('run');
+  queue.touch('wait');
+  queue.beat('run', token);
+  queue.reap();
+  assert.equal(queue.stallCount, 1); // reaps 30 s apart are no stall
+  // A client that is really gone is still reaped, 5 min after the stall ended.
+  for (let i = 0; i < 7; i += 1) { now += 45_000; queue.beat('run', token); queue.touch('run'); queue.reap(); }
+  assert.equal(running.status, 'claimed');
+  assert.equal(waiting.status, 'cancelled');
+  assert.match(waiting.error, /client stopped polling/);
 });
 
 // A throwaway broker config on a free port with its own spool.
@@ -399,6 +426,64 @@ test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --a
   } finally {
     console.error = quiet;
     broker.server.close();
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('gpu-run: a job the broker dropped for client silence, while the client was polling, is submitted again', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-resubmit-'));
+  const origin = join(dir, 'origin.git');
+  const root = join(dir, 'lane');
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  execFileSync('git', ['init', '--quiet', '--bare', origin]);
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  git(root, 'init', '--quiet');
+  git(root, 'config', 'user.email', 'farm@example.invalid');
+  git(root, 'config', 'user.name', 'farm test');
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(join(root, 'scripts', 'mark-smoke.mjs'), '');
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'lane');
+  git(root, 'remote', 'add', 'origin', origin);
+  const submitted = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://broker');
+    if (url.pathname === '/health') return res.end(JSON.stringify({ ok: true, pid: 1, runners: [{ machine: 'FARM', gpu: 'NVIDIA GeForce RTX 5090' }] }));
+    if (req.method === 'POST' && url.pathname === '/jobs') {
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      return req.on('end', () => { const spec = JSON.parse(body); submitted.push(spec); res.end(JSON.stringify({ ...spec, status: 'pending' })); });
+    }
+    const [, , id, rest] = url.pathname.split('/');
+    if (rest === 'log') return res.end('');
+    if (req.method === 'GET' && id && !rest) {
+      const first = id === submitted[0]?.id;
+      return res.end(JSON.stringify(first ? { id, status: 'cancelled', error: 'its client stopped polling (300 s)', exitCode: 130 }
+        : { id, status: 'done', exitCode: 0, files: [], ranOn: 'FARM', gpu: 'NVIDIA GeForce RTX 5090' }));
+    }
+    res.end('{}');
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const saved = Object.fromEntries(['OPENCITY_GPU_FARM_CONFIG', 'OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM_MACHINE',
+    'OPENCITY_GPU_FARM_GPU_CLASS'].map(key => [key, process.env[key]]));
+  for (const key of Object.keys(saved)) delete process.env[key];
+  process.env.OPENCITY_LOCK_ROOT = dir;
+  const configFile = join(dir, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ broker: `http://127.0.0.1:${server.address().port}`, spool: join(dir, 'spool') }));
+  process.env.OPENCITY_GPU_FARM_CONFIG = configFile;
+  const quiet = console.error;
+  const lines = [];
+  console.error = line => lines.push(String(line));
+  try {
+    assert.equal(await gpuRun(['node', 'scripts/mark-smoke.mjs'], { root, options: { lane: 't', remote: true } }), 0);
+    assert.equal(submitted.length, 2);
+    assert.notEqual(submitted[1].id, submitted[0].id);
+    assert.equal(submitted[1].ref, submitted[0].ref); // the same snapshot, queued again
+    assert.ok(lines.some(line => /resubmitting it as/.test(line)), lines.join(' | '));
+  } finally {
+    console.error = quiet;
+    server.close();
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(dir, { recursive: true, force: true });
   }

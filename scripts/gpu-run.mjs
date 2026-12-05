@@ -281,7 +281,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 2;
   }
 
-  const id = `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
+  const newId = () => `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
+  let id = newId();
   const record = async (code, durationMs) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
       finished: new Date().toISOString() };
@@ -320,8 +321,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
+  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier });
   try {
-    job = await submitJob(config, { id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier }, submit);
+    job = await submitJob(config, spec(), submit);
   } catch (error) {
     // The job may exist after all (a response lost on every attempt): make sure no runner picks it up.
     await call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {});
@@ -365,8 +367,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   let offset = 0;
   let quiet = 0;
   let pendingSince = Date.now();
+  let resubmits = 0;
+  let quietSince = 0;
   for (;;) {
-    await delay(1000);
+    // Poll every second; while the broker does not answer, back off to 2, 4, 8, then every 10 s.
+    await delay(quiet ? Math.min(10_000, 1000 * 2 ** Math.min(quiet, 4)) : 1000);
     if (signalled) { abort.abort(); localRelease?.(); return 130; }
     if (localRelease) {
       const { cancelled } = await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => ({ cancelled: false }));
@@ -382,10 +387,25 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       job = await call(config, `/jobs/${id}`);
       const text = await call(config, `/jobs/${id}/log?from=${offset}`, { headers: { accept: 'text/plain' } });
       if (text) { process.stdout.write(text); offset += Buffer.byteLength(text); }
+      if (quiet) log(`broker answering again after ${Math.round((Date.now() - quietSince) / 1000)} s`);
       quiet = 0;
     } catch (error) {
-      if (++quiet % 30 === 1) log(`broker not answering (${error.message}); still waiting`);
-      if (quiet > 600) { log('broker gone for 10 min; giving up'); abort.abort(); cleanup(); return 1; }
+      if (!quiet++) quietSince = Date.now();
+      if (quiet % 10 === 1) log(`broker not answering (${error.message}); still waiting`);
+      if (Date.now() - quietSince > 10 * 60_000) { log('broker gone for 10 min; giving up'); abort.abort(); cleanup(); return 1; }
+      continue;
+    }
+    // The broker dropped this job for client silence while this client was in fact waiting: its polls could not get
+    // through (the broker or this PC stalled). The snapshot ref is still there, so queue the same job again.
+    if (job.status === 'cancelled' && /client stopped polling/.test(job.error ?? '') && resubmits < 3) {
+      resubmits += 1;
+      const dropped = id;
+      id = newId();
+      log(`the broker dropped job ${dropped} (${job.error}) though this client was still polling; resubmitting it as ${id}`);
+      try { job = await submitJob(config, spec(), submit); }
+      catch (error) { log(`resubmit failed (${error.message}); giving up`); abort.abort(); cleanup(); return 3; }
+      offset = 0;
+      pendingSince = Date.now();
       continue;
     }
     if (job.status !== 'pending') abort.abort();
