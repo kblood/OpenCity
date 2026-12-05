@@ -60,7 +60,7 @@ the build you just made, put both in one job: `-- npx vite build '&&' node scrip
 | Option | Effect |
 |---|---|
 | `--machine=DESKTOP-N09QOSU` | Run on that machine only. This PC's hostname means here. |
-| `--gpu-class=5090` | Run on a GPU whose name contains the text (`3080ti`, `5090`, `7900`). |
+| `--gpu-class=5090` | Run on a GPU whose name contains the text (`3080ti`, `5090`, `igpu`). |
 | `--same-machine-as=<job>` | Run on the machine that ran an earlier job. Use it for before/after and A/B pairs. |
 | `--any-machine` | Let a bench go anywhere. |
 | `--local` / `--remote` | Never leave this PC / never run here. |
@@ -78,10 +78,17 @@ put both halves in one job (`build A && bench A && build B && bench B`), or run 
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner. Checkout `C:\LLM\gpu-farm\work`, runner code `C:\LLM\gpu-farm\OpenCity`. |
-| Mint2026 (Linux Mint) | AMD RX 7900 XTX | Runner, shared with TTS voice generation. Backs off while another program holds the GPU. Steps run at `nice 10`. |
+| Mint2026 (Linux Mint) | Ryzen iGPU (radeonsi); the RX 7900 XTX is busy | Functional-smoke runner. Shared with voice generation and a resident llama.cpp server. Backs off while the XTX is busy. Steps run at `nice 10`. Never use it for benches (`--gpu-class=5090` or the default bench pin). |
 
-Chrome on Linux needs ANGLE on Vulkan for the hardware GPU in headless mode. Mint's config sets `chromeArgs`, and the
-runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it, so no smoke had to change.
+**Mint renders on the iGPU, not the 7900 XTX.** The llama.cpp server holds about 24 GB of the XTX's VRAM. Headless
+Chrome on the XTX (ANGLE on Vulkan) boots, then renders a white scene and loses its WebGL context. ANGLE on OpenGL ES
+(`--use-gl=angle --use-angle=gl-egl`) picks the Ryzen integrated GPU, where r1 passes. Functional smokes are fine
+there; frame times are not comparable with the NVIDIA cards. If the XTX is ever free, switch Mint's `chromeArgs` to
+`--use-angle=vulkan --enable-features=Vulkan` and its `gpu` name back.
+
+The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
+`chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
+change.
 
 ## Pieces
 
