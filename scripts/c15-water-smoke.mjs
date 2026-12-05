@@ -119,13 +119,26 @@ async function boot(quality, query = '') {
   await wait(() => Boolean(document.pointerLockElement));
 }
 
+// Real keys: settle beside the door, then F (the prompt says 'enter'). A press that lands while the player is still
+// settling after the teleport is ignored, so it tries again (three presses at most).
+async function getIn(car) {
+  const seated = id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car);
+  await wait(() => window.__opencity.player.getPose().grounded);
+  await sleep(400);
+  for (let attempt = 1; ; attempt++) {
+    await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
+    await page.keyboard.press('f');
+    const ok = await page.waitForFunction(seated, { polling: 60, timeout: 12_000 }, car).then(() => true, () => false);
+    if (ok) return;
+    if (attempt === 3) throw new Error('three F presses beside the driver door did not seat the player');
+  }
+}
+
 async function enterCar(at = [0, -26]) {
   const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] });
   await T('approachSeat', car, 'driver');
-  await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
-  await page.keyboard.press('f');
   try {
-    await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
+    await getIn(car);
   } catch (error) {
     // Leave evidence of why the seat was not taken (prompt text, drive state, player pose) before failing.
     const why = await page.evaluate(() => ({ drive: window.__opencity.getDriveState(), pose: window.__opencity.player.getPose(),
@@ -308,7 +321,9 @@ async function player() {
         assert.ok(dived, 'never dived: ' + JSON.stringify(under.player));
         assert.ok(under.player.breath < 1, 'breath did not fall: ' + under.player.breath);
         assert.ok(under.camera?.underwater, 'camera not underwater: ' + JSON.stringify(under.camera));
-        return { headDepth: dived.headDepth, breath: under.player.breath };
+        // the camera keeps clear of the surface (a camera in the waterline band sees half sky, half underwater fog)
+        assert.ok(Math.abs(under.camera.depth) >= 0.29, 'camera straddles the surface: ' + JSON.stringify(under.camera));
+        return { headDepth: dived.headDepth, breath: under.player.breath, cameraDepth: under.camera.depth };
       });
       await hold('Space', true);
       const t2 = Date.now();
@@ -379,9 +394,7 @@ async function player() {
         return id;
       });
       await T('approachSeat', car, 'driver');
-      await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
-      await page.keyboard.press('f');
-      await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
+      await getIn(car);
       await frames(10);
       names = await programNames();
       await hold('KeyW', true);
