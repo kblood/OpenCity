@@ -86,6 +86,7 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 
 ## Loop log
 
+- 2026-12-05: Fixed the bump smoke (2c5a882), which expected a missing visual record where both intact cars reported zero deformed meshes. Fixed the staged PIT (d669faa, ce541cc). The fixture selects eligible targets, follows the pair in view, and verifies damage and dents on both cars. Low PIT contact points now land above the sill so the shallow dent reaches the panel. Focused hardware GPU runs under the shared lock passed bump 5/5 Jolt and 5/5 Cannon, and staged PIT 5/5 Jolt.
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
 - 2026-12-05: A3d verified on HIGH, MEDIUM, LOW and MINIMAL. GameSystems `05ff3cb` preserves the source shader key. OpenCity `f29b5a5`, `bb25ef8` and `95dbf97` prewarm the cracked-glass variants and exercise real-key contacts and clean-paint A/B. The build and 70 related tests passed. The short traffic-drive HIGH p95 rose from 13.3 to 14.4 ms. A controlled 20-second HIGH pair with ambient traffic suspended measured 6.5 to 6.3 ms. MINIMAL’s isolated first-stroke p95 rose from 3.7 to 5.3 ms.
