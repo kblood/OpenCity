@@ -64,8 +64,9 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 
 ## 6. Verification
 
-**Player smoke** (`OPENCITY_SMOKE_GPU=1 node scripts/w2-weapons-smoke.mjs`, RTX 3080 Ti, under the shared build lock;
-report in `test-results/w2-weapons/report.json`). Weapons and parts are granted as setup (the store smoke buys them);
+**Player smoke** (`OPENCITY_SMOKE_GPU=1 node scripts/w2-weapons-smoke.mjs`; report in
+`test-results/w2-weapons/report.json`). It passed on the RTX 3080 Ti under the shared build lock, and again on the branch
+merged with master (d42df23) on the farm's RTX 5090 (job `jmxayj8u8312f`, 0 errors); the evidence images are from that run. Weapons and parts are granted as setup (the store smoke buys them);
 everything the player does is real keys and mouse:
 
 - all 25 catalog weapons load their GLB and are selected with the slot keys (1, 2, 3) and photographed held from a
