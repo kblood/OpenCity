@@ -561,6 +561,8 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     get visualActivity() { return visibleCount > 0 || birds.visible; },
     get birds() { return birds; },
     birdsDebug: () => birds.debug(),
+    /** Cars within 60 m of the player this frame: [{ position, yaw, speed }] (tests frame shots clear of traffic). */
+    get cars() { return carsNow; },
     /** Tests: a flock at a bird site (key from birds.sites()) or an area, now. */
     placeFlock: options => birds.place(options),
     /** Tests: the Alderbank wall and doorstep spots where cats sit (nearest is used first). */

@@ -865,7 +865,7 @@ async function start() {
       scenarios.api.animals = { debug: () => animals?.debug(), act: code => animals?.action(code) ?? false,
         place: options => animals.place(options), clear: options => animals.clear(options),
         birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [], perchCat: key => animals.perchCat(key),
-        floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0 };
+        floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {

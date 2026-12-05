@@ -8,6 +8,7 @@
 //             a fixed view over the plaza with the flocks on the ground, and a walk with real keys.
 // OPENCITY_SMOKE_GPU=1 node scripts/c16-animals-smoke.mjs [--player|--bench] [--dist=dist] [--out=test-results/c16/<mode>]
 //   --tiers=minimal,low,medium,high  --seconds=10  --evidence (also copy the fixed-camera shots to docs/evidence/c16)
+//   --profile (bench): a CPU profile of each fixed view, top self-time functions printed (build with --minify false)
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
 import assert from 'node:assert/strict';
 import { copyFile, mkdir, writeFile } from 'node:fs/promises';
@@ -27,6 +28,7 @@ const out = resolve(root, arg('out', `test-results/c16/${mode}`));
 const evidence = process.argv.includes('--evidence') ? resolve(root, 'docs/evidence/c16') : null;
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
+const profiling = process.argv.includes('--profile');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -79,10 +81,13 @@ async function clearEye([x, z], y, distances, target, directions = null) {
   for (const d of distances) for (const [dx, dz] of dirs) {
     const eye = [x + dx * d, y, z + dz * d];
     const clear = await page.evaluate((eye, target) => {
-      const floor = window.__opencityTest.animals.floorAt;
+      const { floorAt: floor, cars } = window.__opencityTest.animals;
+      const traffic = cars();
       for (let i = 0; i <= 6; i++) {
         const t = i / 6, px = eye[0] + (target[0] - eye[0]) * t, py = eye[1] + (target[1] - eye[1]) * t, pz = eye[2] + (target[2] - eye[2]) * t;
         if (floor(px, pz) > py - 0.15) return false;
+        // a car, bus or truck (and where it will be in a second) on the sight line
+        if (t < 1 && traffic.some(([cx, , cz]) => Math.hypot(cx - px, cz - pz) < 5)) return false;
       }
       return true;
     }, eye, target);
@@ -225,7 +230,9 @@ async function leashedDog(tier) {
   await T('lookAt', eye, [mx, y + 0.6, mz]);
   await frames(4);
   const fixed = await shot(`${tier}-07-leashed-dog`, { fixed: true });
-  const d = await pets();
+  // the leash count is the last render's: take the most over a few frames (a crowd LOD swap can skip one frame)
+  let d = await pets();
+  for (let i = 0; i < 5 && !(d.leashes >= 1); i++) { await frames(1); d = await pets(); }
   const seen = d.animals.find(a => a.id === dog.id);
   await T('clearLookAt');
   await frames(2);
@@ -355,6 +362,29 @@ async function frameStats(seconds, during = async () => sleep(seconds * 1000)) {
   });
 }
 
+/** Top self-time functions of a CPU profile taken while `during` runs. */
+async function cpuProfile(during) {
+  const cdp = await page.createCDPSession();
+  await cdp.send('Profiler.enable');
+  await cdp.send('Profiler.setSamplingInterval', { interval: 250 });
+  await cdp.send('Profiler.start');
+  const result = await during();
+  const { profile } = await cdp.send('Profiler.stop');
+  await cdp.detach().catch(() => {});
+  const byNode = new Map(profile.nodes.map(node => [node.id, node]));
+  const self = new Map();
+  let total = 0;
+  profile.samples.forEach((id, i) => {
+    const dt = profile.timeDeltas[i] ?? 0;
+    total += dt;
+    const { functionName, url, lineNumber } = byNode.get(id).callFrame;
+    const key = `${functionName || '(anon)'} ${url.split('/').pop()}:${lineNumber + 1}`;
+    self.set(key, (self.get(key) ?? 0) + dt);
+  });
+  const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([key, us]) => `${(us / 1000).toFixed(1).padStart(8)} ms ${(100 * us / total).toFixed(1).padStart(5)}% ${key}`);
+  return { result, top, totalMs: total / 1000 };
+}
+
 async function bench() {
   const seconds = Number(arg('seconds', 10));
   const rounds = Number(arg('rounds', 2));
@@ -376,7 +406,13 @@ async function bench() {
       await sleep(2500);
       await T('lookAt', [PLAZA[0] - 14, 6, PLAZA[2] - 14], [PLAZA[0], 0.5, PLAZA[2]]);
       await frames(20);
-      const view = await frameStats(seconds);
+      let view;
+      if (profiling) {
+        const p = await cpuProfile(() => frameStats(seconds));
+        view = p.result;
+        console.log(`--- ${tier} ${animals} ${r} cpu profile (${p.totalMs.toFixed(0)} ms)`);
+        for (const line of p.top) console.log(line);
+      } else view = await frameStats(seconds);
       const s = await page.evaluate(() => ({ calls: window.__opencity.getState().calls, birds: window.__opencityTest.animals.birds?.() ?? null,
         pets: window.__opencity.animals()?.animals.length ?? 0 }));
       Object.assign(view, { calls: s.calls, birds: s.birds?.birds ?? 0, drawn: s.birds?.drawn ?? null, pets: s.pets });
@@ -392,7 +428,8 @@ async function bench() {
       report.bench[tier][animals].push(rounded);
       console.log(tier, animals, r, JSON.stringify(rounded));
     }
-    const mean = (list, view, key) => list.reduce((sum, row) => sum + row[view][key], 0) / list.length;
+    // the median of the rounds: one busy round on a shared machine does not move it
+    const mean = (list, view, key) => { const v = list.map(row => row[view][key]).sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
     report.bench[tier].summary = Object.fromEntries(['view', 'walk'].map(view => [view, {
       offMean: round(mean(report.bench[tier].off, view, 'mean')), onMean: round(mean(report.bench[tier].on, view, 'mean')),
       offP95: round(mean(report.bench[tier].off, view, 'p95')), onP95: round(mean(report.bench[tier].on, view, 'p95')),

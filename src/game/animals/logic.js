@@ -18,7 +18,7 @@ export function clipFor(agent) {
 export const ANIMAL_TIERS = Object.freeze({
   MINIMAL: { lod: [5, 12], draw: 38, shadows: false, farEvery: 3, fauna: 'minimal' },
   LOW: { lod: [6, 16], draw: 50, shadows: false, farEvery: 2, fauna: 'low' },
-  MEDIUM: { lod: [8, 22], draw: 65, shadows: true, farEvery: 2, fauna: 'mid' },
+  MEDIUM: { lod: [8, 22], draw: 65, shadows: false, farEvery: 2, fauna: 'mid' }, // C16: a skinned pet per shadow cascade cost more than it showed
   HIGH: { lod: [10, 28], draw: 85, shadows: true, farEvery: 1, fauna: 'high' },
 });
 
