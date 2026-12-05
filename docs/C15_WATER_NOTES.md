@@ -20,7 +20,7 @@ The water lives in the expanded city (`?expanded`, the default); the 6-block cit
 
 | Place | Body | Where (x, z) | Still level | Depth | Notes |
 |---|---|---|---|---|---|
-| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays, and its murk (0.55) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip. |
+| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays (its chop follows the square of the wave energy), and its murk (0.85) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip. |
 | **Beach** | `bay` | south of the mole: x 247.5 → 344, z −344 → −150 | −2 | 0 → 9 m | Dry sand falls 1:20 from the road, the waterline is at x 287.5, and the bed drops 1:5 past 0.6 m of water (a step beach). The wet-sand band follows the swell. |
 | **Open sea** | `bay` | east of the city edge x = 344 to x = 1100, z ±516 | −2 | 9 → 30 m | Full wind waves. The **physics border stays at x = 344.5**, so the far sea is drawn but not reachable (see Limits). |
 | **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. |
@@ -72,6 +72,7 @@ The player uses the GameSystems swimmer (`createSwimmer`); `swim-player.js` move
 - **Climbing out**: W towards a quay wall, pool edge or canal side, then Space, pulls the swimmer out. This also works
   while wading (the lido's shallow end). The edge must be at most 2.5 m above the water, with a walkable top and head room.
   - The climb rises up the face, then steps over the edge (the step has its own 0.45 s, however long the rise took).
+    It plays the GameSystems `climb` clip: both hands on the edge, the chest over it, one knee coming up.
   - A Space press keeps reaching for 0.3 s, so pressing just before touching the wall still climbs.
   - `swim:climb` fires when a climb starts. `inspect().climbTry` records why the last press did or did not climb.
 - **Soaking** (the wet-clothing hook): `water:soaked { regions: { feet, legs, torso, arms, head } }` fires when any region
@@ -110,7 +111,8 @@ The player uses the GameSystems swimmer (`createSwimmer`); `swim-player.js` move
 ## Rendering and tiers
 
 Each tier sets render budgets only. The waves, queries, buoyancy and swimming are identical on every tier, so tiers never
-change outcomes.
+change outcomes. Minimal and low have no refraction, so the surface blends over the bed; it tints the bed with each
+style's bed colour (`looks`, taken from the layout's beds), so the lido stays cyan and the pond olive on every tier.
 
 | | MINIMAL | LOW | MEDIUM | HIGH |
 |---|---|---|---|---|
@@ -197,7 +199,7 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
   - **Piers or pontoons** are structures over the water. Add them through `add()` after `applyWater` (`expanded.js`),
     with their own colliders. Piles should reach `city.water.bedAt(x, z)`.
   - A **marina basin** can be a calmer shelter zone: append `{ shape, factor, murk }` to `city.water.shelter` before
-    `createCityWater` runs. The harbour is 0.22 (murk 0.55) today.
+    `createCityWater` runs. The harbour is 0.22 (murk 0.85) today.
   - **Piles and pontoon edges** get a foam lip when listed in `city.water.obstacles` (`{ type: 'circle', center,
     radius }`, `segment` or `rect`) before `createCityWater` runs.
   - `city.water.inHole(x, z, margin)` and `city.water.bedAt(x, z)` say where the water is. Both are non-enumerable.
