@@ -43,3 +43,53 @@
 .shop-actions { display: flex; gap: 8px; margin: 12px 0; }
 .shop-feedback { margin: 12px 0; min-height: 1.2em; color: #f0d7a4; }
 .shop-map-legend { color: #cbe0dc; }
+
+/* C16 outfitter and barber: a side panel (bottom sheet on narrow screens) beside the mirror view, which stays visible. */
+.outfitter-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(420px, 44vw);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: clamp(12px, 2.4vw, 22px);
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid #6b8983;
+  color: #edf2e8;
+  background: #172723f0;
+  box-shadow: -12px 0 50px #080f0d9e;
+  font: 15px/1.35 system-ui, sans-serif;
+}
+.outfitter-dialog::backdrop { background: transparent; }
+.outfitter-dialog h2 { margin: 0; font-size: 22px; }
+.outfitter-dialog h3 { margin: 12px 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #b6deca; }
+.outfitter-dialog button {
+  padding: 7px 10px;
+  border: 1px solid #77918a;
+  border-radius: 2px;
+  color: #f0f3e8;
+  background: #263c35;
+  font: inherit;
+  cursor: pointer;
+}
+.outfitter-dialog button:hover:not(:disabled) { background: #38564a; }
+.outfitter-dialog button:disabled { opacity: .48; cursor: default; }
+.outfitter-dialog button[aria-pressed="true"], .outfitter-tab[aria-selected="true"] { border-color: #ffdc94; background: #3f5a4b; }
+.outfitter-dialog :focus-visible { outline: 2px solid #ffdc94; outline-offset: 2px; }
+.outfitter-tabs { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 10px; }
+.outfitter-tab { font-size: 13px; }
+.outfitter-list { display: flex; flex-direction: column; gap: 5px; }
+.outfitter-item { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; }
+.outfitter-item small { color: #c1d0c8; }
+.outfitter-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.outfitter-swatch { width: 30px; height: 30px; padding: 0; background: var(--swatch) !important; }
+.outfitter-swatch[aria-pressed="true"] { outline: 2px solid #ffdc94; outline-offset: 2px; }
+.outfitter-basket { margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid #476058; }
+.outfitter-basket p { display: flex; justify-content: space-between; margin: 3px 0; }
+.outfitter-note { color: #f0d7a4; margin: 6px 0; }
+@media (max-width: 700px), (max-aspect-ratio: 1/1) {
+  .outfitter-dialog { inset: auto 0 0 0; width: 100%; height: min(56vh, 520px); border-left: 0; border-top: 1px solid #6b8983; }
+}

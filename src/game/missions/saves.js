@@ -1,4 +1,6 @@
 export const SAVE_VERSION = 1;
+// A slot may carry `appearance` (C16, people/look-save.js: the player's look and owned clothes). It is optional and
+// decoded tolerantly by the wardrobe: a slot without one (or with an unreadable one) loads with the preset look.
 export const emptyProfile = () => ({ completed: {}, playTime: 0, hours: 9 });
 
 export function decodeSave(text) {
@@ -14,6 +16,10 @@ export function decodeSave(text) {
       Object.values(data.profile.completed).some(count => !Number.isSafeInteger(count) || count < 0)) {
     throw new Error('Unsupported or damaged save file.');
   }
+  if (data.appearance !== undefined && (!data.appearance || typeof data.appearance !== 'object' || Array.isArray(data.appearance))) {
+    const { appearance: _dropped, ...rest } = data;
+    return rest;
+  }
   return data;
 }
 
@@ -28,8 +34,9 @@ export function createSaveSlots(storage, seed) {
       const text = storage.getItem(prefix + slot) ?? (slot === 1 ? storage.getItem(`opencity:quicksave:${seed}`) : null);
       return text === null ? null : decodeSave(text);
     },
-    write(slot, world, profile) {
-      storage.setItem(prefix + slot, JSON.stringify({ version: SAVE_VERSION, world, profile, savedAt: Date.now() }));
+    write(slot, world, profile, appearance = null) {
+      storage.setItem(prefix + slot, JSON.stringify({ version: SAVE_VERSION, world, profile, savedAt: Date.now(),
+        ...(appearance ? { appearance } : {}) }));
     },
   };
 }

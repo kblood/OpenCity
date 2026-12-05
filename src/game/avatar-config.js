@@ -1,4 +1,5 @@
 import { PLAYER_PRESETS, wardrobeFiles } from './people/appearance.js';
+import { storeFiles } from './people/wardrobe-catalog.js';
 
 export const PLAYER_AVATAR = PLAYER_PRESETS.default;
 
@@ -7,10 +8,12 @@ export function playerAvatar(search = globalThis.location?.search ?? '') {
   return PLAYER_PRESETS[new URLSearchParams(search).get('avatar')] ?? PLAYER_AVATAR;
 }
 
-// Every hair style and garment the player presets and the city's people wear, plus the default underwear of each sex
-// (the provider adds it when no outfit item occupies an underwear slot).
+// Every hair style and garment the player presets and the city's people wear, everything the outfitters and the barber
+// sell (C16), plus the default underwear of each sex (the provider adds it when no outfit item occupies an underwear slot).
 export function avatarAssetFiles({ hair, clothing }) {
-  const wardrobe = wardrobeFiles();
+  const cast = wardrobeFiles(), store = storeFiles();
+  const wardrobe = { ...cast, hair: [...new Set([...cast.hair, ...store.hair])].sort(),
+    clothing: [...new Set([...cast.clothing, ...store.clothing])].sort() };
   const styles = wardrobe.hair.map(id => {
     const style = hair.styles.find(item => item.id === id);
     if (!style) throw new Error(`Contracts has no hair style "${id}"`);
