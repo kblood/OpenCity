@@ -362,6 +362,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
     host.on('vehicle:repaired', ({ id }) => fire.forget(id)),
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
+    // C15: out of breath under water: a hit every second until the head is out (water/swim-player.js).
+    host.on('swim:drowning', ({ id }) => { if (id === 'player') hitPlayer(9, 'drowning'); }),
     host.on('vehicle:engine-stage', ({ id, stage }) => { fire.setStage(id, stage); wake(); }),
     host.on('vehicle:engine-fire', startVehicleFire),
     host.on('vehicle:destroyed', detail => {

@@ -4,6 +4,7 @@ import { createNPCAnimator, localAimPoint, measureCharacter } from '../vendor/ex
 import { ccCharacters } from '../vendor/extensions/character-cc/index.js';
 import { createMeleePose } from '../vendor/extensions/melee/index.js';
 import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/animation/animator.js';
+import { SWIM_CLIPS } from '../vendor/extensions/water/swim-clips.js';
 import { playerAvatar } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
 import { resolvePlayerPose } from './player-pose.js';
@@ -68,7 +69,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   scene.add(root);
 
   const animator = createAnimator(character.humanoid, {
-    clips: { idle: CLIPS.idle, walk: CLIPS.walk, run: CLIPS.run, fall: AIR_CLIP },
+    clips: { idle: CLIPS.idle, walk: CLIPS.walk, run: CLIPS.run, fall: AIR_CLIP, ...SWIM_CLIPS },
     getBody: () => character.values,
   });
   const cancelRest = character.onRestChange(() => animator.bodyChanged());
@@ -98,6 +99,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let carryFor = 0;
   // World position of the occupied car seat (vehicles/index.js), for a seated player no vehicle action is drawing.
   let seatAt = null;
+  // C15: the water's swim controller (water/swim-player.js), or null in a city without water.
+  let water = null;
   const bodyPose = () => {
     const { position } = seated ? seatedPose : physics.pose(handle);
     return { position: [position[0], position[1] - HALF_HEIGHT, position[2]], velocity: lastVelocity.slice(), yaw, cameraYaw, pitch, grounded, gait };
@@ -122,8 +125,14 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       stagger -= FIXED_STEP;
       return;
     }
-    const speed = melee?.immobilized ? 0 : melee?.dodge ? 3.25 : melee?.slowed ? .85 :
-      input.aiming ? 1.55 : input.sprint ? RUN_SPEED : WALK_SPEED;
+    // C15: wading slows the walk; swimming, diving and climbing out move the capsule in the swim controller.
+    const wet = water?.beforeStep({ handle, move, heading: cameraYaw, input, jump: bufferedJump > 0, dt: FIXED_STEP });
+    if (wet?.swimming) {
+      bufferedJump = grace = 0;
+      return;
+    }
+    const speed = (melee?.immobilized ? 0 : melee?.dodge ? 3.25 : melee?.slowed ? .85 :
+      input.aiming ? 1.55 : input.sprint ? RUN_SPEED : WALK_SPEED) * (wet?.speedScale ?? 1);
     const heading = melee?.dodge ? melee.yaw : cameraYaw;
     const sin = Math.sin(heading);
     const cos = Math.cos(heading);
@@ -197,13 +206,15 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
     }
-    const next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > RUN_GAIT ? 'run' : 'walk';
+    let next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > RUN_GAIT ? 'run' : 'walk';
+    if (water) next = water.gait(next);
     if (next !== gait) {
       gait = next;
       idleFor = 0;
       animator.setSpeed(gait === 'run' ? 1.65 : gait === 'walk' ? 1.4 : 1);
       animator.play(gait, { fade: IDLE_FADE });
     }
+    if (water) visual.y += water.visualOffset(visual, dt, gait);
     const armed = Boolean(weaponPose?.active) && !melee;
     if (aim && !melee) {
       aimAnimator ??= createNPCAnimator(measureCharacter(character, { skin: false }), { id: 'player-combat' });
@@ -234,6 +245,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     const shadowY = grounded ? visual.y : groundY;
     shadow.mesh.position.set(visual.x, shadowY + 0.013, visual.z);
     shadow.mesh.material.opacity = 1 - THREE.MathUtils.clamp((visual.y - shadowY) / 2, 0, 0.8);
+    if (water?.hideShadow) shadow.mesh.material.opacity = 0;
   }
 
   /** W1: weapon layer over a base pose (aimed: shouldered / two-hand aim at the camera's aim point, else low ready). */
@@ -329,6 +341,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     /** The capsule's own pose: the door spot while a vehicle action owns the avatar. Entry mechanics (door reach, abort) read this one. */
     getBodyPose: bodyPose,
     setSeatTracker(fn) { seatAt = fn; },
+    /** C15: the swim controller (water/swim-player.js), or null. */
+    setWater(value) { water = value; },
     teleport,
     readInput, beforeStep, afterStep, renderPose,
     get active() {

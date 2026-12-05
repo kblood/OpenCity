@@ -39,7 +39,16 @@ export async function createCityPhysics(city, { backend, tier }) {
     return body;
   }
 
-  addCompound([layout.ground], 'asphalt', layout.ground.center);
+  addCompound(layout.grounds, 'asphalt', layout.ground.center);
+  // C15: the beds under the water (boxes and tilted boxes; heightfields for the pond and the fen).
+  for (const { colliders, surface } of layout.waterBeds) {
+    const boxes = colliders.filter(c => c.size);
+    if (boxes.length) addCompound(boxes, surface, boxes[0].center);
+    for (const { heightfield, origin, cell } of colliders.filter(c => c.heightfield)) {
+      handles.push(adapter.addBody({ type: 'heightfield', heights: heightfield, elementSize: cell }, 0,
+        { position: [origin[0], 0, origin[1]] }, { userData: { surface }, contacts: false, group: COLLISION.city }));
+    }
+  }
   addCompound(layout.borders, 'perimeter');
   const tiles = layout.chunks.slice();
   for (const tile of tiles) {
