@@ -364,10 +364,11 @@ async function abCase() {
   report.runs.push(run);
   const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
   for (const group of [models.slice(0, 4), models.slice(4)]) {
-    const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [(i - (group.length - 1) / 2) * 4.2, 0], yaw: 0 })), watch: [0, -14] });
+    const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [i * 4.2 - 6.3, 0], yaw: 0 })), watch: [0, -14] });
     await T('setEnvironment', { hour: 12, weather: 'clear' });
     await frames(30);
     for (const [index, id] of cars.entries()) {
+      await wait(id => Number.isInteger(window.__opencityTest.visualLod(id)), id);
       const state = await car(id);
       const [x, y, z] = state.position;
       for (const [label, eye] of [['hood', [x - 1.4, y + 2.4, z + 5.2]], ['roof', [x + 2.2, y + 3.1, z - 2.6]]]) {
@@ -431,6 +432,7 @@ async function hitchCase() {
   const run = { case: 'hitch' };
   report.runs.push(run);
   const { cars: [first] } = await T('run', 'vehicle-crash', { cars: [{ modelId: model, at: [0, -2], yaw: 0 }], watch: [-6, -10] });
+  await T('benchmarkContinuousRender');
   await T('setEnvironment', { hour: 12, weather: 'clear' });
   await frames(40);
   const [x, y, z] = (await car(first)).position;
@@ -469,7 +471,7 @@ const scenarios = {
   // Parked car along the +z axis (yaw 0): the player passes it on its left side 1.8 m between centres, aimed to rub it.
   side: speed => parkedCase(`side-${speed}`, speed, { targetYaw: 0, aimOffset: -1.85, startX: -2.5, startZ: -30 }),
   nudge: () => parkedCase('nudge', 7, { targetYaw: 0 }),
-  crash: () => parkedCase('crash', 70, { targetYaw: 0 }),
+  crash: () => parkedCase('crash', 70, { targetYaw: 0, startX: -2.5, startZ: -30 }),
 };
 
 try {
