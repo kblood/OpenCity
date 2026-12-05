@@ -46,9 +46,14 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
   let c16 = C16_TIERS[tier] ?? C16_TIERS.MEDIUM;
   const perchSpots = catPerches(city).filter(spot => unitHash(`${city.seed}:${spot.key}:sits`) < 0.45);
   let carsNow = [];
-  const birds = createCityBirds({ scene, camera, city, ground: terrain.ground, scheduler, tier, cars: () => carsNow,
+  // birds and leashes share one group, prepared (programs linked) before anything is drawn (A7g)
+  const faunaView = new THREE.Group();
+  faunaView.name = 'fauna-view';
+  scene.add(faunaView);
+  const birds = createCityBirds({ scene: faunaView, camera, city, ground: terrain.ground, scheduler, tier, cars: () => carsNow,
     emit: (type, detail) => { host?.emit(type, detail); if (type === 'fauna:flush') birds.onFlush(detail); } });
-  const leashes = createLeashLines({ THREE, parent: scene, capacity: 8 });
+  const leashes = createLeashLines({ THREE, parent: faunaView, capacity: 8 });
+  prepare?.(faunaView).catch(error => { if (!signal?.aborted) console.warn('fauna-view prepare', error); });
   const leashList = [];
   const walkerScratch = [];
   const system = createFaunaSystem({ seed: city.seed, quality: config.fauna, emit: (type, detail) => onFauna(type, detail),
@@ -620,6 +625,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
       system.dispose();
       birds.dispose();
       leashes.dispose();
+      faunaView.removeFromParent();
       models.dispose();
       prompt.remove();
     },

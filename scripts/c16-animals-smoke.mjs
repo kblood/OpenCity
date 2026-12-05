@@ -70,6 +70,27 @@ const release = async () => { for (const code of [...held]) await hold(code, fal
 const teleport = (position, yaw) => page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
 const player = () => page.evaluate(() => window.__opencity.player.getPose().position);
 const flockOf = (debug, prefix) => debug.flocks.find(f => f.key.startsWith(prefix));
+/**
+ * A camera position round [x, z] at height y with nothing solid between it and the target: tries each direction (unit
+ * [dx, dz]; default eight round the compass) at each distance, sampling the city floor along the sight line.
+ */
+async function clearEye([x, z], y, distances, target, directions = null) {
+  const dirs = directions ?? Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4 + 0.4), Math.sin(i * Math.PI / 4 + 0.4)]);
+  for (const d of distances) for (const [dx, dz] of dirs) {
+    const eye = [x + dx * d, y, z + dz * d];
+    const clear = await page.evaluate((eye, target) => {
+      const floor = window.__opencityTest.animals.floorAt;
+      for (let i = 0; i <= 6; i++) {
+        const t = i / 6, px = eye[0] + (target[0] - eye[0]) * t, py = eye[1] + (target[1] - eye[1]) * t, pz = eye[2] + (target[2] - eye[2]) * t;
+        if (floor(px, pz) > py - 0.15) return false;
+      }
+      return true;
+    }, eye, target);
+    if (clear) return eye;
+  }
+  return [x + dirs[0][0] * distances[0], y, z + dirs[0][1] * distances[0]];
+}
+
 /** A fixed camera (ignores the follow rig) for one screenshot, then back to the chase camera. */
 async function fixedShot(name, eye, target) {
   await T('lookAt', eye, target);
@@ -109,7 +130,7 @@ async function sprintAtPigeons(tier) {
   const north = flockOf(before, 'pigeon:plaza:3:3:n') ?? before.flocks.find(f => f.key.endsWith(':n'));
   const [cx, cz] = north.center;
   await fixedShot(`${tier}-01-plaza-pigeons`, [cx - 9, 3.4, cz - 9], [cx, 0.3, cz + 1]);
-  await fixedShot(`${tier}-02-pigeons-close`, [cx - 2.6, 1.05, cz - 2.2], [cx, 0.2, cz]);
+  await fixedShot(`${tier}-02-pigeons-close`, await clearEye([cx, cz], 0.95, [3.2, 2.6], [cx, 0.2, cz]), [cx, 0.2, cz]);
   const base = await programs();
   // run in from 14 m west of the flock, straight at it
   await teleport([cx - 14, GROUND, cz], Math.PI / 2);
@@ -166,7 +187,7 @@ async function shotScares(tier, withDog) {
   await wait(() => window.__opencity.combat.getState().drawn, 10_000);
   await frames(8);
   await page.mouse.click(640, 300);
-  await sleep(700);
+  await sleep(1000);
   await page.mouse.up({ button: 'right' });
   const chase = await shot(`${tier}-05-shot-chase`);
   const f = (await birds()).flocks.find(x => x.key === south.key);
@@ -199,8 +220,9 @@ async function leashedDog(tier) {
   const [mx, mz] = [(x + wx) / 2, (z + wz) / 2];
   const h = dog.heading;
   const side = [Math.cos(h), -Math.sin(h)];
-  // the leash is drawn in the render pass: read it while the fixed camera frames the pair
-  await T('lookAt', [mx + side[0] * 4.2, y + 1.6, mz + side[1] * 4.2], [mx, y + 0.6, mz]);
+  // the leash is drawn in the render pass: read it while the fixed camera frames the pair (from the open side)
+  const eye = await clearEye([mx, mz], y + 1.5, [4.2, 3.4, 2.6], [mx, y + 0.6, mz], [side, [-side[0], -side[1]]]);
+  await T('lookAt', eye, [mx, y + 0.6, mz]);
   await frames(4);
   const fixed = await shot(`${tier}-07-leashed-dog`, { fixed: true });
   const d = await pets();

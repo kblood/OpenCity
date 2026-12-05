@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "89ada7b9afe2c504045a4408c6ecce83ee6ceb1c"
+      "commit": "b4cc766b24a85bac26fbd5ea2c94907d8a759ce6"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -453,10 +453,10 @@
       }
     },
     "fauna": {
-      "commit": "61826ed78ce4c935d796c3303b89133e502d0660",
+      "commit": "9f2ab5f83f100c6ac535c73f4c7e0b3fb2b7d5cd",
       "files": {
         "core.js": "7982a1eed1e5ba7da768653b967125d0573b72ce3e8ad0d2462dd27a63e42c0e",
-        "flock.js": "f2db9b00eb4bb86a82a4aced3d1c40ce10f3e738d95a5e45a3f7789d3fa7cabd",
+        "flock.js": "20a0b663808540eca9d07cedee574ffa13fc44d000b4022d06042623c01ec66c",
         "index.js": "f1a495ee60937a6240466ca53004b2d717081e61ee7083d1b5a7f922b64c88e7",
         "population.js": "490db58161d65a768e1f717724300ee214a3a4dc20f2b352d38e7d93866dabee",
         "rng.js": "5fd50ed77db6d5e18905236de67e0165ff4db71efc09eb3c0dc3b2760e2dd39f",
@@ -466,12 +466,12 @@
       }
     },
     "fauna-view": {
-      "commit": "89ada7b9afe2c504045a4408c6ecce83ee6ceb1c",
+      "commit": "b4cc766b24a85bac26fbd5ea2c94907d8a759ce6",
       "files": {
         "bird-mesh.js": "8509b3f5d6887d507b6bb45348c1ee48561b4e5293dca3d232b62d4dab91d1d4",
         "birds.js": "c7431574ff2ecd0b3f4dbf9a7193c7c6d58c8300f366f18ed046ed1243654987",
-        "index.js": "c3775b156bce990b34200dcc4aa7cc597eec06d9d4e3ea9cfa6f45e6090f9d3e",
-        "leash.js": "cd626ab225ce7ec6869c5c5578c106505761ef7ef2fcdb4d9b84be6f7b2970f3"
+        "index.js": "bfdafee873a009053a3034eff9a80b04efcd307f5585305f250e898cebffbabf",
+        "leash.js": "a62110da634cf9420a622693b3ac38e576a823b5f3d6acd1a4e605303e78ae4f"
       }
     }
   },
