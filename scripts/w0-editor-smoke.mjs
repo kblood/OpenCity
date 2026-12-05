@@ -27,16 +27,17 @@ await mkdir(out, { recursive: true });
 const server = http.createServer(async (req, res) => {
   const path = normalize(join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname)));
   if (!path.startsWith(root)) { res.writeHead(403).end(); return; }
-  try { res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(await readFile(path)); }
-  catch { res.writeHead(404).end(); }
+  let body;
+  try { body = await readFile(path); } catch { res.writeHead(404).end(); return; }
+  res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream' }).end(body);
 });
 await new Promise(ok => server.listen(port, '127.0.0.1', ok));
 const browser = await puppeteer.launch({ executablePath, headless: true, args: ['--disable-gpu'], defaultViewport: { width: 1600, height: 900 } });
 try {
   const page = await browser.newPage();
-  page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
+  page.on('console', m => { if (m.type() === 'error' && !/favicon\.ico/.test(m.location()?.url ?? '')) report.errors.push(m.text()); });
   page.on('pageerror', e => report.errors.push(e.message));
-  page.on('response', r => { if (r.status() >= 400) report.errors.push(`${r.status()} ${r.url()}`); });
+  page.on('response', r => { if (r.status() >= 400 && !r.url().endsWith('/favicon.ico')) report.errors.push(`${r.status()} ${r.url()}`); });
   await page.goto(`http://127.0.0.1:${port}/src/vendor/extensions/world-layout/editor.html?src=/docs/evidence/w0/world-macro.v1.json`);
   await page.waitForFunction(() => document.querySelectorAll('#issues li').length > 0 && document.querySelectorAll('#sections tr').length > 1, { timeout: 30_000 });
   await page.screenshot({ path: resolve(out, 'editor-state.png') });

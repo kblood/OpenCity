@@ -85,8 +85,9 @@ async function run(page, tier, name, base, query) {
     return car;
   });
   await page.keyboard.press('f');
-  await wait(car => window.__opencityTest.player().car === car, id);
-  await delay(400);
+  // The animated entry (walk-up, door, sit) must finish before the pedals answer.
+  await wait(car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, id);
+  await delay(300);
   const c = (await page.evaluate(() => window.__opencity.getDriveState().car.position));
   await page.keyboard.down('w');
   await delay(3000);
