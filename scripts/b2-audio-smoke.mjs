@@ -30,7 +30,7 @@ const scenario = (name, ...args) => page.evaluate((name, args) => window.__openc
 async function enter(car) {
   await scenario('approachSeat', car, 'driver');
   await wait(() => !document.getElementById('vehicle-prompt').hidden &&
-    document.getElementById('vehicle-action').textContent.trim() === 'enter');
+    document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');
   await wait(id => window.__opencity.getDriveState().car?.id === id, car);
 }

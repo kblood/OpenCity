@@ -48,10 +48,7 @@ const cache = new WeakMap();
  *          The arm reaches over the road along local +Z (axis 'x' for a lamp on a north-south road's kerb, 'z' on an east-west one).
  *   bollards: the solid boxes the physics layout adds per tile ({ tile, center, size }).
  */
-export function streetProps(city) {
-  if (cache.has(city)) return cache.get(city);
-  const { pitch, roadWidth, curb } = city.grid;
-  const half = (pitch - roadWidth) / 2;
+function cityTiles(city) {
   const tiles = (city.tiles ?? city.chunks).map(tile => ({ key: tileKey(tile), bounds: tileBounds(city, tile), tile }));
   const owner = (x, z) => {
     let best = tiles[0], bestDistance = Infinity;
@@ -62,6 +59,39 @@ export function streetProps(city) {
     }
     return best.key;
   };
+  return { tiles, owner };
+}
+
+// Traffic signal poles (P1): one at each corner of every signalled intersection, on the sidewalk just past the kerb. The life view
+// draws them here and the physics city gives each a static collider, so a car that mounts the corner hits the pole instead of
+// passing through it. `dx, dz` is the approach the pole's lamps face (the direction traffic comes from).
+export const SIGNAL_POLE = Object.freeze({ height: 3.1, collider: Object.freeze([0.24, 3.1, 0.24]) });
+const signalCache = new WeakMap();
+const isSignal = item => (item.mode ?? (item.incoming?.length === 4 ? 'signal' : null)) === 'signal';
+const SIGNAL_DIRECTIONS = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
+
+export function signalPoles(city) {
+  if (signalCache.has(city)) return signalCache.get(city);
+  const { owner } = cityTiles(city);
+  const control = city.grid.roadWidth / 2 + 0.6;
+  const poles = [];
+  for (const item of city.laneGraph?.intersections ?? []) {
+    if (!isSignal(item)) continue;
+    for (const [dx, dz] of SIGNAL_DIRECTIONS) {
+      const x = item.x - dx * control - dz * control;
+      const z = item.z - dz * control + dx * control;
+      poles.push({ id: `signal-${poles.length + 1}`, intersection: item.id, x, z, dx, dz, yaw: Math.atan2(-dx, -dz), tile: owner(x, z) });
+    }
+  }
+  signalCache.set(city, poles);
+  return poles;
+}
+
+export function streetProps(city) {
+  if (cache.has(city)) return cache.get(city);
+  const { pitch, roadWidth, curb } = city.grid;
+  const half = (pitch - roadWidth) / 2;
+  const { tiles, owner } = cityTiles(city);
   const props = [], lamps = [], bollards = [];
   const counts = {};
   const push = (kind, x, z, yaw, tile) => {
