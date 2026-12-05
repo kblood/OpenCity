@@ -13,6 +13,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const option = (name, fallback) => process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const flag = name => process.argv.includes(`--${name}`);
 const base = option('base', '6fa4000');
+// --head=REV builds the 'after' side from a commit instead of this checkout (an A/B of one lane's range on a busy master).
+const head = option('head');
 const tiers = option('tiers', 'minimal,low,medium,high').split(',');
 const label = option('label', 'ab');
 const out = option('out', `test-results/p1/ab/${label}`);
@@ -27,16 +29,19 @@ const run = (command, args, cwd = root) => {
 };
 
 mkdirSync(work, { recursive: true });
-const before = resolve(work, 'before-src');
-rmSync(before, { recursive: true, force: true });
-mkdirSync(before, { recursive: true });
-// The base tree, unpacked next to this checkout so it resolves the same node_modules by walking up; its own vendor lock.
-const archive = execFileSync('git', ['archive', '--format=tar', base], { cwd: root, maxBuffer: 1 << 30 });
-// cwd, not -C: Git for Windows' GNU tar reads 'C:' in a path as a remote host.
-execFileSync('tar', ['-x'], { cwd: before, input: archive });
-run(process.execPath, ['tools/fetch-vendor.mjs'], before);
-run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-before'), '--emptyOutDir'], before);
-run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-after'), '--emptyOutDir']);
+// A commit's tree, unpacked next to this checkout so it resolves the same node_modules by walking up; its own vendor lock.
+const unpack = (rev, name) => {
+  const dir = resolve(work, name);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const archive = execFileSync('git', ['archive', '--format=tar', rev], { cwd: root, maxBuffer: 1 << 30 });
+  // cwd, not -C: Git for Windows' GNU tar reads 'C:' in a path as a remote host.
+  execFileSync('tar', ['-x'], { cwd: dir, input: archive });
+  run(process.execPath, ['tools/fetch-vendor.mjs'], dir);
+  return dir;
+};
+run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-before'), '--emptyOutDir'], unpack(base, 'before-src'));
+run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-after'), '--emptyOutDir'], head ? unpack(head, 'after-src') : root);
 if (!existsSync(resolve(work, 'dist-before/index.html')) || !existsSync(resolve(work, 'dist-after/index.html'))) throw new Error('a build is missing');
 
 const auto = flag('auto');
