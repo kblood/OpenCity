@@ -99,6 +99,21 @@ function killTree(child) {
   else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
 }
 
+// Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
+// steps themselves wrote outside test-results/ comes back as an extra.
+function changedFiles() {
+  const out = new Map();
+  try {
+    for (const line of git(work, 'status', '--porcelain', '-uall', '-z').split('\0').filter(Boolean)) {
+      if (/^.D|^D/.test(line)) continue;
+      const rel = line.slice(3);
+      if (VENDOR_DIRS.some(dir => rel.startsWith(`${dir}/`)) || rel.startsWith('.farm/') || /^dist[^/]*\//.test(rel)) continue;
+      try { const info = statSync(join(work, rel)); if (info.isFile()) out.set(rel, { mtime: info.mtimeMs, size: info.size }); } catch { /* gone */ }
+    }
+  } catch { /* not a checkout yet */ }
+  return out;
+}
+
 // ---------------------------------------------------------------- one job
 async function runJob(job) {
   const started = Date.now();
@@ -139,6 +154,7 @@ async function runJob(job) {
   let exitCode = 1;
   let error = null;
   let release = null;
+  let before = new Map();
   try {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
     if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
@@ -178,6 +194,7 @@ async function runJob(job) {
     if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
 
     // 3. This machine's GPU lock, then the steps.
+    before = changedFiles();
     note(`waiting for the build lock at ${lockRoot}`);
     release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000 }); // the log flusher keeps the claim alive
     note('build lock held');
@@ -237,17 +254,10 @@ async function runJob(job) {
   const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
     ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
   for (const file of walk(join(work, 'test-results'))) await upload(file, relative(work, file).split('\\').join('/'));
-  try {
-    const changed = git(work, 'status', '--porcelain', '-uall', '-z').split('\0').filter(Boolean)
-      .filter(line => !line.startsWith(' D') && !line.startsWith('D')).map(line => line.slice(3))
-      .filter(rel => !rel.startsWith('src/vendor/') && !rel.startsWith('.farm/'));
-    for (const rel of changed.slice(0, 200)) {
-      const file = join(work, rel);
-      if (existsSync(file) && statSync(file).isFile() && statSync(file).size < 20 * 1024 * 1024) {
-        await upload(file, `test-results/gpu-farm/${job.id}/extra/${rel}`);
-      }
-    }
-  } catch { /* results under test-results/ already went */ }
+  for (const [rel, info] of changedFiles()) {
+    if (rel.startsWith('test-results/') || info.size >= 20 * 1024 * 1024 || before.get(rel)?.mtime === info.mtime) continue;
+    await upload(join(work, rel), `test-results/gpu-farm/${job.id}/extra/${rel}`);
+  }
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
   await flush();

@@ -69,7 +69,8 @@ function snapshot(root, lane, id) {
   try {
     git(['read-tree', 'HEAD'], { env });
     git(['add', '-u'], { env });
-    const untracked = git(['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean).filter(rel => {
+    // Against the temp index, so files another lane staged but never committed count as new too.
+    const untracked = git(['ls-files', '--others', '--exclude-standard', '-z'], { env }).split('\0').filter(Boolean).filter(rel => {
       if (/(^|\/)(\.env[^/]*|.*secret.*|.*credential.*|.*\.pem|.*\.key|.*\.local\.[^/]*|.*\.log)$/i.test(rel)) return false;
       try { return statSync(join(root, rel)).size <= 20 * 1024 * 1024; } catch { return false; }
     });
