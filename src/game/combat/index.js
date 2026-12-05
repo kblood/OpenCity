@@ -18,6 +18,7 @@ import { hitsFuelTank } from './vehicle-damage.js';
 import { createVehicleFire } from './vehicle-fire.js';
 import { ENGINE_FIRE_FUSE } from '../vehicles/damage.js';
 import { createWeaponView } from './weapon-view.js';
+import { weaponDescriptor } from '../../vendor/extensions/weapon-pose/index.js';
 import { createCityMelee } from './melee.js';
 
 const HEALTH = 100;
@@ -65,6 +66,21 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   const soundSettings = mountSoundSettings(audio);
   const clock = () => gameTime() / 1000;
   view = createWeaponView(scene, { baseURL: weaponsURL, compile });
+  // W1: pose descriptors of the held firearms, from the GLB sockets with the mounted parts (a scope raises the sight line,
+  // a vertical grip moves the support hand) or the stand-in's until the model loads. The player's weapon-pose layer draws,
+  // aims, recoils and reloads them. Rebuilt when the view's sockets change (model loaded, parts mounted).
+  const poses = new Map();
+  function poseFor(id) {
+    const revision = view.revision(id);
+    const cached = poses.get(id);
+    if (cached?.revision === revision) return cached.desc;
+    const desc = weaponDescriptor({ ...arsenal.index.weapon(id), reload: arsenal.profile(id).reload }, view.sockets(id));
+    poses.set(id, { revision, desc });
+    // A weapon already in the hand takes its new sockets in place, with no holster and draw.
+    const layer = player.weapon;
+    if (cached && layer?.selected === cached.desc && layer.drawn) layer.wp.equip(desc);
+    return desc;
+  }
   const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });
   const grip = new THREE.Vector3();
   const direction = new THREE.Vector3();
@@ -97,6 +113,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   let health = HEALTH, armor = ARMOR;
   let selected = null, drawn = false;
   let releaseTrigger = false;
+  // A click while the weapon is still coming out of the holster fires once it is up (within a second).
+  let heldPress = -Infinity;
   let wasAiming = false, recoil = 0, deviceOn = false, deviceLive = false, throwUntil = 0;
   let deadAt = null, revivedAt = -Infinity, hospital = null, deaths = 0;
   let last = clock(), now = last, aidUntil = 0, hitUntil = 0;
@@ -417,6 +435,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     selected = next;
     if (next) arsenal.equip(next);
     recoil = 0;
+    heldPress = -Infinity;
     drawn = next !== null;
     deviceOn = false;
     melee.setWeapon(next && groupOf(next) === 'melee' ? arsenal.profile(next).melee : null);
@@ -462,6 +481,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       audio.setQuality(tier);
       melee.setQuality(tier);
       pedestrians.melee.setQuality(tier);
+      player.setWeaponTier(tier);
       quality = COMBAT_QUALITY[tier];
       pedestrians.setQuality(quality);
       fire.setQuality(quality);
@@ -557,6 +577,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     action(code) {
       if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
       if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
+      if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
       if (vehicles.driving || deadAt !== null) return;
       const profile = held();
       if (code in SLOT_KEYS) {
@@ -573,6 +594,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       else if (code === 'KeyR' && drawn && arsenal.state(selected ?? '')?.reload(clock())) {
         melee.interrupt();
         audio.play('reload');
+        player.weapon?.reload({ empty: arsenal.state(selected).snapshot().rounds === 0, duration: profile.reload });
       } else if (input.locked) melee.action(code);
     },
     aimTrace(from, to) { return trace(from, to); },
@@ -647,22 +669,37 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const count = profile?.throwable ? arsenal.throwableCount(profile.id) : 0;
       const visible = drawn && profile !== null && !vehicles.driving && deadAt === null &&
         (!profile.throwable || count > 0 && now >= throwUntil - .5);
+      // A firearm goes through the weapon-pose layer (hand, holster or the draw between); melee weapons and grenades, and
+      // everything with ?w1=off, keep the old grip-to-aim placement on the wrist.
+      player.setWeapon(visible && profile.firearm ? poseFor(profile.id) : null);
+      const layer = player.weapon, posed = layer?.active ? layer.wp.weapon?.id ?? null : null;
       if (visible) {
         player.handPosition(grip);
         if (aiming) eye.copy(aim);
         else eye.copy(grip).add(direction.set(Math.sin(player.viewYaw), -0.46, Math.cos(player.viewYaw)));
       }
-      view.place(visible ? selected : null, grip, eye, visible);
+      if (posed) {
+        view.placeTransform(posed, layer.world.position, layer.world.quaternion,
+          layer.world.state !== 'none' && !vehicles.driving && !player.riding && deadAt === null);
+      } else view.place(visible ? selected : null, grip, eye, visible);
       deviceLive = view.devices(profile?.light ?? null, visible && deviceOn, trace);
       const firing = profile && !profile.melee;
       const pressed = firing && input.takeFire();
       if (!input.firing) releaseTrigger = false;
-      if (aiming && !releaseTrigger && (input.firing || pressed)) {
+      // A firearm fires only once the layer has it up; a press during the draw is kept for a second.
+      const ready = !weapon || player.weaponReady;
+      if (pressed && !ready) heldPress = now;
+      const press = pressed || ready && now - heldPress < 1;
+      if (ready) heldPress = -Infinity;
+      if (aiming && ready && !releaseTrigger && (input.firing || press)) {
         if (weapon) {
-          const fired = weapon.fire(now, pressed);
-          if (fired === 'shot') fireShot(profile);
+          const fired = weapon.fire(now, press);
+          if (fired === 'shot') {
+            fireShot(profile);
+            player.weapon?.fire();
+          }
           if (fired === 'empty') audio.play('dry-fire');
-        } else if (profile.throwable && pressed) throwHeld(profile);
+        } else if (profile.throwable && press) throwHeld(profile);
       }
       if (fire.thermalActive || fxRunning) {
         fx.update(dt, now);
@@ -711,6 +748,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     stats() {
       return {
         selected: api.selectedWeapon, drawn, aiming: api.aiming, shots, lastShot, zoom: api.zoom,
+        weaponPose: player.weapon && { ready: player.weaponReady, state: player.weapon.world.state, ...player.weapon.out.stats,
+          palmGap: [...player.weapon.out.stats.palmGap], magazine: player.weapon.world.magazineState },
         readyToFire: selected ? arsenal.state(selected)?.ready(clock()) ?? false : false, melee: melee.stats(),
         weapons: arsenal.states().map(([id, state]) => ({ id, ...state.snapshot() })),
         owned: [...arsenal.owned], throwables: Object.fromEntries(arsenal.owned.filter(id => arsenal.profile(id).throwable)

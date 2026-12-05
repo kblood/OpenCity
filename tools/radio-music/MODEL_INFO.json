@@ -1,0 +1,12 @@
+{
+  "name": "ACE-Step-v1-3.5B",
+  "hf_repo": "ACE-Step/ACE-Step-v1-3.5B",
+  "hf_repo_canonical": "ACE-Music/ACE-Step-v1-3.5B",
+  "hf_commit": "82cd0d7b6322bd28cd4e830fe675ddb6180ce36c",
+  "hf_last_modified": "2025-05-22T09:15:43Z",
+  "licence": "Apache-2.0",
+  "licence_source": "HF model card metadata (license: apache-2.0) + README 'License: Apache 2.0'; checked 2026-12-05",
+  "code_repo": "https://github.com/ace-step/ACE-Step",
+  "code_commit": "1bee4c9f5b43e30995f8d4d33b3919197ce1bd68",
+  "code_licence": "Apache-2.0"
+}

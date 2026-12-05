@@ -1,0 +1,194 @@
+# BLOCK 7 RADIO 104.2 - hip-hop / trap. ORIGINAL lyrics, no real artists/songs referenced.
+# Content kept game-friendly: swagger, hustle, city pride; no slurs, no real people.
+id: trap
+name: "Block 7 Radio 104.2"
+tagline: "Straight from the seventh block. Bass first, questions later."
+identity: >
+  The street station for the east-side blocks. 808s, hi-hat rolls, dark pads, a bit of
+  melodic trap, rapped hustle stories and neighbourhood pride.
+genre_tags: [hip hop, trap, 808 bass, hi-hat rolls, dark synth pads, hard-hitting drums, rap]
+tempo_bpm: 140
+mood: confident, gritty
+duration: 150
+takes: 2
+tracks:
+  - id: seventh_block
+    title: "Seventh Block"
+    tags: [male rap vocals, rhythmic flow, hard, heavy 808]
+    tempo_bpm: 140
+    mood: confident, gritty
+    lyrics: |
+      [verse]
+      Seventh block, we run it, check the sign
+      Sun goes down and the whole street shines
+      Engine low on the corner light
+      Bass so deep it shakes the night
+
+      Started with a dollar and a plan
+      Now my name rides across the land
+      Every window knows my sound
+      Best believe I run this town
+
+      [chorus]
+      Seventh block, seventh block
+      Nobody stops the clock
+      Seventh block, seventh block
+      We never stop, we never stop
+
+      [verse]
+      Fresh kicks on the cracked concrete
+      Rhythm tapping with my feet
+      Lights flicker, the crew assembles
+      Everything we touch it trembles
+
+      Shout to the ones who built this place
+      Never back down, never lose the pace
+      Dream it big and then we take it
+      Seventh block, we make it
+
+      [chorus]
+      Seventh block, seventh block
+      Nobody stops the clock
+      Seventh block, seventh block
+      We never stop, we never stop
+  - id: lights_out_cruise
+    title: "Lights Out Cruise"
+    tags: [male vocals, melodic trap, autotune, smooth, atmospheric, late night]
+    tempo_bpm: 132
+    mood: smooth, nocturnal, moody
+    lyrics: |
+      [verse]
+      Lights out, cruising slow
+      City hum, the neon glow
+      Engine purring like a song
+      Nowhere left that I belong
+
+      [chorus]
+      Lights out, lights out
+      Cruising through the night
+      Lights out, lights out
+      Everything feels right
+      Pull up easy, ride out slow
+      Let the late night flow
+
+      [verse]
+      Rain on the glass and the bassline hums
+      Thinking about where I'm from
+      Phone is silent, mind is clear
+      Only me and the night out here
+
+      [chorus]
+      Lights out, lights out
+      Cruising through the night
+      Lights out, lights out
+      Everything feels right
+      Pull up easy, ride out slow
+      Let the late night flow
+  - id: hustle_clock
+    title: "Hustle Clock"
+    tags: [male rap vocals, fast flow, double time hi-hats, aggressive, energetic]
+    tempo_bpm: 150
+    mood: driven, intense
+    lyrics: |
+      [verse]
+      Five a.m. and I'm up, no snooze
+      Coffee in hand, nothing to lose
+      Grind never sleeps, I got bills to pay
+      Hustle clock ticking, I got my way
+
+      Delivery bag on a rusty bike
+      Fast lane dreams, I got what I like
+      Every hour I move up a rung
+      Never forget where I'm from
+
+      [chorus]
+      Tick tock, hustle clock
+      Never stop and never stall
+      Tick tock, hustle clock
+      Up the ladder, one and all
+
+      [verse]
+      Learned the streets like the back of my hand
+      Built it all up from the sand
+      Crew behind me, we stand tall
+      We keep working, we give it all
+
+      [chorus]
+      Tick tock, hustle clock
+      Never stop and never stall
+      Tick tock, hustle clock
+      Up the ladder, one and all
+  - id: east_side_anthem
+    title: "East Side Anthem"
+    tags: [male rap vocals, chant hook, brass stabs, anthemic, crowd shouts]
+    tempo_bpm: 144
+    mood: proud, loud, defiant
+    lyrics: |
+      [verse]
+      East side, east side, hear the sound
+      Rolling through the neighbourhood, shaking the ground
+      Rooftops full and the speakers loud
+      Every block standing proud
+
+      Grandma on the porch with a smile
+      Kids on the corner, playing for a while
+      We built this home from the cracks and stone
+      Never walk alone
+
+      [chorus]
+      East side! East side!
+      Hands up high, hear the cry
+      East side! East side!
+      This is where we live and die
+
+      [verse]
+      Murals on the wall tell the story
+      Every crack in the street is glory
+      Friday night, the whole town sings
+      Shaking the stars with our wings
+
+      [chorus]
+      East side! East side!
+      Hands up high, hear the cry
+      East side! East side!
+      This is where we live and die
+  - id: rooftop_money_talk
+    title: "Rooftop Money Talk"
+    tags: [male vocals, trap soul, laid-back flow, spacious, piano loop, 808 slides]
+    tempo_bpm: 128
+    mood: relaxed, ambitious
+    lyrics: |
+      [verse]
+      Rooftop view and the city's mine
+      Counting every dream, one at a time
+      Skyline glitter in my eyes
+      Look how far we've come, no disguise
+
+      Fancy lights and a quiet street
+      Heard the whole town in the beat
+      Keep my circle small and tight
+      Everything we do is right
+
+      [chorus]
+      Money talk on the rooftop
+      Never gonna stop
+      Money talk on the rooftop
+      Reaching for the top
+
+      [verse]
+      Pour a drink for the ones who fell
+      Ring the old neighbourhood bell
+      Dream big, stay humble, that's the code
+      Walking down a golden road
+
+      [chorus]
+      Money talk on the rooftop
+      Never gonna stop
+      Money talk on the rooftop
+      Reaching for the top
+  - id: bass_and_brakes
+    title: "Bass and Brakes"
+    instrumental: true
+    tags: [instrumental, trap beat, no vocals, 808 bass, dark bells, cinematic]
+    tempo_bpm: 140
+    mood: dark, menacing

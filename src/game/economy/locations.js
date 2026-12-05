@@ -9,8 +9,18 @@ export function economyLocations(city) {
     homeBay: [homeStreet + 6.35, 0.16, homeStreet + 12],
     homeDesk: [homeStreet + 7.3, 0.16, homeStreet + 7.5],
     station: { position: [x - 16.8, 0.16, z - 10], yaw: Math.PI },
+    // C16: the clothes store and the barber, on the plaza's north row with the market and the armory. Both open to -z;
+    // the mirror is on the back wall (+z) and the fitting spot faces it.
+    outfitter: [x - 10.5, 0.16, z + 5],
+    barber: [x + 5, 0.16, z + 5],
   };
 }
+
+/** C16 fitting spot (shop-local, the player faces +z into the mirror) and the walk-in area (local x half-width, z range). */
+export const fittingRooms = {
+  outfitter: { spot: [0, 0, -0.35], halfWidth: 1.75, from: -2.6, to: 1.2 },
+  barber: { spot: [0, 0, -0.2], halfWidth: 1.45, from: -2.6, to: 1.2 },
+};
 
 export const storeParts = [
   { at: [0, 1.35, 1.8], size: [5, 2.7, 0.18], color: 0x325650 },
@@ -32,6 +42,25 @@ export const armoryParts = [
   { at: [0, 1.04, 1.03], size: [4.25, 0.09, 0.9], color: 0xb48a63 },
 ];
 
+// C16 kiosks: the market's shell (back and side walls, roof) with clothes racks along the sides, and a narrower barber.
+export const outfitterParts = [
+  { at: [0, 1.35, 1.8], size: [5, 2.7, 0.18], color: 0x4a3f57 },
+  { at: [-2.4, 1.35, 0], size: [0.18, 2.7, 3.6], color: 0x4a3f57 },
+  { at: [2.4, 1.35, 0], size: [0.18, 2.7, 3.6], color: 0x4a3f57 },
+  { at: [0, 2.78, 0], size: [5, 0.22, 3.85], color: 0xc98f6a },
+  { at: [-2.02, 0.75, 0.25], size: [0.44, 1.5, 2.5], color: 0x5b4f66 },
+  { at: [2.02, 0.75, 0.25], size: [0.44, 1.5, 2.5], color: 0x5b4f66 },
+  { at: [1.85, 0.5, -1.35], size: [0.9, 1.0, 0.55], color: 0x7a5a44 },
+];
+
+export const barberParts = [
+  { at: [0, 1.35, 1.8], size: [4, 2.7, 0.18], color: 0x2f4a5a },
+  { at: [-1.9, 1.35, 0], size: [0.18, 2.7, 3.6], color: 0x2f4a5a },
+  { at: [1.9, 1.35, 0], size: [0.18, 2.7, 3.6], color: 0x2f4a5a },
+  { at: [0, 2.78, 0], size: [4, 0.22, 3.85], color: 0xe6e0d4 },
+  { at: [0, 0.47, 1.52], size: [1.7, 0.94, 0.38], color: 0x6e5a48 },
+];
+
 export const atmParts = [
   { at: [0, 0.8, 0], size: [0.8, 1.6, 0.54], color: 0x244743 },
   { at: [0, 1.42, -0.29], size: [0.48, 0.32, 0.05], color: 0xc3ebd5 },
@@ -47,13 +76,13 @@ export const repairBayParts = [
 ];
 
 export function shopCollisionLayout(city) {
-  const { store, armory, atms, respray } = economyLocations(city);
+  const { store, armory, atms, respray, outfitter, barber } = economyLocations(city);
   const boxes = (origin, parts) => parts.map(({ at, size }) => ({
     center: at.map((coordinate, i) => coordinate + origin[i]), size,
   }));
   return [
     { origin: store, boxes: [...boxes(store, storeParts), ...boxes(armory, armoryParts),
-      ...atms.flatMap(origin => boxes(origin, [atmParts[0]]))] },
+      ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...boxes(outfitter, outfitterParts), ...boxes(barber, barberParts)] },
     { origin: respray, boxes: boxes(respray, repairBayParts) },
   ];
 }

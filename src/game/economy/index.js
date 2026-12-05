@@ -3,6 +3,7 @@ import { COLLISION } from '../physics.js';
 import { arrestEligible, createHoldup, createMugging, PICKUP_CAP, PRICES } from './model.js';
 import { economyLocations, storeParts } from './locations.js';
 import { mountShops } from './shops.js';
+import { mountOutfitters } from './outfitters.js';
 import { buildStorefronts } from './storefronts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
@@ -34,7 +35,8 @@ export function createMoneyHUD(parent) {
   }, dispose() { cash.remove(); prompt.remove(); busted.remove(); } };
 }
 
-export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey }) {
+export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey,
+  renderer, player, look }) {
   const locations = economyLocations(city);
   const store = new THREE.Vector3(...locations.store);
   const spray = new THREE.Vector3(...locations.respray);
@@ -135,6 +137,9 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   let pickupSerial = 0, tracking, alarmUntil = 0;
   const shops = mountShops({ parent: hud.parent, locations, vehicles, combat, life, host, wallet, pause,
     key: shopKey, marketClosed: () => time < alarmUntil });
+  // C16: clothes store and barber (needs the renderer and the player's wardrobe; without them there are no outfitters).
+  const outfitters = renderer && player && look ? mountOutfitters({ parent: hud.parent, renderer, scene, player, look, locations,
+    vehicles, combat, life, host, wallet, pause, key: shopKey }) : null;
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();
@@ -212,12 +217,15 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       host.emit('map:marker', { id: 'wren-market', position: locations.store, kind: 'store' });
       host.emit('map:marker', { id: 'respray', position: locations.respray, kind: 'respray' });
       shops.publishLocations();
+      outfitters?.publishLocations();
     },
-    action: shops.action,
+    action: code => shops.action(code) || Boolean(outfitters?.action(code)),
+    get outfitters() { return outfitters; },
     getBlips() {
       return [
         { id: 'wren-market', kind: 'store', x: store.x, z: store.z },
         { id: 'respray', kind: 'respray', x: spray.x, z: spray.z },
+        ...(outfitters?.blips() ?? []),
         ...pickups.map(({ mesh }) => ({ kind: 'cash', x: mesh.position.x, z: mesh.position.z })),
       ];
     },
@@ -265,7 +273,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         return true;
       }
 
-      let prompt = shops.prompt;
+      let prompt = shops.prompt || (outfitters?.prompt ?? '');
       if (vehicles.driving && Math.abs(vehicles.current.speed) < 1.2 && at.distanceTo(spray) < 3) {
         if (use) message(shops.respray());
       } else if (!vehicles.driving) {
@@ -345,6 +353,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     dispose() {
       controls.abort();
       shops.dispose();
+      outfitters?.dispose();
       staticProps.dispose();
       fixedGeometry.dispose();
       fixedMaterial.dispose();

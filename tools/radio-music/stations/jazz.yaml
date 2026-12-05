@@ -1,0 +1,97 @@
+# VELVET HOUR 101.1 - jazz / lounge. Mostly instrumental; originals only.
+id: jazz
+name: "Velvet Hour 101.1"
+tagline: "Smooth enough for the penthouse, quiet enough for the night shift."
+identity: >
+  The after-dark lounge station. Brushed drums, upright bass, muted trumpet, warm Rhodes,
+  and the odd smoky vocal. Drifts out of hotel lobbies, taxi radios and late-night diners.
+genre_tags: [jazz, lounge, smooth jazz, upright bass, brushed drums, warm Rhodes piano, saxophone, relaxed]
+tempo_bpm: 92
+mood: smooth, sophisticated, relaxed
+duration: 150
+takes: 2
+tracks:
+  - id: lobby_lights
+    title: "Lobby Lights"
+    instrumental: true
+    tags: [instrumental, piano trio, brushed drums, upright bass, elegant, no vocals]
+    tempo_bpm: 96
+    mood: elegant, calm
+  - id: velvet_rope
+    title: "Velvet Rope"
+    tags: [female vocals, smoky, torch song, jazz ballad, muted trumpet, piano]
+    tempo_bpm: 68
+    mood: sultry, intimate
+    lyrics: |
+      [verse]
+      Candle on the table, ice in the glass
+      Midnight is the hour that I can't let pass
+      The piano's whispering a tune for two
+      I only came here looking for you
+
+      [chorus]
+      Behind the velvet rope
+      Where the lights are low
+      Behind the velvet rope
+      I'll never let you go
+      Take my hand and dance with me
+      Till the morning's glow
+
+      [verse]
+      Smoke curls up toward the ceiling fan
+      A saxophone is breathing like a man
+      Say the words you never said
+      Lay your head upon my head
+
+      [chorus]
+      Behind the velvet rope
+      Where the lights are low
+      Behind the velvet rope
+      I'll never let you go
+  - id: rain_on_fifth_street
+    title: "Rain on Fifth Street"
+    instrumental: true
+    tags: [instrumental, tenor saxophone, slow ballad, rainy night, Rhodes piano, no vocals]
+    tempo_bpm: 64
+    mood: melancholic, rainy, cozy
+  - id: taxi_bossa
+    title: "Taxi Bossa"
+    instrumental: true
+    tags: [instrumental, bossa nova, nylon guitar, light percussion, flute, breezy, no vocals]
+    tempo_bpm: 120
+    mood: breezy, playful
+  - id: latenight_swing
+    title: "Late-Night Swing"
+    tags: [male vocals, crooner, swing, big band, walking bass, brass section, warm]
+    tempo_bpm: 138
+    mood: jaunty, swinging
+    lyrics: |
+      [verse]
+      The clock says three and I'm feeling fine
+      The city's quiet, the stars all shine
+      Walking down the avenue in a hat and tie
+      Whistling tunes to the midnight sky
+
+      [chorus]
+      Swing it, swing it, late tonight
+      Everything is gonna be all right
+      Swing it, swing it, one more tune
+      Dancing underneath the moon
+
+      [verse]
+      Waiter's got a smile for me
+      Pour another cup of tea
+      Brass is blowing, bass is walking
+      Everybody's up and talking
+
+      [chorus]
+      Swing it, swing it, late tonight
+      Everything is gonna be all right
+      Swing it, swing it, one more tune
+      Dancing underneath the moon
+  - id: after_hours_arpeggio
+    title: "After Hours Arpeggio"
+    instrumental: true
+    tags: [instrumental, lounge, vibraphone, soft electric bass, trip-hop influenced, mellow, no vocals]
+    tempo_bpm: 88
+    mood: mellow, hypnotic

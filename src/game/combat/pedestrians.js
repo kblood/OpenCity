@@ -21,6 +21,7 @@ import { HAT_HAIR, PEDESTRIAN_CAST, adoptLook, castMatch, castOptions, lookRando
 import { disposeRig, dressRig, hatWarmRoot, loadHats, prepareRig } from '../people/dress.js';
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
+import { createOfficerWeapons } from './officer-weapons.js';
 import { createFigure, createPedestrianBatch, pedestrianUsesRig, setFigure } from './pedestrian-batch.js';
 
 const CORPSE_SECONDS = 7;
@@ -137,6 +138,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   const byId = new Map(actors.map(actor => [actor.id, actor]));
   const fighters = new Set();
   let meleeTier = 'MEDIUM';
+  // W1: the police pistol, drawn, aimed, fired and reloaded by the weapon-pose layer the player uses
+  const officerWeapons = createOfficerWeapons();
   const actorSlots = new Map(actors.map((actor, index) => [actor.id, index]));
   function archetype(actor) {
     return actor.fixtureArchetype ?? ARCHETYPES[(actorSlots.get(actor.id) + actor.generation) % ARCHETYPES.length];
@@ -758,6 +761,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         staggered: actor.fighter?.staggered, ready: Boolean(actor.fighter), covering,
         moving: Math.min(1, actor.clipSpeed / .85) }, dt, meleeTier) ?? actor.pose;
     }
+    if (actor.guard || actor.officerWeapon) actor.pose = officerWeapons.pose(actor, actor.pose, elapsed, now, !meleeLayer && !actor.reactor) ?? actor.pose;
     if (!actor.reactor || actor.reactor.state === 'standing') {
       if (actor.mode === 'cower' && !covering) Object.assign(actor.pose.joints, COWER);
       if (actor.mode === 'hands-up') Object.assign(actor.pose.joints, HANDS_UP);
@@ -785,6 +789,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         for (const actor of actors) {
           if (!actor.guard || policeMelee()) continue;
           for (const action of actor.guard.intent.actions) {
+            officerWeapons.action(actor, action, now);
             if (action.type !== 'fire' || Math.hypot(action.aim.x - action.target.x, action.aim.y - action.target.y,
               action.aim.z - action.target.z) > 1.45) continue;
             if (!blocked(action.origin, { ...context.observer, y: context.observer.y + 1.2 })) onDamagePlayer(8, 'police');
@@ -1179,7 +1184,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
     occupant,
     melee: {
-      setQuality(tier) { meleeTier = tier; },
+      setQuality(tier) { meleeTier = tier; officerWeapons.setQuality(tier); },
       get active() {
         for (const actor of fighters) if (actor.fighter.action || actor.fighter.blocking) return true;
         return false;
@@ -1412,7 +1417,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         stallEvents, destinationsReached, hiddenDistance, routes: new Set(drawn.map(actor => actor.edge.id)).size,
         meanSpeed: mean('renderSpeed', drawn), meanClipSpeed: mean('clipSpeed', drawn), meanSimulationSpeed: mean('groundSpeed', active),
         footSlide: { samples: footSamples, meanMetersPerSecond: footTime ? footDistance / footTime : 0, maxMeters: maxFootSlide },
-      }, guard: guards.stats(),
+      }, guard: guards.stats(), officerWeapons: officerWeapons.stats(),
         bodies: actors.filter(actor => actor.body).length,
         ragdolls: actors.filter(actor => actor.reactor?.ragdollActive).length, visible: visible.length,
         detailed: visible.filter(actor => actor.near).length,
@@ -1439,6 +1444,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         actor.root.removeFromParent();
       }
       batch.dispose();
+      officerWeapons.dispose();
     },
   };
 }

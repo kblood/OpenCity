@@ -9,6 +9,7 @@ import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
+import { createPlayerLook } from './people/player-look.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
 import { vehicleModel } from './vehicles/catalog.js';
@@ -134,6 +135,7 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
   let recording, captureViewer, recordingTime, openingCapture = false;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
@@ -584,6 +586,7 @@ async function start() {
     combat?.dispose();
     vehicles?.dispose();
     scheduler.dispose();
+    playerLook?.dispose();
     player?.dispose();
     host.dispose();
     physics.dispose();
@@ -621,6 +624,7 @@ async function start() {
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { activities?.resetSample(); orbit.reset(); dirty = true; wake(); },
     });
+    playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
@@ -678,7 +682,7 @@ async function start() {
     const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
-      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
@@ -701,6 +705,7 @@ async function start() {
       openMap: () => navigationHud.menu.toggle(),
       pause: pauseGameplay,
       sideJobActive: () => activities?.active,
+      appearance: playerLook,
     });
     activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
@@ -848,6 +853,8 @@ async function start() {
         on: host.on,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
+          hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
         getFrameCount: () => renders,
         getStreaming: streaming,

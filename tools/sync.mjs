@@ -2,21 +2,26 @@
 // Adapted from ZombieGame's sync: mirror extensions, record hashes, check the import graph,
 // and take the MIT CharacterCreator snapshot and runtime assets from Contracts.
 //
-//   node tools/sync.mjs            copy from the sources, then write vendor.lock.json (same as --write)
+//   node tools/sync.mjs            copy GameSystems as COMMITTED at HEAD of main (git blobs, not the working tree), then
+//                                  write vendor.lock.json. Other lanes' uncommitted files in the shared gs-main worktree
+//                                  are ignored, so one lane's committed and pushed work can be locked at any time.
 //   node tools/sync.mjs --write    the same, spelled out
+//   node tools/sync.mjs --worktree copy the LIVE GameSystems files (uncommitted work included) for local iteration; never
+//                                  writes the lock. `npm run dev` and `npm run build` use this.
 //   node tools/sync.mjs --check    verify src/vendor and the synced asset folders against vendor.lock.json; needs no
 //                                  sibling checkout. When the GameSystems source is present, its drift is reported too.
 //   node tools/sync.mjs --locked   copy from the sources but never rewrite the lock: the result must match it exactly
 //                                  (tools/fetch-vendor.mjs uses this after fetching the locked commits from GitHub).
 //
 // Sources. GameSystems comes from its `main` branch only: the gs-main worktree (../temp/gs-main), else ../GameSystems.
-// GAMESYSTEMS_DIR overrides it, and the sync warns when that source is not on main. Contracts (CONTRACTS_DIR, default
+// GAMESYSTEMS_DIR overrides it, and the sync warns when that source is not on main. The lock is written only when HEAD is
+// on origin/main (pushed), because tools/fetch-vendor.mjs and CI fetch the locked commit from GitHub. Contracts (CONTRACTS_DIR, default
 // ../NightfallContractsWebXR-interaction) supplies the CharacterCreator MIT snapshot that its character-cc sync produced.
 //
 // Text files (.js, .json, ...) are copied with LF line endings, so the hashes in vendor.lock.json do not depend on the
 // checkout's core.autocrlf and a clean clone on any OS reproduces them.
 import { createHash, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -57,7 +62,9 @@ const METADATA = 'SYNCED.json';
 const argv = process.argv.slice(2);
 const check = argv.includes('--check');
 const locked = argv.includes('--locked');
-const mode = check ? 'check' : locked ? 'locked' : 'sync';
+const live = argv.includes('--worktree');
+if (live && (check || locked)) throw new Error('--worktree cannot be combined with --check or --locked');
+const mode = check ? 'check' : locked ? 'locked' : live ? 'worktree' : 'sync';
 const joinRelative = (dir, path) => join(dir, ...path.split('/'));
 const slash = path => path.split(sep).join('/');
 const sha256 = data => createHash('sha256').update(data).digest('hex');
@@ -101,7 +108,8 @@ async function listFiles(dir, { recursive = true, skip = [] } = {}) {
 
 function git(source, ...args) {
   try {
-    return execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    // trimEnd, not trim: porcelain output starts with a status column that may be a space.
+    return execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trimEnd();
   } catch {
     return null;
   }
@@ -122,7 +130,8 @@ async function sources() {
   const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
   const commit = git(gameSystems, 'rev-parse', 'HEAD');
   const warnings = [];
-  let lockable = Boolean(commit);
+  const notes = [];
+  let lockable = Boolean(commit) && !live;
   if (!locked) {
     const branch = git(gameSystems, 'rev-parse', '--abbrev-ref', 'HEAD');
     const onMain = branch === 'main'
@@ -132,15 +141,86 @@ async function sources() {
       lockable = false;
       warnings.push(`GameSystems source ${gameSystems} is on "${branch}", not main. OpenCity syncs from GameSystems main only: `
         + 'merge the branch into main first. A lane that truly needs an unmerged branch must say so in review.');
-    }
-    const dirty = git(gameSystems, 'status', '--porcelain', '--', 'extensions', 'export/vehicles', 'export/weapons');
-    if (dirty) {
+    } else if (!live && git(gameSystems, 'merge-base', '--is-ancestor', 'HEAD', 'origin/main') === null) {
       lockable = false;
-      warnings.push(`GameSystems source has uncommitted changes in synced paths, so commit ${commit?.slice(0, 7)} does not `
-        + `reproduce this vendor copy:\n${dirty.split('\n').map(line => `    ${line}`).join('\n')}`);
+      warnings.push(`GameSystems HEAD ${commit.slice(0, 7)} is not on origin/main yet. Push GameSystems main, then run npm run sync `
+        + 'again: CI and clean clones fetch the locked commit from GitHub.');
+    }
+    // Uncommitted work in the synced paths: other lanes' WIP in the shared worktree. Only the synced extensions matter.
+    const synced = new Set([...EXTENSIONS.map(name => `extensions/${name}/`), 'export/vehicles/', 'export/weapons/']);
+    const dirty = (git(gameSystems, 'status', '--porcelain', '--untracked-files=all', '--', 'extensions', 'export/vehicles', 'export/weapons') ?? '')
+      .split('\n').filter(Boolean).map(line => line.slice(3).replace(/^"|"$/g, ''))
+      .filter(path => [...synced].some(prefix => path.startsWith(prefix)));
+    if (dirty.length) {
+      const where = [...new Set(dirty.map(path => path.split('/').slice(0, 2).join('/')))].join(', ');
+      notes.push(live
+        ? `copying uncommitted GameSystems work in ${where} (this copy does not match the lock; --check will say so)`
+        : `uncommitted GameSystems work in ${where} is NOT in this copy (it is synced as committed at ${commit?.slice(0, 7)}). `
+          + 'Commit it to GameSystems main and push to lock it, or use `npm run dev` / `npm run sync -- --worktree` to try it.');
     }
   }
-  return { gameSystems, contracts, commit, warnings, lockable };
+  const reader = live || !commit ? liveReader(gameSystems) : committedReader(gameSystems, commit);
+  return { gameSystems, contracts, commit, warnings, notes, lockable, reader };
+}
+
+/** GameSystems files from the working tree (--worktree, or a source that is not a git checkout). */
+function liveReader(gameSystems) {
+  return {
+    label: 'working tree',
+    list: dir => listFiles(joinRelative(gameSystems, dir), { recursive: false, skip: [METADATA] }),
+    async readMany(paths) {
+      const contents = new Map();
+      for (const path of paths) contents.set(path, await readFile(joinRelative(gameSystems, path)));
+      return contents;
+    },
+  };
+}
+
+/** GameSystems files as committed at `rev`: git blobs, untouched by the working tree, core.autocrlf or other lanes' WIP. */
+function committedReader(gameSystems, rev) {
+  const run = (args, input) => {
+    const result = spawnSync('git', ['-C', gameSystems, ...args], { input, maxBuffer: 1 << 30 });
+    if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr?.toString().trim()}`);
+    return result.stdout;
+  };
+  return {
+    label: `commit ${rev.slice(0, 7)}`,
+    async list(dir) {
+      const files = [];
+      for (const entry of run(['ls-tree', '-z', rev, '--', `${dir}/`]).toString('utf8').split('\0').filter(Boolean)) {
+        const [meta, path] = entry.split('\t');
+        const [mode, type] = meta.split(' ');
+        const name = path.slice(dir.length + 1);
+        if (type !== 'blob' || name === METADATA) continue;
+        if (mode === '120000') throw new Error(`Expected a regular file, found a symlink: ${path} at ${rev.slice(0, 7)}`);
+        files.push(name);
+      }
+      return files.sort();
+    },
+    async readMany(paths) {
+      // One `git cat-file --batch` for every path: "<sha> blob <size>\n<bytes>\n" per object, "<name> missing\n" if absent.
+      const out = run(['cat-file', '--batch'], paths.map(path => `${rev}:${path}\n`).join(''));
+      const contents = new Map();
+      let at = 0;
+      for (const path of paths) {
+        const end = out.indexOf(10, at);
+        const header = out.subarray(at, end).toString('utf8');
+        if (header.endsWith(' missing')) {
+          throw Object.assign(new Error(`${path} is not committed at GameSystems ${rev.slice(0, 7)}`), { code: 'ENOENT', path });
+        }
+        const size = Number(header.split(' ')[2]);
+        contents.set(path, out.subarray(end + 1, end + 1 + size));
+        at = end + 1 + size + 1;
+      }
+      return contents;
+    },
+  };
+}
+
+/** Read `files` under `dir` (GameSystems-relative) through the reader, LF-normalised, keyed by the name inside `dir`. */
+async function readSource(reader, dir, files) {
+  const blobs = await reader.readMany(files.map(file => `${dir}/${file}`));
+  return new Map(files.map(file => [file, normalise(file, blobs.get(`${dir}/${file}`))]));
 }
 
 async function assertOwned(path, roots) {
@@ -163,7 +243,7 @@ async function readContents(from, files) {
 }
 
 /** Every copy the sync makes: { name, key, to, files, skip, contents, extension?, commit? }. */
-async function plan({ gameSystems, contracts, commit: rev }) {
+async function plan({ gameSystems, contracts, commit: rev, reader }) {
   const roots = [gameSystems, contracts];
   const copies = [];
   for (const name of EXTENSIONS) {
@@ -171,14 +251,17 @@ async function plan({ gameSystems, contracts, commit: rev }) {
     const to = join(extensions, name);
     const skip = name === 'character-cc' ? ['vendor', 'assets', METADATA] : [METADATA];
     await assertOwned(to, roots);
-    const files = await listFiles(from, { recursive: false, skip: [METADATA] });
-    if (!files.length) throw new Error(`GameSystems extension is missing or empty: ${from}`);
+    const files = await reader.list(`extensions/${name}`);
+    if (!files.length) {
+      throw new Error(`GameSystems extension "${name}" is missing or empty in ${reader.label} of ${gameSystems}. `
+        + 'Commit it to GameSystems main and push (or try it with --worktree).');
+    }
     for (const file of REQUIRED_FILES[name] ?? []) {
       if (!files.includes(file)) {
-        throw new Error(`Missing ${file} in ${from}: that GameSystems source predates what the game needs. Sync from GameSystems main.`);
+        throw new Error(`Missing ${file} in ${from} (${reader.label}): that GameSystems source predates what the game needs. Sync from GameSystems main.`);
       }
     }
-    const contents = await readContents(from, files);
+    const contents = await readSource(reader, `extensions/${name}`, files);
     const commit = (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', `extensions/${name}`)) || rev;
     contents.set(METADATA, Buffer.from(JSON.stringify({
       source: `GameSystems/extensions/${name}`,
@@ -202,7 +285,7 @@ async function plan({ gameSystems, contracts, commit: rev }) {
     const id = file.replace(/.glb$/, '');
     const rules = vehicleSplitRules[id];
     if (!rules) throw new Error(`No vehicle split rules for ${file}`);
-    glbContents.set(file, Buffer.from(splitVehicle(await readFile(joinRelative(vehicles, file)), rules).buffer));
+    glbContents.set(file, Buffer.from(splitVehicle((await reader.readMany([`export/vehicles/${file}`])).get(`export/vehicles/${file}`), rules).buffer));
   }
   const sidecars = [...VEHICLE_FILES.filter(file => file.endsWith('.json')), ...ANCHOR_FILES].sort();
   const vehicleCommit = (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'export/vehicles')) || rev;
@@ -210,22 +293,21 @@ async function plan({ gameSystems, contracts, commit: rev }) {
     { name: 'Vehicle visual assets', key: rel(vehicleAssets), commit: vehicleCommit, to: vehicleAssets, files: glbFiles,
       contents: glbContents, origin: 'GameSystems/export/vehicles (split by tools/vehicle-rig)' },
     { name: 'Vehicle sidecars', key: rel(vehicleSpecs), commit: vehicleCommit, to: vehicleSpecs, files: sidecars,
-      contents: await readContents(vehicles, sidecars), origin: 'GameSystems/export/vehicles' },
+      contents: await readSource(reader, 'export/vehicles', sidecars), origin: 'GameSystems/export/vehicles' },
   );
 
   // Weapon models and the attachment library (W2). The catalog travels with the weapons extension; the GLBs are served.
   // validation.json is the manifest of built models and their sockets; the view loads only what it lists, at LOD0.
-  const weapons = join(gameSystems, 'export', 'weapons');
   const weaponAssets = join(root, 'public', 'weapon-assets');
   await assertOwned(weaponAssets, roots);
-  const weaponFiles = (await listFiles(weapons, { recursive: false }))
+  const weaponFiles = (await reader.list('export/weapons'))
     .filter(file => file.endsWith('.glb') && !file.endsWith('_lod1.glb') || file === 'validation.json');
   if (!weaponFiles.includes('validation.json') || !weaponFiles.includes('attachments.glb')) {
-    throw new Error(`GameSystems weapon export missing at ${weapons}. Sync from GameSystems main.`);
+    throw new Error(`GameSystems weapon export missing in export/weapons (${reader.label}). Sync from GameSystems main.`);
   }
   const weaponCommit = (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'export/weapons')) || rev;
   copies.push({ name: 'Weapon models', key: rel(weaponAssets), commit: weaponCommit, to: weaponAssets, files: weaponFiles,
-    contents: await readContents(weapons, weaponFiles), origin: 'GameSystems/export/weapons' });
+    contents: await readSource(reader, 'export/weapons', weaponFiles), origin: 'GameSystems/export/weapons' });
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
   const cc = join(character, 'vendor', 'cc');
@@ -423,6 +505,7 @@ async function runCheck() {
   try {
     const found = await sources();
     for (const warning of found.warnings) console.warn(`check: warning: ${warning}`);
+    for (const note of found.notes) console.log(`check: note: ${note}`);
     const fresh = buildLock(await plan(found), found);
     const differ = [];
     for (const group of ['extensions', 'copies']) {
@@ -431,8 +514,8 @@ async function runCheck() {
       }
     }
     drift = differ.length
-      ? ` NOTICE: the source checkouts differ from the lock in ${differ.join(', ')}; run npm run sync and commit vendor.lock.json.`
-      : ' The source checkouts match the lock.';
+      ? ` NOTICE: committed GameSystems ${found.commit?.slice(0, 7)} differs from the lock in ${differ.join(', ')}; run npm run sync and commit vendor.lock.json.`
+      : ` Committed GameSystems ${found.commit?.slice(0, 7)} matches the lock.`;
   } catch (error) {
     drift = ` (no source checkout to compare: ${error.code === 'ENOENT' ? 'not found' : error.message})`;
   }
@@ -460,6 +543,7 @@ async function runSync() {
     return;
   }
   for (const warning of found.warnings) console.warn(`${mode}: warning: ${warning}`);
+  for (const note of found.notes) console.log(`${mode}: note: ${note}`);
   const copies = await plan(found);
   const planned = new Map(copies.flatMap(({ to, contents }) => [...contents.keys()].map(file => [joinRelative(to, file), contents.get(file)])));
   const used = await checkImportGraph(planned, EXTENSIONS);
@@ -476,9 +560,12 @@ async function runSync() {
     const problems = await verifyAgainstLock(expected);
     for (const problem of problems) console.error(`locked: ${problem}`);
     if (problems.length) throw new Error('the fetched sources do not reproduce vendor.lock.json (see above)');
+  } else if (live) {
+    console.log('worktree: live GameSystems files copied for local iteration; vendor.lock.json is untouched. '
+      + 'Lock committed work with `npm run sync`.');
   } else if (!found.lockable) {
-    console.warn('sync: vendor.lock.json was NOT updated: the GameSystems source is not committed GameSystems main (see the '
-      + 'warnings above). This vendor copy is for local iteration only; `--check` fails until a sync from clean main.');
+    console.warn('sync: vendor.lock.json was NOT updated: GameSystems HEAD is not pushed GameSystems main (see the warnings '
+      + 'above). This vendor copy is for local iteration only; `--check` fails until the lock is rewritten.');
   } else {
     const text = JSON.stringify(lock, null, 2) + '\n';
     const old = await optional(readFile(lockPath, 'utf8'), null);

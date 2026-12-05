@@ -1,0 +1,25 @@
+# LOW TIDE 93.9 - lo-fi hip hop instrumental. Original prompts, no artists/songs referenced.
+id: lofi
+name: "Low Tide 93.9"
+tagline: "Slow beats for stuck traffic and long red lights."
+identity: >
+  Dusty drums, warm Rhodes chords, vinyl crackle and a lazy swing. Pure instrumental,
+  made for late commutes and rainy windshields.
+genre_tags: [lo-fi hip hop, chillhop, instrumental, dusty drums, warm Rhodes electric piano, vinyl crackle, mellow bass, no vocals]
+tempo_bpm: 78
+mood: mellow, cozy, nostalgic
+duration: 110
+takes: 2
+tracks:
+  - id: red_light_rain
+    title: "Red Light Rain"
+    instrumental: true
+    tags: [soft jazzy chords, rain ambience, laid-back swing]
+    tempo_bpm: 76
+    mood: rainy, calm
+  - id: corner_store_sunrise
+    title: "Corner Store Sunrise"
+    instrumental: true
+    tags: [muted guitar, light shaker, gentle bassline, hazy morning]
+    tempo_bpm: 84
+    mood: warm, hopeful

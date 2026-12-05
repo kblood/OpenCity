@@ -1,0 +1,7 @@
+/.venv/
+/models/
+/src/
+/raw*/
+/output*/
+/logs/
+/review*.md
