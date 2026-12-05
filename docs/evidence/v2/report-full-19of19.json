@@ -1,0 +1,3540 @@
+{
+ "started": "2026-12-05T14:30:35.890Z",
+ "errors": [],
+ "scenarios": {
+  "verbs-HIGH": {
+   "ids": [
+    "pedestrian-1",
+    "pedestrian-2",
+    "pedestrian-3"
+   ],
+   "interactions": [
+    {
+     "t": 20.9503,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "nod",
+     "state": "neutral",
+     "reason": "greet score 0.49",
+     "report": null
+    },
+    {
+     "t": 23.485799999999998,
+     "verb": "compliment",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "smile",
+     "state": "friendly",
+     "reason": "compliment score 0.63",
+     "report": null
+    },
+    {
+     "t": 26.187900000000003,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.57 after 0 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 28.49,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "threaten",
+     "state": "hostile",
+     "reason": "escalation 1.08 after 1 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 30.9252,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "fight",
+     "state": "hostile",
+     "reason": "escalation 1.45 after 2 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 33.5607,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Young man",
+     "outcome": "smile",
+     "state": "friendly",
+     "reason": "greet score 0.66",
+     "report": null
+    },
+    {
+     "t": 36.0465,
+     "verb": "compliment",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "compliment score -0.12",
+     "report": null
+    },
+    {
+     "t": 38.4315,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "fight",
+     "state": "hostile",
+     "reason": "escalation 1.68 after 3 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 40.9669,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "fight",
+     "state": "hostile",
+     "reason": "escalation 1.84 after 3 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 43.3355,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "fight",
+     "state": "hostile",
+     "reason": "escalation 2.01 after 3 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 47.172,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Woman",
+     "outcome": "nod",
+     "state": "neutral",
+     "reason": "greet score 0.51",
+     "report": null
+    },
+    {
+     "t": 49.674099999999996,
+     "verb": "compliment",
+     "inVehicle": false,
+     "target": "Woman",
+     "outcome": "smile",
+     "state": "friendly",
+     "reason": "compliment score 0.56",
+     "report": null
+    },
+    {
+     "t": 52.092800000000004,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.58 after 0 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 54.461400000000005,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Woman",
+     "outcome": "threaten",
+     "state": "hostile",
+     "reason": "escalation 0.83 after 1 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 56.8301,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Woman",
+     "outcome": "fight",
+     "state": "hostile",
+     "reason": "escalation 1.26 after 2 earlier insult(s)",
+     "report": null
+    }
+   ],
+   "log": [
+    {
+     "t": 24.4,
+     "id": 4,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hi there.",
+     "voice": "f_young",
+     "line": "f_young/greeting/l02",
+     "audio": true,
+     "distance": 2.4,
+     "gain": 1,
+     "why": "smile"
+    },
+    {
+     "t": 24.92,
+     "id": 5,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 5.5,
+     "gain": 0.86,
+     "why": "pair7b"
+    },
+    {
+     "t": 25.37,
+     "id": 6,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "following_suspicion",
+     "requested": "following_suspicion",
+     "text": "Why are you following me?",
+     "voice": "f_young",
+     "line": "f_young/following_suspicion/l01",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "followed"
+    },
+    {
+     "t": 26.19,
+     "id": 7,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it, slowpoke.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 27.09,
+     "id": 8,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Excuse me?",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l02",
+     "audio": true,
+     "distance": 2.4,
+     "gain": 1,
+     "why": "retort"
+    },
+    {
+     "t": 28.49,
+     "id": 9,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Nice outfit. Lose a bet?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 28.79,
+     "id": 10,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 6.1,
+     "gain": 0.81,
+     "why": "pair2a"
+    },
+    {
+     "t": 29.09,
+     "id": 11,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "Back off. Now.",
+     "voice": "f_young",
+     "line": "f_young/threaten/l02",
+     "audio": true,
+     "distance": 2.4,
+     "gain": 1,
+     "why": "threaten"
+    },
+    {
+     "t": 29.81,
+     "id": 12,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "I am calling the police.",
+     "voice": "m_young",
+     "line": "m_young/call_police/l02",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "followed"
+    },
+    {
+     "t": 30.93,
+     "id": 13,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it, slowpoke.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 33.56,
+     "id": 14,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "How's it going?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 34.19,
+     "id": 15,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "I will have to try it.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair02_b",
+     "audio": true,
+     "distance": 5.5,
+     "gain": 0.86,
+     "why": "pair2b"
+    },
+    {
+     "t": 36.05,
+     "id": 16,
+     "speaker": "You",
+     "key": "player",
+     "category": "compliment",
+     "requested": "compliment",
+     "text": "Nice jacket.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "compliment"
+    },
+    {
+     "t": 36.08,
+     "id": 17,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "comment_player",
+     "requested": "comment_player",
+     "text": "Hey there.",
+     "voice": "f_young",
+     "line": "f_young/comment_player/l01",
+     "audio": true,
+     "distance": 1,
+     "gain": 1,
+     "why": "comment"
+    },
+    {
+     "t": 36.88,
+     "id": 18,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Say that again, I dare you.",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l03",
+     "audio": true,
+     "distance": 1,
+     "gain": 1,
+     "why": "retort"
+    },
+    {
+     "t": 38.43,
+     "id": 19,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it, slowpoke.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 39.18,
+     "id": 20,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "You want trouble? Keep walking.",
+     "voice": "f_young",
+     "line": "f_young/threaten/l01",
+     "audio": true,
+     "distance": 1,
+     "gain": 1,
+     "why": "fight"
+    },
+    {
+     "t": 40.97,
+     "id": 21,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Out of my way.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 43.34,
+     "id": 22,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Out of my way.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 44,
+     "id": 23,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "Back off. Now.",
+     "voice": "f_young",
+     "line": "f_young/threaten/l02",
+     "audio": true,
+     "distance": 1,
+     "gain": 1,
+     "why": "fight"
+    },
+    {
+     "t": 47.09,
+     "id": 24,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Morning.",
+     "voice": "m_young",
+     "line": "m_young/greeting/l03",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "presence"
+    },
+    {
+     "t": 47.17,
+     "id": 25,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hi.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 48.07,
+     "id": 26,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hello.",
+     "voice": "f_young",
+     "line": "f_young/greeting/l01",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "nod"
+    },
+    {
+     "t": 49.67,
+     "id": 27,
+     "speaker": "You",
+     "key": "player",
+     "category": "compliment",
+     "requested": "compliment",
+     "text": "Great hat.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "compliment"
+    },
+    {
+     "t": 51.28,
+     "id": 28,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hi there.",
+     "voice": "m_young",
+     "line": "m_young/greeting/l02",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "presence"
+    },
+    {
+     "t": 52.09,
+     "id": 29,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "What are you staring at?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 52.88,
+     "id": 30,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Watch your mouth.",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l01",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "retort"
+    },
+    {
+     "t": 54.46,
+     "id": 31,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "What are you staring at?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 55.08,
+     "id": 32,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "You want trouble? Keep walking.",
+     "voice": "f_young",
+     "line": "f_young/threaten/l01",
+     "audio": true,
+     "distance": 3.1,
+     "gain": 1,
+     "why": "threaten"
+    },
+    {
+     "t": 56.83,
+     "id": 33,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "What are you staring at?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    }
+   ],
+   "shots": [
+    "high-verb-0-greet-0.jpg",
+    "high-verb-0-compliment-1.jpg",
+    "high-verb-0-insult-2.jpg",
+    "high-verb-0-insult-3.jpg",
+    "high-verb-0-insult-4.jpg",
+    "high-verb-1-greet-5.jpg",
+    "high-verb-1-compliment-6.jpg",
+    "high-verb-1-insult-7.jpg",
+    "high-verb-1-insult-8.jpg",
+    "high-verb-1-insult-9.jpg",
+    "high-verb-2-greet-10.jpg",
+    "high-verb-2-compliment-11.jpg",
+    "high-verb-2-insult-12.jpg",
+    "high-verb-2-insult-13.jpg",
+    "high-verb-2-insult-14.jpg"
+   ],
+   "people": [
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "hostile",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0.28,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0.22
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "hostile",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0.45,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0.58
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0.05,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  },
+  "conversation": {
+   "ids": [
+    "pedestrian-1",
+    "pedestrian-2"
+   ],
+   "warned": {
+    "t": 27.4024,
+    "event": "mind_your_business",
+    "by": "Young man"
+   },
+   "left": {
+    "t": 32.4066,
+    "event": "leave",
+    "by": "Young man"
+   },
+   "shots": [
+    "conversation-far.jpg",
+    "conversation-overheard.jpg",
+    "conversation-mind-your-business.jpg"
+   ],
+   "log": [
+    {
+     "t": 14.54,
+     "id": 1,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair7a"
+    },
+    {
+     "t": 18.51,
+     "id": 2,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 11.2,
+     "gain": 0.16,
+     "why": "pair8a"
+    },
+    {
+     "t": 21.8,
+     "id": 3,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 9.6,
+     "gain": 0.35,
+     "why": "pair7b"
+    },
+    {
+     "t": 22.7,
+     "id": 4,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "I will have to try it.",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair02_b",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 0.99,
+     "why": "pair8b"
+    },
+    {
+     "t": 25.52,
+     "id": 5,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 10.3,
+     "gain": 0.26,
+     "why": "pair2a"
+    },
+    {
+     "t": 25.9,
+     "id": 6,
+     "speaker": "Man",
+     "key": "ppedestrian-19",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 13.9,
+     "gain": 0,
+     "why": "pair1a"
+    },
+    {
+     "t": 26.4,
+     "id": 7,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Traffic was terrible this morning.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_a",
+     "audio": true,
+     "distance": 3.5,
+     "gain": 0.99,
+     "why": "pair3a"
+    },
+    {
+     "t": 27.4,
+     "id": 8,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "mind_your_business",
+     "requested": "mind_your_business",
+     "text": "Can we help you with something?",
+     "voice": "m_young",
+     "line": "m_young/mind_your_business/l02",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 1,
+     "why": "eavesdrop"
+    },
+    {
+     "t": 29.9,
+     "id": 9,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 0.99,
+     "why": "pair3b"
+    },
+    {
+     "t": 30.1,
+     "id": 10,
+     "speaker": "Man",
+     "key": "ppedestrian-20",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Missed it. Was it any good?",
+     "voice": "m_adult",
+     "line": "m_adult/smalltalk/pair01_b",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair1b"
+    },
+    {
+     "t": 31.01,
+     "id": 11,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "I will have to try it.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair02_b",
+     "audio": true,
+     "distance": 9.2,
+     "gain": 0.4,
+     "why": "pair2b"
+    }
+   ]
+  },
+  "follow": {
+   "target": "pedestrian-38",
+   "phases": [
+    {
+     "t": 36.143,
+     "follow": "glance",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 39.445699999999995,
+     "follow": "uneasy",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 43.9495,
+     "follow": "react",
+     "action": "confront",
+     "by": "Young man"
+    }
+   ],
+   "shots": [
+    "follow-glance.jpg",
+    "follow-uneasy.jpg",
+    "follow-react.jpg",
+    "follow-after.jpg"
+   ],
+   "log": [
+    {
+     "t": 39.45,
+     "id": 15,
+     "speaker": "Young man",
+     "key": "ppedestrian-38",
+     "category": "following_suspicion",
+     "requested": "following_suspicion",
+     "text": "Why are you following me?",
+     "voice": "m_young",
+     "line": "m_young/following_suspicion/l01",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 1,
+     "why": "followed"
+    }
+   ]
+  },
+  "carYell": {
+   "yells": [
+    {
+     "t": 48.8369,
+     "verb": "greet",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "ignore",
+     "state": "neutral",
+     "reason": "greet score 0.38",
+     "report": null
+    },
+    {
+     "t": 51.0387,
+     "verb": "insult",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.75 after 0 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 53.2406,
+     "verb": "insult",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "threaten",
+     "state": "hostile",
+     "reason": "escalation 1.26 after 1 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 55.4423,
+     "verb": "compliment",
+     "inVehicle": true,
+     "target": "Young woman",
+     "outcome": "smile",
+     "state": "friendly",
+     "reason": "compliment score 0.58",
+     "report": null
+    }
+   ],
+   "log": [
+    {
+     "t": 48.25,
+     "id": 18,
+     "speaker": "Woman",
+     "key": "ppedestrian-37",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 12.1,
+     "gain": 0.08,
+     "why": "pair1a"
+    },
+    {
+     "t": 48.84,
+     "id": 19,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Morning!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 51.04,
+     "id": 20,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 51.06,
+     "id": 21,
+     "speaker": "Woman",
+     "key": "ppedestrian-27",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Excuse me?",
+     "voice": "f_adult",
+     "line": "f_adult/insult_reply/l02",
+     "audio": true,
+     "distance": 12,
+     "gain": 0.63,
+     "why": "yell"
+    },
+    {
+     "t": 52.46,
+     "id": 22,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Missed it. Was it any good?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_b",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair1b"
+    },
+    {
+     "t": 53.24,
+     "id": 23,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 53.86,
+     "id": 24,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "Back off. Now.",
+     "voice": "m_young",
+     "line": "m_young/threaten/l02",
+     "audio": true,
+     "distance": 8.3,
+     "gain": 0.85,
+     "why": "threaten"
+    },
+    {
+     "t": 55.44,
+     "id": 25,
+     "speaker": "You",
+     "key": "player",
+     "category": "compliment",
+     "requested": "compliment",
+     "text": "Nice day for it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "compliment"
+    },
+    {
+     "t": 55.46,
+     "id": 26,
+     "speaker": "Woman",
+     "key": "ppedestrian-27",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Watch your mouth.",
+     "voice": "f_adult",
+     "line": "f_adult/insult_reply/l01",
+     "audio": true,
+     "distance": 6.3,
+     "gain": 0.94,
+     "why": "yell"
+    },
+    {
+     "t": 56.04,
+     "id": 27,
+     "speaker": "Young woman",
+     "key": "ppedestrian-35",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Morning.",
+     "voice": "f_adult",
+     "line": "f_adult/greeting/l03",
+     "audio": true,
+     "distance": 5.5,
+     "gain": 0.94,
+     "why": "smile"
+    },
+    {
+     "t": 56.64,
+     "id": 28,
+     "speaker": "Woman",
+     "key": "ppedestrian-37",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 12.1,
+     "gain": 0.08,
+     "why": "pair4a"
+    }
+   ],
+   "shots": [
+    "car-greet.jpg",
+    "car-insult.jpg",
+    "car-insult2.jpg",
+    "car-compliment.jpg"
+   ]
+  },
+  "armedWalk": {
+   "unarmed": {
+    "log": [
+     {
+      "t": 60.85,
+      "id": 29,
+      "speaker": "Woman",
+      "key": "ppedestrian-3",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "If the landlord ever calls back.",
+      "voice": "f_adult",
+      "line": "f_adult/smalltalk/pair04_b",
+      "audio": true,
+      "distance": 13.3,
+      "gain": 0.01,
+      "why": "pair4b"
+     },
+     {
+      "t": 62.65,
+      "id": 30,
+      "speaker": "Young woman",
+      "key": "ppedestrian-35",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "Traffic was terrible this morning.",
+      "voice": "f_adult",
+      "line": "f_adult/smalltalk/pair03_a",
+      "audio": true,
+      "distance": 0.9,
+      "gain": 1,
+      "why": "pair3a"
+     }
+    ],
+    "shot": "walk-unarmed.jpg",
+    "weapon": "fists"
+   },
+   "armed": {
+    "log": [
+     {
+      "t": 69.95,
+      "id": 33,
+      "speaker": "Woman",
+      "key": "ppedestrian-17",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "The new bakery on the corner is great.",
+      "voice": "f_old",
+      "line": "f_old/smalltalk/pair02_a",
+      "audio": true,
+      "distance": 8.9,
+      "gain": 0.44,
+      "why": "pair6a"
+     },
+     {
+      "t": 72.14,
+      "id": 34,
+      "speaker": "Young woman",
+      "key": "ppedestrian-35",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "Did you catch the game last night?",
+      "voice": "f_adult",
+      "line": "f_adult/smalltalk/pair01_a",
+      "audio": true,
+      "distance": 9,
+      "gain": 0.43,
+      "why": "pair6a"
+     }
+    ],
+    "shot": "walk-armed.jpg",
+    "weapon": "kestrel"
+   }
+  },
+  "gunfire": {
+   "log": [
+    {
+     "t": 75.74,
+     "id": 35,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Run! Run!",
+     "voice": "m_young",
+     "line": "m_young/gunfire_panic/l02",
+     "audio": true,
+     "distance": 12.3,
+     "gain": 0.87,
+     "why": "aim"
+    },
+    {
+     "t": 76.56,
+     "id": 36,
+     "speaker": "Older woman",
+     "key": "ppedestrian-25",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Gun! Get down!",
+     "voice": "f_old",
+     "line": "f_old/gunfire_panic/l01",
+     "audio": true,
+     "distance": 33,
+     "gain": 0.2,
+     "why": "gunshot"
+    },
+    {
+     "t": 77.14,
+     "id": 37,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "flee",
+     "requested": "flee",
+     "text": "Get away from me!",
+     "voice": "m_young",
+     "line": "m_young/flee/l01",
+     "audio": true,
+     "distance": 12.3,
+     "gain": 0.72,
+     "why": "weapon"
+    },
+    {
+     "t": 77.49,
+     "id": 38,
+     "speaker": "Man",
+     "key": "ppedestrian-42",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "I am calling the police.",
+     "voice": "m_adult",
+     "line": "m_adult/call_police/l02",
+     "audio": true,
+     "distance": 27.8,
+     "gain": 0.02,
+     "why": "gunshot"
+    }
+   ],
+   "shots": [
+    "gunfire-panic.jpg",
+    "gunfire-call-police.jpg"
+   ],
+   "wanted": {
+    "stars": 1,
+    "heat": 45
+   }
+  },
+  "verbs-MEDIUM": {
+   "ids": [
+    "pedestrian-1",
+    "pedestrian-2",
+    "pedestrian-3"
+   ],
+   "interactions": [
+    {
+     "t": 19.659599999999998,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "nod",
+     "state": "neutral",
+     "reason": "greet score 0.51",
+     "report": null
+    },
+    {
+     "t": 22.345299999999998,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.59 after 0 earlier insult(s)",
+     "report": null
+    }
+   ],
+   "log": [
+    {
+     "t": 16.64,
+     "id": 1,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Traffic was terrible this morning.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair03_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair3a"
+    },
+    {
+     "t": 19.66,
+     "id": 2,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "How's it going?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 22.35,
+     "id": 3,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Nice outfit. Lose a bet?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 23.1,
+     "id": 4,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Excuse me?",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l02",
+     "audio": true,
+     "distance": 2.4,
+     "gain": 1,
+     "why": "retort"
+    },
+    {
+     "t": 24.58,
+     "id": 5,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 5.5,
+     "gain": 0.86,
+     "why": "pair3b"
+    }
+   ],
+   "shots": [
+    "medium-verb-0-greet-0.jpg"
+   ],
+   "people": [
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "annoyed",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0.26,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0.23
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "glance",
+     "followScore": 7.2,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "glance",
+     "followScore": 7.2,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  },
+  "verbs-LOW": {
+   "ids": [
+    "pedestrian-1",
+    "pedestrian-2",
+    "pedestrian-3"
+   ],
+   "interactions": [
+    {
+     "t": 33.7742,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "nod",
+     "state": "neutral",
+     "reason": "greet score 0.41",
+     "report": null
+    },
+    {
+     "t": 37.343900000000005,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.57 after 0 earlier insult(s)",
+     "report": null
+    }
+   ],
+   "log": [
+    {
+     "t": 33.77,
+     "id": 1,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hey there.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 37.34,
+     "id": 2,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "What are you staring at?",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 38.23,
+     "id": 3,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Excuse me?",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l02",
+     "audio": true,
+     "distance": 2.4,
+     "gain": 1,
+     "why": "retort"
+    }
+   ],
+   "shots": [
+    "low-verb-0-greet-0.jpg"
+   ],
+   "people": [
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "annoyed",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0.26,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0.23
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "glance",
+     "followScore": 8.3,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  },
+  "verbs-MINIMAL": {
+   "ids": [
+    "pedestrian-1",
+    "pedestrian-2",
+    "pedestrian-3"
+   ],
+   "interactions": [
+    {
+     "t": 38.221599999999995,
+     "verb": "greet",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "nod",
+     "state": "neutral",
+     "reason": "greet score 0.40",
+     "report": null
+    },
+    {
+     "t": 43.2924,
+     "verb": "insult",
+     "inVehicle": false,
+     "target": "Young woman",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.58 after 0 earlier insult(s)",
+     "report": null
+    }
+   ],
+   "log": [
+    {
+     "t": 38.22,
+     "id": 1,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Afternoon.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 43.29,
+     "id": 2,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Out of my way.",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 44.54,
+     "id": 3,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Say that again, I dare you.",
+     "voice": "f_young",
+     "line": "f_young/insult_reply/l03",
+     "audio": true,
+     "distance": 2.5,
+     "gain": 1,
+     "why": "retort"
+    }
+   ],
+   "shots": [
+    "minimal-verb-0-greet-0.jpg"
+   ],
+   "people": [
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "annoyed",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0.32,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0.29
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.01,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.03,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  }
+ },
+ "tiers": {
+  "HIGH": {
+   "ticks": 367,
+   "people": 28,
+   "perceivers": 28,
+   "notices": 55,
+   "verbs": 15,
+   "conversations": 3,
+   "warned": 0,
+   "follows": 6,
+   "initiatives": 1,
+   "reports": 1,
+   "nearMisses": 0,
+   "ms": 155.10000085830688,
+   "maxMs": 5,
+   "time": 59.4155,
+   "tier": "HIGH",
+   "records": 39,
+   "barks": {
+    "requested": 66,
+    "started": 33,
+    "ended": 33,
+    "preempted": 0,
+    "rejected": {
+     "cooldown": 3,
+     "range": 24,
+     "speaker-cooldown": 6
+    },
+    "active": 0,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 15,
+    "evicted": 0,
+    "hits": 3,
+    "misses": 15,
+    "late": 1,
+    "failed": 0,
+    "played": 17,
+    "cached": 15,
+    "bytes": 3642968,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 367,
+    "visits": 8808,
+    "checks": 9061,
+    "rays": 754,
+    "deferred": 0,
+    "notices": 55,
+    "emitted": 10,
+    "dropped": 0,
+    "perceivers": 28,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [
+    {
+     "speaker": "You",
+     "text": "What are you staring at?"
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "MEDIUM": {
+   "ticks": 38,
+   "people": 14,
+   "perceivers": 14,
+   "notices": 7,
+   "verbs": 2,
+   "conversations": 1,
+   "warned": 0,
+   "follows": 2,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 19.49999976158142,
+   "maxMs": 1.6000001430511475,
+   "time": 24.6304,
+   "tier": "MEDIUM",
+   "records": 20,
+   "barks": {
+    "requested": 6,
+    "started": 5,
+    "ended": 4,
+    "preempted": 0,
+    "rejected": {
+     "cooldown": 1
+    },
+    "active": 1,
+    "pending": 0,
+    "limit": 3
+   },
+   "audio": {
+    "decoded": 2,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 3,
+    "late": 1,
+    "failed": 0,
+    "played": 1,
+    "cached": 2,
+    "bytes": 588688,
+    "loading": 1,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 38,
+    "visits": 518,
+    "checks": 532,
+    "rays": 85,
+    "deferred": 0,
+    "notices": 7,
+    "emitted": 2,
+    "dropped": 0,
+    "perceivers": 14,
+    "live": 1,
+    "tier": "mid"
+   },
+   "captions": [
+    {
+     "speaker": "You",
+     "text": "Nice outfit. Lose a bet?"
+    },
+    {
+     "speaker": "Young woman",
+     "text": "Excuse me?"
+    },
+    {
+     "speaker": "Young woman",
+     "text": "It always is on Mondays."
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "LOW": {
+   "ticks": 37,
+   "people": 9,
+   "perceivers": 9,
+   "notices": 6,
+   "verbs": 2,
+   "conversations": 1,
+   "warned": 0,
+   "follows": 1,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 17.80000066757202,
+   "maxMs": 1.3999998569488525,
+   "time": 39.812599999999996,
+   "tier": "LOW",
+   "records": 12,
+   "barks": {
+    "requested": 6,
+    "started": 3,
+    "ended": 3,
+    "preempted": 0,
+    "rejected": {
+     "range": 2,
+     "cooldown": 1
+    },
+    "active": 0,
+    "pending": 0,
+    "limit": 2
+   },
+   "audio": {
+    "decoded": 1,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 1,
+    "late": 0,
+    "failed": 0,
+    "played": 1,
+    "cached": 1,
+    "bytes": 189996,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 37,
+    "visits": 321,
+    "checks": 330,
+    "rays": 38,
+    "deferred": 0,
+    "notices": 6,
+    "emitted": 2,
+    "dropped": 0,
+    "perceivers": 9,
+    "live": 1,
+    "tier": "low"
+   },
+   "captions": [
+    {
+     "speaker": "You",
+     "text": "What are you staring at?"
+    },
+    {
+     "speaker": "Young woman",
+     "text": "Excuse me?"
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "MINIMAL": {
+   "ticks": 12,
+   "people": 5,
+   "perceivers": 5,
+   "notices": 4,
+   "verbs": 2,
+   "conversations": 0,
+   "warned": 0,
+   "follows": 0,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 6.700000047683716,
+   "maxMs": 1.3000001907348633,
+   "time": 47.996300000000005,
+   "tier": "MINIMAL",
+   "records": 6,
+   "barks": {
+    "requested": 4,
+    "started": 3,
+    "ended": 1,
+    "preempted": 0,
+    "rejected": {
+     "cooldown": 1
+    },
+    "active": 2,
+    "pending": 0,
+    "limit": 1
+   },
+   "audio": {
+    "decoded": 1,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 1,
+    "late": 1,
+    "failed": 0,
+    "played": 0,
+    "cached": 1,
+    "bytes": 356952,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 12,
+    "visits": 61,
+    "checks": 66,
+    "rays": 9,
+    "deferred": 0,
+    "notices": 4,
+    "emitted": 2,
+    "dropped": 0,
+    "perceivers": 5,
+    "live": 2,
+    "tier": "minimal"
+   },
+   "captions": [
+    {
+     "speaker": "You",
+     "text": "Out of my way."
+    },
+    {
+     "speaker": "Young woman",
+     "text": "Say that again, I dare you."
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  }
+ },
+ "checks": [
+  {
+   "ok": true,
+   "text": "HIGH: every verb reached a faced person and got an outcome"
+  },
+  {
+   "ok": true,
+   "text": "HIGH: the player's line and a reply were barked and captioned"
+  },
+  {
+   "ok": true,
+   "text": "conversation: smalltalk lines overheard (captioned)"
+  },
+  {
+   "ok": true,
+   "text": "conversation: lingering got \"mind your business\""
+  },
+  {
+   "ok": true,
+   "text": "conversation: lingering longer broke it up (leave or confront)"
+  },
+  {
+   "ok": true,
+   "text": "follow: the walker grew uneasy (suspicious remark, faster walk)"
+  },
+  {
+   "ok": true,
+   "text": "follow: the walker reacted (confront, flee or call the police)"
+  },
+  {
+   "ok": true,
+   "text": "car yell: every key yelled from the car"
+  },
+  {
+   "ok": true,
+   "text": "car yell: a pedestrian or driver within range answered"
+  },
+  {
+   "ok": true,
+   "text": "armed walk: a weapon was drawn"
+  },
+  {
+   "ok": true,
+   "text": "armed walk: people noticed the weapon (comments, stepping aside)"
+  },
+  {
+   "ok": true,
+   "text": "gunfire: panic barks"
+  },
+  {
+   "ok": true,
+   "text": "gunfire: a witness called the police (bark at the report)"
+  },
+  {
+   "ok": true,
+   "text": "MEDIUM: every verb reached a faced person and got an outcome"
+  },
+  {
+   "ok": true,
+   "text": "MEDIUM: the player's line and a reply were barked and captioned"
+  },
+  {
+   "ok": true,
+   "text": "LOW: every verb reached a faced person and got an outcome"
+  },
+  {
+   "ok": true,
+   "text": "LOW: the player's line and a reply were barked and captioned"
+  },
+  {
+   "ok": true,
+   "text": "MINIMAL: every verb reached a faced person and got an outcome"
+  },
+  {
+   "ok": true,
+   "text": "MINIMAL: the player's line and a reply were barked and captioned"
+  }
+ ],
+ "final": {
+  "stats": {
+   "ticks": 604,
+   "people": 28,
+   "perceivers": 28,
+   "notices": 162,
+   "verbs": 4,
+   "conversations": 0,
+   "warned": 1,
+   "follows": 5,
+   "initiatives": 0,
+   "reports": 1,
+   "nearMisses": 0,
+   "ms": 214.39999866485596,
+   "maxMs": 1.7000000476837158,
+   "time": 78.5783,
+   "tier": "HIGH",
+   "records": 40,
+   "barks": {
+    "requested": 153,
+    "started": 38,
+    "ended": 37,
+    "preempted": 0,
+    "rejected": {
+     "range": 14,
+     "speaker-cooldown": 2,
+     "cooldown": 96,
+     "speaking": 3
+    },
+    "active": 1,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 30,
+    "evicted": 8,
+    "hits": 4,
+    "misses": 30,
+    "late": 1,
+    "failed": 0,
+    "played": 33,
+    "cached": 22,
+    "bytes": 6025360,
+    "loading": 0,
+    "playing": 1
+   },
+   "perception": {
+    "steps": 604,
+    "visits": 11735,
+    "checks": 11552,
+    "rays": 893,
+    "deferred": 1,
+    "notices": 162,
+    "emitted": 12,
+    "dropped": 0,
+    "perceivers": 28,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [
+    {
+     "speaker": "Young man",
+     "text": "Get away from me!"
+    },
+    {
+     "speaker": "Man",
+     "text": "I am calling the police."
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "debug": {
+   "log": [
+    {
+     "t": 14.54,
+     "id": 1,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair7a"
+    },
+    {
+     "t": 18.51,
+     "id": 2,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 11.2,
+     "gain": 0.16,
+     "why": "pair8a"
+    },
+    {
+     "t": 21.8,
+     "id": 3,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 9.6,
+     "gain": 0.35,
+     "why": "pair7b"
+    },
+    {
+     "t": 22.7,
+     "id": 4,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "I will have to try it.",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair02_b",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 0.99,
+     "why": "pair8b"
+    },
+    {
+     "t": 25.52,
+     "id": 5,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 10.3,
+     "gain": 0.26,
+     "why": "pair2a"
+    },
+    {
+     "t": 25.9,
+     "id": 6,
+     "speaker": "Man",
+     "key": "ppedestrian-19",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 13.9,
+     "gain": 0,
+     "why": "pair1a"
+    },
+    {
+     "t": 26.4,
+     "id": 7,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Traffic was terrible this morning.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair03_a",
+     "audio": true,
+     "distance": 3.5,
+     "gain": 0.99,
+     "why": "pair3a"
+    },
+    {
+     "t": 27.4,
+     "id": 8,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "mind_your_business",
+     "requested": "mind_your_business",
+     "text": "Can we help you with something?",
+     "voice": "m_young",
+     "line": "m_young/mind_your_business/l02",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 1,
+     "why": "eavesdrop"
+    },
+    {
+     "t": 29.9,
+     "id": 9,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 0.99,
+     "why": "pair3b"
+    },
+    {
+     "t": 30.1,
+     "id": 10,
+     "speaker": "Man",
+     "key": "ppedestrian-20",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Missed it. Was it any good?",
+     "voice": "m_adult",
+     "line": "m_adult/smalltalk/pair01_b",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair1b"
+    },
+    {
+     "t": 31.01,
+     "id": 11,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "I will have to try it.",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair02_b",
+     "audio": true,
+     "distance": 9.2,
+     "gain": 0.4,
+     "why": "pair2b"
+    },
+    {
+     "t": 33.41,
+     "id": 12,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 12.7,
+     "gain": 0.04,
+     "why": "pair1a"
+    },
+    {
+     "t": 37.74,
+     "id": 13,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Missed it. Was it any good?",
+     "voice": "m_young",
+     "line": "m_young/smalltalk/pair01_b",
+     "audio": true,
+     "distance": 10.8,
+     "gain": 0.2,
+     "why": "pair1b"
+    },
+    {
+     "t": 38.44,
+     "id": 14,
+     "speaker": "Young woman",
+     "key": "ppedestrian-14",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair5a"
+    },
+    {
+     "t": 39.45,
+     "id": 15,
+     "speaker": "Young man",
+     "key": "ppedestrian-38",
+     "category": "following_suspicion",
+     "requested": "following_suspicion",
+     "text": "Why are you following me?",
+     "voice": "m_young",
+     "line": "m_young/following_suspicion/l01",
+     "audio": true,
+     "distance": 3.6,
+     "gain": 1,
+     "why": "followed"
+    },
+    {
+     "t": 41.95,
+     "id": 16,
+     "speaker": "Young woman",
+     "key": "ppedestrian-1",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_young",
+     "line": "f_young/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 12.6,
+     "gain": 0.04,
+     "why": "pair4a"
+    },
+    {
+     "t": 44.65,
+     "id": 17,
+     "speaker": "Older man",
+     "key": "ppedestrian-32",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Hello.",
+     "voice": "m_old",
+     "line": "m_old/greeting/l01",
+     "audio": true,
+     "distance": 1.7,
+     "gain": 1,
+     "why": "presence"
+    },
+    {
+     "t": 48.25,
+     "id": 18,
+     "speaker": "Woman",
+     "key": "ppedestrian-37",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 12.1,
+     "gain": 0.08,
+     "why": "pair1a"
+    },
+    {
+     "t": 48.84,
+     "id": 19,
+     "speaker": "You",
+     "key": "player",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Morning!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "greet"
+    },
+    {
+     "t": 51.04,
+     "id": 20,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 51.06,
+     "id": 21,
+     "speaker": "Woman",
+     "key": "ppedestrian-27",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Excuse me?",
+     "voice": "f_adult",
+     "line": "f_adult/insult_reply/l02",
+     "audio": true,
+     "distance": 12,
+     "gain": 0.63,
+     "why": "yell"
+    },
+    {
+     "t": 52.46,
+     "id": 22,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Missed it. Was it any good?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_b",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair1b"
+    },
+    {
+     "t": 53.24,
+     "id": 23,
+     "speaker": "You",
+     "key": "player",
+     "category": "insult",
+     "requested": "insult",
+     "text": "Move it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "insult"
+    },
+    {
+     "t": 53.86,
+     "id": 24,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "threaten",
+     "requested": "threaten",
+     "text": "Back off. Now.",
+     "voice": "m_young",
+     "line": "m_young/threaten/l02",
+     "audio": true,
+     "distance": 8.3,
+     "gain": 0.85,
+     "why": "threaten"
+    },
+    {
+     "t": 55.44,
+     "id": 25,
+     "speaker": "You",
+     "key": "player",
+     "category": "compliment",
+     "requested": "compliment",
+     "text": "Nice day for it!",
+     "voice": null,
+     "line": null,
+     "audio": false,
+     "distance": 0,
+     "gain": 1,
+     "why": "compliment"
+    },
+    {
+     "t": 55.46,
+     "id": 26,
+     "speaker": "Woman",
+     "key": "ppedestrian-27",
+     "category": "insult_reply",
+     "requested": "insult_reply",
+     "text": "Watch your mouth.",
+     "voice": "f_adult",
+     "line": "f_adult/insult_reply/l01",
+     "audio": true,
+     "distance": 6.3,
+     "gain": 0.94,
+     "why": "yell"
+    },
+    {
+     "t": 56.04,
+     "id": 27,
+     "speaker": "Young woman",
+     "key": "ppedestrian-35",
+     "category": "greeting",
+     "requested": "greeting",
+     "text": "Morning.",
+     "voice": "f_adult",
+     "line": "f_adult/greeting/l03",
+     "audio": true,
+     "distance": 5.5,
+     "gain": 0.94,
+     "why": "smile"
+    },
+    {
+     "t": 56.64,
+     "id": 28,
+     "speaker": "Woman",
+     "key": "ppedestrian-37",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 12.1,
+     "gain": 0.08,
+     "why": "pair4a"
+    },
+    {
+     "t": 60.85,
+     "id": 29,
+     "speaker": "Woman",
+     "key": "ppedestrian-3",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "If the landlord ever calls back.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair04_b",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair4b"
+    },
+    {
+     "t": 62.65,
+     "id": 30,
+     "speaker": "Young woman",
+     "key": "ppedestrian-35",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Traffic was terrible this morning.",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair03_a",
+     "audio": true,
+     "distance": 0.9,
+     "gain": 1,
+     "why": "pair3a"
+    },
+    {
+     "t": 67.17,
+     "id": 31,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "comment_armed",
+     "requested": "comment_armed",
+     "text": "Is that a gun?",
+     "voice": "m_young",
+     "line": "m_young/comment_armed/l01",
+     "audio": true,
+     "distance": 7.7,
+     "gain": 0.77,
+     "why": "weapon"
+    },
+    {
+     "t": 67.25,
+     "id": 32,
+     "speaker": "Older man",
+     "key": "ppedestrian-34",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "It always is on Mondays.",
+     "voice": "m_old",
+     "line": "m_old/smalltalk/pair03_b",
+     "audio": true,
+     "distance": 8.4,
+     "gain": 0.52,
+     "why": "pair3b"
+    },
+    {
+     "t": 69.95,
+     "id": 33,
+     "speaker": "Woman",
+     "key": "ppedestrian-17",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_old",
+     "line": "f_old/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 8.9,
+     "gain": 0.44,
+     "why": "pair6a"
+    },
+    {
+     "t": 72.14,
+     "id": 34,
+     "speaker": "Young woman",
+     "key": "ppedestrian-35",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 9,
+     "gain": 0.43,
+     "why": "pair6a"
+    },
+    {
+     "t": 75.74,
+     "id": 35,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Run! Run!",
+     "voice": "m_young",
+     "line": "m_young/gunfire_panic/l02",
+     "audio": true,
+     "distance": 12.3,
+     "gain": 0.87,
+     "why": "aim"
+    },
+    {
+     "t": 76.56,
+     "id": 36,
+     "speaker": "Older woman",
+     "key": "ppedestrian-25",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Gun! Get down!",
+     "voice": "f_old",
+     "line": "f_old/gunfire_panic/l01",
+     "audio": true,
+     "distance": 33,
+     "gain": 0.2,
+     "why": "gunshot"
+    },
+    {
+     "t": 77.14,
+     "id": 37,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "flee",
+     "requested": "flee",
+     "text": "Get away from me!",
+     "voice": "m_young",
+     "line": "m_young/flee/l01",
+     "audio": true,
+     "distance": 12.3,
+     "gain": 0.72,
+     "why": "weapon"
+    },
+    {
+     "t": 77.49,
+     "id": 38,
+     "speaker": "Man",
+     "key": "ppedestrian-42",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "I am calling the police.",
+     "voice": "m_adult",
+     "line": "m_adult/call_police/l02",
+     "audio": true,
+     "distance": 27.8,
+     "gain": 0.02,
+     "why": "gunshot"
+    }
+   ],
+   "interactions": [
+    {
+     "t": 27.4024,
+     "event": "mind_your_business",
+     "by": "Young man"
+    },
+    {
+     "t": 32.4066,
+     "event": "leave",
+     "by": "Young man"
+    },
+    {
+     "t": 36.143,
+     "follow": "glance",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 39.445699999999995,
+     "follow": "uneasy",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 43.9495,
+     "follow": "react",
+     "action": "confront",
+     "by": "Young man"
+    },
+    {
+     "t": 48.8369,
+     "verb": "greet",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "ignore",
+     "state": "neutral",
+     "reason": "greet score 0.38",
+     "report": null
+    },
+    {
+     "t": 51.0387,
+     "verb": "insult",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "retort",
+     "state": "annoyed",
+     "reason": "escalation 0.75 after 0 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 53.2406,
+     "verb": "insult",
+     "inVehicle": true,
+     "target": "Young man",
+     "outcome": "threaten",
+     "state": "hostile",
+     "reason": "escalation 1.26 after 1 earlier insult(s)",
+     "report": null
+    },
+    {
+     "t": 55.4423,
+     "verb": "compliment",
+     "inVehicle": true,
+     "target": "Young woman",
+     "outcome": "smile",
+     "state": "friendly",
+     "reason": "compliment score 0.58",
+     "report": null
+    },
+    {
+     "t": 63.349,
+     "follow": "glance",
+     "action": null,
+     "by": "Woman"
+    },
+    {
+     "t": 63.349,
+     "follow": "glance",
+     "action": null,
+     "by": "Woman"
+    },
+    {
+     "t": 75.74260000000001,
+     "report": "menacing",
+     "by": "Young man"
+    }
+   ],
+   "conversations": [],
+   "people": [
+    {
+     "id": "pedestrian-38",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.89,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.64,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-8",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.84,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.45,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-13",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.72,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-14",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.93,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.71,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.93,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.81,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-35",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.81,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-34",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.88,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.83,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-4",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-5",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-39",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-40",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-16",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 2.5,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.69,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-41",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.75,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-17",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "glance",
+     "followScore": 6.9,
+     "mood": {
+      "fear": 0.95,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.79,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-21",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.78,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.34,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-19",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0.3,
+     "mood": {
+      "fear": 0.93,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.76,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-20",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.94,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.76,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-43",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-22",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 2.9,
+     "mood": {
+      "fear": 0.89,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.93,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-44",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 1.9,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.78,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 2,
+     "mood": {
+      "fear": 0.91,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.88,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.94,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-30",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.71,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-29",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.72,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-32",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.91,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.76,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-27",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "glance",
+     "followScore": 5.1,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.68,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-25",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.97,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.48,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-24",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 1.8,
+     "mood": {
+      "fear": 0.57,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.18,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-28",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.62,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.48,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-6",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.95,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.67,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-37",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.94,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.72,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-23",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.46,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.18,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-18",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.98,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.48,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-33",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.94,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.47,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-42",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.55,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-26",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-31",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.33,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-7",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-15",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-36",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  }
+ },
+ "lockSeconds": 253
+}

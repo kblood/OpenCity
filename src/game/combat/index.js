@@ -411,6 +411,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     unlock: audio.unlock,
     soundPanel: soundSettings.panel,
+    voiceBus: () => audio.voiceBus(),
     pedestrians,
     replayFire: fire.isBurning,
     firePoint: fire.firePoint,

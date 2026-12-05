@@ -19,6 +19,7 @@ import { vehicleModel } from './vehicles/catalog.js';
 import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
+import { createSocialLayer } from './social/index.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
@@ -140,6 +141,7 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let social = null;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
   let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
@@ -219,6 +221,7 @@ async function start() {
     vehicles.updateLOD(vehicles.target, tier);
     scheduler.setQuality(tier);
     life.setQuality(tier);
+    social?.setQuality(tier);
     economy?.setQuality(tier);
     businesses?.setQuality(tier);
     recording?.setTier(tier);
@@ -396,6 +399,7 @@ async function start() {
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty, legacyRender,
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
+    social?.frame(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
@@ -553,6 +557,7 @@ async function start() {
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (social?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -592,6 +597,7 @@ async function start() {
     navigation.dispose();
     economy?.dispose();
     businesses?.dispose();
+    social?.dispose();
     life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
@@ -666,6 +672,12 @@ async function start() {
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
+    if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
+      subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+    social?.setRain(() => timeWeather.rain);
+    social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
@@ -765,6 +777,8 @@ async function start() {
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
+      scenarios.api.social = { stats: () => social?.stats(), debug: () => social?.debug(), act: code => social?.action(code),
+        converse: (id, other) => social?.converse(id, other) };
       if (telemetry) scenarios.api.cityLoop = {
         start() {
           spectator = { since: performance.now(), focus: null };

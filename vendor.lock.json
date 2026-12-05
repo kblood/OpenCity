@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "5b051c5d4e0a68ab96f4f25a6905cb0b5434fe90"
+      "commit": "fa628bcd0cb371d2f9bc035f3c76231a00f220ab"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -340,6 +340,38 @@
         "system.js": "ef0719aadacc6c2657d73b8c5662e4b698e225a7a96a994588961c221b332c0b",
         "types.js": "58eff972b9535d09bc3c0591e50b7d0381a826c3ea14648ab1ccb16e39a19eea",
         "vitals.js": "696234b9e40bd60d0379b8296ff5f84e94b6c7e4d20f204bd59be82e8f7298bb"
+      }
+    },
+    "perception": {
+      "commit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
+      "files": {
+        "core.js": "7bca3ef91a3d6d6f42c5f010b1f3f6ed01813370e3ff852b4ca5d60e16bb9b60",
+        "index.js": "2af3a2d2731327ef50d3bcb1ba6549ee40354afce4a8f74d4535309a2953ea8c",
+        "spatial.js": "39e667a2b11c70eb349f73423c54b16d34e4fa09798c2b4694eb7cadd81b7616",
+        "stimuli.js": "def670e63ed6550c19987e58955a6b58afc8428d6444e8e2212d3bb32f408b31"
+      }
+    },
+    "social": {
+      "commit": "d1bafd6a1ecaafafddd95b4c3cd035e685cbd86e",
+      "files": {
+        "conversation.js": "207fd16f4bde63416834fca4b6bb01050b713912e207ad47ae83c36bc7989210",
+        "follow.js": "d69b0427c0d1a96bcaee5cf5c614acd112fab577dd70b75fefe86a4c510530ab",
+        "index.js": "d262cbde8e0680b1e0e065d4594971ff7cdd5ceb744a05185b2d41db4fb5a023",
+        "initiative.js": "c7d2a671477365f4e4fc367a1be9aa287c15d54a8399c1c09edc6d4ee24e4f02",
+        "interaction.js": "3abb8dddcd25126808065bed3a4ec839d1fab937f6ed35a199d0d9fbcfe95f3b",
+        "memory.js": "f80ec9c433ff9cfba5ec7c78ccac73908856710b74a94b8672b981de66dd603c",
+        "temperament.js": "fb345d2a04f7351c5d62fcd964085db751b8eaba5cca93e9be14618c9d7a0311"
+      }
+    },
+    "barks": {
+      "commit": "91cfd9d01613a402ae895d19868c8a65ee965614",
+      "files": {
+        "categories.js": "a0733983ce380605a8461e569ba4ad6a5429368417dd80ba51f999231a5b9597",
+        "index.js": "73b490b679cba2f73a24066637b41522b21a7208bda3e41209ebd4940b11c6bc",
+        "manifest.js": "29f89bb443ba02d9c2b0dec2402cffce38fcedc8c2de673d65a9fdd3fd9dbd8a",
+        "scheduler.js": "c45e0777c32084fcb13179c66e220abf59583c84d3d929c7bff6a675249decbe",
+        "voices.js": "b48928839ff39cec56b67bef59b4cda7212069863ab36d27009b79d665126963",
+        "web-audio.js": "0081f54660206f397f79b6c0be2aa1cc3b39b19c2443b275b8f6b6e476d4f73f"
       }
     },
     "weapon-pose": {
