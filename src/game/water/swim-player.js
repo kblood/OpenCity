@@ -132,7 +132,7 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     },
 
     gait(next) {
-      if (climb) return 'tread';
+      if (climb) return 'climb';
       const animation = state.animation;
       return animation === 'swim' || animation === 'tread' || animation === 'dive' ? animation : next;
     },

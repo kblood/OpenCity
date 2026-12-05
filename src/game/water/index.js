@@ -49,7 +49,14 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
   if (timeWeather?.system) world.bindWeather(timeWeather.system);
   world.settle();
   const buoyancy = world.attachPhysics(adapter);
-  const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world });
+  // Each style's bed colour (the first bed drawn for it; the bay's is its sand), so the tiers without refraction tint
+  // the bed seen through the water the way the refracting tiers do.
+  const looks = {};
+  for (const bed of layout.beds) {
+    const style = world.body(bed.body).style;
+    looks[style] ??= { bed: Array.isArray(bed.color) ? bed.color[0] : bed.color };
+  }
+  const visuals = createWaterVisuals({ THREE, scene, camera, renderer, world, looks });
 
   // Beds: one mesh per layout rectangle, one material per still level (the sea and canal share one).
   const bedMaterials = new Map();
@@ -60,7 +67,8 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
     if (!bedMaterials.has(key)) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, name: `Water bed (${body.style})` });
       visuals.beds.apply(material, { level: body.level, tint: body.kind === 'pool' ? 0.12 : 0.35,
-        wetBand: body.kind === 'sea' ? 0.55 : body.kind === 'lake' ? 0.06 : 0.2, waterTint: body.kind === 'pool' ? '#bfe8ee' : '#7fb2a8',
+        wetBand: body.kind === 'sea' ? 0.55 : body.kind === 'lake' ? 0.06 : 0.2,
+        waterTint: body.kind === 'pool' ? '#bfe8ee' : body.style === 'pond' || body.style === 'swamp' ? '#a3a46c' : '#7fb2a8',
         swell: body.exposure });
       bedMaterials.set(key, material);
     }

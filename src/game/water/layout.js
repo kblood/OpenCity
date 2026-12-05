@@ -146,7 +146,7 @@ export function waterLayout(city) {
   const shelter = [
     // the harbour behind the mole and between the headlands: calm at the quays, open sea at the mouth
     // and murky (greener and cloudier than the sea outside)
-    { shape: { type: 'rect', min: [quay - 50, moleZ - 20], max: [edge - 14, north + 40] }, factor: 0.22, feather: 40, murk: 0.55 },
+    { shape: { type: 'rect', min: [quay - 50, moleZ - 20], max: [edge - 14, north + 40] }, factor: 0.22, feather: 40, murk: 0.85 },
     // the canal is nearly still
     { shape: { type: 'rect', min: [canal.min[0] - 14, canal.min[1] - 14], max: [quay + 12, canal.max[1] + 14] }, factor: 0.12, feather: 10 },
   ];
