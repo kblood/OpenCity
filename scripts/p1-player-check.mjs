@@ -52,11 +52,6 @@ async function runTier(tier) {
     return node && !node.hidden && node.getClientRects().length ? node.innerText.replace(/\s+/g, ' ').trim() : null;
   }, selector);
   const me = () => page.evaluate(() => window.__opencityTest.player());
-  const hold = async (codes, ms) => {
-    for (const code of codes) await page.keyboard.down(code);
-    await delay(ms);
-    for (const code of [...codes].reverse()) await page.keyboard.up(code);
-  };
   await page.goto(`${server.resolvedUrls.local[0]}?test=1&debug=1&tips=on&activationGate=on&quality=${tier}`);
   await wait(() => window.__opencity && !document.getElementById('capture').disabled, 180_000);
   await page.click('#capture');
@@ -67,11 +62,17 @@ async function runTier(tier) {
   if (parts.includes('tips')) {
     const first = await text('.onboarding-hint');
     await shot('tip-1');
-    await hold(['KeyW'], 4000);
-    await delay(400);
+    // Hold the keys until the tip moves on (a slow frame rate walks fewer metres a second), at most 15 s.
+    const holdUntil = async (codes, pattern) => {
+      for (const code of codes) await page.keyboard.down(code);
+      await wait(source => new RegExp(source, 'i').test(document.querySelector('.onboarding-hint')?.innerText ?? ''), 15_000, pattern.source)
+        .catch(() => {});
+      for (const code of [...codes].reverse()) await page.keyboard.up(code);
+      await delay(400);
+    };
+    await holdUntil(['KeyW'], /sprint/);
     const second = await text('.onboarding-hint');
-    await hold(['ShiftLeft', 'KeyW'], 3500);
-    await delay(400);
+    await holdUntil(['ShiftLeft', 'KeyW'], /get in/);
     const third = await text('.onboarding-hint');
     await shot('tip-3');
     run.checks.tips = { first, second, third };
@@ -224,19 +225,25 @@ async function runTier(tier) {
     // Watch ambient traffic near the start for violations: a non-reckless car entering a signal crossing whose movement has
     // not had green for 2.5 s (a car that committed in the last moment of green is still crossing legally).
     await page.evaluate(() => { const p = window.__opencityTest.player(); return p; });
-    const entries = [], seen = new Map();
+    const entries = [], seen = new Map(), last = new Map();
+    let sampledAt = null;
     const began = Date.now();
     let violations = 0, signalEntries = 0;
     while (Date.now() - began < redSeconds * 1000) {
       const cars = await page.evaluate(() => window.__opencity.life.trafficProbe());
+      const gap = sampledAt === null || !cars[0] ? null : +(cars[0].time - sampledAt).toFixed(2);
+      if (cars[0]) sampledAt = cars[0].time;
       for (const car of cars) {
         const before = seen.get(car.id);
+        const previous = last.get(car.id);
         seen.set(car.id, car.edge);
+        last.set(car.id, car);
         if (!before || before === car.edge || !car.signal || car.kind === 'lane') continue;
         signalEntries++;
         const red = car.green !== car.group && (car.sinceGreen === null || car.sinceGreen > 2.5);
         if (red && !car.reckless) violations++;
-        entries.push({ ...car, red });
+        entries.push({ ...car, red, sampleGap: gap, previous: previous && { edge: previous.edge, toEnd: previous.toEnd, speed: previous.speed,
+          committed: previous.committed, green: previous.green, time: previous.time } });
       }
       await delay(100);
     }

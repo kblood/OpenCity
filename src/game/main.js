@@ -35,10 +35,13 @@ import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
+import { mountTransit } from './transit/index.js';
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
+import { createAnimals } from './animals/index.js';
+import { mountBuildLabel } from './build-info.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
@@ -47,9 +50,8 @@ const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entr
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
+mountBuildLabel();
 const params = new URLSearchParams(location.search);
-// Fixed physics steps a frame may run to catch up (FIXED_STEP is 1/120 s, so six steps keep real time down to 20 fps).
-const MAX_CATCH_UP = 6;
 const requestedBackend = params.get('physics');
 const preferredBackend = localStorage.getItem('opencity.physics');
 const backend = [requestedBackend, preferredBackend].find(isPhysicsBackend) ?? DEFAULT_PHYSICS;
@@ -165,11 +167,12 @@ async function start() {
   const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
-  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt, transit;
   let social = null;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
   let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
+  let animals = null;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
     amount => activityProgress.add('earned', amount));
@@ -250,9 +253,11 @@ async function start() {
     life.setQuality(tier);
     social?.setQuality(tier);
     economy?.setQuality(tier);
+    transit?.setQuality(tier);
     businesses?.setQuality(tier);
     recording?.setTier(tier);
     props?.setTier(tier);
+    animals?.setQuality(tier);
     resize();
   }
 
@@ -337,6 +342,7 @@ async function start() {
       dt, null, aiming, null, preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
+    animals?.render(dt);
     renderVisibility.update();
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
@@ -344,7 +350,7 @@ async function start() {
     const hideInteraction = aiming || combat.dead;
     onboarding?.update(now, {
       mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
-      nearby: hud.nearby, exit: hud.exit, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      nearby: hud.nearby, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });
@@ -441,17 +447,16 @@ async function start() {
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     social?.frame(now / 1000);
+    transit?.tick(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
+    const animalsChanged = animals?.tick(now / 1000, { running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead });
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active;
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
-      // P1: catch up at most MAX_CATCH_UP steps per frame and drop the rest. Twelve steps after a hitch made the next frame
-      // slow too (a spiral on weak machines); below 20 fps the world now runs slower instead.
-      accumulator = Math.min(accumulator, FIXED_STEP * MAX_CATCH_UP);
       lastFrame = now;
       while (accumulator >= FIXED_STEP) {
         vehicles.step();
@@ -475,13 +480,13 @@ async function start() {
     }
     const active = player.active || player.settling || vehicles.active || combat.continuous;
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
-      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity);
+      animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(animals?.visualActivity) || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
     if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
-        movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
+        animalsChanged || movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     recordingTime = undefined;
@@ -599,11 +604,14 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
     try {
+      if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
+      if (transit?.job(code)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
       if (social?.action(code)) { dirty = true; wake(); return; }
+      if (animals?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -638,6 +646,7 @@ async function start() {
     clearTimeout(messageTimer);
     missions?.dispose();
     activities?.dispose();
+    transit?.dispose();
     onboarding?.dispose();
     input.dispose();
     navigationHud?.dispose();
@@ -656,6 +665,7 @@ async function start() {
     timeWeather.dispose();
     beams.dispose();
     props?.dispose();
+    animals?.dispose();
     cityView.dispose();
     sun.shadow.dispose();
     renderer.dispose();
@@ -730,6 +740,12 @@ async function start() {
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
+    // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
+    if (params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+      parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
+      aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
+      hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
+      signal: events.signal });
     recording = createReplayRecording({ vehicles, pedestrians: combat.pedestrians, player, burning: combat.replayFire,
       timing: Boolean(test) || params.get('debug') === '1' });
     captureSubscriptions.push(
@@ -796,6 +812,8 @@ async function start() {
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
+    transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,
@@ -856,6 +874,11 @@ async function start() {
         drain: telemetry.drain,
       };
       window.__opencityTest = scenarios.api;
+      scenarios.api.animals = { debug: () => animals?.debug(), act: code => animals?.action(code) ?? false,
+        place: options => animals.place(options), clear: options => animals.clear(options),
+        birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [], perchCat: key => animals.perchCat(key),
+        floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
+      scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
@@ -955,6 +978,7 @@ async function start() {
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
+        animals: () => animals?.debug(),
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => activationReady,

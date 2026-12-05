@@ -32,7 +32,8 @@ rmSync(before, { recursive: true, force: true });
 mkdirSync(before, { recursive: true });
 // The base tree, unpacked next to this checkout so it resolves the same node_modules by walking up; its own vendor lock.
 const archive = execFileSync('git', ['archive', '--format=tar', base], { cwd: root, maxBuffer: 1 << 30 });
-execFileSync('tar', ['-x', '-C', before], { input: archive });
+// cwd, not -C: Git for Windows' GNU tar reads 'C:' in a path as a remote host.
+execFileSync('tar', ['-x'], { cwd: before, input: archive });
 run(process.execPath, ['tools/fetch-vendor.mjs'], before);
 run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-before'), '--emptyOutDir'], before);
 run(process.execPath, [vite, 'build', '--outDir', resolve(work, 'dist-after'), '--emptyOutDir']);

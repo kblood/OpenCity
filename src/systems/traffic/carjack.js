@@ -2,6 +2,8 @@ export const CARJACK_SPEED = 2.2;
 export const CARJACK_STOPPED = 0.48;
 // An animated carjack walks up, breaks in, pulls the occupant out and climbs in: its clip calls release() and seat().
 export const ANIMATED_LIMIT = 11;
+// B11: a moving carjack runs alongside a car rolling at up to MOVING_LIMIT m/s (the caller passes its own sprint-derived
+// limit, vehicles/moving-transfer.js ENTER_MAX) and pulls the driver out on the move: no break-in, no waiting for a stop.
 
 export function createCarjack({ opened = () => {}, unlock = () => {}, eject = () => {}, takeSeat = () => true,
   cancel = () => {} } = {}) {
@@ -14,9 +16,11 @@ export function createCarjack({ opened = () => {}, unlock = () => {}, eject = ()
     return true;
   }
   return {
-    begin({ id, door, occupied, locked, speed, animated = false }) {
-      if (action || (!occupied && !locked) || Math.abs(speed) > CARJACK_SPEED) return false;
-      action = { id, door, occupied, animated, released: false, phase: locked ? 'breaking-in' : 'stopping', elapsed: 0, total: 0 };
+    begin({ id, door, occupied, locked, speed, animated = false, moving = false, limit = Infinity }) {
+      if (action || (!occupied && !locked)) return false;
+      if (moving ? !animated || locked || Math.abs(speed) > limit : Math.abs(speed) > CARJACK_SPEED) return false;
+      action = { id, door, occupied, animated, moving, released: false, phase: moving ? 'opening' : locked ? 'breaking-in' : 'stopping',
+        elapsed: 0, total: 0 };
       return true;
     },
     tick(dt, { speed, valid = true }) {

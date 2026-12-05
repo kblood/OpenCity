@@ -5,13 +5,20 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "a69935952d15650ab7e462d01c04a1d050c25f69"
+      "commit": "d8290d9520ea421babf605f01fa4800dc6cea62c"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
       "commit": "dc664c07cb10b3e8da3b79d510dfd0e80f7a13e7",
       "licence": "MIT snapshot",
       "via": "NightfallContractsWebXR character-cc: GameSystems extensions/character-cc/sync_cc.mjs"
+    },
+    "CreatureKit": {
+      "repo": "https://github.com/kblood/creature-kit.git",
+      "ref": "main",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "licence": "MIT",
+      "via": "tools/animals-bake.mjs bakes public/animal-assets from it"
     }
   },
   "extensions": {
@@ -132,15 +139,15 @@
       }
     },
     "hitreact": {
-      "commit": "12131303fe69a40e86c7f1439037b244a81409d3",
+      "commit": "75c1b35f7eb39cad5c4ea9dca811dcb1804d7b6a",
       "files": {
         "config.js": "5b40b2956aadd4fec9ea14761461efac76b48dd8452ca5e607cd8a788b0abf13",
         "index.js": "cffc5a5fd13b6eee00e5e8adbce819c07bd0d453ff25fd2d6c3e7978b7ff1acb",
         "pose.js": "c80893c702ed3c6e4ca6e0af9519c3af410fb9e9f0e8e17ded7f863e3b2bde62",
-        "ragdoll-driver.js": "73e9546c8c77e16455dadaa9f29c2e5d659cd4622c803f7e46e3ce50944bf1fe",
+        "ragdoll-driver.js": "2cd4a7a15309c458c167f1aaa21b6784d171a844bc7b1a18f12c366f15c5e597",
         "ragdoll.js": "ec902a368606608b1b1346dc1e311095951c16b7d35850801ed44793354e08b2",
         "reaction.js": "826804c46de6c3b204b6c7e058aa59dbb4c2ee0afbcd8526694d5695ec409eef",
-        "three-layer.js": "4a5a3d0be0f9f6d3891aee6ab37ddf76ed11236f86fdb34382cf9dc016004f62"
+        "three-layer.js": "42c70a501c588de4b581234a89dce26dcf63972baee986c7f3671d9d539fb98e"
       }
     },
     "vehicle": {
@@ -158,10 +165,10 @@
       }
     },
     "vehicle-dynamics": {
-      "commit": "5579de8d60c52725393e2dc50d6ca35e6d7b6ef5",
+      "commit": "84169232f831c2a36a71fa4a997a562255dbade5",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "16516cfc28f6ba800f82d155d63a04c0a8f28da00f4bf0e603f4e60f0dbc8c04",
+        "index.js": "cad9c248121d0a1e6fbc16e020c4592f47a714cf9c571a82c26352593b84b73b",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
@@ -311,7 +318,7 @@
       }
     },
     "weather": {
-      "commit": "a6a71529b74a510529ddf6b4c807fd34a346b22e",
+      "commit": "d8290d9520ea421babf605f01fa4800dc6cea62c",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
@@ -321,7 +328,7 @@
         "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
         "three-precip.js": "5f2513876cab93814db1c7c89b2fa8b7cfe70d8c93481fa9efd2b5207489149d",
-        "three-wet.js": "868c3bcb4441a9366144bec99e3e2b759348bb94df62572f9f5b64bc4a7f111c"
+        "three-wet.js": "59f6d8737c2df243ea10343bf94d91ccdba10c4b4e8035926510ae22a142f190"
       }
     },
     "business": {
@@ -375,11 +382,11 @@
       }
     },
     "weapon-pose": {
-      "commit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
+      "commit": "f4c0f0af93c220c3e181d6b8f1d0c791d723be09",
       "files": {
         "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
+        "layer.js": "47a15428fe55aca8b994722f3c9cffa65e1b228f299657a64960d790220249be",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
@@ -434,6 +441,54 @@
         "keys.js": "02202722ca1a93608bd3837883280b84db1449fbd336ce79f5fa19ca0ff22441",
         "sheet.js": "eefcc6c5b78d54e8f67572878266f8777935f42547b877b301ad01b2c009b147",
         "style.js": "a515e1c0817f435beee856030cfe58b92d4d105593b4cde7b520a0ecff914d77"
+      }
+    },
+    "parking": {
+      "commit": "454d0137521fdcf68423132d8e4f531c60edb830",
+      "files": {
+        "curb.js": "e795be1990d95a50bf7db600f7c6e12a8ed0aacf9033205a20cd93dcda9f73e5",
+        "fill.js": "9b227652011084bdbbb18b8318a98101733f5ab03d4ca7451befa471210057dc",
+        "index.js": "697e2dcab7102a91ac9b9c25215e791e1ca4616c09627775cb04fda90234b906",
+        "slots.js": "5a99517e938eaad78a359f068c657554a395bb8e527cda7c95a6c11957a61185"
+      }
+    },
+    "transit": {
+      "commit": "61c8e63ae4f8d5d5bf43efc5f5a298eae0a8c05b",
+      "files": {
+        "blocks.js": "0a7113590c6fecc6740ea48e6fa54adf3229041fe9e5a9b9297741eb9bc54fa3",
+        "data.js": "c70c637a334e34b6cd0f24f0ee2e0c1f8c7beabdc7e0ea41e2038f7fec8b33f5",
+        "fares.js": "1ae5738718c48db44e98da719e657dc1400617adf0f04c37e49037c9021edb30",
+        "index.js": "919a3d64b5280345e359caa46a4efadc646a03c2040066fd12c5224e27239a52",
+        "motion.js": "89e651701aa7ab39f6e94f706a9f5ec446670774ce439f5d5d7f90cf6f5e3dc8",
+        "path.js": "825d7af38fa79d474885c3fad272ebfb01ce84ec1f74e9fdc359ef17d68bad77",
+        "profile.js": "967a8753b377ecb14e8c8bf979326e6b4fb60df4f694ce3d7a0d787200a89865",
+        "queues.js": "68da1ac67e5b90ef6bcc95a90287cae3ae24263ef64dbc3c3662e6011ad52bf7",
+        "random.js": "65fe564a2dfd710629874f510cd7435b44994da47b64471897ea91ff26fa6897",
+        "service.js": "f51e6ded0cd7ff449dd19e0986cfd34a78ef5048d1bcf863cbad917d53ec10ff",
+        "shift.js": "3c02d24e9764e08909e7056285094ae9760f7020792a0138c5c3b86225c32eb8",
+        "system.js": "121f62e7fa41359b9b1426108fc4d3c38630be10a0cf22cb38cda1d3313be655"
+      }
+    },
+    "fauna": {
+      "commit": "9f2ab5f83f100c6ac535c73f4c7e0b3fb2b7d5cd",
+      "files": {
+        "core.js": "7982a1eed1e5ba7da768653b967125d0573b72ce3e8ad0d2462dd27a63e42c0e",
+        "flock.js": "20a0b663808540eca9d07cedee574ffa13fc44d000b4022d06042623c01ec66c",
+        "index.js": "f1a495ee60937a6240466ca53004b2d717081e61ee7083d1b5a7f922b64c88e7",
+        "population.js": "490db58161d65a768e1f717724300ee214a3a4dc20f2b352d38e7d93866dabee",
+        "rng.js": "5fd50ed77db6d5e18905236de67e0165ff4db71efc09eb3c0dc3b2760e2dd39f",
+        "species.js": "ec5e62ba4bc60b4caa98e78449628d060c4a3afc217f010f9eb657b76e0d82fb",
+        "temperament.js": "077f93ff1e99176de982b5058d491e68f516ee6734f4de7c08380afc5a29a6cc",
+        "zones.js": "775421f43adb11f31fa1ff0ad86ac7cba79b69eadf615431953911980e31d29f"
+      }
+    },
+    "fauna-view": {
+      "commit": "b4cc766b24a85bac26fbd5ea2c94907d8a759ce6",
+      "files": {
+        "bird-mesh.js": "8509b3f5d6887d507b6bb45348c1ee48561b4e5293dca3d232b62d4dab91d1d4",
+        "birds.js": "c7431574ff2ecd0b3f4dbf9a7193c7c6d58c8300f366f18ed046ed1243654987",
+        "index.js": "bfdafee873a009053a3034eff9a80b04efcd307f5585305f250e898cebffbabf",
+        "leash.js": "a62110da634cf9420a622693b3ac38e576a823b5f3d6acd1a4e605303e78ae4f"
       }
     }
   },
@@ -663,6 +718,28 @@
         "hair_ponytail01.glb": "944efb6fb4bc223017697d4838ba27ec95c58866f2c98eac661e32f50467ebed",
         "hair_short02.glb": "eb341c197acf3948dac1f41f7722e9dad31018149541504a13ebcc8b6aa9d5aa",
         "hair_short04.glb": "ee2b27b2a004297ed5150edb7f6dc321e22cb87a30b5b7dcea582e1cf4789598"
+      }
+    },
+    "public/animal-assets": {
+      "from": "creature-kit real species (CC0-1.0), baked by tools/animals-bake.mjs",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "files": {
+        "cat-black-4.glb": "0b7c5f094f700fe8cc655dd87793c1710fae21e6e767d37ad2ec366003540df6",
+        "cat-brown-tabby-1.glb": "06c28f4c768c4d0ea17eb144fc8fe5c69726c699e52943fbd9dba48d7e9ae0d7",
+        "cat-ginger-3.glb": "8a7998bf17b466e34a3ebfc35c56ba82076f20e0135380f1190e5d1406800e04",
+        "cat-grey-tabby-2.glb": "ef73378fa396dfefc3fc2be996d79d54caef4cf2b35a7aa4620d5f6e2f7e0fcd",
+        "cat-tuxedo-5.glb": "730dc9c813479a3c9f155b96b3646e0503806eddc5519663e07aa2ad8352a664",
+        "cat-white-6.glb": "2ee7880585a821d990142165f5fcfdea86630e81caa1e665a8cc4604a96c7cd5",
+        "dog-beagle-2.glb": "902979ae3d7f51ce175c4c338ceeee22bd3f4bb26523852373547e4031b43099",
+        "dog-border-collie-3.glb": "bb46b0b2359d4a324352dd8afabcaf022c1318ddf49d6ca90e35e674cc692b49",
+        "dog-dachshund-9.glb": "e7015cd91019a94f93ce8a73d554d4b907c66a3da6ce0a7b5f621dd6617119af",
+        "dog-german-shepherd-7.glb": "685edeccdcafdb3c897b06e005a7c4e0da137c39d9f63f106d59a9bc79e0c9b5",
+        "dog-husky-8.glb": "5e08159c7280eeb4ba740ba8e5f021c05a80ec0ce0a158bcda5480f640051621",
+        "dog-jack-russell-1.glb": "c8c45961ac3078e6c94c63fa6f70da854fb8aff64e17aff70c0047aace543acb",
+        "dog-labrador-black-5.glb": "99fe4c5eed525813ea780d01f17a2ce32df3570b30eefe18bb826e5bf2afc4bd",
+        "dog-labrador-chocolate-6.glb": "67ff33414eadd9925170c3ff0f04dc5e13e5e9b9c428a32f1523b6f10480630b",
+        "dog-labrador-yellow-4.glb": "3b23bdb087fbeda7ee0a4f056275f1e13dafb488203db2cc15a597576965e588",
+        "manifest.json": "4f2360ab3fa1ce5fe2057046ad148ceddb54b9a7c20f4904cde40fccea32804e"
       }
     }
   }

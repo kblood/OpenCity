@@ -181,7 +181,9 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
       const phase = signalPhase(now, signalOffset(intersection));
-      return phase.green === next.group || car.committed === next.id || reckless(car);
+      // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
+      // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
+      return phase.green === next.group || (car.committed === next.id && car.speed > 1) || reckless(car);
     }
     // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
     if (reckless(car)) return true;
@@ -416,6 +418,15 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         gap.speed = 0;
       }
     }
+    // T1 transit: a bus (or any car given a stopAt) halts at a point on its lane, for a stop, and holds there until the game clears it.
+    if (car.stopAt?.edge === edge.id) {
+      const gapToStop = Math.max(.3, car.stopAt.s - car.s + 0.4);
+      if (gapToStop < gap.gap) {
+        gap.gap = gapToStop;
+        gap.speed = 0;
+      }
+      car.stopAt.reached = car.speed < 0.35 && car.stopAt.s - car.s < 2.4;
+    }
     if (car.haltUntil > now) {
       gap.gap = Math.min(gap.gap, Math.max(0.5, car.speed * car.speed / 9));
       gap.speed = 0;
@@ -446,7 +457,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
 
     // Red-light queues are normal. Only recover a route or a chassis that has
     // remained stuck despite an open path, or a vehicle blocking an intersection.
-    const jammed = car.speed < 0.35 && (edge.kind === 'connector' || permit && gap.gap < 6 || !next);
+    const jammed = car.role !== 'bus' && car.speed < 0.35 && (edge.kind === 'connector' || permit && gap.gap < 6 || !next);
     if (!jammed) car.stuck = null;
     else {
       car.stuck ??= now;
@@ -680,6 +691,13 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         best = lane;
       }
       return best;
+    },
+    /** T1: halt a car at s on its lane edge (stopAt = { edge, s }); null releases it. */
+    stopAt(id, stop) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.stopAt = stop ? { edge: stop.edge, s: stop.s, reached: false } : null;
+      return true;
     },
     retarget(id, lane) {
       const car = cars.get(id);

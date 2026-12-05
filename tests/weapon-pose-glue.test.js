@@ -48,6 +48,8 @@ test('the posed view muzzle points at the aim point in world space', () => {
     let out;
     for (let i = 0; i < 90; i++) out = layer.update(null, { mode: 'ads', aim: toLocal(character, target.toArray()) }, 1 / 60);
     assert.ok(layer.drawn && out.ready, `${desc.id} is drawn after 1.5 s`);
+    // the Tern's sight line sits where a real neck can reach it: the butt stays in the shoulder pocket (rubric R5)
+    if (desc.long) assert.ok(out.stats.stockGap <= 0.04, `${desc.id} stock ${out.stats.stockGap.toFixed(3)} m off the pocket`);
     const world = layer.toWorld(character);
     view.placeTransform(desc.id, world.position, world.quaternion, true);
     // the view muzzle (weapon-view `end`) and the layer's muzzle agree
@@ -64,6 +66,8 @@ test('the posed view muzzle points at the aim point in world space', () => {
 test('draw gates the trigger, recoil and reload run, holster clears the layer', () => {
   const layer = createPlayerWeaponPose(rig, { tier: 'LOW' });
   layer.select(descriptors[0]);
+  // before any update: an idle player on LOW / MINIMAL gets frames only while the layer is busy
+  assert.equal(layer.busy, true, 'a draw asks for frames before its first update');
   layer.update(null, { mode: 'carry' }, 1 / 60);
   assert.equal(layer.drawn, false, 'still drawing on the first frame');
   assert.equal(layer.busy, true);
@@ -76,9 +80,24 @@ test('draw gates the trigger, recoil and reload run, holster clears the layer', 
   for (let i = 0; i < 90; i++) events.push(...layer.update(null, { mode: 'carry' }, 1 / 60).events);
   assert.ok(events.includes('reloaded') && events.includes('rack'), events.join());
   layer.select(null);
+  assert.equal(layer.busy, true, 'a holster asks for frames before its first update');
   for (let i = 0; i < 60; i++) layer.update(null, { mode: 'carry' }, 1 / 60);
   assert.equal(layer.active, false);
   assert.equal(layer.busy, false);
+});
+
+test('an idle player animated only while the layer is busy ends the draw with both hands on the gun', () => {
+  // LOW and MINIMAL do not animate an idle player: frames stop the first time busy reads false
+  for (const tier of ['LOW', 'MINIMAL']) {
+    for (const desc of descriptors) {
+      const layer = createPlayerWeaponPose(rig, { tier });
+      layer.select(desc);
+      let o = null, frames = 0;
+      while (layer.busy && frames < 300) { o = layer.update(null, { mode: 'carry' }, 1 / 60); frames++; }
+      assert.ok(frames < 300 && layer.drawn, `${tier} ${desc.id}: the draw ends`);
+      assert.ok(Math.max(...o.stats.palmGap) <= 0.015, `${tier} ${desc.id}: palms ${[...o.stats.palmGap]}`);
+    }
+  }
 });
 
 test('officers draw on alert, aim the pistol at the guard brain aim point, flash on fire and holster when calm', async () => {
@@ -102,6 +121,20 @@ test('officers draw on alert, aim the pistol at the guard brain aim point, flash
   const along = new THREE.Vector3().fromArray(s.wp.out.muzzle.direction).applyQuaternion(character.getWorldQuaternion(new THREE.Quaternion()));
   const error = along.angleTo(target.clone().sub(muzzle)) * 180 / Math.PI;
   assert.ok(error < 1.5, `officer muzzle ${error.toFixed(2)} degrees off`);
+  const aimed = weapons.stats();
+  assert.deepEqual(aimed.aiming, ['officer-test']);
+  assert.ok(aimed.palmGap <= 0.015 && aimed.palmGapBlending === 0, `officer palms ${aimed.palmGap}`);
+  // running off and stopping to aim again: the pistol goes one-handed and back, so the support hand lets go and takes
+  // hold; mid-blend it counts as blending, never as a hand off the gun
+  let settled = 0, blending = 0;
+  const watch = () => { const st = weapons.stats(); settled = Math.max(settled, st.palmGap); blending = Math.max(blending, st.palmGapBlending); };
+  Object.assign(intent, { hasAim: false, gait: 'run' });
+  for (const end = now + 1; now < end; now += 1 / 30) { frame(now); watch(); }
+  Object.assign(intent, { hasAim: true, gait: 'walk' });
+  for (const end = now + 1; now < end; now += 1 / 30) { frame(now); watch(); }
+  assert.ok(settled <= 0.015, `settled palms ${settled}`);
+  assert.ok(blending > 0.015, `the grip change shows up as blending (${blending})`);
+  assert.ok(weapons.stats().palmGap <= 0.015 && weapons.stats().palmGapBlending === 0, 'both hands back on once aiming again');
   weapons.action(actor, { type: 'fire' }, now);
   frame(now + 0.01);
   assert.ok(s.flash.visible, 'muzzle flash on the shot');
@@ -111,7 +144,7 @@ test('officers draw on alert, aim the pistol at the guard brain aim point, flash
   assert.equal(s.mesh.visible, false);
   // calm for longer than the hold: holstered
   Object.assign(intent, { hasAim: false, hasLook: false, mode: 'patrol' });
-  for (now += 0.1; now < 10; now += 1 / 30) frame(now);
+  for (const end = now + 8; now < end; now += 1 / 30) frame(now);
   assert.equal(s.wp.weapon, null);
   assert.equal(s.mesh.visible, false);
   // recycled into a civilian

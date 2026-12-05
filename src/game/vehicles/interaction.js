@@ -1,3 +1,5 @@
+import { ESCAPE_SPEED } from './moving-transfer.js';
+
 const PLAYER = 'player';
 const PARKED = { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: true };
 const START_FAILURE = {
@@ -42,6 +44,9 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
   let occupied = null;
   let doors = [];
   let protection = null;
+  // B11: cars left rolling with nobody at the wheel. Each parks once it comes to rest, so a car that bounced off a wall
+  // does not creep on (over a body lying beside it) for ever; anyone who takes a seat first drives it instead.
+  const coasting = new Set();
 
   function nearby(position) {
     const entry = dynamics.nearestEntry(position, { maxDistance: 2.45 });
@@ -103,22 +108,26 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
       return false;
     }
     const seat = entry.claimSeat ?? driverSeat(id);
-    const claim = dynamics.enter(id, PLAYER, seat);
+    // An animated entry opens and closes the door from its clip and holds the controls until the player is seated.
+    // B11: a moving car (an animated running entry) rolls on, coasting, until then; its seat is claimed on the move.
+    const animate = animated(id);
+    const moving = animate && !stopped(dynamics.state(id));
+    const claim = dynamics.enter(id, PLAYER, seat, moving ? { maxSpeed: ESCAPE_SPEED } : undefined);
     if (!claim.ok) {
-      message(claim.reason === 'front-seat-occupied' ? 'The front seat must be empty to fold it.' : 'That seat is unavailable.');
+      message(claim.reason === 'front-seat-occupied' ? 'The front seat must be empty to fold it.' :
+        claim.reason === 'unsafe-pose' && moving ? 'Too fast to get in — match its speed first.' : 'That seat is unavailable.');
       return false;
     }
-    // An animated entry opens and closes the door from its clip and holds the controls until the player is seated.
-    const animate = animated(id);
     if (entry.door !== claim.door) {
       core.setPart(id, claim.door, 0);
       if (!animate) core.setPart(id, entry.door, 1);
     } else if (animate) core.setPart(id, claim.door, 0);
-    core.setControls(id, PARKED);
+    core.setControls(id, moving ? COAST : PARKED);
+    coasting.delete(id);
     occupied = { id, seat, door: entry.door, remaining: animate ? 0 : DOOR_TIME };
     doors = doors.filter(item => item.id !== id || item.door !== entry.door);
     placePlayer(true, claim.position ?? entry.entry, Math.atan2(entry.entry[0] - entry.exit[0], entry.entry[2] - entry.exit[2]),
-      null, claim.quaternion, { id, seat, entrySeat: entry.seat ?? seat, door: entry.door, animate });
+      null, claim.quaternion, { id, seat, entrySeat: entry.seat ?? seat, door: entry.door, animate, moving });
     if (seat === driverSeat(id)) {
       const start = core.start(id);
       message(start.started ? '' : START_FAILURE[start.reason] ?? 'The engine could not start.');
@@ -131,26 +140,33 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
   return {
     nearby, toggle, closeDoorLater,
     forget(id) {
+      coasting.delete(id);
       doors = doors.filter(door => door.id !== id);
       if (protection?.id === id) protection = null;
     },
-    /** Bail out of a moving car: free the seat, let the car coast on, keep it from hitting the player for a moment. */
-    bail() {
+    /**
+     * Leave a moving car: free the seat, let the car coast on driverless, keep it from hitting the player for a moment.
+     * kind: 'bail' (a jump at speed) or 'step' (B11: stepping out at walking or jogging pace).
+     */
+    bail({ kind = 'bail' } = {}) {
       if (!occupied) return null;
       const { id, seat, door } = occupied;
       dynamics.releaseOccupant(id, PLAYER);
       core.setControls(id, COAST);
+      coasting.add(id);
       occupied = null;
       protection = { id, remaining: BAIL_PROTECTION };
-      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, bail: true });
+      emit('vehicle:exited', { vehicleId: id, occupantId: PLAYER, seat, bail: kind === 'bail', step: kind === 'step' });
       return { id, seat, door };
     },
-    release() {
+    /** Give the seat back. coast: the car keeps rolling (a running entry that missed it, B11) instead of stopping. */
+    release({ coast = false } = {}) {
       if (!occupied) return;
       const { id, door } = occupied;
       dynamics.releaseOccupant(id, PLAYER);
-      core.setControls(id, PARKED);
-      core.stop(id);
+      core.setControls(id, coast ? COAST : PARKED);
+      if (coast) coasting.add(id);
+      else core.stop(id);
       core.setPart(id, door, 0);
       occupied = null;
       protection = null;
@@ -159,9 +175,11 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
     get seat() { return occupied?.seat ?? null; },
     get protectedId() { return protection?.id ?? null; },
     get active() { return Boolean(occupied || doors.length || protection); },
-    controls(input, held = false) {
-      if (occupied && occupied.seat === driverSeat(occupied.id)) core.setControls(occupied.id,
-        drivingControls(input, dynamics.state(occupied.id).speed, held || occupied.remaining > 0));
+    /** Each step: the driver's input; held (a transfer or an activity holds the car): parked, or coasting when `coast`. */
+    controls(input, held = false, coast = false) {
+      if (!occupied || occupied.seat !== driverSeat(occupied.id)) return;
+      const waiting = held || occupied.remaining > 0;
+      core.setControls(occupied.id, waiting && coast ? COAST : drivingControls(input, dynamics.state(occupied.id).speed, waiting));
     },
     step(dt) {
       if (occupied?.remaining > 0) {
@@ -176,7 +194,17 @@ export function createVehicleInteraction({ core, dynamics, clearEntry, exitTarge
         if (item.remaining <= -DOOR_TIME * 1.25) doors.splice(i, 1);
       }
       if (protection && (protection.remaining -= dt) <= 0) protection = null;
+      for (const id of coasting) {
+        const car = dynamics.state(id);
+        if (Object.keys(car.occupants ?? {}).length) coasting.delete(id);
+        else if (stopped(car)) {
+          core.setControls(id, PARKED);
+          coasting.delete(id);
+        }
+      }
     },
+    /** B11: driverless cars still rolling (they park once they come to rest). */
+    get coasting() { return coasting.size; },
     stopped(reason) { if (START_FAILURE[reason]) message(START_FAILURE[reason]); },
     capture() {
       return { occupied: occupied && { ...occupied }, doors: doors.map(door => ({ ...door })),

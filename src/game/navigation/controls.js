@@ -80,9 +80,11 @@ export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick lo
  * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, or riding.
  * Only the keys that matter here; the rest live behind F1.
  */
-export function hintBar(bindings, { mode, armed, exit, weapon }) {
+export function hintBar(bindings, { mode, armed, exit, transferring, weapon }) {
   const { k, move } = keysOf(bindings);
   const help = { keys: [HELP_KEYS[0]], action: 'All controls' };
+  // vehicles.hud().transferring (B11): getting in, out or pulling a driver out still holds the car; no keys apply yet.
+  if (transferring) return [help];
   // W2: what the mouse does with the held thing (combat.weaponKind); without it, armed means a gun.
   const kind = weapon ?? (armed ? 'firearm' : 'fists');
   const fight = {
