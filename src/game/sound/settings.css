@@ -20,3 +20,35 @@
 .sound-settings input {
   width: 7rem;
 }
+
+/* Car radio toast (C9): station name when the player tunes in a car. */
+#radio-toast {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--inset) + 74px);
+  left: var(--inset);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: "freq name" "freq meta";
+  align-items: center;
+  column-gap: 12px;
+  min-width: 220px;
+  padding: 8px 16px 8px 12px;
+  background: var(--panel);
+  border-left: 3px solid var(--radio-accent, var(--accent));
+  pointer-events: none;
+}
+#radio-toast.show { animation: radio-toast 2.6s ease-out both; }
+#radio-toast .radio-freq { grid-area: freq; font: 700 1.25rem / 1 ui-monospace, Consolas, monospace; color: var(--radio-accent, var(--accent)); }
+#radio-toast .radio-name { grid-area: name; font-weight: 750; letter-spacing: .02em; }
+#radio-toast .radio-meta { grid-area: meta; font-size: .74rem; color: #bdc9c5; letter-spacing: .06em; text-transform: uppercase; }
+@keyframes radio-toast {
+  0% { opacity: 0; transform: translateY(-8px); }
+  8% { opacity: 1; transform: none; }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #radio-toast.show { animation: radio-toast-fade 2.6s linear both; }
+  @keyframes radio-toast-fade { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+}

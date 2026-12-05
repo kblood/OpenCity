@@ -1,5 +1,6 @@
 import { createSound } from './mixer.js';
 import { createScanner } from './scanner.js';
+import { createRadio } from './radio.js';
 
 const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
@@ -9,6 +10,9 @@ const jetCaps = { HIGH: 2, MEDIUM: 2, LOW: 1, MINIMAL: 1 };
 
 export function createCitySound({ host, city, player, blocked, trace }) {
   const audio = createSound({ blocked, trace });
+  // ?radio=off keeps the radio out of a build, for A/B frame-time runs.
+  const radio = createRadio({ audio, manifestURL: () => new URL('audio/radio/stations.json', document.baseURI).href,
+    enabled: !new URLSearchParams(globalThis.location?.search).has('radio', 'off') });
   const panels = new Set(), impacts = new Map(), traffic = new Map(), jets = new Map();
   let listener = [0, 0, 0], stepAt = null, stride = 0, previousGear, shiftUntil = 0;
   let previousCar, siren, emergency, tier = 'MEDIUM', nextMix = -Infinity;
@@ -138,6 +142,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
 
   let mixUpdates = 0, mixMs = 0;
   function update(now, drive, camera, rain) {
+    radio.update(now, drive, camera);
     if (!audio.audible()) { stepAt = null; return; }
     if (!drive) {
       const pose = player.getPose();
@@ -229,7 +234,8 @@ export function createCitySound({ host, city, player, blocked, trace }) {
 
   return {
     ...audio,
-    setQuality(next) { tier = next; audio.setQuality(next); },
+    radio,
+    setQuality(next) { tier = next; audio.setQuality(next); radio.setTier(next); },
     update(now, drive, camera, rain) {
       if (!trace) return update(now, drive, camera, rain);
       const start = performance.now();
@@ -237,8 +243,8 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       mixUpdates++;
       mixMs += performance.now() - start;
     },
-    stats: () => ({ ...audio.stats(), mixUpdates, mixMs }),
-    dispose() { for (const unsubscribe of off) unsubscribe(); audio.dispose(); },
+    stats: () => ({ ...audio.stats(), mixUpdates, mixMs, radio: radio.stats() }),
+    dispose() { for (const unsubscribe of off) unsubscribe(); radio.dispose(); audio.dispose(); },
   };
 }
 
