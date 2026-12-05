@@ -9,9 +9,9 @@ import { impactMarks, scrapeMarks, wantsImpactMarks } from '../src/vendor/extens
 import { newDamage } from '../src/vendor/extensions/vehicle-damage/index.js';
 import {
   FACE_MIN_WEIGHT, MAX_STROKES, SCRATCH_TIERS, STROKE_KINDS, boundsOf, bumpStroke, faceTexel, faceWeights, gashStrokes, makeStroke,
-  newTrail, outwardNormal, pushStrokes, sanitizeStroke, sanitizeStrokes, scrapeSample, scrapeSpan, scratchLayout, surfaceSlide, tileUniforms,
+  newTrail, outwardNormal, pushStrokes, reinforce, sanitizeStroke, sanitizeStrokes, scrapeSample, scrapeSpan, scratchLayout, surfaceSlide, tileUniforms,
 } from '../src/vendor/extensions/vehicle-damage/scratch-model.js';
-import { clearMask, markedTexels, paintAll, paintStroke } from '../src/vendor/extensions/vehicle-damage/scratch-paint.js';
+import { MASK_NEUTRAL, clearMask, markedTexels, paintAll, paintStroke } from '../src/vendor/extensions/vehicle-damage/scratch-paint.js';
 import { createMaskPool, createScratchSystem } from '../src/vendor/extensions/vehicle-damage/scratch-gpu.js';
 import { createDamageVisual } from '../src/vendor/extensions/vehicle-damage/visuals.js';
 
@@ -140,19 +140,82 @@ test('painting is deterministic, idempotent and stays inside the face tile', () 
   const once = Uint8Array.from(a.data);
   paintStroke(a, layout, stroke);
   assert.deepEqual(a.data, once, 'max-blending: painting twice changes nothing');
-  assert.ok(channelSum(a, 0) > 0 && channelSum(a, 1) > channelSum(a, 0) * 0.6 && channelSum(a, 2) > 0, 'metal, gouge and scuff channels');
-  // Only the +x tile is touched.
+  assert.ok(channelSum(a, 0) > 0 && channelSum(a, 1) > 0, 'scuff and, for a strong scrape, gouge channels');
+  assert.ok(channelSum(a, 1) < channelSum(a, 0) * 0.5, 'gouges only in the middle of the strip');
+  // Only the +x tile is touched. The rest stays an empty field: no scuff, no gouge and no direction. (Fresh masks start at zero.)
   const tile = layout.tiles[0];
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
     const inside = x >= tile.x && x < tile.x + tile.w && y >= tile.y && y < tile.y + tile.h;
-    if (!inside) assert.equal(a.data[(y * 512 + x) * 4] + a.data[(y * 512 + x) * 4 + 1] + a.data[(y * 512 + x) * 4 + 2], 0, `texel ${x},${y}`);
+    const at = (y * 512 + x) * 4;
+    if (!inside) assert.equal(a.data[at] + a.data[at + 1], 0, `texel ${x},${y}`);
   }
+  // The strip's direction is the scrape's: along u (doubled angle 0, so cos 2a = 1 and sin 2a = 0) at full coherence.
+  let best = 0;
+  for (let i = 0; i < a.data.length; i += 4) if (a.data[i] > a.data[best]) best = i;
+  assert.ok(a.data[best + 2] > 250 && Math.abs(a.data[best + 3] - MASK_NEUTRAL) <= 1, `direction ${a.data[best + 2]}, ${a.data[best + 3]}`);
   // The scrape runs along the tile's u axis: it covers many columns and few rows.
   const columns = new Set(), rows = new Set();
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) if (a.data[(y * 512 + x) * 4] > 100) { columns.add(x); rows.add(y); }
   assert.ok(columns.size > rows.size * 6, `a long streak: ${columns.size} columns, ${rows.size} rows`);
   clearMask(a);
   assert.equal(markedTexels(a), 0);
+  assert.equal(a.data[2], MASK_NEUTRAL, 'a cleared texel has no direction');
+  // The strip is the contact band: about as tall as the scrape's width allows, not spread over the panel.
+  const rowsMarked = new Set();
+  paintStroke(a, layout, stroke);
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) if (a.data[(y * 512 + x) * 4] > 20) rowsMarked.add(y);
+  assert.ok(rowsMarked.size / layout.density < 0.25, `band ${(rowsMarked.size / layout.density).toFixed(2)} m tall`);
+});
+
+test('impacts paint short chaotic gouges: low direction coherence, gouge at the centre', () => {
+  const layout = scratchLayout(BOX.min, BOX.size, 512);
+  const m = mask(512);
+  clearMask(m);
+  for (const stroke of gashStrokes({ point: [0, 0.6, 2.2], normal: [0, 0, 1], deltaV: 8, serial: 4, stage: 1 })) paintStroke(m, layout, stroke);
+  let gouged = 0, coherence = 0;
+  for (let i = 0; i < m.data.length; i += 4) {
+    if (m.data[i + 1] < 128) continue;
+    gouged++;
+    coherence += Math.hypot(m.data[i + 2] / 127.5 - 1, m.data[i + 3] / 127.5 - 1);
+  }
+  assert.ok(gouged > 20, `${gouged} gouged texels`);
+  assert.ok(coherence / gouged < 0.5, `coherence ${(coherence / gouged).toFixed(2)}`);
+});
+
+test('a glancing hit runs its gouges along the slide and stays at the struck spot', () => {
+  const layout = scratchLayout(BOX.min, BOX.size, 512);
+  const m = mask(512);
+  clearMask(m);
+  // The nose struck square-ish at 8 m/s of delta-v while sliding sideways (+x).
+  for (const stroke of gashStrokes({ point: [0, 0.6, 2.2], normal: [0, 0, 1], deltaV: 8, serial: 4, stage: 1, slide: [1, 0, 0] })) {
+    paintStroke(m, layout, stroke);
+  }
+  let gouged = 0, along = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    const i = (y * 512 + x) * 4;
+    if (m.data[i] > 64 || m.data[i + 1] > 64) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (m.data[i + 1] < 128) continue;
+    gouged++;
+    along += m.data[i + 2] / 127.5 - 1; // cos of the doubled angle times coherence: 1 along the tile's u axis (model x on the nose)
+  }
+  assert.ok(gouged > 20 && along / gouged > 0.45, `gouges along the slide: ${(along / gouged).toFixed(2)}`);
+  const wide = (x1 - x0) / layout.density, tall = (y1 - y0) / layout.density;
+  assert.ok(wide < 0.7 && tall < 0.7, `a corner hit marks ${wide.toFixed(2)} x ${tall.toFixed(2)} m, not the whole panel`);
+});
+
+test('scrapes wear in: a longer scrape and a repeat over the same line raise the strength', () => {
+  const trail = newTrail();
+  const first = scrapeSpan(trail, { front: [0.9, 0.7, 2], rear: [0.9, 0.7, -1], normal: [1, 0, 0], speed: 8, serial: 1 }).stroke;
+  const start = first.s;
+  assert.ok(start < 0.8, 'a single touch at 30 km/h is worn clear coat, not bare metal');
+  for (let i = 0; i < 30; i++) scrapeSpan(trail, { front: [0.9, 0.7, 2], rear: [0.9, 0.7, -1], normal: [1, 0, 0], speed: 8, serial: 2 + i });
+  assert.ok(first.s > start + 0.2, `held for half a second: ${start} -> ${first.s}`);
+  const list = [makeStroke(0, [0.9, 0.7, 1.5], [0.9, 0.7, -1.5], [1, 0, 0], 0.04, 0.4, 5)];
+  const again = makeStroke(0, [0.9, 0.72, 1], [0.9, 0.72, -2], [1, 0, 0], 0.04, 0.4, 6);
+  assert.equal(reinforce(list, again), list[0], 'a second pass over the same line deepens the first stroke');
+  assert.ok(list[0].s > 0.5 && list[0].b[2] <= -1.99, 'stronger, and long enough to cover both');
+  assert.equal(reinforce(list, makeStroke(0, [0.9, 1.1, 1], [0.9, 1.1, -1], [1, 0, 0], 0.04, 0.4, 7)), null, 'a line higher up is its own stroke');
+  assert.equal(reinforce(list, makeStroke(0, [-0.9, 0.7, 1], [-0.9, 0.7, -1], [-1, 0, 0], 0.04, 0.4, 8)), null, 'and so is the other flank');
 });
 
 test('strokes paint on every face their normal samples, and a corner hit marks both', () => {
@@ -161,7 +224,7 @@ test('strokes paint on every face their normal samples, and a corner hit marks b
   const m = mask(512);
   paintStroke(m, layout, stroke);
   const [side, nose] = [layout.tiles[0], layout.tiles[3]];
-  const inTile = tile => { let sum = 0; for (let y = tile.y; y < tile.y + tile.h; y++) for (let x = tile.x; x < tile.x + tile.w; x++) sum += m.data[(y * 512 + x) * 4 + 2]; return sum; };
+  const inTile = tile => { let sum = 0; for (let y = tile.y; y < tile.y + tile.h; y++) for (let x = tile.x; x < tile.x + tile.w; x++) sum += m.data[(y * 512 + x) * 4]; return sum; };
   assert.ok(inTile(side) > 0 && inTile(nose) > 0, 'scuff on the flank and on the nose');
   assert.equal(inTile(layout.tiles[1]), 0, 'and not on the far flank');
 });
@@ -219,6 +282,12 @@ test('a scraping contact stores a stroke in the car damage record and reports it
   assert.equal(again[0][1].extended, true);
   assert.equal(car.damage.scratches.length, 1);
   assert.ok(Math.abs(car.damage.scratches[0].b[2] + 0.6) < 1e-9);
+  // Much later (a cold trail), the same line scraped again deepens the stored stroke instead of adding one.
+  const before = car.damage.scratches[0].s;
+  const later = scrapeMarks(car, worldContact(), [0, 0, 10], [0.9, 0.7, 0.2], 600);
+  assert.equal(car.damage.scratches.length, 1);
+  assert.equal(later[0][1].extended, true);
+  assert.ok(car.damage.scratches[0].s > before);
 });
 
 test('a light bump scuffs once; a hard hit gashes at 3 and again at 7 m/s of delta-v', () => {
@@ -317,11 +386,12 @@ test('a car allocates nothing until its first scratch, then swaps only paint and
     '#include <common>\n#include <color_fragment>\n#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>\n#include <lights_physical_fragment>' };
   body.material.onBeforeCompile(shader, null);
   assert.match(shader.vertexShader, /vScratchP/);
-  assert.match(shader.fragmentShader, /ocScratchSample/);
+  assert.match(shader.fragmentShader, /ocScratch\(\);/);
   assert.match(shader.fragmentShader, /material\.clearcoat \*=/);
   assert.equal(shader.uniforms.uScratchMap, skin.uniforms.uScratchMap);
   assert.notEqual(shader.uniforms.uScratchMap, other.uniforms.uScratchMap);
   assert.equal(shader.uniforms.uScratchMode.value, 0);
+  assert.equal(skin.uniforms.uScratchDetail.value, 1, 'HIGH draws both direction bins and groove normals');
   const glassShader = { uniforms: {}, vertexShader: shader.vertexShader.slice(0, 0) + '#include <common>', fragmentShader: '#include <common>' };
   pane.material.onBeforeCompile(glassShader, null);
   assert.equal(glassShader.uniforms.uRoofGlass.value, 1);
@@ -377,6 +447,15 @@ test('a growing scrape re-uploads at most every 90 ms', () => {
   const uploads = system.stats.uploads - base;
   assert.ok(uploads >= 2 && uploads <= 5, `${uploads} uploads for 320 ms of scraping`);
   assert.equal(skin.strokes.length, 1, 'the grown stroke replaced itself');
+  // The grown stroke is painted again at the upload cadence, not on each of the 20 contact ticks.
+  assert.ok(system.stats.strokePaints <= 6, `${system.stats.strokePaints} repaints for 20 growth ticks`);
+  // And what was painted late is what painting it at once would have given.
+  const direct = { size: skin.mask.size, data: new Uint8Array(skin.mask.data.length) };
+  clearMask(direct);
+  clock += 1000;
+  skin.tick();
+  paintStroke(direct, skin.layout, stroke);
+  assert.deepEqual(skin.mask.data, direct.data);
   system.dispose();
 });
 
@@ -425,7 +504,7 @@ test('a material that already carries its own shader patch keeps it, in order, t
   swapped.onBeforeCompile(shader, null);
   assert.deepEqual(seen, ['own']);
   assert.match(shader.fragmentShader, /^\/\/ own/);
-  assert.match(shader.fragmentShader, /ocScratchSample/);
+  assert.match(shader.fragmentShader, /ocScratch\(\);/);
   // The damage visual's repaint clones the patched material: both layers come along, once.
   const copy = swapped.clone();
   skin.inherit(copy, swapped);

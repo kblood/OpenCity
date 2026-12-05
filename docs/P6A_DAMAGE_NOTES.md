@@ -278,3 +278,63 @@ The two 10-second drive sweeps ran the same bundle hashes and seed 1704, with on
 In the MINIMAL first-stroke probe, frame p95 rose from 3.7 ms with the scratch renderer disabled to 5.3 ms with it enabled. Both 1.5-second samples stayed below 25 ms and held the shader program count. The short traffic-drive comparison measures the ordinary drive workload.
 
 A second HIGH pair used the same bundle hashes, 20-second captures and suspended ambient traffic. Frame p95 was 6.5 ms off and 6.3 ms on. GPU p95 was 5.12 ms off and 4.64 ms on. The 1.1 ms HIGH increase in the short traffic run did not recur in the controlled pair. Reports are in `test-results/scratch/high-control-off/` and `high-control-on/`.
+
+## Mesh requirements for A8
+
+A8 rebuilds the five car generators (GameSystems `scripts/car_*.py`). The car paint, reflections, ambient occlusion and scratch systems are built in A3e to the contract below. The scratch design is in GameSystems `docs/vehicle_scratches.md` (`extensions/vehicle-damage/`). Every LOD follows the same rules unless a rule names a LOD.
+
+### Frame, scale and nodes
+
+- **Frame and scale.** Metres, +y up, the nose at +z, the model origin as today. Scratches use the five faces of the body's bounding box: ±x flanks, +y top, +z nose and −z tail. A flank must face ±x.
+- **Moving parts.** Keep the existing nodes with their pivots. Doors, hood and trunk or tailgate keep the names the rigs use (`damage-rigs.js`, `tools/vehicle-rig/models.mjs`). Emit `Bumper_Front` and `Bumper_Rear` as their own nodes, so the sync splitter has nothing to cut. Panels that dent carry `door`, `quarter`, `fender`, `wing`, `hood`, `bonnet`, `trunk`, `boot` or `tailgate` in the node name.
+- **Name classes.** The damage and scratch systems classify meshes with these case-insensitive patterns, checked on the node, its parents and its materials (`crumple.js` `classifyMesh`):
+
+  | Class | Pattern | Effect |
+  | --- | --- | --- |
+  | wheel (excluded) | `wheel`, `tire`, `tyre`, `rim`, `hub`, `brake`, `caliper`, `^steer_`, plus `Wheel_FL/FR/RL/RR`, `Steer_*`, `Tire_*` | no dents or scratches |
+  | interior | `interior`, `seat`, `dash`, `steering`, `pedal`, `gauge`, `cabin_in` | no scratches |
+  | glass | `glass`, `window`, `windshield`, `windscreen`, or any transmission or transparency | frosts instead of scratching |
+  | lamp | `lamp`, `light`, `led`, `indicator`, `beacon` | lamp damage |
+  | body | anything else | paint scratches |
+
+  Avoid names that match a class by accident. For example, a body trim called `Highlight_Strip` would be classed as a lamp. Name helper volumes `__*`, as `__cargo_volume` is, and keep them out of rendering.
+
+### Materials
+
+- **`Paint`**, exactly, is one material for every body-colour surface on steel and on plastic. The game tints it through the base colour, so no colour may be baked into its textures. Use metallic clear-coat PBR: metallic 0 for solid colours and up to 0.5 for metallic ones (the game clamps at 0.52), base roughness 0.35–0.45, `KHR_materials_clearcoat` 1.0 with clear-coat roughness 0.03–0.06. Don't bake flake or orange peel into maps: the runtime paint draws both procedurally.
+- **Exterior trim** names its substrate: `Trim_*` or `Plastic_*` for unpainted plastic, `Metal_*` or `Chrome*` for bright metal, and `Rubber_*` for rubber. These receive the car reflection map.
+- Glass, lamps and interior keep today's names. Glass may use transmission, which the game converts.
+
+### UVs, bake and tangents
+
+- **TEXCOORD_0** holds material UVs at A8's discretion, for example tyre lettering, plates and seat stitching.
+- **TEXCOORD_1** (three.js `uv1`) is the **bake layout** for the whole exterior: paint, bumpers, trim, lamp lenses, glass and mirrors. It must be non-overlapping with no mirrored halves, so left and right get separate occlusion and wear. Texel density on paint must be even to within ±30%, with seams on panel gaps and hard edges. Padding must be at least 4 px at 2048, and 2 px at 1k and 512. Each LOD has its own layout and maps at the spec size: 2k for LOD0, 1k for LOD1, 512 for LOD2.
+- **Bake texture.** One RGBA8 PNG per LOD on TEXCOORD_1, stored linear:
+
+  | Channel | Content | Range |
+  | --- | --- | --- |
+  | R | Ambient occlusion of the car on itself, with no ground plane | 1 = open |
+  | G | Curvature | 0.5 flat, above 0.5 convex (edges, creases: paint chips first), below 0.5 concave (dirt collects). A 2 mm bevel on a panel edge should reach about 0.85. |
+  | B | Substrate | 0 painted steel or aluminium, 0.5 painted plastic (bumper covers, mirror caps, spoilers), 1 unpainted plastic or rubber |
+  | A | Reserved | 1 |
+
+  Reference the texture as the glTF `occlusionTexture` with `texCoord: 1` from `Paint` and from the exterior trim and bumper materials. Three.js then applies the AO with no game code, and the paint shader reads G and B from the same texture.
+- **Tangents.** Export TANGENT (MikkTSpace) for any mesh that carries a normal map, for example bevel or panel-gap detail. Nothing else needs tangents: flake, orange peel and scratch grooves use model axes and screen derivatives.
+- **No panel-ID channel.** Panels are identified by their node names and the substrate channel.
+
+### Geometry
+
+- **Shading.** Paint is smooth shaded, with weighted or custom normals. There is no faceting on curved LOD0 panels.
+- **Panel gaps** are real recesses, 3–5 mm wide and at least 8 mm deep, with dark gap faces, not lines painted on. Scratch placement (relief maps, below) then keeps marks out of the gaps automatically.
+- **The outer skin is closed and outermost.** Normals face out. There are no holes that show the interior at grazing angles, no coplanar overlapping faces (they z-fight when dented) and no hidden geometry outside the skin.
+- **Vertex density.** The crumple deformer bends vertices. On LOD0 doors, fenders, hood and bumpers, aim for edge lengths of 4 cm or less, and 8 cm or less on LOD1. A small dense part (under 0.3 m and with at least 400 vertices) moves rigidly as one piece, which suits badges, lamps and handles.
+
+### Derived at runtime (no authoring needed)
+
+The game derives these itself:
+- relief maps, the outermost surface depth per bounding-box face, used to place scratches on the parts that stick out;
+- the car reflection environment;
+- flake, orange peel and scratch lines;
+- contact shadows under the car.
+
+A checker test for the exported GLBs (names, `uv1`, bake texture and channels, `Paint` parameters) will land with the paint shader. Until then, check against this list.
