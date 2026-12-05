@@ -349,6 +349,12 @@ async function benchRun(tier, off) {
     wp.update = (...args) => { const s = performance.now(); const r = update(...args); t.ms += performance.now() - s; t.n++; return r; };
     return true;
   });
+  // the game simulates only while it is being played (pointer lock): a run without it measures an idle, paused crowd
+  const probe = () => page.evaluate(() => {
+    const s = window.__opencity.getState();
+    return { steps: s.steps, locked: s.pointerLocked, health: s.combat.health, hidden: document.hidden };
+  });
+  const s0 = await probe();
   const load = cpuTimes();
   // the game renders on demand: time the frames it rendered (its frame counter moved), not the browser's rAF ticks
   const intervals = await page.evaluate(ms => new Promise(done => {
@@ -361,6 +367,7 @@ async function benchRun(tier, off) {
     })(t0);
   }), 8000);
   const st = await officerStats();
+  const s1 = await probe();
   await page.mouse.up({ button: 'right' });
   const timing = timed ? await page.evaluate(() => window.__w1Timing) : null;
   const sorted = intervals.slice().sort((a, b) => a - b), q = f => +sorted[Math.min(sorted.length - 1, Math.floor(f * sorted.length))].toFixed(2);
@@ -368,7 +375,8 @@ async function benchRun(tier, off) {
   return { w1: off ? 'off' : 'on', frames: intervals.length, mean: +(intervals.reduce((a, b) => a + b, 0) / intervals.length).toFixed(2),
     p50: q(0.5), p95: q(0.95), p99: q(0.99), max: +sorted.at(-1).toFixed(2), officers: ids.length, held: st.held,
     officerUpdates: st.updates - before.updates, playerUpdates: timing?.n ?? 0,
-    playerUpdateUs: timing?.n ? +(timing.ms * 1000 / timing.n).toFixed(1) : null, cpuBusy: cpuBusy(load), ...state };
+    playerUpdateUs: timing?.n ? +(timing.ms * 1000 / timing.n).toFixed(1) : null, cpuBusy: cpuBusy(load),
+    steps: s1.steps - s0.steps, locked: [s0.locked, s1.locked], healthLost: s0.health - s1.health, hidden: s1.hidden, ...state };
 }
 
 await mkdir(out, { recursive: true });
@@ -387,7 +395,15 @@ try {
     report.bench = { tier, runs: [] };
     // off, on, on, off: a drift over the four runs cancels in the pairs
     for (const off of [true, false, false, true]) {
-      try { report.bench.runs.push(await benchRun(tier, off)); } catch (error) { report.errors.push(`bench ${off ? 'off' : 'on'}: ${error.message}`); }
+      try {
+        const run = await benchRun(tier, off);
+        report.bench.runs.push(run);
+        // a run that did not play (the officers never moved the layer) measures nothing: fail it rather than report it
+        if (!run.locked.every(Boolean) || !off && !(run.officerUpdates > 0 && run.playerUpdates > 0)) {
+          report.errors.push(`bench ${run.w1}: not played (pointer lock ${run.locked}, officer updates ${run.officerUpdates}, ` +
+            `player updates ${run.playerUpdates}, steps ${run.steps})`);
+        }
+      } catch (error) { report.errors.push(`bench ${off ? 'off' : 'on'}: ${error.message}`); }
     }
     await freshPage();
   }
