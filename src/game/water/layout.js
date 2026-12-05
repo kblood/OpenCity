@@ -21,6 +21,8 @@ const SHELF_SLOPE = 21 / 756;    // the open-sea floor: -9 at the headlands to -
 const CANAL_DEPTH = 3;
 const FAR = 1100, WIDE = 516;    // the drawn sea reaches the horizon; the physics border stays at the city edge
 const STONE = '#77746b', COPING = '#a29d90', DECK = '#3c434a', PARAPET = '#9d998e';
+const WET_STONE = '#4f4d45';     // the band the tide and the waves keep wet on a wall
+const LAWN = '#718658';          // park lawn (districts.js): a park bed's bank above the water
 
 const rect = (x0, z0, x1, z1) => ({ min: [x0, z0], max: [x1, z1] });
 // A custom bed whose function is not enumerable: the layout stays plain data, so two cities from one seed are deep-equal.
@@ -106,7 +108,8 @@ export function waterLayout(city) {
 
   const [fenX, fenZ] = center(-2, n + 1);
   const fenLevel = 0.05;
-  const fen = rect(fenX - 14, fenZ - 14, fenX + 14, fenZ + 14);
+  const fenHalf = 14, fenRound = 7;
+  const fen = rect(fenX - fenHalf, fenZ - fenHalf, fenX + fenHalf, fenZ + fenHalf);
   const fenCell = 1.4, fenCols = 21;
   const noise = valueNoise((city.seed ?? 1704) ^ 0x5f3e);
   const fenGrid = [];
@@ -114,8 +117,11 @@ export function waterLayout(city) {
     const row = [];
     for (let c = 0; c < fenCols; c++) {
       const x = fen.min[0] + c * fenCell, z = fen.min[1] + r * fenCell;
-      const toEdge = Math.min(x - fen.min[0], fen.max[0] - x, z - fen.min[1], fen.max[1] - z);
-      const rim = Math.min(1, toEdge / 3.2);
+      // Distance in from a rounded outline, over a bank whose width wanders (2.5-6.5 m): the waterline is irregular and
+      // the cut-out's straight edges and corners stay dry lawn.
+      const qx = Math.abs(x - fenX) - (fenHalf - fenRound), qz = Math.abs(z - fenZ) - (fenHalf - fenRound);
+      const toEdge = fenRound - Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) - Math.min(Math.max(qx, qz), 0);
+      const rim = Math.min(1, Math.max(0, toEdge) / (2.5 + 4 * noise(x / 5.5 - 20, z / 5.5 + 20)));
       const lump = noise(x / 4.2, z / 4.2), fine = noise(x / 1.6 + 40, z / 1.6 - 40);
       // 0.15-0.7 m of water, with a few hummocks just breaking the surface (reeds stand on them)
       let y = fenLevel - (0.15 + 0.55 * lump) + 0.16 * fine;
@@ -139,7 +145,8 @@ export function waterLayout(city) {
   ];
   const shelter = [
     // the harbour behind the mole and between the headlands: calm at the quays, open sea at the mouth
-    { shape: { type: 'rect', min: [quay - 50, moleZ - 20], max: [edge - 14, north + 40] }, factor: 0.3, feather: 40 },
+    // and murky (greener and cloudier than the sea outside)
+    { shape: { type: 'rect', min: [quay - 50, moleZ - 20], max: [edge - 14, north + 40] }, factor: 0.22, feather: 40, murk: 0.55 },
     // the canal is nearly still
     { shape: { type: 'rect', min: [canal.min[0] - 14, canal.min[1] - 14], max: [quay + 12, canal.max[1] + 14] }, factor: 0.12, feather: 10 },
   ];
@@ -172,12 +179,12 @@ export function waterLayout(city) {
     { body: 'canal', min: canal.min, max: canal.max, step: 6, color: '#5d5a4e',
       colliders: [box(canal.min[0], -12, canal.min[1], canal.max[0], SEA_LEVEL - CANAL_DEPTH, canal.max[1])],
       surface: 'concrete' },
-    { body: 'pond', min: pondHole.min, max: pondHole.max, step: 1, color: '#6c7452',
+    { body: 'pond', min: pondHole.min, max: pondHole.max, step: 1, color: '#6c7452', bank: LAWN,
       colliders: [{ heightfield: pondGrid, origin: pondHole.min, cell: 1 }], surface: 'grass' },
     { body: 'lido', min: lido.min, max: lido.max, step: 2, color: '#9fd3d6',
       colliders: [tilt(lido.min[0], lido.max[0], lido.min[1], lido.max[1], x => lidoBed.height + lidoBed.slope[0] * (x - lidoBed.origin[0]), -0.05, 0.6)],
       surface: 'tile' },
-    { body: 'fen', min: fen.min, max: fen.max, step: fenCell, color: '#5a5a3f',
+    { body: 'fen', min: fen.min, max: fen.max, step: fenCell, color: '#4f5034', bank: LAWN,
       colliders: [{ heightfield: fenGrid, origin: fen.min, cell: fenCell }], surface: 'mud' },
   ];
 
@@ -202,6 +209,26 @@ export function waterLayout(city) {
   put(slab([cx0, canalBed - 0.3, cz0 - 0.4], [cx1, -0.012, cz0], STONE));
   put(slab([cx0, canalBed - 0.3, cz1], [cx1, -0.012, cz1 + 0.4], STONE));
   put(slab([cx0 - 0.4, canalBed - 0.3, cz0 - 0.4], [cx0, -0.012, cz1 + 0.4], STONE));
+  // Wet bands where the walls meet the water (2 cm proud of each face, from under the surface to the splash line), and
+  // the same faces as obstacles: the water draws a foam lip along them.
+  const wetLow = SEA_LEVEL - 0.6, wetHigh = SEA_LEVEL + 0.5, beachWater = quay + (-SEA_LEVEL - 0.5) / BEACH_SLOPE;
+  const faces = [
+    // [a, b, the face's outward normal]: quays (either side of the canal mouth), headlands, the canal's walls and end
+    [[quay, moleZ + 3], [quay, canal.min[1]], [1, 0]], [[quay, canal.max[1]], [quay, north], [1, 0]],
+    [[quay, north], [edge, north], [0, -1]], [[edge, north], [edge, WIDE], [1, 0]],
+    [[beachWater, -edge], [edge, -edge], [0, 1]], [[edge, -WIDE], [edge, -edge], [1, 0]],
+    [[cx0, cz0], [cx1, cz0], [0, 1]], [[cx0, cz1], [cx1, cz1], [0, -1]], [[cx0, cz0], [cx0, cz1], [1, 0]],
+    // the mole's two long sides and its head
+    [[quay, moleZ - 3], [moleX1, moleZ - 3], [0, -1]], [[quay, moleZ + 3], [moleX1, moleZ + 3], [0, 1]],
+    [[moleX1, moleZ - 3], [moleX1, moleZ + 3], [1, 0]],
+  ];
+  const obstacles = [];
+  for (const [[ax, az], [bx, bz], [nx, nz]] of faces) {
+    const x0 = Math.min(ax, bx, ax + nx * 0.02), x1 = Math.max(ax, bx, ax + nx * 0.02);
+    const z0 = Math.min(az, bz, az + nz * 0.02), z1 = Math.max(az, bz, az + nz * 0.02);
+    put(slab([x0, wetLow, z0], [x1, wetHigh, z1], WET_STONE));
+    obstacles.push({ type: 'segment', a: [ax, az], b: [bx, bz] });
+  }
   const half = roadWidth / 2;
   const roads = city.roadCoordinates.x.filter(x => x - half < cx1 && x + half > cx0);
   for (const x of roads) {
@@ -249,7 +276,7 @@ export function waterLayout(city) {
 
   const water = {
     seaLevel: SEA_LEVEL, quay, north, edge, border, mole: { z: moleZ, x1: moleX1 },
-    bodies, shelter, holes, beds, structures,
+    bodies, shelter, holes, beds, structures, obstacles,
     rects: { canal, pond: pondHole, lido, fen },
   };
   const queries = {
@@ -316,6 +343,12 @@ export function applyWater(city, add) {
       const top = item.y + item.height / 2, bottom = bed - 0.4;
       item.y = (top + bottom) / 2;
       item.height = top - bottom;
+      // standing in the water: a wet band at the waterline and a foam ring round it
+      if (bed < SEA_LEVEL) {
+        add(slab([item.x - item.width / 2 - 0.02, SEA_LEVEL - 0.6, item.z - item.depth / 2 - 0.02],
+          [item.x + item.width / 2 + 0.02, SEA_LEVEL + 0.5, item.z + item.depth / 2 + 0.02], WET_STONE));
+        water.obstacles.push({ type: 'circle', center: [item.x, item.z], radius: 0.55 * Math.max(item.width, item.depth) });
+      }
     }
   }
   return water;

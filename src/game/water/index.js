@@ -23,14 +23,17 @@ const CAR_SOLID = 0.35;          // m^3 of the car that never floods (tyres, sea
 const CAR_FILL_S = 16;           // seconds to flood with the inlets a metre under
 const WATER_DAMAGE = 0.18;       // body damage at the engine when the intake swallows water
 
-function bedColors(geometry, color, split) {
+/** Vertex colours: one colour, or two split along z; a park bed's bank above the water turns to the lawn colour. */
+function bedColors(geometry, color, split, bank = null, level = 0) {
   const pos = geometry.attributes.position;
   const colors = new Float32Array(pos.count * 3);
   const a = new THREE.Color(Array.isArray(color) ? color[0] : color), b = new THREE.Color(Array.isArray(color) ? color[1] : color);
-  const c = new THREE.Color();
+  const c = new THREE.Color(), lawn = bank ? new THREE.Color(bank) : null;
   for (let i = 0; i < pos.count; i++) {
     const t = Array.isArray(color) ? THREE.MathUtils.smoothstep(pos.getZ(i), split - 6, split + 6) : 0;
-    c.copy(a).lerp(b, t).toArray(colors, i * 3);
+    c.copy(a).lerp(b, t);
+    if (lawn) c.lerp(lawn, THREE.MathUtils.smoothstep(pos.getY(i), level + 0.015, level + 0.09));
+    c.toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return geometry;
@@ -40,7 +43,8 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
   const layout = city.water;
   if (!layout) return null;
   let quality = TIER[tier] ?? 'mid';
-  const world = createWaterWorld({ seed: (city.seed ?? 1704) ^ 0xc15, quality, emit, bodies: layout.bodies, shelter: layout.shelter });
+  const world = createWaterWorld({ seed: (city.seed ?? 1704) ^ 0xc15, quality, emit, bodies: layout.bodies, shelter: layout.shelter,
+    obstacles: layout.obstacles ?? [] });
   // Wind drives the sea state, rain the ripples (the GameSystems weather system behind time-weather.js).
   if (timeWeather?.system) world.bindWeather(timeWeather.system);
   world.settle();
@@ -56,10 +60,12 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
     if (!bedMaterials.has(key)) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, name: `Water bed (${body.style})` });
       visuals.beds.apply(material, { level: body.level, tint: body.kind === 'pool' ? 0.12 : 0.35,
-        wetBand: body.kind === 'sea' ? 0.55 : 0.2, waterTint: body.kind === 'pool' ? '#bfe8ee' : '#7fb2a8' });
+        wetBand: body.kind === 'sea' ? 0.55 : body.kind === 'lake' ? 0.06 : 0.2, waterTint: body.kind === 'pool' ? '#bfe8ee' : '#7fb2a8',
+        swell: body.exposure });
       bedMaterials.set(key, material);
     }
-    const geometry = bedColors(visuals.bedGeometry({ body: bed.body, min: bed.min, max: bed.max, step: bed.step }), bed.color, bed.split);
+    const geometry = bedColors(visuals.bedGeometry({ body: bed.body, min: bed.min, max: bed.max, step: bed.step }), bed.color, bed.split,
+      bed.bank, body.level);
     const mesh = new THREE.Mesh(geometry, bedMaterials.get(key));
     mesh.name = `Water bed ${bed.body}`;
     mesh.receiveShadow = true;

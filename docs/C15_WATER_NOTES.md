@@ -20,13 +20,13 @@ The water lives in the expanded city (`?expanded`, the default); the 6-block cit
 
 | Place | Body | Where (x, z) | Still level | Depth | Notes |
 |---|---|---|---|---|---|
-| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.3, so the water is calm at the quays. |
+| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays, and its murk (0.55) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip. |
 | **Beach** | `bay` | south of the mole: x 247.5 → 344, z −344 → −150 | −2 | 0 → 9 m | Dry sand falls 1:20 from the road, the waterline is at x 287.5, and the bed drops 1:5 past 0.6 m of water (a step beach). The wet-sand band follows the swell. |
 | **Open sea** | `bay` | east of the city edge x = 344 to x = 1100, z ±516 | −2 | 9 → 30 m | Full wind waves. The **physics border stays at x = 344.5**, so the far sea is drawn but not reachable (see Limits). |
 | **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. |
-| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.08 | 1.6 m bowl | It has a heightfield bed, and you can walk out. |
+| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.08 | 1.6 m bowl | It has a heightfield bed with a lawn-coloured bank, and you can walk out. |
 | **Lido** | `lido` (pool) | park south row, (−72, 216) ±10 × ±4.5 | 0 | 1.2 → 2.2 m | It has tiled walls, a deck, 6 loungers and 2 umbrellas. Climb out with Space at the edge. |
-| **Fen** | `fen` (lake, style swamp) | park, (−216, 216) ±14 | 0.05 | 0.15–0.7 m | It has a noise heightfield with hummocks and reed clumps. Its water is murky and nearly still. |
+| **Fen** | `fen` (lake, style swamp) | park, (−216, 216) ±14 | 0.05 | 0.15–0.7 m | It has a noise heightfield with hummocks and reed clumps, and a rounded, irregular waterline inside a lawn-coloured bank. Its water is murky and nearly still, with no foam. |
 
 Roads keep their colliders, and no lane, ramp or highway support moved: the highway supports in the bay reach down to the
 bed. Tile streaming is unchanged. The ground slab became 14 pieces around the cut-outs, and the beds are separate static
@@ -124,6 +124,15 @@ change outcomes.
 | Idle redraw near water | none | 15 Hz | 24 Hz | 30 Hz |
 
 - The surface is **one program for every body**. Styles are uniforms: sea, harbour, canal, pond, pool and swamp.
+- **Foam follows the place.** Each style has its own shore swash and wall-lip strength (none on the pond, pool and fen;
+  a little on the canal), and whitecaps follow the local wave energy, so the sheltered harbour has far fewer than the sea.
+- **Foam lips.** The quay faces, headland walls, canal walls, the mole and every highway support standing in the bay are
+  obstacles (`city.water.obstacles`); the 12 edges nearest the camera get a foam lip, and the walls and supports have a
+  wet band at the waterline.
+- **Light.** The colour scattered out of the water follows the sun's strength, so under storm cloud or at night the water
+  dims with the scene instead of glowing; rain also greys the reflection.
+- **Under water** a fog-coloured backdrop is drawn first, so a ray that misses every mesh shows the water's fog, not the
+  sky (the first blind review saw a bright stripe at the horizon).
 - Tiles are 96 m with 3 distance LODs, built within a 2.5 ms budget per frame. Each tile is one draw call when it is in
   the frustum.
 - **Far water is filtered in the drawing only.** Each wave fades from the drawn surface once the mesh spacing or the
@@ -180,8 +189,10 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
     Lifeguard towers and kiosks go on the dry sand.
   - **Piers or pontoons** are structures over the water. Add them through `add()` after `applyWater` (`expanded.js`),
     with their own colliders. Piles should reach `city.water.bedAt(x, z)`.
-  - A **marina basin** can be a calmer shelter zone: append `{ shape, factor }` to `city.water.shelter` before
-    `createCityWater` runs. The harbour is 0.3 today.
+  - A **marina basin** can be a calmer shelter zone: append `{ shape, factor, murk }` to `city.water.shelter` before
+    `createCityWater` runs. The harbour is 0.22 (murk 0.55) today.
+  - **Piles and pontoon edges** get a foam lip when listed in `city.water.obstacles` (`{ type: 'circle', center,
+    radius }`, `segment` or `rect`) before `createCityWater` runs.
   - `city.water.inHole(x, z, margin)` and `city.water.bedAt(x, z)` say where the water is. Both are non-enumerable.
   - The old "Brindle Basin" plane east of the docks is gone. It is drawn only in a city without water.
 - **C14 animals**: `terrain.ground` is not water-aware. Animals can path into the cut-outs and stand on the beds. Use
@@ -196,8 +207,10 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
 Everything is in [evidence/c15/](evidence/c15/):
 
 - **Look target and rubric**: [LOOK_TARGET.md](evidence/c15/LOOK_TARGET.md).
-- **Fixed-camera shots**: `baseline-{tier}.jpg` (a clean build before the water) and `after-{tier}.jpg`. Each sheet has eight
-  sites: sea, beach, harbour, canal, bridge, pond, lido and fen.
+- **Fixed-camera shots**: `baseline-{tier}.jpg` (a clean build before the water) and `after-{tier}.jpg`. The baseline has
+  eight sites: sea, beach, harbour, canal, bridge, pond, lido and fen. The after sheets add two more: `under`, a camera
+  4.5 m under the harbour looking up at Snell's window, and `quay`, the quay wall and a highway support meeting the
+  harbour (wet bands and foam lips).
   - The baseline canal camera is inside a container block that the canal later replaced, so that tile shows the block.
 - **Storm**: `storm-low.jpg` and `storm-high.jpg` (`?weather=storm`).
 - **Player, real keys**: `player-{tier}.jpg`. It shows the beach, wading, swimming, diving and surfacing, the three

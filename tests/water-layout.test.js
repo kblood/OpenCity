@@ -10,6 +10,7 @@ const world = createWaterWorld({ seed: DEFAULT_SEED, bodies: layout.bodies, shel
 const inRect = (x, z, { min, max }, margin = 0) =>
   x >= min[0] - margin && x <= max[0] + margin && z >= min[1] - margin && z <= max[1] + margin;
 const wet = (x, z) => world.getDepth(x, z) > 0;
+const close = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg ?? ''} ${a} vs ${b}`);
 
 test('water: the expanded city has the bay, canal, pond, lido and fen; the core map has none; one seed, one layout', () => {
   assert.deepEqual(layout.bodies.map(b => b.id), ['bay', 'canal', 'pond', 'lido', 'fen']);
@@ -93,4 +94,37 @@ test('water: highway supports that stand in the bay reach its bed', () => {
     }
   }
   assert.ok(checked > 0, 'some supports stand in the bay');
+});
+
+test('water: quays, canal walls, the mole and supports in the water are obstacles (foam lips); the harbour is murky', () => {
+  const w = createWaterWorld({ seed: DEFAULT_SEED, bodies: layout.bodies, shelter: layout.shelter, obstacles: layout.obstacles });
+  const segments = layout.obstacles.filter(o => o.type === 'segment');
+  const supports = layout.obstacles.filter(o => o.type === 'circle');
+  assert.ok(segments.length >= 12 && supports.length > 0, `${segments.length} walls, ${supports.length} supports`);
+  for (const { center: [x, z] } of supports) {
+    assert.ok(layout.bedAt(x, z) < layout.seaLevel, `support at ${x.toFixed(1)}, ${z.toFixed(1)} stands in water`);
+  }
+  assert.equal(w.edges.length, segments.length + supports.length);
+  const { quay, north, mole } = layout;
+  assert.ok(w.murk(quay + 20, (mole.z + north) / 2) > 0.4, 'harbour murk');
+  assert.equal(w.murk(layout.edge + 200, 0), 0, 'open sea is clear');
+});
+
+test('water: the fen has an irregular, rounded waterline inside a lawn rim', () => {
+  const fenBody = layout.bodies.find(b => b.id === 'fen');
+  const { heights } = fenBody.bed;
+  const n = heights.length, last = n - 1;
+  // the cut-out's edge is lawn height all round, so no wall or step shows
+  for (let i = 0; i < n; i++) {
+    for (const y of [heights[0][i], heights[last][i], heights[i][0], heights[i][last]]) close(y, city.grid.curb, 1e-9);
+  }
+  // corners are dry well inside the cut-out (rounded), and the waterline is not a fixed distance from the edge
+  assert.ok(heights[2][2] > fenBody.level && heights[2][last - 2] > fenBody.level, 'rounded corners');
+  const firstWet = [];
+  for (let c = 4; c < last - 4; c++) {
+    let r = 0;
+    while (r < n && heights[r][c] > fenBody.level) r++;
+    firstWet.push(r);
+  }
+  assert.ok(Math.max(...firstWet) - Math.min(...firstWet) >= 1, `waterline rows ${firstWet}`);
 });
