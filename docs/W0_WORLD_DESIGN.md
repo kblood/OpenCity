@@ -1,18 +1,258 @@
-# W0: world design — the State of Solvarra and the Brindle Bay metro
+# W0: world design — the State of Solvarra
 
-Status: **Phase 1 (design) for review.** Phase 2 (the world-layout kit, generators, editor and the migration) starts only after
-the user approves the map. Date: 2026-12-05.
+Status (2026-12-05):
+- **Phase 1 is approved.** The user then asked for a much bigger map. It should be dense, roughly the reported size of GTA VI, and built section by section.
+- **Part A** below is the full-state design: macro layout v1, ten build sections, and the architecture for a world of this size.
+- **Part B** is the Phase 1 design, unchanged in substance. It now serves as the detail for the first four sections (the Brindle Bay metro).
+- **Phase 2 is running**, in parallel with vehicle M1. It covers the world-layout kit, the legacy adapter (no visible change) and the editor.
 
-![W0 world map](evidence/w0/world-map.png)
+![Full-state map](evidence/w0/world-state-map.png)
 
-The map is generated from data, not drawn by hand:
-- [`evidence/w0/world-macro.v0.json`](evidence/w0/world-macro.v0.json) holds the authored macro layout: land, water and depths, districts, roads, rail, stations, bus routes, airfields, POIs, services, hills and habitats.
-- [`tools/w0-world-map.mjs`](../tools/w0-world-map.mjs) renders it to [`world-map.svg`](evidence/w0/world-map.svg) and `world-map.png`. Run `node tools/w0-world-map.mjs --png`.
-- The same script writes [`world-metrics.v0.json`](evidence/w0/world-metrics.v0.json), with areas, road and rail lengths, and reference trip times. Every area, length and trip time in this document comes from that file. Building counts and memory figures are estimates.
+![Build sections and order](evidence/w0/world-sections-map.png)
 
-Phase 2 promotes this JSON into the kit's versioned schema, so the map the user approves is the starting data, not a mood board.
+All three maps are generated from data, not drawn by hand:
+- [`evidence/w0/world-macro.v1.json`](evidence/w0/world-macro.v1.json) is the full state. It holds land, water, regions, the 10 sections, 40 districts, roads, rail, stations, bus routes, airfields, 116 POIs, 32 services, hills and habitats.
+- [`tools/w0-state-map.mjs`](../tools/w0-state-map.mjs) renders the state map and the sections map. Run `node tools/w0-state-map.mjs --png`.
+  - It also writes [`world-metrics.v1.json`](evidence/w0/world-metrics.v1.json): land, water and section areas raster-sampled at 48 m, roads, rail, anchor density, coverage gaps and reference trips.
+  - Every full-state number in Part A comes from that file.
+- [`world-macro.v0.json`](evidence/w0/world-macro.v0.json) and [`tools/w0-world-map.mjs`](../tools/w0-world-map.mjs) remain the metro detail map ([`world-map.png`](evidence/w0/world-map.png), Part B). They use the same coordinates.
+- v1 is a strict superset of v0. Each v0 district keeps its shape and gains a `section` field. Only these changed:
+  - Tallow Ridge gives its northern strip to Ashby Mills.
+  - The v0 roads and rail lines are extended, never moved: the Spine, Turnpike, Slough Trail and freight main.
+
+Phase 2 promotes v1 into the kit's versioned schema. The map the user approves is therefore the starting data, not a mood board.
 
 ---
+
+# Part A — the full state
+
+## A1. Scale decision and size research
+
+The brief asks for a map "roughly the size of GTA VI's reported map". Rockstar has not published an area for GTA VI, only comparisons, so every figure below is an **estimate** from press or community work.
+
+| Game | Figure | Kind | Source |
+|---|---|---|---|
+| GTA V (Los Santos and Blaine County) | ≈ 75.8 km² (29.3 sq mi), commonly cited, may include some water | estimate | [GamesRadar](https://gamesradar.com/gta-5s-open-world-map-was-so-ahead-of-its-time-that-its-no-surprise-people-are-still-flocking-to-it-10-years-later) |
+| GTA V | ≈ 127 km² (49 sq mi) including the surrounding water; land estimates just under 50 km² | estimate | [Beebom GTA 5 map guide](https://beebom.com/gta-5-map-guide/) |
+| GTA VI (Leonida) | "about twice GTA V" and about three times RDR2 (developer comparisons, no km²) | official ratio, reported | [IBTimes](https://www.ibtimes.co.uk/gta-6-update-rockstar-confirms-map-twice-size-gta-5-1829061), [GamesRadar](https://gamesradar.com/games/grand-theft-auto/gta-6-map-size-is-so-big-it-rivals-gta-4-gta-5-and-red-dead-redemption-2s-combined-and-rockstar-devs-are-still-discovering-places-theyve-never-seen) |
+| GTA VI | landmass close to GTA IV + GTA V + RDR2 combined | press report, ratio | [GamesRadar](https://gamesradar.com/games/grand-theft-auto/gta-6-map-size-is-so-big-it-rivals-gta-4-gta-5-and-red-dead-redemption-2s-combined-and-rockstar-devs-are-still-discovering-places-theyve-never-seen) |
+| GTA VI | ≈ 83–86 km² of land (community mapping project); a later revision reads "smaller than expected" | community estimate | [Dexerto](https://www.dexerto.com/wikis/gta-6/leonida-map-size/), [Notebookcheck](https://www.notebookcheck.net/GTA-6-New-map-shows-Leonida-in-unprecedented-detail-and-smaller-than-expected.1404443.0.html) |
+| GTA VI | ≈ 125 km² from trailer-coordinate overlays; 160–170 km² in speculative figures that include sea | community estimate | [esports.gg](https://esports.gg/guides/grand-theft-auto-6/how-big-is-the-map-of-leonida-in-gta-6-full-map-size-explained/), [TweakTown](https://tweaktown.com/news/113321/grand-theft-auto-6-map-size-revealed-and-compared-to-red-dead-redemption-2-and-gta-5) |
+
+Claims of 300 km² or more circulate without sources, and are ignored.
+
+**Decision.** Solvarra's full state measures:
+- a **16.1 × 12.3 km** box (198 km², 21 × 16 macro cells of 768 m);
+- **138 km² of land** plus 11 km² of inland water (lakes, a reservoir, rivers, marsh and the harbour), so 149 km² of playable non-sea surface;
+- 49 km² of sea inside the box, for the keys, the sound and the harbour approaches.
+
+That puts it above the community land estimates for GTA VI (83–125 km²) and at about 2–3× GTA V's land. It is "GTA VI scale" by any of the published estimates, without claiming a number that nobody can verify.
+
+The mainland continues off-map to the north (the capital) and the west (the interior). Room is therefore left for an S11+ in either direction without moving anything.
+
+## A2. The state at a glance
+
+| Region | Sections | What is there | Signature play |
+|---|---|---|---|
+| **Brindle Bay metro** (Part B) | S1–S4 | Brindle City (the C2 city in its centre), the Strand, the port, the airport, the westlands, the ridge and the Lantern Keys | Dense city, causeways, the bay, the airport |
+| **North Coast** | S5 | **Northgate** suburbs: outlets, the Starfall Gardens theme park, a drive-in, a megachurch, a golf club, a high-school stadium. **Fenwick Beach** resort strip: pier, waterpark, motel row, surf camp. **Ashby Mills** mill town: paper mill, dragstrip, fireworks warehouse, Blue Hollow spring | Spring-break strip, suburban chases, a long coastal highway |
+| **Port Garrow** (second city) | S6 | Old harbour city on the Garrow River mouth: downtown with the Customs Tower, Old Town market, cathedral, **Casino Pier** boardwalk, **Navy Yard** with drydocks and Fort Ashgrove, Varsity Hill university, Garrow Mills rail yards, ballpark, stadium. **Mistral Island** (lighthouse and quarantine station) by causeway. Garrow Elevated loop, Garrow Municipal airport | A second skyline, a lift bridge, an elevated loop, a naval base |
+| **Orrin Basin** | S7 | **Lake Orrin** (about 5 km²) inside a levee road. **Orrin Landing** marina town. **Dunmore Cross** rail junction: truck stop, prison, rodeo, speedway. Farmlands with packing houses, grain elevators, a wind farm and fairgrounds | Lake boats and airboats, rural backroads, freight trains |
+| **The Great Sedge** | S8 | National-park-scale sawgrass and cypress wetland (38 km²), crossed by the Sedge Trail causeway. **Port Sallow** stilt village, **Gladewater** fishing village, Sedge Halfway motel, ranger and research stations, the observation tower, a cargo-plane wreck, an abandoned missile site and work camp. **Corwin Field** air base. The **Hundred Holms** mangrove islets | Airboats, smuggling flights to the dirt strip, wildlife, getting lost on purpose |
+| **Outer Keys** | S9 | Wick, Corbel and Ember Keys and **Fathom Key** (town, seaplane base, Sunset Pier), on the 7 km Lantern Span West | Island-hopping drive, diving, boats |
+| **Thornback Highlands** | S10 | **Thornback Range** to 420 m with the peak observatory. **Lake Corran** reservoir behind **Corran Dam**. **Corran Valley** with Slatehollow (timber), a sawmill and a high ranch. **Gallowglass Forest**: ghost town, off-road park, hunting lodge, fire lookout | Mountain roads, the dam, off-road, sightlines over the whole state |
+
+**Originality.** The genre's reference state (Leonida) has:
+- a metro on the south-east coast;
+- keys to the south;
+- a swamp national park inland in the south-west;
+- a gulf-coast city on the west;
+- a sugar-industry interior town;
+- a northern mountain or park.
+
+Solvarra avoids its arrangement on purpose:
+- **the second city is up the east coast** on a river-mouth harbour, not on a western gulf;
+- **there is no sugar town**. The interior is a **large lake basin** with a rail-junction town;
+- **the mountains are a real range** in the north-west, with a reservoir and dam, not a hill park;
+- the wetland reaches the **south-west coast** and dissolves into an islet field (the Hundred Holms);
+- the keys hang off **the metro's own sound**, as a westward chain.
+
+All names are original. The real typology is Florida-like plus an invented upland, and that is real-world geography, not trade dress.
+
+## A3. Sections and build order
+
+A **section** is the unit that ships. It has its own manifest, data, generator version, map data and assets (§A6). The order below is the build order. Each section is a complete, verified piece before the next starts.
+
+| # | Section | Land km² | Macro roads km | Anchors (POIs + services) | Coverage gap p95 / max | Why this position |
+|---|---|---:|---:|---:|---:|---|
+| 1 | **S1 Metro Core** (Brindle City; W2) | 5.7 | 22.7 | 23 | 170 m / 304 m | The brief's order: a complete city first. It contains the legacy C2 city |
+| 2 | **S2 Bay, port and airport** | 3.9 | 10.0 | 5 | 260 / 399 | Runways and port for aircraft (K3) and boats (K2). Short, so it proves "add a section" early |
+| 3 | **S3 Westlands and Lantern Keys** | 3.5 | 18.0 | 6 | 208 / 326 | Suburbs, the beach and the first keys. Completes the metro ring |
+| 4 | **S4 Tallow Ridge and Drowned Pines** | 7.6 | 14.0 | 12 | 333 / 600 | First terrain relief and the first swamp, at a small scale |
+| 5 | **S5 North Coast** | 17.0 | 30.8 | 19 | 338 / 456 | The first large-area section. Proves streaming at highway speed over 5 km, and connects the metro to Garrow |
+| 6 | **S6 Port Garrow** | 19.6 | 35.2 | 19 | 396 / 869 | The second city, about 7 km from the origin. Floating-origin rebase is mandatory from here |
+| 7 | **S7 Orrin Basin** | 15.6 | 35.6 | 16 | 459 / 715 | Big lake, rural density, freight. Proves the rural density rules |
+| 8 | **S8 The Great Sedge** | 38.5 | 33.3 | 20 | 765 / 1,303 | The largest area and wilderness. Airboat channels count as routes |
+| 9 | **S9 Outer Keys** | 1.5 | 6.8 | 7 | 265 / 321 | 7 km causeway, boats and diving. Small, so it can move earlier if boats need it |
+| 10 | **S10 Thornback Highlands** | 25.3 | 32.3 | 21 | 503 / 867 | Mountains, which need the full terrain LOD and the far-field impostors. Built last, but seen from everywhere first as far-field terrain |
+
+- **Land per section** is raster-sampled, with inland water removed. The total is 138 km².
+- **Coverage gap** is the distance from a point of land to the nearest macro road, rail line, POI, service, station or navigable channel. It is a macro-level measure of "no empty filler": generators fill below it (§A4).
+- **Unbuilt sections are still in the world.** They appear as far-field terrain and impostors, and on the map in grey. Their roads end at "road closed" barriers on stable portal nodes (§A6). Adding a section removes the barriers and changes nothing else.
+
+Gate for every section (in addition to the per-section lane checks):
+1. Drive, walk, boat and fly it as the player on all four tiers, with screenshots.
+2. No streaming hitch at the fastest vehicle's speed.
+3. Memory under budget after a 20-minute roam (§A9).
+4. Old saves load.
+5. The density validator passes (§A4).
+6. The coverage gap p95 is no more than 800 m.
+
+## A4. Density: what "no empty filler" means
+
+The macro map only places **anchors**: signature POIs, services, arterials and rural roads. The density the player feels comes from generators running per tile, against these minimum rates per km² of land. The validator counts generated sites, and a section does not ship below them.
+
+| Land use | Minimum generated content | Notes |
+|---|---|---|
+| Downtown / dense urban | Every block face has frontage. ≥ 40 interactive sites per km² (shop, bar, garage, lobby, rooftop, alley set piece) | Today's legacy core is the reference grain, about 15 buildings per 96 m tile |
+| Neighbourhood / suburb | ≥ 15 sites per km² (strip mall, gas station, school, park, church, motel). A gas station at least every 1.5 km on arterials | Cheap house archetypes; yards and pools as fauna and crime zones |
+| Industrial / port / yards | ≥ 10 sites per km² (yard, warehouse interior, crane, rail spur, scrapyard) | Large lots, big silhouettes, few draws |
+| Farm / ranch / basin | A farmstead about every 400 m along rural roads. ≥ 4 sites per km² (stand, bar, church, junkyard, barn, silo, packing house). Gas and diner at every highway junction | Section-line roads give the grid; groves and pastures are instanced |
+| Wetland / forest / mountain | ≥ 1.5 sites per km² (camp, fishing spot, wreck, tower, cave, hunting stand, shack, collectible). Every point within 800 m (p95) of a road, trail or airboat channel | Wildlife habitats (C14) and weather (C13) carry these areas too |
+| Open water (sound, lake, harbour) | ≥ 0.5 sites per km² (wreck, buoy, fishing spot, dive site, stilt house) | Boats and seaplanes |
+
+Every section also ships with at least:
+- one mission hub;
+- one race route;
+- one stunt or jump line;
+- one collectible set;
+- one side activity native to it, for example airboat tours, the casino, the rodeo or the dam jump.
+
+## A5. Coordinates, precision and the floating origin
+
+- **Canonical coordinates** are metres, x east and z south, with the origin at the legacy city centre. They are JS doubles everywhere in game state: saves, missions, the map, GPS, lane graphs and macro data. They never change once a section ships.
+- **Precision limits.** The far corner is about 15 km from the origin.
+  - three.js builds `modelViewMatrix` from double-precision object and camera matrices on the CPU. Geometry *local to a mesh* therefore renders cleanly at any distance.
+  - Three things are only float32:
+    - instance matrices holding world translations, where the ulp is about 1 mm at 12 km and about 2 mm at 16 km;
+    - shader maths on `modelMatrix * position` (window hashes, fog, water waves, wind);
+    - **Jolt**, which is built single-precision in the wasm. Contacts and constraints degrade at the millimetre level and drift at 10+ km.
+- **Decision: rebase in whole macro cells.** A local render and physics origin `O` is always a multiple of 768 m. When the player is more than 1,536 m (2 cells) from `O`, `O` snaps to the player's cell at the end of the frame:
+  1. Shift every Jolt body (`SetPosition`, only the loaded tile-local set, a few hundred bodies), the camera, the tile-stream roots, traffic, particles, audio emitters, decals and trails by `-Δ`.
+  2. Emit `world:rebase { dx, dz }` so every system can adjust its cached positions.
+
+  Local coordinates then stay under about 2.3 km, plus far-field distances.
+- **Rules that keep this cheap.**
+  - Tile batches carry **tile-local** instance matrices, with `mesh.position` at the tile origin.
+  - Shaders that hash or animate on world position take a `uWorldOffset` (`O mod period`) uniform, so the patterns do not jump at a rebase.
+  - Seeds and hashes are computed from **canonical integer tile indices**, never from float positions.
+- `O` starts at (0, 0). The legacy city and every test inside ±1.5 km behave exactly as today, and the legacy smokes stay bit-stable.
+
+## A6. Sections, manifests and stable content
+
+- **`world.json`** (index, about 40 KB gzipped) lists the following, plus the sections that **ship** in this build:
+  - world seed, schema version, bounds, tile size (96 m) and macro cell (768 m);
+  - the **global overlay**: coast, highways, arterials and rural roads, rail, regions, and section outlines;
+  - portal nodes between sections.
+- **A section manifest** has these fields:
+
+  ```json
+  { "id": "S6", "version": 3, "schema": "world-layout/1", "generator": "gen-2.1",
+    "bounds": [..], "cells": [[ci, cj], ...], "requires": ["S5"], "portals": ["p:S5-S6:spine", ...],
+    "contentHash": "sha256:…", "files": { "macro": "S6.macro.json", "height": "S6.h16.bin", "map": "S6.map.json", "farfield": "S6.ff.ktx2" },
+    "sizes": { "download": 6.1e6, "memoryHigh": 38e6 } }
+  ```
+
+- **Tile ownership.** Each 96 m tile belongs to exactly one section, the one that contains the tile centre. Border tiles are therefore never generated twice.
+- **Seeds are per section.** A tile's seed is `hash(worldSeed, sectionId, tileX, tileZ, stage)`, and the **generator version is pinned per section**. Editing or adding S6 therefore cannot change one building in S1. A generator upgrade is opt-in per section with a migration.
+- **IDs are namespaced**: `S6:lane:…`, `S6:lot:…`, `S6:poi:casino`. Legacy IDs stay bare (`lane:i:r:c:…`) because the adapter owns them. Portals have global IDs (`p:S5-S6:spine`), so the lane graph joins sections by name, not by coordinate matching.
+- **Unshipped sections:**
+  - their far-field terrain and impostors still render, because the whole-state height grid and impostors are always shipped;
+  - the map shows them greyed;
+  - portals are closed with barriers;
+  - `S?:` IDs never appear in saves.
+
+## A7. On-demand generation, streaming and cache
+
+- A tile is a pure function: `(section macro data, seed, tileX, tileZ, stage, generatorVersion) → tile data`. The stages are terrain detail, streets, lots, buildings, props, colliders and the lane-graph slice.
+- It runs in a **worker** where `OffscreenCanvas` and transferables are available, otherwise in idle slices of 2 ms or less on the main thread.
+- **Cache levels:**
+  1. **L1** is an in-memory LRU of generated tile data: 160 / 112 / 80 / 48 tiles from HIGH to MINIMAL.
+  2. **L2** (HIGH and MEDIUM, optional) is IndexedDB keyed by `(sectionId, contentHash, generator, tileX, tileZ)`, so revisits skip generation. It is evicted by age to 64 MB.
+  3. **L3** is regeneration, which is always correct.
+- **Prefetch cone.** A cone of about 300 m in the travel direction, widened by speed: about 10 s of warning at 30 m/s. Aircraft above 60 m drop the near radius to low detail and lean on the far field.
+- **Uploads** stay at today's budget of one tile added and one removed per update. They are forced on travel of 45 m or more, as now. Boot no longer uploads all tiles; it uploads the tier radius around the spawn point.
+- **Section data** loads when the player is within 1.5 km of a section's bounds, after which its macro data is resident (≤ 2 MB). Tiles stay lazy.
+
+## A8. Far field and terrain LOD over many kilometres
+
+The state map shows sightlines of up to 15 km: the Thornback peak over the basin, the Garrow skyline from the North Coast, the Brindle skyline across the bay. The far field has three levels plus terrain.
+
+| Level | Unit | Content | Draws (HIGH / MED / LOW / MIN) |
+|---|---|---|---|
+| Near | 96 m tile | Full generated tile (today's path) | tier radius, unchanged |
+| Macro proxy | 768 m cell | Merged boxes of buildings taller than 12 m with the window shader; causeway and highway decks; landmark silhouettes | 8 / 6 / 3 / 0 (to about 2.5 / 1.5 / 0.8 km) |
+| Region impostor | 3,072 m (4 × 4 cells) | One mesh per region: skyline cards with baked night windows, tree-line belts, dam and bridges | 6 / 4 / 2 / 1 (to about 12 / 8 / 5 / 3 km) |
+| Terrain | whole state | Camera-centred clipmap, 5 levels (4 → 64 m spacing), heights from a global 16 m grid of 1,008 × 768 Int16 (1.5 MB raw, about 0.6 MB gzipped) plus per-tile procedural detail near the camera | 2 / 2 / 1 / 1 |
+| Sea and sky | — | Existing C15 water plus a horizon band | 1–2 |
+
+- Far-field total: at most **18 draws on HIGH**, and **3 on MINIMAL**.
+- Fog and haze per weather region hide the level changes.
+- Physics height fields exist only for loaded non-flat tiles.
+
+## A9. Map, minimap and GPS
+
+- **Map data per section** is a vector file (`S?.map.json`, about 200–500 KB gzipped). It holds roads by class with names, water, district fills, labels, POI and service icons, and the local streets baked at section build time.
+  - The pause map draws vectors at three zooms: state, region and street.
+  - The minimap draws only the macro cells around the player into a canvas. It is cached per cell and redrawn on rebase or cell change.
+- **The state overview always ships.** It is the global overlay plus greyed outlines of unbuilt sections. Players see the whole state from day one, which teases what comes next.
+- **GPS is two-level.** A **global route graph** of highways, arterials, rural roads, causeways and portals (about 5k edges for the whole state) is always resident. It gives the long leg. Each section's **local lane graph** loads with the section, and gives the first and last few hundred metres. Police and taxis use the same planner.
+- **Lane-graph memory.** The whole state is about 400k lane edges. Resident at any time are the global graph plus at most 3 local sections, about 60k edges and ≤ 15 MB.
+
+## A10. Saves and coordinate stability as sections are added
+
+- A save stamps `world: { layout: 'solvarra', schema, sections: { S1: { version, contentHash }, … } }`.
+- Saves made before the world layout have no `world` key and load unchanged, because the legacy region keeps its coordinates and IDs.
+- **Loading rules:**
+  - A saved position inside a section that this build does not ship moves to the nearest open portal, or to a hospital in the same region.
+  - Content whose section `version` is newer is checked through that section's **ID migration map**, which lists moved, renamed and removed lots, POIs and lanes. A missing ID falls back to the nearest equivalent kind, which is never silent: it writes a console report in dev.
+- **Rules for content after ship:**
+  - Never move a shipped portal.
+  - Never reuse an ID.
+  - Never change a shipped section's seed.
+  - Rebalances go through the migration map.
+
+## A11. Download and memory budgets
+
+| Item | Budget | Notes |
+|---|---|---|
+| Core boot (engine, game, `world.json`, global height grid, region impostors for the whole state, map overview) | ≤ 12 MB gzipped on top of today's boot | The whole-state far field ships once |
+| Per section download | macro and map ≤ 1 MB; height slice ≤ 0.3 MB; far-field atlas ≤ 2 MB (KTX2); unique assets ≤ 8 MB | Shared kits (cars, people, buildings) are not counted per section. Sections stream in the background while the player plays elsewhere |
+| Full state, all sections | about 60–90 MB gzipped (estimate) | A browser build can ship S1 alone at today's size |
+| L1 tile cache | HIGH 48 MB, MEDIUM 34 MB, LOW 24 MB, MINIMAL 14 MB | About 300 KB per generated tile |
+| Resident section macro data | ≤ 2 MB per section, at most 3 sections | |
+| Far-field GPU memory | HIGH 96 MB, MEDIUM 64 MB, LOW 32 MB, MINIMAL 16 MB | Atlases mip-dropped by tier |
+| JS heap ceiling after a 20-minute roam | HIGH ≤ 1 GB, MINIMAL ≤ 600 MB | Checked in every section gate |
+
+## A12. Phase 2 (running now)
+
+1. **GameSystems `extensions/world-layout`.** It is standalone and model-agnostic, with no OpenCity vocabulary and no three.js in its core. It contains:
+   - schema `world-layout/1` with migrations;
+   - `world.json` and section manifests, with content hashes;
+   - geometry: polygons, ellipses, clusters and raster sampling;
+   - coordinates: tile and cell indexing, section ownership, the rebase controller and canonical/local conversion;
+   - per-tile seeds;
+   - validation: connectivity, slopes, lot access, coverage gaps and density counts;
+   - the generator interfaces.
+2. **The OpenCity legacy adapter.** Today's city runs through the kit with **no visible change**: identical coordinates, IDs, lane graph and spawns. `?world=legacy|solvarra` selects the layout. This is checked with fixed-camera screenshots, the C2 smoke and the 300 s loop on all tiers.
+3. **The editor and viewer**, a browser lab page. It loads `world-macro.v1.json` with layers for sections, districts, roads, rail and water. It lets you edit points and polygons, runs validation live, and exports JSON.
+4. **Then W2 = S1 as a complete city**, in parallel with vehicle M1, followed by sections in the order of §A3.
+
+---
+
+# Part B — the Brindle Bay metro (sections S1–S4; the Phase 1 design)
+
+Part B is the approved Phase 1 text. Its phases W2, W3 and W4 map to sections S1, S2 and S3–S4 (§8). Where §3.3 mentions streaming, Part A §A5–§A11 supersedes it for the full state.
 
 ## 1. Constraints this design follows
 
@@ -256,7 +496,7 @@ The legacy C2 city is **not regenerated**. It becomes the region `legacy-c2` of 
 | **W3 · Bay and airport** | Tern Flats, Gannet Island, Cinder Junction, Ribbonwater, the Beltway north leg, the Spine to the airport, Metro A, the freight main | +4 km² | Highway drive at 30 m/s with no streaming hitch. Runway and helipad access for K3. Port and rail for missions |
 | **W4 · Wild ring** | Larkspur Lakes, Southshore, Drowned Pines, Tallow Ridge with Kettle Springs, Lantern Keys, terrain relief, the Ridge Line, the off-map portals | +13 km² | Hill driving and slopes. Airboat channels with C15. Far-field skyline from the ridge and the keys. Memory under budget after a 20-minute roam |
 
-W2 alone is about 13× today's area and is a complete, sellable city. W3 and W4 can follow the M1 milestone if the coordinator prefers.
+W2 alone is about 13× today's area and is a complete, sellable city. In the full-state plan (Part A §A3), W2 is **section S1**, W3 is **S2**, and W4 is **S3 and S4**. The user's order is S1 first as a complete city, then one section at a time.
 
 ## 9. What each lane gets from W0
 
@@ -284,10 +524,10 @@ A standalone GameSystems extension, **`extensions/world-layout`**. It has no Ope
 
 The coordinator's R1 vendor rule applies: commit the kit to GameSystems `main`, run `npm run sync`, and commit `vendor.lock.json` with the OpenCity change. The city refactor will use its own worktree, `wt/opencity-w0`, with `npm ci` and no junctions.
 
-## 11. Decisions for the user
+## 11. Decisions (taken 2026-12-05)
 
-1. **The map.** Approve the layout, or mark changes on the map: swap districts, move the airport, add or remove keys, change the ridge.
-2. **Scale.** Keep the 6.1 × 5.4 km box (22.8 km² of land), or start smaller with W2 only and decide on W3 and W4 later.
-3. **Names.** Keep Solvarra, Brindle City and the district names, or propose others.
-4. **Phase order.** W2 before M1, or the M1 vertical slice on the legacy city first, with W2 after it.
-5. **Rail visibility.** Metro A is elevated, which is visible and good for chases. It could instead be underground, which is cheaper to draw but hides the trains.
+1. **The map.** Approved as the metro sections S1–S4.
+2. **Scale.** A really big, dense state of roughly GTA VI's reported size. It is built section by section. See Part A.
+3. **Names.** Kept.
+4. **Order.** The metro core (W2 = S1) is built first as a complete city. Phase 2 runs now, in parallel with vehicle M1.
+5. **Rail.** The main metro line, Metro A, is **elevated**. Garrow's loop is elevated too.
