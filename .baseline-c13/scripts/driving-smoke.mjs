@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import { resolve } from 'node:path';
+import { VEHICLE_ORBIT } from '../src/game/camera.js';
+import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+
+async function followRoute(page, waypoints, limit, stopOnImpact = false) {
+  return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
+    const keys = new Set();
+    function set(code, down) {
+      if (keys.has(code) === down) return;
+      if (down) keys.add(code);
+      else keys.delete(code);
+      window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, bubbles: true }));
+    }
+
+    const { car, impacts, steps } = window.__opencity.getDriveState();
+    const points = [[car.position[0], car.position[2]], ...waypoints];
+    let segment = 0;
+    let maxSpeed = 0;
+    const reached = [];
+    const deadline = performance.now() + 85_000;
+    try {
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const now = window.__opencity.getDriveState();
+        const { position: [x, , z], quaternion: [qx, qy, qz, qw], speed } = now.car;
+        const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2));
+        maxSpeed = Math.max(maxSpeed, speed);
+        if (stopOnImpact && now.impacts > impacts) return { hit: true, position: now.car.position, maxSpeed };
+
+        const [fromX, fromZ] = points[segment];
+        const [toX, toZ] = points[segment + 1];
+        const dx = toX - fromX, dz = toZ - fromZ;
+        const length = Math.hypot(dx, dz);
+        const progress = ((x - fromX) * dx + (z - fromZ) * dz) / length;
+        const passed = Math.hypot(x - toX, z - toZ) < 3.2 || progress >= length;
+        if (passed) {
+          reached.push([x, z]);
+          segment++;
+          if (segment === points.length - 1) return { reached, maxSpeed, position: now.car.position };
+        }
+
+        let ahead = (passed ? 0 : Math.max(0, progress)) + 4.2 + Math.max(0, speed) * 0.21;
+        let targetX, targetZ;
+        for (let look = segment; look < points.length - 1; look++) {
+          const [sx, sz] = points[look], [ex, ez] = points[look + 1];
+          const distance = Math.hypot(ex - sx, ez - sz);
+          if (ahead <= distance || look === points.length - 2) {
+            targetX = sx + (ex - sx) * Math.min(1, ahead / distance);
+            targetZ = sz + (ez - sz) * Math.min(1, ahead / distance);
+            break;
+          }
+          ahead -= distance;
+        }
+        const desired = Math.atan2(targetX - x, targetZ - z);
+        const error = Math.atan2(Math.sin(desired - yaw), Math.cos(desired - yaw));
+        set('KeyA', error > 0.065);
+        set('KeyD', error < -0.065);
+        const speedTarget = stopOnImpact ? limit : Math.min(limit, Math.abs(error) > 0.36 ? 5 : 8);
+        set('KeyW', speed < speedTarget);
+        set('KeyS', speed > speedTarget + 0.9);
+      }
+      const failed = window.__opencity.getDriveState();
+      throw new Error(`Route stuck on segment ${segment} after ${failed.steps - steps} ticks at ${JSON.stringify(failed.car.position)}`);
+    } finally {
+      for (const code of keys) set(code, false);
+    }
+  }, { waypoints, limit, stopOnImpact });
+}
+
+export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out }) {
+  const driving = report.driving = { tiers: {} };
+  await page.evaluate(spawn => window.__opencity.player.teleport(spawn), city.spawns.player);
+  await page.keyboard.down('s');
+  await waitFor(() => !document.getElementById('vehicle-prompt').hidden);
+  await page.keyboard.up('s');
+  await page.screenshot({ path: resolve(out, 'aster-enter-prompt.png') });
+  // The drive HUD and the door transfer use different animation milestones.
+  await page.evaluate(() => {
+    const observed = window.__smokeEntryDoors = { ids: new Set(), frame: null };
+    const sample = () => {
+      for (const { id, core } of window.__opencity.getState().vehicles.cars) {
+        if (Object.entries(core.parts).some(([part, door]) => part.startsWith('door_') && door.fraction > 0)) {
+          observed.ids.add(id);
+        }
+      }
+      observed.frame = requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  await page.keyboard.press('f');
+  await waitFor(() => {
+    const { car } = window.__opencity.getDriveState();
+    return car?.occupants.driver === 'player' && !document.getElementById('drive-hud').hidden;
+  });
+  const entered = await state();
+  const id = entered.vehicles.currentId;
+  const current = ({ vehicles }) => vehicles.cars.find(car => car.id === id);
+  assert.ok(current(entered).core.running);
+  await waitFor(id => window.__smokeEntryDoors.ids.has(id), id);
+  await page.evaluate(() => {
+    const observed = window.__smokeEntryDoors;
+    cancelAnimationFrame(observed.frame);
+    delete window.__smokeEntryDoors;
+  });
+  const parked = parkedCars(city);
+  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
+  await waitFor(id => {
+    const { vehicles } = window.__opencity.getState();
+    return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&
+      Object.values(vehicles.cars.find(car => car.id === id).core.parts).every(part => !part.fraction && !part.target);
+  }, id);
+  await page.keyboard.press('k');
+  await waitFor(seed => localStorage.getItem(`opencity:quicksave:${seed}`) !== null, city.seed);
+  const saved = current(await state());
+  report.checks.push('Walked into door reach, entered the Aster, animated the door and started the engine');
+
+  for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
+    const previous = await state();
+    await page.keyboard.press('q');
+    await waitFor((tier, frames) => window.__opencity.getState().quality === tier &&
+      window.__opencity.getState().frames > frames, tier, previous.frames);
+    await page.keyboard.press('l');
+    const dynamicsTier = tier === 'HIGH' ? 'high' : 'medium';
+    await waitFor(expected => {
+      const { camera } = window.__opencity.getState();
+      const { car } = window.__opencity.getDriveState();
+      return car.tier === expected && Math.abs(car.speed) < 0.08 && camera.fov < 59.05;
+    }, dynamicsTier);
+    const before = await state();
+    assert.equal(current(before).tier, dynamicsTier);
+    assert.equal(current(before).mesh, 0);
+    await page.keyboard.down('ArrowUp');
+    let times, after;
+    try {
+      // The simulation caps catch-up after slow frames. Hold throttle for at least 1.5 seconds of physics.
+      times = await sampleFrameTimes(1900);
+      await waitFor(steps => window.__opencity.getDriveState().steps >= steps + 180, before.steps);
+      after = await state();
+    } finally {
+      await page.keyboard.up('ArrowUp');
+    }
+    assert.ok(Math.abs(current(after).speed) > 0.55,
+      `${tier} Aster drove under throttle (speed ${current(after).speed} m/s after ${after.steps - before.steps} steps)`);
+    assert.ok(after.camera.fov > before.camera.fov, 'chase FOV widens under acceleration');
+    driving.tiers[tier] = {
+      ...times, calls: after.calls, triangles: after.triangles, bodies: after.bodies,
+      suspensionRays: after.vehicles.rays - before.vehicles.rays, ticks: after.steps - before.steps,
+      dynamics: current(after).tier, mesh: current(after).mesh,
+    };
+    await page.screenshot({ path: resolve(out, `aster-${tier.toLowerCase()}.png`) });
+  }
+  await page.keyboard.press('l');
+  await waitFor(id => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08 && !!id, id);
+  assert.ok(Math.abs(current(await state()).position[2] - saved.position[2]) < 0.12);
+  await page.keyboard.down('r');
+  await waitFor(() => window.__opencity.getDriveState().car.speed < -0.85);
+  assert.equal(await page.$eval('#gear', node => node.textContent), 'R');
+  await page.keyboard.up('r');
+  await page.keyboard.press('l');
+  await waitFor(() => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08);
+  const chase = (await state()).camera.position;
+  await page.keyboard.down('c');
+  await waitFor(z => Math.abs(window.__opencity.getState().camera.position[2] - z) > 6, chase[2]);
+  await page.keyboard.up('c');
+  report.checks.push('Sampled driving load at every tier and verified reverse and look-back');
+
+  const loop = [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]];
+  driving.route = await followRoute(page, loop, 8);
+  assert.equal(driving.route.reached.length, loop.length);
+  for (const [i, [x, z]] of driving.route.reached.entries()) {
+    assert.ok(Math.hypot(x - loop[i][0], z - loop[i][1]) < 5, `stayed near route waypoint ${i + 1}`);
+  }
+  assert.ok(driving.route.maxSpeed >= 5);
+  const routed = current(await state());
+  assert.ok(routed.core.distanceM - saved.core.distanceM > 155);
+  report.checks.push('Drove a keyboard-scripted lap around the central plaza');
+
+  const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[1];
+  driving.wall = await followRoute(page, [[1.8, 0], [building.x, building.z]], 13, true);
+  assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
+  const crash = await state();
+  driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
+  driving.wall.health = current(crash).health;
+  assert.equal(driving.wall.impact.surface, 'concrete');
+  assert.ok(driving.wall.health < 1, 'collision damaged the car');
+  await page.keyboard.down('s');
+  await page.keyboard.down('Space');
+  await waitFor(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43);
+  await page.keyboard.up('Space');
+  await page.keyboard.up('s');
+  await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
+  await page.evaluate(({ building, sensitivity }) => {
+    const game = window.__opencity;
+    const { car } = game.getDriveState();
+    const { camera } = game.getState();
+    const [x, , z] = car.position;
+    const { clamp } = game.THREE.MathUtils;
+    const wallX = clamp(x, building.x - building.width / 2, building.x + building.width / 2);
+    const wallZ = clamp(z, building.z - building.depth / 2, building.z + building.depth / 2);
+    const wallYaw = Math.atan2(x - wallX, z - wallZ);
+    const forward = new game.THREE.Vector3(0, 0, 1)
+      .applyQuaternion(new game.THREE.Quaternion().fromArray(car.quaternion));
+    const carYaw = Math.atan2(forward.x, forward.z);
+    const turn = camera.vehicleYaw + carYaw - wallYaw;
+    // The impact can rotate the car. Aim the camera boom towards the wall from its resting pose.
+    document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) / sensitivity) }));
+  }, { building, sensitivity: VEHICLE_ORBIT.sensitivity });
+  await waitFor(() => window.__opencity.getState().camera.obstructed);
+  driving.wall.cameraClearance = (await state()).camera.distance;
+  await page.keyboard.press('f');
+  await waitFor(() => window.__opencity.getDriveState().car === undefined);
+  await waitFor(() => window.__opencity.getState().player.grounded);
+  const exited = await state();
+  driving.exitPosition = exited.player.position;
+  assert.equal(current(exited).core.running, false);
+  assert.ok(!exited.vehicles.events.some(event => event.type === 'vehicle:pedestrian-hit'));
+  await page.screenshot({ path: resolve(out, 'aster-exit.png') });
+  await page.keyboard.press('l');
+  await waitFor(() => window.__opencity.getDriveState().car?.health === 1);
+  const restored = current(await state());
+  assert.ok(Math.hypot(...restored.position.map((value, i) => value - saved.position[i])) < 0.15);
+  assert.ok(Math.abs(restored.core.fuel.amountL - saved.core.fuel.amountL) < 0.002);
+  assert.equal(restored.occupants.driver, 'player');
+  report.checks.push('Hit a building, exited without a self-hit and restored pose, seats, damage and fuel from the quick slot');
+
+  await page.keyboard.press('f');
+  await waitFor(() => {
+    const now = window.__opencity.getState();
+    return now.player.grounded && !now.vehicles.currentId && !now.vehicles.protectedId;
+  });
+  const footSave = (await state()).player.position;
+  await page.keyboard.press('k');
+  await page.keyboard.down('w');
+  await waitFor(([x, , z]) => {
+    const [px, , pz] = window.__opencity.getState().player.position;
+    return Math.hypot(px - x, pz - z) > 0.65;
+  }, footSave);
+  await page.keyboard.up('w');
+  await page.keyboard.press('l');
+  await waitFor(([x, , z]) => {
+    const now = window.__opencity.getState();
+    return !now.vehicles.currentId && Math.hypot(now.player.position[0] - x, now.player.position[2] - z) < 0.03;
+  }, footSave);
+  report.checks.push('Quick-loaded an on-foot checkpoint after walking away');
+
+  // P2 has no traffic AI. Start a rolling, unoccupied Aster from a real checkpoint
+  // to exercise the same collision and player event path that traffic will use.
+  await page.evaluate(({ seed, id }) => {
+    const key = `opencity:quicksave:${seed}`;
+    const original = localStorage.getItem(key);
+    const saved = JSON.parse(original);
+    const { pose, dynamics } = saved.state.driving;
+    const car = dynamics.vehicles.find(car => car.id === id);
+    const [x, , z] = car.motion.position;
+    pose.position = [x, 0, z - 5.2];
+    car.motion.linear = [0, 0, -8];
+    car.coreMotion.speed = 8;
+    window.__pedestrianHit = null;
+    window.__opencity.on('player:knock-down', event => { window.__pedestrianHit = { id: event.id, speed: event.speed }; });
+    try {
+      localStorage.setItem(key, JSON.stringify(saved));
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+    } finally {
+      localStorage.setItem(key, original);
+    }
+  }, { seed: city.seed, id });
+  await waitFor(() => window.__pedestrianHit?.speed >= 2);
+  driving.pedestrianHit = await page.evaluate(() => window.__pedestrianHit);
+  assert.equal(driving.pedestrianHit.id, id);
+  assert.ok(Math.hypot(...(await state()).player.velocity) > 0.1);
+  report.checks.push('A rolling unoccupied Aster pushed the on-foot player and emitted the knock-down hook');
+}

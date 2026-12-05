@@ -1,0 +1,323 @@
+{
+ "note": "SYNCED COPIES from the CharacterCreator repo (tools/sync_assets.mjs -> character-cc/sync_cc.mjs). Do not edit; re-run the sync instead. sourceCommit is the checked-out commit (or --commit for an exported tree); a checkout may contain uncommitted changes on top of it.",
+ "sourceKind": "export",
+ "syncedAt": "2026-10-09T22:26:16.557Z",
+ "sourceCommit": "dc664c07cb10b3e8da3b79d510dfd0e80f7a13e7",
+ "files": [
+  {
+   "file": "src/extensions/character-cc/assets/base_body.glb",
+   "bytes": 7234380,
+   "sha256": "b5b450af89f6fbf8debf387eda8da40cd0a8c3253a2d59871c730ce7e7f46469"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/base_body.joints.json",
+   "bytes": 45258,
+   "sha256": "47c40fcaeb9f089f0f32ba781e2a0ac7d7a925a47b6db3c46102f0091a53a839"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair.json",
+   "bytes": 2008,
+   "sha256": "8f54ea98cd039ce61ed15658d8a6c738253a454e23d2f3f9b7706f63bfbdc372"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_afro01.glb",
+   "bytes": 2060324,
+   "sha256": "872c2b313ccd38476b6be81eaed7f48061f8bf4fd2b37e16046d68c1c2309caf"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_bob01.glb",
+   "bytes": 1971860,
+   "sha256": "e9c2561770cf806c17fc38d484c3d74238372a5f121d67f9c263bd0d211ba93c"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_bob02.glb",
+   "bytes": 1003028,
+   "sha256": "6fda507823964a160c7552a9a8c283d6770a2944f1e24795026e42ba989aec7d"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_braid01.glb",
+   "bytes": 1842008,
+   "sha256": "ff1bb5c33a0ae9f172a2fa44b9dab8ea4c48760ad41d744ad09732814bf370eb"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_long01.glb",
+   "bytes": 1545168,
+   "sha256": "d340fff458f920dd16dcc80493a1a33207b00c6bbfb08c4c53aba54704a78818"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_ponytail01.glb",
+   "bytes": 1825960,
+   "sha256": "944efb6fb4bc223017697d4838ba27ec95c58866f2c98eac661e32f50467ebed"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_short02.glb",
+   "bytes": 1103288,
+   "sha256": "eb341c197acf3948dac1f41f7722e9dad31018149541504a13ebcc8b6aa9d5aa"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/hair_short04.glb",
+   "bytes": 1132824,
+   "sha256": "ee2b27b2a004297ed5150edb7f6dc321e22cb87a30b5b7dcea582e1cf4789598"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing.json",
+   "bytes": 13514,
+   "sha256": "768877fa15b04fa8598c4617e7f12bd825d08895a86bbb8aeaeaa5372e74be34"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_boots.glb",
+   "bytes": 696608,
+   "sha256": "ca9bd57f279006c5114cc47fbbc8143d0e53ac5ddb9b40c78099a53a0c904895"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_bra.glb",
+   "bytes": 294820,
+   "sha256": "5f664e238312be3c4507f77f7e012b30731dbe0618c8e2941c350f516090fd5b"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_briefs.glb",
+   "bytes": 227604,
+   "sha256": "e5cf944ff423acfdd11f1294c4dc4a87d875e2d6acb0b00747bd7cc37d2cfa21"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_dress.glb",
+   "bytes": 737664,
+   "sha256": "038fc440ae3932ba0e26a74c3cdcc53d381978832f5ea0fb58ef45e8b5055e06"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_hoodie.glb",
+   "bytes": 684848,
+   "sha256": "264ad136179ac35326a273116652cf44badc189f6c78f09d188ecda19b3fd969"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_jacket.glb",
+   "bytes": 857976,
+   "sha256": "22c489abb90fa3af3381948a91016ae2fa5dc5ab1c1152721527ac74c70e9dbd"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_jeans.glb",
+   "bytes": 428704,
+   "sha256": "dac0e90aba219415e895eed0e471c0a9aab6b53f8870be1f8dfd41cd89c25d11"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_panties.glb",
+   "bytes": 184344,
+   "sha256": "b860bd0c67694511156a9d3fc8641fb637da5d2327d5a706de0ab6151dddd3eb"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_shirt.glb",
+   "bytes": 605956,
+   "sha256": "c3467876f712e63a901fa664b1d54eb0127c56d20888dbbb0a606973fd26e9cc"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_shoes.glb",
+   "bytes": 847684,
+   "sha256": "ea483876a6de5d51bf9fef16e1fd1e8957573398eab3321870d93af8c7dbc9a2"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_shorts.glb",
+   "bytes": 242008,
+   "sha256": "505d9a6ae140c16a8694d628e65ed7a681dc7410b08631212d6121d4b88d2dfe"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_skirt.glb",
+   "bytes": 196756,
+   "sha256": "b0c9e31793fc2f0dedd9b1bfb60489711d7bf0c8c72405e949911afd836de6a2"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_trenchcoat.glb",
+   "bytes": 1006564,
+   "sha256": "7ba089a6bd00af369ad9746120a82ac48d949e898493ee3b345d169f7ce6170c"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/clothing_tshirt.glb",
+   "bytes": 388104,
+   "sha256": "f77eaea89354ad57bcce48a877bec314e82d71de84700810e7c8290b20886063"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/body_colliders.json",
+   "bytes": 35552,
+   "sha256": "e5b6f304ff08bc94d6e3dfef45cac14c4488f995588d467eea379891ed0e05c4"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/asset_licenses.json",
+   "bytes": 7730,
+   "sha256": "b18bbc7f45fe7c28bcf3b119f44f7b8425d3b4c871f99c694b181b5603f4758e"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/fall.json",
+   "bytes": 51079,
+   "sha256": "7f066acbae434f3b06901bfce87554ea5c35b711b027f28ee7306ade3a68c2d1"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/idle.json",
+   "bytes": 357363,
+   "sha256": "ea4936dd38e97da15ceafd66e4c35390c12b28d76d4fd6d2a52416f466a006ac"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/idle_breathe.json",
+   "bytes": 369495,
+   "sha256": "39b97c06f70ed01ffe20d219d55f4cf200fe7160ef2f2da81de1e9dcafd1a027"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/idle_fidget.json",
+   "bytes": 386397,
+   "sha256": "6fac73c452df585dae0d97a879aba90e6e108814264e3675d301fd8cee15d809"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/idle_look.json",
+   "bytes": 426259,
+   "sha256": "6445441403e3740bc158cf453ed4cf7ab85e2f274a9369f5e644ce9d33f5bf4e"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/index.json",
+   "bytes": 1952,
+   "sha256": "7016f5cfacf57131947d57ae2ed8b5812e8266708d4d622b01e4fdef3d934a36"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/jump.json",
+   "bytes": 84142,
+   "sha256": "ca27f9d6b4925e89a2e247407ffb7210bcb2f694ccf719ae3eeb1918c4f93173"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/land.json",
+   "bytes": 44979,
+   "sha256": "120205c932a0ae9c7a6a61047ca5591b632512fe1b43f42a0087b7b182805b09"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/run.json",
+   "bytes": 36680,
+   "sha256": "6ea8ba77d6c0605186ec10f45278e6291320152b9161a7ddccdfc533b67c5920"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/strafe_left.json",
+   "bytes": 42661,
+   "sha256": "ce2d1520feea7ea95473096dc461623f2e81a06321a0e128ff3296ae1e83e688"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/strafe_right.json",
+   "bytes": 42462,
+   "sha256": "994bec85c11fffef84bad2081e496743d18be51b78045eaa89cad330a3842a7e"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/walk.json",
+   "bytes": 50063,
+   "sha256": "85f1b23bfdd52024808e4f111d8868c3df68c9d92688a26941ca164b38f9a383"
+  },
+  {
+   "file": "src/extensions/character-cc/assets/animations/walk_back.json",
+   "bytes": 52000,
+   "sha256": "c5966c5d5120a64f575041bd31deddfb1d1f6dacb8639f2c44fb256ca6cea605"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/character.js",
+   "bytes": 17240,
+   "sha256": "9197de58ba7981fb4d0682ec3306412ae9877bc27a2569db9dd41c19e52c6bf8"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/clothing.js",
+   "bytes": 14149,
+   "sha256": "9ee7d65c335e4d5167aaf2414e1bf7a8aa08814f11d94a8b1707afa56d440b67"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/clothing_rules.js",
+   "bytes": 5718,
+   "sha256": "01b0ddf853a886b4d1238f3a40e11b767ba9ff40fee5f11852611d97fe94b685"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/materials.js",
+   "bytes": 17407,
+   "sha256": "ff760e047da55ada3026cdac911d0897327c8dbed04da0a4509077905501c8ef"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/humanoid.js",
+   "bytes": 6757,
+   "sha256": "0f0bdb2f56e88c2c512eb6e6e20ada7fc410032293aca89d618a3c54dfaa3dc5"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/eyelife.js",
+   "bytes": 6625,
+   "sha256": "44b9512db6103428f7d35c67d9228ca97db3969755765b3902629d0d99c66d08"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/breastphysics.js",
+   "bytes": 8336,
+   "sha256": "4a6e033b24044595526ef69311841dbf98e33cefbe976c724dfc1aca1e7f0447"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/animator.js",
+   "bytes": 13508,
+   "sha256": "417b5945c759b6debf5a9abe32699e66236a1a4167ff7e091e049b7cfc057e91"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/canonical.js",
+   "bytes": 4565,
+   "sha256": "9e6b6ff1cd8d44808f8cc175777b6e0dd26f4f50f24a7ccb9c5622cce1a27453"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/clips.js",
+   "bytes": 50274,
+   "sha256": "e232ddf41ddbad9bfce13b876ac20bc54d41f9f60301781d7e7d9518c5612a3b"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/idlevary.js",
+   "bytes": 2308,
+   "sha256": "93e21adc796ec694a51cd0878c99d8018a5c9b4046bd08ecb369f190bff6d24a"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/qmath.js",
+   "bytes": 4625,
+   "sha256": "4b1d537cbc022d1740caa1626ef97806c04b66f93913eba5a640f00cf38ee685"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/animation/rig.js",
+   "bytes": 4400,
+   "sha256": "15ea9ec506f3956a84b400fe92aa69b66b52c49f1e6657242eeb915c4d48f4ef"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/colliders.js",
+   "bytes": 2215,
+   "sha256": "52127193c4a0c4cfb5b3378791efc13281a46f2273737adeb6055def7f157ac8"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/drawfix.js",
+   "bytes": 10062,
+   "sha256": "edf917aed70729c6c4c3433078978229a6ea277db51a0ce0579893276fe68cef"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/layers.js",
+   "bytes": 7667,
+   "sha256": "a48ac945f8f116da9ec397f9cefc25e07fc31c89fdb36acada8cd9ba6c0773f4"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/model.js",
+   "bytes": 7099,
+   "sha256": "3cfa7627ef7765027d8cda5c3ff2cf688eedd363d47305f6dabfca27130e3fc8"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/runtime.js",
+   "bytes": 27197,
+   "sha256": "de086007f4516483a799054c7421bfdf96ecdde2e82442100ca97c16ba510d60"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/skin.js",
+   "bytes": 3811,
+   "sha256": "b4fdc85f6c742ec3d34ec5a04af3967f582ae52efc25f60e35453024927262fa"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/solver.js",
+   "bytes": 25737,
+   "sha256": "09e8d6c1b9a6af41b5e7b73ee25945ddbd15bec881366dda4a4040272fda29a0"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/wind.js",
+   "bytes": 842,
+   "sha256": "155e3cbb40cb0e106db7442d1c1f6a7df54d9a5b52107a7b8a98b642ee614257"
+  },
+  {
+   "file": "src/extensions/character-cc/vendor/cc/cloth/worker.js",
+   "bytes": 2365,
+   "sha256": "35693e4901b081e577b7220253987424ee6b462b7e2f5d2805f0ae1aaa0f5883"
+  }
+ ]
+}

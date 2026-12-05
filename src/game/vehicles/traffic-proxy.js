@@ -37,7 +37,8 @@ export function createTrafficProxies({ physics, nearby }) {
 
   function add(actor) {
     if (proxies.has(actor.id)) return true;
-    const { chassisSizeM, chassisOffsetM } = vehicleModel(trafficModel(actor)).definition.dynamics;
+    // T1 transit: a bus has no catalog model; its box comes with the actor (size [w, h, l], centre offset).
+    const { chassisSizeM, chassisOffsetM } = actor.proxyBox ?? vehicleModel(trafficModel(actor)).definition.dynamics;
     const { x, y = 0, z, yaw } = actor.pose;
     // The box runs from the ground to the roof (the car's own box starts at the sills): a ramp-free face, so a car that runs into the
     // proxy at speed hits a wall instead of riding up its nose.

@@ -1,0 +1,539 @@
+{
+  "schema": "gamesystems.transit.v1",
+  "id": "opencity-grid",
+  "note": "Placeholder routes on the current grid city. W0 replaces this file (docs/W0_WORLD_DESIGN.md).",
+  "stops": [
+    {
+      "id": "b1-nw",
+      "name": "Old Quarter",
+      "at": [
+        -72,
+        -88.8
+      ],
+      "dir": [
+        1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-ne",
+      "name": "Market Square",
+      "at": [
+        24,
+        -88.8
+      ],
+      "dir": [
+        1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-en",
+      "name": "Harbour Gate",
+      "at": [
+        88.8,
+        -72
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-es",
+      "name": "Ledger Plaza",
+      "at": [
+        88.8,
+        24
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-se",
+      "name": "Dockside",
+      "at": [
+        72,
+        88.8
+      ],
+      "dir": [
+        -1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-sw",
+      "name": "South Cross",
+      "at": [
+        -24,
+        88.8
+      ],
+      "dir": [
+        -1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-ws",
+      "name": "Hillside",
+      "at": [
+        -88.8,
+        72
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b1-wn",
+      "name": "Parkview",
+      "at": [
+        -88.8,
+        -24
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-s0",
+      "name": "Northgate",
+      "at": [
+        40.8,
+        -216
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-s1",
+      "name": "Metro Link",
+      "at": [
+        40.8,
+        -120
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-s2",
+      "name": "Civic Centre",
+      "at": [
+        40.8,
+        -24
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-s3",
+      "name": "Midtown",
+      "at": [
+        40.8,
+        72
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-s4",
+      "name": "Southfield",
+      "at": [
+        40.8,
+        168
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-n0",
+      "name": "Southfield",
+      "at": [
+        55.2,
+        168
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-n1",
+      "name": "Midtown",
+      "at": [
+        55.2,
+        72
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-n2",
+      "name": "Civic Centre",
+      "at": [
+        55.2,
+        -24
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-n3",
+      "name": "Metro Link",
+      "at": [
+        55.2,
+        -120
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "b2-n4",
+      "name": "Northgate",
+      "at": [
+        55.2,
+        -216
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-1",
+      "name": "Westgate Night",
+      "at": [
+        -72,
+        -136.8
+      ],
+      "dir": [
+        1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-2",
+      "name": "Eastport Night",
+      "at": [
+        120,
+        -136.8
+      ],
+      "dir": [
+        1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-3",
+      "name": "East Side",
+      "at": [
+        136.8,
+        -24
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-4",
+      "name": "Southeast",
+      "at": [
+        136.8,
+        120
+      ],
+      "dir": [
+        0,
+        1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-5",
+      "name": "Southgate",
+      "at": [
+        72,
+        136.8
+      ],
+      "dir": [
+        -1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-6",
+      "name": "Harbour South",
+      "at": [
+        -120,
+        136.8
+      ],
+      "dir": [
+        -1,
+        0
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-7",
+      "name": "Southwest",
+      "at": [
+        -136.8,
+        72
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "n1-8",
+      "name": "Northwest",
+      "at": [
+        -136.8,
+        -72
+      ],
+      "dir": [
+        0,
+        -1
+      ],
+      "kind": "bus",
+      "rate": 1.6
+    },
+    {
+      "id": "m1-0",
+      "name": "Westgate",
+      "at": [
+        -168,
+        -144
+      ],
+      "kind": "station",
+      "rate": 5,
+      "platform": 36
+    },
+    {
+      "id": "m1-1",
+      "name": "Old Quarter",
+      "at": [
+        -72,
+        -144
+      ],
+      "kind": "station",
+      "rate": 5,
+      "platform": 36
+    },
+    {
+      "id": "m1-2",
+      "name": "Central",
+      "at": [
+        24,
+        -144
+      ],
+      "kind": "station",
+      "rate": 5,
+      "platform": 36
+    },
+    {
+      "id": "m1-3",
+      "name": "Riverside",
+      "at": [
+        120,
+        -144
+      ],
+      "kind": "station",
+      "rate": 5,
+      "platform": 36
+    },
+    {
+      "id": "m1-4",
+      "name": "Eastport",
+      "at": [
+        216,
+        -144
+      ],
+      "kind": "station",
+      "rate": 5,
+      "platform": 36
+    }
+  ],
+  "lines": [
+    {
+      "id": "B1",
+      "name": "Downtown Loop",
+      "mode": "bus",
+      "color": "#e8a21b",
+      "loop": true,
+      "service": {
+        "day": 70,
+        "peak": 50,
+        "night": 140
+      },
+      "stops": [
+        "b1-nw",
+        "b1-ne",
+        "b1-en",
+        "b1-es",
+        "b1-se",
+        "b1-sw",
+        "b1-ws",
+        "b1-wn"
+      ],
+      "dwell": {}
+    },
+    {
+      "id": "B2",
+      "name": "Northgate - Southfield",
+      "mode": "bus",
+      "color": "#2f8fe0",
+      "service": {
+        "day": 90,
+        "peak": 60,
+        "night": 180
+      },
+      "stops": [
+        "b2-s0",
+        "b2-s1",
+        "b2-s2",
+        "b2-s3",
+        "b2-s4"
+      ],
+      "return": [
+        "b2-n0",
+        "b2-n1",
+        "b2-n2",
+        "b2-n3",
+        "b2-n4"
+      ],
+      "vehicle": {
+        "capacity": 36
+      }
+    },
+    {
+      "id": "N1",
+      "name": "Night Owl",
+      "mode": "bus",
+      "color": "#8a5fd0",
+      "loop": true,
+      "service": {
+        "day": null,
+        "peak": null,
+        "night": 150
+      },
+      "stops": [
+        "n1-1",
+        "n1-2",
+        "n1-3",
+        "n1-4",
+        "n1-5",
+        "n1-6",
+        "n1-7",
+        "n1-8"
+      ]
+    },
+    {
+      "id": "M1",
+      "name": "Metro Line 1",
+      "mode": "metro",
+      "color": "#d1495b",
+      "service": {
+        "day": 100,
+        "peak": 70,
+        "night": 200
+      },
+      "track": 1.9,
+      "stops": [
+        "m1-0",
+        "m1-1",
+        "m1-2",
+        "m1-3",
+        "m1-4"
+      ],
+      "path": [
+        [
+          -238,
+          7.5,
+          -144
+        ],
+        [
+          238,
+          7.5,
+          -144
+        ]
+      ],
+      "vehicle": {
+        "cars": 3,
+        "length": 27,
+        "capacity": 150,
+        "cruise": 16,
+        "doors": 6
+      }
+    }
+  ]
+}

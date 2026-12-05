@@ -1,3 +1,4 @@
+import { subtractRects } from '../water/layout.js';
 import { plazaBenches } from './generate.js';
 import * as THREE from 'three';
 import { DISTRICTS } from './districts.js';
@@ -125,7 +126,11 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
     bounds.expandByPoint(extent.set(x - pitch / 2, 0, z - pitch / 2));
     bounds.expandByPoint(extent.set(x + pitch / 2, 1, z + pitch / 2));
     const island = pitch - roadWidth;
-    masses.push(box(x, curb / 2, z, island, curb, island, DISTRICTS[district]?.pavement ?? CONCRETE));
+    const pavement = DISTRICTS[district]?.pavement ?? CONCRETE;
+    // C15: blocks with water keep their top slab around the hole (water/layout.js)
+    if (block.islandPieces) {
+      for (const [x0, z0, x1, z1] of block.islandPieces) masses.push(box((x0 + x1) / 2, curb / 2, (z0 + z1) / 2, x1 - x0, curb, z1 - z0, pavement));
+    } else masses.push(box(x, curb / 2, z, island, curb, island, pavement));
     const west = x - pitch / 2;
     const north = z - pitch / 2;
     createMarkings(markings, west, north, 1, 0, city.grid);
@@ -267,16 +272,18 @@ export function createCityView(scene, city, { wet } = {}) {
   };
   // The wet-surface hook patches every city material once, before its first render: weather changes are uniforms only (no relink, A7g).
   if (wet) for (const key of ['city', 'markings', 'asphalt', 'landmark', 'facade']) wet.apply(materials[key]);
-  const background = buildBatch(root, 'Ground', geometries.plane, materials.city, [
-    plane(0, -0.035, 0, Math.max(950, city.cityEdge * 3), Math.max(950, city.cityEdge * 3), '#858b7b'),
-  ]);
+  const groundSize = Math.max(950, city.cityEdge * 3);
+  // C15: the ground and road planes stop at the water's cut-outs; the water beds are drawn by water/index.js.
+  const cut = (x0, z0, x1, z1) => city.water ? subtractRects([x0, z0, x1, z1], city.water.holes) : [[x0, z0, x1, z1]];
+  const background = buildBatch(root, 'Ground', geometries.plane, materials.city,
+    cut(-groundSize / 2, -groundSize / 2, groundSize / 2, groundSize / 2)
+      .map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, -0.035, (z0 + z1) / 2, x1 - x0, z1 - z0, '#858b7b')));
   const { minX, maxX, minZ, maxZ } = city.roadBounds ?? {
     minX: -city.cityEdge, maxX: city.cityEdge, minZ: -city.cityEdge, maxZ: city.cityEdge,
   };
-  buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt, [
-    plane((minX + maxX) / 2, 0, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, ASPHALT),
-  ]);
-  if (city.highway) {
+  buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt,
+    cut(minX, minZ, maxX, maxZ).map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPHALT)));
+  if (city.highway && !city.water) {
     const waterWidth = city.cityEdge - maxX;
     buildBatch(root, 'Brindle Basin', geometries.plane, materials.city, [
       plane(maxX + waterWidth / 2, 0.01, (minZ + maxZ) / 2, waterWidth, maxZ - minZ, '#4b7480'),
