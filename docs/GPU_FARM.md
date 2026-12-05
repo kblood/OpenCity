@@ -22,8 +22,8 @@ to the checkout of the current directory:
 
 What happens:
 
-1. **This PC first.** If this PC's build lock is free, the command runs here at once, exactly as with
-   `with-build-lock`. There is no push and no queue.
+1. **This PC first.** If this PC's build lock is free and nobody is queued for it, the command runs here at once,
+   exactly as with `with-build-lock`. There is no push.
 2. **Otherwise the farm.** The client takes a snapshot of the working tree: tracked changes, untracked files up to
    20 MB, and `src/vendor`, which holds your live GameSystems sync. It leaves out `.env*`, `*secret*`, `*credential*`,
    `*.pem`, `*.key`, `*.local.*` and `*.log`. The snapshot becomes a commit that does not touch your HEAD, index or
@@ -35,6 +35,21 @@ What happens:
    can never overwrite your source. The full log goes to `test-results/gpu-farm/<job>.log`, and the run record to
    `test-results/gpu-farm/<job>.json`: machine, GPU, driver, ref, sha, exit code and duration. The `gpu/...` branch
    is then deleted.
+
+### The build lock is first come, first served
+
+Every waiter for a machine's `.build-lock` takes a numbered ticket in `<lock root>/.build-lock-queue/`, and only the
+lowest live ticket may take the lock. The ticket is dropped once the lock is held, so a lane that releases and asks
+again (a chain of benches or smokes) queues behind everyone already waiting.
+- **Who queues:** `with-build-lock`, `acquirePatiently` (a7f-lock), `gpu-run`'s "this PC first" try and every farm
+  runner all go through `scripts/build-lock.mjs`.
+- **Reaping:** a ticket whose process died, or whose waiter stopped refreshing it for 60 s, is reaped.
+- **Wake-up:** the waiter whose turn it is checks every 100 ms and also wakes when the lock directory changes.
+- **Older code:** a process still running code from before the queue (a lane started earlier, or a worktree on an
+  older commit) does not take a ticket. It can still grab a free lock out of turn until it exits or the worktree is
+  rebased.
+- **Unchanged:** the lock directory, the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
+  hold rule.
 
 Every run records its job id, machine and GPU, local runs included. **Look at the screenshots** in the copied
 `test-results/` as usual.
