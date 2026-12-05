@@ -1,6 +1,8 @@
 // B9 building view. The shells already ride the city's mass batch (sites.js); this draws what the batch cannot.
 // Per site (one group, streamed by distance):
-//   - interior details (one instanced draw, cut at the tier's detail radius);
+//   - interior details (one instanced draw, cut at the tier's detail radius; covered floors and wall linings sort first
+//     and stay drawn past it, so an opening keeps reading as a room). Details are lit as indoors: direct light is
+//     scaled down, so a floor under a slab looks the same on a tier without shadow maps as on one with them;
 //   - lit panels and glass (one draw each). Per-instance light levels live in an instanced attribute, so a light group
 //     changes one attribute range and never a material or a program;
 //   - signs (one draw from a city-wide atlas);
@@ -23,12 +25,41 @@ function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false }
       .replace('#include <common>', `#include <common>\nattribute float aLevel;\nvarying float vLevel;${uvRects ? '\nattribute vec4 aRect;' : ''}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLevel = aLevel;')
       .replace('#include <uv_vertex>', uvRects ? '#include <uv_vertex>\nvMapUv = aRect.xy + uv * aRect.zw;' : '#include <uv_vertex>');
+    // A sign's atlas paints the panel half transparent and the lettering opaque: the alpha is a glow mask, so a lit
+    // sign glows mostly in its lettering and keeps its contrast at night (the material is opaque, so nothing shows through).
+    const glow = fromMap ? 'diffuseColor.rgb * (0.3 + 0.7 * diffuseColor.a)' : 'vColor.rgb';
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLevel;')
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = ${fromMap ? 'diffuseColor.rgb' : 'vColor.rgb'} * vLevel * ${gain.toFixed(2)};`);
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = ${glow} * vLevel * ${gain.toFixed(2)};`);
   };
   material.customProgramCacheKey = () => `b9-level-${gain}-${fromMap}-${uvRects}`;
   return material;
+}
+
+/** Indoor furnishing: direct light (the sun, mostly) scaled by `direct`, so interiors match across shadow tiers. */
+function indoorMaterial(options, direct = 0.22) {
+  const material = new THREE.MeshStandardMaterial(options);
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
+      `#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= ${direct.toFixed(2)};\nreflectedLight.directSpecular *= ${direct.toFixed(2)};`);
+  };
+  material.customProgramCacheKey = () => `b9-indoor-${direct}`;
+  return material;
+}
+
+/** A roller door's slats: light bands with a dark groove, repeated up the leaf (the instance colour tints them). */
+function slatTexture(slats = 14) {
+  const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(4, 32)
+    : Object.assign(document.createElement('canvas'), { width: 4, height: 32 });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 4, 32);
+  ctx.fillStyle = '#c9cbcc'; ctx.fillRect(0, 22, 4, 6);
+  ctx.fillStyle = '#7c8083'; ctx.fillRect(0, 28, 4, 4);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(1, slats);
+  return map;
 }
 
 /**
@@ -41,7 +72,8 @@ function poolMaterial(gain = 0.9) {
     : Object.assign(document.createElement('canvas'), { width: size, height: size });
   const ctx = canvas.getContext('2d');
   const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (const [stop, v] of [[0, 1], [0.3, 0.72], [0.6, 0.28], [0.85, 0.07], [1, 0]]) {
+  // A smooth, wide falloff, so neighbouring pools blend into one even wash instead of hot spots.
+  for (const [stop, v] of [[0, 1], [0.2, 0.86], [0.4, 0.6], [0.6, 0.32], [0.8, 0.11], [1, 0]]) {
     const c = Math.round(v * 255);
     gradient.addColorStop(stop, `rgb(${c},${c},${c})`);
   }
@@ -91,11 +123,13 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const plane = new THREE.PlaneGeometry(1, 1);
   const materials = {
-    detail: new THREE.MeshStandardMaterial({ roughness: 0.82 }),
+    detail: indoorMaterial({ roughness: 0.82 }),
     lit: levelMaterial({ roughness: 0.6 }, { gain: 2.4 }),
     glass: levelMaterial({ roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.42, depthWrite: false }, { gain: 1.1 }),
     sign: levelMaterial({ roughness: 0.55, map: null }, { gain: 1.7, fromMap: true, uvRects: true }),
     door: new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }),
+    roller: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.3, map: slatTexture() }),
+    glassDoor: new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.38, depthWrite: false }),
     pool: poolMaterial(),
   };
 
@@ -123,7 +157,10 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
   const views = sites.map(site => {
     const group = new THREE.Group();
     group.name = `B9 ${site.id}`;
-    const detail = instanced(box, materials.detail, site.details, `${site.id} details`, { cast: false });
+    // Covered floors and linings first: past the detail radius the batch draws only those.
+    const sorted = [...site.details.filter(item => item.cover), ...site.details.filter(item => !item.cover)];
+    const covered = site.details.filter(item => item.cover).length;
+    const detail = instanced(box, materials.detail, sorted, `${site.id} details`, { cast: false });
     const lit = instanced(box, materials.lit, site.lit, `${site.id} lit`, { level: true });
     const glass = instanced(box, materials.glass, site.glass, `${site.id} glass`, { level: true });
     // Signs: a plane on the sign's street face, its atlas rectangle per instance.
@@ -151,23 +188,30 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     // Unlit signs still read by day: their level floor is 0 and the map carries the colour; lit ones glow at night.
     root.add(group);
     const [minX, minZ] = site.bounds.min, [maxX, maxZ] = site.bounds.max;
-    return { site, group, detail, lit, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
+    return { site, group, detail, covered, lit, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
   });
 
-  // Doors: one global batch. Each leaf is an instance; matrices are rewritten only when a door moves.
+  // Doors: three global batches (slatted rollers, glass sliders, solid leaves). Each leaf is an instance; matrices are
+  // rewritten only when a door moves.
+  const batchOf = door => door.kind === 'roller' ? 'roller' : door.glass ? 'glassDoor' : 'door';
   const leaves = [];
   for (const site of sites) for (const door of site.doors) {
     const count = door.kind === 'slide' ? door.leaves ?? 2 : 1;
-    for (let k = 0; k < count; k++) leaves.push({ door, k, count });
+    for (let k = 0; k < count; k++) leaves.push({ door, k, count, batch: batchOf(door) });
   }
-  const doorMesh = leaves.length ? new THREE.InstancedMesh(box, materials.door, leaves.length) : null;
+  const doorMeshes = {};
+  for (const name of ['door', 'roller', 'glassDoor']) {
+    const own = leaves.filter(leaf => leaf.batch === name);
+    own.forEach((leaf, slot) => { leaf.slot = slot; });
+    doorMeshes[name] = own.length ? new THREE.InstancedMesh(box, materials[name], own.length) : null;
+  }
   const doorGroup = new THREE.Group();
   doorGroup.name = 'B9 doors';
   root.add(doorGroup);
   const doorIndex = new Map();
   const transform = new THREE.Object3D(), tint = new THREE.Color(), offset = new THREE.Vector3();
   function placeLeaf(i, openness) {
-    const { door, k, count } = leaves[i];
+    const { door, k, count, batch, slot } = leaves[i];
     const [w, h, d] = door.size;
     transform.rotation.set(0, door.yaw ?? 0, 0);
     if (door.kind === 'roller') {
@@ -191,22 +235,23 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       transform.scale.set(w, h, d);
     }
     transform.updateMatrix();
-    doorMesh.setMatrixAt(i, transform.matrix);
+    doorMeshes[batch].setMatrixAt(slot, transform.matrix);
   }
-  if (doorMesh) {
-    leaves.forEach((leaf, i) => {
-      const list = doorIndex.get(leaf.door.id) ?? [];
-      list.push(i);
-      doorIndex.set(leaf.door.id, list);
-      doorMesh.setColorAt(i, tint.set(leaf.door.color ?? '#7d878c'));
-      placeLeaf(i, 0);
-    });
-    doorMesh.name = 'B9 doors';
-    doorMesh.matrixAutoUpdate = doorMesh.matrixWorldAutoUpdate = false;
-    doorMesh.castShadow = true;
-    doorMesh.receiveShadow = true;
-    doorMesh.computeBoundingSphere();
-    doorGroup.add(doorMesh);
+  leaves.forEach((leaf, i) => {
+    const list = doorIndex.get(leaf.door.id) ?? [];
+    list.push(i);
+    doorIndex.set(leaf.door.id, list);
+    doorMeshes[leaf.batch].setColorAt(leaf.slot, tint.set(leaf.door.color ?? '#7d878c'));
+    placeLeaf(i, 0);
+  });
+  for (const [name, mesh] of Object.entries(doorMeshes)) {
+    if (!mesh) continue;
+    mesh.name = `B9 doors (${name})`;
+    mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+    mesh.castShadow = name !== 'glassDoor';
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    doorGroup.add(mesh);
   }
 
   let rules = tierRules(tier), distance = 260;
@@ -223,7 +268,10 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       const show = d <= distance;
       changed ||= view.group.visible !== show;
       view.group.visible = show;
-      if (view.detail) view.detail.visible = show && d <= rules.detailRadius;
+      if (view.detail) {
+        view.detail.count = d <= rules.detailRadius ? view.site.details.length : view.covered;
+        view.detail.visible = show && view.detail.count > 0;
+      }
       if (view.signs) view.signs.visible = show && d <= rules.signRadius;
       if (view.glass) view.glass.visible = show && rules.panes;
     }
@@ -249,9 +297,10 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       }
     },
     setDoor(id, openness) {
-      if (!doorMesh) return;
-      for (const i of doorIndex.get(id) ?? []) placeLeaf(i, openness);
-      doorMesh.instanceMatrix.needsUpdate = true;
+      for (const i of doorIndex.get(id) ?? []) {
+        placeLeaf(i, openness);
+        doorMeshes[leaves[i].batch].instanceMatrix.needsUpdate = true;
+      }
     },
     /** Uploads changed light levels. Returns true when something visible changed. */
     flush() {
@@ -262,7 +311,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     },
     get warmRoots() { return [...views.map(view => view.group), doorGroup]; },
     stats() {
-      let draws = doorMesh ? 1 : 0;
+      let draws = Object.values(doorMeshes).filter(Boolean).length;
       for (const view of views) if (view.group.visible) for (const mesh of [view.detail, view.lit, view.glass, view.signs, view.pools]) if (mesh?.visible) draws++;
       return { sites: views.length, visible: views.filter(view => view.group.visible).length, draws, doors: leaves.length,
         atlas: `${atlas.width}x${atlas.height}`, signFaces: atlas.entries.size };
@@ -270,7 +319,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     dispose() {
       root.removeFromParent();
       root.traverse(object => { if (object.isInstancedMesh) { object.dispose(); if (object.geometry !== box && object.geometry !== plane) object.geometry.dispose(); } });
-      box.dispose(); plane.dispose(); texture.dispose(); materials.pool.map.dispose();
+      box.dispose(); plane.dispose(); texture.dispose(); materials.pool.map.dispose(); materials.roller.map.dispose();
       for (const material of Object.values(materials)) material.dispose();
     },
   };

@@ -22,6 +22,10 @@ doors, the J pages and the save). The plan and the contracts are in [B9_BUILDING
   `barber`, `atm-0` and `atm-1`. A B9-2 storefront site that stands on a kiosk adds the same id in `applySites`; B10
   then drops its interim unit with that id. Store x−3, armory x+11.25, outfitter x−10.5 and barber x+5, all at z+5
   from the plaza block, with doors opening to −z (`economyLocations()` in `src/game/economy/locations.js`).
+  Until then B10's interim units (`src/game/business/plaza.js`, `UNITS`) hold the four ids. A B9-2 shell that takes a
+  kiosk over builds its interior around the same economy origin so the counter hit boxes and C16's fitting rooms still
+  line up: the market counter at the origin z, the armory counter at z+1.03, the outfitter fitting spot at z−0.35 and
+  the barber chair at z−0.2, all facing +z. Keep the id in the set and delete the unit's `UNITS` entry in `plaza.js`.
 - Hours: a slot's `hours` lock its `hours` doors (store, office) when it is closed. You own trading truth, so call
   `buildings.runtime.setOpen(slotId, true | false | null)` to force it open or shut, or to hand it back to its hours,
   and `setHours(slotId, hours)` to change them. A single door can also be held shut with

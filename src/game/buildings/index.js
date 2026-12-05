@@ -131,6 +131,13 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
     if (vehicles.ownedId === worldId) vehicles.setOwned(null);
     return '';
   }
+  /** Stands the player on the garage's apron facing the street (storing in a bay whose doors are both blocked). */
+  function leaveGarage(garageId) {
+    const { def, cell } = garages.get(garageId);
+    if (!def.entry) return false;
+    const from = cell?.center ?? def.slots[0]?.at ?? def.entry;
+    return vehicles.exitTo([def.entry[0], def.entry[1] + 0.05, def.entry[2]], Math.atan2(def.entry[0] - from[0], def.entry[2] - from[2]));
+  }
   on('vehicle:seated', ({ vehicleId }) => {
     const record = registry.byWorld(vehicleId);
     if (!record) return;
@@ -394,8 +401,9 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
       if (registry.byWorld(id)?.status === 'stored') return false;
       const refusal = storeCar(id, spot.garage);
       if (refusal) { message(refusal); return true; }
+      // Out through a door when one opens; in a full two-car bay neither does, so the player walks out of the garage.
+      if (!vehicles.toggle()) leaveGarage(spot.garage);
       message(`${label(vehicles.identity(id).modelId)} stored in ${registry.garage(spot.garage).label}.`);
-      vehicles.toggle();
       return true;
     }
     place = spot.kind === 'store' ? { kind: 'garage', garage: spot.garage } : spot;
@@ -489,6 +497,8 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
       store: garageId => storeCar(vehicles.identity()?.id, garageId),
       lights: () => runtime.lights(),
       place: () => whereAmI(),
+      probe: () => ({ driving: vehicles.driving, service: vehicles.canService(), current: vehicles.identity()?.id ?? null,
+        owned: vehicles.ownedId ?? null, at: vehicles.current?.position ?? null }),
       prompt: () => prompt.textContent,
       deliver: (id, position) => registry.deliver(id, { position, delay: 0 }),
       days: () => days,

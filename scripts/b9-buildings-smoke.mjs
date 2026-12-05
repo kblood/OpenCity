@@ -92,23 +92,29 @@ async function enter(id) {
 }
 async function stop(brakeKey = 'KeyS', id) {
   await page.keyboard.down(brakeKey);
-  await wait(id => Math.abs(window.__opencityTest.car(id).speed) < 0.35, 10_000, id);
-  await page.keyboard.up(brakeKey);
+  try { await wait(id => Math.abs(window.__opencityTest.car(id).speed) < 0.35, 10_000, id); }
+  finally { await page.keyboard.up(brakeKey); }
+  // The held brake key turns into reverse once the car is nearly still, so finish on the handbrake until it is at rest,
+  // as a player does before J (a rolling car cannot be stored).
+  await page.keyboard.down('Space');
+  try { await wait(id => Math.abs(window.__opencityTest.car(id).speed) < 0.1, 5000, id); }
+  finally { await page.keyboard.up('Space'); }
   await delay(250);
 }
 /**
  * Drives with W along the car's heading until `progress(position)` reaches `goal`, braking in time (S) from the speed
- * read back each poll. `progress` grows as the car advances.
+ * read back each poll. `progress` grows as the car advances. Above `top` m/s it lifts off, so it creeps into a garage.
  */
-async function driveTo(id, progress, goal, { key = 'KeyW', brake = 'KeyS', timeout = 9000 } = {}) {
+async function driveTo(id, progress, goal, { key = 'KeyW', brake = 'KeyS', timeout = 9000, top = 4.5 } = {}) {
   const started = Date.now();
-  await page.keyboard.down(key);
+  let held = false;
   try {
     for (;;) {
       const state = await car(id);
       const speed = Math.abs(state.speed);
-      if (progress(state.position) + speed * speed / 16 + speed * 0.1 >= goal) break; // ~8 m/s² braking plus a beat
+      if (progress(state.position) + speed * speed / 12 + speed * 0.1 >= goal) break; // ~6 m/s² braking plus a beat
       if (Date.now() - started > timeout) throw new Error(`car ${id} did not reach ${goal} (at ${progress(state.position).toFixed(2)})`);
+      if (held !== speed < top) { held = speed < top; await (held ? page.keyboard.down(key) : page.keyboard.up(key)); }
       await delay(40);
     }
   } finally { await page.keyboard.up(key); }
@@ -122,16 +128,32 @@ async function waitDoorOpen(id, timeout = 8000) {
 async function walkOut(z) {
   await teleport([WREN.doorX + 0.9, 0.2, z], WEST);
   await page.keyboard.down('KeyW');
+  let blocked = null;
   try {
-    await wait(() => window.__opencityTest.player().position[0] < -44.5, 8000)
-      .catch(async error => { throw new Error(`${error.message}; walking out at z ${z}, player at ${(await me()).position.map(v => v.toFixed(2))}`); });
+    await wait(() => window.__opencityTest.player().position[0] < -44.5, 8000).catch(async () => { blocked = (await me()).position; });
   } finally { await page.keyboard.up('KeyW'); }
+  if (blocked) {
+    // Out through the door but someone on the apron is in the way (a pedestrian stopping to chat): step round them.
+    // Still stuck in the doorway is a real failure.
+    if (blocked[0] > WREN.doorX - 2) throw new Error(`walking out at z ${z}, player stuck at ${blocked.map(v => v.toFixed(2))}`);
+    step('walk-out-blocked', { z, at: blocked });
+    await teleport([-46, 0.2, z], WEST);
+  }
   await delay(1600); // the half-second display pass moves a car left in the aisle to its bay
+}
+/** Waits (as the player does) for the J store prompt; on a timeout says why from the adapter's own view of the spot. */
+async function storePrompt() {
+  await wait(() => /Store car/.test(window.__opencityTest.buildings.prompt()), 6000).catch(async () => {
+    throw new Error('no store prompt: ' + JSON.stringify(await test(() => ({ prompt: window.__opencityTest.buildings.prompt(),
+      place: window.__opencityTest.buildings.place(), probe: window.__opencityTest.buildings.probe() }))));
+  });
 }
 const stored = async () => (await b9()).vehicles.filter(v => v.status === 'stored' && v.garage === WREN.id);
 
 async function flow() {
-  await open({ quality: 'HIGH' });
+  // The scripted garage flow runs without ambient pedestrians (debug=1&ambient=off): one stepping onto the apron stops a
+  // car short or blocks a walk-out and turns a garage check into a wanted level. The tier passes below keep them.
+  await open({ quality: 'HIGH', ambient: 'off' });
   step('booted');
   await shot('01-spawn');
 
@@ -156,6 +178,7 @@ async function flow() {
   await waitDoorOpen(WREN.door);
   await shot('03-car-a-at-door');
   let at = await driveTo(a, p => p[0], -33.6);
+  await storePrompt();
   step('car-a-parked', { at, prompt: (await b9()).prompt });
   assert.ok(at[0] > -37.6, `car A stopped short of the cell (x ${at[0].toFixed(2)})`);
   assert.match((await b9()).prompt, /Store car/);
@@ -178,8 +201,12 @@ async function flow() {
   await enter(b);
   await waitDoorOpen(WREN.door);
   at = await driveTo(b, p => p[0], -33.6);
-  step('car-b-parked', { at });
+  await storePrompt();
+  const parkedB = await b9();
+  step('car-b-parked', { at, prompt: parkedB.prompt, place: await test(() => window.__opencityTest.buildings.place()),
+    probe: await test(() => window.__opencityTest.buildings.probe()), vehicles: parkedB.vehicles.map(v => [v.id, v.status, v.slot, v.worldId]) });
   assert.ok(at[0] > -37.6, `car B stopped short of the cell (x ${at[0].toFixed(2)})`);
+  assert.match(parkedB.prompt, /Store car/);
   await page.keyboard.press('KeyJ');
   await leftCar();
   step('car-b-stored', { message: await message() });
@@ -274,7 +301,7 @@ async function flow() {
   // 8. Buy a lock-up on its garage page (J), then its door opens for the owner.
   await test(() => window.__opencityTest.moneyFixture.grantCash(20000));
   const unit = 'cinder-lockups:unit-1';
-  await teleport([-131.375, 0.2, -148.6], Math.PI);
+  await teleport([-133.6, 0.2, -148.6], Math.PI); // unit 1 of the four-unit row: block x -120, offset -8.5, unit centre -5.1
   await settle();
   await delay(400);
   const salePrompt = (await b9()).prompt;

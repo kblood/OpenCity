@@ -17,8 +17,8 @@ const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
 export const SITES = Object.freeze([
   { id: 'wren-garage', archetype: 'safehouse-garage', block: [2, 2], offset: [-7.775, -8.6], yaw: WEST, name: 'Wren Flat Garage',
     options: { label: 'Wren Flat' }, kerbs: [[-3.4, 10.225, 6]] },
-  { id: 'cinder-lockups', archetype: 'lockup-garage', block: [-1, 0], offset: [-8, 13.2], yaw: SOUTH, options: { units: 2, slotsPerUnit: 2, price: 12000 },
-    kerbs: [[-3.375, 4.8, 5.4], [3.375, 4.8, 5.4]] },
+  { id: 'cinder-lockups', archetype: 'lockup-garage', block: [-1, 0], offset: [-8.5, 13.2], yaw: SOUTH, options: { units: 4, slotsPerUnit: 1, price: 7500 },
+    kerbs: [[0, 4.8, 13.4]] },
   { id: 'cinder-warehouse', archetype: 'garage-warehouse', block: [-1, 0], offset: [7.5, 10.2], yaw: SOUTH,
     options: { tiers: [{ slots: 4, price: 45000 }, { slots: 8, price: 30000 }] }, kerbs: [[0, 7.8, 6.4]] },
   { id: 'heron-fuel', archetype: 'gas-station', block: [1, -1], offset: [0, 0], yaw: EAST },
@@ -87,7 +87,8 @@ export function applySites(city, sites = SITES) {
       (block.siteClear ??= []).push(grow(site.bounds, 3.2));
     }
     const tile = findTile(city, site.lot.x, site.lot.z);
-    for (const box of site.boxes) tile.structures.push(structure(box, box.solid !== false));
+    // `hidden` boxes are colliders only (a stair side behind an open screen): the city batch skips them.
+    for (const box of site.boxes) tile.structures.push(structure(box, box.solid !== false, box.hidden === true));
     // Solid furniture collides (hidden: the building view draws it in the detail batch with a distance cut).
     for (const detail of site.details) if (detail.solid) tile.structures.push(structure(detail, true, true));
     // Panes collide too, until windows can break (B8 smashables integration).

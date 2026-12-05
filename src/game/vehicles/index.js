@@ -1741,6 +1741,20 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const car = lookup.get(interaction.id);
       return Boolean(car && !car.mission && !car.ambient && !serviceForVehicle(car.id));
     },
+    /**
+     * B9: stands the seated player at `position` without the door (a car just stored in a full two-car bay, where
+     * the walls and the neighbour block both doors). The car must be at rest.
+     */
+    exitTo(position, yaw) {
+      const id = interaction.id, seat = interaction.seat, car = lookup.get(id);
+      if (!car || carjack.state || carEntry.transferring || !stopped(car.state)) return false;
+      carEntry.cancel();
+      interaction.release();
+      input.setDriving(false);
+      standPlayer(position, yaw);
+      emit('vehicle:exited', { vehicleId: id, occupantId: 'player', seat, position, placed: true });
+      return true;
+    },
     /** B9: a provider saved with the driving checkpoint (committed after the cars are back). */
     registerCheckpoint: (name, provider, empty) => checkpoint.register(name, provider, empty),
     /** Removes an empty, stopped kept car (a stored car leaving the display radius). */
