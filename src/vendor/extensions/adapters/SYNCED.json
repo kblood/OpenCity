@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/adapters",
+  "gameSystemsCommit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
+  "extensionCommit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
+  "files": {
+    "physics-cannon.js": "bb0fab6e19b274f95bac03729cd82e301cf53261211231fe3d3b97deb4fb279f"
+  }
+}

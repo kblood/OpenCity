@@ -488,6 +488,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     action(code) {
       if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
+      if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
       if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
       if (['Digit1', 'Digit2', 'Digit3', 'SwitchWeapon'].includes(code)) {
@@ -497,7 +498,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         if (!slots.includes(next)) return;
         if (selected !== next) {
           states[selected]?.cancelReload();
-      if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
           melee.interrupt();
           input.takeFire();
           releaseTrigger = Boolean(input.firing);
