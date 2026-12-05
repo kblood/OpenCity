@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "8a9088f55df29ba54914e0618003ec33bb347cc3"
+      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -69,15 +69,20 @@
       }
     },
     "character-cc": {
-      "commit": "be9ca5394d34d3b4c126afd316efa7492b54a9e8",
+      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "b54c58dce2b925833174130fd1133f052e846fd33e7768b449e838c8527f7305",
-        "clothing.js": "e91a85065b79121e7d01034c4c333566e656ac7844697d3c623d8a4e95c70adb",
-        "index.js": "bee2874738e1fb33f0da3dcf3f0c4edb2e4cc0eeb3af2f0f91e3e25fa7cfb9a0",
+        "avatar.js": "d912a6b7e97d7cd3d4428f96fa2745392e824530aff88adb0a8f26e43b08ad1e",
+        "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
+        "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
+        "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
+        "index.js": "29c0cc4f5abe04d80609a57e7f95626cec5a711d201a2edfe11ccc10022d3e2a",
         "lifecycle.js": "c73019e71cc015aad50034af763d446759da1123563511ba44ebeb5cb103faf6",
+        "look.js": "2219247dcd1bdb319ad9dc3814f13b14dd58c382eadf8d161a056550651eb68e",
         "materials.js": "ce327fad6915b98ccde8a8c94de2e45fe809e0eb63c4c0d5a95741656d1325bf",
-        "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b"
+        "shell.js": "1d34856f1c8a312cd887cdf576a729295805762d303a29b04bb6c0110fe2af62",
+        "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b",
+        "wardrobe.js": "e82e18ed39b55d0fc680c270b700302e4104cf1808d10896b865024414a175df"
       }
     },
     "humanoid": {
@@ -139,15 +144,16 @@
       }
     },
     "vehicle": {
-      "commit": "e0baa39dfb0598fe4431c1fa670114fc257336ca",
+      "commit": "2a1cf0d5a1e3dbb05d1b77753f7fa2f692e79887",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "bde3f28c1006a262473950706e81300945b121672a622f81c747124fc8aff680",
+        "definition.js": "b2653a7fd14ab7ec2c096524eca29e9b3d58c42fdf634ba7a783cbcbffb26eb8",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
-        "index.js": "af0140ed650402b54545c4e2c7eeb70b1eb94935c99e00d6ff726381a458e597",
+        "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
+        "schema3.js": "b1070a763046cb652ea8d9a0c66de4b1533ab90a8c7faacd7c49470d6d9d5db2",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
