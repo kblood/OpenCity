@@ -6,6 +6,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { acquireBuildLock } from '../scripts/build-lock.mjs';
 
+// Lanes run `npm run ci` with OPENCITY_LOCK_ROOT (and sometimes OPENCITY_LOCK_HELD) set, and acquireBuildLock prefers that root:
+// without this the tests below would take, hold and fight over the REAL shared GPU lock instead of their temp folders.
+delete process.env.OPENCITY_LOCK_ROOT;
+delete process.env.OPENCITY_LOCK_HELD;
 const fresh = () => mkdtempSync(join(tmpdir(), 'build-lock-'));
 
 async function deadPid() {
