@@ -103,19 +103,25 @@ export function createOfficerWeapons() {
       for (const actor of owners) actor.officerWeapon.wp.setTier(NPC_TIER[tier]);
     },
     /**
-     * Officers holding a weapon now (ids), layer updates since the last call, and the worst palm gap (m) and muzzle error
-     * (degrees, aimed officers only) over them: the rubric probes for NPCs.
+     * Officers holding a weapon now (ids) and those fully aimed (aiming), layer updates since load (a running count: other
+     * readers such as the debug overlay call this too, so a caller takes differences), and the worst palm gap (m) and
+     * muzzle error (degrees, aimed officers only) over them: the rubric probes for NPCs. The muzzle error is split: an
+     * officer whose last shot is still recovering counts in firingErrorDeg (muzzle climb), the others in aimErrorDeg.
      */
     stats() {
-      let palmGap = 0, aimErrorDeg = 0;
+      let palmGap = 0, aimErrorDeg = 0, firingErrorDeg = 0;
+      const aiming = [];
       for (const actor of held) {
-        const o = actor.officerWeapon.wp.out;
+        const wp = actor.officerWeapon.wp, o = wp.out;
         palmGap = Math.max(palmGap, o.stats.palmGap[0], o.stats.palmGap[1]);
-        if (o.weights.aim > 0.95 && o.ready) aimErrorDeg = Math.max(aimErrorDeg, o.stats.aimError * 180 / Math.PI);
+        if (o.weights.aim > 0.95 && o.ready) {
+          aiming.push(actor.id);
+          const error = o.stats.aimError * 180 / Math.PI;
+          if (wp.state.recoil.active) firingErrorDeg = Math.max(firingErrorDeg, error);
+          else aimErrorDeg = Math.max(aimErrorDeg, error);
+        }
       }
-      const result = { held: held.size, ids: [...held].map(actor => actor.id), updates, palmGap, aimErrorDeg };
-      updates = 0;
-      return result;
+      return { held: held.size, ids: [...held].map(actor => actor.id), aiming, updates, palmGap, aimErrorDeg, firingErrorDeg };
     },
     dispose() {
       for (const actor of owners) {

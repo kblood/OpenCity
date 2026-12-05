@@ -48,6 +48,8 @@ test('the posed view muzzle points at the aim point in world space', () => {
     let out;
     for (let i = 0; i < 90; i++) out = layer.update(null, { mode: 'ads', aim: toLocal(character, target.toArray()) }, 1 / 60);
     assert.ok(layer.drawn && out.ready, `${desc.id} is drawn after 1.5 s`);
+    // the Tern's sight line sits where a real neck can reach it: the butt stays in the shoulder pocket (rubric R5)
+    if (desc.long) assert.ok(out.stats.stockGap <= 0.04, `${desc.id} stock ${out.stats.stockGap.toFixed(3)} m off the pocket`);
     const world = layer.toWorld(character);
     view.placeTransform(index, world.position, world.quaternion, true);
     // the view muzzle (weapon-view `end`) and the layer's muzzle agree

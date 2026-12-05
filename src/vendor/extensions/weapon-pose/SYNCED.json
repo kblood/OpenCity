@@ -1,0 +1,12 @@
+{
+  "source": "GameSystems/extensions/weapon-pose",
+  "gameSystemsCommit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83",
+  "extensionCommit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
+  "files": {
+    "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
+    "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
+    "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
+    "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
+    "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
+  }
+}
