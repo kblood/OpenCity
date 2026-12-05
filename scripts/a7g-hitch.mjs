@@ -23,7 +23,7 @@ const { values: opt } = parseArgs({ options: {
   runs: { type: 'string', default: '1' }, stars: { type: 'string', default: '0,4,5' },
   'trace-gl': { type: 'boolean' }, 'cpu-profile': { type: 'boolean' }, timeline: { type: 'boolean' },
   weather: { type: 'string' }, hour: { type: 'string' }, seconds: { type: 'string' },
-  port: { type: 'string', default: '5611' }, label: { type: 'string', default: '' }, shots: { type: 'boolean' }, 'program-keys': { type: 'boolean' },
+  port: { type: 'string', default: '5611' }, label: { type: 'string', default: '' }, shots: { type: 'boolean' }, 'program-keys': { type: 'boolean' }, gate: { type: 'boolean' },
 } });
 const root = fileURLToPath(new URL('../', import.meta.url));
 const lockRoot = process.env.OPENCITY_LOCK_ROOT ?? resolve(root, '../../OpenCity');
@@ -68,10 +68,14 @@ async function stage(position, yaw = 0) {
 
 async function start(server, tier, { hour = 15, weather } = {}) {
   const query = new URLSearchParams({ test: '1', debug: '1', physics: 'jolt', quality: tier, seed: '1704', hour: '15',
-    daySeconds: '1e10', ambient: 'on', perf: '1', ...(opt['trace-gl'] ? { activationTrace: '1' } : {}), ...(opt['program-keys'] ? { trace: '1' } : {}) });
+    daySeconds: '1e10', ambient: 'on', perf: '1', ...(opt['trace-gl'] ? { activationTrace: '1' } : {}), ...(opt['program-keys'] ? { trace: '1' } : {}), ...(opt.gate ? { activationGate: 'on' } : {}) });
   const t0 = Date.now();
   await page.goto(new URL('?' + query, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0, 90000);
+  // A7h: with ?activationGate=on the entry button opens once the activation warm-up has finished (a build without the gate is already open).
+  const gateStart = Date.now();
+  await wait(() => !document.getElementById('capture').disabled, 150000);
+  const gateMs = Date.now() - gateStart;
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   const activation = await page.evaluate(async () => {
@@ -82,7 +86,7 @@ async function start(server, tier, { hour = 15, weather } = {}) {
   });
   if (hour !== 15 || weather) await fixture('setEnvironment', { hour, weather: weather ?? 'clear' });
   await wait(() => window.__opencity.combat.audioStats().ready, 12000);
-  return { loadMs: Date.now() - t0, activation };
+  return { loadMs: Date.now() - t0, gateMs, activation };
 }
 
 // Slim per-frame rows plus a full record of every slow interval and its neighbours.
@@ -118,6 +122,7 @@ function stats(values) {
 async function captureWhile(body) {
   await page.evaluate(() => {
     window.__a7gMarks = [];
+    window.__a7gProgramsAtStart = new Set(window.__opencityTrace?.renderer.info.programs.map(p => p.id));
     const t0 = window.__opencityPerf.beginCapture();
     window.__a7gT0 = t0;
     const mark = (name) => detail => window.__a7gMarks.push({ name, at: performance.now() - t0,
@@ -127,12 +132,22 @@ async function captureWhile(body) {
     }
   });
   const extra = await body();
-  const { perf, marks, audio, activatedAt } = await page.evaluate(async () => {
+  const { perf, marks, created, audio, activatedAt } = await page.evaluate(async () => {
     const perf = await window.__opencityPerf.finishCapture();
     const audio = window.__opencity.combat.audioStats().events.map(e => ({ key: e.key, bus: e.bus }));
-    return { perf, marks: window.__a7gMarks, audio: audio.slice(-40), activatedAt: window.__a7gActivatedAt == null ? null : window.__a7gActivatedAt - window.__a7gT0 };
+    // Programs linked during the capture, each with the positions where its cache key differs from the closest older program of the name.
+    const info = window.__opencityTrace?.renderer.info.programs ?? [];
+    const created = info.filter(p => !window.__a7gProgramsAtStart.has(p.id)).map(p => {
+      const a = p.cacheKey.split(',');
+      const diffs = info.filter(q => q !== p && q.name === p.name && window.__a7gProgramsAtStart.has(q.id)).map(q => {
+        const b = q.cacheKey.split(',');
+        return a.map((v, i) => v !== b[i] ? i + ':' + b[i] + '>' + v : null).filter(Boolean);
+      }).sort((x, y) => x.length - y.length)[0];
+      return { id: p.id, name: p.name, closestDiff: diffs, key: p.cacheKey.slice(0, 300) };
+    });
+    return { perf, marks: window.__a7gMarks, created, audio: audio.slice(-40), activatedAt: window.__a7gActivatedAt == null ? null : window.__a7gActivatedAt - window.__a7gT0 };
   });
-  return { perf, marks, audio, extra, activatedAt };
+  return { perf, marks, created, audio, extra, activatedAt };
 }
 
 async function b7Run(stars) {
@@ -237,16 +252,20 @@ for (let rep = 0; rep < runs; rep++) for (const tier of tiers) {
         }
         const { slim, spikes } = digest(result.perf, result.marks);
         const frames = result.perf.samples.map(r => r.frameMs);
+        // rAF timestamps lag the real callback start, so a stall before a callback shows up in the next row's frameMs only when the
+        // two disagree. The stall is the callback start to start distance minus nothing: a long task between callbacks counts.
+        const starts = result.perf.samples.map(r => r.startMs);
+        const startGaps = starts.slice(1).map((t, i) => t - starts[i]);
         const summary = { tier, scenario: opt.scenario, case: name, rep: rep + 1, boot, extra: result.extra, activatedAtMs: result.activatedAt,
           elapsedMs: result.perf.elapsedMs, frameMs: stats(frames),
-          callbackMs: stats(result.perf.samples.map(r => r.callbackMs)), gpuMs: stats(result.perf.samples.map(r => r.gpuMs)),
+          startGapMs: stats(startGaps), callbackMs: stats(result.perf.samples.map(r => r.callbackMs)), gpuMs: stats(result.perf.samples.map(r => r.gpuMs)),
           draws: stats(result.perf.samples.map(r => r.renderer?.calls)), errors };
         if (opt['program-keys']) summary.lateKeys = await page.evaluate(() => { const warmed = new Set(window.__a7gWarmed ?? []); return window.__opencityTrace.renderer.info.programs.filter(p => !warmed.has(p.id)).map(p => p.name + ' ' + p.cacheKey); });
         if (opt.shots) await page.screenshot({ path: resolve(out, stem + '.png') });
-        await writeFile(resolve(out, stem + '.json'), JSON.stringify({ summary, spikes, marks: result.marks, audio: result.audio, slim }, null, 1));
+        await writeFile(resolve(out, stem + '.json'), JSON.stringify({ summary, createdPrograms: result.created, spikes, marks: result.marks, audio: result.audio, slim }, null, 1));
         report.runs.push(summary);
         const f = summary.frameMs;
-        console.log(`${stem}: n ${f.n} p95 ${f.p95?.toFixed(1)} p99 ${f.p99?.toFixed(1)} max ${f.max?.toFixed(1)} >100 ${f.over100}` +
+        console.log(`${stem}: n ${f.n} p95 ${f.p95?.toFixed(1)} p99 ${f.p99?.toFixed(1)} max ${f.max?.toFixed(1)} >100 ${f.over100} >50 ${f.over50} · start-gap >100 ${summary.startGapMs.over100} >50 ${summary.startGapMs.over50} max ${summary.startGapMs.max?.toFixed(0)}` +
           ` · activated ${summary.activatedAtMs == null ? "after capture" : (summary.activatedAtMs / 1000).toFixed(1) + " s into capture"} · ${spikes.length} spikes >50`);
       } catch (error) {
         report.errors.push({ stem, error: error.stack });
