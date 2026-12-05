@@ -758,7 +758,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
         }
         out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
           group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,
-          reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1) });
+          reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1),
+          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2) });
       }
       return out;
     },
