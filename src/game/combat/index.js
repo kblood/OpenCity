@@ -83,6 +83,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
   }
   const fx = createFireFX({ THREE, scene, camera, budget: { particles: 1000, lights: 2, flames: 24, scorches: 36 } });
   const grip = new THREE.Vector3();
+  const knuckle = new THREE.Vector3();
   const direction = new THREE.Vector3();
   const eye = new THREE.Vector3();
   const aim = new THREE.Vector3();
@@ -675,6 +676,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const layer = player.weapon, posed = layer?.active ? layer.wp.weapon?.id ?? null : null;
       if (visible) {
         player.handPosition(grip);
+        // the hand bone is the wrist: a grenade there sits inside the sleeve, so it goes to the palm (towards the knuckles)
+        const palm = profile.throwable ? player.character?.humanoid?.bones?.rightMiddleProximal : null;
+        if (palm) grip.lerp(palm.getWorldPosition(knuckle), .6);
         if (aiming) eye.copy(aim);
         else eye.copy(grip).add(direction.set(Math.sin(player.viewYaw), -0.46, Math.cos(player.viewYaw)));
       }
