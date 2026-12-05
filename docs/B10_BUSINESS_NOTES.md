@@ -78,7 +78,29 @@ The shop's J is handled before the transit and activities lanes, so a bus stop n
 `test-results/b10-business/` (see the report below for the run that counts). Unit tests: `tests/business.test.js` (lot slots conform to
 the contract, reserving lots is idempotent, wallet attach round trip, vendor capability list) and the kit's 28 tests in GameSystems.
 
-RESULTS_PLACEHOLDER
+### Results (2026-12-05)
+
+Real keys in a real GPU browser (Chrome on an RTX 3080 Ti through the shared build lock), run once per tier with `scripts/b10-business-smoke.mjs`
+(two groups per tier: p1 = shop/eat/ATM/pump/drive-thru/closed-night, p2 = pump shot to wreck, robbery with police, quick-save round trip).
+All eight groups (MEDIUM, LOW, MINIMAL, HIGH x p1, p2) exited 0 with `passed: true` and no page errors from this lane.
+
+| Check | MINIMAL | LOW | MEDIUM | HIGH |
+|---|---|---|---|---|
+| walk in the corner-store door, J buys a sandwich, H eats it, health rises | pass | pass | pass | pass |
+| ATM with J: deposit $150, withdraw $40, cash and bank move exactly that | pass | pass | pass | pass |
+| fuel pump: E opens the flap, J fuels, charged per litre | pass | pass | pass | pass |
+| drive-thru from a car (menu, order, window, collect) | pass | pass | pass | pass |
+| 02:00: the grocer is closed (07:00-23:00), the shutter holds the player out; the 24 h corner store stays open | pass | pass | pass | pass |
+| pump shot with a pistol: leak, fire, charred wreck | pass | pass | pass | pass |
+| robbery at the clerk: bag, alarm, stars, store shut for cooldown | pass | pass | pass | pass |
+| quick-save, change cash, quick-load: cash, bank, food bag restored | pass | pass | pass | pass |
+
+Evidence (gitignored, on the author's machine): `test-results/b10-business/<tier>/*.png` and `report-p1.json` / `report-p2.json`.
+Plaza before/after from the same camera: `test-results/b10-business/plaza/{before,after}/<tier>-<view>.png` (4 tiers x 16 views;
+`scripts/b10-plaza-shots.mjs`). Unit tests: 342/342 on the rebased tree; `npm run build` clean.
+
+Commits: OpenCity 169e78d (adapter and lots), 38f8ac3 (food, pumps, drive-thru, robbery wiring), ef79f61 (storefronts and plaza interiors);
+GameSystems `extensions/business` c01627c, b3162dc, db0e874.
 
 ## Known limits
 
