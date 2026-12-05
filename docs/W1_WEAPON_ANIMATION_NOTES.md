@@ -393,11 +393,26 @@ f4c0f0a keeps `out.busy` true until the aim, ADS, run, trigger, block and suppor
 meaning as the trigger gate. The glue's `busy` also reads the follower velocities, for the vendored layer. Tests on both
 sides drive a host that stops at the first not-busy frame and require both palms within 1.5 cm.
 
-**Frame time** (uncapped, Chrome `--disable-gpu-vsync --disable-frame-rate-limit`, ABBA `?w1=off` / on, MEDIUM, 4 armed
-officers aiming at the player and the player in ADS; the time between frames the game actually rendered):
+**Frame time.** Uncapped Chrome (`--disable-gpu-vsync --disable-frame-rate-limit`) on MEDIUM, on the RTX 5090 farm
+runner, in two ABBA sets of `?w1=off` and on (run order off, on, on, off). In each run the player draws the Kestrel and
+waits 6 s for the load-in hitches to pass. Then the 4 reserved officers spawn 9 m ahead, draw and aim. After 1.5 s the
+player goes to ADS, and 3 s of frames are timed while the officers aim and fire. The player loses 64 health in the
+window and stays alive. The time is measured between frames the game actually rendered.
 
-Pending. The ABBA run is queued behind other lanes for the shared build lock and lands in a follow-up commit. Two
-runs on the RTX 5090 farm runner passed, but their reports never came back (see the notes below).
+| ms per frame (4 runs per arm) | W1 off | W1 on |
+|---|---|---|
+| mean | 2.72 | 2.77 |
+| p50 | 2.50 | 2.65 |
+| p95 | 3.63 | 3.52 |
+| p99 | 7.18 | 4.60 |
+
+Mean per run: off 2.91, 2.45, 3.02, 2.49; on 2.87, 2.68, 2.90, 2.64. With W1 on, every officer runs the layer every
+frame (4.0 officer updates per frame), and the player's layer takes 35 µs per update in Chrome. Five updates at about
+35 µs is about 0.18 ms a frame, which matches the 0.15 ms difference in the median. The mean is 0.05 ms higher, and p95
+and p99 are lower, so the layer adds no spikes. Both differences are smaller than the spread between two W1-off runs in
+the same set (0.5 ms), so the frame time with four armed officers firing is no worse within the noise of the bench. The
+first run of each set is the slowest (a fresh browser), and the ABBA order pairs it out. Reports:
+`test-results/w1/bench5090d/` and `bench5090e/` (farm jobs jmxaycl8b2d67 and jmxazblc4df3a).
 
 Layer cost per update (Node 24, rifle ADS, averaged over 40 rigs): HIGH 110–125 µs, MEDIUM ~100 µs, LOW 55–70 µs,
 MINIMAL 40–60 µs. The game runs at most 5 armed rigs (the player and the 4 reserved officer slots), and officers run the
@@ -406,12 +421,17 @@ layer only inside the near band, so the layer costs at most about 0.5 ms a frame
 **Notes for whoever picks this up.**
 - Benches on this PC are unreliable while other lanes run: CPU at 92–100 %. The script records `cpuBusy` per run, and
   the ABBA order pairs the noise.
-- On the farm runner (RTX 5090) the bench passed twice, but the runner step never closed after the script exited, so
-  the results were not uploaded. `killTree` in `scripts/gpu-farm/runner.mjs` returns early once the direct child has
-  exited, so processes that still hold the step's stdio pipes are never killed, not even at the 15-minute step cap.
-  Reported to R3. Until it is fixed, run this bench locally.
+- On the farm runner the first two bench jobs passed, but the runner step never closed after the script exited, so the
+  results never came back: `killTree` skipped a step whose own process had exited, and something it started still held
+  the step's pipes. R3 fixed this in 94240b9 (a step now ends when its own process exits). On this PC the same command
+  under a runner-like pipe harness closed 0.0 s after exit, so the leftover is specific to the runner.
+- The first bench design spawned the officers and then waited 7 s before timing. In that time the four officers killed
+  the player, and death disables input. That pauses the crowd, so every run on both machines timed an idle, paused game
+  (0 layer updates, pointer lock lost, health 0 at the start of the window). The bench now warms up before the officers
+  come, and it fails any run that lost pointer lock or in which the layer did not run (it records the lock, steps, layer
+  updates and health lost, and who released the lock).
 - The game renders on demand, so a bench must count frames where `getFrameCount()` advanced, not rAF ticks.
 - `fetch-vendor` (a partial clone) can hang on lazy blob fetches. Workaround: a GameSystems worktree at the locked commit,
   then `GAMESYSTEMS_DIR=<it> node tools/sync.mjs --locked` and `--check`.
-- Pre-existing failures, not W1: `tests/districts.test.js` "expanded district plans repeat…", and in GameSystems 2 of 52
-  `webxr-demo` boundary tests.
+- Pre-existing failures, not W1: in GameSystems, 2 of 52 `webxr-demo` boundary tests. (`tests/districts.test.js`
+  "expanded district plans repeat…" failed earlier and passes on 3f3d43c.)
