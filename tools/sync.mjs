@@ -20,6 +20,9 @@
 //
 // Text files (.js, .json, ...) are copied with LF line endings, so the hashes in vendor.lock.json do not depend on the
 // checkout's core.autocrlf and a clean clone on any OS reproduces them.
+//
+// Animals (C14): public/animal-assets is baked from creature-kit (CREATURE_KIT_DIR, default ../creature-kit) at the commit
+// the lock pins (sources.CreatureKit), by tools/animals-bake.mjs. `CREATURE_KIT_COMMIT=main npm run sync` moves the pin.
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
@@ -29,6 +32,7 @@ import { init, parse } from 'es-module-lexer';
 import { avatarAssetFiles } from '../src/game/avatar-config.js';
 import { splitVehicle } from './vehicle-rig/split.mjs';
 import { vehicleSplitRules } from './vehicle-rig/models.mjs';
+import { planAnimalAssets } from './animals-bake.mjs';
 
 const root = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const src = join(root, 'src');
@@ -41,7 +45,7 @@ const GAMESYSTEMS_REPO = 'https://github.com/kblood/GameSystems.git';
 const CHARACTER_CREATOR_REPO = 'https://github.com/kblood/CharacterCreator.git';
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'weapon-pose'];
+  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'perception', 'social', 'barks', 'business', 'weapon-pose', 'transit', 'water', 'fauna', 'buildings', 'garages'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
 // without crumple.js is the old radial dent (goal A3); anim-graph and humanoid without the joint limits are pre-A6b.
 const REQUIRED_FILES = {
@@ -326,6 +330,13 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
   copies.push({ name: 'Contracts avatar assets', key: rel(avatarAssets), characterCreator: true, commit: ccCommit,
     to: avatarAssets, files: assets, contents: await readContents(from, assets),
     origin: 'CharacterCreator output/ via Contracts character-cc (sync_cc.mjs)' });
+
+  // C14 animals: creature-kit real-species individuals baked to GLBs from the pinned kit commit (tools/animals-bake.mjs).
+  const animalAssets = join(root, 'public', 'animal-assets');
+  await assertOwned(animalAssets, roots);
+  const animals = await planAnimalAssets({ root, to: animalAssets, pinned: (await readLock())?.sources?.CreatureKit?.commit });
+  if (!locked) for (const warning of animals.warnings) console.warn(`${mode}: warning: ${warning}`);
+  copies.push({ ...animals.copy, creatureKit: animals.source });
   return copies;
 }
 
@@ -345,6 +356,7 @@ function lockedCopies(lock) {
 
 function buildLock(copies, { commit }) {
   const ccCommit = copies.find(copy => copy.characterCreator)?.commit ?? null;
+  const kit = copies.find(copy => copy.creatureKit)?.creatureKit;
   const hashes = copy => Object.fromEntries(copy.files.map(file => [file, sha256(copy.contents.get(file))]));
   return {
     schema: LOCK_SCHEMA,
@@ -354,6 +366,8 @@ function buildLock(copies, { commit }) {
       GameSystems: { repo: GAMESYSTEMS_REPO, ref: 'main', commit },
       CharacterCreator: { repo: CHARACTER_CREATOR_REPO, commit: ccCommit, licence: 'MIT snapshot',
         via: 'NightfallContractsWebXR character-cc: GameSystems extensions/character-cc/sync_cc.mjs' },
+      ...(kit ? { CreatureKit: { repo: kit.repo, ref: kit.ref, commit: kit.commit, licence: kit.licence,
+        via: 'tools/animals-bake.mjs bakes public/animal-assets from it' } } : {}),
     },
     extensions: Object.fromEntries(copies.filter(copy => copy.extension)
       .map(copy => [copy.name, { commit: copy.commit, files: hashes(copy) }])),
@@ -550,9 +564,9 @@ async function runSync() {
   } else if (live) {
     console.log('worktree: live GameSystems files copied for local iteration; vendor.lock.json is untouched. '
       + 'Lock committed work with `npm run sync`.');
-  } else if (!found.lockable) {
-    console.warn('sync: vendor.lock.json was NOT updated: GameSystems HEAD is not pushed GameSystems main (see the warnings '
-      + 'above). This vendor copy is for local iteration only; `--check` fails until the lock is rewritten.');
+  } else if (!found.lockable || copies.some(copy => copy.creatureKit && !copy.creatureKit.lockable)) {
+    console.warn('sync: vendor.lock.json was NOT updated: GameSystems HEAD (or the creature-kit commit) is not pushed main '
+      + '(see the warnings above). This vendor copy is for local iteration only; `--check` fails until the lock is rewritten.');
   } else {
     const text = JSON.stringify(lock, null, 2) + '\n';
     const old = await optional(readFile(lockPath, 'utf8'), null);

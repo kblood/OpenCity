@@ -4,6 +4,7 @@
 /src/vendor/
 /public/avatar-assets/
 /public/vehicle-assets/
+/public/animal-assets/
 /.build-lock/
 /.build-lock-queue/
 /.vendor-cache/

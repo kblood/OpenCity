@@ -1,6 +1,7 @@
 import { Euler, Quaternion } from 'three';
 import { createLaneGraph } from './lane-graph.js';
 import { expandCity } from './expanded.js';
+import { subtractRects } from '../water/layout.js';
 
 export const DEFAULT_SEED = 1704;
 export const GRID = Object.freeze({ blocks: 6, pitch: 48, roadWidth: 12, sidewalk: 2.45, curb: 0.16, chunkSize: 2 });
@@ -91,7 +92,10 @@ export function cityCollisionLayout(city) {
     const surfaces = [];
     const buildings = [];
     for (const block of blocks) {
-      surfaces.push({ center: [block.x, curb / 2, block.z], size: [island, curb, island] });
+      // C15: a block with water in it (the canal, the park's pond, lido and fen) keeps its top slab around the hole
+      if (block.islandPieces) {
+        for (const [x0, z0, x1, z1] of block.islandPieces) surfaces.push({ center: [(x0 + x1) / 2, curb / 2, (z0 + z1) / 2], size: [x1 - x0, curb, z1 - z0] });
+      } else surfaces.push({ center: [block.x, curb / 2, block.z], size: [island, curb, island] });
       for (const { x, z, width, height, depth } of block.buildings) {
         buildings.push({ center: [x, curb + height / 2, z], size: [width, height, depth] });
       }
@@ -118,9 +122,16 @@ export function cityCollisionLayout(city) {
     { center: [-edge, 4, 0], size: [1, 10, reach] }, { center: [edge, 4, 0], size: [1, 10, reach] },
     { center: [0, 4, -edge], size: [reach, 10, 1] }, { center: [0, 4, edge], size: [reach, 10, 1] },
   ];
+  const ground = { center: [0, -0.5, 0], size: [reach, 1, reach] };
+  // C15: with water the ground is a 12 m slab around the cut-outs; its faces are the quay and canal walls.
+  const grounds = city.water
+    ? subtractRects([-reach / 2, -reach / 2, reach / 2, reach / 2], city.water.holes)
+      .map(([x0, z0, x1, z1]) => ({ center: [(x0 + x1) / 2, -6, (z0 + z1) / 2], size: [x1 - x0, 12, z1 - z0] }))
+    : [ground];
   return {
-    ground: { center: [0, -0.5, 0], size: [reach, 1, reach] },
+    ground, grounds,
     chunks,
     borders,
+    waterBeds: city.water ? city.water.beds.filter(bed => bed.colliders) : [],
   };
 }
