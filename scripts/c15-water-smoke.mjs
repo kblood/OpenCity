@@ -122,14 +122,14 @@ async function boot(quality, query = '') {
 async function enterCar(at = [0, -26]) {
   const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] });
   await T('approachSeat', car, 'driver');
-  await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-action').textContent.trim() === 'enter');
+  await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');
   try {
     await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
   } catch (error) {
     // Leave evidence of why the seat was not taken (prompt text, drive state, player pose) before failing.
     const why = await page.evaluate(() => ({ drive: window.__opencity.getDriveState(), pose: window.__opencity.player.getPose(),
-      prompt: document.getElementById('vehicle-prompt')?.hidden, action: document.getElementById('vehicle-action')?.textContent,
+      prompt: document.getElementById('vehicle-prompt')?.hidden, action: document.getElementById('vehicle-prompt')?.dataset.action,
       lock: Boolean(document.pointerLockElement) })).catch(() => null);
     await shot('enter-car-failed').catch(() => {});
     throw new Error(`${error.message}; state ${JSON.stringify(why)}`);
@@ -379,7 +379,7 @@ async function player() {
         return id;
       });
       await T('approachSeat', car, 'driver');
-      await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-action').textContent.trim() === 'enter');
+      await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
       await page.keyboard.press('f');
       await wait(id => (c => c?.occupants?.driver === 'player' && (c.id ?? id) === id)(window.__opencity.getDriveState().car), car);
       await frames(10);
