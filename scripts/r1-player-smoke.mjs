@@ -30,6 +30,8 @@ const shot = async name => { const path = resolve(out, `${name}.png`); await pag
 const step = (name, detail = {}) => { report.steps.push({ name, ...detail }); console.log(`r1: ${name}`, JSON.stringify(detail)); };
 const hold = async (key, ms) => { await page.keyboard.down(key); await delay(ms); await page.keyboard.up(key); };
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+// vehicle-dynamics state: `speed` is the signed longitudinal speed in m/s, `position` the body origin.
+const car = id => page.evaluate(id => window.__opencityTest.car(id), id);
 
 try {
   await mkdir(out, { recursive: true });
@@ -77,24 +79,25 @@ try {
   const cars = (await state()).vehicles.cars.filter(car => car.position && !car.destroyed);
   cars.sort((a, b) => flat(a.position, position) - flat(b.position, position));
   assert.ok(cars.length, 'no car in the city');
-  const car = cars[0].id;
-  await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
+  const id = cars[0].id;
+  await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
   await wait(() => !document.getElementById('vehicle-prompt').hidden, 10_000);
   await page.keyboard.press('KeyF');
-  await wait(id => window.__opencityTest.player().car === id, 20_000, car);
-  await delay(1200);
-  step('entered', { car });
+  // `car` is set when the entry starts; the controls are live once the transfer reaches the seated loop.
+  await wait(id => { const p = window.__opencityTest.player(); return p.car === id && p.transfer?.kind === 'seated'; }, 20_000, id);
+  await delay(500);
+  step('entered', { car: id });
   await shot('03-seated');
 
   // Drive: throttle, steer, brake (vehicle-dynamics), then rain (Y) for the wet-grip path, then stop and exit.
-  const before = (await page.evaluate(id => window.__opencityTest.car(id), car)).position;
+  const before = (await car(id)).position;
   await page.keyboard.down('KeyW');
   await delay(2500);
-  const speed = Math.hypot(...(await page.evaluate(id => window.__opencityTest.car(id), car)).velocity ?? [0, 0, 0]);
+  const speed = Math.abs((await car(id)).speed);
   await hold('KeyA', 500);
   await delay(800);
   await page.keyboard.up('KeyW');
-  const moved = flat(before, (await page.evaluate(id => window.__opencityTest.car(id), car)).position);
+  const moved = flat(before, (await car(id)).position);
   step('drove', { metres: +moved.toFixed(1), speed: +speed.toFixed(2) });
   assert.ok(moved > 5, `the car did not drive (${moved.toFixed(1)} m)`);
   await shot('04-driving');
@@ -109,7 +112,7 @@ try {
   await page.keyboard.up('KeyW');
   await shot('05-wet-drive');
   await page.keyboard.down('KeyS');
-  await wait(id => Math.hypot(...(window.__opencityTest.car(id).velocity ?? [0, 0, 0])) < 0.5, 15_000, car);
+  await wait(id => Math.abs(window.__opencityTest.car(id).speed) < 0.5, 15_000, id);
   await page.keyboard.up('KeyS');
   await delay(400);
   await page.keyboard.press('KeyF');
