@@ -37,7 +37,8 @@ const shot = async name => { const path = resolve(out, `${name}.png`); await pag
 const step = (name, detail = {}) => { report.steps.push({ name, ...detail }); console.log(`gate: ${name}`, JSON.stringify(detail)); };
 const hold = async (key, ms) => { await page.keyboard.down(key); await delay(ms); await page.keyboard.up(key); };
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
-const shots = () => page.evaluate(() => window.__opencity.combat.audioStats().gunshots?.fired ?? 0);
+// The HUD ammo readout is "14 / 30 · semi": rounds left in the magazine first.
+const rounds = () => page.$eval('#ammo', el => parseInt(el.textContent, 10));
 
 try {
   await mkdir(out, { recursive: true });
@@ -115,19 +116,19 @@ try {
   await delay(1000);
   step('exited');
 
-  // Fire the pistol: slot 1, right mouse aims, left mouse fires. The audio layer counts every shot that was played.
-  const fired0 = await shots();
+  // Fire the pistol: slot 1, right mouse aims, left mouse fires. The HUD magazine count must drop.
   await page.keyboard.press('Digit1');
-  await delay(400);
+  await delay(600);
+  const rounds0 = await rounds();
   await page.mouse.down({ button: 'right' });
   await wait(() => !document.getElementById('crosshair').hidden, 10_000);
   await delay(300);
   for (let i = 0; i < 5; i++) { await page.mouse.click(640, 400); await delay(250); }
   await page.mouse.up({ button: 'right' });
   await delay(400);
-  const fired = (await shots()) - fired0;
-  step('fired', { shots: fired });
-  assert.ok(fired >= 2, `the weapon fired ${fired} shots`);
+  const fired = rounds0 - await rounds();
+  step('fired', { rounds: fired, hud: await page.$eval('#ammo', el => el.textContent) });
+  assert.ok(fired >= 2, `the weapon fired ${fired} rounds (magazine ${rounds0})`);
   await shot('05-fired');
 
   await page.keyboard.press('Escape');
