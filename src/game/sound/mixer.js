@@ -151,6 +151,7 @@ export function createSound({ blocked, trace = false }) {
     for (const value of meter) sum += value * value;
     return Math.sqrt(sum / meter.length);
   }
+  let voiceGain = null;
   return {
     play, audible, preload: pool.preload,
     unlock() {
@@ -185,6 +186,17 @@ export function createSound({ blocked, trace = false }) {
         radioGain.connect(tap?.(context) ?? context.destination);
       }
       return { context, input: radioGain };
+    },
+    /** V2 barks: the voice output { context, input } once audio runs (null before). Its level is master x voice. */
+    voiceBus() {
+      const context = pool.context;
+      if (disposed || !context || context.state !== 'running') return null;
+      if (voiceGain?.context !== context) {
+        voiceGain = context.createGain();
+        voiceGain.connect(analyser ?? context.destination);
+      }
+      voiceGain.gain.value = muted ? 0 : levels.master * levels.voice;
+      return { context, input: voiceGain };
     },
     setListener(position, forward, up) {
       listener = position;
