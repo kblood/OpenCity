@@ -6,7 +6,15 @@
 // city's habitats (zones.js), draws each animal as a skinned mesh with three LOD levels and cue-driven clips, and turns
 // the player's input into the fauna inputs: pace, footstep noise, kneeling (standing still near an animal), the context
 // key (feed, then pet) and the cars and shots round them.
+//
+// C16 (docs/C16_ANIMALS_NOTES.md) adds the city birds (birds.js: instanced pigeon and gull flocks), dogs walked on a
+// leash by some pedestrians (a sagging leash line from the walker's hand to the collar), cats sitting on Alderbank
+// garden walls and doorsteps (fauna perch), the C16 tier budgets (MINIMAL: birds only) and the scare wiring: NPC gunfire,
+// the player's shots, explosions and crashes reach birds and pets; a shot dog or cat bolts unharmed.
 import * as THREE from 'three';
+import { createLeashLines } from '../../vendor/extensions/fauna-view/index.js';
+import { createCityBirds } from './birds.js';
+import { C16_TIERS, catPerches, leashHand, unitHash, walksDog } from './sites.js';
 import { FAUNA_BUDGETS, FAUNA_SPECIES, createFaunaSystem, planPopulation } from '../../vendor/extensions/fauna/index.js';
 import { cityFaunaTerrain, cityFaunaZones } from './zones.js';
 import { createAnimalModels } from './models.js';
@@ -35,6 +43,14 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     .map(zone => ({ ...zone, cx: (zone.min[0] + zone.max[0]) / 2, cz: (zone.min[1] + zone.max[1]) / 2 }));
   const zoneById = new Map(zones.map(zone => [zone.id, zone]));
   let config = ANIMAL_TIERS[tier] ?? ANIMAL_TIERS.MEDIUM;
+  let c16 = C16_TIERS[tier] ?? C16_TIERS.MEDIUM;
+  const perchSpots = catPerches(city).filter(spot => unitHash(`${city.seed}:${spot.key}:sits`) < 0.45);
+  let carsNow = [];
+  const birds = createCityBirds({ scene, camera, city, ground: terrain.ground, scheduler, tier, cars: () => carsNow,
+    emit: (type, detail) => { host?.emit(type, detail); if (type === 'fauna:flush') birds.onFlush(detail); } });
+  const leashes = createLeashLines({ THREE, parent: scene, capacity: 8 });
+  const leashList = [];
+  const walkerScratch = [];
   const system = createFaunaSystem({ seed: city.seed, quality: config.fauna, emit: (type, detail) => onFauna(type, detail),
     ground: terrain.ground, blocked: terrain.blocked, memory: readMemory() });
   const models = createAnimalModels({ baseURL, prepare, signal });
@@ -42,7 +58,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
   const loading = new Set();
   let planned = new Map(), planAt = -Infinity, planCenter = null, started = false, ready = false, failed = null;
   let kneel = { kneeling: false, still: 0 }, hudAt = 0, caption = null, captionUntil = 0, memoryAt = 0, time = 0;
-  let lastTarget = null, frame = 0, visibleCount = 0, framed = false;
+  let lastTarget = null, frame = 0, visibleCount = 0, framed = false, stepped = false, leashCount = 0;
   const frustum = new THREE.Frustum(), viewMatrix = new THREE.Matrix4(), sphere = new THREE.Sphere();
   const playerPos = [0, 0, 0];
 
@@ -106,7 +122,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     planAt = time;
   }
 
-  function spawnNow(key, spawn, model) {
+  function spawnNow(key, spawn, model, extra = null) {
     if (alive.has(key) || signal?.aborted) return;
     const zone = zoneById.get(spawn.zone);
     if (zone && !system.zones.some(existing => existing.id === zone.id)) system.addZone(zone);
@@ -115,14 +131,14 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     const [x, z] = spawn.position;
     const agent = system.spawn({ species: spawn.species, position: [x, terrain.ground(x, z), z], zone: zone ? zone.id : null,
       key, seed: spawn.seed, stray: spawn.species === 'cat',
-      clipSpeeds: { walk: entry.clips.walk.speed * scale, run: entry.clips.run.speed * scale } });
+      clipSpeeds: { walk: entry.clips.walk.speed * scale, run: entry.clips.run.speed * scale }, ...(extra?.spawn ?? {}) });
     const view = models.instance(model);
     view.root.scale.setScalar(scale);
     view.root.name = `animal:${agent.id}`;
     view.root.visible = false;
     scene.add(view.root);
     const record = { id: agent.id, key, entry, view, scale, clip: null, lod: -1, hurtAt: null, roll: 0, accum: 0,
-      size: entry.withers / 0.5 * scale, phase: (key.length * 0.37) % 1 };
+      size: entry.withers / 0.5 * scale, phase: (key.length * 0.37) % 1, ...(extra?.record ?? {}) };
     alive.set(key, record);
     setClip(record, clipFor(agent), 0);
     // stagger idle loops so neighbours do not breathe in step
@@ -141,11 +157,14 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
   }
 
   function populate(px, pz, initial) {
-    const budget = FAUNA_BUDGETS[config.fauna];
-    const cap = budget.pet + budget.urban + 2;
+    // the C16 pet budget, less the slots kept for walked dogs and perched cats
+    const cap = Math.max(0, c16.pets - c16.leashed - c16.perched);
+    let roaming = 0;
+    for (const record of alive.values()) if (!record.walker && !record.perch && !record.released) roaming++;
+    for (const key of loading) if (!key.startsWith('walk:') && !key.startsWith('perch:')) roaming++;
     for (const [key, spawn] of planned) {
       if (alive.has(key) || loading.has(key)) continue;
-      if (alive.size + loading.size >= cap) break;
+      if (roaming >= cap) break;
       const [x, z] = spawn.position;
       const d = Math.hypot(x - px, z - pz);
       if (!initial && d < NO_POP_DISTANCE && inView(x, terrain.ground(x, z), z)) continue;
@@ -153,6 +172,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
       const entry = pickVariant(key, variants);
       if (!entry) continue;
       loading.add(key);
+      roaming++;
       models.load(entry.id).then(model => {
         loading.delete(key);
         if (!planned.has(key)) return;
@@ -166,10 +186,111 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     const excess = new Set(system.excess());
     for (const [key, record] of alive) {
       const agent = system.agent(record.id);
-      if (!agent || agent.follow) continue;
+      if (!agent || agent.follow || record.walker || record.perch || record.released) continue;
       const d = Math.hypot(agent.x - px, agent.z - pz);
       const unplanned = !planned.has(key) || excess.has(record.id);
       if (unplanned && (d > config.draw || (d > NO_POP_DISTANCE && !inView(agent.x, agent.y, agent.z)))) despawn(key);
+    }
+  }
+
+  /** Loads a model for a special animal (a walked dog, a perched cat) and spawns it with its extra options. */
+  function spawnSpecial(key, species, position, extra) {
+    const entry = pickVariant(key, models.variants(species, tier));
+    if (!entry) return;
+    loading.add(key);
+    models.load(entry.id).then(model => {
+      loading.delete(key);
+      if (signal?.aborted || extra.stillWanted?.() === false) return;
+      spawnNow(key, { species, zone: null, position: [position[0], position[2]], key, seed: null }, model, extra);
+    }).catch(error => { loading.delete(key); if (!signal?.aborted) { failed = error; console.error(error); } });
+  }
+
+  const walkerValid = record => {
+    const actor = record.walker;
+    return Boolean(actor) && !actor.expired && !actor.agent.dead && (actor.generation ?? 0) === record.generation;
+  };
+  const byDistance = (px, pz) => (a, b) => Math.hypot(a.agent.position.x - px, a.agent.position.z - pz) - Math.hypot(b.agent.position.x - px, b.agent.position.z - pz);
+
+  /** Dogs on a leash: some pedestrians (stable per person) walk one. Spawned while the walker is out of sight. */
+  function walkDogs(px, pz) {
+    let count = 0;
+    const taken = new Set();
+    for (const record of alive.values()) if (record.walker) { count++; taken.add(record.walker.id); }
+    for (const key of loading) if (key.startsWith('walk:')) count++;
+    if (count >= c16.leashed || !scheduler?.spatial) return;
+    walkerScratch.length = 0;
+    scheduler.spatial.query(px, pz, Math.min(c16.radius, 60), item => item.kind === 'pedestrian', walkerScratch);
+    walkerScratch.sort(byDistance(px, pz));
+    for (const actor of walkerScratch) {
+      if (count >= c16.leashed) break;
+      if (taken.has(actor.id) || !walksDog(actor, city.seed)) continue;
+      const generation = actor.generation ?? 0;
+      const key = `walk:${actor.id}:${generation}`;
+      if (loading.has(key) || alive.has(key)) continue;
+      const p = actor.agent.position;
+      const d = Math.hypot(p.x - px, p.z - pz);
+      if (d < NO_POP_DISTANCE && inView(p.x, p.y ?? 0, p.z, 1.6)) continue;
+      const anchor = [p.x, p.y ?? 0, p.z];
+      const yaw = actor.yaw ?? 0;
+      const at = [p.x - Math.sin(yaw) * 0.6 - Math.cos(yaw) * 0.6, 0, p.z - Math.cos(yaw) * 0.6 + Math.sin(yaw) * 0.6];
+      count++;
+      spawnSpecial(key, 'dog', at, {
+        stillWanted: () => !actor.expired && !actor.agent.dead && (actor.generation ?? 0) === generation,
+        spawn: { leash: { anchor: () => { const q = actor.agent.position; anchor[0] = q.x; anchor[1] = q.y ?? 0; anchor[2] = q.z; return anchor; }, length: 1.8 },
+          stray: false, heading: yaw },
+        record: { walker: actor, generation },
+      });
+    }
+  }
+
+  /** Cats on Alderbank garden walls and doorsteps (a few houses), nearest first, spawned out of sight. */
+  function perchCats(px, pz) {
+    const reach = Math.min(c16.radius, 55);
+    let count = 0;
+    for (const record of alive.values()) if (record.perch) count++;
+    for (const key of loading) if (key.startsWith('perch:')) count++;
+    const near = perchSpots.map(spot => ({ spot, d: Math.hypot(spot.position[0] - px, spot.position[2] - pz) }))
+      .filter(e => e.d < reach).sort((a, b) => a.d - b.d);
+    for (const { spot, d } of near) {
+      if (count >= c16.perched) break;
+      const key = `perch:${spot.key}`;
+      if (alive.has(key) || loading.has(key)) continue;
+      const [x, y, z] = spot.position;
+      if (d < NO_POP_DISTANCE && inView(x, y, z, 1)) continue;
+      count++;
+      spawnSpecial(key, 'cat', spot.position, {
+        spawn: { perch: { y, radius: spot.kind === 'wall' ? 0.5 : 0.6 }, heading: spot.heading, stray: true },
+        record: { perch: spot },
+      });
+    }
+    for (const [key, record] of alive) {
+      if (!record.perch) continue;
+      const agent = system.agent(record.id);
+      const dd = agent ? Math.hypot(agent.x - px, agent.z - pz) : Infinity;
+      if (!agent || dd > config.draw || (dd > reach + 10 && !inView(agent.x, agent.y, agent.z))) despawn(key);
+    }
+  }
+
+  /** A walked dog lets go the moment its walker dies or is recycled (no leash left hanging), then trots off. */
+  function releaseWalked() {
+    for (const record of alive.values()) {
+      if (!record.walker || walkerValid(record)) continue;
+      const agent = system.agent(record.id);
+      if (agent) { agent.leash = null; agent.stray = true; }
+      record.walker = null;
+      record.released = true;
+    }
+  }
+
+  /** Walked and released dogs leave when far, or unseen beyond the no-pop distance. */
+  function tendWalked(px, pz) {
+    for (const [key, record] of alive) {
+      if (!record.walker && !record.released) continue;
+      const agent = system.agent(record.id);
+      if (!agent) continue;
+      const d = Math.hypot(agent.x - px, agent.z - pz);
+      const unseen = !inView(agent.x, agent.y, agent.z, 1.2 * record.size);
+      if (d > config.draw || (record.released && d > NO_POP_DISTANCE && unseen) || (record.walker && d > c16.radius && unseen)) despawn(key);
     }
   }
 
@@ -239,23 +360,32 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
   }
 
   function tick(now, { running }) {
-    const dt = started ? Math.min(0.1, Math.max(0, now - time)) : 0;
+    const dt = stepped ? Math.min(0.1, Math.max(0, now - time)) : 0;
+    stepped = true;
     time = now;
-    if (!started) {
+    if (!started && c16.pets > 0) {
       started = true;
       models.loadManifest().then(() => { ready = true; }).catch(error => { failed = error; if (!signal?.aborted) console.error(error); });
     }
-    if (!ready) return false;
     const pose = player.getPose();
     const driving = vehicles.driving || player.isSeated;
     const [px, py, pz] = pose.position;
     playerPos[0] = px; playerPos[1] = py; playerPos[2] = pz;
-    const speed = Math.hypot(pose.velocity[0], pose.velocity[2]);
     if (!framed) updateFrustum();
+    carsNow = nearbyCars(px, pz);
+    const birdsLive = running && birds.tick(now, { position: [px, py, pz],
+      player: driving ? null : { position: [px, py, pz], velocity: pose.velocity } });
+    if (!ready) return birdsLive;
+    const speed = Math.hypot(pose.velocity[0], pose.velocity[2]);
     if (!planCenter || time - planAt > PLAN_EVERY && Math.hypot(px - planCenter[0], pz - planCenter[1]) > 6 || time - planAt > 12) {
       const initial = !planCenter;
       plan(px, pz);
-      populate(px, pz, initial);
+      if (c16.pets > 0) {
+        populate(px, pz, initial);
+        walkDogs(px, pz);
+        perchCats(px, pz);
+      }
+      tendWalked(px, pz);
     }
     if (!running) return false;
     // who is nearest and could be befriended (for kneeling and the hint)
@@ -268,7 +398,8 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     kneel = stepKneel(kneel, { dt, speed, onFoot: !driving, aiming: Boolean(aiming()), near });
     if (driving) system.setPlayer(null);
     else system.setPlayer({ position: [px, py, pz], velocity: pose.velocity, crouched: kneel.kneeling, noise: footNoise(speed), food: true });
-    system.setVehicles(nearbyCars(px, pz));
+    system.setVehicles(carsNow);
+    releaseWalked();
     system.step(dt);
     strikeAnimals();
     if (time - memoryAt > 15) { memoryAt = time; writeMemory(system.memory()); }
@@ -277,7 +408,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
       lastTarget = driving ? null : contextTarget([px, py, pz], 4);
       showHud(lastTarget, !driving);
     }
-    return alive.size > 0;
+    return alive.size > 0 || birdsLive;
   }
 
   function updateFrustum() {
@@ -292,10 +423,30 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     updateFrustum();
     frame++;
     visibleCount = 0;
+    leashList.length = 0;
     for (const record of alive.values()) {
       const agent = system.agent(record.id);
-      if (agent && drawAnimal(record, agent, dt)) visibleCount++;
+      if (agent && drawAnimal(record, agent, dt)) {
+        visibleCount++;
+        if (record.walker && record.walker.root?.visible !== false) leashList.push(leashFor(record, agent));
+      }
     }
+    leashCount = leashes.update(leashList);
+    birds.render();
+  }
+
+  /** The leash from the walker's hand to the collar (just behind the dog's head, at the withers' height). */
+  function leashFor(record, agent) {
+    const actor = record.walker;
+    const r = actor.root?.position ?? actor.agent.position;
+    record.hand ??= [0, 0, 0];
+    record.collar ??= [0, 0, 0];
+    leashHand([r.x, r.y ?? 0, r.z], actor.yaw ?? 0, record.hand);
+    const withers = record.entry.withers * record.scale;
+    record.collar[0] = agent.x + Math.sin(agent.heading) * withers * 0.62;
+    record.collar[1] = agent.y + withers * 0.98;
+    record.collar[2] = agent.z + Math.cos(agent.heading) * withers * 0.62;
+    return { from: record.hand, to: record.collar, length: 1.8 };
   }
 
   const carScratch = [];
@@ -312,7 +463,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
   }
 
   function strikeAnimals() {
-    const cars = nearbyCars(playerPos[0], playerPos[2]);
+    const cars = carsNow;
     if (!cars.length) return;
     for (const record of alive.values()) {
       const agent = system.agent(record.id);
@@ -331,6 +482,7 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     unsubscribe.push(host.on('combat:shot', shot => {
       if (!shot?.position) return;
       system.noise({ position: shot.position, kind: 'gunshot' });
+      birds.noise(shot.position, 'gunshot');
       if (!shot.end) return;
       for (const record of alive.values()) {
         const agent = system.agent(record.id);
@@ -339,13 +491,15 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
         const centre = [agent.x, agent.y + withers * 0.7, agent.z];
         if (shotHits(shot.position, shot.end, centre, withers)) {
           const dir = [shot.end[0] - shot.position[0], 0, shot.end[2] - shot.position[2]];
-          system.hit(record.id, { kind: 'shot', direction: dir, strength: 0.6 });
+          // never hurt: a shot dog or cat yelps a warning and bolts (a walked dog cowers behind its walker)
+          system.hit(record.id, { kind: 'shot', direction: dir, strength: 0.6, harm: false });
         }
       }
     }));
     unsubscribe.push(host.on('combat:explosion', ({ position, radius = 6 } = {}) => {
       if (!position) return;
       system.noise({ position, kind: 'explosion' });
+      birds.noise(position, 'explosion');
       for (const record of alive.values()) {
         const agent = system.agent(record.id);
         if (!agent || agent.state === 'hurt') continue;
@@ -355,7 +509,15 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     }));
     unsubscribe.push(host.on('vehicle:impact', detail => {
       const at = detail?.position ?? detail?.point;
-      if (Array.isArray(at) && (detail.speed ?? 0) > 4) system.noise({ position: at, kind: 'crash' });
+      if (Array.isArray(at) && (detail.speed ?? 0) > 4) { system.noise({ position: at, kind: 'crash' }); birds.noise(at, 'crash'); }
+    }));
+    // pedestrians' and guards' shots (combat:shot is the player's)
+    unsubscribe.push(host.on('npc:gunfire', detail => {
+      const at = detail?.position ?? detail?.source;
+      const position = Array.isArray(at) ? at : at && Number.isFinite(at.x) ? [at.x, at.y ?? 0, at.z] : null;
+      if (!position) return;
+      system.noise({ position, kind: 'gunshot' });
+      birds.noise(position, 'gunshot');
     }));
   }
 
@@ -379,18 +541,27 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
     setQuality(next) {
       tier = next;
       config = ANIMAL_TIERS[tier] ?? ANIMAL_TIERS.MEDIUM;
+      c16 = C16_TIERS[tier] ?? C16_TIERS.MEDIUM;
       system.setQuality(config.fauna);
+      birds.setQuality(tier);
+      if (c16.pets === 0) for (const key of [...alive.keys()]) despawn(key);
       planAt = -Infinity;
       planCenter = null;
       for (const record of alive.values()) record.lod = -1;
     },
     get kneeling() { return kneel.kneeling; },
-    get visualActivity() { return visibleCount > 0; },
+    get visualActivity() { return visibleCount > 0 || birds.visible; },
+    get birds() { return birds; },
+    birdsDebug: () => birds.debug(),
+    /** Tests: a flock at a bird site (key from birds.sites()) or an area, now. */
+    placeFlock: options => birds.place(options),
+    /** Tests: the Alderbank wall and doorstep spots where cats sit (nearest is used first). */
+    catSpots: () => perchSpots.map(({ key, kind, position, heading }) => ({ key, kind, position, heading })),
     get system() { return system; },
     get failed() { return failed; },
     debug() {
       return {
-        tier, fauna: config.fauna, ready, failed: failed?.message ?? null, planned: planned.size, loading: loading.size,
+        tier, fauna: config.fauna, ready, pets: c16.pets, leashes: leashCount, failed: failed?.message ?? null, planned: planned.size, loading: loading.size,
         models: models.loaded, kneeling: kneel.kneeling, visible: visibleCount,
         hint: prompt.hidden ? null : prompt.textContent, keyShown: !prompt.hidden && !keyElement.hidden,
         target: lastTarget && { id: lastTarget.id, action: lastTarget.action, ready: lastTarget.ready, distance: lastTarget.distance,
@@ -399,7 +570,8 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
           const agent = system.agent(record.id);
           return agent && { id: record.id, key: record.key, model: record.entry.id, species: agent.species, position: [agent.x, agent.y, agent.z],
             heading: agent.heading, state: agent.state, gait: agent.gait, rate: agent.rate, cue: agent.cue, fear: agent.fear,
-            trust: agent.trust, follow: Boolean(agent.follow), clip: record.clip, lod: record.lod, visible: record.view.root.visible };
+            trust: agent.trust, follow: Boolean(agent.follow), clip: record.clip, lod: record.lod, visible: record.view.root.visible,
+            walker: record.walker?.id ?? null, walkerAt: record.walker ? [record.walker.agent.position.x, record.walker.agent.position.y ?? 0, record.walker.agent.position.z] : null, released: Boolean(record.released), perch: record.perch?.kind ?? null, perched: Boolean(agent.perch?.on) };
         }).filter(Boolean),
       };
     },
@@ -429,6 +601,8 @@ export function createAnimals({ scene, camera, city, host, player, vehicles, sch
       try { writeMemory(system.memory()); } catch { /* disposed */ }
       for (const key of [...alive.keys()]) despawn(key);
       system.dispose();
+      birds.dispose();
+      leashes.dispose();
       models.dispose();
       prompt.remove();
     },

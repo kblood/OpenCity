@@ -863,7 +863,8 @@ async function start() {
       };
       window.__opencityTest = scenarios.api;
       scenarios.api.animals = { debug: () => animals?.debug(), act: code => animals?.action(code) ?? false,
-        place: options => animals.place(options), clear: options => animals.clear(options) };
+        place: options => animals.place(options), clear: options => animals.clear(options),
+        birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [] };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
