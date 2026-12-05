@@ -389,3 +389,30 @@ test('AI recovery waits for three continuous settled seconds and resets after mo
   car.quaternion = [0, 0, 0, 1];
   assert.deepEqual(updateTrafficRecovery(actor, car, 9), { tipped: false, ready: false });
 });
+
+test('B11: a car left rolling with nobody aboard coasts, then parks once it comes to rest; a new occupant keeps it', () => {
+  const { car, controls, interact } = fixture();
+  const PARKED = { throttle: 0, brake: 1, steer: 0, gear: 1, handbrake: true };
+  assert.equal(interact.toggle([0, 0, 0]), true);
+  car.linear = [0, 0, 16];
+  const coasting = interact.bail({ kind: 'bail' });
+  assert.ok(coasting);
+  assert.deepEqual(controls.at(-1), { throttle: 0, brake: 0, steer: 0, gear: 1, handbrake: false }, 'coasts on');
+  interact.step(1 / 60);
+  assert.equal(interact.coasting, 1, 'still rolling');
+  // it bounced off a wall and creeps back at 1 km/h: parked
+  car.linear = [0, 0, -0.28];
+  interact.step(1 / 60);
+  assert.deepEqual(controls.at(-1), PARKED);
+  assert.equal(interact.coasting, 0);
+  // a car another driver takes while it still rolls is theirs: it is not parked under them
+  assert.equal(interact.toggle([0, 0, 0]), true);
+  car.linear = [0, 0, 3];
+  interact.release({ coast: true });
+  car.occupants = { driver: 'npc-7' };
+  car.linear = [0, 0, 0.1];
+  const before = controls.length;
+  interact.step(1 / 60);
+  assert.equal(controls.length, before, 'no controls set under the new driver');
+  assert.equal(interact.coasting, 0);
+});

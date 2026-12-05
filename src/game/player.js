@@ -16,6 +16,10 @@ const HALF_HEIGHT = HEIGHT / 2;
 const STEM = HEIGHT - RADIUS * 2;
 const LOOK_GAIN = 0.0025;
 const IDLE_FADE = 0.18;
+// B11: after stepping off a rolling car the body sheds the car's speed at CARRY_GRIP m/s² for CARRY_SECONDS (a walking-pace
+// step-out, up to 3.25 m/s, runs out in about that time) instead of the on-foot controller's near-instant 36 m/s².
+const CARRY_SECONDS = 0.45;
+const CARRY_GRIP = 7;
 const AIR_CLIP = {
   ...CLIPS.fall,
   sample(t, context) {
@@ -90,6 +94,8 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   const aimLocal = [0, 0, 0];
   // A vehicle action (vehicles/car-entry.js) drives the avatar while it is set: entry, the seated loop, exit, carjack.
   let rider = null;
+  // B11: seconds left of the softer grip after a hand-back with velocity (stepping off a rolling car)
+  let carryFor = 0;
   // World position of the occupied car seat (vehicles/index.js), for a seated player no vehicle action is drawing.
   let seatAt = null;
   const bodyPose = () => {
@@ -135,7 +141,10 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     const dvx = vx - x;
     const dvz = vz - z;
     const delta = Math.hypot(dvx, dvz);
-    const blend = delta > 0 ? Math.min(1, (grounded ? 36 : 13) * FIXED_STEP / delta) : 0;
+    // B11: stepping off a rolling car the body keeps its momentum a moment (a softer grip), then the normal grip returns
+    const grip = carryFor > 0 ? CARRY_GRIP : grounded ? 36 : 13;
+    carryFor = Math.max(0, carryFor - FIXED_STEP);
+    const blend = delta > 0 ? Math.min(1, grip * FIXED_STEP / delta) : 0;
     let jump = 0;
     if (!melee?.immobilized && !melee?.dodge && !melee?.anchor && bufferedJump > 0 && (grounded || grace > 0)) {
       jump = 5.2 - physics.velocity(handle).linear[1];
@@ -245,6 +254,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     before = [position[0], position[1] + HALF_HEIGHT + 0.012, position[2]];
     const carry = velocity?.length === 3 && velocity.every(Number.isFinite) ? [velocity[0], 0, velocity[2]] : null;
     lastVelocity = carry ?? [0, 0, 0];
+    carryFor = carry ? CARRY_SECONDS : 0;
     const pose = { position: before };
     if (seated) seatedPose = pose;
     else {
@@ -278,7 +288,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       bufferedJump = 0;
     },
     restorePose(pose) {
-      teleport(pose);
+      teleport({ position: pose.position, yaw: pose.yaw }); // the velocity goes on below, once
       lastVelocity = pose.velocity.slice();
       if (!seated) physics.applyImpulse(handle, lastVelocity.map(value => value * 75));
       cameraYaw = pose.cameraYaw;

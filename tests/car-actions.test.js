@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { headsFromSidecar } from '../src/vendor/extensions/humanoid/index.js';
-import { anchorSeat, createCarActor, ROLE_CLIPS, roleOf, vehicleAnchors } from '../src/game/vehicles/car-actions.js';
+import { anchorSeat, createCarActor, createPuppetPool, ROLE_CLIPS, roleOf, vehicleAnchors } from '../src/game/vehicles/car-actions.js';
 import { createCarEntry, toWorld } from '../src/game/vehicles/car-entry.js';
 import { createCarjack } from '../src/systems/traffic/carjack.js';
 
@@ -412,4 +412,23 @@ test('occupant exits: the others climb out through their own doors and land besi
       assert.equal(pool.ready, 2, 'puppet back in the pool');
     }
   }
+});
+
+test('puppet pool: a puppet joins the pool only once prepared (shaders and textures), and a failed prepare still yields it', async () => {
+  const character = () => { const c = fakeCharacter(); Object.assign(c.root, { visible: true, traverse() {}, removeFromParent() {} }); c.dispose = () => {}; return c; };
+  const prepared = [];
+  let finish;
+  const gate = new Promise(resolve => { finish = resolve; });
+  const scene = { add() {} };
+  const pool = createPuppetPool({ scene, looks: [0, 1], size: 2, createCharacter: async () => character(),
+    prepare: async root => { prepared.push(root); if (prepared.length === 2) throw new Error('lost context'); await gate; } });
+  const loading = pool.preload();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(prepared.length, 2, 'both puppets are being prepared');
+  assert.ok(prepared.every(root => root.visible === false), 'prepared while hidden');
+  assert.equal(pool.ready, 1, 'the one whose prepare failed is usable; the other waits for its prepare');
+  finish();
+  await loading;
+  assert.equal(pool.ready, 2);
+  assert.ok(pool.take(0));
 });

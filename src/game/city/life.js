@@ -7,7 +7,8 @@ import { CRIME_QUALITY, createCrimeSystem, playerDemand } from '../../systems/cr
 import { COLLISION } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { traceVehicle } from '../vehicles/trace.js';
-import { trafficModel, trafficPaint, trafficProfile, vehicleModel } from '../vehicles/catalog.js';
+import { trafficModel, trafficPaint, trafficProfile, trafficRear, vehicleModel } from '../vehicles/catalog.js';
+import { ENTER_MAX } from '../vehicles/moving-transfer.js';
 import { stopped, updateTrafficRecovery } from '../vehicles/interaction.js';
 import { createTrafficProxies } from '../vehicles/traffic-proxy.js';
 import { PROXY_RANGE } from '../../systems/traffic/model.js';
@@ -351,6 +352,8 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
     host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position, detail.look)),
+    // B11: a driver who floored it to shake off a runner keeps fleeing once traffic has the car back
+    host.on('vehicle:jack-shaken', detail => { if (detail.reaction === 'floor') traffic.react(detail.vehicleId, 'flee'); }),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
     host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
   ];
@@ -361,19 +364,24 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
     units.set(id, { actor: traffic.get(id), onFoot: false, deployed: true, dispatchedAt: time });
   }));
 
+  // A rail traffic car the player can carjack. B11: a lone driver rolling at up to a sprint (ENTER_MAX) is pulled out on
+  // the run, reached from further off the faster it goes (as vehicles' nearby()); a faster one comes back too, for the
+  // 'too fast' prompt (speed), and is not attached.
   vehicles.setAmbientEntry((from, range) => {
     let best;
     const location = asPoint(from);
-    for (const car of scheduler.spatial.query(location.x, location.z, 5,
-      item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' && item.speed <= CARJACK_SPEED)) {
+    for (const car of scheduler.spatial.query(location.x, location.z, 8,
+      item => item.kind === 'traffic' && !item.physics && item.role !== 'roadblock' &&
+        (item.speed <= CARJACK_SPEED || (item.speed <= ENTER_MAX * 2.5 && !item.passenger && !trafficRear(item))))) {
       const { x, z, yaw } = car.pose;
       const { driver } = vehicleModel(trafficModel(car));
       const [lateral, , longitudinal] = driver.entry;
       const entry = { x: x + lateral * Math.cos(yaw) + longitudinal * Math.sin(yaw),
         z: z - lateral * Math.sin(yaw) + longitudinal * Math.cos(yaw) };
       const distance = dist(location, entry);
-      if (distance >= range || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
-      best = { actor: car, paint: trafficPaint(car), distance };
+      const reach = car.speed > CARJACK_SPEED ? range + Math.min(2.6, car.speed * 0.6) : range;
+      if (distance >= reach || distance >= (best?.distance ?? Infinity) || !lineOfSight(location, entry)) continue;
+      best = { actor: car, paint: trafficPaint(car), distance, speed: car.speed };
     }
     return best;
   });
@@ -668,7 +676,9 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       response.tick();
       if (context.didLOD) previousObserver = { x: observer.x, z: observer.z };
       lastWasActive = active;
-      if (moved) nextGraphics = -Infinity;
+      // Traffic does not step with ambient life off (debug), but a physical traffic car can still move under the vehicle
+      // core (one that shook off a carjacker, B11): redraw while vehicles are active, or it freezes on screen
+      if (moved || !active && traffic.physical && vehicles.active) nextGraphics = -Infinity;
       if (legacyRender) return context.didLOD || active && (now >= nextGraphics || vehicles.active) || wasActive !== active;
       const hadTraffic = visibleTraffic;
       visibleTraffic = visibleTrafficMotion = visibleResponse = false;
