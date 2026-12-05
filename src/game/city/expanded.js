@@ -2,6 +2,8 @@ import { addDistrictBlock, districtAt, districtFor } from './districts.js';
 import { createLaneGraph } from './lane-graph.js';
 import { addHighway, highwayPlan } from './highway.js';
 import { placeLandmarks } from './landmarks.js';
+import { transitStructures } from '../transit/structures.js';
+import transitData from '../transit/data/opencity.transit.json' with { type: 'json' };
 
 export function expandCity(city, random) {
   const { blocks, pitch, sidewalk, curb, roadWidth, chunkSize } = city.grid;
@@ -79,6 +81,8 @@ export function expandCity(city, random) {
   }
   addHighway(city, highway, add);
   placeLandmarks(city, add);
+  // T1 transit: bus stop furniture and the elevated metro (the line data decides where)
+  for (const item of transitStructures(transitData)) add(item);
   city.tiles = [...city.tiles.values()];
   return city;
 }

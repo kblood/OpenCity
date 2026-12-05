@@ -135,6 +135,19 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 |---|---|---|---|
 | M1-C | **Vehicle rendering and loading as a GameSystems kit, plus the schema 3 loader.** `extensions/vehicle-render` (GameSystems main) holds the visuals, instanced batches, pivots, lamp batches, dent queue, damage rigs helper and render flags, with `materialHooks` for M1-E; `src/game/vehicles/*` are thin adapters; `loadVehicleDefinition` accepts schema 3 (classes, part and seat metadata, optional injected `validateSchema3`) and loads every `vehicle-spec` example. Behaviour identical: A/B screenshots on all four tiers (fixed cameras, run-to-run noise measured) show no car difference, lineup draws and triangles are bit-identical on every tier, `npm test` 270/270, build, and the real-key crash, damage, scratch, B1 and R1 smokes pass. Notes and evidence: `docs/M1C_VEHICLE_RENDER_NOTES.md`. | Sonnet M1-C | **done** (see loop log for SHAs) |
 
+## Transit (T1, from the 2026-12-05 brief)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| T1 | **built; bus and metro ridden on all four tiers, driver shift and trouble runs pending a browser run** (GameSystems `extensions/transit` 61c8e63; OpenCity adapter `src/game/transit`; [T1_TRANSIT_NOTES.md](T1_TRANSIT_NOTES.md)) Public transit: lines, stops, timetables and headways by day and night; buses on the lane graph with traffic rules, metro trains on elevated rail with blocks, signals and platforms; dwell, boarding, waiting passenger NPCs; the player waits, boards, sits, skips to a stop (fast travel) and pays through the wallet; the player drives a bus or train shift for pay; closures reroute buses, a shot or two stars on board stops the bus; far vehicles are schedule-only. Acceptance: ridden and driven as the player on all four tiers, evidence in `docs/evidence/t1/`. **Open:** buses crawl in dense traffic (HIGH waits minutes), see the notes | Sonnet T1 | **running** |
+
+## City animals (milestone item C14; lane ids C14-n, because the Wave C rows C14 and C16 are taken)
+
+| # | Goal and acceptance | Lane | Status | Milestone |
+|---|---|---|---|---|
+| C14-1 | **done** (branch `c14-animals`, landed through C14-2's merge c53cccd) Cats and dogs: creature-kit individuals with three LODs, the GameSystems `fauna` behaviour core (approach reading, befriending, feeding, flee, knock-down by cars and blasts), suburb and park zones, a context key to pet or feed ([C14_ANIMALS_NOTES.md](C14_ANIMALS_NOTES.md)) | Opus C14 | done | 0.3 |
+| C14-2 | **done** (c53cccd…, GameSystems 5899e4f…b4cc766; briefed as C16; left: gulls over C15 water, pigeons on ledges and roofs, sparrows/squirrels/rats have rules but no models) City animals: instanced pigeon flocks on the plaza, sidewalks and park that peck, walk, scatter from a running player, a fast car or a gunshot (`combat:shot`, `npc:gunfire`, explosions, crashes) and land again; gulls perching on Brindle Quay's containers and crane and circling; dogs walked on a leash by pedestrians and strays; cats on Alderbank walls and doorsteps that bolt when approached; a shot dog runs away unharmed. Budgets MINIMAL 20 birds and no pets, HIGH 60 birds and 12 pets; `?animals=off`. Played with real keys on all four tiers ([C16_ANIMALS_NOTES.md](C16_ANIMALS_NOTES.md), docs/evidence/c16) | Opus C16 | done | 0.3 |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
@@ -149,6 +162,7 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 
 ## Loop log
 
+- 2026-12-05: C14-2 city animals (briefed as C16) landed on master with C14-1 cats and dogs: pigeon flocks, gulls, walked dogs, perched cats, scare wiring, four-tier player smoke and blind screenshot review; GameSystems fauna perch, loud startle and leash strap.
 - 2026-12-05: B11 moving cars (Opus): board a car rolling up to 18 km/h on the run, carjack a slow NPC car at speed (the driver tumbles off as a ragdoll, or floors it), step out up to 11.7 km/h, hold F to jump out faster (ragdoll tumble, damage by speed). Thresholds derive from the walk and sprint speeds. The run-up goes round poles and benches. A thrown body collides with cars once it is clear of the one it left. A driverless car parks once it stops. A driver who floors it to shake off a runner keeps the foot down for 2 s, then flees. The 0.2 pistol and carbine pass with `weapon-pose` f4c0f0a (from the GameSystems bump) on every tier. Carjack puppets now link their shaders and upload their textures while they preload (the first carjack stalled 0.6 to 1 s). Strips for every tier in `test-results/b11-moving-car/`; notes in docs/B11_MOVING_CAR_NOTES.md.
 - 2026-12-05: T2 parked cars: about 1650 kerb, driveway and apron slots, 14 cars before and 20 to 90 live now (tier-capped), deterministic occupants, break-in with alarm and witnessed heat, damage kept while away, refills out of view, far instanced silhouettes, `vehicles.parking` slot API for B9 (docs/T2_PARKED_CARS_NOTES.md).
 - 2026-12-05: S1 gunshots (Opus): GameSystems `gunshot-audio` (layered player, distance model, environment tails, master limiter) and 84 CC0 procedural banks; the weapons catalog gains `soundProfiles`. OpenCity routes every gunfire cue and police fire through it, with a master limiter and environment probes. A/B in `docs/evidence/s1/`.
@@ -212,3 +226,4 @@ The coordinator appends one line per check: the time, the lane changes, and what
 - 2026-12-03: A6 is at the review gate (e0baa39; truck climb and hunch/slide poses are stiff, there are no steering wheels in the models). The review page is served on :5491. A7 started (Sol).
 - 2026-12-03: added A7 graphics optimisation (next free lane) and Wave D feature discovery, at the user's request.
 - 2026-12-03: loop set up. Wave A running: Opus deformation, Sonnet pass-through and drivers, Sol city life, Opus anim-graph.
+- 2026-12-05: T1 public transit built (GameSystems extensions/transit, OpenCity adapter): bus and metro ride verified in the browser on all four tiers; the driver-shift and trouble-on-board browser runs are queued for the build lock.

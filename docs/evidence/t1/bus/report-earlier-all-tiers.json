@@ -1,0 +1,509 @@
+{
+  "knownErrors": [
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: Water(canal)\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not ",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: WaterSplash\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not c",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: Water(sea)\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not co",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: Water(canal)\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not ",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: WaterSplash\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not c",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: WaterSplash\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not c",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: Water(canal)\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not ",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: WaterSplash\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not c",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: Water(canal)\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not ",
+    "THREE.WebGLProgram: Shader Error 0 - VALIDATE_STATUS false\n\nMaterial Name: WaterSplash\nMaterial Type: ShaderMaterial\n\nProgram Info Log: Fragment shader is not c"
+  ],
+  "mode": "bus",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "minimal: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.128,
+      "hud": "F board B1 Downtown Loop | to Old Quarter · $3"
+    },
+    "minimal: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B1#3",
+      "hud": "Downtown Loop - Ledger Plaza | F get off · E skip to the next stop"
+    },
+    "minimal: the bus leaves the stop and the player moves with it": {
+      "moved": 14.600084675050134,
+      "hud": "Downtown Loop - next: Dockside | 11 s · E skip to the next stop"
+    },
+    "minimal: E skips to the next stop": {
+      "jumped": 57.668914420916906,
+      "hud": "Downtown Loop - Dockside | F get off · E skip to the next stop"
+    },
+    "minimal: F gets off at the stop": {
+      "position": [
+        70.5,
+        0.02160000324249267,
+        88.80000305175781
+      ]
+    },
+    "low: F gets off at the stop": {
+      "position": [
+        88.80000305175781,
+        0.13999902725219726,
+        -77
+      ]
+    },
+    "medium: a bus comes and the board prompt appears": {
+      "waitedSeconds": 100.625,
+      "hud": "F board B1 Downtown Loop | to Old Quarter · $3"
+    },
+    "medium: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B1#1",
+      "hud": "Downtown Loop - Old Quarter | F get off · E skip to the next stop"
+    },
+    "medium: the bus leaves the stop and the player moves with it": {
+      "moved": 10.055925412295522,
+      "hud": "Downtown Loop - next: Market Square | 0 s · E skip to the next stop"
+    },
+    "medium: E skips to the next stop": {
+      "jumped": 87.29126998091618,
+      "hud": "Downtown Loop - Market Square | F get off · E skip to the next stop"
+    },
+    "medium: F gets off at the stop": {
+      "position": [
+        25.5,
+        0.13999902725219726,
+        -88.80000305175781
+      ]
+    },
+    "high: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.062,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "high: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "high: the bus leaves the stop and the player moves with it": {
+      "moved": 8.918220774425976,
+      "hud": "Northgate - Southfield - next: Southfield | 13 s · E skip to the next stop"
+    },
+    "high: E skips to the next stop": {
+      "jumped": 88.69098463430454,
+      "hud": "Northgate - Southfield - Southfield | F get off · E skip to the next stop"
+    },
+    "high: F gets off at the stop": {
+      "position": [
+        40.79999923706055,
+        0.13999962329864502,
+        169.5
+      ]
+    }
+  },
+  "errors": [],
+  "failures": [
+    {
+      "name": "low: a bus comes and the board prompt appears",
+      "error": "Waiting failed waiting for () => /board/.test(document.querySelector('.transit-hud')?.innerText ?? '')"
+    },
+    {
+      "name": "low: F boards, the fare is paid, the player rides",
+      "error": "Waiting failed: 5000ms exceeded waiting for () => window.__opencityTest.transit.stats().riding"
+    },
+    {
+      "name": "low: the bus leaves the stop and the player moves with it",
+      "error": "moved 0.0 m"
+    },
+    {
+      "name": "low: E skips to the next stop",
+      "error": "dwelling at the stop: Harbour Gate | B1 to Old Quarter in 45 s · B1 to Old Quarter in 49 s · J drive a bus shift"
+    }
+  ],
+  "rows": [],
+  "diag": {
+    "low: a bus comes and the board prompt appears": {
+      "stats": {
+        "spawned": 21,
+        "retired": 2,
+        "promoted": 12,
+        "demoted": 6,
+        "boarded": 146,
+        "alighted": 174,
+        "runs": 19,
+        "near": 6,
+        "byLevel": {
+          "schedule": 13,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "drawn": 12,
+        "people": 7,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": -2,
+          "z": -194
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 382,
+          "next": 10,
+          "load": 0,
+          "x": 51,
+          "z": -214
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 202,
+          "next": 8,
+          "load": 1,
+          "x": 51,
+          "z": -34
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 153,
+          "next": 7,
+          "load": 3,
+          "x": 85,
+          "z": -146
+        },
+        {
+          "id": "M1#15",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142
+        }
+      ]
+    },
+    "low: F boards, the fare is paid, the player rides": {
+      "stats": {
+        "spawned": 21,
+        "retired": 3,
+        "promoted": 12,
+        "demoted": 6,
+        "boarded": 148,
+        "alighted": 176,
+        "runs": 18,
+        "near": 6,
+        "byLevel": {
+          "schedule": 12,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "drawn": 12,
+        "people": 7,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": -2,
+          "z": -160
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -215
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 205,
+          "next": 8,
+          "load": 1,
+          "x": 51,
+          "z": -37
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "move",
+          "leg": 1,
+          "s": 196,
+          "next": 7,
+          "load": 3,
+          "x": 42,
+          "z": -146
+        },
+        {
+          "id": "M1#15",
+          "line": "M1",
+          "level": "sim",
+          "phase": "transfer",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142
+        }
+      ]
+    },
+    "low: the bus leaves the stop and the player moves with it": {
+      "stats": {
+        "spawned": 22,
+        "retired": 3,
+        "promoted": 12,
+        "demoted": 6,
+        "boarded": 168,
+        "alighted": 180,
+        "runs": 19,
+        "near": 6,
+        "byLevel": {
+          "schedule": 13,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "drawn": 11,
+        "people": 7,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": -2,
+          "z": -154
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -225
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 230,
+          "next": 8,
+          "load": 1,
+          "x": 51,
+          "z": -62
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 214,
+          "next": 8,
+          "load": 10,
+          "x": 24,
+          "z": -146
+        },
+        {
+          "id": "M1#15",
+          "line": "M1",
+          "level": "sim",
+          "phase": "transfer",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142
+        }
+      ]
+    },
+    "low: E skips to the next stop": {
+      "stats": {
+        "spawned": 22,
+        "retired": 3,
+        "promoted": 12,
+        "demoted": 6,
+        "boarded": 171,
+        "alighted": 183,
+        "runs": 19,
+        "near": 6,
+        "byLevel": {
+          "schedule": 13,
+          "sim": 2,
+          "external": 4
+        },
+        "buses": 4,
+        "drawn": 10,
+        "people": 7,
+        "riding": null,
+        "shift": false
+      },
+      "period": "peak",
+      "runs": [
+        {
+          "id": "B1#1",
+          "line": "B1",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 831,
+          "next": 1,
+          "load": 0,
+          "x": 22,
+          "z": -93
+        },
+        {
+          "id": "B2#4",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": -2,
+          "z": -148
+        },
+        {
+          "id": "B2#5",
+          "line": "B2",
+          "level": "external",
+          "phase": "dwell",
+          "leg": 0,
+          "s": 382,
+          "next": 1,
+          "load": 0,
+          "x": 51,
+          "z": -225
+        },
+        {
+          "id": "B2#11",
+          "line": "B2",
+          "level": "external",
+          "phase": "move",
+          "leg": 1,
+          "s": 235,
+          "next": 8,
+          "load": 1,
+          "x": 51,
+          "z": -67
+        },
+        {
+          "id": "M1#12",
+          "line": "M1",
+          "level": "sim",
+          "phase": "dwell",
+          "leg": 1,
+          "s": 214,
+          "next": 8,
+          "load": 10,
+          "x": 24,
+          "z": -146
+        },
+        {
+          "id": "M1#15",
+          "line": "M1",
+          "level": "sim",
+          "phase": "transfer",
+          "leg": 0,
+          "s": 454,
+          "next": 5,
+          "load": 0,
+          "x": 216,
+          "z": -142
+        }
+      ]
+    }
+  },
+  "passed": false
+}

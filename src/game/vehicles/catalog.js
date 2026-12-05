@@ -95,7 +95,10 @@ export function vehicleModel(id = DEFAULT_MODEL) {
   return model;
 }
 
-export const trafficProfile = actor => vehicleModel(trafficModel(actor)).traffic;
+// T1 transit: a city bus on the lane rails. 11 m body, gentle acceleration, a long time gap, no lane changes unless blocked.
+const BUS_TRAFFIC_PROFILE = Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 0.9, length: 11, wheelbase: 5.6, maxSteer: 0.6, lookahead: 5.2,
+  politeness: 0.8, idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) });
+export const trafficProfile = actor => actor.role === 'bus' ? BUS_TRAFFIC_PROFILE : vehicleModel(trafficModel(actor)).traffic;
 
 /**
  * The rear seat a civilian traffic car carries a third occupant in (B1), or null. Fixtures set actor.rear; otherwise
