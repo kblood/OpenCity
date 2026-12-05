@@ -2,7 +2,7 @@
 // R5: deploy one milestone branch as a preview build, after one gate smoke passes on the GPU farm.
 //
 //   node scripts/milestone-deploy.mjs <ver>                  export the tip of milestone/<ver> (or master, when <ver> is
-//                                                            master's own milestone), vendor, npm ci, build, GATE, deploy
+//                                                            master's own milestone), npm ci, vendor, build, GATE, deploy
 //   node scripts/milestone-deploy.mjs <ver> --no-deploy      everything except the upload (gate included)
 //   node scripts/milestone-deploy.mjs --watch [--detach]     poll origin every ~3 min and deploy every open milestone whose tip changed
 //   node scripts/milestone-deploy.mjs --stop                 stop the watcher
@@ -163,7 +163,7 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
       else git(work, 'checkout', '--quiet', '--detach', '--force', sha);
       git(work, 'clean', '-fdxq', '-e', 'node_modules', '-e', '.vendor-cache');
       return { dir: work };
-    }) && step('vendor', () => { must(spawnLogged(process.execPath, ['tools/fetch-vendor.mjs'], { cwd: work, logFile }), 'tools/fetch-vendor.mjs'); })
+    })
       && step('npm ci', () => {
         const lockFile = join(work, 'package-lock.json');
         const mark = join(work, 'node_modules', '.milestone-lock');
@@ -172,6 +172,7 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
         must(spawnLogged('npm', ['ci', '--no-audit', '--no-fund'], { cwd: work, logFile, shell: true }), 'npm ci');
         writeFileSync(mark, hash);
       })
+      && step('vendor', () => { must(spawnLogged(process.execPath, ['tools/fetch-vendor.mjs'], { cwd: work, logFile }), 'tools/fetch-vendor.mjs'); })
       && step('build', () => {
         must(spawnLogged('npx', ['vite', 'build'], { cwd: work, logFile, env: buildEnv, shell: true }), 'vite build');
         writeFileSync(join(work, 'dist', 'build.json'), JSON.stringify({ milestone: ver, sha: shortSha(sha), date, ref }, null, 2) + '\n');

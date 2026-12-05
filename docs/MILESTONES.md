@@ -79,8 +79,9 @@ The deploy gate (`fetch-vendor` verifies every hash) catches a wrong lock before
 root of the user's site; the stable build stays at `webxr/OpenCity/play/`). Steps, each written to the record:
 
 1. **export**: a clean worktree of the tip under `temp/oc-milestones/<ver>` (no junctions; `node_modules` comes from `npm ci`);
-2. **vendor**: `node tools/fetch-vendor.mjs` restores the vendor from that branch's `vendor.lock.json`;
-3. **npm ci**, then **build** (`npx vite build`, so the build never live-syncs a sibling GameSystems);
+2. **npm ci** (skipped when `package-lock.json` is unchanged since the last install in that folder), then **vendor**:
+   `node tools/fetch-vendor.mjs` restores the vendor from that branch's `vendor.lock.json`;
+3. **build** (`npx vite build`, so the build never live-syncs a sibling GameSystems);
 4. **gate**: ONE smoke on the GPU farm, `node scripts/gpu-run.mjs --tier=MEDIUM -- npx vite build '&&' node scripts/milestone-gate-smoke.mjs`.
    The smoke boots at MEDIUM on the hardware GPU, checks the version label, walks, enters and drives a car, gets out, fires the
    pistol and reads the pause menu footer, with real input and no console errors. Screenshots and `report.json` are kept. The farm
