@@ -81,6 +81,13 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 |---|---|---|
 | R2 | **done** (c576ff0 and follow-ups) CI: `.github/workflows/ci.yml` runs on every push and pull request, and `npm run ci` runs the same steps locally (`tools/ci.mjs`): ESLint (`no-undef` and parse errors fail, `no-unused-vars` warns, `eslint.config.js`), `node --check` on every tracked .js/.mjs file, `node --test`, the vendor check, the asset licence check (`tools/asset-licences.mjs`) and the build. GPU smokes are not CI. **Open:** the vendor step is skipped until R1 lands `vendor.lock.json`; the build is skipped and 28 of 40 test files are skipped on the runner because they import the git-ignored `src/vendor` (R1 must make it reproducible, then remove the exemptions in `tools/ci.mjs`); the asset check is report-only (`public/audio/scanner.pcm` has no provenance, and it is Windows SAPI speech output, so decide whether it may ship in a sold game) and switches to `--strict` once clean. | R1 |
 
+## Weapons (W, from the 2026-12-05 brief)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| W1 | **Realistic weapon poses and animation.** Firearms and melee, player and NPCs: two-handed grips with the support hand on the handguard by IK, isosceles and weaver pistol stances, the stock in the shoulder and the sights on the eye line in ADS, the muzzle on the shot line, upper-body aim offsets over locomotion with spread spine twist and head look-at, low ready and carry, recoil with recovery, magazine reloads per mechanism, holster and draw, aim-walk without foot sliding, knife, bat and sword stances, wind-ups and follow-through. NPC officers hold and fire visible guns with the same layer. Acceptance: matches the look target per the rubric in [W1_WEAPON_ANIMATION_NOTES.md](W1_WEAPON_ANIMATION_NOTES.md) (every item 4 or more), evidence in `docs/evidence/w1/`, uncapped frame time with many armed NPCs no worse. The asset contract W2 follows is section 3 of the notes. | Opus W1 | **running** |
+| W2 | Shared weapons catalog, attachments, more weapons (including BladeArena melee) and a gun store. Assets follow the W1 conventions. | Opus W2 | running |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
