@@ -24,8 +24,9 @@ import { createCityMelee } from './melee.js';
 const HEALTH = 100;
 const ARMOR = 40;
 const DEATH_DELAY = 1.8;
-// Number keys pick a slot; pressing the key again cycles the owned weapons of that slot. 3 is fists.
-const SLOT_KEYS = Object.freeze({ Digit1: 'sidearm', Digit2: 'primary', Digit4: 'melee', Digit5: 'throwable' });
+// 1 and 2 pick the sidearm and long-gun slots; pressing again cycles the owned weapons of that slot. 3 puts the gun away
+// (fists), and pressing it again walks the owned melee weapons, then the grenades. 4-6 are V2's greet / compliment / insult.
+const SLOT_KEYS = Object.freeze({ Digit1: 'sidearm', Digit2: 'primary' });
 // Catalog sound kinds onto the procedural shot recipes, with a playback rate for weight.
 const SHOT_SOUNDS = Object.freeze({
   pistol: ['shot', 1], magnum: ['shot', .82], smg: ['shot', 1.08], shotgun: ['shotgun', 1], rifle: ['rifle', 1],
@@ -596,7 +597,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       if (code in SLOT_KEYS) {
         const next = arsenal.cycle(SLOT_KEYS[code], selected);
         if (next) select(next);
-      } else if (code === 'Digit3') select(null);
+      } else if (code === 'Digit3') {
+        const kind = id => arsenal.profile(id);
+        const ring = [null, ...arsenal.owned.filter(id => kind(id).melee),
+          ...arsenal.owned.filter(id => kind(id).throwable && arsenal.throwableCount(id))];
+        select(ring.includes(selected) ? ring[(ring.indexOf(selected) + 1) % ring.length] : null);
+      }
       else if (code === 'SwitchWeapon') {
         const ring = [null, ...arsenal.owned.filter(id => !arsenal.profile(id).throwable || arsenal.throwableCount(id))];
         select(ring[(ring.indexOf(selected) + 1) % ring.length]);

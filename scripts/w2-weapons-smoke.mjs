@@ -20,7 +20,7 @@ const out = 'test-results/w2-weapons';
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
 const catalog = JSON.parse(await readFile(new URL('../src/vendor/extensions/weapons/catalog.json', import.meta.url), 'utf8'));
 const built = JSON.parse(await readFile(`${outDir}/weapon-assets/validation.json`, 'utf8'));
-const SLOT_KEY = { sidearm: 'Digit1', primary: 'Digit2', melee: 'Digit4', throwable: 'Digit5' };
+const SLOT_KEY = { sidearm: 'Digit1', primary: 'Digit2', melee: 'Digit3', throwable: 'Digit3' };
 const slotOf = id => catalog.classes[catalog.weapons.find(weapon => weapon.id === id).class].slot;
 const weaponIds = catalog.weapons.map(weapon => weapon.id);
 const { armory } = economyLocations(generateCity());
@@ -174,7 +174,7 @@ try {
     await heldShot(`held-${id}`);
     report.held.push(id);
   }
-  report.checks.push(`Selected all ${weaponIds.length} weapons with slot keys 1/2/4/5 and photographed each held.`);
+  report.checks.push(`Selected all ${weaponIds.length} weapons with slot keys 1, 2 and 3 and photographed each held.`);
   // Small meshes within 3.5 m of the player (what else is in the held shots).
   report.near = await page.evaluate(() => {
     const { scene, THREE, player } = window.__opencity;
@@ -312,7 +312,7 @@ try {
   await wait(swings => window.__opencity.combat.getState().melee.swings > swings, swings);
   await delay(120);
   await snap('bat-swing');
-  report.checks.push('Bat: slot key 4 then a left click swung (melee swings counter).');
+  report.checks.push('Bat: slot key 3 then a left click swung (melee swings counter).');
 
   // --- Quick save, change the build, quick load: the customised loadout comes back.
   await select('tern');

@@ -49,8 +49,8 @@ export function controlSections(bindings) {
     { title: 'Fighting', rows: [
       { keys: ['LMB'], action: 'Punch, or fire a weapon' },
       { keys: ['RMB'], action: 'Block, or aim a weapon' },
-      { keys: [k('Digit1'), k('Digit2'), k('Digit3'), k('Digit4'), k('Digit5')],
-        action: 'Sidearm / long gun / fists / melee / grenade (again: the next one you own; or mouse wheel)' },
+      { keys: [k('Digit1'), k('Digit2'), k('Digit3')],
+        action: 'Sidearm / long gun / fists (press again: the next one you own; 3 walks melee weapons and grenades; or mouse wheel)' },
       { keys: [k('KeyT')], action: 'Laser or weapon light, while aiming' },
       { keys: [k('KeyR')], action: 'Reload' },
       { keys: [k('KeyB')], action: 'Switch fire mode' },
@@ -111,7 +111,7 @@ export function hintBar(bindings, { mode, armed, exit, weapon }) {
     { keys: [k('Space')], action: 'Jump' },
     fight,
     ...(kind === 'firearm' ? [{ keys: [k('KeyR')], action: 'Reload' }] : []),
-    { keys: [k('Digit1'), k('Digit2'), k('Digit3'), k('Digit4'), k('Digit5')], action: 'Weapons' },
+    { keys: ['1', '2', k('Digit3')], action: 'Weapons' },
     help,
   ];
 }

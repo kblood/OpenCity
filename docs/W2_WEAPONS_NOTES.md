@@ -25,11 +25,11 @@ pose and animation code is untouched.
 |---|---|
 | Sidearm (1) | Kestrel Service, Pipit Compact, Morrow Heavy (pistols); Vesper Six (revolver) |
 | Long gun (2) | Harrier SMG, Brant Pump (shotgun), Tern Compact Carbine, Corvid AR, Osprey Battle Rifle, Rook Scout Rifle (marksman), Heron Longbolt (sniper), Auk Light Support (LMG) |
-| Fists (3) | — |
-| Melee (4) | Shear Field Knife, Ash Bat, Pry Bar, Steel Pipe; BladeArena's Dagger, Gladius, Short Sword, Arming Sword, Longsword, Saber, Rapier, Falchion |
-| Throwable (5) | Pip Fragmentation Grenade |
+| Fists, melee, grenades (3) | Fists; then Shear Field Knife, Ash Bat, Pry Bar, Steel Pipe and BladeArena's Dagger, Gladius, Short Sword, Arming Sword, Longsword, Saber, Rapier, Falchion; then the Pip Fragmentation Grenade |
 
-A slot key cycles the owned weapons of that slot. The mouse wheel or the gamepad switch walks every owned weapon.
+A slot key cycles the owned weapons of that slot. 3 puts the gun away, and pressing it again walks the melee weapons,
+then the grenades. Keys 4 to 6 belong to V2 (greet, compliment, insult). The mouse wheel or the gamepad switch walks
+every owned weapon.
 B switches fire mode, R reloads, and T while aiming switches the laser or light. A grenade throws on fire while
 aiming, with a 0.9 s cooldown; its blast is reported as a gunshot crime (the existing panic and wanted rules apply).
 
@@ -68,7 +68,7 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 report in `test-results/w2-weapons/report.json`). Weapons and parts are granted as setup (the store smoke buys them);
 everything the player does is real keys and mouse:
 
-- all 25 catalog weapons load their GLB and are selected with the slot keys (1, 2, 4, 5) and photographed held from a
+- all 25 catalog weapons load their GLB and are selected with the slot keys (1, 2, 3) and photographed held from a
   fixed camera (MEDIUM, 13:30, clear): firearms come out through W1's weapon-pose layer, upright, both hands on;
 - Tern before and after mounting the 4× scope, rifle suppressor, vertical grip and light plus a finish: the weapon's
   meshes draw with programs that all existed before the mount (no link; checked per mesh with `?trace=1`);
