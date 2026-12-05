@@ -2,9 +2,9 @@
 //
 //   node scripts/w0-world-smoke.mjs --before=<dist of master> --after=<dist of this branch>
 //
-// On each tier (MINIMAL, LOW, MEDIUM, HIGH) it opens three runs: `before` (master build), `legacy` (this build, default
-// world) and `solvarra` (this build, ?world=solvarra). In each run the player walks with W and drives a car with the
-// arrow keys (chase-camera screenshots), then three fixed cameras are captured at noon in clear weather. The fixed
+// On each tier (MINIMAL, LOW, MEDIUM, HIGH) it opens four runs: `before` and `again` (master build, twice: the second
+// measures run-to-run noise), `legacy` (this build, default world) and `solvarra` (this build, ?world=solvarra). In each run the player walks with W and drives a car with the
+// W (chase-camera screenshots), then three fixed cameras are captured at noon in clear weather. The fixed
 // shots of `legacy` and `solvarra` are compared pixel by pixel with `before`. The run takes the shared GPU lock
 // (OPENCITY_LOCK_ROOT) and gives up after 15 minutes.
 import assert from 'node:assert/strict';
@@ -25,7 +25,8 @@ const executablePath = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
-const RUNS = [['before', 'before', ''], ['legacy', 'after', ''], ['solvarra', 'after', '&world=solvarra']];
+// `again` repeats master: its difference from `before` is the run-to-run noise floor of each fixed view.
+const RUNS = [['before', 'before', ''], ['again', 'before', ''], ['legacy', 'after', ''], ['solvarra', 'after', '&world=solvarra']];
 // [name, eye, target]: the plaza, a district street and the elevated highway, from fixed cameras.
 const VIEWS = [
   ['plaza', [19, 5, 47], [16, 32, -26]],
@@ -62,7 +63,8 @@ async function run(page, tier, name, base, query) {
   const pose = () => page.evaluate(() => window.__opencity.player.getPose());
   const shot = async label => {
     const path = resolve(out, `${tier}-${name}-${label}.png`);
-    const data = await page.screenshot({ path, encoding: 'base64' });
+    const data = await page.screenshot({ encoding: 'base64' });
+    await writeFile(path, Buffer.from(data, 'base64'));
     return { path, data };
   };
 
@@ -75,7 +77,7 @@ async function run(page, tier, name, base, query) {
   result.walked = +Math.hypot(b.position[0] - a.position[0], b.position[2] - a.position[2]).toFixed(1);
   await shot('walk');
 
-  // Drive: a car next to the player, enter with F, accelerate with the arrow keys.
+  // Drive: a car next to the player, enter with F, accelerate with W (the game's drive keys are WASD).
   const id = await page.evaluate(() => {
     const t = window.__opencityTest, p = window.__opencity.player.getPose();
     const car = t.spawnCar([p.position[0] + 2.5, 0.02, p.position[2]], { yaw: p.yaw ?? 0 });
@@ -86,9 +88,9 @@ async function run(page, tier, name, base, query) {
   await wait(car => window.__opencityTest.player().car === car, id);
   await delay(400);
   const c = (await page.evaluate(() => window.__opencity.getDriveState().car.position));
-  await page.keyboard.down('ArrowUp');
+  await page.keyboard.down('w');
   await delay(3000);
-  await page.keyboard.up('ArrowUp');
+  await page.keyboard.up('w');
   const d = (await page.evaluate(() => window.__opencity.getDriveState().car.position));
   result.drove = +Math.hypot(d[0] - c[0], d[2] - c[2]).toFixed(1);
   await shot('drive');
@@ -155,10 +157,15 @@ try {
       if (name !== 'before') {
         summary[name].diff = {};
         for (const view of Object.keys(r.fixed)) {
-          const f = +(await diff(page, runs.before.fixed[view].data, r.fixed[view].data)).toFixed(5);
-          summary[name].diff[view] = f;
-          if (f > 0.005) report.failures.push(`${tier} ${name} ${view}: ${(f * 100).toFixed(2)} % of pixels differ from master`);
+          summary[name].diff[view] = +(await diff(page, runs.before.fixed[view].data, r.fixed[view].data)).toFixed(5);
         }
+      }
+    }
+    // A view passes when the build differs from master by no more than master differs from itself (plus 0.5 %).
+    for (const name of ['legacy', 'solvarra']) {
+      for (const [view, f] of Object.entries(summary[name].diff)) {
+        const noise = summary.again.diff[view];
+        if (f > noise + 0.005) report.failures.push(`${tier} ${name} ${view}: ${(f * 100).toFixed(2)} % of pixels differ from master (noise ${(noise * 100).toFixed(2)} %)`);
       }
     }
     if (runs.legacy.world?.name !== 'legacy') report.failures.push(`${tier}: default world is ${runs.legacy.world?.name}`);
