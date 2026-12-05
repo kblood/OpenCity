@@ -80,21 +80,35 @@ function runtimeMesh(name, obj, anchor, meta) {
   };
 }
 
-/** The police peaked cap in hm08 space (decimetres), around the scalp anchor: crown, flat top, band and visor. */
+/**
+ * The police peaked cap in hm08 space (decimetres), around the scalp anchor: a short band on the forehead, a crown that
+ * flares out to a wide top plate (raised at the front, lower at the back) and a visor angled down over the brow.
+ * About 11 cm tall at the front and 9 cm at the sides, so it reads as a peaked cap, not a tall hat, at eye level.
+ */
 function policeCap(anchor) {
-  const segments = 20;
+  const segments = 24;
   const positions = [], uvs = [], faces = [];
   const r = anchor.halfWidth * 1.08;
+  // The head is longer than it is wide and sits ahead of the crown point: at the band (7.8 cm under the top) the hm08 scalp
+  // runs from 0.79 dm behind the anchor to 1.13 dm in front of it and 0.75 dm to each side. The rings are centred on the
+  // head (`centerZ`) and the band clears it by about 7 mm all round, so the forehead does not show through the cap.
+  const centerZ = anchor.z + 0.17;
   const rings = [
     // [height above the scalp top, radius scale, depth scale]
-    [-0.82, 1.0, 1.12], [-0.45, 1.02, 1.14], [0.12, 1.17, 1.24], [0.36, 1.24, 1.3], [0.42, 1.14, 1.2],
+    [-0.78, 1.0, 1.28], // band, just above the brow
+    [-0.42, 1.02, 1.26], // top of the band
+    [-0.3, 1.1, 1.23], // the crown starts to flare
+    [-0.02, 1.3, 1.3], // widest, under the top edge
+    [0.1, 1.34, 1.32], // top edge (piping)
+    [0.13, 1.2, 1.22], // inner rim of the top plate
   ];
+  // Front up, back down: the saddle shape of a peaked cap's crown (+z is the face).
+  const saddle = (ring, angle) => (ring >= 3 ? 0.2 * Math.max(0, Math.cos(angle)) - 0.06 * Math.max(0, -Math.cos(angle)) : 0);
   for (const [ring, [dy, scale, depth]] of rings.entries()) {
     for (let s = 0; s < segments; s++) {
       const angle = s / segments * Math.PI * 2;
-      // The front of the crown rises (+z is the face).
-      const lift = ring >= 2 ? 0.14 * Math.max(0, Math.cos(angle)) : 0;
-      positions.push([anchor.x + Math.sin(angle) * r * scale, anchor.y + dy + lift, anchor.z - 0.05 + Math.cos(angle) * r * scale * depth]);
+      positions.push([anchor.x + Math.sin(angle) * r * scale, anchor.y + dy + saddle(ring, angle),
+        centerZ + Math.cos(angle) * r * scale * depth]);
       uvs.push([s / segments, ring / (rings.length - 1) * 0.6]);
     }
   }
@@ -104,27 +118,28 @@ function policeCap(anchor) {
       faces.push([a, b, b + segments, a + segments]);
     }
   }
-  // Flat top.
+  // The top plate, slightly domed and tilted up at the front with the crown.
   const topCenter = positions.length;
   const [topDy] = rings.at(-1);
-  positions.push([anchor.x, anchor.y + topDy + 0.07, anchor.z - 0.05]);
+  positions.push([anchor.x, anchor.y + topDy + 0.1, centerZ + 0.1]);
   uvs.push([0.5, 0.8]);
   const lastRing = (rings.length - 1) * segments;
   for (let s = 0; s < segments; s++) faces.push([lastRing + s, lastRing + (s + 1) % segments, topCenter]);
-  // Visor: a half ring in front of the band, angled down.
+  // Visor: a half ring from the front of the band, reaching 5.5 cm forward and angled down over the brow.
   const visorInner = positions.length;
-  const arc = 9;
+  const arc = 10;
   for (let s = 0; s <= arc; s++) {
-    const angle = (s / arc - 0.5) * Math.PI * 0.95;
+    const angle = (s / arc - 0.5) * Math.PI * 0.9;
     const x = Math.sin(angle), z = Math.cos(angle);
-    positions.push([anchor.x + x * r * 1.0, anchor.y - 0.8, anchor.z - 0.05 + z * r * 1.12]);
-    positions.push([anchor.x + x * r * 1.25, anchor.y - 0.98, anchor.z - 0.05 + z * r * 1.12 + 0.62 * z]);
+    positions.push([anchor.x + x * r * 1.0, anchor.y - 0.76, centerZ + z * r * 1.28]);
+    positions.push([anchor.x + x * r * 1.18, anchor.y - 0.95, centerZ + z * (r * 1.28 + 0.55)]);
     uvs.push([s / arc, 0.85], [s / arc, 1]);
   }
+  // One-sided faces: the material draws both sides (.mhmat backfaceCull False, DoubleSide in the game). A second, reversed
+  // face on the same vertices would cancel the vertex normals and leave the visor black.
   for (let s = 0; s < arc; s++) {
     const a = visorInner + s * 2;
     faces.push([a, a + 2, a + 3, a + 1]);
-    faces.push([a + 1, a + 3, a + 2, a]);
   }
   return { positions, uvs, faces };
 }
@@ -152,6 +167,7 @@ async function main() {
   const cockedObj = parseObj(await readFile(join(mhDir, 'clothes/fedora_cocked/fedora_cocked.obj'), 'utf8'));
   const cockedClo = parseMhclo(await readFile(join(mhDir, 'clothes/fedora_cocked/fedora_cocked.mhclo'), 'utf8'));
   if (fedoraClo.bindings.length !== fedoraObj.positions.length) throw new Error('fedora01: .mhclo and .obj vertex counts differ');
+  if (cockedClo.bindings.length !== cockedObj.positions.length) throw new Error('fedora_cocked: .mhclo and .obj vertex counts differ');
   const anchor = scalpAnchor(fedoraObj, fedoraClo);
 
   // police_cap01 in MakeHuman's clothes format.
