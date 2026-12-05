@@ -1,28 +1,7 @@
-const panel = (node, zone, axis, angle) => ({ node, zone, axis, angle, kind: 'panel', open: 0.30, detach: 0.79 });
-const glass = (node, zone) => ({ node, zone, kind: 'glass', open: 0.26, detach: 0.58 });
-const light = (node, zone) => ({ node, zone, kind: 'light', detach: 0.44 });
-// Bumpers pivot at their mount centre: they sag (tilt about X) once loose, then fall off.
-const bumpers = [['Bumper_Front', 'front', 0.16], ['Bumper_Rear', 'rear', -0.16]];
-const bumper = ([node, zone, angle]) => ({ node, zone, axis: [1, 0, 0], angle, kind: 'panel', open: 0.32, detach: 0.62 });
-const wheels = ['FL', 'FR', 'RL', 'RR'];
-const side = label => label.endsWith('L') ? 'left' : 'right';
+import { partRig as rig, sideOfLabel as side, WHEEL_LABELS as wheels } from '../../vendor/extensions/vehicle-render/rig.js';
 
-// Optional extras on top of the generic crumple (vehicle-damage crumple.js finds and crushes every body mesh by itself): named
-// parts that pop open, sag, crack or fall off. A model without a rig still crumples everywhere it is hit.
-function rig({ doors, rear, panes, lamps }) {
-  return {
-    parts: [
-      ...wheels.map(wheel => ({ node: `Wheel_${wheel}`, wheel, kind: 'wheel' })),
-      ...bumpers.map(bumper),
-      ...doors.map(door => panel(`Door_${door}`, side(door), [0, 1, 0], door.endsWith('L') ? 0.75 : -0.75)),
-      panel('Hood', 'front', [1, 0, 0], -0.55),
-      panel(rear, 'rear', [1, 0, 0], 0.60),
-      ...panes.map(([node, zone]) => glass(node, zone)),
-      ...lamps.map(([node, zone]) => light(node, zone)),
-    ],
-  };
-}
-
+// Per-model damage part descriptors. The generic builder and thresholds live in the GameSystems vehicle-render extension; the node
+// names below are this game's models' (the part names each GLB export carries).
 const modernLamps = ['L', 'R'].flatMap(label => [
   [`Lamp_Head_${label}`, ['front', side(label)]], [`Lamp_Tail_${label}`, ['rear', side(label)]],
   [`Lamp_Brake_${label}`, ['rear', side(label)]],

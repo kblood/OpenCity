@@ -262,6 +262,24 @@
         "index.js": "eb645386fc4bbfdaf407977097dc07eb788a16be4ba2abbe5ae23a9ea79e90c1"
       }
     },
+    "vehicle-render": {
+      "commit": "671cea07691256980898644d7c080d5903d4528e",
+      "files": {
+        "batches.js": "b9e82362f6ebebde78cc0a3f775f1b40165985171c149afc52eb10fbd9390d21",
+        "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
+        "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
+        "flags.js": "c5870f9971772e831946fb3f9b4326f8b0b3f2b71c3216b8ebc4fb00896e7b3e",
+        "glass.js": "a465ccfc68644335f0b276f5d901a9602ba2bf40c4eda8758688cf9e9efe709d",
+        "index.js": "92499270f6024c081dab8fc6b0661fc5de805979affe0b5788762c889bda15be",
+        "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
+        "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
+        "primitive-car.js": "1810e1ea1bab10f37cadf8a4f72dd6ff5a575c8a9a3d63f7d31cc13d498110b4",
+        "renderer.js": "68112d396fa79f7232e5d1247c253ba001ad994a2f52fc63d797eb8cfc44ad02",
+        "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
+        "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
+        "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
+      }
+    },
     "anim-graph": {
       "commit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83",
       "files": {

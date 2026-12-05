@@ -129,6 +129,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 |---|---|---|---|---|
 | S1 | **Gunshots that sound like gunshots.** Layered shots (crack, body, mechanics, environment tail; several takes per layer, pitch and gain jitter) per class: pistol, revolver, SMG, rifle, shotgun, sniper, suppressed. Distance takes the highs and adds echo; far shots are a thin pop with a long tail. Street slap-back, open echo, indoor rooms. NPC and police fire through the same system. The player's own shots duck the other buses; a master limiter keeps a firefight under 0 dBFS; MINIMAL stays cheap. CC0 or own synthesis only, with provenance. Notes: [S1_GUNSHOT_NOTES.md](S1_GUNSHOT_NOTES.md); A/B files, spectrograms and metrics in `docs/evidence/s1/`. | Opus S1 | **done** (GameSystems 1366a9a `gunshot-audio` + weapons `soundProfiles`; this commit). In-game real-input smoke on MEDIUM and MINIMAL (RTX 5090 runner): firefight peak -1.96 / -1.83 dBFS, police fire plays through the same path, `fire()` 0.15 ms, 0.4-0.7% of the audio thread per live shot (1.5% on HIGH with HRTF) | 0.2 |
 
+## Vehicle system (M, from docs/VEHICLE_SYSTEM_DIRECTION_2026-12.md)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| M1-C | **Vehicle rendering and loading as a GameSystems kit, plus the schema 3 loader.** `extensions/vehicle-render` (GameSystems main) holds the visuals, instanced batches, pivots, lamp batches, dent queue, damage rigs helper and render flags, with `materialHooks` for M1-E; `src/game/vehicles/*` are thin adapters; `loadVehicleDefinition` accepts schema 3 (classes, part and seat metadata, optional injected `validateSchema3`) and loads every `vehicle-spec` example. Behaviour identical: A/B screenshots on all four tiers (fixed cameras, run-to-run noise measured) show no car difference, lineup draws and triangles are bit-identical on every tier, `npm test` 270/270, build, and the real-key crash, damage, scratch, B1 and R1 smokes pass. Notes and evidence: `docs/M1C_VEHICLE_RENDER_NOTES.md`. | Sonnet M1-C | **done** (GameSystems 671cea0; OpenCity 22d1cd8) |
+
 ## Transit (T1, from the 2026-12-05 brief)
 
 | # | Goal and acceptance | Lane | Status |
@@ -221,3 +227,4 @@ The coordinator appends one line per check: the time, the lane changes, and what
 - 2026-12-03: added A7 graphics optimisation (next free lane) and Wave D feature discovery, at the user's request.
 - 2026-12-03: loop set up. Wave A running: Opus deformation, Sonnet pass-through and drivers, Sol city life, Opus anim-graph.
 - 2026-12-05: T1 public transit built (GameSystems extensions/transit, OpenCity adapter): bus and metro ride verified in the browser on all four tiers; the driver-shift and trouble-on-board browser runs are queued for the build lock.
+- 2026-12-05: M1-C done: GameSystems `vehicle-render` + schema 3 loader (main 671cea0), OpenCity adapters merged to master 22d1cd8. Four-tier A/B within run-to-run noise, lineup draws and triangles identical, 440 tests, sync check clean; `vehicle-damage-smoke` explosion-chain fails on plain master too (not M1-C). Notes: `docs/M1C_VEHICLE_RENDER_NOTES.md`.

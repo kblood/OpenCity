@@ -42,7 +42,10 @@ What happens:
      broker had just closed (`ECONNRESET`, printed as `fetch failed`).
    - **Killing a client cancels its job.** Ctrl+C, SIGTERM and SIGHUP cancel the job on the broker, and a runner that
      already claimed it stops within about 2 s. A hard kill (`taskkill /F`) runs no handler; the broker then cancels
-     the job once its client has stopped polling for 2 minutes.
+     the job once its client has stopped polling for 5 minutes.
+   - **A broker that stops answering.** The client keeps polling and backs off to every 10 s, and gives up after
+     10 minutes. If the broker dropped the job meanwhile for client silence (`its client stopped polling`), the client
+     submits the same snapshot again as a new job, up to three times (`resubmitting it as ...`).
 4. **Results come home.** When the job ends, everything it wrote under `test-results/` is copied into your checkout at
    the same paths. Files it changed outside `test-results/` go to `test-results/gpu-farm/<job>/extra/<path>`, so they
    can never overwrite your source. The full log goes to `test-results/gpu-farm/<job>.log`, and the run record to
@@ -165,6 +168,18 @@ gets a job above that tier.
 - **No runner fits.** `gpu-run` prints which runners are capped below the job. If no live runner can take the job, it
   says `nowhere to run` and exits 2.
 
+**Benches longer than 15 minutes.** Each step is capped at 15 min, and some benches stop themselves at 14.5 min to stay
+under the build-lock rule. A full four-tier bench does not fit in one step. Split it by tier into `&&` steps of one job:
+
+```
+node scripts/gpu-run.mjs -- npx vite build '&&' node scripts/opencity-gpu-bench.mjs --existing-dist --tiers=minimal,low --results-dir=test-results/b/low '&&' node scripts/opencity-gpu-bench.mjs --existing-dist --tiers=medium --results-dir=test-results/b/medium '&&' node scripts/opencity-gpu-bench.mjs --existing-dist --tiers=high --results-dir=test-results/b/high
+```
+
+- A runner holds the GPU lock for the whole job, so every step runs on the same machine, back to back, with nothing
+  in between. The numbers stay comparable, and each step has its own 15 minutes.
+- On this PC (`--local`), the 15-minute rule applies to each lock hold. Run one `gpu-run` per tier group instead.
+- To compare against an earlier job, pin each later one with `--same-machine-as=<job>`.
+
 **Runners without a browser.** A runner whose config sets `"browser": false` takes no job that opens Chrome, that is,
 no job with a `node` step (every smoke and bench is one). It still takes builds (`vite` steps) and Blender jobs.
 - **Pinned jobs still go.** A job pinned with `--machine=<that runner>` runs there anyway. This is how a runner
@@ -278,8 +293,15 @@ can also be `cancelled` or `local` (a run on this PC, recorded so `--same-machin
 - A plain cancel only takes a pending job; that is the "this PC came free first" race.
 - `POST /jobs/<id>/cancel?running=1` also cancels a claimed job by voiding its claim token. The runner's next log
   flush (every 1.5 s) gets 409, and it kills the step tree and skips the upload.
-- The broker also cancels a job whose client has not polled for 2 minutes. Claims are atomic because one broker process owns the table. A claimed job whose runner is silent for 90 s goes
+- The broker also cancels a job whose client has not polled for 5 minutes. Claims are atomic because one broker process owns the table. A claimed job whose runner is silent for 90 s goes
 back to pending once; the second time it fails. Finished jobs are forgotten after 24 h.
+- **A stalled broker blames nobody.** The broker reaps every 15 s. A gap of over a minute between reaps means the
+  broker itself was not running, because this PC was paging hard or asleep. Then no poll or heartbeat could reach it,
+  so every queued job and claim first gets a fresh grace period. The broker logs and alerts
+  `gpu-farm.broker.stall` ("the broker did not run for N s"), and `/health` shows `lastStall`.
+  - This happened on 2026-12-05. A local smoke's Chrome GPU process grew to 41 GB of commit, which pushed this PC to
+    its commit limit, and services timed out. Before the grace period, the first reap after such a stall cancelled
+    every queued job, because it ran before the clients' delayed polls arrived.
 
 The Pi's agent-db task queue was the first choice for the backbone. Its credentials were rotated and no new tokens may
 be made, so the broker runs on the machine where the lanes and their results already are. The transport is plain HTTP

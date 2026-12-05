@@ -51,12 +51,13 @@ async function handle(req, res) {
   const local = loopback(address);
   const parts = url.pathname.split('/').filter(Boolean);
   const token = url.searchParams.get('token');
-  queue.reap();
+  reap();
 
   if (req.method === 'GET' && url.pathname === '/health') {
     const counts = {};
     for (const job of queue.jobs.values()) counts[job.status] = (counts[job.status] ?? 0) + 1;
-    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts });
+    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
+      lastStall: queue.lastStall ?? null });
   }
   if (req.method === 'GET' && url.pathname === '/runners') return send(res, 200, queue.liveRunners());
   if (req.method === 'GET' && url.pathname === '/jobs') {
@@ -69,7 +70,7 @@ async function handle(req, res) {
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
     const until = Date.now() + Math.min(Number(runner.waitMs ?? 15_000), 25_000);
     for (;;) {
-      queue.reap();
+      reap();
       const job = queue.claim(runner);
       if (job) {
         mkdirSync(jobDir(job.id), { recursive: true });
@@ -200,6 +201,17 @@ function watchRunners() {
 }
 setInterval(watchRunners, 30_000).unref();
 
+// A reap that finds the broker did not run for a minute (this PC paging hard, or asleep) has already given every queued
+// job and claim a fresh grace period (JobQueue.reap); say so, since lanes see it as "the broker stopped answering".
+let stallsReported = 0;
+function reap() {
+  queue.reap();
+  if ((queue.stallCount ?? 0) === stallsReported) return;
+  stallsReported = queue.stallCount;
+  const { ms } = queue.lastStall;
+  alert('warn', 'gpu-farm.broker.stall', `the broker did not run for ${Math.round(ms / 1000)} s (this PC stalled or slept); queued jobs and claims keep a fresh grace period`, queue.lastStall);
+}
+
 const server = createServer((req, res) => {
   handle(req, res).catch(error => { if (!res.headersSent) send(res, error.status ?? 500, { error: error.message }); else res.destroy(); });
 });
@@ -218,4 +230,4 @@ server.listen(config.listen.port, config.listen.host, () => {
   writeFileSync(join(config.spool, 'broker.pid'), String(process.pid));
   console.log(`gpu-farm broker: listening on ${config.listen.host}:${config.listen.port}, spool ${config.spool}`);
 });
-setInterval(() => queue.reap(), 15_000).unref();
+setInterval(reap, 15_000).unref();
