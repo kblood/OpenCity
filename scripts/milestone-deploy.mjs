@@ -175,7 +175,6 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
       && step('vendor', () => { must(spawnLogged(process.execPath, ['tools/fetch-vendor.mjs'], { cwd: work, logFile }), 'tools/fetch-vendor.mjs'); })
       && step('build', () => {
         must(spawnLogged('npx', ['vite', 'build'], { cwd: work, logFile, env: buildEnv, shell: true }), 'vite build');
-        writeFileSync(join(work, 'dist', 'build.json'), JSON.stringify({ milestone: ver, sha: shortSha(sha), date, ref }, null, 2) + '\n');
       })
       && step('gate smoke (GPU farm, MEDIUM)', () => {
         if (!existsSync(join(work, GATE_SCRIPT))) copyFileSync(join(here, GATE_SCRIPT), join(work, GATE_SCRIPT));
@@ -196,6 +195,8 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
       const target = deployTarget({ ver, base: env.base, stable });
       record.target = target.urlPath;
       step('deploy', () => {
+        // Written after the gate: a local gate run does its own `vite build`, which empties dist/.
+        writeFileSync(join(work, 'dist', 'build.json'), JSON.stringify({ milestone: ver, sha: shortSha(sha), date, ref }, null, 2) + '\n');
         if (target.mkdir) ssh(`mkdir -p '${target.mkdir}'`);
         const result = spawnSync('pwsh', ['-NoProfile', '-File', deployStaticScript(), '-Dir', join(work, 'dist'), '-Name', target.name],
           { encoding: 'utf8', env: { ...process.env, DEPLOY_REMOTE_BASE: target.remoteBase } });
