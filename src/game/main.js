@@ -4,17 +4,22 @@ import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { createCityView } from './city/view.js';
+import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
+import { reserveBusinessLots } from './business/lots.js';
+import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
 import { createPlayer } from './player.js';
+import { createPlayerLook } from './people/player-look.js';
 import { createFollowCamera, createVehicleOrbit } from './camera.js';
 import { createCityVehicles } from './vehicles/index.js';
 import { vehicleModel } from './vehicles/catalog.js';
 import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
+import { createSocialLayer } from './social/index.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
@@ -69,6 +74,8 @@ async function start() {
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
+  const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
   const scene = new THREE.Scene();
@@ -134,6 +141,9 @@ async function start() {
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt;
+  let social = null;
+  let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
+  let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
@@ -211,7 +221,9 @@ async function start() {
     vehicles.updateLOD(vehicles.target, tier);
     scheduler.setQuality(tier);
     life.setQuality(tier);
+    social?.setQuality(tier);
     economy?.setQuality(tier);
+    businesses?.setQuality(tier);
     recording?.setTier(tier);
     props?.setTier(tier);
     resize();
@@ -387,7 +399,9 @@ async function start() {
       running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead, lodDirty: dirty, legacyRender,
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
+    social?.frame(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
+    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
@@ -422,7 +436,7 @@ async function start() {
       : Math.max(combat.idleHz, life.idleHz);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
-    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || combatChanged || activityChanged ||
+    if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
         movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
@@ -540,8 +554,10 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     try {
       if (missions?.action(code)) { dirty = true; wake(); return; }
+      if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (social?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
       if (code === 'KeyE' && !combat.aiming) vehicles.togglePart();
       if (code === 'KeyX' && !combat.aiming) vehicles.transferCargo(false);
@@ -580,10 +596,13 @@ async function start() {
     navigationHud?.dispose();
     navigation.dispose();
     economy?.dispose();
+    businesses?.dispose();
+    social?.dispose();
     life?.dispose();
     combat?.dispose();
     vehicles?.dispose();
     scheduler.dispose();
+    playerLook?.dispose();
     player?.dispose();
     host.dispose();
     physics.dispose();
@@ -621,6 +640,7 @@ async function start() {
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { activities?.resetSample(); orbit.reset(); dirty = true; wake(); },
     });
+    playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
@@ -652,6 +672,12 @@ async function start() {
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },
       onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+    // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
+    if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
+      subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+    social?.setRain(() => timeWeather.rain);
+    social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
@@ -676,7 +702,10 @@ async function start() {
     const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
-      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
+    businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+      input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
+      subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
@@ -699,6 +728,7 @@ async function start() {
       openMap: () => navigationHud.menu.toggle(),
       pause: pauseGameplay,
       sideJobActive: () => activities?.active,
+      appearance: playerLook,
     });
     activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
@@ -729,15 +759,26 @@ async function start() {
     await timeWeather.prewarm(renderer, camera);
     await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
+    businesses.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
-    elements.capture.textContent = 'Click to look around';
-    elements.capture.disabled = false;
+    // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
+    // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
+    const warmsUp = !test || params.get('activationWarmup') !== 'off';
+    const gateEntry = warmsUp && (test ? params.get('activationGate') === 'on' : params.get('activationGate') !== 'off');
+    const openEntry = () => {
+      elements.capture.textContent = 'Click to look around';
+      elements.capture.disabled = false;
+    };
+    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
+      scenarios.api.social = { stats: () => social?.stats(), debug: () => social?.debug(), act: code => social?.action(code),
+        converse: (id, other) => social?.converse(id, other) };
       if (telemetry) scenarios.api.cityLoop = {
         start() {
           spectator = { since: performance.now(), focus: null };
@@ -841,17 +882,24 @@ async function start() {
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
         scene, camera, THREE, weather: timeWeather,
-        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport },
+        player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
+          // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
+          get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },
+          get character() { return player.character; } },
         on: host.on,
+        world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped },
         economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
+          hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => activationReady,
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
-        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats },
+        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+          get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {
           const materials = new Set();
           scene.traverse(object => {
@@ -882,16 +930,22 @@ async function start() {
     }, { signal: events.signal });
     starting = false;
     wake();
-    if (!test || params.get('activationWarmup') !== 'off') {
+    if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal);
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      if (gateEntry) {
+        // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
+        Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
+          if (!events.signal.aborted) openEntry();
+        });
+      }
     }
   } catch (error) {
     if (events.signal.aborted) return;

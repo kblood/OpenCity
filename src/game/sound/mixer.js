@@ -13,7 +13,7 @@ for (const key of samples) data.sounds[key] = { ...data.sounds[key], variants: 1
 for (const key of generated) data.sounds[key] = { variants: 1, gain: 1, gap: .025 };
 const generatedFiles = new Map(generated.map(key => [key + '_01.ogg', key]));
 const tiers = { MINIMAL: 'low', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
-const defaults = { master: .7, sfx: .8, vehicles: .65, weapons: .8, ambience: .32, ui: .7, voice: .65 };
+const defaults = { master: .7, sfx: .8, vehicles: .65, weapons: .8, ambience: .32, ui: .7, voice: .65, radio: .6 };
 const volumeKey = 'opencity.sound';
 const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 
@@ -21,28 +21,30 @@ export function createSound({ blocked, trace = false }) {
   const loadScanner = scannerBank();
   const levels = { ...defaults };
   let muted = false, disposed = false, ready = false, preload, duckUntil = 0, rays = 0, resume;
-  let listener = [0, 0, 0], loopTimer, analyser, meter;
+  let listener = [0, 0, 0], loopTimer, analyser, meter, radioGain;
   try {
     const saved = JSON.parse(localStorage.getItem(volumeKey));
     for (const key in levels) if (Number.isFinite(saved?.levels?.[key])) levels[key] = clamp(saved.levels[key]);
     muted = saved?.muted === true;
   } catch { /* Storage can be disabled. */ }
 
+  // The test build measures the final mix: everything, including the radio, ends in this analyser.
+  const tap = trace ? context => {
+    if (!analyser) {
+      analyser = context.createAnalyser();
+      analyser.fftSize = 1024;
+      meter = new Float32Array(analyser.fftSize);
+      analyser.connect(context.destination);
+    }
+    return analyser;
+  } : null;
   const pool = createAudioSystem({
     createContext() {
       const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       const context = new Context();
       return context;
     },
-    destination: trace ? context => {
-      if (!analyser) {
-        analyser = context.createAnalyser();
-        analyser.fftSize = 1024;
-        meter = new Float32Array(analyser.fftSize);
-        analyser.connect(context.destination);
-      }
-      return analyser;
-    } : null,
+    destination: tap,
     busGains: Object.fromEntries(Object.entries(levels).filter(([bus]) => bus !== 'master')),
     filterAllTiers: true, stereoOnLow: true,
     data, quality: 'mid', masterGain: muted ? 0 : levels.master,
@@ -80,17 +82,22 @@ export function createSound({ blocked, trace = false }) {
     try { localStorage.setItem(volumeKey, JSON.stringify({ levels, muted })); } catch { /* Optional storage. */ }
   }
   function gainFor(bus, gain) {
-    const duck = (pool.context?.currentTime ?? 0) < duckUntil && (bus === 'vehicles' || bus === 'ambience');
+    const duck = (pool.context?.currentTime ?? 0) < duckUntil && (bus === 'vehicles' || bus === 'ambience' || bus === 'radio');
     return gain * levels[bus] * (duck ? .44 : 1);
   }
+  // The radio streams around the voice pool, so it takes the master level and the mute itself.
+  function refreshRadio() {
+    if (radioGain) radioGain.gain.setTargetAtTime(muted ? 0 : levels.master * gainFor('radio', 1), radioGain.context.currentTime, .03);
+  }
   function refreshBusLevels() {
+    refreshRadio();
     if (!routed) return;
-    for (const bus in levels) if (bus !== 'master') pool.setBusGain(bus, gainFor(bus, 1));
+    for (const bus in levels) if (bus !== 'master' && bus !== 'radio') pool.setBusGain(bus, gainFor(bus, 1));
   }
   function duck() {
     duckUntil = pool.context.currentTime + .28;
-    if (!routed) return;
     refreshBusLevels();
+    if (!routed) return;
     clearTimeout(duckTimer);
     duckTimer = setTimeout(() => { duckUntil = 0; refreshBusLevels(); }, 280);
   }
@@ -144,6 +151,7 @@ export function createSound({ blocked, trace = false }) {
     for (const value of meter) sum += value * value;
     return Math.sqrt(sum / meter.length);
   }
+  let voiceGain = null;
   return {
     play, audible, preload: pool.preload,
     unlock() {
@@ -167,6 +175,28 @@ export function createSound({ blocked, trace = false }) {
       const limit = tier === 'MINIMAL' ? 8 : Infinity;
       if (next !== pool.quality) { stopAll(); pool.setQuality(next); }
       pool.setVoiceLimit(limit);
+    },
+    /** The radio's output node, once the context is running: { context, input }. Null before the first gesture. */
+    radioBus() {
+      const context = pool.context;
+      if (disposed || !context || context.state !== 'running') return null;
+      if (radioGain?.context !== context) {
+        radioGain = context.createGain();
+        radioGain.gain.value = muted ? 0 : levels.master * levels.radio;
+        radioGain.connect(tap?.(context) ?? context.destination);
+      }
+      return { context, input: radioGain };
+    },
+    /** V2 barks: the voice output { context, input } once audio runs (null before). Its level is master x voice. */
+    voiceBus() {
+      const context = pool.context;
+      if (disposed || !context || context.state !== 'running') return null;
+      if (voiceGain?.context !== context) {
+        voiceGain = context.createGain();
+        voiceGain.connect(analyser ?? context.destination);
+      }
+      voiceGain.gain.value = muted ? 0 : levels.master * levels.voice;
+      return { context, input: voiceGain };
     },
     setListener(position, forward, up) {
       listener = position;

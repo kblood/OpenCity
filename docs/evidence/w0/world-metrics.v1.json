@@ -1,0 +1,529 @@
+{
+  "version": "w0-macro-1",
+  "sampling": "raster 48 m; inland water = lakes, reservoir, harbour, marsh, rivers, channels",
+  "box": {
+    "km": [
+      16.128,
+      12.288
+    ],
+    "km2": 198.18,
+    "tiles": 21504,
+    "macroCells": [
+      21,
+      16
+    ]
+  },
+  "landKm2": 138.27,
+  "inlandWaterKm2": 10.91,
+  "seaKm2": 49.01,
+  "unassignedLandKm2": 1.31,
+  "sections": [
+    {
+      "id": "S1",
+      "name": "Metro Core (Brindle City)",
+      "order": 1,
+      "landKm2": 5.74,
+      "districts": [
+        "Ledger Heights",
+        "Ledger Bayfront",
+        "Brindle Quay",
+        "Cinderworks",
+        "Cinderworks North",
+        "Mallowmere Park",
+        "Alderbank",
+        "Vesper Row",
+        "Saltgrass",
+        "Heron Isles",
+        "Coralline Strand"
+      ],
+      "pois": 12,
+      "services": 11,
+      "stations": 8,
+      "roadKm": 22.7,
+      "gapP95m": 170,
+      "gapMaxM": 304,
+      "poisPerKm2": 4
+    },
+    {
+      "id": "S2",
+      "name": "Bay, port and airport",
+      "order": 2,
+      "landKm2": 3.9,
+      "districts": [
+        "Cinder Junction",
+        "Gannet Island",
+        "Ribbonwater",
+        "Tern Flats"
+      ],
+      "pois": 3,
+      "services": 2,
+      "stations": 2,
+      "roadKm": 10,
+      "gapP95m": 260,
+      "gapMaxM": 399,
+      "poisPerKm2": 1.3
+    },
+    {
+      "id": "S3",
+      "name": "Westlands and Lantern Keys",
+      "order": 3,
+      "landKm2": 3.5,
+      "districts": [
+        "Southshore",
+        "Larkspur Lakes",
+        "Lantern Keys"
+      ],
+      "pois": 5,
+      "services": 1,
+      "stations": 1,
+      "roadKm": 18,
+      "gapP95m": 208,
+      "gapMaxM": 326,
+      "poisPerKm2": 1.7
+    },
+    {
+      "id": "S4",
+      "name": "Tallow Ridge and Drowned Pines",
+      "order": 4,
+      "landKm2": 7.64,
+      "districts": [
+        "Drowned Pines",
+        "Tallow Ridge"
+      ],
+      "pois": 8,
+      "services": 4,
+      "stations": 1,
+      "roadKm": 14,
+      "gapP95m": 333,
+      "gapMaxM": 600,
+      "poisPerKm2": 1.6
+    },
+    {
+      "id": "S5",
+      "name": "North Coast",
+      "order": 5,
+      "landKm2": 17.02,
+      "districts": [
+        "Northgate",
+        "Fenwick Beach",
+        "Ashby Mills"
+      ],
+      "pois": 16,
+      "services": 3,
+      "stations": 2,
+      "roadKm": 30.9,
+      "gapP95m": 338,
+      "gapMaxM": 456,
+      "poisPerKm2": 1.1
+    },
+    {
+      "id": "S6",
+      "name": "Port Garrow (second city)",
+      "order": 6,
+      "landKm2": 19.61,
+      "districts": [
+        "Garrow Heights",
+        "Garrow Navy Yard",
+        "Garrow Downtown",
+        "Casino Pier",
+        "Varsity Hill",
+        "Garrow South",
+        "Garrow Mills",
+        "Mistral Island"
+      ],
+      "pois": 15,
+      "services": 4,
+      "stations": 4,
+      "roadKm": 35.2,
+      "gapP95m": 396,
+      "gapMaxM": 869,
+      "poisPerKm2": 1
+    },
+    {
+      "id": "S7",
+      "name": "Orrin Basin",
+      "order": 7,
+      "landKm2": 15.59,
+      "districts": [
+        "Dunmore Cross",
+        "Orrin Landing",
+        "Orrin Farmlands"
+      ],
+      "pois": 12,
+      "services": 4,
+      "stations": 2,
+      "roadKm": 34.9,
+      "gapP95m": 466,
+      "gapMaxM": 719,
+      "poisPerKm2": 1
+    },
+    {
+      "id": "S8",
+      "name": "The Great Sedge",
+      "order": 8,
+      "landKm2": 38.5,
+      "districts": [
+        "The Great Sedge",
+        "Corwin Field (air base)"
+      ],
+      "pois": 19,
+      "services": 1,
+      "stations": 0,
+      "roadKm": 33.8,
+      "gapP95m": 765,
+      "gapMaxM": 1303,
+      "poisPerKm2": 0.5
+    },
+    {
+      "id": "S9",
+      "name": "Outer Keys",
+      "order": 9,
+      "landKm2": 1.47,
+      "districts": [
+        "Outer Keys"
+      ],
+      "pois": 6,
+      "services": 1,
+      "stations": 0,
+      "roadKm": 6.8,
+      "gapP95m": 265,
+      "gapMaxM": 321,
+      "poisPerKm2": 4.8
+    },
+    {
+      "id": "S10",
+      "name": "Thornback Highlands",
+      "order": 10,
+      "landKm2": 25.28,
+      "districts": [
+        "Thornback Range",
+        "Corran Valley",
+        "Gallowglass Forest"
+      ],
+      "pois": 20,
+      "services": 1,
+      "stations": 0,
+      "roadKm": 32.3,
+      "gapP95m": 503,
+      "gapMaxM": 867,
+      "poisPerKm2": 0.8
+    }
+  ],
+  "districts": [
+    {
+      "id": "ledger-heights",
+      "name": "Ledger Heights",
+      "section": "S1",
+      "km2": 0.08
+    },
+    {
+      "id": "ledger-bayfront",
+      "name": "Ledger Bayfront",
+      "section": "S1",
+      "km2": 0.31
+    },
+    {
+      "id": "brindle-quay",
+      "name": "Brindle Quay",
+      "section": "S1",
+      "km2": 0.18
+    },
+    {
+      "id": "cinderworks",
+      "name": "Cinderworks",
+      "section": "S1",
+      "km2": 0.04
+    },
+    {
+      "id": "cinderworks-north",
+      "name": "Cinderworks North",
+      "section": "S1",
+      "km2": 0.51
+    },
+    {
+      "id": "cinder-junction",
+      "name": "Cinder Junction",
+      "section": "S2",
+      "km2": 0.7
+    },
+    {
+      "id": "mallowmere-park",
+      "name": "Mallowmere Park",
+      "section": "S1",
+      "km2": 0.52
+    },
+    {
+      "id": "alderbank",
+      "name": "Alderbank",
+      "section": "S1",
+      "km2": 1.63
+    },
+    {
+      "id": "vesper-row",
+      "name": "Vesper Row",
+      "section": "S1",
+      "km2": 0.43
+    },
+    {
+      "id": "saltgrass",
+      "name": "Saltgrass",
+      "section": "S1",
+      "km2": 0.89
+    },
+    {
+      "id": "gannet-island",
+      "name": "Gannet Island",
+      "section": "S2",
+      "km2": 0.35
+    },
+    {
+      "id": "heron-isles",
+      "name": "Heron Isles",
+      "section": "S1",
+      "km2": 0.07
+    },
+    {
+      "id": "ribbonwater",
+      "name": "Ribbonwater",
+      "section": "S2",
+      "km2": 0.33
+    },
+    {
+      "id": "coralline-strand",
+      "name": "Coralline Strand",
+      "section": "S1",
+      "km2": 0.89
+    },
+    {
+      "id": "tern-flats",
+      "name": "Tern Flats",
+      "section": "S2",
+      "km2": 2.33
+    },
+    {
+      "id": "southshore",
+      "name": "Southshore",
+      "section": "S3",
+      "km2": 1.5
+    },
+    {
+      "id": "larkspur-lakes",
+      "name": "Larkspur Lakes",
+      "section": "S3",
+      "km2": 1.76
+    },
+    {
+      "id": "drowned-pines",
+      "name": "Drowned Pines",
+      "section": "S4",
+      "km2": 2.37
+    },
+    {
+      "id": "tallow-ridge",
+      "name": "Tallow Ridge",
+      "section": "S4",
+      "km2": 5.27
+    },
+    {
+      "id": "lantern-keys",
+      "name": "Lantern Keys",
+      "section": "S3",
+      "km2": 0.2
+    },
+    {
+      "id": "northgate",
+      "name": "Northgate",
+      "section": "S5",
+      "km2": 7.67
+    },
+    {
+      "id": "fenwick-beach",
+      "name": "Fenwick Beach",
+      "section": "S5",
+      "km2": 3.7
+    },
+    {
+      "id": "ashby-mills",
+      "name": "Ashby Mills",
+      "section": "S5",
+      "km2": 5.66
+    },
+    {
+      "id": "garrow-heights",
+      "name": "Garrow Heights",
+      "section": "S6",
+      "km2": 5.27
+    },
+    {
+      "id": "navy-yard",
+      "name": "Garrow Navy Yard",
+      "section": "S6",
+      "km2": 0.58
+    },
+    {
+      "id": "garrow-downtown",
+      "name": "Garrow Downtown",
+      "section": "S6",
+      "km2": 3.22
+    },
+    {
+      "id": "casino-pier",
+      "name": "Casino Pier",
+      "section": "S6",
+      "km2": 0.95
+    },
+    {
+      "id": "varsity-hill",
+      "name": "Varsity Hill",
+      "section": "S6",
+      "km2": 2.94
+    },
+    {
+      "id": "garrow-south",
+      "name": "Garrow South",
+      "section": "S6",
+      "km2": 1.54
+    },
+    {
+      "id": "garrow-mills",
+      "name": "Garrow Mills",
+      "section": "S6",
+      "km2": 4.68
+    },
+    {
+      "id": "mistral-island",
+      "name": "Mistral Island",
+      "section": "S6",
+      "km2": 0.39
+    },
+    {
+      "id": "dunmore-cross",
+      "name": "Dunmore Cross",
+      "section": "S7",
+      "km2": 3.71
+    },
+    {
+      "id": "orrin-landing",
+      "name": "Orrin Landing",
+      "section": "S7",
+      "km2": 6.14
+    },
+    {
+      "id": "orrin-farmlands",
+      "name": "Orrin Farmlands",
+      "section": "S7",
+      "km2": 5.74
+    },
+    {
+      "id": "great-sedge",
+      "name": "The Great Sedge",
+      "section": "S8",
+      "km2": 34.4
+    },
+    {
+      "id": "corwin-field",
+      "name": "Corwin Field (air base)",
+      "section": "S8",
+      "km2": 3.23
+    },
+    {
+      "id": "outer-keys",
+      "name": "Outer Keys",
+      "section": "S9",
+      "km2": 1.47
+    },
+    {
+      "id": "thornback-range",
+      "name": "Thornback Range",
+      "section": "S10",
+      "km2": 12.59
+    },
+    {
+      "id": "corran-valley",
+      "name": "Corran Valley",
+      "section": "S10",
+      "km2": 6.79
+    },
+    {
+      "id": "gallowglass-forest",
+      "name": "Gallowglass Forest",
+      "section": "S10",
+      "km2": 5.9
+    }
+  ],
+  "roadsKm": {
+    "highway": 38.72,
+    "causeway": 13.79,
+    "rural": 68.82,
+    "arterial": 79.49,
+    "dirt": 33.41,
+    "local": 4.31
+  },
+  "railKm": {
+    "freight-main": 15.78,
+    "ridge-line": 1.18,
+    "metro-a": 4.57,
+    "metro-b": 5.29,
+    "freight-garrow": 8.13,
+    "coast-line": 8.5,
+    "garrow-elevated": 9.81,
+    "ridge-line-ext": 6.19
+  },
+  "stations": 20,
+  "busRoutes": 11,
+  "pois": 116,
+  "services": 32,
+  "speeds": {
+    "street": 9,
+    "arterial": 13,
+    "highway": 28,
+    "causeway": 19,
+    "rural": 20,
+    "dirt": 11,
+    "regional": 24,
+    "helicopter": 60,
+    "boat": 16
+  },
+  "trips": [
+    {
+      "name": "Ledger Needle → Garrow Central (car, Spine SR 1)",
+      "km": 7.12,
+      "minutes": 4.9
+    },
+    {
+      "name": "Ledger Central → Garrow Central (Coast Line train)",
+      "km": 8.5,
+      "minutes": 5.9
+    },
+    {
+      "name": "Ledger Needle → Fathom Key (car, Lantern Spans)",
+      "km": 11.72,
+      "minutes": 11
+    },
+    {
+      "name": "Ledger Needle → Thornback Peak (car, Turnpike + scenic road)",
+      "km": 15.52,
+      "minutes": 10.3
+    },
+    {
+      "name": "Ledger Needle → Corwin Field (car, Sedge Trail)",
+      "km": 12.63,
+      "minutes": 12.6
+    },
+    {
+      "name": "Port Garrow → Lake Orrin marina (car, Turnpike)",
+      "km": 7.95,
+      "minutes": 8.5
+    },
+    {
+      "name": "Helicopter, corner to corner (Thornback Peak → Mistral Light)",
+      "km": 14.54,
+      "minutes": 4
+    },
+    {
+      "name": "Helicopter, diagonal (Thornback Peak → Fathom Key)",
+      "km": 11.37,
+      "minutes": 3.2
+    }
+  ]
+}

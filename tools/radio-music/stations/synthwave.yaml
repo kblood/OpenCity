@@ -1,0 +1,192 @@
+# CHROME HOURS 107.3 - electronic / synthwave
+# All lyrics are ORIGINAL (written for OpenCity). No real artists, songs or lyrics referenced.
+id: synthwave
+name: "Chrome Hours 107.3"
+tagline: "Neon on wet asphalt. Drive until the sun comes back."
+identity: >
+  The late-night cruising station. Warm analog synths, gated drums, arpeggios and
+  the occasional robotic-romantic vocal. Plays loudest between midnight and dawn.
+genre_tags: [synthwave, retrowave, electronic, analog synthesizer, arpeggio, gated reverb drums, driving bassline]
+tempo_bpm: 112
+mood: nostalgic, neon, nocturnal
+duration: 150        # seconds (2:30)
+takes: 2             # takes per track
+tracks:
+  - id: night_lane
+    title: "Night Lane"
+    tags: [female vocals, dreamy, catchy hook]
+    tempo_bpm: 110
+    mood: yearning, glowing
+    lyrics: |
+      [verse]
+      Streetlights counting down the miles
+      Wet asphalt painted in neon smiles
+      Radio hum and a quiet glow
+      Nowhere to be and nowhere slow
+
+      [verse]
+      Chrome reflections on the glass
+      Empty crossings let me pass
+      Every signal turns to green
+      Best night that I've ever seen
+
+      [chorus]
+      Take the night lane, take it all the way
+      Let the city lights burn away
+      Take the night lane, don't look back
+      Only the horizon on the track
+
+      [verse]
+      Bridges humming overhead
+      Silver rain on the road ahead
+      Heartbeat synced to the bassline beat
+      Neon river under my feet
+
+      [chorus]
+      Take the night lane, take it all the way
+      Let the city lights burn away
+      Take the night lane, don't look back
+      Only the horizon on the track
+
+      [outro]
+      Night lane, night lane
+      Until the morning comes again
+  - id: afterglow_district
+    title: "Afterglow District"
+    instrumental: true
+    tags: [instrumental, cinematic, soaring lead synth, pads, no vocals]
+    tempo_bpm: 100
+    mood: uplifting, cinematic
+  - id: electric_tide
+    title: "Electric Tide"
+    tags: [male vocals, robotic vocoder harmonies, anthemic, big chorus]
+    tempo_bpm: 120
+    mood: energetic, driving
+    lyrics: |
+      [verse]
+      The skyline hums a frequency
+      Only the sleepless hear
+      Cables sing beneath the street
+      The signal's getting clear
+
+      [verse]
+      I've got a full tank and a plan
+      No map, just a pulse
+      The whole town is a circuit board
+      And I'm the current in it
+
+      [pre-chorus]
+      Rising up, rising up
+      Feel it in the wire
+
+      [chorus]
+      Ride the electric tide
+      Carry me across the sky
+      Every light is a lifeline
+      Ride the electric tide
+
+      [verse]
+      Towers glitter, engines burn
+      Static turns to song
+      Every red light is a drum
+      And we are moving on
+
+      [chorus]
+      Ride the electric tide
+      Carry me across the sky
+      Every light is a lifeline
+      Ride the electric tide
+
+      [bridge]
+      Hold the wheel and hold the sound
+      We won't slow down
+
+      [chorus]
+      Ride the electric tide
+      Carry me across the sky
+      Every light is a lifeline
+      Ride the electric tide
+  - id: parking_garage_dreams
+    title: "Parking Garage Dreams"
+    instrumental: true
+    tags: [instrumental, chillwave, slow, hazy pads, dreamy, no vocals]
+    tempo_bpm: 84
+    mood: hazy, melancholic, calm
+  - id: midnight_courier
+    title: "Midnight Courier"
+    tags: [female vocals, breathy, dark synthwave, pulsing bass]
+    tempo_bpm: 118
+    mood: tense, mysterious
+    lyrics: |
+      [verse]
+      Package in the passenger seat
+      Address I can't pronounce
+      Dead of night and empty street
+      The meter's in the ounce
+
+      [verse]
+      Don't ask me what's inside
+      Don't ask me who I am
+      Just a shadow with a ride
+      And a deadline to the dam
+
+      [chorus]
+      I'm the midnight courier
+      Delivering the dark
+      No one knows the name I use
+      Or where I'll park
+
+      [verse]
+      Rain across the windshield glass
+      Phone screen glowing blue
+      Every light is a maybe
+      Every door is a clue
+
+      [chorus]
+      I'm the midnight courier
+      Delivering the dark
+      No one knows the name I use
+      Or where I'll park
+
+      [outro]
+      Deliver it, deliver it
+      Before the dawn
+  - id: sunrise_exit
+    title: "Sunrise Exit"
+    tags: [male vocals, warm, hopeful, uplifting, big synth lead]
+    tempo_bpm: 124
+    mood: hopeful, bright
+    lyrics: |
+      [verse]
+      The sky is turning amber now
+      The city starts to breathe
+      Coffee steam and engine sound
+      And no one's left to grieve
+
+      [chorus]
+      Take the sunrise exit
+      Leave the dark behind
+      Gold across the dashboard
+      Peace of mind
+
+      [verse]
+      Birds above the billboards
+      Light across the bay
+      Everything we dreamed last night
+      Is waiting for the day
+
+      [chorus]
+      Take the sunrise exit
+      Leave the dark behind
+      Gold across the dashboard
+      Peace of mind
+
+      [outro]
+      Sunrise exit
+      Sunrise exit
+  - id: grid_lock
+    title: "Grid Lock"
+    instrumental: true
+    tags: [instrumental, driving, arpeggiated bass, 80s drum machine, no vocals]
+    tempo_bpm: 128
+    mood: relentless, driving

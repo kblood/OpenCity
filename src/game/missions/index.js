@@ -9,7 +9,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const dollars = amount => '$' + amount.toLocaleString();
 
 export function mountMissions({ parent, city, scene, vehicles, combat, life, economy, wallet, navigation, host, pause, openMap, subtitles, clock,
-  sideJobActive = () => false }) {
+  sideJobActive = () => false, appearance = null }) {
   const block = Math.floor(city.grid.blocks / 2);
   const road = ([x, z]) => ({ x: city.coordinates[block + x], y: 0, z: city.coordinates[block + z] });
   const sidewalk = offset => {
@@ -135,7 +135,7 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   function save(slot) {
     if (runner.mission || combat.dead || economy.arresting) throw new Error('Save when free to roam.');
     profile.hours = clock?.hour ?? profile.hours;
-    slots.write(slot, vehicles.captureCheckpoint(), profile);
+    slots.write(slot, vehicles.captureCheckpoint(), profile, appearance?.capture() ?? null);
     slots.active = slot;
   }
   function removeVehicle() {
@@ -147,6 +147,8 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
     const saved = slots.read(slot);
     if (!saved) throw new Error('This slot is empty.');
     vehicles.restoreCheckpoint(saved.world);
+    // C16: the slot's look and owned clothes (none saved: the preset look). Loads garments in the background.
+    appearance?.restore(saved.appearance ?? null).catch(error => console.warn('appearance restore failed:', error));
     life.clearWanted();
     profile = saved.profile;
     if (saved.savedAt !== null) clock?.setHour(profile.hours);

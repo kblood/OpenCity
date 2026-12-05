@@ -16,6 +16,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
   let hadLock = false;
   const codeOf = event => resolveKey(event.code, preferences.bindings);
   let driving = false;
+  let sprintAllowed = () => true; // B10: the business kit's stamina can stop a sprint
   let message = '';
   let dx = 0;
   let dy = 0;
@@ -105,10 +106,15 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     onKeyboard();
     const code = codeOf(event);
     if (code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ'].includes(code)) {
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ', 'Digit4', 'Digit5', 'Digit6'].includes(code)) {
       // F is also read as held: holding it in a moving car bails out (B1)
       if (code === 'KeyF') keys.add(code);
       if (!event.repeat) onAction(code, event.shiftKey);
+      return;
+    }
+    // In a car, the sidestep and melee-target keys tune the radio (previous and next station).
+    if (driving && (code === 'Comma' || code === 'Period')) {
+      if (!event.repeat) onAction(code);
       return;
     }
     if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
@@ -156,7 +162,9 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     setDriving(value) { driving = value; clear(); },
     get forward() { return Number(keys.has('KeyW')) - Number(keys.has('KeyS')) - (pad.y || 0); },
     get side() { return Number(keys.has('KeyD')) - Number(keys.has('KeyA')) + (pad.x || 0); },
-    get sprint() { return keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.sprint; },
+    get sprint() { return sprintAllowed() && (keys.has('ShiftLeft') || keys.has('ShiftRight') || pad.sprint); },
+    /** B10: `allowed()` returns false when the player is too tired to sprint. */
+    setSprintGate(allowed) { sprintAllowed = allowed ?? (() => true); },
     takeJump() { const pressed = jump; jump = false; return pressed; },
     takeLook(out) { out.set(dx * preferences.sensitivity, dy * preferences.sensitivity * (preferences.invertY ? -1 : 1)); dx = dy = 0; },
     capture: lock,

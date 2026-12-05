@@ -74,7 +74,11 @@ function createActivationStage(renderer, scene, camera) {
 // variants mostly reuse the source car's geometry, so a mesh whose geometry an earlier root already uploaded is
 // skipped: those slices only made the warm-up longer, and a car shown before it finished paid for that (A7g).
 const uploaded = new WeakSet();
-async function drawSliced(renderer, stage, root, signal, budgetMs = 8) {
+// How long the warm-up leaves the browser between slices. Played with the game running it stays gentle (8 ms of work, then 16 ms
+// free); behind the loading screen (`warmActivation(..., { gated })`) nothing is drawn, so it runs in longer slices with short pauses.
+const PACE = { gentle: { budget: 8, pause: 16, step: 32, pending: 6 }, gated: { budget: 30, pause: 2, step: 2, pending: 24 } };
+let pace = PACE.gentle;
+async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget) {
   const textures = new Set(), meshes = [];
   root.traverse(object => {
     if (!object.geometry || !object.visible) return;
@@ -83,7 +87,7 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = 8) {
       for (const value of Object.values(material ?? {})) if (value?.isTexture && !value.isRenderTargetTexture) textures.add(value);
     }
   });
-  const pause = () => new Promise(resolve => setTimeout(resolve, 16)).then(() => signal.throwIfAborted());
+  const pause = () => new Promise(resolve => setTimeout(resolve, pace.pause)).then(() => signal.throwIfAborted());
   let start = performance.now();
   for (const texture of textures) {
     renderer.initTexture(texture);
@@ -127,7 +131,7 @@ async function initializePrograms(renderer, signal) {
   let pending = renderer.info.programs.slice();
   while (pending.length) {
     signal.throwIfAborted();
-    const deadline = performance.now() + 6;
+    const deadline = performance.now() + pace.pending;
     const deferred = [];
     let index = 0;
     for (; index < pending.length && performance.now() < deadline; index++) {
@@ -137,14 +141,15 @@ async function initializePrograms(renderer, signal) {
       else deferred.push(program);
     }
     pending = deferred.concat(pending.slice(index));
-    if (pending.length) await new Promise(resolve => setTimeout(resolve, 16));
+    if (pending.length) await new Promise(resolve => setTimeout(resolve, pace.pause));
   }
 }
 
-export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal) {
+export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false } = {}) {
   const stage = createActivationStage(renderer, scene, camera);
+  pace = gated ? PACE.gated : PACE.gentle;
   const nextSlice = async () => {
-    await new Promise(resolve => setTimeout(resolve, 32));
+    await new Promise(resolve => setTimeout(resolve, pace.step));
     signal.throwIfAborted();
   };
   try {
@@ -169,6 +174,7 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
     }
     await initializePrograms(renderer, signal);
   } finally {
+    pace = PACE.gentle;
     stage.dispose();
   }
 }

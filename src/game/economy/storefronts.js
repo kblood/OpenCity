@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { armoryParts, atmParts, repairBayParts } from './locations.js';
+import { armoryParts, atmParts, barberParts, outfitterParts, repairBayParts } from './locations.js';
 
 export function buildStorefronts({ box, sign, locations }) {
   const place = (origin, [x, y, z]) => new Vector3(origin[0] + x, origin[1] + y, origin[2] + z);
@@ -8,7 +8,7 @@ export function buildStorefronts({ box, sign, locations }) {
   };
   const decorate = (origin, at, size, color, tier) => box(place(origin, at), size, color, tier);
 
-  const { armory, store, atms, respray, homeBay, homeDesk } = locations;
+  const { armory, store, atms, respray, homeBay, homeDesk, outfitter, barber } = locations;
   parts(armory, armoryParts);
   parts(armory, [
     { at: [0, .018, -.01], size: [6.4, .035, 4.68], color: 0x4c4946 },
@@ -29,6 +29,35 @@ export function buildStorefronts({ box, sign, locations }) {
           [.31, .23 + (i % 2) * .07, .26], color, i < 2 ? 'MEDIUM' : 'HIGH');
       }
     }
+  }
+  // C16 outfitter: racks of folded clothes along both sides, a mirror on the back wall, a till at the front.
+  if (outfitter) {
+    parts(outfitter, outfitterParts);
+    decorate(outfitter, [0, .018, 0], [4.6, .035, 3.5], 0x6b5d52, 'LOW');
+    decorate(outfitter, [0, 1.2, 1.69], [1.1, 2.0, .04], 0xb9c7cc, 'MINIMAL');
+    decorate(outfitter, [0, 1.2, 1.7], [1.22, 2.12, .03], 0x2c2a2e, 'MINIMAL');
+    const folds = [0x9a4a2c, 0x23304a, 0xe9e1cf, 0x4f5634, 0x6b2638, 0xc39a35, 0x3d5f8c, 0x8b8478];
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 3; row++) {
+        for (let i = 0; i < 4; i++) {
+          decorate(outfitter, [side * 1.74, .36 + row * .42, -.62 + i * .58], [.14, .12, .44], folds[(row * 4 + i + (side > 0 ? 3 : 0)) % folds.length],
+            row === 1 ? 'LOW' : 'MEDIUM');
+        }
+      }
+    }
+    sign('THREAD & TACK', place(outfitter, [0, 2.42, -1.97]), 4.4, .48, '#4a3f57');
+  }
+  // C16 barber: mirror over a counter, a chair, a striped pole outside.
+  if (barber) {
+    parts(barber, barberParts);
+    decorate(barber, [0, .018, 0], [3.6, .035, 3.5], 0xdedad0, 'LOW');
+    decorate(barber, [0, 1.5, 1.69], [1.4, 1.0, .04], 0xb9c7cc, 'MINIMAL');
+    decorate(barber, [0, .955, 1.5], [1.74, .03, .42], 0xe6e0d4, 'LOW');
+    decorate(barber, [-1.25, .45, .55], [.55, .1, .55], 0x7a2a2a, 'LOW');
+    decorate(barber, [-1.25, .8, .8], [.55, .6, .1], 0x7a2a2a, 'MEDIUM');
+    decorate(barber, [-1.25, .22, .55], [.12, .44, .12], 0x9a9ea4, 'MEDIUM');
+    for (let i = 0; i < 4; i++) decorate(barber, [2.12, .7 + i * .3, -1.9], [.14, .15, .14], i % 2 ? 0xf2f2ef : 0xa4282c, 'LOW');
+    sign('BRASS COMB BARBERS', place(barber, [0, 2.42, -1.97]), 3.6, .44, '#2f4a5a');
   }
   for (const origin of atms) {
     parts(origin, atmParts);

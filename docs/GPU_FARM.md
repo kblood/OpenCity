@@ -1,0 +1,363 @@
+# GPU farm (R3)
+
+Every lane runs its real-GPU smokes and benches through one build lock on one PC. The farm adds GPUs on the user's
+other machines behind the same interface. A lane runs a command with `scripts/gpu-run.mjs` (or keeps using
+`with-build-lock.mjs` with `OPENCITY_GPU_FARM=1`). The command runs on the first free GPU, this PC included. The
+client blocks, streams the log and exits with the command's exit code. Results land in the lane's own checkout under
+the same `test-results/...` paths.
+
+## For lanes
+
+```sh
+# Instead of: node scripts/with-build-lock.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
+node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
+
+# Or leave the existing wrappers alone and set the flag:
+OPENCITY_GPU_FARM=1 node scripts/with-build-lock.mjs -- node scripts/c9-radio-smoke.mjs
+```
+
+Lanes in another worktree can call the main checkout's copy of the script. It runs in, snapshots and copies results
+to the checkout of the current directory:
+`cd <your worktree> && node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs -- node scripts/x-smoke.mjs`.
+
+What happens:
+
+1. **This PC first.** If this PC's build lock is free and nobody is queued for it, the command runs here at once,
+   exactly as with `with-build-lock`. There is no push.
+2. **Otherwise the farm.** The client takes a snapshot of the working tree: tracked changes, untracked files up to
+   20 MB, and `src/vendor`, which holds your live GameSystems sync. It leaves out `.env*`, `*secret*`, `*credential*`,
+   `*.pem`, `*.key`, `*.local.*` and `*.log`. The snapshot becomes a commit that does not touch your HEAD, index or
+   branch, and is pushed as `gpu/<lane>/<job>`. The job is then queued on the broker.
+3. **First to start wins.** If this PC's lock comes free before a runner claims the job, the job is cancelled and the
+   command runs here. Otherwise the runner's log streams into your terminal.
+   - **A farm failure is an error, not a fallback.** If the broker cannot be reached or started, the snapshot push
+     fails, or the submit still fails after its retries, `gpu-run` prints `[farm] ERROR: ...` and exits **3**. It does
+     not quietly join this PC's lock queue; that once turned W0's eleven submits into eleven extra local waiters.
+   - Pass `--allow-local-fallback`, or set `OPENCITY_GPU_FARM_ALLOW_LOCAL=1`, to wait for this PC's lock instead.
+   - `--local`, and commands that are not on the allow-list, still run here under the lock as before.
+   - **Retries.** Submits retry with backoff (0.5, 1, 2, 4 and 8 s) on anything but a 4xx. A broker that went away is
+     started again between attempts. The job id makes a retry safe: the broker returns the job it already has.
+   - **Dropped connections.** Every other broker call retries a dropped connection twice. The broker keeps idle
+     connections open for 60 s; the old 5 s let a client blocked in its synchronous `git push` reuse a socket the
+     broker had just closed (`ECONNRESET`, printed as `fetch failed`).
+   - **Killing a client cancels its job.** Ctrl+C, SIGTERM and SIGHUP cancel the job on the broker, and a runner that
+     already claimed it stops within about 2 s. A hard kill (`taskkill /F`) runs no handler; the broker then cancels
+     the job once its client has stopped polling for 2 minutes.
+4. **Results come home.** When the job ends, everything it wrote under `test-results/` is copied into your checkout at
+   the same paths. Files it changed outside `test-results/` go to `test-results/gpu-farm/<job>/extra/<path>`, so they
+   can never overwrite your source. The full log goes to `test-results/gpu-farm/<job>.log`, and the run record to
+   `test-results/gpu-farm/<job>.json`: machine, GPU, driver, ref, sha, exit code, duration and `vendor` (below). The
+   `gpu/...` branch is then deleted.
+5. **The exit code is the job's.** `gpu-run` and `with-build-lock` end by setting `process.exitCode` and letting Node
+   drain (`exitWith` in `scripts/gpu-farm/config.mjs`), never with `process.exit()` right after a broker call. On
+   Windows, Node aborted there with `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING) ... src\win\async.c` and
+   exit 127 even when the job exited 0 (12 of 12 runs in the repro). A signal still exits 130.
+
+### The vendor a job runs on
+
+A farm job runs on exactly the vendor its commit's `vendor.lock.json` names, or it fails.
+- The runner restores `src/vendor` and `public/{avatar,vehicle,animal}-assets` with `tools/fetch-vendor.mjs` whenever
+  the lock's hash differs from the last restore. If that fails, the job fails with `vendor.lock.json of <sha> cannot be
+  restored`. It never runs on the vendor an earlier job left behind. W0 did exactly that on Mint: its lock pinned a
+  GameSystems commit without the `world-layout` extension its sync config wanted, so the HIGH run used stale assets.
+- The fix on the lane side is always the same: push GameSystems, run `npm run sync`, and commit `vendor.lock.json`.
+- A snapshot that carries `src/vendor` (your live sync) still wins for `src/vendor`; the public assets come from the
+  lock.
+- Every record has `vendor`:
+  - `lockSha256`: the sha256 of `vendor.lock.json`.
+  - `gameSystems`, `creatureKit`, `characterCreator`: the locked commits.
+  - `srcVendor`: `lane` (the snapshot's own `src/vendor`), `lock`, or `checkout` (a run on this PC).
+  - `restored`: whether the runner restored the vendor for this job.
+
+### The build lock is first come, first served
+
+Every waiter for a machine's `.build-lock` takes a numbered ticket in `<lock root>/.build-lock-queue/`, and only the
+lowest live ticket may take the lock. The ticket is dropped once the lock is held, so a lane that releases and asks
+again (a chain of benches or smokes) queues behind everyone already waiting.
+- **Who queues:** `with-build-lock`, `acquirePatiently` (a7f-lock), `gpu-run`'s "this PC first" try and every farm
+  runner all go through `scripts/build-lock.mjs`.
+- **Reaping:** a ticket whose process died, or whose waiter stopped refreshing it for 60 s, is reaped.
+- **Wake-up:** the waiter whose turn it is checks every 100 ms and also wakes when the lock directory changes.
+- **Older code:** a process still running code from before the queue (a lane started earlier, or a worktree on an
+  older commit) does not take a ticket. It can still grab a free lock out of turn until it exits or the worktree is
+  rebased.
+- **Unchanged:** the lock directory, the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
+  hold rule.
+
+Every run records its job id, machine and GPU, local runs included. **Look at the screenshots** in the copied
+`test-results/` as usual.
+
+### Commands that can leave this PC
+
+| Command | Notes |
+|---|---|
+| `node scripts/<name>.mjs [args]` | Any repo script at the job's commit, except `*.local.mjs`, the lock wrappers and the farm itself. |
+| `npx vite build [args]`, `npm run build` | The runner restores vendor first, so the build skips `prebuild`'s live sync. |
+| `npm run <script>` | Only when `package.json` maps it to one of the two shapes above. |
+| `a && b` (quote the `&&` for your shell) | Up to 4 steps in one job, on one machine, under one lock hold. |
+
+Arguments must match `[\w@%+=:,./-]*`, with no `..` and no absolute paths. Environment variables named `OPENCITY_*`,
+`VITE_*`, `A7x_*`, `C9_*` and `B<n>_*` go with the job; the lock and farm variables do not. Anything else, such as
+`bash scripts/a7g-bench.sh` or PowerShell, runs here under the lock exactly as before.
+
+If a smoke reads `dist/` and the runner has no build for this commit yet, the runner builds it first. To run a smoke on
+the build you just made, put both in one job: `-- npx vite build '&&' node scripts/x-smoke.mjs`.
+
+### GameSystems Blender jobs (renders)
+
+GameSystems lanes (the car work: `scripts/carkit_build.py`, `scripts/car_*.py`, `scripts/bpy/...`) use the same
+client from their GameSystems checkout:
+
+```bash
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=m0 -- C:/Tools/Blender/blender.exe --factory-startup -b \
+  --python scripts/carkit_build.py -- --vehicle p1_sedan --stage full --out renders/carkit/m0
+```
+
+`OPENCITY_GPU_FARM=1` with OpenCity's `with-build-lock.mjs` works too, including with an absolute `--python` path into
+a GameSystems worktree. The checkout that holds the script is the one that gets snapshotted, and absolute paths inside
+it become relative. What happens:
+
+- **Snapshot.** The GameSystems working tree is pushed to GameSystems' origin as `gpu/<lane>/<job>`, then deleted
+  after the job (GameSystems has no CI to trigger).
+- **Where it runs.** A runner that has Blender claims it. Today that is the RTX 5090; Mint has no Blender, and this PC
+  runs it locally when its lock is free.
+  - The runner keeps a second checkout next to the first (`<checkout>-gamesystems`), with no npm or vendor step.
+  - It takes the same build lock and runs `blender --factory-startup -b [file.blend] --python-exit-code 1 --python
+    <script> -- <args>`, capped at 15 min per step.
+  - carkit picks OptiX itself.
+  - Blender resolves a plain relative output path against the drive root, not its working directory. The runner
+    therefore passes the script, the `.blend` and every argument under a result root (`--out renders/x`,
+    `--out=tests/out/x`) as absolute paths in its checkout. Lanes keep writing relative paths.
+- **The lock.** It is still OpenCity's lock: `OPENCITY_LOCK_ROOT` if set, else the OpenCity checkout that holds
+  `gpu-run.mjs`.
+- **Results** come back under `renders/` and `tests/out/` in the lane's checkout. Both are gitignored there.
+  - The job record and log go to `tests/out/gpu-farm/<job>.{json,log}`.
+  - Other files the script changed (e.g. `export/vehicles/*.glb`) come back under `tests/out/gpu-farm/<job>/extra/`,
+    never over the lane's sources.
+
+The allow-list for GameSystems is Blender only:
+
+| Part | Allowed |
+|---|---|
+| executable | `blender` or `blender.exe`, at any path. The runner uses its own install: `blender` in its config, else `C:\Tools\Blender\blender.exe`, else `blender` on PATH. |
+| options before `--` | `--factory-startup`, `-b`/`--background`, `-noaudio`, `--python-exit-code N`, one optional `<path>.blend` in the repo, and exactly one `--python`/`-P` script under `scripts/` or `tools/blender/` (`.py`). |
+| refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
+| after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
+
+### Pinning, and benchmarks that must not mix GPUs
+
+| Option | Effect |
+|---|---|
+| `--machine=DESKTOP-N09QOSU` | Run on that machine only. This PC's hostname means here. |
+| `--gpu-class=5090` | Run on a GPU whose name contains the text (`3080ti`, `5090`, `7900xtx`). |
+| `--same-machine-as=<job>` | Run on the machine that ran an earlier job. Use it for before/after and A/B pairs. |
+| `--any-machine` | Let a bench go anywhere. |
+| `--local` / `--remote` | Never leave this PC / never run here. |
+| `OPENCITY_GPU_FARM_MACHINE`, `OPENCITY_GPU_FARM_GPU_CLASS` | The same pins from the environment, for wrapper scripts. |
+| `--tier=HIGH` | Declares the heaviest quality tier the command renders, when its arguments do not say it. |
+
+**Quality tiers and runner caps.** A runner whose config sets `maxTier` (`MINIMAL`, `LOW`, `MEDIUM` or `HIGH`) never
+gets a job above that tier.
+- **Where the tier comes from.** The broker reads it from the job's arguments: `--tier=`, `--tiers=a,b` (the heaviest
+  one counts) or `--quality=`. A `--tier=` given to `gpu-run` can raise it, never lower it.
+- **No tier named.** A job that names no tier is not routed by tier. If a smoke runs HIGH by default, pass `--tiers`
+  or `gpu-run --tier=HIGH`.
+- **No runner fits.** `gpu-run` prints which runners are capped below the job. If no live runner can take the job, it
+  says `nowhere to run` and exits 2.
+
+**Runners without a browser.** A runner whose config sets `"browser": false` takes no job that opens Chrome, that is,
+no job with a `node` step (every smoke and bench is one). It still takes builds (`vite` steps) and Blender jobs.
+- **Pinned jobs still go.** A job pinned with `--machine=<that runner>` runs there anyway. This is how a runner
+  earns its browser jobs back: run the qualifying smokes pinned to it, then drop the flag.
+- **Routing.** `gpu-run` leaves such a runner out when it picks where a browser job can go, the same way it leaves out
+  a runner capped below the job's tier.
+
+**Benches stay on this PC by default.** A command matching `bench|soak|scratch-ab|-ab-|profile` is pinned to this PC,
+so new numbers stay comparable with the 3080 Ti history. Any A/B or before/after pair must run on one machine. Either
+put both halves in one job (`build A && bench A && build B && bench B`), or run the second half with
+`--same-machine-as=<first job id>`. All three GPUs may bench (`--machine=` or `--gpu-class=` moves a bench off this
+PC), but never compare numbers from two GPUs.
+
+Each `test-results/gpu-farm/<job>.json` records where a run happened: `machine`, `gpu` (the runner's label), and
+`renderers`, the WebGL renderer strings Chrome logged. A bench measured whatever is in `renderers`. If the label's
+model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WARNING and sets
+`rendererMismatch: true`. That is how a runner that silently fell back to another GPU shows up.
+
+## Machines
+
+| Machine | GPU | Role |
+|---|---|---|
+| This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
+| DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
+| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+
+**Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
+--enable-features=Vulkan`; Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
+Two things here are not obvious:
+- **Headless Chrome on ANGLE GL/EGL ignores `DRI_PRIME` and `--render-node-override`.** It always picks the Ryzen
+  iGPU (`raphael_mendocino`).
+- **Bonsai, the local llama.cpp model, is stopped (2026-12-05) to free the XTX.** Its supervisor
+  (`aicc-llamacpp-supervisor`, a `systemd --user` unit that loads Bonsai onto the XTX on demand) is disabled.
+  - Bring it back with `systemctl --user enable --now aicc-llamacpp-supervisor.service`.
+  - The runner then yields while Bonsai holds VRAM (`yield.baselineMb` is the idle XTX, about 30 MB; `vramMb` 4000).
+  - Ollama still runs and loads its models on demand; the runner yields to it the same way.
+
+The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
+functional smokes only.
+
+**Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
+`Runtime.callFunctionOn timed out`:
+- **What crashed.** The third of four back-to-back HIGH page loads in one tab crashed Chrome's renderer process
+  (SIGSEGV, core dumped, 15:55 UTC), about a minute into the run.
+- **Why it hung.** Puppeteer then waited out its 180 s protocol timeout on the dead page.
+- **What it was not.** The GPU process survived, the kernel logged no amdgpu reset or ring timeout, and nothing lost
+  its context.
+- **The likely cause.** Memory pressure on Mint's 15 GB of RAM: available memory fell from 10.4 to 4.8 GB during the
+  run, with 1.2 of 2 GB swap in use.
+- **The 5090 is fine.** The same job passed there.
+
+So HIGH runs go to the 5090 and this PC. Smokes that reload one tab many times at HIGH should open a fresh page per
+run, and fail fast on the page's `error` event instead of waiting for the protocol timeout.
+
+**Mint is off browser jobs (`"browser": false`, 2026-12-05).** Its renderer crashed at every tier, not just HIGH: six
+SIGSEGVs that day, all at the same address in Chrome with the same fault, MINIMAL and LOW jobs among them. The address
+is one deliberate crash site, which is how Chrome's renderer kills itself when an allocation fails. Mint's root disk
+was 97 % full and swap was in heavy use, which fits. Flaky crashes cost the lanes more than a third GPU saves, so Mint
+keeps builds and non-browser jobs only. It gets browser jobs back after 10 back-to-back MEDIUM smokes pass pinned to
+it (`--machine=Mint2026`).
+
+**What a runner does about memory and disk.**
+- **A temp folder per job.** Each job gets `TMPDIR` (and `TMP`, `TEMP`) set to `<tmpDir>/job-tmp/<job id>`, so
+  Puppeteer's Chrome profile, cache and crash dumps land there. The folder is deleted when the job ends, and the whole
+  `job-tmp` folder is cleared when the runner starts, which catches what a killed job left. Puppeteer already passes
+  `--disable-dev-shm-usage`.
+- **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
+  `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
+  crash next to plenty of free RAM is something else.
+
+The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
+`chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to
+change.
+
+## Pieces
+
+| File | What it does |
+|---|---|
+| `scripts/gpu-run.mjs` | The client: local-first, then snapshot, push, queue, stream, copy back, record. |
+| `scripts/gpu-farm/broker.mjs` | The queue: HTTP on port 47710 on this PC. State in `~/.opencity/gpu-farm/broker/state.json`; logs and result files spool there until the client copies them. |
+| `scripts/gpu-farm/runner.mjs` | Claims a job, fetches the ref from GitHub, checks the sha, restores vendor and `node_modules` when their locks change, takes this machine's build lock, runs the steps, uploads `test-results/`. |
+| `scripts/gpu-farm/supervise.mjs` | Keeps one runner alive. Fast-forwards the runner clone to `origin/master` before each start; a runner exits 75 when its own code changed upstream. |
+| `scripts/gpu-farm/core.mjs` | The repos table, allow-list, queue, pinning, result-path and GPU-yield logic (`tests/gpu-farm.test.js`). |
+| `scripts/gpu-farm/config.mjs` | Per-user config, `~/.opencity/gpu-farm.json`. |
+
+**The queue.** A job is `pending`, then `claimed` (fenced by a random claim token), then `done` or `failed`. A job
+can also be `cancelled` or `local` (a run on this PC, recorded so `--same-machine-as` can point at it).
+- A plain cancel only takes a pending job; that is the "this PC came free first" race.
+- `POST /jobs/<id>/cancel?running=1` also cancels a claimed job by voiding its claim token. The runner's next log
+  flush (every 1.5 s) gets 409, and it kills the step tree and skips the upload.
+- The broker also cancels a job whose client has not polled for 2 minutes. Claims are atomic because one broker process owns the table. A claimed job whose runner is silent for 90 s goes
+back to pending once; the second time it fails. Finished jobs are forgotten after 24 h.
+
+The Pi's agent-db task queue was the first choice for the backbone. Its credentials were rotated and no new tokens may
+be made, so the broker runs on the machine where the lanes and their results already are. The transport is plain HTTP
+on the LAN; nothing goes through Forgejo or the Pi's storage.
+
+**GPU back-off.** Before claiming, an idle runner checks its GPU. On NVIDIA it uses `nvidia-smi` compute apps and
+utilisation. On AMD it reads amdgpu sysfs: `mem_info_vram_used` above `yield.baselineMb`, and `gpu_busy_percent`.
+If another program holds at least `yield.vramMb` or the GPU is at least `yield.util` % busy, the runner reports
+`yielding` and claims nothing. It claims again only after `yield.quietSeconds` of continuous quiet. The voice lane is
+never asked for anything. A job that is already running is not interrupted; it is capped at 15 min per step.
+
+## Configuration (`~/.opencity/gpu-farm.json`, per machine, never in the repo)
+
+```jsonc
+// this PC: nothing needed (the broker listens on 0.0.0.0:47710, clients use 127.0.0.1)
+// a runner:
+{
+  "broker": "http://<broker-pc-lan-ip>:47710",
+  "checkout": "<a folder for the job checkout>",
+  "chrome": "<chrome or chromium binary>",
+  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],   // Linux only
+  "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
+  "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
+  "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
+  "nice": 10,
+  "maxTier": "MEDIUM",                                                // optional: heaviest quality tier this runner takes
+  "browser": false,                                                   // optional: no Chrome jobs unless pinned here
+  "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
+  "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
+  "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
+  "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
+}
+```
+
+`OPENCITY_GPU_FARM_URL`, `OPENCITY_GPU_FARM_SECRET` and `OPENCITY_GPU_FARM_CONFIG` override the file.
+
+## Start and stop
+
+**Broker (this PC).** `gpu-run` starts it detached if nothing answers on 127.0.0.1:47710.
+- Parallel clients agree through `~/.opencity/gpu-farm/broker/start.lock`, created exclusively. One client starts the
+  broker, and the others wait up to 30 s for it to answer. The lock is stale once its client has died or after 20 s.
+- To start it by hand so it outlives the shell:
+
+```powershell
+Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
+  CommandLine = 'cmd.exe /d /c ""C:\Program Files\nodejs\node.exe" C:\Devstuff\GameDev\OpenCity\scripts\gpu-farm\broker.mjs >> %USERPROFILE%\.opencity\gpu-farm\broker.log 2>&1"'
+  CurrentDirectory = 'C:\Devstuff\GameDev\OpenCity' }
+```
+
+To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
+`curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the
+last 50 jobs.
+
+**Which runners are live.** A runner is live when the broker heard from it in the last 30 s, either asking for work or
+heartbeating the job it runs (then `busy` names that job). Until 2026-12-05 only asking for work counted, so the 5090
+dropped off `/runners` during every long bench and `gpu-run` said `no matching runner is live` while it was working.
+Known runners are kept in `state.json`, so a restarted broker still knows which ones should come back.
+
+**When a runner goes quiet.** After 2 min of silence:
+- **The broker alerts once.** It writes a line to `broker.log` and sends a `warn` with event `gpu-farm.runner.lost` to
+  the central log store through the logger skill's client. When the runner returns it sends an `info` with event
+  `gpu-farm.runner.back`.
+  - The client is `alertLogger` in the broker's config, `OPENCITY_GPU_FARM_LOGGER`, or
+    `~/.claude/skills/logger/log.js`.
+  - It reads `PIAPI_URL` and `PIAPI_TOKEN` from the environment and runs with fixed arguments, never through a shell.
+- **`gpu-run` warns.** It prints `warning: runner <name> ... not heard from for N min` before it routes a job.
+
+**Runners.**
+
+| Machine | Starts at login | Start now | Stop |
+|---|---|---|---|
+| DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
+| Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
+
+Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
+
+**The supervisor is single-instance.** It touches `~/.opencity/gpu-farm/supervisor.alive` every 30 s. A second copy
+exits at once while the pid in `supervisor.pid` runs and that file is under 90 s old. So the watchdog task can start
+it every few minutes: it brings back a supervisor that died, and does nothing while one runs. `STOP` still wins: a
+supervisor that finds it exits, and the watchdog's next start exits too until `STOP` is deleted.
+
+To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.opencity/gpu-farm.json`, and start
+`scripts/gpu-farm/supervise.mjs` the same way.
+
+## Security model
+
+- **The queue never carries a shell string.** A job is argv, checked against the allow-list by the client, again by
+  the broker, and again by the runner before anything runs. Runners spawn without a shell. The only code a runner
+  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names. It
+  fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
+  the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
+  always starts with `--factory-startup`, so no local add-ons or startup files run.
+- **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
+  variables** are limited to the prefixes listed under "Commands that can leave this PC".
+- **Broker access.** Submitting, cancelling and downloading results are loopback-only, so only processes on this PC
+  can queue work. Runner calls are accepted only from private and tailnet addresses. Every runner write (log, file,
+  done) needs the claim token of a job that runner currently holds. With `secret` in the config, every call must
+  also send `x-farm-secret`.
+- **Results** are written only under the repo's result roots in the requesting checkout: `test-results/` for
+  OpenCity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
+  those roots is dropped by both the broker and the client.
+- **The repo** holds no IPs, user names or secrets; those live in each machine's `~/.opencity/gpu-farm.json`.
+  Snapshot branches are public, like the rest of the repo, and are deleted when their job ends. CI ignores `gpu/**`.
+  Files that look like secrets are never snapshotted.

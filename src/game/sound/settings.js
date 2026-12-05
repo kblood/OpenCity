@@ -11,7 +11,7 @@ export function mountSoundSettings(audio) {
   const refresh = () => mute.setAttribute('aria-pressed', String(audio.getSettings().muted));
   mute.addEventListener('click', () => { audio.toggleMute(); refresh(); });
   const labels = { master: 'Master', sfx: 'Effects', vehicles: 'Vehicles', weapons: 'Weapons',
-    ambience: 'Ambience', ui: 'Interface', voice: 'Voices' };
+    ambience: 'Ambience', ui: 'Interface', voice: 'Voices', radio: 'Radio' };
   const { levels } = audio.getSettings();
   for (const [bus, name] of Object.entries(labels)) {
     const label = document.createElement('label');

@@ -103,6 +103,7 @@ With a standard gamepad, use the left stick to move or steer and the right stick
 | R while driving | Same as S (brake, then reverse) |
 | Space while driving | Handbrake |
 | Hold C while seated | Look back, then return to the previous view on release |
+| , (comma) / . (period) while driving | Previous / next radio station (the last step turns the radio off). Each car remembers its station. |
 | K / L | Quick-save / quick-load this city seed |
 | O | Open contacts, save to the active slot, or open the map |
 | J | Start or retry a mission, use shops and ATMs, or interact at Wren Flat |
