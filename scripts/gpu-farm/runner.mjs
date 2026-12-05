@@ -238,8 +238,18 @@ async function runJob(job) {
       if (lost) throw new Error('claim lost');
       if (step.kind === 'blender') {
         const [script, ...args] = step.argv;
-        exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [step.blend] : []), '--python-exit-code', '1',
-          '--python', script, '--', ...args], { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+        // Blender resolves a plain relative output path against the drive root, not its cwd, so the script, the .blend and
+        // every result-root argument (`renders/x`, `--out=tests/out/x`) become absolute paths inside this checkout.
+        const inWork = rel => join(work, rel);
+        const rooted = arg => {
+          const at = arg.startsWith('--') ? arg.indexOf('=') + 1 : 0;
+          const value = arg.slice(at);
+          return (at || !arg.startsWith('-')) && info.results.some(root => value === root || value.startsWith(`${root}/`))
+            ? arg.slice(0, at) + inWork(value) : arg;
+        };
+        exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [inWork(step.blend)] : []), '--python-exit-code', '1',
+          '--python', inWork(script), '--', ...args.map(rooted)],
+          { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];

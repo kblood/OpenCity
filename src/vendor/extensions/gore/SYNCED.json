@@ -1,0 +1,19 @@
+{
+  "source": "GameSystems/extensions/gore",
+  "gameSystemsCommit": "981078444afb9fce05610bec449f68fb665563c2",
+  "extensionCommit": "f748a010c9bfbcb5a1a14dfe7bce7048d2c4d4f0",
+  "files": {
+    "LICENSE-NOTES.md": "3eb06f18a90fa100313553eb7bf9f223c29677674d7ddab22b20a459e090efa3",
+    "assemble.js": "d250f0e28dd6e1ae8f2dea629fcbf1a9d292b00f13ebc8108466b7883496e878",
+    "bake_format.js": "753de89cbce0ffc5cbe81c66c686ce59553c7614bb3386a404c6c72e409626f0",
+    "character.js": "9360f1a4f237622221c93ea986925c219b77b3aa4b01b0e125dda80a3da9253c",
+    "config.js": "653b00f1dc2834d51254d6fb1794a03b5c795c057c15b25cc08d071242b9181d",
+    "damage.js": "e3ef456118cd2aea8b701e9945f83d0b42c28f641b10ce4b788773b92c712011",
+    "effects.js": "6eb82af3f290b82874e587eabc112f825a9b534eb2e337275579047c22c125fd",
+    "index.js": "9d0b786617589f83bc64cbf999e31d3d50b02b67dfd5935cb9c64e6073f333f5",
+    "insides.js": "396796ea25a35d9812e3a110a5a1c602fc3465fb9e752cbd2c3bac7f79502709",
+    "materials.js": "692282e2cba42820aa0c6de33fe0a4cf38279e7df0b0dba815af6c2ba323eca3",
+    "regions.js": "5454e67ae292985de48766acedf9e8679171ed172a664dd3a8ec6fe00aa035b7",
+    "seams.js": "c727cf3e6cd2e21038841f77ec644ab1ccf8a36e72d1353778d1610191c8a743"
+  }
+}

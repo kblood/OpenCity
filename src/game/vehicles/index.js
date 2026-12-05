@@ -707,7 +707,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function isParkedTarget(car, loadedOnly) {
-    if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || car.id === ownedId ||
+    if (!car?.state || car.mission || car.ambient || car.kept || car.driver || car.id === ownCar || car.id === ownedId ||
         interaction.id === car.id || carjack.state?.id === car.id) return false;
     const { state } = car;
     if (loadedOnly && city.isLoaded?.({ x: state.position[0], z: state.position[2] }) === false) return false;
@@ -1267,6 +1267,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (lookup.get(actor.id)?.ambient && carjack.state?.id !== actor.id) core.setControls(actor.id, controls);
     },
     fuelPort: id => createVehicleFuelPort(core, id),
+    /** B10: a car's fuel store and refuelling it. The vehicle core refuses unless the engine is off, the car stands and the fuel flap is open. */
+    fuel: {
+      state(id) { const fuel = core.state(id).fuel; return { amountL: fuel.amountL, capacityL: fuel.capacityL, kind: fuel.kind }; },
+      refill: (id, liters, kind) => core.refuel(id, liters, kind),
+      /** Why the car cannot be refuelled right now ('engine-on', 'moving', 'flap-closed'), or null when it can. */
+      blocked(id) {
+        const s = core.state(id), flap = core.definition(id).fuelFlap;
+        if (s.running) return 'engine-on';
+        if (Math.abs(s.speed) > 0.1) return 'moving';
+        return flap !== null && flap !== undefined && s.parts[flap].fraction < 0.8 ? 'flap-closed' : null;
+      },
+    },
     trace(from, to) {
       let hit = null;
       for (const car of cars) hit = nearestHit(hit, traceVehicle(from, to, car.state));
@@ -1274,6 +1286,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     },
     damage,
     damageBodies,
+    /** C15 water: visits every car that has a physics body now: (id, body handle, model dynamics: centerM, chassisSizeM, ...). */
+    forEachBody(visit) {
+      for (const car of cars) {
+        const handle = lookup.has(car.id) && dynamics.body(car.id);
+        if (handle) visit(car.id, handle, vehicleModel(car.modelId).definition.dynamics);
+      }
+    },
+    /** C15 water: water in the engine intake stops the engine (and keeps it stopped while it stays under). */
+    stall(id, reason = 'water') { if (lookup.has(id) && core.state(id).running) core.stop(id, reason); },
     wreck(id, point) { return damage(id, { point, localPoint: [0, 1, 2], normal: [0, 1, 0] }, 1, { destroy: true }); },
     impulse(id, impulse, point) {
       const car = lookup.get(id);
@@ -1405,6 +1426,46 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       forget(car);
       invalidate();
       return '';
+    },
+    // B9 garages: the player owns several cars. `kept` cars are theirs (stored, displayed or out): ambient crime and the parked
+    // refill leave them alone. `ownedId` stays C8's one registered car (the one the shops and the bay mean).
+    keep(id, kept = true) {
+      const car = lookup.get(id);
+      if (!car) return false;
+      car.kept = Boolean(kept);
+      return true;
+    },
+    setOwned(id) {
+      if (id != null && !lookup.has(id)) return false;
+      ownedId = id ?? undefined;
+      return true;
+    },
+    /** A kept car at a garage slot or a valet drop. Null when another car stands within 3 m. */
+    spawnOwned(position, { modelId, paint, yaw = Math.PI }) {
+      if (cars.some(({ state }) => Math.hypot(state.position[0] - position[0], state.position[2] - position[2]) < 3)) return null;
+      let id;
+      do id = `aster-${++serial}`; while (lookup.has(id));
+      const car = { id, position, yaw, modelId, paint, kept: true };
+      addCar(car, 'low');
+      lookup.set(id, car);
+      cars.push(car);
+      invalidate();
+      return id;
+    },
+    /** Can the player keep the car they drive (not a mission, traffic or service vehicle)? */
+    storable() {
+      const car = lookup.get(interaction.id);
+      return Boolean(car && !car.mission && !car.ambient && !serviceForVehicle(car.id));
+    },
+    /** B9: a provider saved with the driving checkpoint (committed after the cars are back). */
+    registerCheckpoint: (name, provider, empty) => checkpoint.register(name, provider, empty),
+    /** Removes an empty, stopped kept car (a stored car leaving the display radius). */
+    despawnKept(id) {
+      const car = lookup.get(id);
+      if (!car?.kept || interaction.id === id || !stopped(car.state) || Object.keys(car.state.occupants).length) return false;
+      forget(car);
+      invalidate();
+      return true;
     },
     /**
      * Police extraction (B1): the arresting officer walks from `from` (a world point, or 4 m out from the door) to the

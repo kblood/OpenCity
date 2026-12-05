@@ -1,0 +1,122 @@
+import { loadVehicleDefinition } from '../../vendor/extensions/vehicle/index.js';
+import aster from '../../vendor/vehicles/aster_sedan.vehicle.json' with { type: 'json' };
+import asterSeats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
+import vireo from '../../vendor/vehicles/vireo_coupe.vehicle.json' with { type: 'json' };
+import vireoSeats from '../../vendor/vehicles/vireo_coupe.seats.json' with { type: 'json' };
+import mote from '../../vendor/vehicles/mote_hatch.vehicle.json' with { type: 'json' };
+import moteSeats from '../../vendor/vehicles/mote_hatch.seats.json' with { type: 'json' };
+import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 'json' };
+import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
+import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
+import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
+import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
+import { SERVICES } from '../emergency/config.js';
+
+export const DEFAULT_MODEL = 'aster_sedan';
+const POLICE_MODEL = 'halden_suv';
+const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
+export const trafficPaint = actor => SERVICES[actor.role]?.paint ??
+  (actor.role === 'civilian' ? PAINT[Math.floor(actor.paint * PAINT.length)] : '#27364f');
+// The traffic paint roll that reproduces a parked car's paint, so a car taken from the kerb keeps its colour.
+export const paintRoll = paint => PAINT.indexOf(paint) < 0 ? 0.5 : (PAINT.indexOf(paint) + 0.5) / PAINT.length;
+export const parkingPaints = random => PAINT.map(paint => ({ paint, order: random() }))
+  .sort((a, b) => a.order - b.order).map(({ paint }) => paint);
+
+const models = [
+  [aster, asterSeats, 'Aster Sedan'],
+  [vireo, vireoSeats, 'Vireo Coupé'],
+  [mote, moteSeats, 'Mote Hatch'],
+  [halden, haldenSeats, 'Halden SUV'],
+  [tolvan, tolvanSeats, 'Tolvan Box Truck'],
+];
+
+// Traffic driving profiles: body length for gaps and stop lines, IDM car-following, pure-pursuit geometry and MOBIL
+// politeness. The truck accelerates and brakes gently, keeps a longer time gap, looks further ahead through turns
+// (its 4.2 m wheelbase cuts corners with a short look-ahead) and changes lanes reluctantly.
+const TRAFFIC_PROFILES = {
+  tolvan_box: { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
+    idm: Object.freeze({ timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 }) },
+};
+// Fuel leak points that differ from the car layout (the truck's tank hangs on the right frame rail).
+const LEAKS = { tolvan_box: [0.8, 0.42, 0.55] };
+
+const catalog = new Map(models.map(([raw, layout, label]) => {
+  const definition = loadVehicleDefinition(raw, layout);
+  const seats = definition.seats.seats;
+  const driver = seats.find(seat => seat.id === 'driver');
+  const passenger = seats.find(seat => seat.door !== driver.door && !seat.requiresFrontSeatFolded &&
+    definition.parts[seat.door].side !== definition.parts[driver.door].side);
+  const [width, height, length] = definition.dimensionsM;
+  const hood = Object.keys(definition.parts).find(id => definition.parts[id].kind === 'hood');
+  const [hoodX, hoodY] = raw.parts[hood].pivot;
+  return [definition.id, {
+    definition, label, seats, driver, passenger,
+    doors: Object.keys(definition.parts).filter(id => definition.parts[id].kind === 'door'),
+    anchors: Object.fromEntries(Object.entries(definition.parts).map(([id, part]) => {
+      const pivot = raw.parts[id].pivot;
+      const seat = seats.find(seat => seat.door === id);
+      // Long-overhang bodies (the truck's box) put the rear opening behind the bounding-box midpoint.
+      const point = seat?.entry ?? (part.side === 'front' ? [0, 0, Math.max(length / 2, pivot[2] + 0.2) + 0.4] :
+        part.side === 'rear' ? [0, 0, Math.min(-length / 2, pivot[2] - 0.2) - 0.4] :
+          [Math.sign(pivot[0]) * (width / 2 + 0.4), 0, pivot[2]]);
+      return [id, point];
+    })),
+    engine: [hoodX, hoodY - (definition.schema === 1 ? 0.10 : 0.08), length * 0.31],
+    leak: LEAKS[definition.id] ?? (definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30]),
+    traffic: Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 1, ...TRAFFIC_PROFILES[definition.id] }),
+    roofHeight: definition.schema === 1 ? 1.53 : height,
+    // Chase camera: cars use the default boom; long or tall bodies (the truck) pull it back and up to keep the road visible.
+    chase: Object.freeze({ boom: length > 5.5 ? length / 4.1 : 1, lift: height > 2.2 ? (height - 1.6) * 1.15 : 0 }),
+  }];
+}));
+
+const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17], ['tolvan_box', 6]];
+const DISTRICT_TRAFFIC = {
+  suburbs: [['mote_hatch', 40], ['aster_sedan', 31], ['halden_suv', 25], ['tolvan_box', 4]],
+  docks: [['tolvan_box', 56], ['halden_suv', 22], ['aster_sedan', 13], ['mote_hatch', 9]],
+  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['aster_sedan', 20], ['mote_hatch', 15]],
+  park: [['mote_hatch', 43], ['vireo_coupe', 23], ['aster_sedan', 22], ['halden_suv', 12]],
+  highway: [['aster_sedan', 26], ['vireo_coupe', 20], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 10]],
+};
+export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21], ['tolvan_box', 7]];
+
+export function chooseModel(table, roll) {
+  let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);
+  for (const [id, weight] of table) {
+    remaining -= weight;
+    if (remaining < 0) return id;
+  }
+  return table.at(-1)[0];
+}
+
+export function vehicleModel(id = DEFAULT_MODEL) {
+  const model = catalog.get(id);
+  if (!model) throw new RangeError(`Unknown vehicle model: ${id}`);
+  return model;
+}
+
+export const trafficProfile = actor => vehicleModel(trafficModel(actor)).traffic;
+
+/**
+ * The rear seat a civilian traffic car carries a third occupant in (B1), or null. Fixtures set actor.rear; otherwise
+ * about 40% of the four-door cars that carry a front passenger also carry someone behind the driver. Models whose rear
+ * seats are reached through a front door (the Vireo and Mote fold) and the cab-only truck never do. Fixed per car (a
+ * hash of its serial, so it draws nothing from the traffic random stream).
+ */
+export function trafficRear(actor) {
+  if (actor.rear !== undefined) return actor.rear;
+  if (actor.role !== 'civilian' || !actor.passenger) return null;
+  const model = vehicleModel(trafficModel(actor));
+  const seat = model.seats.find(seat => seat.id.startsWith('rear') && !seat.requiresFrontSeatFolded &&
+    seat.door !== model.driver.door && model.definition.parts[seat.door].side === model.definition.parts[model.driver.door].side);
+  const serial = Number(actor.id.slice('traffic-'.length)) || 0;
+  return seat && (Math.imul(serial ^ 0x5bd1e995, 0x27d4eb2d) >>> 0) / 2 ** 32 < 0.4 ? seat.id : null;
+}
+
+export function trafficModel(actor) {
+  if (actor.modelId) return actor.modelId;
+  if (SERVICES[actor.role]) return actor.modelId = SERVICES[actor.role].modelId;
+  const serial = Number(actor.id.slice('traffic-'.length));
+  const roll = (Math.imul(serial, 0x9e3779b1) >>> 0) / 2 ** 32;
+  return actor.modelId = actor.role === 'civilian' ? chooseModel(DISTRICT_TRAFFIC[actor.district] ?? TRAFFIC, roll) : POLICE_MODEL;
+}

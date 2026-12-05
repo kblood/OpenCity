@@ -1,0 +1,130 @@
+{
+  "sampleProvenance": {
+    "repository": "GameSystems",
+    "revision": "e91df5d4a78dd4e86580943f6adcf8d27504dd6c",
+    "license": "MIT/CC0, as documented in GameSystems/audio/README.md",
+    "samples": [
+      {
+        "file": "ogg/contact_concrete_hard_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_concrete_hard_01.ogg",
+        "sha256": "b7f7c133e036c4c92dcc3de06564e06e331f5d44c31d91c59d7a2614477ff98f"
+      },
+      {
+        "file": "ogg/contact_concrete_light_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_concrete_light_01.ogg",
+        "sha256": "8134ad1dfefe62461cb3b361d0d1e43e1d094064b7ef83941c336c21804c7b35"
+      },
+      {
+        "file": "ogg/contact_concrete_medium_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_concrete_medium_01.ogg",
+        "sha256": "15d413fd88c11b64c594bae1baafc1fc7ae0b21778dd64dd634afa0c6326a13b"
+      },
+      {
+        "file": "ogg/contact_metal_hard_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_metal_hard_01.ogg",
+        "sha256": "f5960791565ca73df6368f7737d7515b29357636f61db63aee4f0d3ea771c98c"
+      },
+      {
+        "file": "ogg/contact_metal_light_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_metal_light_01.ogg",
+        "sha256": "a936a9a11157ef38e3c31f75aaebbe136de8c5ac58b8956bc7434514966aac0e"
+      },
+      {
+        "file": "ogg/contact_metal_medium_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_metal_medium_01.ogg",
+        "sha256": "3384b2be056750be8236229e6161c39739a123b20dec648a7f752a02c9830261"
+      },
+      {
+        "file": "ogg/contact_wood_light_01.ogg",
+        "source": "GameSystems/audio/ogg/contact_wood_light_01.ogg",
+        "sha256": "8f311eb5c4aa9b3756197161855c0aa14603edacaccd0d7740ba0541a861c7e4"
+      },
+      {
+        "file": "ogg/door_hinge_creak_01.ogg",
+        "source": "GameSystems/audio/ogg/door_hinge_creak_01.ogg",
+        "sha256": "0bd66ab4940ed8fd96074debfc9a5ae29b75c85d3004d998d5c8f113da33ba16"
+      },
+      {
+        "file": "ogg/footstep_concrete_01.ogg",
+        "source": "GameSystems/audio/ogg/footstep_concrete_01.ogg",
+        "sha256": "c4a8c2bfcf3466f113efcbb72727fbfc1ee31c3b576730db5691b2c501c25a11"
+      },
+      {
+        "file": "ogg/footstep_grass_01.ogg",
+        "source": "GameSystems/audio/ogg/footstep_grass_01.ogg",
+        "sha256": "036e70807cc5c72c40296916a17e2858e203d21bd4cf8b36c0a5b4b72769667d"
+      },
+      {
+        "file": "ogg/footstep_metal_01.ogg",
+        "source": "GameSystems/audio/ogg/footstep_metal_01.ogg",
+        "sha256": "f814ff968477501cadc547d0e5bbea87c9b1036e30c8f74bd61cced30ec2b745"
+      },
+      {
+        "file": "ogg/footstep_wood_01.ogg",
+        "source": "GameSystems/audio/ogg/footstep_wood_01.ogg",
+        "sha256": "f5daf569f535563be5eaa83304156df1422730aecc5faabb41daac331fc45552"
+      },
+      {
+        "file": "ogg/glass_shatter_large_01.ogg",
+        "source": "GameSystems/audio/ogg/glass_shatter_large_01.ogg",
+        "sha256": "cb9525ae9759a6aa1baeaab2ac237136180bdae3135450af2be16c952f22ff8c"
+      },
+      {
+        "file": "ogg/glass_shatter_small_01.ogg",
+        "source": "GameSystems/audio/ogg/glass_shatter_small_01.ogg",
+        "sha256": "500b800c0a17adfef5201b46b1e6c7b891e854b63f4a7fd1ea9f8e08943b13de"
+      },
+      {
+        "file": "ogg/slide_loop_hard_01.ogg",
+        "source": "GameSystems/audio/ogg/slide_loop_hard_01.ogg",
+        "sha256": "615b555985947a5c74943f60848c37ee3a30232f7f89bb332f07f708424400dc"
+      }
+    ]
+  },
+  "runtimeSynthesis": {
+    "sources": [
+      "src/game/sound/synthesis.js",
+      "src/game/sound/recipes.js"
+    ],
+    "provenance": "Original OpenCity synthesis and weapon recipes adapted from NightfallContracts b635066 (see LICENSE-NOTES.md).",
+    "format": "Deterministic 24 kHz mono PCM WAV, generated in memory on unlock",
+    "cues": [
+      "dry-fire",
+      "safety",
+      "rack",
+      "press-check",
+      "slide-released",
+      "magazine-inserted",
+      "magazine-ejected",
+      "magazine-grabbed",
+      "reload",
+      "impact-hard",
+      "impact-soft",
+      "tire-hiss",
+      "glass",
+      "honk",
+      "siren",
+      "explosion",
+      "casing-tap",
+      "round-ejected",
+      "footstep",
+      "footstep-concrete",
+      "footstep-metal",
+      "footstep-wood",
+      "shot",
+      "rifle",
+      "latch",
+      "ricochet",
+      "scream",
+      "prop-snap",
+      "prop-pop",
+      "engine",
+      "truck",
+      "skid",
+      "wind",
+      "rumble",
+      "spray",
+      "pursuit"
+    ]
+  }
+}
