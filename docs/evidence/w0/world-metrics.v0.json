@@ -1,0 +1,245 @@
+{
+  "version": "w0-macro-0",
+  "box": {
+    "km": [
+      6.144,
+      5.376
+    ],
+    "km2": 33.03,
+    "tiles": 3584,
+    "tileGrid": [
+      64,
+      56
+    ]
+  },
+  "landKm2": 22.77,
+  "waterKm2": 11.4,
+  "inlandWaterKm2": 1.15,
+  "legacyCoreKm2": 0.45,
+  "districts": [
+    {
+      "id": "ledger-heights",
+      "name": "Ledger Heights",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.08
+    },
+    {
+      "id": "ledger-bayfront",
+      "name": "Ledger Bayfront",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.31
+    },
+    {
+      "id": "brindle-quay",
+      "name": "Brindle Quay",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.17
+    },
+    {
+      "id": "cinderworks",
+      "name": "Cinderworks",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.05
+    },
+    {
+      "id": "cinderworks-north",
+      "name": "Cinderworks North",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.53
+    },
+    {
+      "id": "cinder-junction",
+      "name": "Cinder Junction",
+      "region": "brindle-city",
+      "phase": "W3",
+      "km2": 0.74
+    },
+    {
+      "id": "mallowmere-park",
+      "name": "Mallowmere Park",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.54
+    },
+    {
+      "id": "alderbank",
+      "name": "Alderbank",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 1.64
+    },
+    {
+      "id": "vesper-row",
+      "name": "Vesper Row",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.41
+    },
+    {
+      "id": "saltgrass",
+      "name": "Saltgrass",
+      "region": "brindle-city",
+      "phase": "W2",
+      "km2": 0.88
+    },
+    {
+      "id": "gannet-island",
+      "name": "Gannet Island",
+      "region": "bayside",
+      "phase": "W3",
+      "km2": 0.36
+    },
+    {
+      "id": "heron-isles",
+      "name": "Heron Isles",
+      "region": "bayside",
+      "phase": "W2",
+      "km2": 0.2
+    },
+    {
+      "id": "ribbonwater",
+      "name": "Ribbonwater",
+      "region": "bayside",
+      "phase": "W3",
+      "km2": 0.43
+    },
+    {
+      "id": "coralline-strand",
+      "name": "Coralline Strand",
+      "region": "coast",
+      "phase": "W2",
+      "km2": 0.89
+    },
+    {
+      "id": "tern-flats",
+      "name": "Tern Flats",
+      "region": "bayside",
+      "phase": "W3",
+      "km2": 2.31
+    },
+    {
+      "id": "southshore",
+      "name": "Southshore",
+      "region": "westlands",
+      "phase": "W4",
+      "km2": 1.56
+    },
+    {
+      "id": "larkspur-lakes",
+      "name": "Larkspur Lakes",
+      "region": "westlands",
+      "phase": "W4",
+      "km2": 1.91
+    },
+    {
+      "id": "drowned-pines",
+      "name": "Drowned Pines",
+      "region": "wildlands",
+      "phase": "W4",
+      "km2": 2.51
+    },
+    {
+      "id": "tallow-ridge",
+      "name": "Tallow Ridge",
+      "region": "ridge",
+      "phase": "W4",
+      "km2": 6.07
+    },
+    {
+      "id": "lantern-keys",
+      "name": "Lantern Keys",
+      "region": "keys",
+      "phase": "W4",
+      "km2": 0.89
+    }
+  ],
+  "roadsKm": {
+    "highway": 16,
+    "causeway": 4.45,
+    "rural": 4.76,
+    "arterial": 30.53,
+    "dirt": 4.44,
+    "local": 2.51
+  },
+  "railKm": {
+    "freight-main": 5.03,
+    "ridge-line": 1.18,
+    "metro-a": 4.57,
+    "metro-b": 5.29
+  },
+  "stations": 12,
+  "busRoutes": 7,
+  "speeds": {
+    "street": 9,
+    "arterial": 13,
+    "highway": 28,
+    "causeway": 19,
+    "rural": 20,
+    "dirt": 11,
+    "metro": 14,
+    "walk": 1.4,
+    "sprint": 5.5
+  },
+  "trips": [
+    {
+      "name": "Ledger Needle → Tern Flats terminal (car)",
+      "km": 2.68,
+      "minutes": 2
+    },
+    {
+      "name": "Ledger Needle → Deco Row (car, causeway)",
+      "km": 2.49,
+      "minutes": 2.7
+    },
+    {
+      "name": "Ledger Needle → Kettle Springs (car)",
+      "km": 4.4,
+      "minutes": 3
+    },
+    {
+      "name": "Ledger Needle → Lantern Key light (car)",
+      "km": 4.59,
+      "minutes": 4.7
+    },
+    {
+      "name": "Larkspur Galleria → Strand Central (car, Ledger Avenue)",
+      "km": 4.02,
+      "minutes": 4.9
+    },
+    {
+      "name": "Airboat landing → Tern Flats terminal (car)",
+      "km": 5.18,
+      "minutes": 3.3
+    },
+    {
+      "name": "Tallow crest → Lantern Key light (car, far corners)",
+      "km": 9.62,
+      "minutes": 8.7
+    },
+    {
+      "name": "Metro A: Tern Flats Airport → Larkspur Lakes",
+      "km": 4.57,
+      "minutes": 5.4
+    },
+    {
+      "name": "Metro B: Ledger Central → Deco Row",
+      "km": 3.73,
+      "minutes": 4.4
+    },
+    {
+      "name": "Walk across legacy downtown (Ledger Heights core, 288 m)",
+      "km": 0.29,
+      "minutes": 3.4
+    },
+    {
+      "name": "Sprint the Strand causeway",
+      "km": 1.23,
+      "minutes": 3.7
+    }
+  ]
+}

@@ -2,6 +2,7 @@ import { createAudioSystem } from '../../vendor/extensions/audio/system.js';
 import materials from '../../vendor/extensions/audio/sound_materials.json' with { type: 'json' };
 import { generated, renderCue } from './synthesis.js';
 import { scannerBank, scannerSounds } from './scanner.js';
+import { requireVendor } from '../vendor-capabilities.js';
 
 const samples = ['footstep_concrete', 'footstep_grass', 'footstep_metal', 'footstep_wood',
   'contact_metal_hard', 'contact_metal_medium', 'contact_metal_light', 'contact_concrete_hard',
@@ -59,6 +60,7 @@ export function createSound({ blocked, trace = false }) {
       });
     },
   });
+  requireVendor('audio', pool);
   const active = new Map(), events = [];
   const routed = typeof pool.setBusGain === 'function';
   let duckTimer;
@@ -164,7 +166,7 @@ export function createSound({ blocked, trace = false }) {
       if (!next) return;
       const limit = tier === 'MINIMAL' ? 8 : Infinity;
       if (next !== pool.quality) { stopAll(); pool.setQuality(next); }
-      pool.setVoiceLimit?.(limit);
+      pool.setVoiceLimit(limit);
     },
     setListener(position, forward, up) {
       listener = position;

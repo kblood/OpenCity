@@ -6,3 +6,4 @@
 /public/vehicle-assets/
 /public/weapon-assets/
 /.build-lock/
+/.vendor-cache/

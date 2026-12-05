@@ -1,7 +1,9 @@
 // The CI pipeline, shared by .github/workflows/ci.yml and `npm run ci`.
 //   node tools/ci.mjs                  every step, in order, then a summary
 //   node tools/ci.mjs --step lint      just one step (the workflow runs one step per name)
-// Steps: lint, syntax, test, vendor, assets, build. GPU smokes are not CI: the runner has no GPU.
+// Steps: lint, syntax, restore, test, vendor, assets, build. GPU smokes are not CI: the runner has no GPU.
+// `restore` fetches the vendored code at the commits in vendor.lock.json (tools/fetch-vendor.mjs) when src/vendor is absent
+// or on a CI runner, so every later step runs on exactly the locked vendor tree.
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
@@ -62,63 +64,29 @@ const steps = {
     return failures.length === 0;
   },
 
-  // With src/vendor present this is plain `node --test`. On a runner src/vendor is absent (git-ignored, copied from sibling
-  // checkouts), so the files that import it cannot load: each test file runs on its own, files that fail only because
-  // src/vendor is missing are listed as skipped, and every other failure still fails the step. Lane R1 removes the exemption.
-  async test() {
-    if (existsSync(join(root, 'src/vendor'))) return run(['--test']);
-    // The files `node --test` discovers by default.
-    const pattern = /(^|\/)(test\/.*\.m?js|test\.m?js|test-[^/]*\.m?js|[^/]*[._-]test\.m?js)$/;
-    const files = trackedScripts().filter(file => pattern.test(file));
-    const skipped = [];
-    const failed = [];
-    let passed = 0;
-    let next = 0;
-    const worker = async () => {
-      while (next < files.length) {
-        const file = files[next++];
-        await new Promise(done => {
-          const child = spawn(node, ['--test', file], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
-          let output = '';
-          child.stdout.on('data', chunk => { output += chunk; });
-          child.stderr.on('data', chunk => { output += chunk; });
-          child.on('close', code => {
-            if (code === 0) passed++;
-            else if (/ERR_MODULE_NOT_FOUND[^\n]*src[\\/]vendor|src[\\/]vendor lacks/.test(output)) skipped.push(file);
-            else failed.push(`${file}\n${output}`);
-            done();
-          });
-        });
-      }
-    };
-    await Promise.all(Array.from({ length: Math.max(2, Math.min(8, cpus().length)) }, worker));
-    for (const failure of failed) console.error(failure);
-    console.log(`NOTICE: src/vendor is missing, so ${skipped.length} test file(s) that import it were skipped (lane R1): ${skipped.sort().join(', ')}`);
-    console.log(`tests: ${passed} file(s) passed, ${skipped.length} skipped for a missing src/vendor, ${failed.length} failed of ${files.length}`);
-    return failed.length === 0;
-  },
-
-  // R1 adds vendor.lock.json and `tools/sync.mjs --check`. Until the lock exists this step is skipped with a notice.
-  vendor() {
-    if (!existsSync(join(root, 'vendor.lock.json'))) {
-      console.log('NOTICE: vendor.lock.json does not exist yet (lane R1), so the vendor check is skipped.');
+  // Restore src/vendor and the synced asset folders from vendor.lock.json. Locally an existing copy is kept: it may be a
+  // lane's work in progress (`vendor` then reports whether it matches the lock).
+  restore() {
+    const present = existsSync(join(root, 'src/vendor')) && existsSync(join(root, 'public/vehicle-assets'))
+      && existsSync(join(root, 'public/avatar-assets'));
+    if (present && !process.env.CI) {
+      console.log('NOTICE: src/vendor is present, so it is kept (not a CI runner). `vendor` checks it against the lock.');
       return SKIPPED;
     }
-    return run(['tools/sync.mjs', '--check']);
+    return run(['tools/fetch-vendor.mjs']);
   },
+
+  test: () => run(['--test']),
+
+  // Every vendored file must match its sha256 in vendor.lock.json, and the game's imports must resolve inside it.
+  vendor: () => run(['tools/sync.mjs', '--check']),
 
   // Report-only until the listed gaps are closed (`--strict` fails on gaps); NC/ND licences always fail.
   assets: () => run(['tools/asset-licences.mjs']),
 
-  // The build needs src/vendor, public/avatar-assets and public/vehicle-assets, which `npm run sync` copies from sibling
-  // checkouts (git-ignored, so absent on a runner). Skipped there until R1 makes the vendored tree reproducible from the lock.
+  // vite directly: `npm run build` would first run `sync`. The output goes to a temp folder so a CI run never overwrites
+  // the dist/ that the lanes' browser runs serve under the shared .build-lock.
   build() {
-    if (!existsSync(join(root, 'src/vendor')) || !existsSync(join(root, 'public/vehicle-assets'))) {
-      console.log('NOTICE: src/vendor or the synced asset folders are missing (git-ignored, copied from sibling checkouts by `npm run sync`), so the build is skipped. Lane R1 will make them reproducible from vendor.lock.json.');
-      return SKIPPED;
-    }
-    // vite directly: `npm run build` would first run `sync`, which needs the sibling checkouts. The output goes to a temp
-    // folder so a CI run never overwrites the dist/ that the lanes' browser runs serve under the shared .build-lock.
     const out = mkdtempSync(join(tmpdir(), 'opencity-ci-dist-'));
     try { return run(['node_modules/vite/bin/vite.js', 'build', '--outDir', out, '--emptyOutDir']); } finally { rmSync(out, { recursive: true, force: true }); }
   },

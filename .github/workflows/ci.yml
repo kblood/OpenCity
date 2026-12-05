@@ -25,11 +25,13 @@ jobs:
         run: node tools/ci.mjs --step lint
       - name: node --check on every .js/.mjs file
         run: node tools/ci.mjs --step syntax
+      - name: Restore src/vendor from vendor.lock.json (GameSystems and CharacterCreator at the locked commits)
+        run: node tools/ci.mjs --step restore
+      - name: Vendor lock check (every vendored file matches its locked sha256)
+        run: node tools/ci.mjs --step vendor
       - name: Unit tests (node --test)
         run: node tools/ci.mjs --step test
-      - name: Vendor lock check (skipped until vendor.lock.json exists, lane R1)
-        run: node tools/ci.mjs --step vendor
       - name: Asset licence manifest check (report-only until the gaps are closed)
         run: node tools/ci.mjs --step assets
-      - name: Build (skipped until the vendored tree is reproducible, lane R1)
+      - name: Build (vite, into a temporary folder)
         run: node tools/ci.mjs --step build

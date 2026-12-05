@@ -23,6 +23,7 @@ import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { DRIVER_CAST, OFFICER_CAST, adoptLook, castOptions, driverLook, lookRandom, rollLook } from '../people/appearance.js';
 import { dressRig, loadHats, prepareRig, showHat } from '../people/dress.js';
 import { occupantLook, occupantRole } from '../people/occupants.js';
+import { requireVendor } from '../vendor-capabilities.js';
 
 // C12: carjack puppets are the traffic drivers' rigs (people/appearance.js DRIVER_CAST); each pull-out dresses its
 // puppet in the look the seat showed (people/occupants.js). Looks are cast indices or { cast, ...look }.
@@ -134,6 +135,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     ...(typeof location !== 'undefined' && new URLSearchParams(location.search).get('crashTilt') === 'off' ? { crashTiltRate: null } : {}),
     emit: vehicleEvent,
   });
+  requireVendor('vehicle-dynamics', dynamics);
 
   function vehicleEvent(name, detail) {
     if (name === 'vehicle:crumple') {
@@ -1514,7 +1516,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         }
       }
       interaction.controls(input.drivingControls(), activityBrake || carEntry.transferring);
-      dynamics.setSurfaceGrip?.(timeWeather?.grip?.() ?? 1);
+      dynamics.setSurfaceGrip(timeWeather?.grip?.() ?? 1);
       dynamics.step(FIXED_STEP);
       models.stepDebris(FIXED_STEP);
       for (const id of movingPanels) {

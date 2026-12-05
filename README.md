@@ -4,26 +4,53 @@ OpenCity is an original open-world action game in development. The seeded city s
 
 ## Run and test
 
-Use Node.js 24 and keep the two source checkouts beside OpenCity. The Contracts checkout must already contain its synced CharacterCreator files.
+Use Node.js 24. The game runs on code vendored from [GameSystems](https://github.com/kblood/GameSystems) and on the MIT
+snapshot of [CharacterCreator](https://github.com/kblood/CharacterCreator). Those copies (`src/vendor/`,
+`public/vehicle-assets/`, `public/avatar-assets/`) are Git-ignored; the committed `vendor.lock.json` records the exact
+commits and the sha256 of every vendored file.
+
+### From a clean clone
+
+```sh
+git clone https://github.com/kblood/OpenCity.git && cd OpenCity
+npm ci
+node tools/fetch-vendor.mjs # Fetch GameSystems and CharacterCreator at the locked commits, sync, verify every hash
+npm run dev                 # Start Vite at http://localhost:5173/ (the sync step accepts the verified copy)
+npm test                    # Unit tests
+npm run build               # Build dist/
+```
+
+`tools/fetch-vendor.mjs` needs only git and access to github.com. It makes a shallow, sparse fetch into `.vendor-cache/`
+(Git-ignored), rebuilds the character snapshot with GameSystems' `character-cc/sync_cc.mjs`, and runs
+`node tools/sync.mjs --locked`, which fails unless the result matches the lock exactly.
+
+### With the source checkouts (developing GameSystems alongside)
 
 | Environment variable | Default |
 |---|---|
-| `GAMESYSTEMS_DIR` | `../temp/gs-main` if present, otherwise `../GameSystems` |
-| `CONTRACTS_DIR` | `../NightfallContractsWebXR-interaction` |
+| `GAMESYSTEMS_DIR` | `../temp/gs-main` (the GameSystems `main` worktree) if present, otherwise `../GameSystems` |
+| `CONTRACTS_DIR` | `../NightfallContractsWebXR-interaction` (must hold its synced CharacterCreator files) |
 | `CHROME_PATH` | Auto-detected Chrome or Edge for the browser smoke |
 
 ```sh
-npm install
-npm run dev                 # Sync, then start Vite at http://localhost:5173/
-npm test                    # Run the city, quality, driving and combat unit tests
-npm run build               # Sync, then build dist/
-npm run test:browser        # Test that build and write test-results/opencity/
-npm run sync -- --check     # Compare generated copies against their sources without writes
+npm run sync                # Copy from the sources and rewrite vendor.lock.json (also runs before dev and build)
+npm run sync -- --check     # Verify the vendor copy against vendor.lock.json; reports drift from the sources
+npm run test:browser        # Test the build and write test-results/opencity/
 ```
 
-Set `GAMESYSTEMS_DIR` to use a specific GameSystems checkout. By default, sync prefers the local `main` worktree at `../temp/gs-main`. Until GameSystems promotes the melee and joint-limit branches, sync falls back to `../temp/gs-melee` for `melee`, `anim-graph`, and the humanoid joint-limit profile. Set `GAMESYSTEMS_MELEE_DIR` to override that fallback.
+OpenCity syncs from GameSystems **main only**. Merge a GameSystems branch into main before the game uses it. The sync
+warns when `GAMESYSTEMS_DIR` is not on main or has uncommitted changes in `extensions/` or `export/vehicles/`. In that
+case, it still copies the files for local iteration but does **not** update `vendor.lock.json`. `--check` then fails
+until you sync again from clean, committed main. Commit `vendor.lock.json` with the change that needs the new vendor
+code.
 
-`npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each extension has a generated `SYNCED.json` with its source revision and file hashes. The tool checks the game's relative import graph, including transitive imports, and copies the Aster sedan assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts. The generated copies and browser results are Git-ignored.
+`npm run sync` mirrors the listed GameSystems extensions into `src/vendor/extensions/`. Each one gets a generated
+`SYNCED.json` naming its source commit. Text files are copied with LF line endings, so the locked hashes do not depend on
+`core.autocrlf`. The tool checks the game's relative import graph, including transitive imports. It also copies the car
+assets from GameSystems and the MIT CharacterCreator snapshot and player outfit from Contracts; it refuses a
+CharacterCreator commit after the MIT relicensing. At load, the game checks the vendored vehicle-dynamics and audio
+systems (`src/game/vendor-capabilities.js`). If a method the game calls is missing, the game stops with a list of the
+missing methods.
 
 ## Controls
 
