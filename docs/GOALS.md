@@ -100,6 +100,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 | B9-1 | **Building kit, garages and the first shells.** GameSystems `buildings` (catalog, grammar, generators, names, doors and locks, interiors, lights, spawn points, business slots, property) and `garages` (class-aware vehicle-ownership registry: store, retrieve, display slots, insurance, impound, valet, capacity tiers, checkpoint). Shells: Wren Flat safehouse garage, lock-up garage row, warehouse garage, gas station with store, motel with pool, public parking garage with ramps and roof access. Acceptance: visual gate (look target, fixed-camera baselines and results in `docs/evidence/b9/`, rubric every item 4 or more, blind review); walked and driven as the player on all four tiers; own several cars across garages and get them back after a reload; uncapped frame time no worse. | Opus B9 | **running** |
 | B9-2 … B9-9 | Archetype families (storefront units and strip mall, big box, roadside, civic, hospitality and nightlife, waterfront and air, skyline and homes, new land): §8 of the plan. Function layer: B10. | sub-agents after B9-1 | queued |
 
+## World (W0, from the 2026-12-05 brief)
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| W0 | **World design and world-layout kit.** Phase 1: an original subtropical coastal state (Solvarra, Brindle Bay metro), 6.1 × 5.4 km with 22.8 km² of land, 20 districts in 7 regions, highways and causeways, rail and bus corridors, airfields, water with depths, habitats, weather and police regions, and phases W1–W4 that keep the legacy C2 city in place. Design: [W0_WORLD_DESIGN.md](W0_WORLD_DESIGN.md); map and data: `docs/evidence/w0/`. Phase 2, after approval: the GameSystems `world-layout` kit (versioned data, generators, editor with validation), the legacy adapter, lazy tile streaming, far field. Each phase passes a player check on all four tiers (drive and walk the new layout, screenshots, p95 no worse). | Opus W0 | **review** (Phase 1 map waiting for the user) |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
