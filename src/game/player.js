@@ -4,7 +4,7 @@ import { createNPCAnimator, localAimPoint, measureCharacter } from '../vendor/ex
 import { ccCharacters } from '../vendor/extensions/character-cc/index.js';
 import { createMeleePose } from '../vendor/extensions/melee/index.js';
 import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/animation/animator.js';
-import { PLAYER_AVATAR } from './avatar-config.js';
+import { playerAvatar } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
 import { resolvePlayerPose } from './player-pose.js';
 
@@ -49,7 +49,7 @@ function createShadow(scene) {
 
 export async function createPlayer({ scene, physics, input, assetsURL, spawn, signal, onTeleport }) {
   const provider = ccCharacters({ assetsURL, quality: 'low' });
-  const character = await provider.create({ options: PLAYER_AVATAR, signal });
+  const character = await provider.create({ options: playerAvatar(), signal });
   const root = new THREE.Group();
   root.name = 'On-foot player';
   root.add(character.root);

@@ -193,7 +193,7 @@ export { yawOf };
  * an officer or thief pulling the player out). Created lazily in the background (createCharacter(look) -> Promise of a
  * character); take() returns null until one is ready, and the action falls back to its unpaired form.
  */
-export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM' }) {
+export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM', dress = null }) {
   const free = [], all = [];
   let loading = null, quality = tier, disposed = false;
   function preload() {
@@ -219,15 +219,20 @@ export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier
   return {
     preload,
     get ready() { return free.length; },
-    /** A free puppet (preferring the requested look), placed in the scene and visible; null when none is ready. */
+    /**
+     * A free puppet (preferring the requested look), placed in the scene and visible; null when none is ready. `look` is
+     * an index into `looks`, or an object with `cast` (that index) that `dress(puppet, look)` puts on the puppet (C12).
+     */
     take(look = 0) {
       if (!free.length) { preload(); return null; }
-      const index = Math.max(0, free.findIndex(p => p.look === look));
+      const want = look && typeof look === 'object' ? look.cast : look;
+      const index = Math.max(0, free.findIndex(p => p.look === want));
       const puppet = free.splice(index, 1)[0];
       puppet.busy = true;
       puppet.actor.setTier(quality);
       scene.add(puppet.character.root);
       puppet.character.root.visible = true;
+      dress?.(puppet, look);
       return puppet;
     },
     setTier(name) { quality = name; for (const p of all) p.actor.setTier(name); },

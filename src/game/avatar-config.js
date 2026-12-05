@@ -1,30 +1,27 @@
-export const PLAYER_AVATAR = {
-  sex: 'male',
-  body: { height: 0.12, muscle: 0.22, age: 0.15 },
-  outfit: ['jacket', 'jeans', 'boots'],
-  hair: 'short04',
-  skin: '#9e7059',
-  hairColor: '#302622',
-  colors: {
-    jacket: { primary: '#b3733e', secondary: '#373e3b' },
-    jeans: { primary: '#303b47' },
-    boots: { primary: '#33312d' },
-  },
-};
+import { PLAYER_PRESETS, wardrobeFiles } from './people/appearance.js';
 
-// The provider adds default underwear when no outfit item occupies an underwear slot.
+export const PLAYER_AVATAR = PLAYER_PRESETS.default;
+
+/** The player's avatar: `?avatar=default|runner|suit|street` (C12), else the default courier. */
+export function playerAvatar(search = globalThis.location?.search ?? '') {
+  return PLAYER_PRESETS[new URLSearchParams(search).get('avatar')] ?? PLAYER_AVATAR;
+}
+
+// Every hair style and garment the player presets and the city's people wear, plus the default underwear of each sex
+// (the provider adds it when no outfit item occupies an underwear slot).
 export function avatarAssetFiles({ hair, clothing }) {
-  const style = hair.styles.find(({ id }) => id === PLAYER_AVATAR.hair);
-  if (!style) throw new Error(`Contracts has no hair style "${PLAYER_AVATAR.hair}"`);
+  const wardrobe = wardrobeFiles();
+  const styles = wardrobe.hair.map(id => {
+    const style = hair.styles.find(item => item.id === id);
+    if (!style) throw new Error(`Contracts has no hair style "${id}"`);
+    return style.file;
+  });
   const items = new Map(clothing.items.map(item => [item.id, item]));
-  const outfit = PLAYER_AVATAR.outfit.map(id => requiredItem(items, id));
-  const underwearSlots = clothing.underwearSlots ?? ['underwear'];
-  if (!outfit.some(item => underwearSlots.includes(item.slot))) {
-    outfit.push(...(clothing.defaultUnderwear?.[PLAYER_AVATAR.sex] ?? []).map(id => requiredItem(items, id)));
-  }
+  const outfit = wardrobe.clothing.map(id => requiredItem(items, id));
+  for (const sex of wardrobe.sexes) outfit.push(...(clothing.defaultUnderwear?.[sex] ?? []).map(id => requiredItem(items, id)));
   return [
     'asset_licenses.json', 'SYNCED.txt', 'base_body.glb', 'base_body.joints.json', 'hair.json', 'clothing.json',
-    style.file, ...outfit.map(item => item.file),
+    ...styles, ...outfit.map(item => item.file),
   ];
 }
 

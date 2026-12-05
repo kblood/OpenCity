@@ -54,7 +54,8 @@ const HAT_COLORS = ['#2a2a2e', '#4a3a2c', '#6b5a44', '#232c40', '#8a7a62', '#3b3
 
 // Uniforms for roles (the rig keeps its garments; the role decides the colours and the cap).
 export const UNIFORMS = Object.freeze({
-  police: { top: '#1f2b45', topSecondary: '#c8b45c', bottom: '#181d28', outer: '#161c2a', shoes: '#0f0f10', hat: '#1b2438',
+  // The shirt's secondary (collar and cuffs) is a slightly darker navy: a uniform reads as one colour.
+  police: { top: '#1f2b45', topSecondary: '#18223a', bottom: '#181d28', outer: '#161c2a', shoes: '#0f0f10', hat: '#1b2438',
     hatBand: '#d9d6cf' },
 });
 

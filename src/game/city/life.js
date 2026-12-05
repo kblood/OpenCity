@@ -332,15 +332,15 @@ export async function createCityLife({ city, scene, vehicles, combat, physics, h
       // and run as the pulled one is released (detail.flee).
       for (const exit of detail.flee ?? []) pedestrians.occupant(exit, time, 'flee', detail.position);
       if (detail.animated) return;
-      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position);
+      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'carjack', detail.position, detail.look);
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
     host.on('vehicle:carjack-landed', detail => {
       // The puppet already fell and got up: the pedestrian starts upright (flee or fight back), not knocked down again.
-      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'flee', detail.position);
+      const witness = pedestrians.occupant(detail.exit, time, detail.fight ? 'fight' : 'flee', detail.position, detail.look);
       crime(detail.police ? 'policeAssault' : 'carjack', detail.position, undefined, witness, detail.id);
     }),
-    host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position)),
+    host.on('vehicle:occupant-landed', detail => pedestrians.occupant(detail.exit, time, 'flee', detail.position, detail.look)),
     host.on('vehicle:traffic-restored', detail => traffic.remove(detail.id, 'restored')),
     host.on('combat:player-respawned', () => { wanted.clear(); removePolice(); }),
   ];

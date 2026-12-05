@@ -28,29 +28,47 @@ export function loadHats(url = new URL('assets/characters/hats.json', document.b
   return loading;
 }
 
-/** Top of the skinned head at rest and the head's half width, in the character root frame. */
-function headFit(character) {
+/** Skinned rest-pose vertices of `mesh` above `minY` (bind space), in the character root frame. */
+function headPoints(mesh, inverse, minY = 1.35) {
+  const points = [];
+  if (!mesh?.isSkinnedMesh) return points;
+  const position = mesh.geometry.attributes.position;
+  const vertex = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    if (position.getY(i) < minY) continue;
+    mesh.getVertexPosition(i, vertex);
+    points.push(vertex.applyMatrix4(mesh.matrixWorld).applyMatrix4(inverse).clone());
+  }
+  return points;
+}
+
+/**
+ * Where a hat sits on this rig, in the character root frame: on top of the skinned scalp at rest, or on the hair where
+ * the hair stands higher (a bob or a ponytail lifts and widens the hat a little so the hair does not show through it).
+ */
+function headFit(character, hairMeshes = []) {
   const body = character.body ?? character.meshes?.find(mesh => mesh.name === 'Body');
   const root = character.root;
   root.updateMatrixWorld(true);
   const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
-  const vertex = new THREE.Vector3();
-  const points = [];
-  if (body?.isSkinnedMesh) {
-    const position = body.geometry.attributes.position;
-    for (let i = 0; i < position.count; i++) {
-      if (position.getY(i) < 1.35) continue;
-      body.getVertexPosition(i, vertex);
-      points.push(vertex.applyMatrix4(body.matrixWorld).applyMatrix4(inverse).clone());
-    }
-  }
+  const points = headPoints(body, inverse);
   if (!points.length) return { top: new THREE.Vector3(0, 1.66, 0.04), halfWidth: FITTED_HALF_WIDTH };
   const topY = Math.max(...points.map(p => p.y));
   const crown = points.filter(p => p.y > topY - 0.04);
   const top = new THREE.Vector3(crown.reduce((s, p) => s + p.x, 0) / crown.length, topY, crown.reduce((s, p) => s + p.z, 0) / crown.length);
   const band = points.filter(p => p.y > topY - 0.1);
   const xs = band.map(p => p.x);
-  return { top, halfWidth: (Math.max(...xs) - Math.min(...xs)) / 2 };
+  let halfWidth = (Math.max(...xs) - Math.min(...xs)) / 2;
+  // Hair under the crown (within the head's width of its centre) and at the band's height.
+  const hair = hairMeshes.flatMap(mesh => headPoints(mesh, inverse))
+    .filter(p => Math.hypot(p.x - top.x, p.z - top.z) < halfWidth * 1.3 && p.y > topY - 0.1);
+  if (hair.length) {
+    const hairTop = Math.max(...hair.map(p => p.y));
+    top.y += THREE.MathUtils.clamp(hairTop - topY - 0.004, 0, 0.035);
+    const hairXs = hair.filter(p => p.y > topY - 0.085 && p.y < topY - 0.06).map(p => p.x);
+    if (hairXs.length) halfWidth = Math.max(halfWidth, (Math.max(...hairXs) - Math.min(...hairXs)) / 2 * 0.96);
+  }
+  return { top, halfWidth };
 }
 
 /**
@@ -58,17 +76,18 @@ function headFit(character) {
  * Call once at creation, in the rest pose, before the rig is placed in the world, after loadHats() resolved.
  */
 export function prepareRig(character, { hat = false } = {}) {
-  const skin = [], hair = [];
+  const skin = [], hair = [], hairMeshes = [];
   character.root.traverse(object => {
     for (const material of [].concat(object.material ?? [])) {
       const name = material?.name ?? '';
       if (name === 'Skin') skin.push(material);
       else if (name.startsWith('Hair') || name === 'Eyebrow') hair.push(material);
+      if (name.startsWith('Hair') && object.isSkinnedMesh) hairMeshes.push(object);
     }
   });
   const rig = { character, skin: [...new Set(skin)], hair: [...new Set(hair)], hat: null, look: null };
   if (hat && character.headBone && hatGeometries) {
-    const { top, halfWidth } = headFit(character);
+    const { top, halfWidth } = headFit(character, [...new Set(hairMeshes)]);
     const material = new THREE.MeshStandardMaterial({ color: '#1b2438', roughness: 0.75, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(hatGeometries.police, material);
     mesh.name = 'Character hat';

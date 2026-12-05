@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { createPedestrianBatch, pedestrianUsesRig } from '../src/game/combat/pedestrian-batch.js';
+import { createFigure, createPedestrianBatch, pedestrianUsesRig, setFigure } from '../src/game/combat/pedestrian-batch.js';
+import { lookRandom, rollLook } from '../src/game/people/appearance.js';
 
 test('a walking silhouette keeps independent world and limb transforms in the shared draw', () => {
   const scene = new THREE.Scene();
@@ -15,7 +16,7 @@ test('a walking silhouette keeps independent world and limb transforms in the sh
     proxy: new THREE.Object3D(),
     legs: Array.from({ length: 2 }, () => ({ mesh: new THREE.Object3D() })),
     arms: Array.from({ length: 2 }, () => ({ pivot: new THREE.Object3D(), mesh: new THREE.Object3D() })),
-    color: new THREE.Color(0xffffff), skin: new THREE.Color(0xff0000), trousers: new THREE.Color(0x0000ff),
+    figure: setFigure(createFigure(), rollLook(lookRandom(x))),
   });
   const left = actor(1), right = actor(2);
   left.root.position.x = 1;

@@ -88,3 +88,19 @@ test('an adopted look keeps the skin, hair colour and garment colours of the ori
   assert.deepEqual(Object.keys(adopted.colors).sort(), [...target.outfit].sort());
   assert.ok(castMatch(DRIVER_CAST[original.cast], original) === 3);
 });
+
+test('a seat hands its shown look to the carjack, and a stand-in rig keeps the same person', async () => {
+  const { adoptLook, lookSeed } = await import('../src/game/people/appearance.js');
+  const { forgetOccupants, noteOccupant, occupantLook } = await import('../src/game/people/occupants.js');
+  const seat = driverLook('traffic-40:driver');
+  assert.deepEqual(occupantLook('traffic-40', 'driver'), seat, 'unseen seats use their own look');
+  const cast = (seat.cast + 1) % DRIVER_CAST.length;
+  const standIn = { cast, ...adoptLook(DRIVER_CAST[cast], seat, lookSeed('traffic-40:driver')) };
+  assert.equal(standIn.skin, seat.skin);
+  assert.equal(standIn.hairColor, seat.hairColor);
+  noteOccupant('traffic-40', 'driver', standIn);
+  assert.equal(occupantLook('traffic-40', 'driver'), standIn);
+  assert.equal(occupantLook('traffic-40', 'driver', 'police').hat.kind, 'police', 'a role change rolls the uniform');
+  forgetOccupants('traffic-40');
+  assert.deepEqual(occupantLook('traffic-40', 'driver'), seat);
+});

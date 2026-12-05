@@ -20,12 +20,16 @@ import { createCarEntry } from './car-entry.js';
 import { createPuppetPool, vehicleAnchors } from './car-actions.js';
 import { createNpcCarjack, createOccupantExit } from './car-scenes.js';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
-import { PLAYER_AVATAR } from '../avatar-config.js';
+import { DRIVER_CAST, OFFICER_CAST, adoptLook, castOptions, driverLook, lookRandom, rollLook } from '../people/appearance.js';
+import { dressRig, loadHats, prepareRig, showHat } from '../people/dress.js';
+import { occupantLook, occupantRole } from '../people/occupants.js';
 
-// Carjack puppets wear the traffic drivers' looks (city/life-view.js SKIN / CLOTH).
-const PUPPET_LOOKS = [['#b68869', '#586974'], ['#9b694e', '#493e3a'], ['#c39378', '#707657'], ['#80604e', '#273547']];
-// The extracting officer wears the patrol navy (the pedestrian officers' cap colour).
-const OFFICER_LOOKS = [['#a77a5f', '#243650']];
+// C12: carjack puppets are the traffic drivers' rigs (people/appearance.js DRIVER_CAST); each pull-out dresses its
+// puppet in the look the seat showed (people/occupants.js). Looks are cast indices or { cast, ...look }.
+const PUPPET_LOOKS = DRIVER_CAST.map((_, i) => i);
+// The extracting officer wears the patrol uniform and cap.
+const OFFICER_LOOKS = ['officer'];
+const OFFICER_LOOK = rollLook(lookRandom(77), OFFICER_CAST[0], 'police');
 // NPC carjacks play animated within this distance of the player (metres per quality tier; beyond it, or on MINIMAL,
 // the crime system's timed carjack runs as before).
 const NPC_SCENE_RANGE = { HIGH: 45, MEDIUM: 40, LOW: 28, MINIMAL: 0 };
@@ -273,13 +277,27 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     return panelFractions.get(key);
   };
   let puppetProvider;
-  function createPuppet([skin, jacket]) {
+  async function createPuppet(look) {
     puppetProvider ??= ccCharacters({ assetsURL: new URL('avatar-assets/', document.baseURI).href, quality: 'low' });
-    return puppetProvider.create({ kind: 'npc', options: { ...PLAYER_AVATAR, hair: null, skin,
-      colors: { ...PLAYER_AVATAR.colors, jacket: { primary: jacket, secondary: '#353b39' } } } });
+    const officer = look === 'officer';
+    const cast = officer ? OFFICER_CAST[0] : DRIVER_CAST[look];
+    const initial = officer ? OFFICER_LOOK : driverLook(`puppet-${look}`, null, look);
+    const [, character] = await Promise.all([loadHats(), puppetProvider.create({ kind: 'npc', options: castOptions(cast, initial) })]);
+    character.wardrobe = prepareRig(character, { hat: true });
+    dressRig(character.wardrobe, initial);
+    showHat(character.wardrobe, officer);
+    return character;
+  }
+  // A taken puppet wears the requested look (an index alone keeps the last one). When the seat's rig is busy and another
+  // driver rig stands in, it adopts the look (skin, hair colour, garment colours; a hat only on short hair or none).
+  function dressPuppet(puppet, look) {
+    if (!look || typeof look !== 'object') return;
+    const fitted = Number.isInteger(look.cast) && look.cast !== puppet.look ? adoptLook(DRIVER_CAST[puppet.look], look) : look;
+    dressRig(puppet.character.wardrobe, fitted);
+    showHat(puppet.character.wardrobe, true);
   }
   // four civilians: the player's carjack victim and the two others getting out, or an NPC carjack's thief and driver
-  const puppets = animateTransfers && player.setRider ? createPuppetPool({ scene, looks: PUPPET_LOOKS, size: 4, createCharacter: createPuppet }) : null;
+  const puppets = animateTransfers && player.setRider ? createPuppetPool({ scene, looks: PUPPET_LOOKS, size: 4, createCharacter: createPuppet, dress: dressPuppet }) : null;
   const officers = puppets && createPuppetPool({ scene, looks: OFFICER_LOOKS, size: 1, createCharacter: createPuppet });
   // Load the puppets after start-up, off the first frames.
   if (puppets) setTimeout(() => { puppets.preload(); officers.preload(); }, 6000);
@@ -316,17 +334,20 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     if (rear) seats.push(rear);
     return seats;
   }
+  /** The look of an ambient car's occupant, as life-view showed it (C12). */
+  const seatLook = (car, seatId) => occupantLook(car.traffic?.id ?? car.id, seatId, occupantRole(car.traffic));
   /** Puppets climb out through their own doors one after another; returns the seats that could not get a puppet. */
-  function startOccupantExits(id, seats, look) {
+  function startOccupantExits(id, seats) {
     const car = lookup.get(id), unseen = [];
     const scenes = occupantExits.get(id) ?? [];
     for (const [i, seatId] of seats.entries()) {
+      const look = seatLook(car, seatId);
       const scene = animateTransfers && createOccupantExit({ pool: puppets, modelId: car.modelId, seatId, delay: 0.15 + i * 0.5,
-        look: (look + i + 1) % PUPPET_LOOKS.length,
+        look,
         carState: () => lookup.get(id)?.state ?? null,
         setDoor(door, fraction) { if (lookup.has(id) && core.setPart(id, door, fraction)) movingPanels.add(id); },
         doorFraction: door => (lookup.has(id) ? doorFraction(id, door) : 0),
-        onLanded(at) { emit('vehicle:occupant-landed', { id, seat: seatId, exit: at, position: lookup.get(id)?.state.position ?? at }); } });
+        onLanded(at) { emit('vehicle:occupant-landed', { id, seat: seatId, exit: at, position: lookup.get(id)?.state.position ?? at, look }); } });
       if (scene) scenes.push(scene);
       else unseen.push(seatId);
     }
@@ -580,17 +601,17 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const target = selectedEntry?.vehicleId === id ? selectedEntry.seat : model.driver.id;
       const others = trafficSeats(car).filter(seat => seat !== target);
       const passenger = car.traffic.passenger ? dynamics.seatPose(id, model.passenger.id).exit : null;
-      const look = Math.min(3, Math.floor((car.traffic?.paint ?? 0) * 4));
+      const look = seatLook(car, target);
       car.ambient = false;
       car.driver = false;
       // Animated: the dragged-out occupant is still a puppet; the pedestrian takes over where it lands
       // (vehicle:carjack-landed). The others climb out through their own doors (vehicle:occupant-landed); any without a
       // free puppet get out unseen and run from their seat's exit (flee).
       const pulled = Boolean(animated && carEntry.victim);
-      const unseen = pulled ? startOccupantExits(id, others, look) : others;
+      const unseen = pulled ? startOccupantExits(id, others) : others;
       const detail = { id, seat: target, position: car.state.position, exit: dynamics.seatPose(id, target).exit, passenger,
         flee: unseen.map(seat => dynamics.seatPose(id, seat).exit), police: car.traffic.role === 'police',
-        fight: car.traffic.paint < 0.26, animated: pulled };
+        fight: car.traffic.paint < 0.26, animated: pulled, look };
       if (detail.animated) pendingLanding = detail;
       emit('vehicle:carjacked', detail);
     },
@@ -623,7 +644,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     player.setSeated(true);
     const chain = Boolean(entry.claimSeat);
     const ok = carEntry.jack({ id: car.id, modelId: car.modelId, entrySeat: entry.seat, claimSeat: entry.claimSeat ?? entry.seat, start,
-      occupant: entry.occupied ? { look: Math.min(3, Math.floor((car.traffic?.paint ?? 0) * 4)) } : null,
+      occupant: entry.occupied ? { look: seatLook(car, entry.seat) } : null,
       ready: () => carjack.ready,
       onPull: () => { if (entry.occupied) hideSeat(car.id, entry.seat); },
       onRelease: () => carjack.release(),
@@ -1045,7 +1066,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       if (!state) return refuse('no-car');
       const scene = createNpcCarjack({ pool: puppets, modelId, seatId, carState,
         from: { position: [from[0], state.position[1], from[2]], yaw: Math.atan2(state.position[0] - from[0], state.position[2] - from[2]) },
-        thiefLook: (look + 2) % PUPPET_LOOKS.length, driverLook: look, ready,
+        thiefLook: driverLook(`thief-${id}`), driverLook: occupantLook(id, seatId), ready,
         setDoor: (door, fraction) => { if (lookup.get(id)?.ambient && core.setPart(id, door, fraction)) movingPanels.add(id); },
         doorFraction: door => (lookup.has(id) ? doorFraction(id, door) : 0),
         onVictimLanded, onSeated });

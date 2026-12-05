@@ -17,18 +17,17 @@ import { simulationBand } from '../../systems/scheduler/index.js';
 import { plazaBenches } from '../city/generate.js';
 import { DISTRICTS, districtAt } from '../city/districts.js';
 import { COLLISION } from '../physics.js';
-import { PLAYER_AVATAR } from '../avatar-config.js';
+import { HAT_HAIR, PEDESTRIAN_CAST, adoptLook, castMatch, castOptions, lookRandom, lookSeed, rollLook } from '../people/appearance.js';
+import { disposeRig, dressRig, hatWarmRoot, loadHats, prepareRig } from '../people/dress.js';
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
-import { createPedestrianBatch, pedestrianUsesRig } from './pedestrian-batch.js';
+import { createFigure, createPedestrianBatch, pedestrianUsesRig, setFigure } from './pedestrian-batch.js';
 
 const CORPSE_SECONDS = 7;
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
 const TOTAL_SLOTS = 40 + RESERVED_SLOTS;
 const STALL_SECONDS = 3;
-const SKIN = ['#b17f66', '#a97d63', '#86604b', '#c3937e'];
-const PALETTE = ['#38575c', '#795354', '#74804d', '#636085', '#b08b65', '#847c87', '#335579', '#75916e'];
 const TARGETS = [
   ['head', centeredBox([0, 1.61, 0], [0.29, 0.31, 0.30])],
   ['chest', centeredBox([0, 1.16, 0], [0.62, 0.62, 0.42])],
@@ -77,13 +76,12 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     { x: plaza.x - 3.5, z: plaza.z - 5, mode: 'talk', yaw: Math.PI / 2 },
     { x: plaza.x - 2.4, z: plaza.z - 5, mode: 'talk', yaw: -Math.PI / 2 },
   ] : [];
-  const loaded = await Promise.allSettled(Array.from({ length: AMBIENT_SLOTS + RESERVED_SLOTS }, (_, i) => provider.create({
-    kind: 'npc', signal, options: {
-      ...PLAYER_AVATAR, hair: null, body: { height: (i % 3 - 1) * 0.09, muscle: (i % 2) * 0.25 },
-      skin: SKIN[i % SKIN.length],
-      colors: { ...PLAYER_AVATAR.colors, jacket: { primary: PALETTE[i % PALETTE.length], secondary: '#353b39' } },
-    },
-  })));
+  // C12: each rig slot is one person of the cast (sex, body, hair, garments); every recycle gives it a new look.
+  const lookFor = (id, generation, cast, role = null) =>
+    rollLook(lookRandom(lookSeed(id, (city.seed ^ generation * 7919) >>> 0)), cast, role);
+  const loaded = await Promise.allSettled([loadHats(), ...Array.from({ length: AMBIENT_SLOTS + RESERVED_SLOTS }, (_, i) => provider.create({
+    kind: 'npc', signal, options: castOptions(PEDESTRIAN_CAST[i], lookFor(`pedestrian-${i + 1}`, 0, PEDESTRIAN_CAST[i])),
+  }))]).then(([hats, ...rigs]) => (hats.status === 'rejected' ? [hats, ...rigs] : rigs));
   const failure = loaded.find(result => result.status === 'rejected');
   if (failure || signal.aborted) {
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();
@@ -91,8 +89,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
   const up = new THREE.Vector3(0, 1, 0);
   const legDirection = new THREE.Vector3();
-  const capGeometry = new THREE.BoxGeometry(0.23, 0.09, 0.26);
-  const capMaterial = new THREE.MeshStandardMaterial({ color: '#243650' });
   const batch = createPedestrianBatch(scene, TOTAL_SLOTS);
   const actors = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
     const character = loaded[i]?.value;
@@ -102,9 +98,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     root.name = id;
     root.visible = false;
     const proxy = new THREE.Object3D();
-    const color = new THREE.Color(PALETTE[i % PALETTE.length]);
-    const skin = new THREE.Color(SKIN[i % SKIN.length]);
-    const trousers = color.clone().lerp(new THREE.Color('#33373c'), 0.75);
+    const cast = character ? PEDESTRIAN_CAST[i] : null;
+    const look = lookFor(id, 0, cast);
+    const figure = setFigure(createFigure(), look);
+    // Officers wear the cap, and short-haired people sometimes a hat, on the head bone: it follows the walk, the fall
+    // and the ragdoll.
+    const wardrobe = character ? prepareRig(character, { hat: reserved || HAT_HAIR.has(cast.hair) }) : null;
+    dressRig(wardrobe, look);
     const legs = [-0.105, 0.105].map(x => {
       const mesh = new THREE.Object3D();
       return { mesh, hip: new THREE.Vector3(x, 0.89, 0), foot: new THREE.Vector3(x, 0.085, 0) };
@@ -117,11 +117,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       mesh.scale.set(0.78, 0.48, 0.73);
       return { pivot, mesh };
     });
-    const cap = reserved ? new THREE.Mesh(capGeometry, capMaterial) : null;
-    if (cap) {
-      cap.position.y = 1.68;
-      root.add(cap);
-    }
+    const cap = wardrobe?.hat ?? null;
     if (character) root.add(character.root);
     scene.add(root);
     const rig = character && measureCharacter(character, { skin: false });
@@ -131,7 +127,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       intent: { velocity: { x: 0, z: 0 }, speed: 0, moving: false, face: 0 },
     };
     return {
-      id, kind: 'pedestrian', root, proxy, legs, arms, color, skin, trousers, cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
+      id, kind: 'pedestrian', root, proxy, legs, arms, color: figure.top, skin: figure.skin, figure, cast, look, wardrobe,
+      cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
       edge: initial.edge, visible: false, near: false, expired: true, reserved, deathAt: Infinity,
       fleeUntil: 0, reportUntil: 0, fightUntil: 0, crossing: null, fixture: null,
       perception: createPerceptionState(), rng: createRng((city.seed + i * 19) >>> 0), pose: { joints: {} },
@@ -175,6 +172,17 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.destination = actor.route.at(-1)?.to ?? actor.goal;
   }
 
+  // A new person in the slot: a fresh look (colours on the rig, the whole figure on the silhouette). Material colours and
+  // instance attributes only, so no program or upload changes.
+  function dress(actor, role = null) {
+    wear(actor, lookFor(actor.id, actor.generation ?? 0, actor.cast, role));
+  }
+  function wear(actor, look) {
+    actor.look = look;
+    setFigure(actor.figure, look);
+    dressRig(actor.wardrobe, look);
+  }
+
   function recycle(actor, position, edge, entry = null) {
     endFight(actor);
     actor.reactor?.dispose();
@@ -195,6 +203,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       walletClaimed: false, demandHeld: false, injury: null, fixtureArchetype: null, struckAt: -Infinity,
       meleeReportAt: -Infinity, generation: (actor.generation ?? 0) + 1 });
+    dress(actor);
     plan(actor);
     actor.animator?.reset();
     actor.character?.resetPose();
@@ -400,7 +409,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       else removeBody(actor);
       actor.root.visible = actor.visible && !actor.concealed;
       if (actor.character) actor.character.root.visible = actor.near;
-      if (actor.cap) actor.cap.visible = Boolean((actor.guard || actor.scripted?.cap) && actor.near);
+      if (actor.cap) actor.cap.visible = Boolean(actor.near && actor.look.hat && (actor.look.role !== 'police' || actor.guard || actor.scripted?.cap));
       if (loaded && !actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
     }
@@ -834,19 +843,28 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     },
   });
 
-  function occupant(point, now, kind, from = point) {
+  // `look`: the person a carjack puppet played (people/appearance.js); the best-matching free rig wears it.
+  function occupant(point, now, kind, from = point, look = null) {
     let spare = actors.find(actor => actor.expired && actor.reserved);
     if (!spare && kind !== 'officer') {
       spare = ambient.find(actor => actor.character && recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+    }
+    if (look && kind !== 'officer') {
+      const observer = context?.observer ?? origin;
+      const free = actors.filter(actor => actor.character && (actor.expired && actor.reserved ||
+        !actor.reserved && recyclablePerson(actor, observer, quality.far, now)));
+      for (const actor of free) if (castMatch(actor.cast, look) > castMatch(spare?.cast, look)) spare = actor;
     }
     if (!spare) return null;
     const position = makePoint(...point);
     const sidewalk = graph.nearest(position);
     if (!sidewalk) return null;
     recycle(spare, position, sidewalk.edge, sidewalk.position);
+    if (look && kind !== 'officer') wear(spare, adoptLook(spare.cast, look, lookSeed(spare.id, spare.generation)));
     spare.protected = true;
     spare.near = spare.visible = spare.root.visible = true;
     if (kind === 'officer') {
+      dress(spare, 'police');
       spare.cap.visible = true;
       spare.guard = guards.addAgent(createGuardBrain({ route: [sidewalk.position], sightRange: 47 }),
         { position, get yaw() { return spare.yaw; } }, { id: spare.id });
@@ -880,6 +898,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     spare.protected = true;
     spare.scripted = { role, cap: cap && Boolean(spare.cap), speed, reach, arrived: false, stuck: 0, hold: false,
       goal: goal && { x: goal.x, z: goal.z } };
+    if (role === 'officer') dress(spare, 'police');
     scheduler.invalidate('pedestrians');
     return spare.id;
   }
@@ -1125,7 +1144,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           intentionalRoadUse: (responding || state === 'held') && kind !== 'pedestrian' };
       }
     },
-    get warmRoots() { return [batch.mesh, ...actors.filter(actor => actor.character).map(actor => actor.character.root)]; },
+    get warmRoots() {
+      return [batch.mesh, hatWarmRoot(), ...actors.filter(actor => actor.character).map(actor => actor.character.root)].filter(Boolean);
+    },
     setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
     prepare(now, observer, active, nextDensity = 1, wetness = 0) {
       rain = wetness;
@@ -1413,12 +1434,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         scheduler.spatial.remove(actor.id);
         removeBody(actor);
         actor.reactor?.dispose();
+        disposeRig(actor.wardrobe);
         actor.character?.dispose();
         actor.root.removeFromParent();
       }
       batch.dispose();
-      capGeometry.dispose();
-      capMaterial.dispose();
     },
   };
 }

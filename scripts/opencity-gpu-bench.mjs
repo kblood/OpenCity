@@ -613,7 +613,7 @@ try {
     assert.equal(afterBuild.sourceSha256, report.build.sourceSha256,
       'Game source changed during the build. Rerun to measure an identifiable snapshot.');
   }
-  const files = await readdir(resolve(bundleDir, 'assets'));
+  const files = (await readdir(resolve(bundleDir, 'assets'), { withFileTypes: true })).filter(entry => entry.isFile()).map(entry => entry.name);
   report.build.bundles = Object.fromEntries(await Promise.all(files.sort().map(async file => [file,
     createHash('sha256').update(await readFile(resolve(bundleDir, 'assets', file))).digest('hex')])));
   server = await preview({ root, build: { outDir: bundleDir }, preview: { host: '127.0.0.1',
