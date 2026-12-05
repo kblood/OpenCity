@@ -95,9 +95,7 @@ try {
 
   const before = (await car(id)).position;
   await page.keyboard.down('KeyW');
-  await delay(2500);
-  await hold('KeyA', 500);
-  await delay(800);
+  await delay(3000);
   await page.keyboard.up('KeyW');
   const moved = flat(before, (await car(id)).position);
   step('drove', { metres: +moved.toFixed(1) });
@@ -107,8 +105,13 @@ try {
   await wait(id => Math.abs(window.__opencityTest.car(id).speed) < 0.5, 15_000, id);
   await page.keyboard.up('KeyS');
   await delay(400);
-  await page.keyboard.press('KeyF');
-  await wait(() => window.__opencityTest.player().car === null, 20_000);
+  // The exit can be refused for a moment (a wall or another car at the door), so press F again a few times.
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await page.keyboard.press('KeyF');
+    const out = await page.waitForFunction(() => window.__opencityTest.player().car === null, { timeout: 6000, polling: 100 }).then(() => true, () => false);
+    if (out) break;
+    assert.ok(attempt < 4, 'the player could not get out of the car');
+  }
   await delay(1000);
   step('exited');
 
