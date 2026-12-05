@@ -241,8 +241,10 @@ export { yawOf };
  * A small pool of CharacterCreator puppets for the other person in a paired action (the occupant pulled out by the player,
  * an officer or thief pulling the player out). Created lazily in the background (createCharacter(look) -> Promise of a
  * character); take() returns null until one is ready, and the action falls back to its unpaired form.
+ * prepare(root) -> Promise: links the puppet's shaders and uploads its textures and buffers before it joins the pool, so
+ * the first carjack does not stall a frame on them (0.6-1 s on HIGH, B11).
  */
-export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM', dress = null }) {
+export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier = 'MEDIUM', dress = null, prepare = null }) {
   const free = [], all = [];
   let loading = null, quality = tier, disposed = false;
   function preload() {
@@ -251,6 +253,8 @@ export function createPuppetPool({ scene, createCharacter, looks, size = 2, tier
       if (disposed) { character.dispose(); return; }
       character.root.visible = false;
       character.root.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+      await prepare?.(character.root).catch(() => {});
+      if (disposed) { character.dispose(); return; }
       const puppet = { character, actor: createCarActor(character, { tier: quality }), look: i % looks.length, busy: false };
       puppet.release = () => {
         if (!puppet.busy) return;

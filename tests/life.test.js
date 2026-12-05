@@ -219,6 +219,23 @@ test('carjack brakes before opening, ejects once, and aborts when the car leaves
   assert.deepEqual(calls.at(-1), ['cancel', 'locked']);
 });
 
+test('B11 moving carjack: animated, unlocked, within the sprint limit; ready at once, no stop wait', () => {
+  const calls = [];
+  const action = createCarjack(Object.fromEntries(['unlock', 'opened', 'eject', 'takeSeat', 'cancel']
+    .map(name => [name, detail => calls.push([name, detail.id])])));
+  assert.equal(action.begin({ id: 'still', occupied: true, speed: 4, moving: true, animated: false, limit: 5 }), false, 'needs the animation');
+  assert.equal(action.begin({ id: 'locked', locked: true, occupied: true, speed: 4, moving: true, animated: true, limit: 5 }), false, 'no break-in on the run');
+  assert.equal(action.begin({ id: 'fast', occupied: true, speed: 6, moving: true, animated: true, limit: 5 }), false, 'too fast');
+  assert.equal(action.begin({ id: 'rolling', occupied: true, speed: 4, moving: true, animated: true, limit: 5 }), true);
+  assert.equal(action.ready, true);
+  assert.equal(action.state.moving, true);
+  action.tick(0.5, { speed: 4 });
+  assert.equal(action.state.phase, 'opening', 'never waits for the car to stop');
+  assert.equal(action.release(), true);
+  assert.equal(action.seat(), true);
+  assert.deepEqual(calls, [['eject', 'rolling'], ['takeSeat', 'rolling']]);
+});
+
 test('wanted requires a delayed valid witness, escalates to five stars and cools after losing sight', () => {
   const events = [];
   const wanted = createWantedSystem({ emit: name => events.push(name), quietSeconds: 4, coolRate: 28 });
