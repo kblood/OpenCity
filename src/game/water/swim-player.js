@@ -8,7 +8,7 @@
 //   visualOffset(visual, dt)  metres to lift the drawn avatar so the clip's waterline sits on the moving surface
 //
 // Controls: W A S D swim, Shift sprint-swim, C (held) dives, Space (held) rises; Space at a quay wall, a pool edge or the
-// canal side climbs out. Breath lasts about 32 s under water; drowning costs health through the `swim:drowning` event.
+// canal side climbs out, swimming or wading (W towards the edge). Breath lasts about 32 s under water; drowning costs health through the `swim:drowning` event.
 import { createSwimmer, SWIM_CLIPS, WATERLINE } from '../../vendor/extensions/water/index.js';
 
 const HEIGHT = 1.76, HALF = 0.88, MASS = 75, GRAVITY = 9.81;
@@ -16,30 +16,37 @@ const HIP = 0.53 * HEIGHT;
 const FLOAT_K = 22, FLOAT_C = 8.5;        // spring holding the floating swimmer at the waterline (1/s^2, 1/s)
 const STEER = 3.2, DIVE_STEER = 2.4;      // velocity blend rates (1/s)
 const CLIMB_HEIGHT = 2.5;                 // highest edge (above the surface) a swimmer can pull out onto
+const CLIMB_WINDOW = 0.3;                 // s a Space press keeps reaching for an edge (pressed just before it)
 
 export function createSwimController({ world, adapter, emit = () => {}, collisionMask = -1, ignoreGroup = 2 }) {
   const swimmer = createSwimmer({ id: 'player', height: HEIGHT, emit, world });
   const state = swimmer.state;
   const flow = [0, 0];
-  let climb = null;        // { phase: 'rise' | 'step', top, dir: [x, z], clock }
+  let climb = null;        // { phase: 'rise' | 'step', top, dir: [x, z], clock, stepping }
+  let climbTry = null;     // why the last Space at an edge did or did not climb (debug: inspect().climbTry)
+  let reach = 0;           // s left of the last Space press's reach for an edge
   let offset = 0, inWater = false;
   let lastSurface = NaN;
 
   function tryClimb(x, feetY, z, dirX, dirZ, surface) {
-    if (!(Math.hypot(dirX, dirZ) > 0.2) || typeof adapter.raycast !== 'function') return false;
+    const no = reason => { climbTry = { reason, at: [x, feetY, z], surface }; return false; };
+    if (!(Math.hypot(dirX, dirZ) > 0.2) || typeof adapter.raycast !== 'function') return no('not moving');
     const l = Math.hypot(dirX, dirZ), fx = dirX / l, fz = dirZ / l;
     // a wall in front at the waterline ...
     const wall = adapter.raycast([x, surface + 0.1, z], [x + fx * 0.9, surface + 0.1, z + fz * 0.9], { group: ignoreGroup, mask: collisionMask & ~ignoreGroup });
-    if (!wall || Math.abs(wall.normal[1]) > 0.5) return false;
+    if (!wall) return no('no wall');
+    if (Math.abs(wall.normal[1]) > 0.5) return no('wall not upright ' + wall.normal.map(v => v.toFixed(2)));
     // ... with a walkable top within reach, and room to stand on it
     const ax = wall.point[0] + fx * 0.55, az = wall.point[2] + fz * 0.55;
     const top = adapter.raycast([ax, surface + CLIMB_HEIGHT + 0.3, az], [ax, surface - 0.2, az], { group: ignoreGroup, mask: collisionMask & ~ignoreGroup });
-    if (!top || top.normal[1] < 0.7) return false;
+    if (!top) return no('no top');
+    if (top.normal[1] < 0.7) return no('top not walkable ' + top.normal.map(v => v.toFixed(2)) + ' at ' + top.point.map(v => v.toFixed(2)));
     const rise = top.point[1] - surface;
-    if (rise < 0.05 || rise > CLIMB_HEIGHT) return false;
+    if (rise < 0.05 || rise > CLIMB_HEIGHT) return no('rise ' + rise.toFixed(2));
     const head = adapter.raycast([ax, top.point[1] + 0.05, az], [ax, top.point[1] + HEIGHT, az], { group: ignoreGroup, mask: collisionMask & ~ignoreGroup });
-    if (head) return false;
-    climb = { phase: 'rise', top: top.point[1], dir: [fx, fz], clock: 0, from: feetY };
+    if (head) return no('no head room at ' + head.point.map(v => v.toFixed(2)));
+    climbTry = { reason: 'climb', at: [x, feetY, z], top: top.point[1] };
+    climb = { phase: 'rise', top: top.point[1], dir: [fx, fz], clock: 0, stepping: 0, from: feetY };
     emit('swim:climb', { id: 'player', x, y: top.point[1], z });
     return true;
   }
@@ -73,8 +80,16 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
           // straight up the face (a little pressed into it), then over the edge
           steer(handle, climb.dir[0] * 0.4, 3.4, climb.dir[1] * 0.4, 12, 14, dt);
           if (feetY >= climb.top + 0.06) climb.phase = 'step';
-        } else steer(handle, climb.dir[0] * 2.4, 0.4, climb.dir[1] * 2.4, 14, 10, dt);
-        if (climb.phase === 'step' && climb.clock > 0.55 || climb.clock > 1.8) climb = null;
+        } else {
+          climb.stepping += dt;
+          steer(handle, climb.dir[0] * 2.4, 0.4, climb.dir[1] * 2.4, 14, 10, dt);
+        }
+        // The step gets its own time to carry the body over the edge, however long the rise took (a 2 m quay
+        // takes about a second); a climb that cannot rise gives up.
+        if (climb.stepping > 0.45 || climb.clock > 1.4 + (climb.top - climb.from) / 3.4) {
+          climbTry = { ...climbTry, ended: climb.phase, clock: +climb.clock.toFixed(2), feet: +feetY.toFixed(2) };
+          climb = null;
+        }
         return { swimming: true };
       }
       const body = world.bodyAt(x, z);
@@ -91,11 +106,17 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
       inWater = s.inWater;
       const mode = swimmer.mode;
       if (mode === 'dry') return null;
-      if (mode === 'wading') return { swimming: false, speedScale: s.speedScale };
-      // Swimming, diving, drowning: the capsule floats; W A S D steer relative to the camera, the current carries.
       const sin = Math.sin(heading), cos = Math.cos(heading);
       const fx = move.y * sin - move.x * cos, fz = move.y * cos + move.x * sin;
-      if (jump && mode === 'swimming' && tryClimb(x, feetY, z, fx, fz, surface)) return { swimming: true };
+      // Space at an edge climbs out, swimming or wading (the lido's shallow end); the press keeps reaching for a moment,
+      // so pressing just before the wall still climbs. Anywhere else Space stays a jump (wading) or a rise (swimming).
+      reach = jump ? CLIMB_WINDOW : Math.max(0, reach - dt);
+      if (reach > 0 && moving && (mode === 'swimming' || mode === 'wading') && tryClimb(x, feetY, z, fx, fz, surface)) {
+        reach = 0;
+        return { swimming: true };
+      }
+      if (mode === 'wading') return { swimming: false, speedScale: s.speedScale };
+      // Swimming, diving, drowning: the capsule floats; W A S D steer relative to the camera, the current carries.
       world.getFlow(x, z, flow);
       const vx = fx * s.maxSpeed + flow[0], vz = fz * s.maxSpeed + flow[1];
       if (Number.isFinite(s.targetFeetY)) {
@@ -130,9 +151,9 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
 
     inspect() {
       return { mode: swimmer.mode, breath: swimmer.breath, headDepth: state.headImmersion, column: state.column, depthAtFeet: state.depthAtFeet,
-        soaked: { ...state.soaked }, climbing: Boolean(climb), inWater, surface: lastSurface };
+        soaked: { ...state.soaked }, climbing: Boolean(climb), climbTry, inWater, surface: lastSurface };
     },
-    reset() { swimmer.reset(); climb = null; offset = 0; },
+    reset() { swimmer.reset(); climb = null; climbTry = null; reach = 0; offset = 0; },
     dispose() {},
   };
 }
