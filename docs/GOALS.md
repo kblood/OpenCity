@@ -75,6 +75,12 @@ When the open goals are under control (Wave A done, or fewer than 3 unstarted it
 
 Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests find here, as small fix goals.
 
+## Review actions (R, from docs/PROJECT_REVIEW_2026-12.md)
+
+| ID | Goal and acceptance | Depends |
+|---|---|---|
+| R2 | **done** (c576ff0 and follow-ups) CI: `.github/workflows/ci.yml` runs on every push and pull request, and `npm run ci` runs the same steps locally (`tools/ci.mjs`): ESLint (`no-undef` and parse errors fail, `no-unused-vars` warns, `eslint.config.js`), `node --check` on every tracked .js/.mjs file, `node --test`, the vendor check, the asset licence check (`tools/asset-licences.mjs`) and the build. GPU smokes are not CI. **Open:** the vendor step is skipped until R1 lands `vendor.lock.json`; the build is skipped and 28 of 40 test files are skipped on the runner because they import the git-ignored `src/vendor` (R1 must make it reproducible, then remove the exemptions in `tools/ci.mjs`); the asset check is report-only (`public/audio/scanner.pcm` has no provenance, and it is Windows SAPI speech output, so decide whether it may ship in a sold game) and switches to `--strict` once clean. | R1 |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
@@ -82,11 +88,13 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 - Before starting or extending a Sol/Luna (codex) lane, check the ChatGPT 5-hour window in the newest ~/.codex/sessions log (`rate_limits.primary.used_percent`). When it is full, use Sonnet or Haiku instead (Claude NT outside its blocked hours, otherwise the main Claude provider); never spend credits. Cancel running codex lanes as soon as the window hits 100%.
 - Claude NT (claude_personal) is off-limits Mon–Fri 06:00–15:00 local time; weekends any time. In that window, use codex (Sol/Luna) or the main Claude provider, and move running NT lanes off it at 06:00.
 - After hunk-staging and before committing, check the STAGED content, not the working tree: `git diff --cached` must look right, and every staged .js/.mjs must pass `git show :<path> > tmp.mjs && node --check tmp.mjs`. Commit cf5e20f broke master by staging lines inside the wrong functions.
+- Before committing, run `npm run precommit` (`tools/precommit.mjs`). It runs `node --check` and ESLint on the staged blobs, so it checks the hunk-staged content and does the manual `git show :<path>` check for you; it fails on parse errors and undefined names. `npm run ci` runs everything CI runs (lint, syntax, tests, vendor, asset licences, build) and must be green before a push that touches src, tools or tests. CI runs on every push (GitHub Actions, kblood/OpenCity); a red run on master is fixed before any other work.
 - Commit and push after every verified commit (OpenCity master → origin kblood/OpenCity; GameSystems branches → origin). Local-only work can be lost. Use original content only. Every system has four quality tiers and near-zero idle cost.
 - Reusable systems go into GameSystems as standalone, model-agnostic extensions (vehicles, damage, animation). OpenCity keeps a thin game layer.
 
 ## Loop log
 
+- 2026-12-05: R2 CI added (c576ff0): GitHub Actions on every push and pull request plus `npm run ci`, `npm run precommit` and `npm run check:assets`. ESLint found 0 errors and 17 unused-variable warnings; it and `node --check` both catch the cf5e20f breakage (checked against that commit). The first Actions run is green. On the runner `src/vendor` is absent, so the vendor and build steps are skipped and 28 of 40 test files are skipped (R1). The asset check lists one gap, `public/audio/scanner.pcm`.
 - 2026-12-05: Fixed the bump smoke (2c5a882), which expected a missing visual record where both intact cars reported zero deformed meshes. Fixed the staged PIT (d669faa, ce541cc). The fixture selects eligible targets, follows the pair in view, and verifies damage and dents on both cars. Low PIT contact points now land above the sill so the shallow dent reaches the panel. Focused hardware GPU runs under the shared lock passed bump 5/5 Jolt and 5/5 Cannon, and staged PIT 5/5 Jolt.
 The coordinator appends one line per check: the time, the lane changes, and what was merged or started.
 
