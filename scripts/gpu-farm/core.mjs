@@ -262,6 +262,35 @@ export function parseMeminfo(text = '') {
   };
 }
 
+/**
+ * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
+ * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
+ * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ */
+export function chromeWrapper(chrome, chromeArgs = []) {
+  const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
+  const lists = new Map([['--enable-features', []], ['--disable-features', []]]);
+  const plain = [];
+  for (const arg of chromeArgs.map(String)) {
+    const at = arg.indexOf('=');
+    const flag = at > 0 ? arg.slice(0, at) : arg;
+    if (at > 0 && lists.has(flag)) lists.get(flag).push(...arg.slice(at + 1).split(',').filter(Boolean));
+    else plain.push(arg);
+  }
+  const lines = ['#!/bin/sh'];
+  const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
+  if (merged.length) {
+    for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
+    lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
+    for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    lines.push('  esac', '  set -- "$@" "$a"', 'done');
+    for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
+  }
+  lines.push(`exec ${[chrome, ...plain].map(quote).join(' ')} "$@"`);
+  return `${lines.join('\n')}\n`;
+}
+
 /** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
 export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 

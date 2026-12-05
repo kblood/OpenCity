@@ -14,7 +14,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  STEP_CAP_MS, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  STEP_CAP_MS, chromeWrapper, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
@@ -97,12 +97,12 @@ function yieldReason() {
 }
 
 // Linux Chrome needs ANGLE-on-Vulkan flags for a hardware GPU in headless mode, and the smokes hard-code their Chrome
-// args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at.
+// args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at. Feature lists are merged with
+// Puppeteer's own --enable-features/--disable-features, since Chrome keeps only the last of each (see chromeWrapper).
 function chromePath() {
   if (!config.chrome || !config.chromeArgs?.length || windows) return config.chrome ?? null;
   const wrapper = join(home, 'chrome-gpu.sh');
-  const quote = text => `'${String(text).replace(/'/g, `'\''`)}'`;
-  writeFileSync(wrapper, `#!/bin/sh\nexec ${quote(config.chrome)} ${config.chromeArgs.map(quote).join(' ')} "$@"\n`, { mode: 0o755 });
+  writeFileSync(wrapper, chromeWrapper(config.chrome, config.chromeArgs), { mode: 0o755 });
   return wrapper;
 }
 

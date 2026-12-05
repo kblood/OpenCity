@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JobQueue, argProblem, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  JobQueue, argProblem, chromeWrapper, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
@@ -481,6 +481,22 @@ test('meminfo: available RAM and swap in use, in MB', () => {
   assert.deepEqual(parseMeminfo('MemTotal: 15467772 kB\nMemAvailable:    4816368 kB\nSwapTotal:  2002940 kB\nSwapFree:   751336 kB\n'),
     { availableMb: 4703, swapUsedMb: 1222 });
   assert.deepEqual(parseMeminfo(''), { availableMb: null, swapUsedMb: null });
+});
+
+test('chrome wrapper: feature lists merge into the caller\'s last-wins switches, other args go in front', t => {
+  const script = chromeWrapper('printf', ['%s\n', '--use-angle=vulkan', '--enable-features=Vulkan,HigherRendererMemoryLimit', "--x=it's"]);
+  assert.match(script, /^#!\/bin\/sh\n/);
+  assert.doesNotMatch(script, /--disable-features/);
+  assert.match(chromeWrapper('/c', ['--a']), /^#!\/bin\/sh\nexec '\/c' '--a' "\$@"\n$/);
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-wrapper-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'w.sh'), script);
+  const run = (...args) => spawnSync('sh', [join(dir, 'w.sh'), ...args], { encoding: 'utf8' });
+  if (run().error) { t.skip('no sh here'); return; }
+  assert.deepEqual(run('--headless', '--enable-features=A,B', '--disable-features=C', '--y=a b').stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=A,B,Vulkan,HigherRendererMemoryLimit', '--disable-features=C', '--y=a b']);
+  assert.deepEqual(run('--headless').stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
 });
 
 test('a runner busy with a long job stays live; one silent for 2 min is stale, across a broker restart too', () => {
