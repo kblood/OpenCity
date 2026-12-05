@@ -104,10 +104,13 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       root.add(mesh);
     }
   }
-  for (const { at, size, color } of storeParts) fixedBox(store.clone().add(new THREE.Vector3(...at)), size, color);
-  sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
+  // B10: a walk-in storefront (business/plaza.js) replaces the market kiosk when the city carries `replacedKiosks`
+  if (!city.replacedKiosks?.has('store')) {
+    for (const { at, size, color } of storeParts) fixedBox(store.clone().add(new THREE.Vector3(...at)), size, color);
+    sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
+  }
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
-  buildStorefronts({ box: fixedBox, sign, locations });
+  buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks });
   sign('POLICE STATION', stationSign, 2.7, 0.45);
   fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
   fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);

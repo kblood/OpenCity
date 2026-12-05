@@ -8,6 +8,7 @@ import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
 import { reserveBusinessLots } from './business/lots.js';
+import { reservePlazaUnits } from './business/plaza.js';
 import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
@@ -75,6 +76,7 @@ async function start() {
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
   reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
+  reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);

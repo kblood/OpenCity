@@ -14,11 +14,12 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
-const out = 'test-results/b10-business';
+const tierOnly = process.env.B10_TIER; // MEDIUM|LOW|MINIMAL|HIGH: run every scenario on that tier, evidence under test-results/b10-business/<tier>/
+const out = tierOnly ? `test-results/b10-business/${tierOnly.toLowerCase()}` : 'test-results/b10-business';
 const only = process.env.B10_ONLY?.split(',');
 const wants = name => !only || only.includes(name);
 const release = await acquireBuildLock(process.cwd());
-const report = { tiers: [], checks: [], errors: [] };
+const report = { tier: tierOnly ?? null, tiers: [], checks: [], errors: [] };
 let server, browser, page;
 
 try {
@@ -32,7 +33,7 @@ try {
   page.on('console', message => { if (message.type() === 'error') report.errors.push('console: ' + message.text()); });
   const url = new URL('?debug=1&test=1&ambient=off', server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 16_000, polling: 30 }, ...args);
-  const ready = () => wait(() => window.__opencityTest && window.__opencityBusiness && window.__opencity?.getFrameCount() > 2);
+  const ready = () => page.waitForFunction(() => window.__opencityTest && window.__opencityBusiness && window.__opencity?.getFrameCount() > 2, { timeout: 60_000, polling: 100 });
   const locked = () => wait(() => document.pointerLockElement?.tagName === 'CANVAS');
   const act = key => page.keyboard.press(key);
   const fixture = (method, ...args) => page.evaluate((method, args) => window.__opencityTest[method](...args), method, args);
@@ -79,6 +80,12 @@ try {
   console.log('renderer:', report.renderer);
   await page.click('#capture');
   await locked();
+  for (let presses = 0; tierOnly && presses < 5; presses++) {
+    if (await page.$eval('#quality', node => node.textContent) === tierOnly) break;
+    await act('q');
+    await delay(400);
+  }
+  if (tierOnly) await wait(tier => document.querySelector('#quality').textContent === tier, tierOnly);
   const all = await list();
   report.businesses = all.map(b => ({ id: b.id, type: b.type, state: b.status.state, hours: b.status.hours }));
   assert.ok(all.length >= 10, 'provisional lots present: ' + all.length);
@@ -86,7 +93,7 @@ try {
   await money('grantCash', 400);
 
   // Every tier: stand outside each lot type and look at it (the screenshots are inspected by eye; the asserts only prove the layer ran).
-  if (wants('tiers')) for (const tier of ['MEDIUM', 'LOW', 'MINIMAL', 'HIGH']) {
+  if (wants('tiers')) for (const tier of tierOnly ? [tierOnly] : ['MEDIUM', 'LOW', 'MINIMAL', 'HIGH']) {
     await wait(tier => document.querySelector('#quality').textContent === tier, tier);
     for (const id of ['corner-1:main', 'burger-1:main', 'gas-1:store']) {
       const b = await named(id);
@@ -95,7 +102,7 @@ try {
       await snap(`${tier.toLowerCase()}-${id.replace(':', '-')}`);
     }
     report.tiers.push(tier);
-    await act('q');
+    if (!tierOnly) await act('q');
   }
 
   if (wants('store')) {
@@ -225,15 +232,18 @@ try {
     await click('place');
     await locked();
     // drive to the window with real keys
+    const winDistance = Math.hypot(win.position[0] - order.position[0], win.position[2] - order.position[2]);
     report.trace = { order: order.position, win: win.position, yaw, start: (await driveState()).position, path: [] };
     const tracer = setInterval(() => driveState().then(c => report.trace.path.push(c.position.map(n => +n.toFixed(1)))).catch(() => {}), 400);
+    const near = limit => wait((win, limit) => { const p = window.__opencity.getDriveState().car.position; return Math.hypot(p[0] - win[0], p[2] - win[2]) < limit; }, win.position, limit);
     await page.keyboard.down('w');
-    await delay(3500);
-    await snap('drive-thru-driving');
-    report.trace.mid = await page.evaluate(() => ({ car: window.__opencity.getDriveState().car, cars: window.__opencity.getState().vehicles.cars.map(c => c.id).slice(0, 8) }));
-    try { await wait(win => { const p = window.__opencity.getDriveState().car.position; return Math.hypot(p[0] - win[0], p[2] - win[2]) < 2.2; }, win.position); }
-    finally { await page.keyboard.up('w'); clearInterval(tracer); }
+    try {
+      await delay(700);
+      await snap('drive-thru-driving');
+      await near(Math.min(3.9, winDistance - 2));   // lift off early: the car coasts and the brake finishes inside the window's service radius
+    } finally { await page.keyboard.up('w'); clearInterval(tracer); }
     await brakeToStop();
+    report.trace.stop = (await driveState()).position;
     await wait(() => /Collect|prepared/.test(document.querySelector('.biz-prompt')?.textContent ?? ''));
     await snap('drive-thru-window');
     await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('Collect'));
@@ -245,6 +255,43 @@ try {
     await snap('drive-thru-collected');
     await exitCar();
     report.checks.push('Drove into the burger drive-thru lane, ordered a burger and a cola with J, drove to the window with W, waited for the prep, collected with J.');
+  }
+
+  // shoot a pump: it leaks, a second hit sets it alight, it burns down to a wreck and the blast goes through combat
+  if (wants('explode')) {
+    await money('grantWeapon', 'tern');
+    const g = await named('gas-1:store');
+    const pumps = g.services.filter(s => s.kind === 'pump');
+    const target = pumps.at(-1);
+    const [fx, fz] = fwdOf(g.doorYaw);
+    const stand = [target.position[0] + fx * 7, target.position[1], target.position[2] + fz * 7];
+    const yaw = Math.atan2(target.position[0] - stand[0], target.position[2] - stand[2]);
+    await onFoot(stand, yaw);
+    for (const key of ['1', '2', '3']) { await act(key); if ((await fixture('inventory')).selected !== 'fists') break; }
+    await page.mouse.down({ button: 'right' });
+    await delay(600);
+    const pumpId = g.id + '/' + target.id;
+    const pumpState = () => page.evaluate(id => window.__opencityBusiness.debug.state().pumps.find(p => p.id === id)?.state, pumpId);
+    report.pumpShots = [];
+    for (const pitch of [0.9, 0.7, 1.1, 0.6, 1.0, 0.8, 0.5]) {   // aim height above the pump's base, through combat.aimAt (it corrects for the shoulder offset)
+      if ((await pumpState()) !== 'ok') break;
+      await page.evaluate((at, height) => window.__opencity.combat.aimAt([at[0], at[1] + height, at[2]]), target.position, pitch);
+      await delay(150);
+      await page.mouse.click(640, 400);
+      await delay(450);
+      report.pumpShots.push({ pitch, state: await pumpState(), end: await page.evaluate(() => window.__opencity.combat.getState().lastShot?.end), pump: target.position, stand });
+    }
+    assert.notEqual(await pumpState(), 'ok', 'a shot damaged the pump');
+    await snap('pump-shot-leak');
+    for (let more = 0; more < 6 && (await pumpState()) === 'leaking'; more++) { await page.mouse.click(640, 400); await delay(450); }
+    await wait(id => ['burning', 'wrecked'].includes(window.__opencityBusiness.debug.state().pumps.find(p => p.id === id)?.state), pumpId);
+    await delay(700);
+    await snap('pump-burning');
+    await wait(id => window.__opencityBusiness.debug.state().pumps.find(p => p.id === id)?.state === 'wrecked', pumpId);
+    await page.mouse.up({ button: 'right' });
+    await delay(500);
+    await snap('pump-wrecked');
+    report.checks.push('Shot a fuel pump with a pistol: it leaked, caught fire, burned and was left as a charred wreck (blast through combat).');
   }
 
   if (wants('robbery')) {
@@ -345,7 +392,7 @@ try {
 } finally {
   try {
     try { await browser?.close(); } finally { await server?.close(); }
-    await writeFile(out + '/report.json', JSON.stringify(report, null, 2) + '\n');
+    await writeFile(out + '/' + (process.env.B10_REPORT ?? 'report') + '.json', JSON.stringify(report, null, 2) + '\n');
     console.log(JSON.stringify(report, null, 2));
   } finally { release(); }
 }

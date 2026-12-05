@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { armoryParts, atmParts, barberParts, outfitterParts, repairBayParts } from './locations.js';
 
-export function buildStorefronts({ box, sign, locations }) {
+export function buildStorefronts({ box, sign, locations, replaced = new Set() }) {
   const place = (origin, [x, y, z]) => new Vector3(origin[0] + x, origin[1] + y, origin[2] + z);
   const parts = (origin, pieces) => {
     for (const { at, size, color } of pieces) box(place(origin, at), size, color);
@@ -9,6 +9,7 @@ export function buildStorefronts({ box, sign, locations }) {
   const decorate = (origin, at, size, color, tier) => box(place(origin, at), size, color, tier);
 
   const { armory, store, atms, respray, homeBay, homeDesk, outfitter, barber } = locations;
+  if (!replaced.has('armory')) {
   parts(armory, armoryParts);
   parts(armory, [
     { at: [0, .018, -.01], size: [6.4, .035, 4.68], color: 0x4c4946 },
@@ -20,7 +21,8 @@ export function buildStorefronts({ box, sign, locations }) {
   ]);
   sign('LATCH & LEAD', place(armory, [0, 2.8, -2.54]), 4.9, .56, '#5b3e31');
   sign('FIREARMS / SUPPLIES', place(armory, [0, 1.54, 2.32]), 3.7, .31, '#4d433d');
-  for (const [origin, paint] of [[store, 0x5d7464], [armory, 0x786a59]]) {
+  }
+  for (const [origin, paint] of [[store, 0x5d7464], [armory, 0x786a59]].filter(([origin]) => !replaced.has(origin === store ? 'store' : 'armory'))) {
     const z = origin === store ? 1.58 : 2.22;
     for (const x of [-1.78, 1.78]) {
       decorate(origin, [x, .68, z], [1.04, 1.32, .30], paint, 'LOW');
@@ -31,7 +33,7 @@ export function buildStorefronts({ box, sign, locations }) {
     }
   }
   // C16 outfitter: racks of folded clothes along both sides, a mirror on the back wall, a till at the front.
-  if (outfitter) {
+  if (outfitter && !replaced.has('outfitter')) {
     parts(outfitter, outfitterParts);
     decorate(outfitter, [0, .018, 0], [4.6, .035, 3.5], 0x6b5d52, 'LOW');
     decorate(outfitter, [0, 1.2, 1.69], [1.1, 2.0, .04], 0xb9c7cc, 'MINIMAL');
@@ -48,7 +50,7 @@ export function buildStorefronts({ box, sign, locations }) {
     sign('THREAD & TACK', place(outfitter, [0, 2.42, -1.97]), 4.4, .48, '#4a3f57');
   }
   // C16 barber: mirror over a counter, a chair, a striped pole outside.
-  if (barber) {
+  if (barber && !replaced.has('barber')) {
     parts(barber, barberParts);
     decorate(barber, [0, .018, 0], [3.6, .035, 3.5], 0xdedad0, 'LOW');
     decorate(barber, [0, 1.5, 1.69], [1.4, 1.0, .04], 0xb9c7cc, 'MINIMAL');

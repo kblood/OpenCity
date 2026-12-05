@@ -77,12 +77,15 @@ export const repairBayParts = [
 
 export function shopCollisionLayout(city) {
   const { store, armory, atms, respray, outfitter, barber } = economyLocations(city);
+  const gone = city.replacedKiosks ?? new Set();
   const boxes = (origin, parts) => parts.map(({ at, size }) => ({
     center: at.map((coordinate, i) => coordinate + origin[i]), size,
   }));
   return [
-    { origin: store, boxes: [...boxes(store, storeParts), ...boxes(armory, armoryParts),
-      ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...boxes(outfitter, outfitterParts), ...boxes(barber, barberParts)] },
+    // B10: kiosks that business/plaza.js replaced with walk-in storefronts collide through the city's own structures instead
+    { origin: store, boxes: [...(gone.has('store') ? [] : boxes(store, storeParts)), ...(gone.has('armory') ? [] : boxes(armory, armoryParts)),
+      ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...(gone.has('outfitter') ? [] : boxes(outfitter, outfitterParts)),
+      ...(gone.has('barber') ? [] : boxes(barber, barberParts))] },
     { origin: respray, boxes: boxes(respray, repairBayParts) },
   ];
 }
