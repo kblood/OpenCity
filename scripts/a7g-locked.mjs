@@ -12,7 +12,7 @@ const [command, ...rest] = args.slice(split + 1);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const lockRoot = process.env.OPENCITY_LOCK_ROOT ?? resolve(root, '../../OpenCity');
 const release = await acquirePatiently(lockRoot);
-const child = spawn(command, rest, { stdio: 'inherit', shell: false });
+const child = spawn(command, rest, { stdio: 'inherit', shell: false, env: { ...process.env, OPENCITY_LOCK_HELD: '1' } });
 const limit = setTimeout(() => { console.error(`a7g-locked: ${max} min limit, stopping`); child.kill(); }, max * 60_000);
 child.on('exit', code => {
   clearTimeout(limit);

@@ -735,8 +735,16 @@ async function start() {
     await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
     economy.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
-    elements.capture.textContent = 'Click to look around';
-    elements.capture.disabled = false;
+    // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
+    // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
+    const warmsUp = !test || params.get('activationWarmup') !== 'off';
+    const gateEntry = warmsUp && (test ? params.get('activationGate') === 'on' : params.get('activationGate') !== 'off');
+    const openEntry = () => {
+      elements.capture.textContent = 'Click to look around';
+      elements.capture.disabled = false;
+    };
+    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
       const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
@@ -889,16 +897,22 @@ async function start() {
     }, { signal: events.signal });
     starting = false;
     wake();
-    if (!test || params.get('activationWarmup') !== 'off') {
+    if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal);
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      if (gateEntry) {
+        // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
+        Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
+          if (!events.signal.aborted) openEntry();
+        });
+      }
     }
   } catch (error) {
     if (events.signal.aborted) return;
