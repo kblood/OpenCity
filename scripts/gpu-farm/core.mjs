@@ -8,6 +8,8 @@ export const DEFAULT_PORT = 47710;
 export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
 export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
+export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job heartbeat) this recently is live
+export const RUNNER_LOST_MS = 120_000; // silent this long: the broker alerts and gpu-run warns
 export const JOB_TTL_MS = 24 * 3600_000;
 // A client polls its job every second. A queued or running job whose client has been silent this long (killed, even
 // with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody.
@@ -308,8 +310,12 @@ export class JobQueue {
     this.jobs = new Map();
     this.runners = new Map();
     if (file && existsSync(file)) {
-      try { for (const job of JSON.parse(readFileSync(file, 'utf8')).jobs ?? []) this.jobs.set(job.id, job); }
-      catch { /* a torn state file only loses history */ }
+      try {
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        for (const job of state.jobs ?? []) this.jobs.set(job.id, job);
+        // Known runners survive a restart too, so one that never comes back is still noticed (staleRunners).
+        for (const runner of state.runners ?? []) if (runner?.machine) this.runners.set(runner.machine, runner);
+      } catch { /* a torn state file only loses history */ }
     }
     // After a broker restart every live client gets a full grace period to poll again.
     for (const job of this.jobs.values()) if (['pending', 'claimed'].includes(job.status)) job.clientSeen = this.now();
@@ -319,7 +325,7 @@ export class JobQueue {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
     const temp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()] }));
+    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()], runners: [...this.runners.values()] }));
     renameSync(temp, this.file);
   }
 
@@ -387,7 +393,14 @@ export class JobQueue {
 
   beat(id, token) {
     const job = this.owned(id, token);
-    if (job) job.lastBeat = this.now();
+    if (job) {
+      job.lastBeat = this.now();
+      // A runner busy with a long job does not ask for work, so its job's heartbeat is what keeps it live. Without
+      // this the 5090 dropped off /runners during a 10-minute bench and gpu-run said "no matching runner is live".
+      const runner = this.runners.get(job.claimedBy);
+      if (runner) Object.assign(runner, { lastSeen: this.now(), busy: job.id });
+      else this.runners.set(job.claimedBy, { machine: job.claimedBy, gpu: job.gpu, driver: job.driver, busy: job.id, lastSeen: this.now() });
+    }
     return job;
   }
 
@@ -424,8 +437,16 @@ export class JobQueue {
     this.runners.set(runner.machine, { ...runner, lastSeen: this.now() });
   }
 
+  /** Runners that asked for work, or heartbeat a job (`busy`: its id), in the last 30 s. */
   liveRunners() {
-    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < 30_000);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < RUNNER_LIVE_MS);
+  }
+
+  /** Runners not heard from for `ms` (default 2 min): stopped, crashed, rebooted or cut off. Forgotten after a week. */
+  staleRunners(ms = RUNNER_LOST_MS) {
+    for (const [machine, runner] of this.runners) if (this.now() - runner.lastSeen > 7 * 24 * 3600_000) this.runners.delete(machine);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen > ms)
+      .map(runner => ({ machine: runner.machine, gpu: runner.gpu, lastSeen: runner.lastSeen, silentS: Math.round((this.now() - runner.lastSeen) / 1000) }));
   }
 
   /** Requeues claims whose runner went quiet (twice at most), and forgets finished jobs after a day. */

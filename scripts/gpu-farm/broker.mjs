@@ -5,7 +5,9 @@
 // Security: submitting, cancelling and reading results is loopback-only. Runner calls are accepted from private LAN
 // addresses only, and every runner write is fenced by the claim token of the job it holds. With `secret` in the
 // config, every call must also send it. The broker never executes anything.
+import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
+import { homedir, hostname } from 'node:os';
 import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -54,7 +56,7 @@ async function handle(req, res) {
   if (req.method === 'GET' && url.pathname === '/health') {
     const counts = {};
     for (const job of queue.jobs.values()) counts[job.status] = (counts[job.status] ?? 0) + 1;
-    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), jobs: counts });
+    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts });
   }
   if (req.method === 'GET' && url.pathname === '/runners') return send(res, 200, queue.liveRunners());
   if (req.method === 'GET' && url.pathname === '/jobs') {
@@ -169,6 +171,34 @@ async function handle(req, res) {
   }
   return send(res, 404, { error: 'not found' });
 }
+
+// Runner watch: a runner silent for 2 min (no claim poll, no job heartbeat) is reported once, in the broker log and
+// through the logger skill's client (pi-api central log store) when it is installed; again when it comes back.
+// The logger is `alertLogger` in the config, OPENCITY_GPU_FARM_LOGGER, or ~/.claude/skills/logger/log.js. Its own
+// env (PIAPI_URL, PIAPI_TOKEN) holds the endpoint and token. It runs with fixed arguments, never a shell.
+const loggerScript = [config.alertLogger, process.env.OPENCITY_GPU_FARM_LOGGER, join(homedir(), '.claude', 'skills', 'logger', 'log.js')]
+  .find(path => path && existsSync(path));
+const lost = new Set();
+function alert(level, event, message, meta) {
+  console.log(`${new Date().toISOString()} gpu-farm broker: ${message}`);
+  if (!loggerScript) return;
+  execFile(process.execPath, [loggerScript, level, '--source', 'gpu-farm:broker', '--event', event, '--project', 'opencity',
+    '--host', hostname(), '--message', message, '--meta', JSON.stringify(meta)], { timeout: 20_000, windowsHide: true }, () => {});
+}
+function watchRunners() {
+  const stale = queue.staleRunners();
+  for (const runner of stale) {
+    if (lost.has(runner.machine)) continue;
+    lost.add(runner.machine);
+    alert('warn', 'gpu-farm.runner.lost', `runner ${runner.machine} (${runner.gpu ?? '?'}) not heard from for ${runner.silentS} s`, runner);
+  }
+  for (const machine of lost) {
+    if (stale.some(runner => runner.machine === machine)) continue;
+    lost.delete(machine);
+    if (queue.runners.has(machine)) alert('info', 'gpu-farm.runner.back', `runner ${machine} is back`, { machine });
+  }
+}
+setInterval(watchRunners, 30_000).unref();
 
 const server = createServer((req, res) => {
   handle(req, res).catch(error => { if (!res.headersSent) send(res, error.status ?? 500, { error: error.message }); else res.destroy(); });

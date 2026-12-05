@@ -254,6 +254,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 3;
   };
   const broker = options.local ? null : await reachBroker(config);
+  // A runner the broker knows but has not heard from for 2 min is down (stopped, crashed, rebooted, cut off): say so,
+  // so a lane that ends up on this PC's queue knows why.
+  for (const runner of broker?.stale ?? []) {
+    log(`warning: runner ${runner.machine} (${runner.gpu ?? '?'}) not heard from for ${Math.round(runner.silentS / 60)} min; the broker has alerted`);
+  }
   if (sameAs && broker) {
     try { machine = (await call(config, `/jobs/${sameAs}`)).ranOn ?? machine; }
     catch (error) { log(`--same-machine-as=${sameAs}: ${error.message}`); return 2; }

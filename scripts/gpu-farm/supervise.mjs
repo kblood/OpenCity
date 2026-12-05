@@ -2,8 +2,10 @@
 // (runner code updates arrive by push), then restarts the runner whenever it exits. Output goes to
 // ~/.opencity/gpu-farm/runner.log. Stop: create ~/.opencity/gpu-farm/STOP (the runner finishes its job first), or kill
 // the pid in ~/.opencity/gpu-farm/supervisor.pid. Start it detached, see docs/GPU_FARM.md.
+// Single instance: it exits at once when another supervisor is alive (its pid runs and it touched supervisor.alive in
+// the last 90 s), so a scheduled task may start it every few minutes as a watchdog.
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, renameSync, statSync, writeFileSync, createWriteStream } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync, createWriteStream } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -13,7 +15,17 @@ const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const home = join(farmHome(), 'gpu-farm');
 const logFile = join(home, 'runner.log');
 mkdirSync(home, { recursive: true });
-writeFileSync(join(home, 'supervisor.pid'), String(process.pid));
+const pidFile = join(home, 'supervisor.pid');
+const aliveFile = join(home, 'supervisor.alive');
+const running = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const other = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0;
+if (other && other !== process.pid && running(other) && existsSync(aliveFile) && Date.now() - statSync(aliveFile).mtimeMs < 90_000) {
+  process.exit(0); // the watchdog found it running: nothing to do
+}
+writeFileSync(pidFile, String(process.pid));
+const beat = () => { try { writeFileSync(aliveFile, new Date().toISOString()); } catch { /* next time */ } };
+beat();
+setInterval(beat, 30_000);
 const say = message => appendFileSync(logFile, `${new Date().toISOString()} supervisor: ${message}\n`);
 
 for (;;) {

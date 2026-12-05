@@ -307,16 +307,36 @@ Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
 ```
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
-`curl http://127.0.0.1:47710/health` lists the live runners and job counts, and `/jobs` lists the last 50 jobs.
+`curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the
+last 50 jobs.
+
+**Which runners are live.** A runner is live when the broker heard from it in the last 30 s, either asking for work or
+heartbeating the job it runs (then `busy` names that job). Until 2026-12-05 only asking for work counted, so the 5090
+dropped off `/runners` during every long bench and `gpu-run` said `no matching runner is live` while it was working.
+Known runners are kept in `state.json`, so a restarted broker still knows which ones should come back.
+
+**When a runner goes quiet.** After 2 min of silence:
+- **The broker alerts once.** It writes a line to `broker.log` and sends a `warn` with event `gpu-farm.runner.lost` to
+  the central log store through the logger skill's client. When the runner returns it sends an `info` with event
+  `gpu-farm.runner.back`.
+  - The client is `alertLogger` in the broker's config, `OPENCITY_GPU_FARM_LOGGER`, or
+    `~/.claude/skills/logger/log.js`.
+  - It reads `PIAPI_URL` and `PIAPI_TOKEN` from the environment and runs with fixed arguments, never through a shell.
+- **`gpu-run` warns.** It prints `warning: runner <name> ... not heard from for N min` before it routes a job.
 
 **Runners.**
 
 | Machine | Starts at login | Start now | Stop |
 |---|---|---|---|
-| DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`) | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
+| DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
 | Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
 
 Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
+
+**The supervisor is single-instance.** It touches `~/.opencity/gpu-farm/supervisor.alive` every 30 s. A second copy
+exits at once while the pid in `supervisor.pid` runs and that file is under 90 s old. So the watchdog task can start
+it every few minutes: it brings back a supervisor that died, and does nothing while one runs. `STOP` still wins: a
+supervisor that finds it exits, and the watchdog's next start exits too until `STOP` is deleted.
 
 To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.opencity/gpu-farm.json`, and start
 `scripts/gpu-farm/supervise.mjs` the same way.

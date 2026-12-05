@@ -482,3 +482,27 @@ test('meminfo: available RAM and swap in use, in MB', () => {
     { availableMb: 4703, swapUsedMb: 1222 });
   assert.deepEqual(parseMeminfo(''), { availableMb: null, swapUsedMb: null });
 });
+
+test('a runner busy with a long job stays live; one silent for 2 min is stale, across a broker restart too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-live-'));
+  try {
+    let now = 1_000_000;
+    const file = join(dir, 'state.json');
+    const queue = new JobQueue({ file, now: () => now });
+    queue.add(job());
+    const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' };
+    const claimed = queue.claim(big);
+    for (let s = 0; s < 600; s += 2) { now += 2000; queue.beat(claimed.id, claimed.token); } // a 10-minute bench
+    assert.deepEqual(queue.liveRunners().map(runner => [runner.machine, runner.busy]), [['Big', claimed.id]]);
+    assert.deepEqual(queue.staleRunners(), []);
+    queue.save();
+    now += 121_000; // the runner goes quiet (crash, reboot, cable)
+    assert.deepEqual(queue.liveRunners(), []);
+    assert.deepEqual(queue.staleRunners().map(runner => [runner.machine, runner.silentS]), [['Big', 121]]);
+    const restarted = new JobQueue({ file, now: () => now });
+    assert.deepEqual(restarted.staleRunners().map(runner => runner.machine), ['Big'], 'a restarted broker still knows it');
+    restarted.claim(big); // it comes back and asks for work
+    assert.deepEqual(restarted.staleRunners(), []);
+    assert.equal(restarted.liveRunners()[0].busy, undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
