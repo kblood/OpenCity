@@ -89,6 +89,15 @@ Also add every bug, rough edge and "feels wrong" moment the lanes and play-tests
 | W1 | **Realistic weapon poses and animation.** Firearms and melee, player and NPCs: two-handed grips with the support hand on the handguard by IK, isosceles and weaver pistol stances, the stock in the shoulder and the sights on the eye line in ADS, the muzzle on the shot line, upper-body aim offsets over locomotion with spread spine twist and head look-at, low ready and carry, recoil with recovery, magazine reloads per mechanism, holster and draw, aim-walk without foot sliding, knife, bat and sword stances, wind-ups and follow-through. NPC officers hold and fire visible guns with the same layer. Acceptance: matches the look target per the rubric in [W1_WEAPON_ANIMATION_NOTES.md](W1_WEAPON_ANIMATION_NOTES.md) (every item 4 or more), evidence in `docs/evidence/w1/`, uncapped frame time with many armed NPCs no worse. The asset contract W2 follows is section 3 of the notes. | Opus W1 | **running** |
 | W2 | Shared weapons catalog, attachments, more weapons (including BladeArena melee) and a gun store. Assets follow the W1 conventions. | Opus W2 | running |
 
+## Buildings (B9 brief, 2026-12-05; the Wave B row B9 is crash replay, so these IDs are B9-n)
+
+Plan, gap table, the business slot contract for B10 and the garage registry: [B9_BUILDINGS_PLAN.md](B9_BUILDINGS_PLAN.md).
+
+| # | Goal and acceptance | Lane | Status |
+|---|---|---|---|
+| B9-1 | **Building kit, garages and the first shells.** GameSystems `buildings` (catalog, grammar, generators, names, doors and locks, interiors, lights, spawn points, business slots, property) and `garages` (class-aware vehicle-ownership registry: store, retrieve, display slots, insurance, impound, valet, capacity tiers, checkpoint). Shells: Wren Flat safehouse garage, lock-up garage row, warehouse garage, gas station with store, motel with pool, public parking garage with ramps and roof access. Acceptance: visual gate (look target, fixed-camera baselines and results in `docs/evidence/b9/`, rubric every item 4 or more, blind review); walked and driven as the player on all four tiers; own several cars across garages and get them back after a reload; uncapped frame time no worse. | Opus B9 | **running** |
+| B9-2 … B9-9 | Archetype families (storefront units and strip mall, big box, roadside, civic, hospitality and nightlife, waterfront and air, skyline and homes, new land): §8 of the plan. Function layer: B10. | sub-agents after B9-1 | queued |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.
