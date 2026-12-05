@@ -111,12 +111,12 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }
-    if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
     // In a car, the sidestep and melee-target keys tune the radio (previous and next station).
     if (driving && (code === 'Comma' || code === 'Period')) {
       if (!event.repeat) onAction(code);
       return;
     }
+    if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
       if (!event.repeat) onAction(code);
       return;
     }
