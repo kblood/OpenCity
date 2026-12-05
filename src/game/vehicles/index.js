@@ -143,6 +143,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     scrapeEvents: true,
     // ?crashTilt=off turns off the pitch/roll limit during car-to-car contact (head-on ride-over fix) for before/after runs.
     ...(typeof location !== 'undefined' && new URLSearchParams(location.search).get('crashTilt') === 'off' ? { crashTiltRate: null } : {}),
+    // ?rest=off turns off the idle path (a parked car costs nothing until touched) for before/after runs.
+    ...(typeof location !== 'undefined' && new URLSearchParams(location.search).get('rest') === 'off' ? { restAfterTicks: 0 } : {}),
     emit: vehicleEvent,
   });
   requireVendor('vehicle-dynamics', dynamics);

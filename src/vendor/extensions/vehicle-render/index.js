@@ -1,0 +1,14 @@
+// vehicle-render: everything that draws, batches and damages vehicles, independent of any one game. A host passes its model
+// resolver, damage rigs and switches (see createVehicleRenderer) and gets the car visuals back.
+export { createVehicleRenderer } from './renderer.js';
+export { createVehicleBatches, PAINT_MATERIALS } from './batches.js';
+export { createVehiclePivots } from './pivots.js';
+export { instancedLampMaterial, lampChannel } from './lamp-batches.js';
+export { createDentBacklog, createDentQueue } from './dent-queue.js';
+export { DEFAULT_RENDER_FLAGS, renderFlagsFromSearch } from './flags.js';
+export { partRig, sideOfLabel, WHEEL_LABELS } from './rig.js';
+export { prepareVehicleSource, skyGlass, SKY_GLASS } from './glass.js';
+export { crackGlass, crackedGlassStage, scratchStage } from './warm.js';
+export { measureDents } from './dents.js';
+export { primitiveCar } from './primitive-car.js';
+export { WHEEL_NODES } from './wheel-nodes.js';

@@ -1,0 +1,11 @@
+{
+  "source": "GameSystems/extensions/fauna-view",
+  "gameSystemsCommit": "d8290d9520ea421babf605f01fa4800dc6cea62c",
+  "extensionCommit": "b4cc766b24a85bac26fbd5ea2c94907d8a759ce6",
+  "files": {
+    "bird-mesh.js": "8509b3f5d6887d507b6bb45348c1ee48561b4e5293dca3d232b62d4dab91d1d4",
+    "birds.js": "c7431574ff2ecd0b3f4dbf9a7193c7c6d58c8300f366f18ed046ed1243654987",
+    "index.js": "bfdafee873a009053a3034eff9a80b04efcd307f5585305f250e898cebffbabf",
+    "leash.js": "a62110da634cf9420a622693b3ac38e576a823b5f3d6acd1a4e605303e78ae4f"
+  }
+}
