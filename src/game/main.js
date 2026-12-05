@@ -767,7 +767,7 @@ async function start() {
     const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
-      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook });
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook, clock: timeWeather });
     businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });

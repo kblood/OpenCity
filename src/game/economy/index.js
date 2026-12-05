@@ -37,7 +37,7 @@ export function createMoneyHUD(parent) {
 }
 
 export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey,
-  renderer, player, look }) {
+  renderer, player, look, clock }) {
   const locations = economyLocations(city);
   const promptView = createPrompt(hud.prompt); // "J · Use ATM · Quay Credit" drawn with a key cap
   const store = new THREE.Vector3(...locations.store);
@@ -141,7 +141,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
   let pickupSerial = 0, tracking, alarmUntil = 0;
   const shops = mountShops({ parent: hud.parent, locations, vehicles, combat, life, host, wallet, pause,
-    key: shopKey, marketClosed: () => time < alarmUntil });
+    key: shopKey, marketClosed: () => time < alarmUntil, hour: () => clock?.hour ?? 12 });
   // C16: clothes store and barber (needs the renderer and the player's wardrobe; without them there are no outfitters).
   const outfitters = renderer && player && look ? mountOutfitters({ parent: hud.parent, renderer, scene, player, look, locations,
     vehicles, combat, life, host, wallet, pause, key: shopKey }) : null;

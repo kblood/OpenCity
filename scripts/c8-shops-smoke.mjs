@@ -7,7 +7,7 @@ import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { economyLocations } from '../src/game/economy/locations.js';
 import { vehicleModel } from '../src/game/vehicles/catalog.js';
-import { acquireBuildLock } from './build-lock.mjs';
+import { acquirePatiently } from './a7f-lock.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -18,7 +18,7 @@ const city = generateCity();
 const { atms, store, armory, homeBay, homeDesk, respray } = economyLocations(city);
 const home = city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
 const safehouse = [home + 7.3, .16, home + 20];
-const release = await acquireBuildLock(process.cwd());
+const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());
 const report = { tiers: [], checks: [], errors: [] };
 let server, browser, page;
 
@@ -169,20 +169,30 @@ try {
   await onFoot([armory[0] + 2.7, armory[1], armory[2] - 4], -.55);
   await snap('armory-oblique');
   await onFoot([armory[0], armory[1], armory[2] - 1.55]);
-  await act('2');
+  await act('1'); // W2 slot keys: 1 sidearm, 2 long gun
   assert.equal((await fixture('inventory')).selected, 'kestrel');
   await shopTitle('Latch & Lead');
+  await click('tab-primary');
   await click('tern');
   await status('Paid $165');
-  for (let i = 0; i < 3; i++) {
+  await click('tab-ammo');
+  // W2 store: ammunition is sold by catalog box (30 pistol rounds for $30) and the last box is a pro-rata top-up.
+  let funds = (await cash()).cash;
+  for (const price of [30, 15]) {
     await page.click(shop + ' [data-command="kestrel-ammo"]', { count: 2 });
-    await status('Paid $30');
-    assert.equal((await cash()).cash, 550 - 30 * (i + 1));
+    await status('Paid $' + price);
+    funds -= price;
+    assert.equal((await cash()).cash, funds);
     await delay(420);
   }
   assert.equal(await page.$eval(shop + ' [data-command="kestrel-ammo"]', node => node.disabled), true);
   await click('tern-ammo');
   await status('Paid $45');
+  // W2 ammo costs $45 less than the old three $30 boxes; the shears ($45) keep the garage step below its cash threshold.
+  await click('tab-melee');
+  await click('shear');
+  await status('Paid $45');
+  await click('tab-ammo');
   await snap('armory-stock');
   await back();
   await act('2');

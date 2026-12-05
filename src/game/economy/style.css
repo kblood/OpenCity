@@ -93,3 +93,36 @@
 @media (max-width: 700px), (max-aspect-ratio: 1/1) {
   .outfitter-dialog { inset: auto 0 0 0; width: 100%; height: min(56vh, 520px); border-left: 0; border-top: 1px solid #6b8983; }
 }
+
+/* W2 gun store: departments, rows and the workbench (wide dialog). */
+.shop-dialog.shop-wide { width: min(96vw, 1020px); overflow: auto; }
+.shop-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid #476058; padding-bottom: 8px; }
+.shop-dialog .shop-tabs button { padding: 7px 13px; }
+.shop-dialog .shop-tabs button.selected { background: #4b6e5f; border-color: #cfe6d8; color: #fff; font-weight: 700; }
+.shop-panel { max-height: min(58vh, 500px); overflow: auto; padding-right: 6px; }
+.shop-panel.shop-bench { max-height: none; overflow: visible; padding-right: 0; }
+.shop-closed { margin: 18px 0; font-size: 17px; color: #f0d7a4; }
+.shop-offer button { min-width: 5.4em; white-space: nowrap; }
+.bench-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.shop-dialog .bench-picker button.selected { background: #4b6e5f; border-color: #cfe6d8; color: #fff; font-weight: 700; }
+.bench-body { display: grid; grid-template-columns: minmax(300px, 470px) 1fr; gap: 16px; align-items: start; }
+.bench-stage { position: relative; background: #33393b; border: 1px solid #6b8983; min-height: 150px; }
+.bench-stage[data-state='loading']::after { content: 'Loading model\2026'; position: absolute; inset: 0; display: grid; place-items: center; color: #d8e4de; background: #33393bcc; }
+.bench-stage[data-state='error']::after { content: 'The model could not be loaded.'; position: absolute; inset: 0; display: grid; place-items: center; color: #ffb3a8; }
+.bench-canvas { position: static; z-index: auto; display: block; width: 100%; height: auto; aspect-ratio: 460 / 300; cursor: grab; touch-action: none; }
+.bench-canvas:active { cursor: grabbing; }
+.bench-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 8px; color: #c1d0c8; }
+.bench-caption { margin: 4px 0 6px; color: #f0d7a4; min-height: 1.3em; }
+.bench-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 16px; }
+.bench-bar { display: grid; grid-template-columns: 5.2em 1fr 2.4em; align-items: center; gap: 7px; font-size: 14px; }
+.bench-bar .bar { height: 9px; background: #0f1d1a; border: 1px solid #476058; }
+.bench-bar .bar i { display: block; height: 100%; background: #9bd2b6; }
+.bench-bar .delta { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bench-bar .delta.up { color: #7ee79a; }
+.bench-bar .delta.down { color: #ff8f84; }
+.bench-side { max-height: min(56vh, 470px); overflow: auto; padding-right: 6px; }
+.bench-slot h3 { margin: 12px 0 2px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: #b6deca; }
+.bench-slot:first-child h3 { margin-top: 0; }
+.bench-part.mounted, .bench-finish.mounted { background: #21392fa8; }
+.bench-part.mounted strong::after { content: ' \00b7  mounted'; font-weight: 400; color: #9bd2b6; }
+@media (max-width: 760px) { .bench-body { grid-template-columns: 1fr; } .bench-bars { grid-template-columns: 1fr; } }
