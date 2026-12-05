@@ -47,6 +47,10 @@ const SITES = {
   pond: { player: [5, 0.05, 168], eye: [9, 4.5, 154], target: [24, -0.2, 169] },
   lido: { player: [-96, 0.05, 216], eye: [-72, 8.5, 203.5], target: [-72, -0.8, 216] },
   fen: { player: [-240, 0.05, 216], eye: [-236, 5.5, 199], target: [-214, -0.3, 218] },
+  // under the harbour looking up: Snell's window, the fog and no sky showing through (no baseline: the old build had no water)
+  under: { player: [243.5, 0.05, 40], eye: [300, -6.5, 60], target: [306, -0.5, 64] },
+  // over the harbour looking at the quay wall and a highway support: wet bands and foam lips (no baseline either)
+  quay: { player: [243.5, 0.05, 40], eye: [275, 4, 40], target: [272, -2, 80] },
 };
 const sites = arg('sites', Object.keys(SITES).join(',')).split(',');
 
