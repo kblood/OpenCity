@@ -2,6 +2,7 @@ import { addDistrictBlock, districtAt, districtFor } from './districts.js';
 import { createLaneGraph } from './lane-graph.js';
 import { addHighway, highwayPlan } from './highway.js';
 import { placeLandmarks } from './landmarks.js';
+import { applyWater } from '../water/layout.js';
 
 export function expandCity(city, random) {
   const { blocks, pitch, sidewalk, curb, roadWidth, chunkSize } = city.grid;
@@ -79,6 +80,7 @@ export function expandCity(city, random) {
   }
   addHighway(city, highway, add);
   placeLandmarks(city, add);
+  applyWater(city, add);
   city.tiles = [...city.tiles.values()];
   return city;
 }
