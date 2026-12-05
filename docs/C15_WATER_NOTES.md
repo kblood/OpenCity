@@ -132,7 +132,14 @@ change outcomes.
 - **Light.** The colour scattered out of the water follows the sun's strength, so under storm cloud or at night the water
   dims with the scene instead of glowing; rain also greys the reflection.
 - **Under water** a fog-coloured backdrop is drawn first, so a ray that misses every mesh shows the water's fog, not the
-  sky (the first blind review saw a bright stripe at the horizon).
+  sky. three applies fog after tone mapping and encoding, so the backdrop encodes its colour for the target it draws
+  into (GameSystems 9ddaf17); written linear it was darker than the fogged surface and bed around it and showed as a
+  dark band at the horizon while diving.
+- **The camera never straddles the surface.** Diving under the beach, the chase camera sat a few centimetres under the
+  moving surface, and its near plane cut the surface: the top of the view showed the sky above a dark seam while the
+  underwater fog was on (the first blind review's "stripe"). The render hook calls GameSystems `keepCameraClear`, which
+  keeps the camera 0.3 m on the side of the surface it came from and lets it cross once the chase rig takes it past
+  that band. The player smoke asserts it on every tier.
 - Tiles are 96 m with 3 distance LODs, built within a 2.5 ms budget per frame. Each tile is one draw call when it is in
   the frustum.
 - **Far water is filtered in the drawing only.** Each wave fades from the drawn surface once the mesh spacing or the
@@ -170,7 +177,7 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
   is the clock, the eased sea state and disturbances (`capture` / `restore`).
 - **120 Hz safe**: queries are pure, and `step(dt)` accepts any dt.
 - **Batched**: one `sampleSurface` per hull.
-- **Node**: the core and buoyancy run headless. GameSystems tests: `water-core.test.js` (13) and `water-adapters.test.js`
+- **Node**: the core and buoyancy run headless. GameSystems tests: `water-core.test.js` (14) and `water-adapters.test.js`
   (5).
 - **Grounding and beaching**: the beach is a step beach. The bed is 1:20 to 0.6 m deep, then 1:5 to the 9 m floor.
 - **Limit for boats**: the physics border wall is at x = 344.5, and the open sea beyond it is drawn only. To sail out,
@@ -220,17 +227,16 @@ Everything is in [evidence/c15/](evidence/c15/):
 - **Scores and blind review**: [REVIEW.md](evidence/c15/REVIEW.md).
 - **Frame times**: [bench.md](evidence/c15/bench.md).
 
-Runs (R3 GPU farm; the full PNGs stay under `test-results/c15/`):
+Runs (R3 GPU farm, all on the RTX 5090; the full PNGs stay under `test-results/c15/`):
 
-| Run | Machine | Result |
+| Run | Job | Result |
 |---|---|---|
-| `--player`, all tiers | RTX 5090 (job `jmxapv8sz65e5`) | 32 of 32 checks pass: wade then swim, dive, surface, three climb-outs, the car, and no program linked during any of it |
-| `--shots`, MINIMAL to MEDIUM | RX 7900 XTX (Mint) | pass, eight sites |
-| `--shots`, HIGH | RTX 5090 | pass |
-| `--shots --weather=storm` | Mint (LOW), 5090 (HIGH) | pass; no stripes or moiré |
-| `--bench` A/B, all tiers | RTX 5090, back to back | at most +0.1 ms at p50 and p95; the mean rises 0.02 to 0.14 ms |
+| `--player`, all tiers | `jmxaya0c8738d` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it |
+| `--shots`, all tiers, ten sites | `jmxaya0c8738d` | pass: no program linked while the camera visits every site |
+| `--shots --weather=storm`, LOW and HIGH | `jmxaya0c8738d` | pass |
+| `--bench` A/B, all tiers | `jmxavcp68afb4` / `jmxavdckcd3fe`, back to back (GameSystems 60c8e1f) | at most +0.1 ms at p50; at most +0.1 ms at p95 (HIGH drive +0.2); the mean rises 0.01 to 0.13 ms. The two later water commits (c79fbf2 the camera's preferred side, 9ddaf17 the backdrop's encoding) change no draw above water |
 
-Unit tests: 18 in GameSystems (`water-core`, `water-adapters`) and 6 in OpenCity (`water-layout`), all in `npm run ci`.
+Unit tests: 19 in GameSystems (`water-core`, `water-adapters`) and 8 in OpenCity (`water-layout`), all in `npm run ci`.
 
 The car part of `--player` needs a GPU. Under SwiftShader the game runs at about 3 fps and the car never builds speed
 off the quay.
