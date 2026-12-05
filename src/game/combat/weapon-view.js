@@ -5,39 +5,47 @@ const MINUS_Z = new THREE.Vector3(0, 0, -1);
 const part = ([x, y, z, width, height, length]) =>
   new THREE.BoxGeometry(width, height, length).translate(x, y, z);
 
-function model(parent, name, pieces, material) {
-  const geometries = pieces.map(part);
+// Original desktop silhouettes, in the weapon frame (+Y up, -Z muzzle, +X right). `end` is the muzzle.
+const MODELS = [
+  { name: 'Kestrel Service', end: [0, 0.05, -0.232], pieces: [
+    [0, 0.043, -0.085, 0.060, 0.056, 0.28],
+    [0, -0.028, 0.016, 0.052, 0.13, 0.091],
+    [0, 0.075, -0.176, 0.022, 0.019, 0.041],
+  ] },
+  { name: 'Tern Compact Carbine', end: [0, 0.05, -0.546], pieces: [
+    [0, 0.048, -0.13, 0.075, 0.071, 0.43],
+    [0, 0.05, -0.42, 0.036, 0.033, 0.24],
+    [0, 0.080, 0.18, 0.065, 0.069, 0.27],
+    [0, -0.043, 0.012, 0.049, 0.135, 0.076],
+    [0, -0.038, -0.193, 0.045, 0.152, 0.105],
+    [0, 0.092, -0.176, 0.046, 0.037, 0.091],
+  ] },
+];
+
+/** Merged box geometry of view weapon `index` (0 Kestrel, 1 Tern), weapon frame. The caller owns and disposes it. */
+export function weaponGeometry(index) {
+  const geometries = MODELS[index].pieces.map(part);
   const geometry = mergeGeometries(geometries);
   for (const piece of geometries) piece.dispose();
-  const mesh = new THREE.Mesh(geometry, material);
+  return geometry;
+}
+
+function model(parent, index, material) {
+  const mesh = new THREE.Mesh(weaponGeometry(index), material);
+  const { name } = MODELS[index];
   mesh.name = name;
   mesh.visible = false;
   parent.add(mesh);
   return mesh;
 }
 
-// Original desktop silhouettes. The procedural muzzle marker follows the
-// Nightfall model's local -Z convention and is shared by the shot and VFX.
+// The procedural muzzle marker follows the Nightfall model's local -Z convention and is shared by the shot and VFX.
 export function createWeaponView(scene) {
   const root = new THREE.Group();
   root.name = 'Selected weapon';
   scene.add(root);
   const material = new THREE.MeshStandardMaterial({ color: '#22292e', roughness: 0.53, metalness: 0.34 });
-  const weapons = [
-    { mesh: model(root, 'Kestrel Service', [
-      [0, 0.043, -0.085, 0.060, 0.056, 0.28],
-      [0, -0.028, 0.016, 0.052, 0.13, 0.091],
-      [0, 0.075, -0.176, 0.022, 0.019, 0.041],
-    ], material), end: [0, 0.05, -0.232] },
-    { mesh: model(root, 'Tern Compact Carbine', [
-      [0, 0.048, -0.13, 0.075, 0.071, 0.43],
-      [0, 0.05, -0.42, 0.036, 0.033, 0.24],
-      [0, 0.080, 0.18, 0.065, 0.069, 0.27],
-      [0, -0.043, 0.012, 0.049, 0.135, 0.076],
-      [0, -0.038, -0.193, 0.045, 0.152, 0.105],
-      [0, 0.092, -0.176, 0.046, 0.037, 0.091],
-    ], material), end: [0, 0.05, -0.546] },
-  ];
+  const weapons = MODELS.map(({ end }, index) => ({ mesh: model(root, index, material), end }));
   // A bounded flash and tracer adapted from Nightfall's transient weapon effects.
   const flashGeometry = new THREE.IcosahedronGeometry(1, 0);
   const flashMaterial = new THREE.MeshBasicMaterial({ color: '#ffcb82', toneMapped: false });
@@ -62,6 +70,15 @@ export function createWeaponView(scene) {
       root.quaternion.setFromUnitVectors(MINUS_Z, bore.subVectors(aim, grip).normalize());
       weapons.forEach(({ mesh }, i) => { mesh.visible = i === index; });
       muzzle.fromArray(weapons[index].end).applyQuaternion(root.quaternion).add(grip);
+    },
+    /** W1: place the weapon frame at a world transform (the weapon-pose layer: hand, holster or draw path). */
+    placeTransform(index, position, quaternion, drawn) {
+      root.visible = drawn;
+      if (!drawn) return;
+      root.position.copy(position);
+      root.quaternion.copy(quaternion);
+      weapons.forEach(({ mesh }, i) => { mesh.visible = i === index; });
+      muzzle.fromArray(weapons[index].end).applyQuaternion(quaternion).add(position);
     },
     shot(start, end, profile, now, blocked, showTracer) {
       if (blocked) return;

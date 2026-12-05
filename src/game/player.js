@@ -7,6 +7,7 @@ import { createAnimator } from '../vendor/extensions/character-cc/vendor/cc/anim
 import { playerAvatar } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
 import { resolvePlayerPose } from './player-pose.js';
+import { createPlayerWeaponPose } from './combat/weapon-pose.js';
 
 const RADIUS = 0.34;
 const HEIGHT = 1.76;
@@ -85,6 +86,9 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
   let aimAnimator;
   let wasAiming = false;
   let melee, meleePose, wasMelee = false;
+  // W1: the weapon layer (combat/weapon-pose.js) owns the upper body while a firearm is out, over the locomotion pose.
+  let weaponPose = null, weaponTier = 'MEDIUM';
+  const aimLocal = [0, 0, 0];
   // A vehicle action (vehicles/car-entry.js) drives the avatar while it is set: entry, the seated loop, exit, carjack.
   let rider = null;
   // World position of the occupied car seat (vehicles/index.js), for a seated player no vehicle action is drawing.
@@ -192,15 +196,18 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       animator.setSpeed(gait === 'run' ? 1.65 : gait === 'walk' ? 1.4 : 1);
       animator.play(gait, { fade: IDLE_FADE });
     }
+    const armed = Boolean(weaponPose?.active) && !melee;
     if (aim && !melee) {
       aimAnimator ??= createNPCAnimator(measureCharacter(character, { skin: false }), { id: 'player-combat' });
       if (!wasAiming) aimAnimator.reset();
       const result = aimAnimator.update({ position: visual.toArray(), yaw, speed,
         moving: speed > 0.13, state: reloading ? 'reload' : 'attack',
         aimPoint: localAimPoint(aimPoint, visual.toArray(), yaw) }, dt);
-      character.applyPose(result.pose);
-    } else if (melee || wasMelee || wasAiming || gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE) {
+      if (armed) applyWeapon(result.pose, dt, true, aimPoint);
+      else character.applyPose(result.pose);
+    } else if (melee || wasMelee || wasAiming || gait !== 'idle' || animateIdle || idleFor <= IDLE_FADE || armed && weaponPose.busy) {
       animator.update(dt);
+      if (armed && !wasMelee) applyWeapon(animator.lastPose(), dt, false, aimPoint);
       if (melee || wasMelee) {
         meleePose ??= createMeleePose(measureCharacter(character, { skin: false }));
         const layer = meleePose(animator.lastPose(), { ...melee, moving: Math.min(1, speed / .85), airborne: !grounded },
@@ -213,10 +220,21 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       }
     }
     wasAiming = aim && !melee;
+    // the weapon follows the body every frame, also while an idle pose holds
+    if (weaponPose?.active) weaponPose.toWorld(character.root);
     if (gait === 'idle') idleFor += dt;
     const shadowY = grounded ? visual.y : groundY;
     shadow.mesh.position.set(visual.x, shadowY + 0.013, visual.z);
     shadow.mesh.material.opacity = 1 - THREE.MathUtils.clamp((visual.y - shadowY) / 2, 0, 0.8);
+  }
+
+  /** W1: weapon layer over a base pose (aimed: shouldered / two-hand aim at the camera's aim point, else low ready). */
+  function applyWeapon(base, dt, aimed, aimPoint) {
+    const local = aimPoint && localAimPoint(aimPoint, visual.toArray(), yaw);
+    if (local) { aimLocal[0] = local[0]; aimLocal[1] = local[1]; aimLocal[2] = local[2]; }
+    const out = weaponPose.update(base, { mode: aimed ? 'ads' : 'carry', aim: local ? aimLocal : null,
+      running: gait === 'run', trigger: aimed && input.firing }, dt);
+    character.applyPose(out.pose);
   }
 
   // Position is the base of the capsule in world metres. Yaw is radians from +Z.
@@ -305,7 +323,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       return !seated && (!grounded || stagger > 0 || melee?.dodge || melee?.anchor || move.lengthSq() > 0 || bufferedJump > 0 ||
         Math.hypot(lastVelocity[0], lastVelocity[2]) > 0.015);
     },
-    get settling() { return !seated && (wasMelee || gait !== 'idle' || idleFor <= IDLE_FADE); },
+    get settling() { return !seated && (wasMelee || gait !== 'idle' || idleFor <= IDLE_FADE || Boolean(weaponPose?.busy)); },
     get facing() { return yaw; },
     setMelee(value) { melee = value; },
     get visual() { return visual; },
@@ -317,6 +335,17 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     setView(yaw, nextPitch) { cameraYaw = yaw; pitch = nextPitch; },
     placeImpulse(impulse) { player.hitByCar(impulse); },
     handPosition(out) { return hand.getWorldPosition(out); },
+    /** W1: draw this weapon-pose descriptor (holstering the current one), or holster with null. */
+    setWeapon(desc) {
+      if (!desc && !weaponPose) return;
+      weaponPose ??= createPlayerWeaponPose(measureCharacter(character, { skin: false }), { tier: weaponTier });
+      weaponPose.select(desc ?? null);
+    },
+    /** W1: the weapon layer (world weapon / muzzle transform in `.world`, fire(), reload()), or null before the first weapon. */
+    get weapon() { return weaponPose; },
+    /** True unless a weapon is still being drawn or holstered. */
+    get weaponReady() { return !weaponPose?.selected || weaponPose.drawn; },
+    setWeaponTier(tier) { weaponTier = tier; weaponPose?.setTier(tier); },
     setShadows(enabled) {
       for (const mesh of character.meshes) mesh.receiveShadow = enabled;
     },
