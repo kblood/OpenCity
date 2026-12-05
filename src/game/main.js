@@ -48,8 +48,6 @@ const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entr
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
 const params = new URLSearchParams(location.search);
-// Fixed physics steps a frame may run to catch up (FIXED_STEP is 1/120 s, so six steps keep real time down to 20 fps).
-const MAX_CATCH_UP = 6;
 const requestedBackend = params.get('physics');
 const preferredBackend = localStorage.getItem('opencity.physics');
 const backend = [requestedBackend, preferredBackend].find(isPhysicsBackend) ?? DEFAULT_PHYSICS;
@@ -449,9 +447,6 @@ async function start() {
     const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active;
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
-      // P1: catch up at most MAX_CATCH_UP steps per frame and drop the rest. Twelve steps after a hitch made the next frame
-      // slow too (a spiral on weak machines); below 20 fps the world now runs slower instead.
-      accumulator = Math.min(accumulator, FIXED_STEP * MAX_CATCH_UP);
       lastFrame = now;
       while (accumulator >= FIXED_STEP) {
         vehicles.step();
