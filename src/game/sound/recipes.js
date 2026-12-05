@@ -29,6 +29,11 @@ export const recipes = {
 
 recipes.shot = [[.029,4800,.95,true,0,'highpass'],[.145,680,.48,true,.012,'lowpass'],[.115,125,.72,false,0,'lowpass']];
 recipes.rifle = [[.029,3850,.95,true,0,'highpass'],[.145,510,.48,true,.012,'lowpass'],[.115,92,.72,false,0,'lowpass']];
+// W2 arsenal: a suppressor leaves a muffled thump and the action's clack; a shotgun is a wider, lower boom.
+recipes['shot-suppressed'] = [[.02,1900,.32,true,0,'bandpass'],[.06,420,.28,true,.004,'lowpass'],[.012,3600,.14,true,.018,'highpass']];
+recipes['rifle-suppressed'] = [[.024,1500,.38,true,0,'bandpass'],[.08,330,.33,true,.004,'lowpass'],[.014,3100,.16,true,.022,'highpass']];
+recipes.shotgun = [[.034,3100,.95,true,0,'highpass'],[.21,380,.6,true,.01,'lowpass'],[.16,70,.82,false,0,'lowpass']];
+recipes['grenade-bounce'] = [[.03,1250,.22,true,0,'bandpass'],[.02,2600,.12,false,.004,'bandpass']];
 recipes.latch = [[.09,190,.65,true,0,'lowpass'],[.022,2100,.4,true,0,'highpass']];
 recipes.ricochet = [[.18,3200,.42,false,0,'bandpass']];
 // Street furniture (goal B8): a lamp post's base cracking, and a hydrant's cap shearing off under pressure.

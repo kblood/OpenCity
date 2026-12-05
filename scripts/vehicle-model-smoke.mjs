@@ -99,7 +99,7 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     const stored = await inventory();
     const payload = loaded.cargo.massKg;
     assert.ok(payload > 0 && Math.abs(loaded.massKg - initial.massKg - payload) < 1e-8);
-    assert.ok(stored.ammo[0].reserve < before.ammo[0].reserve);
+    assert.ok(stored.ammo.kestrel.reserve < before.ammo.kestrel.reserve);
     await waitFor((id, mass) => Math.abs(window.__opencityTest.car(id).physicalMassKg - mass) < 1e-8, car, loaded.massKg);
     await page.keyboard.press('k');
     await page.keyboard.press('t');

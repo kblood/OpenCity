@@ -116,7 +116,7 @@ export function createSound({ blocked, trace = false }) {
     if (!audible()) return false;
     const room = roomAt(position), volume = gainFor(bus, gain);
     if (!volume || !pool.play(key, { position, room, gain: routed ? gain : volume, bus, priority, rate, minGap, sourceId })) return false;
-    if (key === 'shot' || key === 'rifle' || key === 'explosion') duck();
+    if (key === 'shot' || key === 'rifle' || key === 'shotgun' || key === 'explosion') duck();
     record(key, bus, volume, room);
     return true;
   }

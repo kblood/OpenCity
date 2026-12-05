@@ -34,7 +34,7 @@ import { createProps } from './props/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'walk-keys', 'drive-keys',
-  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'fade', 'ammo-notice', 'wanted', 'wanted-description', 'vehicle-action', 'combat-controls',
+  'health', 'armor', 'weapon', 'ammo', 'crosshair', 'scope-overlay', 'fade', 'ammo-notice', 'wanted', 'wanted-description', 'vehicle-action', 'combat-controls',
   'vehicle-engine', 'zone-status', 'vehicle-zones', 'tire-status', 'vehicle-tires',
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
@@ -284,7 +284,7 @@ async function start() {
       orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
         framing, preferences.fov, preferences.reducedMotion);
     } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
-      dt, null, aiming, null, preferences.fov, preferences.reducedMotion);
+      dt, null, aiming, null, preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
     renderVisibility.update();
@@ -775,8 +775,9 @@ async function start() {
         person: test.placeWalletPerson,
         grantWeapon(id) {
           if (!combat.shop.grantWeapon(id)) return;
-          const { capacity } = combat.shop.stock().find(weapon => weapon.id === id);
-          combat.inventory.receive({ weapon: id, rounds: capacity * 2 });
+          const profile = combat.arsenal.profile(id);
+          if (profile.firearm) combat.inventory.receive({ weapon: id, rounds: profile.capacity * 2 });
+          else if (profile.throwable) combat.arsenal.receive(id, 2);
         },
         funds: () => ({ cash: wallet.cash, bank: wallet.bank }),
         grantCash: wallet.credit,
@@ -809,7 +810,7 @@ async function start() {
         },
       };
       const updateCamera = orbit.update;
-      orbit.update = (position, yaw, pitch, dt, drive, aiming, framing) => {
+      orbit.update = (position, yaw, pitch, dt, drive, aiming, framing, ...view) => {
         if (spectator) {
           const time = (performance.now() - spectator.since) / 1000;
           const angle = time * 0.12;
@@ -826,7 +827,7 @@ async function start() {
           yaw = player.viewYaw;
           pitch = player.viewPitch - combat.recoil;
         }
-        updateCamera(position, yaw, pitch, dt, drive, aiming, framing);
+        updateCamera(position, yaw, pitch, dt, drive, aiming, framing, ...view);
       };
       onFrame = now => {
         const previous = renders;

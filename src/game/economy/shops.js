@@ -1,15 +1,12 @@
 import { vehicleModel } from '../vehicles/catalog.js';
 import { PRICES } from './model.js';
+import { WEAPON_PRICES } from '../combat/arsenal.js';
 
 const REPAIR = 90, CAR_PRICE = 240, SALE_PRICE = 140;
 const FOR_SALE = { modelId: 'mote_hatch', paint: '#527587' };
 const paintColors = [
   ['Sea glass', '#34776d'], ['Dune', '#b49565'], ['Mulberry', '#81475e'], ['Slate', '#4b596a'],
 ];
-const weaponsPrices = {
-  kestrel: { weapon: 95, ammo: 30 },
-  tern: { weapon: 165, ammo: 45 },
-};
 const dollars = amount => '$' + amount.toLocaleString('en-US');
 const near = (at, [x, y, z], radius) => Math.abs(at.y - y) < 1.4 && (at.x - x) ** 2 + (at.z - z) ** 2 < radius ** 2;
 const counter = (at, [x, y, z], width, front, back) =>
@@ -128,7 +125,8 @@ export function mountShops({ parent, locations, vehicles, combat, life, host, wa
     } else if (mode === 'armory') {
       if (!safeToTrade()) element('p', 'The armory closes its counter while you are wanted.');
       else for (const { id, name, capacity, owned, reserve } of combat.shop.stock()) {
-        const { weapon, ammo } = weaponsPrices[id];
+        // A magazine's worth of rounds at the catalog's box price for that ammunition.
+        const weapon = WEAPON_PRICES[id], ammo = combat.arsenal.ammoBox(id).value;
         const box = { weapon: id, rounds: capacity };
         offer(id, name, owned ? 'Already in your loadout' : `Includes a loaded ${capacity}-round magazine`, weapon,
           () => receipt(weapon, () => combat.shop.grantWeapon(id), 'You already own this weapon.'), owned);

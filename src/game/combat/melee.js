@@ -10,6 +10,15 @@ export const facing = (a, yaw, b) => Math.cos(targetAngle(a, yaw, b));
 const TAKEDOWN_BODY_CLEARANCE = .47 + .56;
 const TAKEDOWN_STANDOFF = 1.11;
 
+/** Fist move numbers scaled by a catalog melee block: heavier tools hit harder and reach further. */
+export function weaponMove(move, weapon) {
+  const scaled = {};
+  if (Number.isFinite(move.damage)) scaled.damage = move.damage * (1 + 2 * weapon.damage);
+  if (Number.isFinite(move.impulse)) scaled.impulse = move.impulse * (1 + .5 * weapon.damage);
+  if (Number.isFinite(move.reach)) scaled.reach = move.reach + .8 * weapon.reach;
+  return scaled;
+}
+
 export function inStrike(from, yaw, to, attack) {
   return Math.abs(from.y - to.y) < .75 && meleeDistance(from, to) <= attack.move.reach &&
     facing(from, yaw, to) >= attack.move.arc;
@@ -24,10 +33,23 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
   let combo = 0, comboUntil = 0, assaultUntil = 0, lastResistance = -Infinity, policeContact = -Infinity;
   let readyUntil = 0;
   let reactionFrame = null, reactionActive = false;
+  // A held bat, pipe or blade (W2) scales the unarmed moves by its catalog melee block; W1 owns the poses.
+  let weapon = null;
+  const weaponMoves = new Map();
   const stats = { swings: 0, landed: 0, blocks: 0, dodges: 0, breaks: 0, policeHits: 0 };
-  const fighter = createMelee({ contact: swing => {
-    if (swing.checkedAt === time) return false;
-    swing.checkedAt = time;
+  function armedSwing(swing) {
+    if (!weapon || swing.kind === 'dodge') return swing;
+    let move = weaponMoves.get(swing.move);
+    if (!move) {
+      move = { ...swing.move, ...weaponMove(swing.move, weapon) };
+      weaponMoves.set(swing.move, move);
+    }
+    return { kind: swing.kind, move };
+  }
+  const fighter = createMelee({ contact: hand => {
+    if (hand.checkedAt === time) return false;
+    hand.checkedAt = time;
+    const swing = armedSwing(hand);
     const source = player.visual;
     selected ??= acquire(false, swing.kind === 'takedown');
     const target = selected && pedestrians().melee.target(selected.id, selected.generation);
@@ -137,6 +159,13 @@ export function createCityMelee({ player, physics, vehicles, ambientTrace, input
       return true;
     },
     setQuality(next) { tier = next; },
+    /** The catalog melee block of the held weapon, or null for bare hands. */
+    setWeapon(next) {
+      if (weapon === next) return;
+      weapon = next;
+      weaponMoves.clear();
+    },
+    get weapon() { return weapon; },
     get active() { return Boolean(fighter.action || fighter.blocking || fighter.staggered || reactionActive || time < readyUntil); },
     get hud() { return selected ? 'Locked · ' + Math.floor(fighter.stamina) : String(Math.floor(fighter.stamina)); },
     get resistingArrest() { return api.assault && time - lastResistance < 3 && time - policeContact > 1.5; },

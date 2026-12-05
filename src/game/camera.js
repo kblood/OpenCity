@@ -4,6 +4,9 @@ import { OBB } from 'three/addons/math/OBB.js';
 const RADIUS = 0.26;
 const BOOM = 4.65;
 export const AIM_SHOULDER = 0.82;
+// An optic of magnification `zoom` narrows the aiming field of view so distant objects look `zoom` times larger.
+export const zoomedFov = (fov, zoom = 1) => zoom > 1 ?
+  THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(fov) / 2) / zoom)) : fov;
 export const AIM_HEIGHT = 1.49;
 
 export const VEHICLE_ORBIT = Object.freeze({
@@ -152,10 +155,10 @@ export function createFollowCamera(camera, layout) {
   }
 
   return {
-    update(position, yaw, pitch, dt, drive = null, aim = false, framing = null, baseFov = 59, reducedMotion = false) {
+    update(position, yaw, pitch, dt, drive = null, aim = false, framing = null, baseFov = 59, reducedMotion = false, zoom = 1) {
       chaseSpeed = drive ? THREE.MathUtils.lerp(chaseSpeed, Math.min(1, Math.abs(drive.speed) / 26),
         1 - Math.exp(-5 * dt)) : 0;
-      const fov = drive ? baseFov + (reducedMotion ? 0 : 13 * chaseSpeed) : aim ? baseFov - 13 : baseFov;
+      const fov = drive ? baseFov + (reducedMotion ? 0 : 13 * chaseSpeed) : aim ? zoomedFov(baseFov - 13, zoom) : baseFov;
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();

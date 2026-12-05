@@ -29,7 +29,7 @@ const meleeSource = resolve(process.env.GAMESYSTEMS_MELEE_DIR || join(root, '../
 const contracts = await realpath(resolve(process.env.CONTRACTS_DIR || join(root, '../NightfallContractsWebXR-interaction')));
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather'];
+  'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'weapons'];
 const JOINT_LIMIT_FILES = { 'anim-graph': 'limits.js', humanoid: 'joint_limits.js' };
 // Files the game cannot do without. A GameSystems source that lacks them is the wrong branch: vehicle-damage without crumple.js is
 // the old radial dent that leaves most hits on most models invisible (goal A3).
@@ -181,6 +181,16 @@ async function plan() {
     { name: 'Vehicle visual assets', from: vehicles, to: vehicleAssets, files: glbFiles, contents: glbContents },
     { name: 'Vehicle sidecars', from: vehicles, to: vehicleSpecs, files: sidecars, contents: sidecarContents },
   );
+
+  // Weapon models and the attachment library (W2). The catalog travels with the weapons extension; the GLBs are served.
+  const weapons = join(gameSystems, 'export', 'weapons');
+  const weaponAssets = join(root, 'public', 'weapon-assets');
+  await assertOwned(weaponAssets);
+  // validation.json is the manifest of built models and their sockets; the view loads only what it lists.
+  const weaponFiles = (await listFiles(weapons, { recursive: false }))
+    .filter(file => file.endsWith('.glb') || file === 'validation.json');
+  if (!weaponFiles.includes('morrow.glb')) throw new Error(`GameSystems weapon export missing at ${weapons}`);
+  copies.push({ name: 'Weapon models', from: weapons, to: weaponAssets, files: weaponFiles });
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
   const cc = join(character, 'vendor', 'cc');

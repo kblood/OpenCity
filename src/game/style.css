@@ -74,6 +74,34 @@ dd { margin-top: 2px; font: 600 0.86rem / 1.35 ui-monospace, Consolas, monospace
 #crosshair::before { inset: 6px 0; }
 #crosshair::after { inset: 0 6px; }
 #crosshair.hit { color: #ffc573; transform: translate(-50%, -50%) rotate(45deg); }
+/* W2 optics: a reflex dot or holographic ring replaces the cross; a scope darkens all but its round view. */
+#crosshair[data-reticle="dot"]::before { inset: 5px; border-radius: 50%; background: #ff3b2a; box-shadow: 0 0 4px #ff3b2a; }
+#crosshair[data-reticle="dot"]::after { display: none; }
+#crosshair[data-reticle="ring"] { width: 30px; height: 30px; border: 1.5px solid #ff4d35; border-radius: 50%; box-shadow: 0 0 4px #ff4d3588; }
+#crosshair[data-reticle="ring"]::before { inset: 13px; border-radius: 50%; background: #ff4d35; }
+#crosshair[data-reticle="ring"]::after { display: none; }
+#scope-overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(#111 0 0) center / 1px 72vmin no-repeat,
+    linear-gradient(#111 0 0) center / 72vmin 1px no-repeat,
+    linear-gradient(#111 0 0) center calc(50% + 18vmin) / 4px 36vmin no-repeat,
+    radial-gradient(circle at center, transparent 0 35.5vmin, #050505 36.5vmin);
+}
+#scope-overlay::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 72vmin;
+  height: 72vmin;
+  border-radius: 50%;
+  box-shadow: inset 0 0 6vmin 1vmin #000c;
+  transform: translate(-50%, -50%);
+}
 #fade {
   position: absolute;
   z-index: 3;

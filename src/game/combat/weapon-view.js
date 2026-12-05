@@ -1,43 +1,53 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createWeaponModels } from '../../vendor/extensions/weapons/index.js';
+import { INDEX } from './arsenal.js';
 
 const MINUS_Z = new THREE.Vector3(0, 0, -1);
+const LASER_REACH = 60;
 const part = ([x, y, z, width, height, length]) =>
   new THREE.BoxGeometry(width, height, length).translate(x, y, z);
 
-function model(parent, name, pieces, material) {
-  const geometries = pieces.map(part);
-  const geometry = mergeGeometries(geometries);
-  for (const piece of geometries) piece.dispose();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = name;
-  mesh.visible = false;
-  parent.add(mesh);
-  return mesh;
+// The original desktop box silhouettes, kept as stand-ins while a weapon's GLB is not in the library yet. Their origin is
+// the grip, like the library models once they are shifted onto attach_grip_primary.
+const LEGACY = {
+  kestrel: { pieces: [[0, 0.043, -0.085, 0.060, 0.056, 0.28], [0, -0.028, 0.016, 0.052, 0.13, 0.091],
+    [0, 0.075, -0.176, 0.022, 0.019, 0.041]], end: [0, 0.05, -0.232] },
+  tern: { pieces: [[0, 0.048, -0.13, 0.075, 0.071, 0.43], [0, 0.05, -0.42, 0.036, 0.033, 0.24],
+    [0, 0.080, 0.18, 0.065, 0.069, 0.27], [0, -0.043, 0.012, 0.049, 0.135, 0.076], [0, -0.038, -0.193, 0.045, 0.152, 0.105],
+    [0, 0.092, -0.176, 0.046, 0.037, 0.091]], end: [0, 0.05, -0.546] },
+};
+
+function standIn(weapon) {
+  if (LEGACY[weapon.id]) return LEGACY[weapon.id];
+  const { length, height, width = 0.04 } = weapon.dimensions;
+  if (weapon.firearm) {
+    const forward = length * 0.78;
+    return { pieces: [[0, 0.045, 0.12 - length / 2 - 0.03, width, Math.min(0.075, height * 0.4), length],
+      [0, -0.035, 0.012, width * 0.85, 0.12, 0.06]], end: [0, 0.05, -forward] };
+  }
+  return { pieces: [[0, 0, 0.08 - length / 2, Math.max(0.02, Math.min(width, 0.05)), Math.min(height, 0.06), length]],
+    end: [0, 0, 0.08 - length] };
 }
 
-// Original desktop silhouettes. The procedural muzzle marker follows the
-// Nightfall model's local -Z convention and is shared by the shot and VFX.
-export function createWeaponView(scene) {
+/**
+ * The held weapon. Library GLBs (GameSystems weapons, W2) with their mounted attachments and finish, or the box stand-in
+ * until a model is built. `place()` keeps the original contract: the weapon's grip at `grip`, its -Z toward `aim`. The
+ * muzzle, sights and every attach_* socket follow the mounted parts (a suppressor moves the muzzle), so the shot, the
+ * flash and W1's pose layer read them from here. The flashlight is one SpotLight that exists for the whole session on
+ * HIGH and MEDIUM (constant light count, docs/A7_GRAPHICS_NOTES.md); off means intensity 0.
+ */
+export function createWeaponView(scene, { baseURL = '', compile = null, fetchJSON = url => fetch(url).then(r => r.ok ? r.json() : null) } = {}) {
   const root = new THREE.Group();
   root.name = 'Selected weapon';
   scene.add(root);
-  const material = new THREE.MeshStandardMaterial({ color: '#22292e', roughness: 0.53, metalness: 0.34 });
-  const weapons = [
-    { mesh: model(root, 'Kestrel Service', [
-      [0, 0.043, -0.085, 0.060, 0.056, 0.28],
-      [0, -0.028, 0.016, 0.052, 0.13, 0.091],
-      [0, 0.075, -0.176, 0.022, 0.019, 0.041],
-    ], material), end: [0, 0.05, -0.232] },
-    { mesh: model(root, 'Tern Compact Carbine', [
-      [0, 0.048, -0.13, 0.075, 0.071, 0.43],
-      [0, 0.05, -0.42, 0.036, 0.033, 0.24],
-      [0, 0.080, 0.18, 0.065, 0.069, 0.27],
-      [0, -0.043, 0.012, 0.049, 0.135, 0.076],
-      [0, -0.038, -0.193, 0.045, 0.152, 0.105],
-      [0, 0.092, -0.176, 0.046, 0.037, 0.091],
-    ], material), end: [0, 0.05, -0.546] },
-  ];
+  const standInMaterial = new THREE.MeshStandardMaterial({ color: '#22292e', roughness: 0.53, metalness: 0.34 });
+  const loader = new GLTFLoader();
+  const models = createWeaponModels({ THREE, index: INDEX, load: url => loader.loadAsync(url), baseURL });
+  const entries = new Map();
+  let manifest = null, attachmentsReady = false, warmGroup = null, current = null;
+
   // A bounded flash and tracer adapted from Nightfall's transient weapon effects.
   const flashGeometry = new THREE.IcosahedronGeometry(1, 0);
   const flashMaterial = new THREE.MeshBasicMaterial({ color: '#ffcb82', toneMapped: false });
@@ -47,27 +57,171 @@ export function createWeaponView(scene) {
   const tracer = new THREE.Line(tracerGeometry, tracerMaterial);
   tracer.frustumCulled = false;
   flash.visible = tracer.visible = false;
-  scene.add(flash, tracer);
+  // Laser: a thin additive beam to the first hit and a dot on it.
+  const laserMaterial = new THREE.MeshBasicMaterial({ color: '#ff2a1e', transparent: true, opacity: 0.42,
+    blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const beamGeometry = new THREE.CylinderGeometry(0.0011, 0.0011, 1, 6, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.5);
+  const beam = new THREE.Mesh(beamGeometry, laserMaterial);
+  const dotMaterial = new THREE.MeshBasicMaterial({ color: '#ff3b2f', toneMapped: false, depthWrite: false, transparent: true });
+  const dotGeometry = new THREE.SphereGeometry(0.011, 8, 6);
+  const dot = new THREE.Mesh(dotGeometry, dotMaterial);
+  beam.frustumCulled = dot.frustumCulled = false;
+  beam.visible = dot.visible = false;
+  beam.name = 'Weapon laser';
+  dot.name = 'Weapon laser dot';
+  scene.add(flash, tracer, beam, dot);
+  let spot = null;
+
   const muzzle = new THREE.Vector3();
   const bore = new THREE.Vector3();
+  const emitter = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const reach = new THREE.Vector3();
   let expires = 0;
   let flashUntil = 0;
 
-  return {
+  async function loadManifest() {
+    manifest ??= await Promise.resolve(fetchJSON(baseURL + 'validation.json')).catch(() => null) ??
+      { assets: {}, attachments: {} };
+    return manifest;
+  }
+  const built = id => Boolean(manifest?.assets?.[id]);
+
+  function entry(id) {
+    let value = entries.get(id);
+    if (value) return value;
+    const weapon = INDEX.weapon(id);
+    const holder = new THREE.Group();
+    holder.name = weapon.name;
+    holder.visible = false;
+    root.add(holder);
+    const { pieces, end } = standIn(weapon);
+    const geometries = pieces.map(part);
+    const mesh = new THREE.Mesh(mergeGeometries(geometries), standInMaterial);
+    for (const piece of geometries) piece.dispose();
+    mesh.name = `${weapon.name} stand-in`;
+    holder.add(mesh);
+    value = { id, holder, standIn: mesh, end: new THREE.Vector3().fromArray(end), instance: null, build: {}, finish: 'factory', stretch: 1 };
+    entries.set(id, value);
+    return value;
+  }
+
+  function applyBuild(value) {
+    const { instance } = value;
+    if (!instance) return;
+    const usable = Object.fromEntries(Object.entries(value.build)
+      .filter(([slot, part]) => slot === 'mag' || (attachmentsReady && models.hasAttachment(part))));
+    instance.configure(usable, value.finish);
+    instance.setMagazineStretch(value.stretch);
+  }
+
+  const api = {
     muzzle,
-    place(index, grip, aim, drawn) {
-      root.visible = drawn;
-      if (!drawn) return;
+    models,
+    /** Load the GLBs of these weapons (plus the attachment library) and swap their stand-ins for the models. */
+    async prepare(ids) {
+      await loadManifest();
+      const ready = ids.filter(built);
+      const withAttachments = !attachmentsReady && Object.keys(manifest.attachments ?? {}).length > 0;
+      if (ready.length || withAttachments) await models.prepare(ready, { lods: [0], withAttachments });
+      if (withAttachments) attachmentsReady = true;
+      const fresh = [];
+      for (const id of ids) {
+        const value = entry(id);
+        if (value.instance || !built(id)) continue;
+        const instance = await models.instance(id);
+        const grip = instance.socketPosition('grip_primary');
+        if (grip) instance.root.position.copy(grip).negate();
+        value.holder.add(instance.root);
+        value.standIn.visible = false;
+        value.instance = instance;
+        applyBuild(value);
+        fresh.push(instance.root);
+      }
+      warmGroup = null;
+      if (compile) for (const object of fresh) await compile(object);
+    },
+    /** Mounted attachments ({ slot: id }), finish and magazine stretch of a weapon, as the arsenal resolves them. */
+    configure(id, build, finish = 'factory', stretch = 1) {
+      const value = entry(id);
+      Object.assign(value, { build: { ...build }, finish, stretch });
+      applyBuild(value);
+    },
+    /** The library instance of a weapon (sockets, parts), or null while it is a stand-in. */
+    instance: id => entries.get(id)?.instance ?? null,
+    get current() { return current; },
+    place(id, grip, aim, drawn) {
+      root.visible = drawn && id !== null;
+      current = root.visible ? id : null;
+      if (!root.visible) return;
       root.position.copy(grip);
       root.quaternion.setFromUnitVectors(MINUS_Z, bore.subVectors(aim, grip).normalize());
-      weapons.forEach(({ mesh }, i) => { mesh.visible = i === index; });
-      muzzle.fromArray(weapons[index].end).applyQuaternion(root.quaternion).add(grip);
+      const value = entry(id);
+      for (const other of entries.values()) other.holder.visible = other === value;
+      root.updateMatrixWorld(true);
+      const node = value.instance?.muzzleNode();
+      if (node) node.getWorldPosition(muzzle);
+      else muzzle.copy(value.end).applyMatrix4(root.matrixWorld);
+    },
+    /**
+     * Laser and flashlight of the side attachment. `device` is the profile's light block ({ kind: 'laser' |
+     * 'flashlight' | 'combo', ... }) or null; `trace(from, to)` returns the first hit or null.
+     */
+    devices(device, on, trace) {
+      const value = current && entries.get(current);
+      const laser = Boolean(on && value && device && (device.kind === 'laser' || device.kind === 'combo'));
+      const light = Boolean(on && value && device && (device.kind === 'flashlight' || device.kind === 'combo'));
+      if (laser || light) {
+        const node = value.instance?.emitterNode();
+        if (node) node.getWorldPosition(emitter);
+        else emitter.copy(value.end).applyMatrix4(root.matrixWorld);
+        forward.set(0, 0, -1).applyQuaternion(root.quaternion);
+      }
+      beam.visible = dot.visible = laser;
+      if (laser) {
+        reach.copy(emitter).addScaledVector(forward, LASER_REACH);
+        const hit = trace?.(emitter, reach);
+        const distance = hit ? emitter.distanceTo(reach.fromArray(hit.point ?? hit)) : LASER_REACH;
+        beam.position.copy(emitter);
+        beam.quaternion.copy(root.quaternion);
+        beam.scale.set(1, 1, Math.max(0.05, distance));
+        dot.visible = Boolean(hit);
+        if (hit) dot.position.copy(reach);
+        laserMaterial.color.set(device.laserColor ?? device.color ?? '#ff2a1e');
+      }
+      if (spot) {
+        spot.intensity = light ? device.intensity ?? 32 : 0;
+        if (light) {
+          spot.position.copy(emitter);
+          spot.target.position.copy(emitter).add(forward);
+          spot.target.updateMatrixWorld();
+          spot.angle = device.angle ?? 0.36;
+          spot.penumbra = device.penumbra ?? 0.45;
+          spot.distance = device.range ?? 30;
+          spot.color.set(device.color ?? '#fff4e0');
+        }
+      }
+      return laser || light;
+    },
+    /** One SpotLight for the whole session on tiers that light it; null removes it (a tier change recompiles anyway). */
+    setFlashlight(enabled) {
+      if (enabled && !spot) {
+        spot = new THREE.SpotLight('#fff4e0', 0, 30, 0.36, 0.45, 2);
+        spot.name = 'Weapon light';
+        spot.castShadow = false;
+        scene.add(spot, spot.target);
+      } else if (!enabled && spot) {
+        spot.removeFromParent();
+        spot.target.removeFromParent();
+        spot.dispose();
+        spot = null;
+      }
     },
     shot(start, end, profile, now, blocked, showTracer) {
       if (blocked) return;
       flash.position.copy(start);
       flash.scale.setScalar(0.046 * profile.flashEnergy);
-      flash.visible = true;
+      flash.visible = profile.flashEnergy > 0.4;
       flashUntil = now + profile.flash;
       const positions = tracerGeometry.attributes.position;
       const tail = bore.subVectors(end, start);
@@ -86,16 +240,47 @@ export function createWeaponView(scene) {
       return changed;
     },
     get active() { return flash.visible || tracer.visible; },
+    /** Everything the view can draw (models, attachments, finish variants, laser and flash) for the activation warm-up. */
+    async prepareWarm() {
+      warmGroup = new THREE.Group();
+      warmGroup.name = 'Weapon view warm-up';
+      if (attachmentsReady || entries.size) warmGroup.add(await models.warmRoot());
+      for (const value of entries.values()) if (!value.instance) warmGroup.add(value.standIn.clone());
+      for (const mesh of [beam, dot, flash]) {
+        const copy = mesh.clone();
+        copy.visible = true;
+        warmGroup.add(copy);
+      }
+      return warmGroup;
+    },
+    warm(draw) {
+      if (warmGroup) draw(warmGroup);
+    },
+    stats: () => ({ ...models.stats(), entries: entries.size, models: [...entries.values()].filter(value => value.instance).length,
+      flashlight: Boolean(spot), laser: beam.visible }),
     dispose() {
       root.removeFromParent();
       flash.removeFromParent();
       tracer.removeFromParent();
-      for (const { mesh } of weapons) mesh.geometry.dispose();
-      material.dispose();
+      beam.removeFromParent();
+      dot.removeFromParent();
+      api.setFlashlight(false);
+      for (const value of entries.values()) {
+        value.standIn.geometry.dispose();
+        value.instance?.dispose();
+      }
+      for (const node of warmGroup?.children ?? []) node.userData.dispose?.();
+      models.dispose();
+      standInMaterial.dispose();
       flashGeometry.dispose();
       flashMaterial.dispose();
       tracerGeometry.dispose();
       tracerMaterial.dispose();
+      beamGeometry.dispose();
+      laserMaterial.dispose();
+      dotGeometry.dispose();
+      dotMaterial.dispose();
     },
   };
+  return api;
 }

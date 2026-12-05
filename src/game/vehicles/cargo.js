@@ -2,7 +2,9 @@
 // Encode the ammo type and count in the identifier so the box can be unpacked after a load.
 const SIZE = [0.26, 0.13, 0.18];
 const BOX_KG = 0.4;
+// Cartridge mass by weapon; calibers without an entry weigh as a pistol round.
 const ROUNDS_KG = { kestrel: 0.012, tern: 0.015 };
+const roundKg = weapon => ROUNDS_KG[weapon] ?? 0.012;
 
 function contents(id) {
   const match = /^ammo:([^:]+):(\d+):/.exec(id);
@@ -28,7 +30,7 @@ export function transferCargo(core, id, inventory, take) {
   let slot = 1;
   while (used.has(prefix + slot)) slot++;
   const result = core.storeCargo(id, {
-    id: prefix + slot, sizeM: SIZE, massKg: BOX_KG + ammo.rounds * ROUNDS_KG[ammo.weapon],
+    id: prefix + slot, sizeM: SIZE, massKg: BOX_KG + ammo.rounds * roundKg(ammo.weapon),
   });
   if (result.ok) inventory.withdraw(ammo);
   return { ...result, rounds: ammo.rounds };

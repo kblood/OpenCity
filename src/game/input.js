@@ -111,7 +111,7 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       if (!event.repeat) onAction(code, event.shiftKey);
       return;
     }
-    if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
+    if (!driving && enabled && ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'KeyR', 'KeyB', 'KeyN', 'KeyI', 'KeyC', 'Comma', 'Period'].includes(code)) {
       if (!event.repeat) onAction(code);
       return;
     }

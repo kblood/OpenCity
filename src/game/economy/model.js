@@ -1,3 +1,4 @@
+import { groupOf } from '../combat/arsenal.js';
 export const PRICES = Object.freeze({ hospital: 75, bail: 150, respray: 120 });
 export const STARTING_CASH = 350;
 export const PICKUP_CAP = Object.freeze({ HIGH: 20, MEDIUM: 14, LOW: 9, MINIMAL: 5 });
@@ -58,7 +59,8 @@ export const ARCHETYPES = Object.freeze([
 ]);
 
 export function muggingOutcome(archetype, weapon) {
-  if (weapon === 'tern' && archetype.armed === 'fight') return 'pay';
+  // Nobody squares up to a long gun.
+  if (weapon && groupOf(weapon) === 'primary' && archetype.armed === 'fight') return 'pay';
   return archetype[weapon ? 'armed' : 'unarmed'];
 }
 
