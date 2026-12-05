@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "b4cc766b24a85bac26fbd5ea2c94907d8a759ce6"
+      "commit": "60c8e1f30139f2088cf04adde027836055064351"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",

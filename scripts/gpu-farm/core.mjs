@@ -6,6 +6,36 @@ import { randomUUID } from 'node:crypto';
 
 export const DEFAULT_PORT = 47710;
 export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
+// After a step's own process exits, how long processes it started may keep its stdout/stderr open before the runner
+// stops them and moves on (a Chrome, crashpad or server that inherited the pipes would otherwise hang the job).
+export const STEP_GRACE_MS = 15_000;
+
+/**
+ * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
+ * `{ pid, ppid, started }` (started in ms). On Windows an orphan keeps its dead parent's pid as ParentProcessId, so
+ * this still finds what a step left behind after the step itself has exited. The start-time check skips unrelated
+ * processes that got a recycled pid.
+ */
+export function descendantPids(procs, rootPid, sinceMs = 0) {
+  const children = new Map();
+  for (const proc of procs) {
+    if (proc.pid === proc.ppid || !(proc.started >= sinceMs - 1000)) continue;
+    if (!children.has(proc.ppid)) children.set(proc.ppid, []);
+    children.get(proc.ppid).push(proc.pid);
+  }
+  const found = [];
+  const queue = [rootPid];
+  const seen = new Set(queue);
+  while (queue.length) {
+    for (const pid of children.get(queue.shift()) ?? []) {
+      if (seen.has(pid)) continue;
+      seen.add(pid);
+      found.push(pid);
+      queue.push(pid);
+    }
+  }
+  return found;
+}
 export const MAX_STEPS = 4;
 export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
 export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job heartbeat) this recently is live

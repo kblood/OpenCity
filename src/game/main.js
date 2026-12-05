@@ -40,6 +40,7 @@ import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
 import { createAnimals } from './animals/index.js';
+import { mountBuildLabel } from './build-info.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
@@ -48,6 +49,7 @@ const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entr
   'seat-prompt', 'seat-action', 'panel-prompt', 'panel-action',
   'cargo-prompt', 'cargo-load', 'passenger-prompt']
   .map(id => [id, document.getElementById(id)]));
+mountBuildLabel();
 const params = new URLSearchParams(location.search);
 const requestedBackend = params.get('physics');
 const preferredBackend = localStorage.getItem('opencity.physics');

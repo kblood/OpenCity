@@ -1,6 +1,7 @@
 import { QUALITY_NAMES } from '../quality.js';
 import { actions, keyLabel, saveSettings } from './settings.js';
 import './style.css';
+import { buildInfoSection, buildLabelElement } from '../build-info.js';
 
 const fields = [
   ['quality', 'Quality', ['AUTO', ...QUALITY_NAMES]],
@@ -38,6 +39,8 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       A jumps or handbrakes. X enters or exits. Hold LB with X to ride as a passenger. Y reloads. LB switches weapon. RB operates vehicle panels. Menu pauses.</p>
       <h3 class="remap-heading">Remap keys</h3></section>
     ${stats ? '<section data-page="stats" hidden><dl></dl></section>' : ''}`;
+  dialog.append(buildInfoSection());
+  dialog.querySelector('nav')?.append(buildLabelElement());
   document.body.append(dialog);
   const canvas = dialog.querySelector('canvas');
   const pages = Array.from(dialog.querySelectorAll('[data-page]'));

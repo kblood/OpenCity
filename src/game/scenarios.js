@@ -22,6 +22,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   // Short straight legs between junctions keep normal traffic in view without crossing its path.
   const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
+  // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway').
+  const highwayStart = () => [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
+
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
   }
@@ -122,13 +125,29 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       benchmark = { lineup: true };
       return { cars, models };
     },
-    // `road: true` parks it on the straight lane used by perf-drive, facing down the street (room to reach speed, e.g. to bail).
+    // `road: true` parks it on the straight lane used by perf-drive, facing down the street (room to reach speed, e.g. to bail);
+    // `road: 'highway'` on the Outer Reach's long east straight (room for 60+ km/h, B11).
     'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0, road = false }) {
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
-      const car = road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
+      if (road === 'highway' && !city.highway) throw new Error('This city has no highway');
+      const car = road === 'highway' ? spawn(highwayStart(), { modelId, yaw: 0 }) :
+        road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
+    },
+    // B11: an empty car rolling down the perf-drive street at a steady `speed` m/s, the player `behind` metres behind its
+    // `seat` door, facing down the street (sprint after it and get in on the run).
+    'rolling-car'({ modelId = DEFAULT_MODEL, speed = 10 / 3.6, behind = 6, seat = 'driver' }) {
+      vehicleModel(modelId);
+      if (!Number.isFinite(speed) || speed < 0 || speed > 12) throw new RangeError('Expected a speed from 0 to 12 m/s');
+      if (!Number.isFinite(behind) || behind < 0 || behind > 30) throw new RangeError('Expected 0 to 30 metres behind');
+      const car = spawn(drivingStart, { modelId, yaw: 0 });
+      const { entry, exit } = hooks.vehicles.entry(car, seat);
+      const out = Math.sign(exit[0] - entry[0]) || -1;
+      player.teleport({ position: [exit[0] + out * 0.4, exit[1], exit[2] - behind], yaw: 0 });
+      hooks.vehicles.cruise(car, speed);
+      return { car, speed, seat };
     },
     'vehicle-damage'({ stage = 'clean', distance = 9.5 }) {
       const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
@@ -227,14 +246,16 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       hooks.combat.hitPlayer(damage, 'shot');
       return { car };
     },
-    carjack({ variant = 'moving', modelId = variant === 'police' ? undefined : DEFAULT_MODEL }) {
+    // speed: the 'moving' car's speed (m/s; B11 pulls a lone driver out on the run)
+    carjack({ variant = 'moving', modelId = variant === 'police' ? undefined : DEFAULT_MODEL, speed: rolling = 1.65 }) {
       if (!['moving', 'fighting', 'passenger', 'full', 'locked', 'police'].includes(variant)) throw new RangeError('Unknown carjack variant');
       vehicleModel(modelId);
       let car;
       if (variant === 'locked') car = spawn(at(), { locked: true, modelId });
       else {
         const role = variant === 'police' ? 'police' : 'civilian';
-        const speed = variant === 'moving' ? 1.65 : 0;
+        if (!Number.isFinite(rolling) || rolling < 0 || rolling > 12) throw new RangeError('Expected a speed from 0 to 12 m/s');
+        const speed = variant === 'moving' ? rolling : 0;
         if (role === 'police') lifeTest.wanted(1);
         car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role,
           { speed, paint: variant === 'fighting' ? 0.1 : 0.5, passenger: variant === 'passenger' || variant === 'full',
@@ -398,6 +419,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         wake();
       },
       spawnCar(position, options) { const id = spawn(position, options); wake(); return id; },
+      // B11: hold an empty car at a steady speed (m/s, 0 lets it go); the NPC driver's reaction to a moving carjack
+      cruise(id, mps) { hooks.vehicles.cruise(id, mps); wake(); },
+      jackReaction: kind => hooks.vehicles.jackReaction(kind),
       plaza: () => at(),
       launchCar(id, speed) {
         const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);
@@ -456,6 +480,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       partCentres: hooks.vehicles.partCentres,
       setHidden: hooks.vehicles.setHidden,
       visualLod: hooks.vehicles.visualLod,
+      drawnAt: hooks.vehicles.drawnAt,
       setDamageStage: hooks.vehicles.setDamageStage,
       seat: hooks.vehicles.entry,
       approachSeat(id, seat) { approach(id, seat); },

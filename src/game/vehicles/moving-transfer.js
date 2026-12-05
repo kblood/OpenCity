@@ -9,9 +9,15 @@ import { RUN_SPEED, WALK_SPEED } from '../player-speeds.js';
 
 export const MATCH_TOLERANCE = 0.1;
 export const ENTER_MAX = RUN_SPEED * (1 + MATCH_TOLERANCE);
+/** A car that speeds past this during the run-up has got away; the seat may still be claimed up to it (the door is
+ *  already in the player's hand). */
+export const ESCAPE_SPEED = ENTER_MAX * (1 + MATCH_TOLERANCE);
 /** At or below this the car counts as stopped (interaction.js `stopped`): the ordinary walk-up entry and exit. */
 export const STOPPED_SPEED = 0.5;
 export const STEP_OUT_MAX = (WALK_SPEED + RUN_SPEED) / 2;
+/** A step-out leaves the car with half a walking pace sideways, away from the door, so the car rolls on clear of the
+ *  player's legs. */
+export const STEP_AWAY = WALK_SPEED / 2;
 /** Damage per (m/s)^2 above sprint speed, and the most one dive costs. */
 export const DIVE_DAMAGE_K = 0.35;
 export const DIVE_DAMAGE_MAX = 80;

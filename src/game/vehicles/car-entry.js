@@ -16,7 +16,7 @@
 // moves, so a moving transfer's door is drawn from its clip (swingDoor) instead.
 import * as AG from '../../vendor/extensions/anim-graph/index.js';
 import { anchorSeat, createCarActor, playPair, ROLE_CLIPS, roleOf, yawOf } from './car-actions.js';
-import { ENTER_MAX } from './moving-transfer.js';
+import { ENTER_MAX, ESCAPE_SPEED, STEP_AWAY } from './moving-transfer.js';
 
 export const ENTER_SPEED = 1.45;
 export const EXIT_SPEED = 1.5;
@@ -27,6 +27,9 @@ const BAIL_FROM = 1.35, BAIL_SPEED = 2.6, BAIL_OUT = 0.42;
 // B11 match: give up after MATCH_TIMEOUT s; close the gap at MATCH_GAIN m/s per metre, accelerating at most MATCH_ACCEL
 // (a run-up from a standstill); the running clip starts within MATCH_REACH m of its start at under MATCH_REL m/s relative
 const MATCH_TIMEOUT = 3.5, MATCH_GAIN = 3.2, MATCH_ACCEL = 14, MATCH_REACH = 0.3, MATCH_REL = 0.9;
+// the run-up looks RUN_CLEARANCE m (the body's half-width) past its next step; a pole, bin or bench in the way is run
+// round by turning the step through SIDESTEP radians either way; boxed in for BLOCK_GRACE s it gives up ('blocked')
+const RUN_CLEARANCE = 0.3, SIDESTEP = [0.5, -0.5, 1.05, -1.05], BLOCK_GRACE = 0.35;
 // a ragdoll tumble is told to get up after TUMBLE_LIMIT s on the ground; the get-up plays from the fall clip's lying time
 const TUMBLE_LIMIT = 5, LIE_AFTER_LAND = 0.5;
 
@@ -65,7 +68,7 @@ export function toLocal(frame, p, out = [0, 0, 0]) {
  * ragdoll(character) -> a hitreact reactor with its ragdoll on (B11 tumbles), or null where the tier has none.
  */
 export function createCarEntry({ player, carState, setDoor, doorFraction, tier = 'MEDIUM', puppets = null, ragdoll = () => null,
-  onEvent = () => {} }) {
+  ragdollClear = () => true, onEvent = () => {} }) {
   let actor = null, cancelRest = null, quality = tier;
   let action = null;
   let victim = null; // { puppet, id, onDone, tumble? }: the occupant the player drags out
@@ -154,7 +157,7 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
   function beginMatch(a, start) {
     actor.setRoot(start.position, start.yaw);
     const v = start.velocity ?? [0, 0, 0];
-    Object.assign(a, { phase: 'match', moving: true, elapsed: 0, velocity: [v[0], 0, v[2]],
+    Object.assign(a, { phase: 'match', moving: true, elapsed: 0, stuck: 0, velocity: [v[0], 0, v[2]],
       slot: actor.startRoot(a.clip, a.seat, [0, 0, 0, 0]).slice() });
     a.ready ??= () => true;
     begin(a);
@@ -165,7 +168,7 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
   function stepMatch(a, dt) {
     const root = actor.root, car = carVelocity(a.id), carSpeed = Math.hypot(car[0], car[2]);
     a.elapsed += dt;
-    if (carSpeed > ENTER_MAX * 1.1 || a.elapsed > MATCH_TIMEOUT) return abortMatch(a, carSpeed > ENTER_MAX * 1.1 ? 'too-fast' : 'timeout');
+    if (carSpeed > ESCAPE_SPEED || a.elapsed > MATCH_TIMEOUT) return abortMatch(a, carSpeed > ESCAPE_SPEED ? 'too-fast' : 'timeout');
     // the clip's start root, pushed wider from the body while the runner is still behind or ahead of the door
     toLocal(actor.frame, root.position, L);
     const side = Math.sign(a.slot[0]) || -1;
@@ -179,8 +182,21 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     const v = a.velocity, cx = dx - v[0], cz = dz - v[2], change = Math.hypot(cx, cz), max = MATCH_ACCEL * dt;
     const k = change > max ? max / change : 1;
     v[0] += cx * k; v[2] += cz * k;
+    if (aheadBlocked(a, root.position, v[0], v[2], dt)) {
+      // the way ahead is blocked: run round it, but a wall that stays in the way for BLOCK_GRACE s ends the run-up
+      a.stuck += dt;
+      if (a.stuck > BLOCK_GRACE) return abortMatch(a, 'blocked');
+      const turn = SIDESTEP.find(angle => !aheadBlocked(a, root.position, ...turned(v, angle), dt));
+      if (turn === undefined) {
+        v[0] = 0;
+        v[2] = 0;
+      } else {
+        const [x, z] = turned(v, turn);
+        v[0] = x;
+        v[2] = z;
+      }
+    } else a.stuck = 0;
     const next = [root.position[0] + v[0] * dt, root.position[1], root.position[2] + v[2] * dt];
-    if (a.blocked(root.position, next)) return abortMatch(a, 'blocked');
     // face the way the body runs; on the last metre turn to the clip's start facing (along the car)
     const speed = Math.hypot(v[0], v[2]);
     const slotYaw = yawOf(actor.frame.quaternion) + a.slot[3];
@@ -189,6 +205,20 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     actor.steer(next, root.yaw + turn * Math.min(1, dt * 9), speed);
     if (gap < MATCH_REACH && Math.hypot(v[0] - car[0], v[2] - car[2]) < MATCH_REL && a.ready()) startRunning(a);
     return true;
+  }
+
+  /** [x, z] of velocity v turned by `angle` radians about the vertical. */
+  function turned(v, angle) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    return [v[0] * c + v[2] * s, v[2] * c - v[0] * s];
+  }
+
+  /** True when a step at (vx, vz) for dt, plus the body's clearance, would run into something. */
+  function aheadBlocked(a, from, vx, vz, dt) {
+    const speed = Math.hypot(vx, vz);
+    if (speed < 1e-3) return false;
+    const reach = (speed * dt + RUN_CLEARANCE) / speed;
+    return a.blocked(from, [from[0] + vx * reach, from[1], from[2] + vz * reach]);
   }
 
   function abortMatch(a, reason) {
@@ -296,9 +326,10 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
    * door. The fall clip plays on as the ragdoll's muscle targets, held on its lying pose; once the ragdoll has come to
    * rest the get-up plays from there (hitreact blends from where the body lies). Null when the tier has no ragdoll (the
    * caller slides the canned fall instead). follow(dx, dz): the body's root moved by this much in its parent's frame -
-   * the caller moves the frame under it, so the character root (and the camera on it) stays with the body.
+   * the caller moves the frame under it, so the character root (and the camera on it) stays with the body. car: the id
+   * it came out of; the host's ragdollClear(reactor, car) turns on collisions with cars once the body is clear of it.
    */
-  function startTumble(who, character, { clip, seatAnchors, velocity, outward, follow }) {
+  function startTumble(who, character, { car, clip, seatAnchors, velocity, outward, follow }) {
     const reactor = ragdoll(character);
     if (!reactor) return null;
     const jacked = who.actions()[clip];
@@ -308,7 +339,7 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     const kick = 1.3;
     reactor.knockdown({ direction: [outward[0], 0.25, outward[2]],
       velocity: [velocity[0] + outward[0] * kick, 0.4, velocity[2] + outward[2] * kick] });
-    return { reactor, clip, seatAnchors, lie: land + LIE_AFTER_LAND, down: 0, rising: false, follow, y: character.root.position.y };
+    return { reactor, car, solid: false, clip, seatAnchors, lie: land + LIE_AFTER_LAND, down: 0, rising: false, follow, y: character.root.position.y };
   }
 
   /** One frame of a ragdoll tumble on actor `who` / `character`. Returns 'down', 'rising' or 'done'. */
@@ -322,6 +353,9 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     const r = character.root.position;
     if (t.world) r.set(t.world[0], t.y, t.world[2]); else r.set(0, t.y, 0);
     const result = t.reactor.update(dt, AG.toCanonical(who.pose, canonical));
+    // the body starts inside the car's door, so it ignores cars until it is clear of this one (the host's test); from
+    // then on a car that rolls or rebounds into it shoves it rather than passing through
+    if (!t.solid && t.reactor.driver?.active) t.solid = ragdollClear(t.reactor, t.car);
     if (!t.rising && result.state === 'recovering') {
       t.rising = true;
       const shift = t.reactor.takeRecenter();
@@ -362,7 +396,7 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
       // group (and the camera on it) follows the body: the ragdoll's horizontal root offset moves into the group
       const root = actor.pose.root, yawQ = [Q[0], Q[1], Q[2], Q[3]], at = [P[0], P[1], P[2]];
       inner.position.set(0, root[1], 0);
-      const tumble = startTumble(actor, player.character, { clip: fall, seatAnchors: a.seat, velocity: a.velocity,
+      const tumble = startTumble(actor, player.character, { car: a.id, clip: fall, seatAnchors: a.seat, velocity: a.velocity,
         outward: outwardOf(actor.frame, a.seat),
         follow(dx, dz, world) {
           if (world) { at[0] += dx; at[2] += dz; } else { qrot(yawQ, [dx, 0, dz], W); at[0] += W[0]; at[2] += W[2]; }
@@ -463,8 +497,14 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
       swing = null;
       actor.placement(P, Q);
       const yaw = actor.yaw;
-      // a step-out hands back running: the root's ground velocity (the car's, as the clip ends on the road)
+      // a step-out hands back running: the root's ground velocity (the car's, as the clip ends on the road) plus a
+      // sidestep away from the door
       const velocity = a.kind === 'step' ? carVelocity(a.id, [0, 0, 0]) : null;
+      if (velocity && frameFor(a.id)) {
+        const out = outwardOf(actor.frame, a.seat);
+        velocity[0] += out[0] * STEP_AWAY;
+        velocity[2] += out[2] * STEP_AWAY;
+      }
       action = null;
       a.onDone?.([P[0], P[1], P[2]], yaw, velocity);
       if (!action) finish();
@@ -617,7 +657,7 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     pa.placement(P, Q);
     pa.place(P, Q);
     const world = [0, 0, 0];
-    const tumble = startTumble(pa, v.puppet.character, { clip: v.clip, seatAnchors: v.seat, velocity, outward: outwardOf(pa.frame, v.seat),
+    const tumble = startTumble(pa, v.puppet.character, { car: v.id, clip: v.clip, seatAnchors: v.seat, velocity, outward: outwardOf(pa.frame, v.seat),
       follow(dx, dz) { world[0] += dx; world[2] += dz; } });
     if (tumble) {
       // the puppet's root is in the world: its frame is the world point under the body
@@ -729,6 +769,11 @@ export function createCarEntry({ player, carState, setDoor, doorFraction, tier =
     get phase() { return action?.phase ?? null; },
     /** True while an action (not the seated loop) owns the player: driving input waits, quick-save refuses. */
     get transferring() { return Boolean(action && action.kind !== 'seated') || Boolean(victim); },
+    /**
+     * The car must wait for the player's input: an action owns the player, or a pulled occupant still plays in the car's
+     * frame. A B11 victim thrown clear of a moving car tumbles in the world, so the attacker drives off at once.
+     */
+    get holdsCar() { return Boolean(action && action.kind !== 'seated') || Boolean(victim && !victim.detached); },
     /** B11: the transfer is on a moving car (the car coasts instead of braking while it plays). */
     get movingTransfer() { return Boolean(action?.moving && action.kind !== 'seated'); },
     get active() { return Boolean(action) || Boolean(victim) || Boolean(attacker); },
