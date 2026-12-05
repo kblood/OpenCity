@@ -68,7 +68,7 @@ const steps = {
   // lane's work in progress (`vendor` then reports whether it matches the lock).
   restore() {
     const present = existsSync(join(root, 'src/vendor')) && existsSync(join(root, 'public/vehicle-assets'))
-      && existsSync(join(root, 'public/avatar-assets'));
+      && existsSync(join(root, 'public/avatar-assets')) && existsSync(join(root, 'public/animal-assets'));
     if (present && !process.env.CI) {
       console.log('NOTICE: src/vendor is present, so it is kept (not a CI runner). `vendor` checks it against the lock.');
       return SKIPPED;

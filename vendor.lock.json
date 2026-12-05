@@ -12,6 +12,13 @@
       "commit": "dc664c07cb10b3e8da3b79d510dfd0e80f7a13e7",
       "licence": "MIT snapshot",
       "via": "NightfallContractsWebXR character-cc: GameSystems extensions/character-cc/sync_cc.mjs"
+    },
+    "CreatureKit": {
+      "repo": "https://github.com/kblood/creature-kit.git",
+      "ref": "main",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "licence": "MIT",
+      "via": "tools/animals-bake.mjs bakes public/animal-assets from it"
     }
   },
   "extensions": {
@@ -333,6 +340,18 @@
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
+    },
+    "fauna": {
+      "commit": "0209a3c880870b00a9a084c7657d3319df973240",
+      "files": {
+        "core.js": "530b8fde677711ac29713b754efc6c325933b9aa09f9ff9edc9e0eeab80dce8e",
+        "index.js": "05cfaf57a1e358eaaf163ee954b78c540dbb9ca330acaf32622c8b719c1ebc19",
+        "population.js": "490db58161d65a768e1f717724300ee214a3a4dc20f2b352d38e7d93866dabee",
+        "rng.js": "5fd50ed77db6d5e18905236de67e0165ff4db71efc09eb3c0dc3b2760e2dd39f",
+        "species.js": "ec5e62ba4bc60b4caa98e78449628d060c4a3afc217f010f9eb657b76e0d82fb",
+        "temperament.js": "077f93ff1e99176de982b5058d491e68f516ee6734f4de7c08380afc5a29a6cc",
+        "zones.js": "775421f43adb11f31fa1ff0ad86ac7cba79b69eadf615431953911980e31d29f"
+      }
     }
   },
   "copies": {
@@ -437,6 +456,28 @@
         "hair_ponytail01.glb": "944efb6fb4bc223017697d4838ba27ec95c58866f2c98eac661e32f50467ebed",
         "hair_short02.glb": "eb341c197acf3948dac1f41f7722e9dad31018149541504a13ebcc8b6aa9d5aa",
         "hair_short04.glb": "ee2b27b2a004297ed5150edb7f6dc321e22cb87a30b5b7dcea582e1cf4789598"
+      }
+    },
+    "public/animal-assets": {
+      "from": "creature-kit real species (CC0-1.0), baked by tools/animals-bake.mjs",
+      "commit": "5e4612f9d64b840b9b1311359603b12306d9152b",
+      "files": {
+        "cat-black-4.glb": "a782d6ad9a5eb51755a28980ca8d67c2ca12328775f22f0ba92200fde1e7d87d",
+        "cat-brown-tabby-1.glb": "387717acfeade13aa2185fbc2afecd7ba733e79165249ca6e7250511cbdc9cfb",
+        "cat-ginger-3.glb": "0fb0d83ce44c06f0d0fb53bf7a8078fabf49bd18637f8ff5c466818db8c98b5b",
+        "cat-grey-tabby-2.glb": "b2b5e64311380341ce2489e5aac7512449452e5eaf35f31ad2efadef9e25049b",
+        "cat-tuxedo-5.glb": "1eb03a68c9b76ca962e15af790c6eb1aaa1b864747d4f480977ae4b06a691e8f",
+        "cat-white-6.glb": "0377850e50c8eacb82d0ab128e31f56e37b109c3f4e4789ca911a1e6de15325d",
+        "dog-beagle-2.glb": "db9c9bf341b3cbe6c3094094c6d0fe12d3282d827651fbc88ec15316d6466967",
+        "dog-border-collie-3.glb": "35c7b1ed8b8e1e63f9da86e384cb7b72b1e7c5f3c1309ad43c19b2ed9f90c0a0",
+        "dog-dachshund-9.glb": "0fb8c75c17fe2a6bdd1ba6e28fa2d6b0abe636698450f1cb9ae86d4519687e83",
+        "dog-german-shepherd-7.glb": "8899f21189f4f4b70255cc0355381f5591fd1718f282115cc42bf7cb55f7e859",
+        "dog-husky-8.glb": "7c9febdbadd0ee1f010e810a14a43cda2b90d9ee2d9e8543f0c8704a4814c221",
+        "dog-jack-russell-1.glb": "5da05d64b10f516aefeb5a55e4c6018afa9031fbaa949d0c37dce3ce027b60f6",
+        "dog-labrador-black-5.glb": "f85a2bcfccafda5abf4fbf79681927543711b00793c5541dc55cc99537b0df0c",
+        "dog-labrador-chocolate-6.glb": "8e9a16794067edbf1a4c4dfd36353bad7cbbdf6a6c8bf3737098f7ca3deffd5b",
+        "dog-labrador-yellow-4.glb": "96e52e41a0cd7e631cb827576e3dec97c6b25877a22bf1c01686fea23a351dc9",
+        "manifest.json": "f0210b60a93497ca3cf829cd1064d0fe7e41be30b72e0cad7e867b347dd4d6c9"
       }
     }
   }
