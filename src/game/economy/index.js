@@ -34,7 +34,7 @@ export function createMoneyHUD(parent) {
   }, dispose() { cash.remove(); prompt.remove(); busted.remove(); } };
 }
 
-export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey }) {
+export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey, clock }) {
   const locations = economyLocations(city);
   const store = new THREE.Vector3(...locations.store);
   const spray = new THREE.Vector3(...locations.respray);
@@ -134,7 +134,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   let time = 0, last, tier = 'HIGH', nextDemand = 0, action = false, arrestAt = null;
   let pickupSerial = 0, tracking, alarmUntil = 0;
   const shops = mountShops({ parent: hud.parent, locations, vehicles, combat, life, host, wallet, pause,
-    key: shopKey, marketClosed: () => time < alarmUntil });
+    key: shopKey, marketClosed: () => time < alarmUntil, hour: () => clock?.hour ?? 12 });
   function removePickup(index) {
     const [pickup] = pickups.splice(index, 1);
     pickup.mesh.removeFromParent();

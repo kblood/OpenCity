@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "5530506c9ce29b276834d3a1d5bb850c50b47034"
+      "commit": "4095c2ddc0e53257164c7b2a56d6f58b76781800"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -69,15 +69,20 @@
       }
     },
     "character-cc": {
-      "commit": "be9ca5394d34d3b4c126afd316efa7492b54a9e8",
+      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "b54c58dce2b925833174130fd1133f052e846fd33e7768b449e838c8527f7305",
-        "clothing.js": "e91a85065b79121e7d01034c4c333566e656ac7844697d3c623d8a4e95c70adb",
-        "index.js": "bee2874738e1fb33f0da3dcf3f0c4edb2e4cc0eeb3af2f0f91e3e25fa7cfb9a0",
+        "avatar.js": "d912a6b7e97d7cd3d4428f96fa2745392e824530aff88adb0a8f26e43b08ad1e",
+        "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
+        "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
+        "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
+        "index.js": "29c0cc4f5abe04d80609a57e7f95626cec5a711d201a2edfe11ccc10022d3e2a",
         "lifecycle.js": "c73019e71cc015aad50034af763d446759da1123563511ba44ebeb5cb103faf6",
+        "look.js": "2219247dcd1bdb319ad9dc3814f13b14dd58c382eadf8d161a056550651eb68e",
         "materials.js": "ce327fad6915b98ccde8a8c94de2e45fe809e0eb63c4c0d5a95741656d1325bf",
-        "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b"
+        "shell.js": "1d34856f1c8a312cd887cdf576a729295805762d303a29b04bb6c0110fe2af62",
+        "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b",
+        "wardrobe.js": "e82e18ed39b55d0fc680c270b700302e4104cf1808d10896b865024414a175df"
       }
     },
     "humanoid": {
@@ -139,15 +144,16 @@
       }
     },
     "vehicle": {
-      "commit": "e0baa39dfb0598fe4431c1fa670114fc257336ca",
+      "commit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
-        "definition.js": "bde3f28c1006a262473950706e81300945b121672a622f81c747124fc8aff680",
+        "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
-        "index.js": "af0140ed650402b54545c4e2c7eeb70b1eb94935c99e00d6ff726381a458e597",
+        "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
+        "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
@@ -319,20 +325,20 @@
       }
     },
     "weapon-pose": {
-      "commit": "1b09bf3f5845139b47521240fc6f6cf32f93bb3e",
+      "commit": "96f280e6aa0ad285ddcb0b234840bcf1288580ac",
       "files": {
-        "classes.js": "1fb176323788cc310e4cb01ed7aea54d82fea37771cbd78d9f30896d34a413e6",
+        "classes.js": "7c09af3efe8dbfc8e6391bf6aeff714231935162de628cbb3461dc636ef762bc",
         "index.js": "a4da2ae2893caefd5269f7b3d00d232aed4dc4ef2e7f5f3d82354bba17bb7bad",
-        "layer.js": "c919a7068a5c92699886cc2b7b7395b05b88d2dd881cd4c72e594c378582e689",
+        "layer.js": "ec3c9ffffe1dff6d70ac3793f0b702fd33ffef6d2b4dc902f17da95ca9f6203f",
         "recoil.js": "d311b530728963e0d1568322b23ac65c89c7eeebd1b3f2aa63b4171d39bbb977",
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
     },
     "weapons": {
-      "commit": "5530506c9ce29b276834d3a1d5bb850c50b47034",
+      "commit": "7cfd7ac8a568fa034d764e4eab8716cd7fc56212",
       "files": {
         "README.md": "a578d7661d15f3c674707e95d20872374f9466882a183aab7f646c6c066659f1",
-        "catalog.json": "ff0b14a60d50cad59a4b1e048affe12af01ab3963510761595137191ed17111c",
+        "catalog.json": "b486f6520708c84fdd2eda47193f69b363682a413d16e0baa3cbba3f92852867",
         "index.js": "a7ea8b5939ec69a6f4ade39f8b9c0ea8e799fd7417d1e32aa94922b07e25b930",
         "loadout.js": "b728ad3a4c4844ca89a6450e258f64862e0f9e24d23cd4151ed670f8d8721e65",
         "schema.js": "a98f607e6f2807c7a958eed8cd441c4b2a758f70f971e2f4a59d49d925502497",
@@ -386,7 +392,7 @@
     },
     "public/weapon-assets": {
       "from": "GameSystems/export/weapons",
-      "commit": "5530506c9ce29b276834d3a1d5bb850c50b47034",
+      "commit": "7cfd7ac8a568fa034d764e4eab8716cd7fc56212",
       "files": {
         "arming_sword.glb": "e133ca597303f4431ef123e84eac4f31a262fd4bfe793399bc9dbcc5ea337dbd",
         "attachments.glb": "b977464f2f4eea8b81b57335bce9e2ba012b5ed5325f65f2c8d4535898c026e5",
@@ -402,7 +408,7 @@
         "heron.glb": "ff27ac5c0cd188ab6c7a3b16425b49b234e9f19875cbe887602504d4366d323a",
         "kestrel.glb": "ab18a0dbec2752eba26467a8a73937b09014408d6063f348fca6a0f01969f699",
         "longsword.glb": "9c422b3932b7bdbde10f2a13b10173b92d47053d224e1b9258a9d501208e7959",
-        "morrow.glb": "07c806c44303f2591ff4517121c1558cc5a29d8457392394a19314162f4df055",
+        "morrow.glb": "d6b79567d86301ee98a725678ecf3e0861cb703058e2d4edaca6593adb850c7a",
         "osprey.glb": "161b828288afb6c90df0293220bb54fa5ae5ee3868cb2a4164c2e86e47218860",
         "pip.glb": "5b3e27381ea13e9cf2c1b740c89552f433fe5237aa07b41567def8ab5ccc1d30",
         "pipe.glb": "cb05bb4b50ced970be7c95fc41ba51187afc7f41911601bb81f152acc0483e69",
@@ -413,7 +419,7 @@
         "shear.glb": "595fb4134f7771ca316ec5aa0e12b749557acfe6b7818569a07b73d496ea67a9",
         "short_sword.glb": "8ea52531d092cf8cc5d526f9de1fcc07dbe73902fa63feb35373b9c14dfc266a",
         "tern.glb": "d42ee6b29744f7f762eac8e07973bd6535246236d37720dcccf0300c8da6107d",
-        "validation.json": "836ce63e1f6db7142026d27052123c0feb7026d0e395b431ac9c131d83bdb793",
+        "validation.json": "a37d663012993f3494269d638871323f39c6de66817e5d2cf68ff30e4fc31687",
         "vesper.glb": "c090a99d949b2ac0d3fd0f4a118b47ceaba5d5343b912fe756fef5555efc8ecd"
       }
     },

@@ -1,0 +1,2604 @@
+{
+  "schema": "gamesystems.weapons.v1",
+  "units": "metres",
+  "up": "+Y",
+  "forward": "-Z",
+  "conventions": "Metres, +Y up, -Z forward (muzzle, blade tip or striking end), +X right; blades have the edge toward -Y. Sockets are empty nodes named attach_<name> as in OpenCity docs/W1_WEAPON_ANIMATION_NOTES.md section 3, plus the W2 mounting sockets attach_optic, attach_under, attach_side and attach_stock_mount (extensions/weapons/README.md). export/weapons/validation.json records every socket. Angles are radians, times seconds, mass kilograms. Stats are illustrative game tuning, not ballistics. Every design is fictional: no real makes, models, logos or trademarked silhouettes.",
+  "ammo": {
+    "pistol-9": {
+      "name": "9 mm pistol",
+      "box": 30,
+      "value": 30
+    },
+    "pistol-11": {
+      "name": "11 mm heavy pistol",
+      "box": 24,
+      "value": 36
+    },
+    "magnum-9r": {
+      "name": "9 mm rimmed magnum",
+      "box": 18,
+      "value": 40
+    },
+    "rifle-5": {
+      "name": "5.6 mm intermediate rifle",
+      "box": 60,
+      "value": 45
+    },
+    "rifle-7": {
+      "name": "7.6 mm full-power rifle",
+      "box": 40,
+      "value": 55
+    },
+    "rifle-8m": {
+      "name": "8.6 mm magnum rifle",
+      "box": 15,
+      "value": 70
+    },
+    "shot-12": {
+      "name": "12-gauge buckshot",
+      "box": 16,
+      "value": 40
+    },
+    "frag": {
+      "name": "Fragmentation grenade",
+      "box": 2,
+      "value": 120
+    },
+    "incendiary": {
+      "name": "Incendiary bottle",
+      "box": 2,
+      "value": 60
+    }
+  },
+  "classes": {
+    "pistol": {
+      "slot": "sidearm",
+      "handling": "one-hand"
+    },
+    "revolver": {
+      "slot": "sidearm",
+      "handling": "one-hand"
+    },
+    "smg": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "shotgun": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "carbine": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "assault-rifle": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "battle-rifle": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "marksman": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "sniper": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "lmg": {
+      "slot": "primary",
+      "handling": "two-hand"
+    },
+    "melee-blade": {
+      "slot": "melee",
+      "handling": "one-hand"
+    },
+    "melee-blunt": {
+      "slot": "melee",
+      "handling": "one-hand"
+    },
+    "throwable": {
+      "slot": "throwable",
+      "handling": "one-hand"
+    }
+  },
+  "weapons": [
+    {
+      "id": "kestrel",
+      "name": "Kestrel Service",
+      "class": "pistol",
+      "animClass": "pistol",
+      "hands": 2,
+      "holster": "hip-right",
+      "description": "Full-size 15-round service pistol. The baseline sidearm.",
+      "model": {
+        "lod0": "kestrel.glb",
+        "lod1": "kestrel_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.192,
+        "height": 0.138,
+        "width": 0.032,
+        "barrel": 0.104,
+        "mass": 0.72
+      },
+      "firearm": {
+        "ammo": "pistol-9",
+        "capacity": 15,
+        "extendedCapacity": 24,
+        "feed": "magazine",
+        "action": "semi-auto",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          0.946,
+          -0.326
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.12,
+        "reload": 1.15,
+        "damage": 38,
+        "pellets": 1,
+        "range": 70,
+        "falloff": 0.55,
+        "vehicleDamage": 0.105,
+        "tireDamage": 0.28,
+        "impulse": 3.8,
+        "spread": {
+          "hip": 0.0064,
+          "aim": 0.0016,
+          "perShot": 0.004,
+          "max": 0.03
+        },
+        "recoil": {
+          "vertical": 0.016,
+          "horizontal": 0.003,
+          "recovery": 0.3,
+          "kick": 0.018
+        },
+        "handling": {
+          "aimTime": 0.16,
+          "swapTime": 0.32,
+          "moveSpeed": 1
+        },
+        "sound": {
+          "kind": "pistol",
+          "loudness": 35
+        },
+        "flash": {
+          "duration": 0.045,
+          "energy": 2.8
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot"
+        ],
+        "muzzle": [
+          "supp-pistol",
+          "comp"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-brace"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner), re-authored for the GameSystems library",
+        "source": "scripts/bpy/weapons/designs/kestrel.py",
+        "derivedFrom": "NightfallContracts src/weapons/model.js Kestrel Service (MIT)",
+        "blend": "src/weapons/kestrel.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "pipit",
+      "name": "Pipit Compact",
+      "class": "pistol",
+      "animClass": "pistol",
+      "hands": 2,
+      "holster": "hip-right",
+      "description": "Subcompact 10-round carry pistol: quick to draw, short sight radius.",
+      "model": {
+        "lod0": "pipit.glb",
+        "lod1": "pipit_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.162,
+        "height": 0.114,
+        "width": 0.029,
+        "barrel": 0.084,
+        "mass": 0.56
+      },
+      "firearm": {
+        "ammo": "pistol-9",
+        "capacity": 10,
+        "extendedCapacity": 15,
+        "feed": "magazine",
+        "action": "semi-auto",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          0.951,
+          -0.309
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.11,
+        "reload": 1,
+        "damage": 33,
+        "pellets": 1,
+        "range": 50,
+        "falloff": 0.5,
+        "vehicleDamage": 0.09,
+        "tireDamage": 0.24,
+        "impulse": 3.2,
+        "spread": {
+          "hip": 0.0075,
+          "aim": 0.0022,
+          "perShot": 0.0046,
+          "max": 0.034
+        },
+        "recoil": {
+          "vertical": 0.018,
+          "horizontal": 0.004,
+          "recovery": 0.34,
+          "kick": 0.016
+        },
+        "handling": {
+          "aimTime": 0.13,
+          "swapTime": 0.26,
+          "moveSpeed": 1.02
+        },
+        "sound": {
+          "kind": "pistol",
+          "loudness": 32
+        },
+        "flash": {
+          "duration": 0.045,
+          "energy": 2.6
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot"
+        ],
+        "muzzle": [
+          "supp-pistol"
+        ],
+        "side": [
+          "laser"
+        ],
+        "mag": [
+          "extmag"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/pipit.py",
+        "blend": "src/weapons/pipit.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "morrow",
+      "name": "Morrow Heavy",
+      "class": "pistol",
+      "animClass": "pistol",
+      "hands": 2,
+      "holster": "hip-right",
+      "description": "Large-frame 8-round sidearm with a long slide: hits hard, kicks hard.",
+      "model": {
+        "lod0": "morrow.glb",
+        "lod1": "morrow_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.26,
+        "height": 0.16,
+        "width": 0.036,
+        "barrel": 0.15,
+        "mass": 1.15
+      },
+      "firearm": {
+        "ammo": "pistol-11",
+        "capacity": 8,
+        "extendedCapacity": 12,
+        "feed": "magazine",
+        "action": "semi-auto",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          0.978,
+          -0.209
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.24,
+        "reload": 1.3,
+        "damage": 56,
+        "pellets": 1,
+        "range": 60,
+        "falloff": 0.55,
+        "vehicleDamage": 0.15,
+        "tireDamage": 0.4,
+        "impulse": 5.4,
+        "spread": {
+          "hip": 0.0072,
+          "aim": 0.0016,
+          "perShot": 0.0065,
+          "max": 0.036
+        },
+        "recoil": {
+          "vertical": 0.026,
+          "horizontal": 0.005,
+          "recovery": 0.26,
+          "kick": 0.026
+        },
+        "handling": {
+          "aimTime": 0.2,
+          "swapTime": 0.36,
+          "moveSpeed": 0.99
+        },
+        "sound": {
+          "kind": "magnum",
+          "loudness": 42
+        },
+        "flash": {
+          "duration": 0.055,
+          "energy": 3.4
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot"
+        ],
+        "muzzle": [
+          "supp-pistol",
+          "comp"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner), re-authored for the GameSystems library",
+        "source": "scripts/bpy/weapons/designs/morrow.py",
+        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
+        "blend": "src/weapons/morrow.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "vesper",
+      "name": "Vesper Six",
+      "class": "revolver",
+      "animClass": "pistol",
+      "hands": 2,
+      "holster": "hip-right",
+      "description": "Six-shot double-action revolver with a 102 mm barrel and a full-length ejector shroud.",
+      "model": {
+        "lod0": "vesper.glb",
+        "lod1": "vesper_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.245,
+        "height": 0.15,
+        "width": 0.04,
+        "barrel": 0.102,
+        "mass": 1.08
+      },
+      "firearm": {
+        "ammo": "magnum-9r",
+        "capacity": 6,
+        "feed": "cylinder",
+        "action": "double-action",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.3,
+        "reload": 2.1,
+        "damage": 66,
+        "pellets": 1,
+        "range": 60,
+        "falloff": 0.6,
+        "vehicleDamage": 0.17,
+        "tireDamage": 0.45,
+        "impulse": 6.2,
+        "spread": {
+          "hip": 0.0068,
+          "aim": 0.0012,
+          "perShot": 0.007,
+          "max": 0.034
+        },
+        "recoil": {
+          "vertical": 0.03,
+          "horizontal": 0.004,
+          "recovery": 0.24,
+          "kick": 0.028
+        },
+        "handling": {
+          "aimTime": 0.2,
+          "swapTime": 0.36,
+          "moveSpeed": 0.99
+        },
+        "sound": {
+          "kind": "magnum",
+          "loudness": 45
+        },
+        "flash": {
+          "duration": 0.06,
+          "energy": 3.8
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot"
+        ],
+        "side": [
+          "laser"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/vesper.py",
+        "blend": "src/weapons/vesper.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "harrier",
+      "name": "Harrier SMG",
+      "class": "smg",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Compact 9 mm submachine gun with a straight 30-round magazine and an optional side-folding brace.",
+      "model": {
+        "lod0": "harrier.glb",
+        "lod1": "harrier_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.57,
+        "height": 0.23,
+        "width": 0.061,
+        "barrel": 0.2,
+        "mass": 2.5
+      },
+      "firearm": {
+        "ammo": "pistol-9",
+        "capacity": 30,
+        "extendedCapacity": 40,
+        "feed": "magazine",
+        "action": "select-fire",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi",
+          "burst",
+          "auto"
+        ],
+        "defaultMode": "auto",
+        "burst": 3,
+        "interval": 0.075,
+        "reload": 1.45,
+        "damage": 30,
+        "pellets": 1,
+        "range": 60,
+        "falloff": 0.5,
+        "vehicleDamage": 0.09,
+        "tireDamage": 0.24,
+        "impulse": 3,
+        "spread": {
+          "hip": 0.0085,
+          "aim": 0.0026,
+          "perShot": 0.0024,
+          "max": 0.036
+        },
+        "recoil": {
+          "vertical": 0.0085,
+          "horizontal": 0.0034,
+          "recovery": 0.42,
+          "kick": 0.012
+        },
+        "handling": {
+          "aimTime": 0.2,
+          "swapTime": 0.42,
+          "moveSpeed": 0.98
+        },
+        "sound": {
+          "kind": "smg",
+          "loudness": 36
+        },
+        "flash": {
+          "duration": 0.035,
+          "energy": 2.3
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo"
+        ],
+        "muzzle": [
+          "supp-pistol",
+          "comp"
+        ],
+        "under": [
+          "vgrip",
+          "agrip"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-brace"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/harrier.py",
+        "blend": "src/weapons/harrier.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "brant",
+      "name": "Brant Pump",
+      "class": "shotgun",
+      "animClass": "shotgun",
+      "hands": 2,
+      "holster": "back",
+      "description": "Pump-action 12-gauge with a six-shell tube, a 470 mm barrel and a ribbed slide.",
+      "model": {
+        "lod0": "brant.glb",
+        "lod1": "brant_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.99,
+        "height": 0.19,
+        "width": 0.066,
+        "barrel": 0.47,
+        "mass": 3.3
+      },
+      "firearm": {
+        "ammo": "shot-12",
+        "capacity": 6,
+        "feed": "tube",
+        "action": "pump",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.78,
+        "reload": 0.48,
+        "reloadPerRound": true,
+        "damage": 15,
+        "pellets": 9,
+        "range": 32,
+        "falloff": 0.3,
+        "vehicleDamage": 0.05,
+        "tireDamage": 0.3,
+        "impulse": 2.4,
+        "spread": {
+          "hip": 0.034,
+          "aim": 0.026,
+          "perShot": 0,
+          "max": 0.04
+        },
+        "recoil": {
+          "vertical": 0.05,
+          "horizontal": 0.008,
+          "recovery": 0.3,
+          "kick": 0.04
+        },
+        "handling": {
+          "aimTime": 0.26,
+          "swapTime": 0.5,
+          "moveSpeed": 0.96
+        },
+        "sound": {
+          "kind": "shotgun",
+          "loudness": 50
+        },
+        "flash": {
+          "duration": 0.07,
+          "energy": 4.6
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo"
+        ],
+        "muzzle": [
+          "choke"
+        ],
+        "side": [
+          "light"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/brant.py",
+        "blend": "src/weapons/brant.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "tern",
+      "name": "Tern Compact Carbine",
+      "class": "carbine",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Short-barrelled carbine with a twin-strut stock, select-fire.",
+      "model": {
+        "lod0": "tern.glb",
+        "lod1": "tern_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.6,
+        "height": 0.279,
+        "width": 0.083,
+        "barrel": 0.25,
+        "mass": 2.9
+      },
+      "firearm": {
+        "ammo": "rifle-5",
+        "capacity": 30,
+        "extendedCapacity": 40,
+        "feed": "magazine",
+        "action": "select-fire",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi",
+          "auto"
+        ],
+        "defaultMode": "auto",
+        "interval": 0.1,
+        "reload": 1.55,
+        "damage": 49,
+        "pellets": 1,
+        "range": 110,
+        "falloff": 0.6,
+        "vehicleDamage": 0.14,
+        "tireDamage": 0.52,
+        "impulse": 5.2,
+        "spread": {
+          "hip": 0.004,
+          "aim": 0.0012,
+          "perShot": 0.0024,
+          "max": 0.03
+        },
+        "recoil": {
+          "vertical": 0.01,
+          "horizontal": 0.0028,
+          "recovery": 0.36,
+          "kick": 0.014
+        },
+        "handling": {
+          "aimTime": 0.22,
+          "swapTime": 0.46,
+          "moveSpeed": 0.97
+        },
+        "sound": {
+          "kind": "rifle",
+          "loudness": 45
+        },
+        "flash": {
+          "duration": 0.035,
+          "energy": 2.4
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "under": [
+          "vgrip",
+          "agrip"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner)",
+        "source": "scripts/bpy/weapons/designs/tern.py",
+        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
+        "blend": "src/weapons/tern.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "corvid",
+      "name": "Corvid AR",
+      "class": "assault-rifle",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Mid-length 5.6 mm assault rifle with a stepped monolithic upper and an adjustable skeleton stock.",
+      "model": {
+        "lod0": "corvid.glb",
+        "lod1": "corvid_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.88,
+        "height": 0.254,
+        "width": 0.07,
+        "barrel": 0.37,
+        "mass": 3.4
+      },
+      "firearm": {
+        "ammo": "rifle-5",
+        "capacity": 30,
+        "extendedCapacity": 45,
+        "feed": "magazine",
+        "action": "select-fire",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi",
+          "burst",
+          "auto"
+        ],
+        "defaultMode": "auto",
+        "burst": 3,
+        "interval": 0.086,
+        "reload": 1.6,
+        "damage": 47,
+        "pellets": 1,
+        "range": 140,
+        "falloff": 0.6,
+        "vehicleDamage": 0.14,
+        "tireDamage": 0.52,
+        "impulse": 5,
+        "spread": {
+          "hip": 0.0042,
+          "aim": 0.001,
+          "perShot": 0.0022,
+          "max": 0.028
+        },
+        "recoil": {
+          "vertical": 0.0105,
+          "horizontal": 0.003,
+          "recovery": 0.38,
+          "kick": 0.013
+        },
+        "handling": {
+          "aimTime": 0.25,
+          "swapTime": 0.5,
+          "moveSpeed": 0.96
+        },
+        "sound": {
+          "kind": "rifle",
+          "loudness": 46
+        },
+        "flash": {
+          "duration": 0.035,
+          "energy": 2.5
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "under": [
+          "vgrip",
+          "agrip"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-precision"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/corvid.py",
+        "blend": "src/weapons/corvid.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "osprey",
+      "name": "Osprey Battle Rifle",
+      "class": "battle-rifle",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Full-power 7.6 mm rifle with a 20-round magazine, a long free-floated handguard and an adjustable skeleton stock.",
+      "model": {
+        "lod0": "osprey.glb",
+        "lod1": "osprey_lod1.glb"
+      },
+      "dimensions": {
+        "length": 1.02,
+        "height": 0.27,
+        "width": 0.076,
+        "barrel": 0.46,
+        "mass": 4.3
+      },
+      "firearm": {
+        "ammo": "rifle-7",
+        "capacity": 20,
+        "extendedCapacity": 30,
+        "feed": "magazine",
+        "action": "select-fire",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi",
+          "auto"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.1,
+        "reload": 1.8,
+        "damage": 70,
+        "pellets": 1,
+        "range": 190,
+        "falloff": 0.65,
+        "vehicleDamage": 0.2,
+        "tireDamage": 0.7,
+        "impulse": 7,
+        "spread": {
+          "hip": 0.0048,
+          "aim": 0.0008,
+          "perShot": 0.0042,
+          "max": 0.034
+        },
+        "recoil": {
+          "vertical": 0.019,
+          "horizontal": 0.005,
+          "recovery": 0.32,
+          "kick": 0.022
+        },
+        "handling": {
+          "aimTime": 0.3,
+          "swapTime": 0.58,
+          "moveSpeed": 0.94
+        },
+        "sound": {
+          "kind": "rifle-heavy",
+          "loudness": 55
+        },
+        "flash": {
+          "duration": 0.045,
+          "energy": 3.2
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4",
+          "scope8"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "under": [
+          "vgrip",
+          "agrip"
+        ],
+        "side": [
+          "light",
+          "laser",
+          "combo"
+        ],
+        "mag": [
+          "extmag"
+        ],
+        "stock": [
+          "stock-precision"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/osprey.py",
+        "blend": "src/weapons/osprey.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "rook",
+      "name": "Rook Scout Rifle",
+      "class": "marksman",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Semi-automatic 12-round scout rifle with a long open stock.",
+      "model": {
+        "lod0": "rook.glb",
+        "lod1": "rook_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.87,
+        "height": 0.241,
+        "width": 0.0875,
+        "barrel": 0.33,
+        "mass": 3.6
+      },
+      "firearm": {
+        "ammo": "rifle-7",
+        "capacity": 12,
+        "extendedCapacity": 20,
+        "feed": "magazine",
+        "action": "semi-auto",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 0.3,
+        "reload": 1.7,
+        "damage": 82,
+        "pellets": 1,
+        "range": 220,
+        "falloff": 0.7,
+        "vehicleDamage": 0.22,
+        "tireDamage": 0.75,
+        "impulse": 7.4,
+        "spread": {
+          "hip": 0.0052,
+          "aim": 0.0005,
+          "perShot": 0.005,
+          "max": 0.03
+        },
+        "recoil": {
+          "vertical": 0.032,
+          "horizontal": 0.004,
+          "recovery": 0.28,
+          "kick": 0.024
+        },
+        "handling": {
+          "aimTime": 0.3,
+          "swapTime": 0.55,
+          "moveSpeed": 0.95
+        },
+        "sound": {
+          "kind": "rifle-heavy",
+          "loudness": 55
+        },
+        "flash": {
+          "duration": 0.06,
+          "energy": 3.8
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4",
+          "scope8"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "under": [
+          "vgrip"
+        ],
+        "side": [
+          "light",
+          "laser"
+        ],
+        "mag": [
+          "extmag"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner)",
+        "source": "scripts/bpy/weapons/designs/rook.py",
+        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
+        "blend": "src/weapons/rook.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "heron",
+      "name": "Heron Longbolt",
+      "class": "sniper",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Bolt-action 8.6 mm precision rifle with a heavy fluted barrel, a five-round box and a folding bipod.",
+      "model": {
+        "lod0": "heron.glb",
+        "lod1": "heron_lod1.glb"
+      },
+      "dimensions": {
+        "length": 1.18,
+        "height": 0.211,
+        "width": 0.088,
+        "barrel": 0.62,
+        "mass": 5.8
+      },
+      "firearm": {
+        "ammo": "rifle-8m",
+        "capacity": 5,
+        "extendedCapacity": 8,
+        "feed": "magazine",
+        "action": "bolt",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "semi"
+        ],
+        "defaultMode": "semi",
+        "interval": 1.25,
+        "reload": 2.3,
+        "damage": 145,
+        "pellets": 1,
+        "range": 360,
+        "falloff": 0.8,
+        "vehicleDamage": 0.34,
+        "tireDamage": 1,
+        "impulse": 10.5,
+        "spread": {
+          "hip": 0.03,
+          "aim": 0.0002,
+          "perShot": 0,
+          "max": 0.03
+        },
+        "recoil": {
+          "vertical": 0.05,
+          "horizontal": 0.006,
+          "recovery": 0.3,
+          "kick": 0.035
+        },
+        "handling": {
+          "aimTime": 0.4,
+          "swapTime": 0.7,
+          "moveSpeed": 0.92
+        },
+        "sound": {
+          "kind": "rifle-heavy",
+          "loudness": 70
+        },
+        "flash": {
+          "duration": 0.07,
+          "energy": 4
+        }
+      },
+      "slots": {
+        "optic": [
+          "scope8",
+          "scope4"
+        ],
+        "muzzle": [
+          "supp-rifle",
+          "brake"
+        ],
+        "mag": [
+          "extmag"
+        ]
+      },
+      "defaults": {
+        "optic": "scope8"
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/heron.py",
+        "blend": "src/weapons/heron.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "auk",
+      "name": "Auk Light Support",
+      "class": "lmg",
+      "animClass": "rifle",
+      "hands": 2,
+      "holster": "back",
+      "description": "Belt-style 5.6 mm light machine gun fed from a 100-round soft box, with a carry handle and bipod.",
+      "model": {
+        "lod0": "auk.glb",
+        "lod1": "auk_lod1.glb"
+      },
+      "dimensions": {
+        "length": 1.01,
+        "height": 0.27,
+        "width": 0.11,
+        "barrel": 0.465,
+        "mass": 7.1
+      },
+      "firearm": {
+        "ammo": "rifle-5",
+        "capacity": 100,
+        "feed": "belt",
+        "action": "open-bolt",
+        "mechanism_axis_local": [
+          0,
+          0,
+          1
+        ],
+        "magazine_insertion_axis_local": [
+          0,
+          1,
+          0
+        ],
+        "modes": [
+          "auto"
+        ],
+        "defaultMode": "auto",
+        "interval": 0.08,
+        "reload": 4.2,
+        "damage": 45,
+        "pellets": 1,
+        "range": 160,
+        "falloff": 0.6,
+        "vehicleDamage": 0.14,
+        "tireDamage": 0.52,
+        "impulse": 5,
+        "spread": {
+          "hip": 0.009,
+          "aim": 0.0024,
+          "perShot": 0.0016,
+          "max": 0.04
+        },
+        "recoil": {
+          "vertical": 0.0095,
+          "horizontal": 0.0045,
+          "recovery": 0.36,
+          "kick": 0.012
+        },
+        "handling": {
+          "aimTime": 0.42,
+          "swapTime": 0.8,
+          "moveSpeed": 0.86
+        },
+        "sound": {
+          "kind": "rifle",
+          "loudness": 55
+        },
+        "flash": {
+          "duration": 0.04,
+          "energy": 2.8
+        }
+      },
+      "slots": {
+        "optic": [
+          "reddot",
+          "holo",
+          "scope4"
+        ],
+        "side": [
+          "light",
+          "laser"
+        ]
+      },
+      "finishes": "firearm",
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/auk.py",
+        "blend": "src/weapons/auk.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "pip",
+      "name": "Pip Fragmentation Grenade",
+      "class": "throwable",
+      "animClass": "throwable",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Smooth-bodied fragmentation grenade with a 3.5 s fuse.",
+      "model": {
+        "lod0": "pip.glb",
+        "lod1": "pip_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.061,
+        "height": 0.11,
+        "width": 0.063,
+        "mass": 0.4
+      },
+      "throwable": {
+        "ammo": "frag",
+        "kind": "frag",
+        "fuse": 3.5,
+        "radius": 7,
+        "damage": 260,
+        "throwSpeed": 15,
+        "loudness": 80
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/pip.py",
+        "blend": "src/weapons/pip.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "shear",
+      "name": "Shear Field Knife",
+      "class": "melee-blade",
+      "animClass": "knife",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Drop-point field knife with a moulded grip.",
+      "model": {
+        "lod0": "shear.glb",
+        "lod1": "shear_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.277,
+        "height": 0.055,
+        "width": 0.029,
+        "mass": 0.22
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.157,
+        "mass": 0.22,
+        "balance": -0.02,
+        "damage": 1.05,
+        "reach": 0.05,
+        "speed": 1.4,
+        "thrust": 1.2,
+        "cut": 0.7,
+        "blunt": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "Nightfall Contracts (owner)",
+        "source": "scripts/bpy/weapons/designs/shear.py",
+        "derivedFrom": "NightfallContractsGodot tools/build_weapon_assets.py (MIT)",
+        "blend": "src/weapons/shear.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "bat",
+      "name": "Ash Bat",
+      "class": "melee-blunt",
+      "animClass": "bat",
+      "hands": 2,
+      "holster": "back",
+      "description": "Turned ash bat, 840 mm, with a taped handle.",
+      "model": {
+        "lod0": "bat.glb",
+        "lod1": "bat_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.84,
+        "height": 0.066,
+        "width": 0.067,
+        "mass": 0.9
+      },
+      "melee": {
+        "kind": "blunt",
+        "length": 0.84,
+        "mass": 0.9,
+        "balance": 0.5,
+        "damage": 1.35,
+        "reach": 0.55,
+        "speed": 0.85,
+        "thrust": 0.3,
+        "cut": 0,
+        "blunt": true
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/bat.py",
+        "blend": "src/weapons/bat.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "crowbar",
+      "name": "Pry Bar",
+      "class": "melee-blunt",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "600 mm hex-steel pry bar with a gooseneck claw.",
+      "model": {
+        "lod0": "crowbar.glb",
+        "lod1": "crowbar_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.6,
+        "height": 0.109,
+        "width": 0.032,
+        "mass": 1.4
+      },
+      "melee": {
+        "kind": "blunt",
+        "length": 0.6,
+        "mass": 1.4,
+        "balance": 0.3,
+        "damage": 1.3,
+        "reach": 0.35,
+        "speed": 0.9,
+        "thrust": 0.4,
+        "cut": 0.2,
+        "blunt": true
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/crowbar.py",
+        "blend": "src/weapons/crowbar.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "pipe",
+      "name": "Steel Pipe",
+      "class": "melee-blunt",
+      "animClass": "bat",
+      "hands": 2,
+      "holster": "back",
+      "description": "Length of 27 mm galvanised pipe with a threaded elbow.",
+      "model": {
+        "lod0": "pipe.glb",
+        "lod1": "pipe_lod1.glb"
+      },
+      "dimensions": {
+        "length": 0.56,
+        "height": 0.062,
+        "width": 0.036,
+        "mass": 1.2
+      },
+      "melee": {
+        "kind": "blunt",
+        "length": 0.56,
+        "mass": 1.2,
+        "balance": 0.35,
+        "damage": 1.2,
+        "reach": 0.32,
+        "speed": 0.95,
+        "thrust": 0.3,
+        "cut": 0,
+        "blunt": true
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "GameSystems W2 lane",
+        "source": "scripts/bpy/weapons/designs/pipe.py",
+        "blend": "src/weapons/pipe.blend"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "dagger",
+      "name": "Dagger",
+      "class": "melee-blade",
+      "animClass": "knife",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Quillon dagger with a diamond blade and a ball pommel.",
+      "model": {
+        "lod0": "dagger.glb",
+        "lod1": "dagger_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 0.464,
+        "height": 0.105,
+        "width": 0.032,
+        "mass": 0.4
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.3,
+        "mass": 0.4,
+        "balance": 0.085,
+        "damage": 0.55,
+        "reach": 0.3,
+        "speed": 1.45,
+        "thrust": 1.2,
+        "cut": 0.6,
+        "blunt": false,
+        "tipY": 0.4,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.0638,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/dagger.blend",
+        "derivedFrom": "BladeArena assets/weapons/dagger_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "gladius",
+      "name": "Gladius",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Short Roman-pattern sword with a wooden guard, grip and pommel.",
+      "model": {
+        "lod0": "gladius.glb",
+        "lod1": "gladius_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 0.721,
+        "height": 0.088,
+        "width": 0.06,
+        "mass": 0.8
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.55,
+        "mass": 0.8,
+        "balance": 0.165,
+        "damage": 0.85,
+        "reach": 0.55,
+        "speed": 1.2,
+        "thrust": 1.25,
+        "cut": 0.85,
+        "blunt": false,
+        "tipY": 0.65,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.071,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/gladius.blend",
+        "derivedFrom": "BladeArena assets/weapons/gladius_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "short_sword",
+      "name": "Short Sword",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "BladeArena's original arming-sword geometry in bright steel.",
+      "model": {
+        "lod0": "short_sword.glb",
+        "lod1": "short_sword_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 1.218,
+        "height": 0.2,
+        "width": 0.027,
+        "mass": 1.1
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 1,
+        "mass": 1.1,
+        "balance": 0.22,
+        "damage": 1,
+        "reach": 1,
+        "speed": 1,
+        "thrust": 1,
+        "cut": 1,
+        "blunt": false,
+        "tipY": 1.1,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.1182,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/short_sword.blend",
+        "derivedFrom": "BladeArena assets/weapons/short_sword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "arming_sword",
+      "name": "Arming Sword",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "One-handed cruciform sword.",
+      "model": {
+        "lod0": "arming_sword.glb",
+        "lod1": "arming_sword_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 1.218,
+        "height": 0.2,
+        "width": 0.027,
+        "mass": 1.1
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 1,
+        "mass": 1.1,
+        "balance": 0.22,
+        "damage": 1,
+        "reach": 1,
+        "speed": 1,
+        "thrust": 1,
+        "cut": 1,
+        "blunt": false,
+        "tipY": 1.1,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.1182,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/arming_sword.blend",
+        "derivedFrom": "BladeArena assets/weapons/arming_sword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "longsword",
+      "name": "Longsword",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "back",
+      "description": "Hand-and-a-half sword with a curved crossguard and a pear pommel.",
+      "model": {
+        "lod0": "longsword.glb",
+        "lod1": "longsword_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 1.152,
+        "height": 0.25,
+        "width": 0.044,
+        "mass": 1.4
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.9,
+        "mass": 1.4,
+        "balance": 0.2,
+        "damage": 1.12,
+        "reach": 0.9,
+        "speed": 0.9,
+        "thrust": 1.1,
+        "cut": 1.05,
+        "blunt": false,
+        "tipY": 1,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.1522,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/longsword.blend",
+        "derivedFrom": "BladeArena assets/weapons/longsword_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "saber",
+      "name": "Saber",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Curved single-edged saber with a brass D-guard.",
+      "model": {
+        "lod0": "saber.glb",
+        "lod1": "saber_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 0.983,
+        "height": 0.131,
+        "width": 0.027,
+        "mass": 1
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.8,
+        "mass": 1,
+        "balance": 0.24,
+        "damage": 0.95,
+        "reach": 0.8,
+        "speed": 1.1,
+        "thrust": 0.8,
+        "cut": 1.15,
+        "blunt": false,
+        "tipY": 0.8995,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.0832,
+        "curved": true,
+        "singleEdge": true
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/saber.blend",
+        "derivedFrom": "BladeArena assets/weapons/saber_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "rapier",
+      "name": "Rapier",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Cup-hilt rapier with a narrow diamond blade and long quillons.",
+      "model": {
+        "lod0": "rapier.glb",
+        "lod1": "rapier_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 1.206,
+        "height": 0.25,
+        "width": 0.1,
+        "mass": 1
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 1,
+        "mass": 1,
+        "balance": 0.15,
+        "damage": 0.8,
+        "reach": 1,
+        "speed": 1.05,
+        "thrust": 1.45,
+        "cut": 0.55,
+        "blunt": false,
+        "tipY": 1.1,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.1062,
+        "curved": false,
+        "singleEdge": false
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/rapier.blend",
+        "derivedFrom": "BladeArena assets/weapons/rapier_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    },
+    {
+      "id": "falchion",
+      "name": "Falchion",
+      "class": "melee-blade",
+      "animClass": "sword",
+      "hands": 1,
+      "holster": "belt-left",
+      "description": "Single-edged cleaver blade that widens to the tip, iron hilt with a side nagel.",
+      "model": {
+        "lod0": "falchion.glb",
+        "lod1": "falchion_lod1.glb",
+        "blade": "-Z"
+      },
+      "dimensions": {
+        "length": 0.846,
+        "height": 0.18,
+        "width": 0.038,
+        "mass": 1.3
+      },
+      "melee": {
+        "kind": "blade",
+        "length": 0.65,
+        "mass": 1.3,
+        "balance": 0.29,
+        "damage": 1.3,
+        "reach": 0.65,
+        "speed": 0.82,
+        "thrust": 0.75,
+        "cut": 1.3,
+        "blunt": false,
+        "tipY": 0.75,
+        "guardTopY": 0.1,
+        "gripBottomY": -0.0959,
+        "curved": false,
+        "singleEdge": true
+      },
+      "provenance": {
+        "origin": "original",
+        "author": "BladeArena (owner)",
+        "source": "scripts/bpy/weapons/designs/blades.py",
+        "blend": "src/weapons/falchion.blend",
+        "derivedFrom": "BladeArena assets/weapons/falchion_high.glb and _low.glb, made by tools/blender/make_weapons.py (same owner)"
+      },
+      "licence": "MIT"
+    }
+  ],
+  "attachments": [
+    {
+      "id": "reddot",
+      "name": "Pinpoint Red Dot",
+      "category": "optic",
+      "slot": "optic",
+      "description": "Low-profile reflex sight with a 2 MOA dot.",
+      "optic": {
+        "kind": "reflex",
+        "magnification": 1.15,
+        "reticle": "dot",
+        "reticleColor": "#ff3b2f"
+      },
+      "modifiers": [
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 0.92
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.85
+        }
+      ],
+      "value": 220,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_reddot"
+      }
+    },
+    {
+      "id": "holo",
+      "name": "Halo Holographic",
+      "category": "optic",
+      "slot": "optic",
+      "description": "Box-window holographic sight with a ring-and-dot reticle.",
+      "optic": {
+        "kind": "holographic",
+        "magnification": 1.3,
+        "reticle": "ring",
+        "reticleColor": "#ff4a3a"
+      },
+      "modifiers": [
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 0.95
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.8
+        }
+      ],
+      "value": 300,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_holo"
+      }
+    },
+    {
+      "id": "scope4",
+      "name": "Vista 4× Scope",
+      "category": "optic",
+      "slot": "optic",
+      "description": "Fixed 4× rifle scope with a 32 mm objective and a duplex reticle.",
+      "optic": {
+        "kind": "scope",
+        "magnification": 4,
+        "reticle": "duplex",
+        "reticleColor": "#111111",
+        "overlay": "scope"
+      },
+      "modifiers": [
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.25
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.6
+        },
+        {
+          "stat": "handling.moveSpeed",
+          "op": "add",
+          "value": -0.01
+        }
+      ],
+      "value": 420,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_scope4"
+      }
+    },
+    {
+      "id": "scope8",
+      "name": "Longsight 8× Scope",
+      "category": "optic",
+      "slot": "optic",
+      "description": "8× long-range scope with a 44 mm objective, turrets and a mil-dot reticle.",
+      "optic": {
+        "kind": "scope",
+        "magnification": 8,
+        "reticle": "mil",
+        "reticleColor": "#111111",
+        "overlay": "scope"
+      },
+      "modifiers": [
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.4
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.45
+        },
+        {
+          "stat": "handling.moveSpeed",
+          "op": "add",
+          "value": -0.02
+        }
+      ],
+      "value": 650,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_scope8"
+      }
+    },
+    {
+      "id": "supp-pistol",
+      "name": "Hush Can P",
+      "category": "suppressor",
+      "slot": "muzzle",
+      "description": "158 mm pistol-calibre suppressor.",
+      "fits": {
+        "ammo": [
+          "pistol-9",
+          "pistol-11"
+        ]
+      },
+      "suppressor": {
+        "sound": "suppressed-pistol"
+      },
+      "modifiers": [
+        {
+          "stat": "sound.loudness",
+          "op": "mul",
+          "value": 0.3
+        },
+        {
+          "stat": "flash.energy",
+          "op": "mul",
+          "value": 0.12
+        },
+        {
+          "stat": "range",
+          "op": "mul",
+          "value": 0.85
+        },
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.9
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.05
+        }
+      ],
+      "value": 380,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_supp_pistol"
+      }
+    },
+    {
+      "id": "supp-rifle",
+      "name": "Hush Can R",
+      "category": "suppressor",
+      "slot": "muzzle",
+      "description": "180 mm rifle suppressor with a baffle-stack profile.",
+      "fits": {
+        "ammo": [
+          "rifle-5",
+          "rifle-7",
+          "rifle-8m"
+        ]
+      },
+      "suppressor": {
+        "sound": "suppressed-rifle"
+      },
+      "modifiers": [
+        {
+          "stat": "sound.loudness",
+          "op": "mul",
+          "value": 0.4
+        },
+        {
+          "stat": "flash.energy",
+          "op": "mul",
+          "value": 0.1
+        },
+        {
+          "stat": "range",
+          "op": "mul",
+          "value": 0.9
+        },
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.88
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.08
+        }
+      ],
+      "value": 520,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_supp_rifle"
+      }
+    },
+    {
+      "id": "brake",
+      "name": "Slotted Muzzle Brake",
+      "category": "muzzle-brake",
+      "slot": "muzzle",
+      "description": "Side-ported brake: much less climb, louder and brighter.",
+      "modifiers": [
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.75
+        },
+        {
+          "stat": "recoil.kick",
+          "op": "mul",
+          "value": 0.8
+        },
+        {
+          "stat": "sound.loudness",
+          "op": "mul",
+          "value": 1.2
+        },
+        {
+          "stat": "flash.energy",
+          "op": "mul",
+          "value": 1.25
+        }
+      ],
+      "value": 180,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_brake"
+      }
+    },
+    {
+      "id": "comp",
+      "name": "Top-Port Compensator",
+      "category": "compensator",
+      "slot": "muzzle",
+      "description": "Top-vented compensator that pushes the muzzle down and steadies follow-ups.",
+      "modifiers": [
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.82
+        },
+        {
+          "stat": "recoil.horizontal",
+          "op": "mul",
+          "value": 0.75
+        },
+        {
+          "stat": "flash.energy",
+          "op": "mul",
+          "value": 1.1
+        }
+      ],
+      "value": 160,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_comp"
+      }
+    },
+    {
+      "id": "choke",
+      "name": "Tight Choke",
+      "category": "choke",
+      "slot": "muzzle",
+      "description": "Extended choke tube: tighter pattern, longer reach.",
+      "fits": {
+        "ammo": [
+          "shot-12"
+        ]
+      },
+      "modifiers": [
+        {
+          "stat": "spread.hip",
+          "op": "mul",
+          "value": 0.7
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.62
+        },
+        {
+          "stat": "range",
+          "op": "mul",
+          "value": 1.25
+        }
+      ],
+      "value": 140,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_choke"
+      }
+    },
+    {
+      "id": "vgrip",
+      "name": "Vertical Foregrip",
+      "category": "foregrip",
+      "slot": "under",
+      "description": "Vertical grip: cuts sideways recoil.",
+      "modifiers": [
+        {
+          "stat": "recoil.horizontal",
+          "op": "mul",
+          "value": 0.7
+        },
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.92
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.05
+        }
+      ],
+      "value": 120,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_vgrip"
+      }
+    },
+    {
+      "id": "agrip",
+      "name": "Angled Foregrip",
+      "category": "foregrip",
+      "slot": "under",
+      "description": "Angled grip: faster to the shoulder, softer climb.",
+      "modifiers": [
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 0.9
+        },
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.92
+        }
+      ],
+      "value": 130,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_agrip"
+      }
+    },
+    {
+      "id": "light",
+      "name": "Beacon Weapon Light",
+      "category": "flashlight",
+      "slot": "side",
+      "description": "Rail-mounted white light, 30 m throw. Toggle in play.",
+      "light": {
+        "kind": "flashlight",
+        "range": 32,
+        "angle": 0.36,
+        "penumbra": 0.45,
+        "intensity": 38,
+        "color": "#fff4e0"
+      },
+      "modifiers": [],
+      "value": 140,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_light"
+      }
+    },
+    {
+      "id": "laser",
+      "name": "Needle Laser",
+      "category": "laser",
+      "slot": "side",
+      "description": "Visible red laser module: tighter hip fire.",
+      "light": {
+        "kind": "laser",
+        "range": 60,
+        "color": "#ff2a1e"
+      },
+      "modifiers": [
+        {
+          "stat": "spread.hip",
+          "op": "mul",
+          "value": 0.72
+        }
+      ],
+      "value": 160,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_laser"
+      }
+    },
+    {
+      "id": "combo",
+      "name": "Twin Light-Laser",
+      "category": "laser-light",
+      "slot": "side",
+      "description": "Combined white light and laser module.",
+      "light": {
+        "kind": "combo",
+        "range": 28,
+        "angle": 0.34,
+        "penumbra": 0.45,
+        "intensity": 32,
+        "color": "#fff4e0",
+        "laserColor": "#ff2a1e"
+      },
+      "modifiers": [
+        {
+          "stat": "spread.hip",
+          "op": "mul",
+          "value": 0.76
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.02
+        }
+      ],
+      "value": 260,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_combo"
+      }
+    },
+    {
+      "id": "extmag",
+      "name": "Extended Magazine",
+      "category": "magazine",
+      "slot": "mag",
+      "description": "Longer magazine to the weapon's extended capacity. Slower to reload.",
+      "magazine": {
+        "capacity": "extended",
+        "stretch": "auto"
+      },
+      "modifiers": [
+        {
+          "stat": "reload",
+          "op": "mul",
+          "value": 1.12
+        },
+        {
+          "stat": "handling.moveSpeed",
+          "op": "add",
+          "value": -0.005
+        }
+      ],
+      "value": 150,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "runtime: part_magazine stretched along its insertion axis"
+      }
+    },
+    {
+      "id": "stock-brace",
+      "name": "Folding Brace Stock",
+      "category": "stock",
+      "slot": "stock",
+      "description": "Wire brace stock for pistols and SMGs: steadier, slower to raise.",
+      "modifiers": [
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.72
+        },
+        {
+          "stat": "recoil.horizontal",
+          "op": "mul",
+          "value": 0.8
+        },
+        {
+          "stat": "spread.hip",
+          "op": "mul",
+          "value": 0.85
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.12
+        },
+        {
+          "stat": "handling.swapTime",
+          "op": "mul",
+          "value": 1.15
+        }
+      ],
+      "value": 190,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_stock_brace"
+      }
+    },
+    {
+      "id": "stock-precision",
+      "name": "Precision Stock Kit",
+      "category": "stock",
+      "slot": "stock",
+      "description": "Raised cheek riser and thick recoil pad for rifle stocks.",
+      "modifiers": [
+        {
+          "stat": "recoil.vertical",
+          "op": "mul",
+          "value": 0.85
+        },
+        {
+          "stat": "spread.aim",
+          "op": "mul",
+          "value": 0.85
+        },
+        {
+          "stat": "handling.aimTime",
+          "op": "mul",
+          "value": 1.06
+        }
+      ],
+      "value": 210,
+      "licence": "MIT",
+      "provenance": {
+        "origin": "original",
+        "source": "scripts/bpy/weapons/designs/attachments.py#att_stock_precision"
+      }
+    }
+  ],
+  "finishes": {
+    "firearm": [
+      {
+        "id": "factory",
+        "name": "Factory",
+        "roles": {},
+        "value": 0
+      },
+      {
+        "id": "nitride",
+        "name": "Black Nitride",
+        "roles": {
+          "steel": {
+            "color": "#191b1e",
+            "metalness": 0.75,
+            "roughness": 0.42
+          },
+          "edge": {
+            "color": "#2a2d31",
+            "metalness": 0.85,
+            "roughness": 0.32
+          }
+        },
+        "value": 90
+      },
+      {
+        "id": "olive",
+        "name": "Olive Drab",
+        "roles": {
+          "polymer": {
+            "color": "#3b4029",
+            "metalness": 0,
+            "roughness": 0.7
+          },
+          "accent": {
+            "color": "#4d5235",
+            "metalness": 0.05,
+            "roughness": 0.6
+          }
+        },
+        "value": 80
+      },
+      {
+        "id": "desert",
+        "name": "Flat Dark Earth",
+        "roles": {
+          "polymer": {
+            "color": "#7a6448",
+            "metalness": 0,
+            "roughness": 0.72
+          },
+          "accent": {
+            "color": "#8d7552",
+            "metalness": 0.05,
+            "roughness": 0.6
+          },
+          "rubber": {
+            "color": "#4a3d2c",
+            "metalness": 0,
+            "roughness": 0.85
+          }
+        },
+        "value": 80
+      },
+      {
+        "id": "urban",
+        "name": "Urban Grey",
+        "roles": {
+          "polymer": {
+            "color": "#55595e",
+            "metalness": 0,
+            "roughness": 0.66
+          },
+          "steel": {
+            "color": "#3c4045",
+            "metalness": 0.7,
+            "roughness": 0.45
+          }
+        },
+        "value": 80
+      },
+      {
+        "id": "twotone",
+        "name": "Two-Tone Steel",
+        "roles": {
+          "steel": {
+            "color": "#a7abb0",
+            "metalness": 0.95,
+            "roughness": 0.22
+          },
+          "edge": {
+            "color": "#c9ccd0",
+            "metalness": 1,
+            "roughness": 0.18
+          }
+        },
+        "value": 140
+      },
+      {
+        "id": "walnut",
+        "name": "Walnut Furniture",
+        "roles": {
+          "polymer": {
+            "color": "#4a2a17",
+            "metalness": 0,
+            "roughness": 0.5
+          },
+          "accent": {
+            "color": "#5d3720",
+            "metalness": 0,
+            "roughness": 0.45
+          }
+        },
+        "value": 160
+      },
+      {
+        "id": "crimson",
+        "name": "Crimson Cerakote",
+        "roles": {
+          "steel": {
+            "color": "#5b1b19",
+            "metalness": 0.35,
+            "roughness": 0.5
+          },
+          "accent": {
+            "color": "#6a201c",
+            "metalness": 0.2,
+            "roughness": 0.5
+          }
+        },
+        "value": 150
+      }
+    ]
+  },
+  "materialRoles": {
+    "steel": [
+      "Steel_bead_blast"
+    ],
+    "edge": [
+      "Steel_machined"
+    ],
+    "polymer": [
+      "Polymer_graphite"
+    ],
+    "rubber": [
+      "Rubber_grip"
+    ],
+    "accent": [
+      "Ceramic_oxide"
+    ],
+    "wood": [
+      "Wood_walnut"
+    ],
+    "paint": [
+      "Paint_ivory"
+    ]
+  }
+}
