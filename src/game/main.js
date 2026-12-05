@@ -676,7 +676,7 @@ async function start() {
     const sceneCount = scene.children.length;
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
-      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ') });
+      shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), clock: timeWeather });
     scenery.push(...scene.children.slice(sceneCount));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
