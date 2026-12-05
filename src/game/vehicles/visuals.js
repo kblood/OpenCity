@@ -217,6 +217,9 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
             material.transparent = true;
             material.opacity = 0.28;
             material.depthWrite = false;
+            // A pane is one layer: three's back-then-front pass for double-sided transparents bought nothing here and re-picked
+            // the shader program twice per pane per frame (P1 profile: the largest single CPU cost in the render loop).
+            material.forceSinglePass = true;
             material.metalness = 0;
             if (NEAR_GLASS && !distant && /^Glass(?:_|$)/.test(material.name)) {
               // Keep the dielectric highlight while alpha blending leaves the occupants readable.

@@ -1,0 +1,221 @@
+{
+  "errors": [],
+  "console": [],
+  "tiers": {
+    "MEDIUM": {
+      "tier": "MEDIUM",
+      "classes": {
+        "pistol": {
+          "input": "real keys + mouse",
+          "shots": 6,
+          "peakDb": -2.64,
+          "events": 6
+        },
+        "rifle": {
+          "input": "real keys + mouse",
+          "shots": 10,
+          "peakDb": -2.19,
+          "events": 16
+        },
+        "revolver": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -1.98
+        },
+        "smg": {
+          "input": "gunshot API (own)",
+          "shots": 8,
+          "peakDb": -2.3
+        },
+        "shotgun": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -1.83
+        },
+        "sniper": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -1.91
+        },
+        "suppressed-pistol": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -8.39
+        },
+        "suppressed-rifle": {
+          "input": "gunshot API (own)",
+          "shots": 4,
+          "peakDb": -9.15
+        }
+      },
+      "idle": {
+        "tier": "mid",
+        "environment": {
+          "kind": "street",
+          "width": 22,
+          "take": 1,
+          "gain": 1,
+          "probes": 3
+        },
+        "peakDb": -33.1
+      },
+      "distance": {
+        "12": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -19.12
+        },
+        "45": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -26.99
+        },
+        "140": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -33.45
+        },
+        "300": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -39.7
+        }
+      },
+      "firefight": {
+        "seconds": 4.527,
+        "shots": 60,
+        "stolen": 93,
+        "peakDb": -1.96,
+        "meanFireMs": 0.16000000011175872,
+        "maxFireMs": 0.6000000014901161,
+        "liveCap": 0
+      },
+      "final": {
+        "loadErrors": 0,
+        "missing": 0,
+        "cached": 84,
+        "environment": {
+          "kind": "open",
+          "width": null,
+          "take": -1,
+          "gain": 0.85,
+          "probes": 167
+        },
+        "reductionDb": -0.00709321117028594
+      }
+    },
+    "MINIMAL": {
+      "tier": "MINIMAL",
+      "classes": {
+        "pistol": {
+          "input": "real keys + mouse",
+          "shots": 6,
+          "peakDb": -2.33,
+          "events": 6
+        },
+        "rifle": {
+          "input": "real keys + mouse",
+          "shots": 10,
+          "peakDb": -2.22,
+          "events": 16
+        },
+        "revolver": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -2.07
+        },
+        "smg": {
+          "input": "gunshot API (own)",
+          "shots": 8,
+          "peakDb": -1.91
+        },
+        "shotgun": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -1.86
+        },
+        "sniper": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -1.9
+        },
+        "suppressed-pistol": {
+          "input": "gunshot API (own)",
+          "shots": 2,
+          "peakDb": -13
+        },
+        "suppressed-rifle": {
+          "input": "gunshot API (own)",
+          "shots": 4,
+          "peakDb": -12.82
+        }
+      },
+      "idle": {
+        "tier": "minimal",
+        "environment": {
+          "kind": "open",
+          "width": null,
+          "take": -1,
+          "gain": 0.85,
+          "probes": 170
+        },
+        "peakDb": -180
+      },
+      "distance": {
+        "12": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -19.31
+        },
+        "45": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -27.58
+        },
+        "140": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -33.25
+        },
+        "300": {
+          "played": 1,
+          "culled": 0,
+          "peakDb": -39.69
+        }
+      },
+      "firefight": {
+        "seconds": 4.513,
+        "shots": 60,
+        "stolen": 116,
+        "peakDb": -1.83,
+        "meanFireMs": 0.1395000000298023,
+        "maxFireMs": 0.6000000014901161,
+        "liveCap": 0
+      },
+      "final": {
+        "loadErrors": 0,
+        "missing": 0,
+        "cached": 84,
+        "environment": {
+          "kind": "open",
+          "width": null,
+          "take": -1,
+          "gain": 0.85,
+          "probes": 255
+        },
+        "reductionDb": -0.004952573217451572
+      }
+    }
+  },
+  "police": {
+    "spawned": 3,
+    "gunfireEvents": 11,
+    "sources": [
+      "police"
+    ],
+    "layeredShots": 13,
+    "peakDb": -10.5,
+    "occluded": 0
+  },
+  "passed": true
+}

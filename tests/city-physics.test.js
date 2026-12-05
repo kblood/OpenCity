@@ -40,3 +40,26 @@ test('Jolt enables CCD for a fast body at a live MEDIUM tier', async t => {
   adapter.stepFixed(FIXED_STEP);
   assert.ok(adapter.pose(fast).position[0] < 0);
 });
+
+// P1: a car could drive through a traffic light. Every signal pole now has a static collider where the life view draws it,
+// in the expanded city too (the poles sit in streamed tiles, like the bollards).
+for (const [backend, expanded] of [['cannon', false], ['jolt', false], ['jolt', true]]) {
+  test(`${backend}${expanded ? ' (expanded city)' : ''}: traffic signal poles are solid where they are drawn`, async t => {
+    const { signalPoles } = await import('../src/game/props/layout.js');
+    const city = generateCity({ seed: 1704, expanded });
+    const poles = signalPoles(city);
+    assert.ok(poles.length >= 16, `signal poles laid out (${poles.length})`);
+    assert.equal(new Set(poles.map(pole => `${pole.x},${pole.z}`)).size, poles.length, 'one pole per corner');
+    const physics = await createCityPhysics(city, { backend, tier: 'medium' });
+    t.after(() => physics.dispose());
+    const near = poles.filter(pole => Math.hypot(pole.x - city.spawns.player.position[0], pole.z - city.spawns.player.position[2]) < 60);
+    assert.ok(near.length, 'a pole near the spawn (its tile is loaded)');
+    for (const pole of near) {
+      // A ray at bumper height across the corner, from the road side: it stops at the pole, not the building behind it.
+      const from = [pole.x + pole.dx * 3, 0.6, pole.z + pole.dz * 3];
+      const hit = physics.adapter.raycast(from, [pole.x - pole.dx * 3, 0.6, pole.z - pole.dz * 3], { group: COLLISION.vehicle, mask: COLLISION.city });
+      assert.ok(hit, `the ray hits ${pole.id}`);
+      assert.ok(Math.hypot(hit.point[0] - pole.x, hit.point[2] - pole.z) < 0.3, `${pole.id} hit at its pole (${hit.point.map(v => v.toFixed(2))})`);
+    }
+  });
+}

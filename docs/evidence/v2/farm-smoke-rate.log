@@ -1,0 +1,21 @@
+[farm] submit failed: fetch failed
+[lock] held, running: node scripts/v2-social-smoke.mjs --port=5747 --only=verbs,rate
+PASS HIGH: every verb reached a faced person and got an outcome
+PASS HIGH: the player's line and a reply were barked and captioned
+rate HIGH: social 6.78 Hz (target 10), fps 51.7, jobs {"population":{"hz":1.4,"msPerCall":0.214},"pedestrians":{"hz":14.56,"msPerCall":0.412},"traffic":{"hz":11.97,"msPerCall":0.49},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":0.8,"msPerCall":0},"parked-cars":{"hz":7.98,"msPerCall":0.04},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":6.78,"msPerCall":0.359}}
+FAIL HIGH: the social job keeps its rate while playing (6.78 of 10 Hz)
+PASS MEDIUM: every verb reached a faced person and got an outcome
+PASS MEDIUM: the player's line and a reply were barked and captioned
+rate MEDIUM: social 8.13 Hz (target 8), fps 53.6, jobs {"population":{"hz":1.98,"msPerCall":0.33},"pedestrians":{"hz":16.07,"msPerCall":0.379},"traffic":{"hz":14.88,"msPerCall":0.564},"wanted":{"hz":1.19,"msPerCall":0.183},"crime":{"hz":0.99,"msPerCall":0},"parked-cars":{"hz":9.92,"msPerCall":0.054},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":8.13,"msPerCall":0.49}}
+PASS MEDIUM: the social job keeps its rate while playing (8.13 of 8 Hz)
+PASS LOW: every verb reached a faced person and got an outcome
+PASS LOW: the player's line and a reply were barked and captioned
+rate LOW: social 5.98 Hz (target 6), fps 43.9, jobs {"population":{"hz":1.99,"msPerCall":0.17},"pedestrians":{"hz":11.96,"msPerCall":0.253},"traffic":{"hz":9.97,"msPerCall":0.468},"wanted":{"hz":0.8,"msPerCall":0.1},"crime":{"hz":1,"msPerCall":0},"parked-cars":{"hz":9.97,"msPerCall":0.048},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":5.98,"msPerCall":0.487}}
+PASS LOW: the social job keeps its rate while playing (5.98 of 6 Hz)
+PASS MINIMAL: every verb reached a faced person and got an outcome
+PASS MINIMAL: the player's line and a reply were barked and captioned
+rate MINIMAL: social 4.98 Hz (target 5), fps 56.4, jobs {"population":{"hz":1.99,"msPerCall":0.23},"pedestrians":{"hz":7.97,"msPerCall":0.625},"traffic":{"hz":6.97,"msPerCall":0.254},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":0,"msPerCall":0},"parked-cars":{"hz":9.96,"msPerCall":0.07},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":4.98,"msPerCall":0.4}}
+PASS MINIMAL: the social job keeps its rate while playing (4.98 of 5 Hz)
+checks 11/12, errors 0, lock 248s -> C:\Devstuff\GameDev\OpenCity\test-results\v2\tree\test-results\v2/report.json
+[lock] released after 253 s
+[farm] job jmxajef70c8bd ran on DESKTOP-4CE4B1R (NVIDIA GeForce RTX 3080 Ti): exit 1

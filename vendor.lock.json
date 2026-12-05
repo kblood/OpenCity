@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "4095c2ddc0e53257164c7b2a56d6f58b76781800"
+      "commit": "a69935952d15650ab7e462d01c04a1d050c25f69"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -69,10 +69,10 @@
       }
     },
     "character-cc": {
-      "commit": "2f8584b9306281bfbf3d57a4385e96d383ff2bc4",
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "d912a6b7e97d7cd3d4428f96fa2745392e824530aff88adb0a8f26e43b08ad1e",
+        "avatar.js": "3d26d54f25b83792ecc5a9d336055e8ed2afc82c0a4cb1c8816cc39c41d9ea7c",
         "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
         "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
         "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
@@ -132,7 +132,7 @@
       }
     },
     "hitreact": {
-      "commit": "f8554f85828eea9d5e5fe7b76cdea544f991068f",
+      "commit": "12131303fe69a40e86c7f1439037b244a81409d3",
       "files": {
         "config.js": "5b40b2956aadd4fec9ea14761461efac76b48dd8452ca5e607cd8a788b0abf13",
         "index.js": "cffc5a5fd13b6eee00e5e8adbce819c07bd0d453ff25fd2d6c3e7978b7ff1acb",
@@ -140,7 +140,7 @@
         "ragdoll-driver.js": "73e9546c8c77e16455dadaa9f29c2e5d659cd4622c803f7e46e3ce50944bf1fe",
         "ragdoll.js": "ec902a368606608b1b1346dc1e311095951c16b7d35850801ed44793354e08b2",
         "reaction.js": "826804c46de6c3b204b6c7e058aa59dbb4c2ee0afbcd8526694d5695ec409eef",
-        "three-layer.js": "6db4802123139ffdf5f5e0eee543cdc2cb5312a16c38d1e19751da34b48b5470"
+        "three-layer.js": "4a5a3d0be0f9f6d3891aee6ab37ddf76ed11236f86fdb34382cf9dc016004f62"
       }
     },
     "vehicle": {
@@ -158,10 +158,10 @@
       }
     },
     "vehicle-dynamics": {
-      "commit": "10b883f6d9655a5dddf125a6be36f7b08e6c9ca0",
+      "commit": "5579de8d60c52725393e2dc50d6ca35e6d7b6ef5",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "3c0060ecaf24dbe02b8d0719ed2cab40af3bbf9388d4cf58b277996b64c012ec",
+        "index.js": "16516cfc28f6ba800f82d155d63a04c0a8f28da00f4bf0e603f4e60f0dbc8c04",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
@@ -256,15 +256,15 @@
       }
     },
     "anim-graph": {
-      "commit": "d37f851acfb2b3a4bbef450be477bee24d3e07a1",
+      "commit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83",
       "files": {
-        "action.js": "22521b71ec8e6dc131687127ac39b748722aa09a6e2e7204ad95c0c0a5fabcec",
+        "action.js": "a6057a4fb4c53723761297549664a839784b5babf178bee0e81a2cb5b4d4c998",
         "additive.js": "9c7fb3a72b00b958b0d2851a21da512584b2a2a3e5ff2ee71d2b9d14ba3b7789",
         "approach.js": "d0b0e019706e16da5f748e38a3477c8792821b614c254db21b88c805d203bb15",
         "clip.js": "ed0d2e2dc1e26ebe5d20e1af9bd0f7b542985d56fa55c9c4e66e581b99324734",
         "graph.js": "1925328bd7c31415f6650c49c279796a5d61be569aac2fbcd0a687726afb7316",
         "ik.js": "f39f6bb30129a9d3bbd5cd9bf5e09d6e4a485f7aee11a10bc85f18422ee5e6a1",
-        "index.js": "49c9bd001570752b03e79277ffd47b25cde7edac6a1a70c91d728adca5a7ca33",
+        "index.js": "94d6bd971f64ad64b1e2f95b6ebb147a999d55abe76de532ad3b710a6f8a6621",
         "inertial.js": "f936f60407c31f752fee8e799a0ceceb6b63a8f6f77ba11bf8be0f85fd06847f",
         "keyed.js": "8179de6676b255f640e29a04639830a7ca66737eff17d0dbc43366687d0a1e0f",
         "limits.js": "4ae57e3fd9bdaa5bbb84d1fa976349694497855b4c82620cbb4aa5fce7672f1d",
@@ -276,7 +276,7 @@
         "state-machine.js": "c37d8db7123a0d3d4ebffcab10a2a92986044c33d51bcd82c8a74bca2ab26f5e",
         "three-binding.js": "4e4479b3aa906edf60ba189af866f2aa7e570d8b89f64ed4925ba9660e6b67ca",
         "tiers.js": "84d92e11e84937aadb7a7d6ad2cf4ea05a671e5f06ca658658c9a1a577afa5ec",
-        "vehicle-actions.js": "0e0375c0913f95359171e7d53fad6606430217aae60bcf91b8561c376943973f",
+        "vehicle-actions.js": "417cb80adbf71bcdbb14805ee40d175bb0571e9ff88e03219273a561fb268afc",
         "warp.js": "25d741b6c7ca641419cb3bfe863a5fbe16e0474cab5024deb0d7bd93f8024617"
       }
     },
@@ -311,7 +311,7 @@
       }
     },
     "weather": {
-      "commit": "d354e1c4567de055f618af19118db1b238097884",
+      "commit": "a6a71529b74a510529ddf6b4c807fd34a346b22e",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
@@ -320,8 +320,58 @@
         "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
         "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
-        "three-precip.js": "a28ccb00a5bad370493e437c88891b281d3475a0c2dcb3a6674833c068ec8662",
+        "three-precip.js": "5f2513876cab93814db1c7c89b2fa8b7cfe70d8c93481fa9efd2b5207489149d",
         "three-wet.js": "868c3bcb4441a9366144bec99e3e2b759348bb94df62572f9f5b64bc4a7f111c"
+      }
+    },
+    "business": {
+      "commit": "b3162dcdae7bc4fda055ce0f36a47e7da3a807dc",
+      "files": {
+        "bank.js": "7eeaffb9301f0194d741e183e9eecbe46a6cae12035e55d4a59ae8036b43199f",
+        "flow.js": "77e8e91fad1d2b995b231fd19e5f9b1d8bd1f5280aee700f6ebb23b25b47d324",
+        "fuel.js": "20e712627c6a2b1b2cf16896dcf6039cd270256e13d4756c25cbfb90f74120ed",
+        "hours.js": "b4639a279ce4606d6bf1b1cf744f8e0e0647d1a6a718f9760ccb75a27bc9ffa3",
+        "index.js": "3f3ad40387edc264cb1352d16c141aae8833b10dd04ff0af0005f10b2c3d6668",
+        "inventory.js": "82f0e8957e1fbfa976f07fc292d75055db3f4dcd599ff295273c1a506c9a250a",
+        "items.js": "62ebd7ed0539a30208453e32f63ca2eb3b449981cb4438758f3cdc794edbf920",
+        "lines.js": "e922515cb590f148a66fe2e8f144c233cacf63659f68ee00aaed15069c31c8c9",
+        "pricing.js": "2e642b4e3d5da1f5b6efbf85af0bf2b7f7d16109cb9d5e348f9fff651d69cabe",
+        "robbery.js": "d66022a41c0e89bba68dd6af84762002b6d5b51d88a99331ca3306e93ff225ce",
+        "system.js": "ef0719aadacc6c2657d73b8c5662e4b698e225a7a96a994588961c221b332c0b",
+        "types.js": "58eff972b9535d09bc3c0591e50b7d0381a826c3ea14648ab1ccb16e39a19eea",
+        "vitals.js": "696234b9e40bd60d0379b8296ff5f84e94b6c7e4d20f204bd59be82e8f7298bb"
+      }
+    },
+    "perception": {
+      "commit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
+      "files": {
+        "core.js": "7bca3ef91a3d6d6f42c5f010b1f3f6ed01813370e3ff852b4ca5d60e16bb9b60",
+        "index.js": "2af3a2d2731327ef50d3bcb1ba6549ee40354afce4a8f74d4535309a2953ea8c",
+        "spatial.js": "39e667a2b11c70eb349f73423c54b16d34e4fa09798c2b4694eb7cadd81b7616",
+        "stimuli.js": "def670e63ed6550c19987e58955a6b58afc8428d6444e8e2212d3bb32f408b31"
+      }
+    },
+    "social": {
+      "commit": "d1bafd6a1ecaafafddd95b4c3cd035e685cbd86e",
+      "files": {
+        "conversation.js": "207fd16f4bde63416834fca4b6bb01050b713912e207ad47ae83c36bc7989210",
+        "follow.js": "d69b0427c0d1a96bcaee5cf5c614acd112fab577dd70b75fefe86a4c510530ab",
+        "index.js": "d262cbde8e0680b1e0e065d4594971ff7cdd5ceb744a05185b2d41db4fb5a023",
+        "initiative.js": "c7d2a671477365f4e4fc367a1be9aa287c15d54a8399c1c09edc6d4ee24e4f02",
+        "interaction.js": "3abb8dddcd25126808065bed3a4ec839d1fab937f6ed35a199d0d9fbcfe95f3b",
+        "memory.js": "f80ec9c433ff9cfba5ec7c78ccac73908856710b74a94b8672b981de66dd603c",
+        "temperament.js": "fb345d2a04f7351c5d62fcd964085db751b8eaba5cca93e9be14618c9d7a0311"
+      }
+    },
+    "barks": {
+      "commit": "91cfd9d01613a402ae895d19868c8a65ee965614",
+      "files": {
+        "categories.js": "a0733983ce380605a8461e569ba4ad6a5429368417dd80ba51f999231a5b9597",
+        "index.js": "73b490b679cba2f73a24066637b41522b21a7208bda3e41209ebd4940b11c6bc",
+        "manifest.js": "29f89bb443ba02d9c2b0dec2402cffce38fcedc8c2de673d65a9fdd3fd9dbd8a",
+        "scheduler.js": "c45e0777c32084fcb13179c66e220abf59583c84d3d929c7bff6a675249decbe",
+        "voices.js": "b48928839ff39cec56b67bef59b4cda7212069863ab36d27009b79d665126963",
+        "web-audio.js": "0081f54660206f397f79b6c0be2aa1cc3b39b19c2443b275b8f6b6e476d4f73f"
       }
     },
     "weapon-pose": {
@@ -334,17 +384,56 @@
         "weapon.js": "ffdfd0c07d1767f0b20b35c64b06e5456c879639cc73a41805d6e9e53813f495"
       }
     },
-    "weapons": {
-      "commit": "7cfd7ac8a568fa034d764e4eab8716cd7fc56212",
+    "world-layout": {
+      "commit": "5b051c5d4e0a68ab96f4f25a6905cb0b5434fe90",
       "files": {
-        "README.md": "a578d7661d15f3c674707e95d20872374f9466882a183aab7f646c6c066659f1",
-        "catalog.json": "b486f6520708c84fdd2eda47193f69b363682a413d16e0baa3cbba3f92852867",
-        "index.js": "a7ea8b5939ec69a6f4ade39f8b9c0ea8e799fd7417d1e32aa94922b07e25b930",
+        "editor.html": "5ecead79d4bafc8085094ada22a8cb0fbba19e378a8c516aac9830a16ae02efe",
+        "editor.js": "acff4a05dad94628cf8f37e1e843c3c57f09b8b00c68f6ce0c67b15460641ffc",
+        "geometry.js": "5e72454fa2cc859f99f0b4ac801fb764e5522372a9d9bd368299e0ee1561a863",
+        "grid.js": "b39d8751e7e148f9c8df148d7a2fe699ef0a42a8cb7c585d466c36492a4a7245",
+        "hash.js": "05c17448bde23702eef56910dc395d277855053e32531c28499f64e1872e0e34",
+        "index.js": "082a7ad9bfb7a55af0d2172bf1605a3dd45dc01eb8b0f6655f6446d916771a62",
+        "layout.js": "c0c7f3159cc31357eecbbed16b459253d84c3503a0d37aeef902757f88581f43",
+        "origin.js": "369f972381710e75cedb439d31cad01c6b76f80b068efbc1975b85b1282fdaeb",
+        "sample.js": "ecd8acc4603511e06d325033481d5465013c719f1271f8d87728cacdc284c3b9",
+        "schema.js": "cffac7c8f73ce37be5082c673d014d328878e403ac9770a110017a2dc78e6864",
+        "sections.js": "26cbc7c9ae5a47e211f31f6cf67d3019d20afb266468f9ce6a6fa4ac0b8ac93f",
+        "validate.js": "0a34315697d8881a64447c5a3f9fd2622998c881aa4507c53e6d141285626359"
+      }
+    },
+    "weapons": {
+      "commit": "1366a9aa39f240748d670db5453e6b43a812d464",
+      "files": {
+        "README.md": "75de9186353efcdbb09a1d91c1ccb4b0acaa8c2d58420341b4e454e0668f864e",
+        "catalog.json": "101849722eb6dde1bcba5b9ca44263667f4f93294683fc416a30df930777d7fe",
+        "index.js": "30340ec2f3462148cf56c9449250f6a8481c1e892c9145f2af26e74369f0ce7b",
         "loadout.js": "b728ad3a4c4844ca89a6450e258f64862e0f9e24d23cd4151ed670f8d8721e65",
-        "schema.js": "a98f607e6f2807c7a958eed8cd441c4b2a758f70f971e2f4a59d49d925502497",
+        "schema.js": "99f149919b3308fa298dc54d004230f9de0e70604fa41cfbcbedb567bff7be98",
         "state.js": "e244245d34f60aa25b86cb4df53f9cecac5c5d388d65e7dd2dd5a58203131157",
-        "stats.js": "4ac54417494e231932f78da4ea53cdd9ef5ae45bdd1b4f799345d1f39393c690",
+        "stats.js": "746a0a0396c27d0d0e0698e1e034666a339fd40bf9633862f262bee51e1c991a",
         "three-models.js": "c8bf12239d9fbb6b4b6d5661564fd0bff63464e6d125086a4165565cdc853fb2"
+      }
+    },
+    "gunshot-audio": {
+      "commit": "1366a9aa39f240748d670db5453e6b43a812d464",
+      "files": {
+        "README.md": "781599a05beb234548a2b7153be2be1dc094851cf69354a1d97eda00f0c2509a",
+        "environment.js": "f71a49b53de386ba87d178b8f536db5360c889089d04156dba9617752731f812",
+        "index.js": "dd6c1ca37af3509c2e745541a8c7a8542d1b06d98ed0058e6fb8f7c0d44c04bc",
+        "limiter.js": "792e477020e73448862573dcaf188dcc11d9779f4b998994835e58b05b15b657",
+        "mix.js": "46c1335e3384d1093efcee01f27d617c9c4a0ec6229a92609a71c11f7a59f1eb",
+        "player.js": "3f66933c79c8b10508cfad46c58bd9045454359a4e32a0e8efa644e5a80544af"
+      }
+    },
+    "onboarding": {
+      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
+      "files": {
+        "card.js": "db08e8d03b78b80d91d65b700adfbbf781386e1da401c674d66c02b6d2490726",
+        "hints.js": "8f70527e37294e8730d6385b5ad7ed676fa823ee09ef8433e1f516cba69f835b",
+        "index.js": "b4b2a9637f3f7f387bbb892517cc05ef2f6b5529f6127e1e3e37d460fe92cf99",
+        "keys.js": "02202722ca1a93608bd3837883280b84db1449fbd336ce79f5fa19ca0ff22441",
+        "sheet.js": "eefcc6c5b78d54e8f67572878266f8777935f42547b877b301ad01b2c009b147",
+        "style.js": "a515e1c0817f435beee856030cfe58b92d4d105593b4cde7b520a0ecff914d77"
       }
     }
   },
@@ -421,6 +510,97 @@
         "tern.glb": "d42ee6b29744f7f762eac8e07973bd6535246236d37720dcccf0300c8da6107d",
         "validation.json": "a37d663012993f3494269d638871323f39c6de66817e5d2cf68ff30e4fc31687",
         "vesper.glb": "c090a99d949b2ac0d3fd0f4a118b47ceaba5d5343b912fe756fef5555efc8ecd"
+      }
+    },
+    "public/gunshot-audio": {
+      "from": "GameSystems/audio/gunshots",
+      "commit": "1366a9aa39f240748d670db5453e6b43a812d464",
+      "files": {
+        "body_magnum_01.ogg": "79ff926ddfa14dee47d3d5642d22dcabc05572633039c6baee05984641428dd5",
+        "body_magnum_02.ogg": "11e25d7822286a1477c8e81033992500ec5750d72ee3ef254b47ba5d36f84518",
+        "body_magnum_03.ogg": "a2540a49ce95c5b3b3fae6235a0887e10a2a6651d906c535010429da6c1fe6f6",
+        "body_pistol_01.ogg": "511c80e80726a73a2eb10b5e6ed9f5984824db6233da5dd579945ec7e90a8724",
+        "body_pistol_02.ogg": "e26824e81ae99847e2343f36cb005bfeaaec343b870963bd84a0ebf768c4d6ad",
+        "body_pistol_03.ogg": "761c257c83cb8fb2e82bf4cc9defca2536f05cd5f4969dce180c6777fba29692",
+        "body_revolver_01.ogg": "70eb3a3ad0f53b3038d42ec946578a9072786ca1774d73f47f474a758e273e9f",
+        "body_revolver_02.ogg": "ea46bcf650f6556bf42c043410613be14a8de686742d1fe178fd54ea061e8f13",
+        "body_revolver_03.ogg": "083462dd0f67fda562d40a0e047a57f9fecb09b64f40f738e248dbd9eda1995b",
+        "body_rifle-heavy_01.ogg": "a152145c6f4692b9c09f9207fb6663d66b82ebf99043757cf6326f3d3cda659a",
+        "body_rifle-heavy_02.ogg": "2d35bbfb5ae29c7bb2e61684cb87b905adb1f8fc27f9615da303639a50617378",
+        "body_rifle-heavy_03.ogg": "49881ec16e6b63db87b1cf468b2b50a52217b7e96f9ea32ef9ab77470520c5d2",
+        "body_rifle_01.ogg": "580791818239faccc98fa3e27ef392e80038c407849cf26d4ab159c1a725dbd8",
+        "body_rifle_02.ogg": "0ed189bc89a9a75a1274cdaecd6bf39d50371af34440eecca4cf813cd5340ded",
+        "body_rifle_03.ogg": "322c67bc79f5fe5ab7b83205befefdd54b13618961e63bb0094ba9a70e672ff4",
+        "body_shotgun_01.ogg": "3e8cd75fc4cc459bdffa799d21b920e9a552024d583f3f3929a61da6e074c357",
+        "body_shotgun_02.ogg": "16c5a6b3e906e929e17f0daf62a5c7249b3aef4928c05961556765e3743333aa",
+        "body_shotgun_03.ogg": "9b7de4786823fed3efc5c2f2e292f8e622b9f5be8939da2ab1798c0cf50b1e48",
+        "body_smg_01.ogg": "f4e7eb2c9b7b68d5410fb48e7fa0f5ef5e5911d55c7fbb77ada04473d2878107",
+        "body_smg_02.ogg": "ab46e117c6031e8e3c67233da0bacf6fd46582c5edfe05554d1054a5824db499",
+        "body_smg_03.ogg": "ec70fffee10b5b0521c26bbb7849d1cc0c25f3e7fb154b1f86f1c5017f092788",
+        "body_sniper_01.ogg": "6c5b8c72dd956e30ee44ec15bdee224602f3d38bbb3a29a347a695f505501e39",
+        "body_sniper_02.ogg": "5664d263fde1996f3478a29a44aad3307e96e1e35a3f446509d8326bf318919b",
+        "body_sniper_03.ogg": "113ed72e110edf996a59416793f49e29a82df4b83650eb73231973590cabf651",
+        "body_suppressed-pistol_01.ogg": "3c0eb7fe675fbb8d93827d7dbc57b06959de0db8d09a35ae31c716262a9906a9",
+        "body_suppressed-pistol_02.ogg": "7756aa60d9fc5e3f05bd79b068323ef2ee1642e189c1dd3fa139a25eb2707a32",
+        "body_suppressed-pistol_03.ogg": "fa32fb990731aecef2acc50a30508d4ed9d521cc52d5cbba4a3df6406f186e96",
+        "body_suppressed-rifle_01.ogg": "2952c70edd5d0adfb9040d5172de7077a1e223b924664aae313631eb5c742824",
+        "body_suppressed-rifle_02.ogg": "4b584e5ccc062e958353f0f04f0a9640d776af5ae2a2a212808ad4389ccefe66",
+        "body_suppressed-rifle_03.ogg": "2773ec074ce1699dff7fdc4a3b0eea82e9b910ff694550f848153cf6a00c3875",
+        "crack_magnum_01.ogg": "36ad93da98c4608181fb3531452c0f7e826aacd84cc3e2efe10f183eebff1247",
+        "crack_magnum_02.ogg": "eea9d85d8476e719e48345144c647f43756638a2471849fe71bf5779383e4979",
+        "crack_magnum_03.ogg": "da3401df6da0a2b84253a6846bb159457207faebe40767c8f6583243ad4f488b",
+        "crack_pistol_01.ogg": "94600c6138d564dbb0ea229edbce0688470f0010568db9027bde60be40b6176b",
+        "crack_pistol_02.ogg": "f21d40e92fbcffaa1ed783e513036b2f2808ab67524523dba906a16a81e9569f",
+        "crack_pistol_03.ogg": "27a378fa1fc58b4d0561f057302d4fb127528baf10a2122ae49d0cc64bc5d956",
+        "crack_revolver_01.ogg": "cfba5937413a3a48c9fc3ccc92593579077963ae9509731220b0d8850224c4a8",
+        "crack_revolver_02.ogg": "975942cc7750ac11cf2e14cb8734747c5f6d9ed677eee122a3c6727a7802a8a2",
+        "crack_revolver_03.ogg": "e4be10d699298863ae310e83fd150f91e14786952e606e8812e0604e444d17e3",
+        "crack_rifle-heavy_01.ogg": "3e17c6f1f4ab46c818f9b565e3da8a744b545e7069c161c18092482e82fbbee4",
+        "crack_rifle-heavy_02.ogg": "726ee5bf8e00dc5fe2cc9319cfa0ec5e71d57d8ec1c41ebf06a5fabee211899a",
+        "crack_rifle-heavy_03.ogg": "c89f963876a629d1ca1dacaa158652e0973625b92fd80ec06cc0ad341a4d4c08",
+        "crack_rifle_01.ogg": "fe665672ac2a28058b9ddd7046e659c120d1504864cdf4f7492dcf1f77d2d5ab",
+        "crack_rifle_02.ogg": "ee5b254ac1be4cc031a1b23212d9cd710cf7083ea0a9140744aae507d05055a9",
+        "crack_rifle_03.ogg": "68c410eb70007132e3ddaf332f06d5b9ccc2e2c75db6bc072dabf022a26ea9bf",
+        "crack_shotgun_01.ogg": "7c20db4753e1aa636f1cc94e5ba6a547c29aa80ab79499e443e2354711122a4e",
+        "crack_shotgun_02.ogg": "b1898dbf883aef7cb94899b4f3f647567e67a7e73f414d9b8d7fa934cec89d07",
+        "crack_shotgun_03.ogg": "c580a4adfbc0af8b5ecec3518dbb2d5f4f3b57b8b4034325e912b5a59a405c8a",
+        "crack_smg_01.ogg": "dc1e3c91ff922458aa990d16ca5583aebf1e8750e46a28e76a943403bb2066d9",
+        "crack_smg_02.ogg": "375606570657d59f4133690a492167f34820703f3c3413da12037b61eadf2bf3",
+        "crack_smg_03.ogg": "2c7fd80f540fac498baae721d2f7e7aaa63cf7651971ced9b0d19487b0aa7bc3",
+        "crack_sniper_01.ogg": "89bc055f78618db4cbbf30591098cf471b2981cee25fe46f576485889c7242d7",
+        "crack_sniper_02.ogg": "1bcda2980ad9fea9051f0d8aca8a449f7b5e60e2238d0ae5c8a219d135059867",
+        "crack_sniper_03.ogg": "c54f11c434e1d237eeba8a822c0025342cf9d08ad6f5f8500f3456fba469bc97",
+        "crack_suppressed-pistol_01.ogg": "fc9759689ebd768d2a8c9addfeecacfcc23946a8fe13b205b6221399a29c3192",
+        "crack_suppressed-pistol_02.ogg": "d3fe37626926d6cfdbaf17bdf09ab7fe1e17ef8af0c769ee81fcd7ac78dadf18",
+        "crack_suppressed-pistol_03.ogg": "ded1a5104f1fb94823ba184c06832069f1ec7943a01f9f55042a13637ebab3b1",
+        "crack_suppressed-rifle_01.ogg": "e41bc1d9f1b0ee164ac176343003f3b9d30050277447bb36e085a78d4c70dbef",
+        "crack_suppressed-rifle_02.ogg": "d12fe7084bbff98b1eae275e153592b6abb87df3f55e3b27ce5ef930d22939ad",
+        "crack_suppressed-rifle_03.ogg": "7130b141b7dfacefc405847a3861adce6339607e0654c49e12ce6fc1f9f9a3d9",
+        "licences.json": "7efa7c7ab545c0f7980b4d23b2fc2c4199a35c207b7b703a0609aa233bf3eaea",
+        "mech_bolt_01.ogg": "4dde074ed6166c031d9d6666579e0ebddf2040487e3111ba0cdcf3860e1f1d9e",
+        "mech_bolt_02.ogg": "eba8194a939ad0363a723ebc18896733e042c85671c755d16710a738fab5643d",
+        "mech_bolt_03.ogg": "d18a963d9792c1b5aa1e653b649cc11f4bdda4075b1644c25db6baf4b682e022",
+        "mech_carrier_01.ogg": "2f95d90dacfad603afb9b97a5fafdb58e544593e8c4f5602152ea423e444de4a",
+        "mech_carrier_02.ogg": "ab632fc035a6e269f9b30fb558b4a975fd586125ab4450850a28e62b22612583",
+        "mech_carrier_03.ogg": "96e96a047a60fc72a5ae7e848013256837925397484a9b196db3fa25b5cec05e",
+        "mech_cylinder_01.ogg": "7459ceebf60ed75490cee1b3107c18d6653f53dd61948230169b3d979c17beb9",
+        "mech_cylinder_02.ogg": "238f220fefe82cac380096a1fdad2886bba084b92fb2971c832e35d7e8898105",
+        "mech_cylinder_03.ogg": "9f230789f13ccc5ebb1d7189954523ae0abb53e6e35eb8d5e875df8dbfa8120f",
+        "mech_pump_01.ogg": "9eb0dd2240a0d684c28f7af073c76e1627ab0eb9fbdea12b429a474b03645986",
+        "mech_pump_02.ogg": "24cf9f5b8ffd1bd1d2ad32afdd75f5b9ab311b9b0ce6916a8c2f2e4c748d2c37",
+        "mech_pump_03.ogg": "3fb49a0f7afcd091c326ad6a12f21162240db1a370dcd1f1857e1c935c958032",
+        "mech_slide_01.ogg": "6c3802da2688d7e3044ed1382258e28cab39106a26d56cfdec08da9f9d09e2da",
+        "mech_slide_02.ogg": "d0b79c331ea4a896e6a2b21eaa92fcd696508f608c95f3ec114d01d913234135",
+        "mech_slide_03.ogg": "eb411032f5ee6daee4f3f267ab9dd409f874ddb0ee84ba61298764448fabc5b3",
+        "tail_indoor_01.ogg": "5ce226bd5f8e34cacddea47967702b74ecb4757a983b4e7fb1698b981a25d55b",
+        "tail_indoor_02.ogg": "5810d095cdd5703aeed94e0edbb853790113eab5676005dc77fa0ae63354e4d7",
+        "tail_indoor_03.ogg": "a7321b39d75fab55639e94af4ddedf5c43a38c253c0270471ca880de1b1a53f5",
+        "tail_open_01.ogg": "35e677951315e85bd12ed94aa394c97f462fc545df86fe672d376ce69ef78ea8",
+        "tail_open_02.ogg": "7b37c6f84527d47632bbbfa61e4243f846f44620a7d9df660cbd696ce592dcd2",
+        "tail_open_03.ogg": "aab53710a021811de9e60a05c3a8de2be80d76c02ccc361c5d3487163c2d3d33",
+        "tail_street_01.ogg": "d95b4d55916928ca2e6764ccc088b07ab1f2e5cff42c0ed7e40cdbd0e7762ae6",
+        "tail_street_02.ogg": "908206997689febe3c0c3b016d1f9e32813dd3228322a849f9c124dc10022b34",
+        "tail_street_03.ogg": "5d934faf6d23026a56f895a05fa8b878ab7e76aa25aa3fd72e57430ba7ee9d43"
       }
     },
     "src/vendor/extensions/character-cc/vendor/cc": {

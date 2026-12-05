@@ -62,6 +62,11 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       const hit = physics.raycast(from, to, { mask: COLLISION.city });
       return !!hit && hit.fraction < .98 && Math.abs(hit.normal[1]) < .8;
     },
+    // S1: how far along from -> to the city geometry starts (0..1), or null; the gunshot tails read the space from it.
+    probe(from, to) {
+      const hit = physics.raycast(from, to, { mask: COLLISION.city });
+      return hit ? hit.fraction : null;
+    },
   });
   const soundSettings = mountSoundSettings(audio);
   const clock = () => gameTime() / 1000;
@@ -260,7 +265,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     lastShot = { kind: hit?.kind ?? null, id: hit?.id ?? null, surface: hit?.surface ?? null, blocked, end: end.toArray() };
     shots++;
     const [sound, rate] = SHOT_SOUNDS[profile.sound] ?? SHOT_SOUNDS.pistol;
-    audio.play(sound, { priority: 9, rate });
+    audio.play(sound, { priority: 9, rate, sound: profile.sound });
     view.shot(muzzle, end, profile, now, blocked, quality.people > 2);
     const witnesses = pedestrians.hear(chest.toArray(), profile.loudness, now);
     host.emit('combat:shot', { weapon: profile.id, suppressed: profile.suppressed, ...lastShot, position: chest.toArray(), witnesses });
@@ -499,6 +504,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     unlock: audio.unlock,
     soundPanel: soundSettings.panel,
+    voiceBus: () => audio.voiceBus(),
     pedestrians,
     replayFire: fire.isBurning,
     firePoint: fire.firePoint,
@@ -552,6 +558,12 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
         };
       },
     },
+    /** B10: world-space hooks for things that are not cars (a fuel pump): a blast with the usual falloff and damage, and a flame. */
+    worldBlast(position, radius, causedByPlayer = false, id = 'world-blast') { burst({ id, position, radius, causedByPlayer }); },
+    worldFire: {
+      start(id, position, size = 1.2) { fx.addFlame({ id, position, normal: [0, 1, 0], size, intensity: 1.1 }); },
+      stop(id) { fx.removeFlame(id); },
+    },
     shop: {
       // The two-gun view the C8 shop and its smokes read; the W2 store uses `arsenal` directly.
       stock: () => arsenal.index.catalog.weapons.filter(weapon => weapon.firearm).map(({ id, name }) => {
@@ -577,8 +589,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     action(code) {
       if (code === 'KeyM') { audio.toggleMute(); soundSettings.refresh(); return; }
-      if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if ((code === 'Comma' || code === 'Period') && vehicles.driving) { audio.radio.step(code === 'Period' ? 1 : -1); return; }
+      if (code === 'KeyH' && vehicles.driving) { audio.play('honk', { bus: 'vehicles', gain: 1 }); return; }
       if (vehicles.driving || deadAt !== null) return;
       const profile = held();
       if (code in SLOT_KEYS) {
@@ -600,6 +612,8 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     },
     aimTrace(from, to) { return trace(from, to); },
     get selectedWeapon() { return selected ?? 'fists'; },
+    /** What the held thing does with the mouse, for the hint bar: fists, melee, throwable or firearm. */
+    get weaponKind() { const profile = held(); return !profile ? 'fists' : profile.melee ? 'melee' : profile.throwable ? 'throwable' : 'firearm'; },
     get aiming() {
       const profile = held();
       return Boolean(profile && !profile.melee && (!profile.throwable || arsenal.throwableCount(profile.id) > 0)) &&
@@ -712,8 +726,6 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       audio.update(performance.now() / 1000, vehicles.current, camera, rain());
       const state = visible && weapon ? weapon.snapshot() : null;
       const unarmed = !vehicles.driving && (!profile || profile.melee);
-      const controls = !profile ? 'Block / Punch' : profile.melee ? 'Block / Swing' : profile.throwable ? 'Aim / Throw' : 'Aim / Fire';
-      if (hud['combat-controls'].textContent !== controls) hud['combat-controls'].textContent = controls;
       const supplyLabel = unarmed ? 'Stamina' : profile?.throwable ? 'Count' : 'Ammo';
       if (hud.ammo.previousElementSibling.textContent !== supplyLabel) hud.ammo.previousElementSibling.textContent = supplyLabel;
       setHudText(hud.health, Math.ceil(health));
@@ -744,6 +756,9 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
       wake();
     },
     audioStats: audio.stats,
+    // S1 smoke: one layered gunshot ({ sound, position }) and the master peak since the last read.
+    gunshot: options => audio.gunshot(options),
+    resetAudioPeak: () => audio.resetPeak(),
     instrumentAudio(wrap) {
       const original = audio.update;
       audio.update = wrap(original);

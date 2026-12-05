@@ -110,3 +110,80 @@ test('many contenders each get the lock exactly once while it is torn down under
   assert.equal(existsSync(lock), false);
   rmSync(root, { recursive: true });
 });
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+const queueOf = (root) => join(root, '.build-lock-queue');
+
+test('waiters are served in arrival order and a greedy re-acquirer queues behind them', async () => {
+  const root = fresh();
+  const order = [];
+  const hold = async (name, release) => { order.push(name); await wait(40); release(); };
+  // The greedy lane holds the lock and asks again the instant it releases, polling hard, like a back-to-back chain.
+  const greedy = (async () => {
+    let release = await acquireBuildLock(root, { pollMs: 1 });
+    order.push('greedy');
+    // Hold until the three waiters have queued (by ticket, not by a fixed sleep: timers drift under load).
+    for (const until = Date.now() + 3000; Date.now() < until; await wait(5)) {
+      if (existsSync(queueOf(root)) && readdirSync(queueOf(root)).length >= 3) break;
+    }
+    release();
+    release = await acquireBuildLock(root, { pollMs: 1, timeoutMs: 10_000 });
+    await hold('greedy again', release);
+  })();
+  await wait(20);
+  const waiters = [];
+  for (const name of ['w1', 'w2', 'w3']) {
+    // A slow plain poller each; arrival order is the only thing that separates them.
+    waiters.push(acquireBuildLock(root, { pollMs: 25, timeoutMs: 10_000 }).then((release) => hold(name, release)));
+    await wait(30);
+  }
+  await Promise.all([greedy, ...waiters]);
+  assert.deepEqual(order, ['greedy', 'w1', 'w2', 'w3', 'greedy again']);
+  assert.deepEqual(readdirSync(queueOf(root)), []);
+  rmSync(root, { recursive: true });
+});
+
+test('acquirePatiently waits in the same queue', async () => {
+  const root = fresh();
+  const { acquirePatiently } = await import('../scripts/a7f-lock.mjs');
+  const order = [];
+  const first = await acquireBuildLock(root, { pollMs: 5 });
+  // A slow plain poller first; the old fs.watch wrapper used to grab the lock ahead of it within a millisecond.
+  const plain = acquireBuildLock(root, { pollMs: 1000, timeoutMs: 10_000 }).then((release) => { order.push('plain'); release(); });
+  await wait(30);
+  const patient = acquirePatiently(root).then((release) => { order.push('patient'); release(); });
+  await wait(30);
+  first();
+  await Promise.all([plain, patient]);
+  assert.deepEqual(order, ['plain', 'patient']);
+  rmSync(root, { recursive: true });
+});
+
+test('tickets of dead or stalled waiters are reaped', async () => {
+  const root = fresh();
+  const queue = queueOf(root);
+  mkdirSync(queue);
+  writeFileSync(join(queue, 'ticket-1.json'), JSON.stringify({ pid: await deadPid(), time: 1 }));
+  writeFileSync(join(queue, 'ticket-2.json'), JSON.stringify({ pid: process.pid, time: 1 })); // live pid, never refreshed
+  const old = new Date(Date.now() - 120_000);
+  (await import('node:fs')).utimesSync(join(queue, 'ticket-2.json'), old, old);
+  const release = await acquireBuildLock(root, { pollMs: 20, timeoutMs: 2000 });
+  release();
+  assert.deepEqual(readdirSync(queue), []);
+  rmSync(root, { recursive: true });
+});
+
+test('a holder running older code (no ticket) is still respected, and a timed-out waiter leaves the queue', async () => {
+  const root = fresh();
+  const lock = join(root, '.build-lock');
+  mkdirSync(lock);
+  writeFileSync(join(lock, `owner-${process.pid}-1-aaaa.json`), '{}');
+  await assert.rejects(acquireBuildLock(root, { pollMs: 20, timeoutMs: 200 }), /Timed out/);
+  assert.deepEqual(readdirSync(queueOf(root)), []);
+  const waiting = acquireBuildLock(root, { pollMs: 20, timeoutMs: 5000 });
+  await wait(100);
+  rmSync(lock, { recursive: true }); // the old holder releases
+  (await waiting)();
+  assert.equal(existsSync(lock), false);
+  rmSync(root, { recursive: true });
+});

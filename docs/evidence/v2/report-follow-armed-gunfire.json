@@ -1,0 +1,1441 @@
+{
+ "started": "2026-12-05T14:52:41.881Z",
+ "errors": [],
+ "scenarios": {
+  "follow": {
+   "target": "pedestrian-2",
+   "phases": [
+    {
+     "t": 84.535,
+     "follow": "glance",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 90.87360000000001,
+     "follow": "uneasy",
+     "action": null,
+     "by": "Young man"
+    },
+    {
+     "t": 96.51169999999999,
+     "follow": "react",
+     "action": "call_police",
+     "by": "Young man"
+    }
+   ],
+   "shots": [
+    "follow-glance.jpg",
+    "follow-uneasy.jpg",
+    "follow-react.jpg",
+    "follow-after.jpg"
+   ],
+   "log": [
+    {
+     "t": 90.87,
+     "id": 2,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "following_suspicion",
+     "requested": "following_suspicion",
+     "text": "Why are you following me?",
+     "voice": "m_young",
+     "line": "m_young/following_suspicion/l01",
+     "audio": true,
+     "distance": 3.9,
+     "gain": 0.99,
+     "why": "followed"
+    },
+    {
+     "t": 96.51,
+     "id": 3,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "Hello, police? Someone is threatening people.",
+     "voice": "m_young",
+     "line": "m_young/call_police/l01",
+     "audio": true,
+     "distance": 4.8,
+     "gain": 0.99,
+     "why": "followed"
+    }
+   ]
+  },
+  "armedWalk": {
+   "unarmed": {
+    "log": [
+     {
+      "t": 103.65,
+      "id": 4,
+      "speaker": "Woman",
+      "key": "ppedestrian-17",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "Are you still moving next month?",
+      "voice": "f_old",
+      "line": "f_old/smalltalk/pair04_a",
+      "audio": true,
+      "distance": 10.5,
+      "gain": 0.24,
+      "why": "pair7a"
+     }
+    ],
+    "reactions": [],
+    "shot": "walk-unarmed.jpg",
+    "weapon": "fists"
+   },
+   "armed": {
+    "log": [
+     {
+      "t": 108.81,
+      "id": 5,
+      "speaker": "Young man",
+      "key": "ppedestrian-44",
+      "category": "comment_armed",
+      "requested": "comment_armed",
+      "text": "Put that thing away.",
+      "voice": "m_young",
+      "line": "m_young/comment_armed/l02",
+      "audio": true,
+      "distance": 6.8,
+      "gain": 0.84,
+      "why": "weapon"
+     },
+     {
+      "t": 111.19,
+      "id": 6,
+      "speaker": "Woman",
+      "key": "ppedestrian-17",
+      "category": "smalltalk",
+      "requested": "smalltalk",
+      "text": "The new bakery on the corner is great.",
+      "voice": "f_old",
+      "line": "f_old/smalltalk/pair02_a",
+      "audio": true,
+      "distance": 7.6,
+      "gain": 0.62,
+      "why": "pair2a"
+     }
+    ],
+    "reactions": [
+     {
+      "t": 108.8052,
+      "witness": "step_aside",
+      "stimulus": "weapon",
+      "by": "Man"
+     }
+    ],
+    "shot": "walk-armed.jpg",
+    "weapon": "kestrel"
+   }
+  },
+  "gunfire": {
+   "log": [
+    {
+     "t": 120.53,
+     "id": 7,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Gun! Get down!",
+     "voice": "m_young",
+     "line": "m_young/gunfire_panic/l01",
+     "audio": true,
+     "distance": 17,
+     "gain": 0.74,
+     "why": "gunshot"
+    },
+    {
+     "t": 121.22,
+     "id": 8,
+     "speaker": "Older man",
+     "key": "ppedestrian-36",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Run! Run!",
+     "voice": "m_adult_heavy",
+     "line": "m_adult_heavy/gunfire_panic/l02",
+     "audio": true,
+     "distance": 33.4,
+     "gain": 0.19,
+     "why": "gunshot"
+    },
+    {
+     "t": 122.07,
+     "id": 9,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "I am calling the police.",
+     "voice": "m_young",
+     "line": "m_young/call_police/l02",
+     "audio": true,
+     "distance": 21.5,
+     "gain": 0.24,
+     "why": "gunshot"
+    }
+   ],
+   "shots": [
+    "gunfire-panic.jpg",
+    "gunfire-call-police.jpg"
+   ],
+   "wanted": {
+    "stars": 1,
+    "heat": 35
+   }
+  }
+ },
+ "tiers": {
+  "HIGH": {
+   "ticks": 6,
+   "people": 28,
+   "perceivers": 28,
+   "notices": 0,
+   "verbs": 0,
+   "conversations": 3,
+   "warned": 0,
+   "follows": 0,
+   "initiatives": 0,
+   "reports": 0,
+   "nearMisses": 0,
+   "ms": 16.90000033378601,
+   "maxMs": 9.200000047683716,
+   "time": 58.7303,
+   "tier": "HIGH",
+   "records": 28,
+   "barks": {
+    "requested": 1,
+    "started": 1,
+    "ended": 0,
+    "preempted": 0,
+    "rejected": {},
+    "active": 1,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 1,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 1,
+    "late": 1,
+    "failed": 0,
+    "played": 0,
+    "cached": 1,
+    "bytes": 356952,
+    "loading": 0,
+    "playing": 0
+   },
+   "perception": {
+    "steps": 6,
+    "visits": 144,
+    "checks": 144,
+    "rays": 0,
+    "deferred": 0,
+    "notices": 0,
+    "emitted": 1,
+    "dropped": 0,
+    "perceivers": 28,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [
+    {
+     "speaker": "Young woman",
+     "text": "Did you catch the game last night?"
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  }
+ },
+ "checks": [
+  {
+   "ok": true,
+   "text": "follow: the walker grew uneasy (suspicious remark, faster walk)"
+  },
+  {
+   "ok": true,
+   "text": "follow: the walker reacted (confront, flee or call the police)"
+  },
+  {
+   "ok": true,
+   "text": "follow: the reaction was said out loud"
+  },
+  {
+   "ok": true,
+   "text": "armed walk: a weapon was drawn"
+  },
+  {
+   "ok": true,
+   "text": "armed walk: people reacted to the weapon (comments, stepping aside, fleeing)"
+  },
+  {
+   "ok": true,
+   "text": "unarmed walk: nobody panicked at an unarmed stranger"
+  },
+  {
+   "ok": true,
+   "text": "gunfire: panic barks"
+  },
+  {
+   "ok": true,
+   "text": "gunfire: a witness called the police (bark at the report)"
+  }
+ ],
+ "final": {
+  "stats": {
+   "ticks": 328,
+   "people": 22,
+   "perceivers": 22,
+   "notices": 100,
+   "verbs": 0,
+   "conversations": 0,
+   "warned": 0,
+   "follows": 4,
+   "initiatives": 0,
+   "reports": 1,
+   "nearMisses": 0,
+   "ms": 207.70000076293945,
+   "maxMs": 9.200000047683716,
+   "time": 123.7675,
+   "tier": "HIGH",
+   "records": 37,
+   "barks": {
+    "requested": 130,
+    "started": 9,
+    "ended": 8,
+    "preempted": 0,
+    "rejected": {
+     "range": 30,
+     "speaking": 2,
+     "cooldown": 89
+    },
+    "active": 1,
+    "pending": 0,
+    "limit": 4
+   },
+   "audio": {
+    "decoded": 9,
+    "evicted": 0,
+    "hits": 0,
+    "misses": 9,
+    "late": 1,
+    "failed": 0,
+    "played": 8,
+    "cached": 9,
+    "bytes": 2966596,
+    "loading": 0,
+    "playing": 1
+   },
+   "perception": {
+    "steps": 328,
+    "visits": 7866,
+    "checks": 8218,
+    "rays": 267,
+    "deferred": 0,
+    "notices": 100,
+    "emitted": 7,
+    "dropped": 0,
+    "perceivers": 22,
+    "live": 1,
+    "tier": "high"
+   },
+   "captions": [
+    {
+     "speaker": "Young man",
+     "text": "I am calling the police."
+    }
+   ],
+   "voices": 9,
+   "voiceLines": 396,
+   "manifestError": null
+  },
+  "debug": {
+   "log": [
+    {
+     "t": 47.62,
+     "id": 1,
+     "speaker": "Young woman",
+     "key": "ppedestrian-13",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Did you catch the game last night?",
+     "voice": "f_adult",
+     "line": "f_adult/smalltalk/pair01_a",
+     "audio": true,
+     "distance": 13.3,
+     "gain": 0.01,
+     "why": "pair7a"
+    },
+    {
+     "t": 90.87,
+     "id": 2,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "following_suspicion",
+     "requested": "following_suspicion",
+     "text": "Why are you following me?",
+     "voice": "m_young",
+     "line": "m_young/following_suspicion/l01",
+     "audio": true,
+     "distance": 3.9,
+     "gain": 0.99,
+     "why": "followed"
+    },
+    {
+     "t": 96.51,
+     "id": 3,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "Hello, police? Someone is threatening people.",
+     "voice": "m_young",
+     "line": "m_young/call_police/l01",
+     "audio": true,
+     "distance": 4.8,
+     "gain": 0.99,
+     "why": "followed"
+    },
+    {
+     "t": 103.65,
+     "id": 4,
+     "speaker": "Woman",
+     "key": "ppedestrian-17",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "Are you still moving next month?",
+     "voice": "f_old",
+     "line": "f_old/smalltalk/pair04_a",
+     "audio": true,
+     "distance": 10.5,
+     "gain": 0.24,
+     "why": "pair7a"
+    },
+    {
+     "t": 108.81,
+     "id": 5,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "comment_armed",
+     "requested": "comment_armed",
+     "text": "Put that thing away.",
+     "voice": "m_young",
+     "line": "m_young/comment_armed/l02",
+     "audio": true,
+     "distance": 6.8,
+     "gain": 0.84,
+     "why": "weapon"
+    },
+    {
+     "t": 111.19,
+     "id": 6,
+     "speaker": "Woman",
+     "key": "ppedestrian-17",
+     "category": "smalltalk",
+     "requested": "smalltalk",
+     "text": "The new bakery on the corner is great.",
+     "voice": "f_old",
+     "line": "f_old/smalltalk/pair02_a",
+     "audio": true,
+     "distance": 7.6,
+     "gain": 0.62,
+     "why": "pair2a"
+    },
+    {
+     "t": 120.53,
+     "id": 7,
+     "speaker": "Young man",
+     "key": "ppedestrian-44",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Gun! Get down!",
+     "voice": "m_young",
+     "line": "m_young/gunfire_panic/l01",
+     "audio": true,
+     "distance": 17,
+     "gain": 0.74,
+     "why": "gunshot"
+    },
+    {
+     "t": 121.22,
+     "id": 8,
+     "speaker": "Older man",
+     "key": "ppedestrian-36",
+     "category": "gunfire_panic",
+     "requested": "gunfire_panic",
+     "text": "Run! Run!",
+     "voice": "m_adult_heavy",
+     "line": "m_adult_heavy/gunfire_panic/l02",
+     "audio": true,
+     "distance": 33.4,
+     "gain": 0.19,
+     "why": "gunshot"
+    },
+    {
+     "t": 122.07,
+     "id": 9,
+     "speaker": "Young man",
+     "key": "ppedestrian-2",
+     "category": "call_police",
+     "requested": "call_police",
+     "text": "I am calling the police.",
+     "voice": "m_young",
+     "line": "m_young/call_police/l02",
+     "audio": true,
+     "distance": 21.5,
+     "gain": 0.24,
+     "why": "gunshot"
+    }
+   ],
+   "interactions": [
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "cower",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "cower",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Man"
+    },
+    {
+     "t": 121.21539999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "cower",
+     "stimulus": "aim",
+     "by": "Young man"
+    },
+    {
+     "t": 121.31569999999999,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.5157,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "cower",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older woman"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.69930000000001,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Woman"
+    },
+    {
+     "t": 121.7493,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Older man"
+    },
+    {
+     "t": 121.7493,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 121.7493,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Man"
+    },
+    {
+     "t": 121.7493,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Young man"
+    },
+    {
+     "t": 122.016,
+     "witness": "flee",
+     "stimulus": "gunshot",
+     "by": "Woman"
+    }
+   ],
+   "conversations": [],
+   "people": [
+    {
+     "id": "pedestrian-38",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.87,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.65,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-8",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.86,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.66,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-13",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.67,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-1",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.86,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.54,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-2",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.87,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.7,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-14",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.66,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-3",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.96,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.31,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-35",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.96,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.41,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-34",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.65,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.44,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-4",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.34,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.25,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-5",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.53,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.22,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-39",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-40",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-7",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.88,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.39,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-15",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.89,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.41,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-16",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.64,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-41",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.33,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.16,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-17",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "glance",
+     "followScore": 5.1,
+     "mood": {
+      "fear": 0.94,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.73,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-21",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "hothead",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.6,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.23,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-19",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.92,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.74,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-20",
+     "label": "Man",
+     "kind": "ped",
+     "temperament": "timid",
+     "state": "neutral",
+     "voice": "m_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.93,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.73,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-43",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.62,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.39,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-22",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "tough",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.86,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.68,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-44",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "grumpy",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.87,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.72,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-26",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.93,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.41,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-36",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_adult_heavy",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.4,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-37",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.9,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.68,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-33",
+     "label": "Young woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.88,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.6,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-27",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "f_adult",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.33,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.16,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-32",
+     "label": "Older man",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "m_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.89,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.64,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-28",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.74,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.26,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-6",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "friendly",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.88,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.44,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-25",
+     "label": "Young man",
+     "kind": "ped",
+     "temperament": "reserved",
+     "state": "neutral",
+     "voice": "m_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.82,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.43,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-23",
+     "label": "Woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_young",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.42,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.16,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-29",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.44,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.15,
+      "annoyance": 0
+     },
+     "convo": false
+    },
+    {
+     "id": "pedestrian-30",
+     "label": "Older woman",
+     "kind": "ped",
+     "temperament": "chatty",
+     "state": "neutral",
+     "voice": "f_old",
+     "follow": "calm",
+     "followScore": 0,
+     "mood": {
+      "fear": 0.62,
+      "anger": 0,
+      "rapport": 0,
+      "suspicion": 0.26,
+      "annoyance": 0
+     },
+     "convo": false
+    }
+   ]
+  }
+ },
+ "lockSeconds": 129
+}

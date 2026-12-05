@@ -11,6 +11,9 @@ export const VENDOR_API = Object.freeze({
     'setSurfaceGrip', 'setTier', 'state', 'step', 'wheelAt']),
   audio: Object.freeze(['dispose', 'play', 'preload', 'resume', 'setBusGain', 'setListener', 'setListenerRoom',
     'setMasterGain', 'setQuality', 'setVoiceLimit', 'startLoop', 'stats', 'step', 'stopAll', 'stopLoop', 'updateLoop']),
+  'gunshot-audio': Object.freeze(['attach', 'detach', 'fire', 'preload', 'setEnvironment', 'setListener', 'setQuality', 'stats']),
+  business: Object.freeze(['aim', 'bestToEat', 'buy', 'capture', 'dispose', 'driveThru', 'fuelPrice', 'get', 'grantLoot', 'list', 'menu',
+    'pawnQuote', 'prepareRestore', 'pumpDamage', 'register', 'say', 'sell', 'setActive', 'setQuality', 'staff', 'status', 'threat', 'update', 'use']),
 });
 
 /** The names in `names` that `object` does not provide as functions. */

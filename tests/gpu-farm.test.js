@@ -1,0 +1,524 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import test from 'node:test';
+import {
+  JobQueue, argProblem, chromeWrapper, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  jobTier, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
+} from '../scripts/gpu-farm/core.mjs';
+import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
+import { acquireBuildLock } from '../scripts/build-lock.mjs';
+
+const sha = 'a'.repeat(40);
+const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
+
+test('allow-list: repo scripts, vite build and npm scripts that map to them', () => {
+  assert.deepEqual(normalizeStep(['node', 'scripts/r1-player-smoke.mjs', '--out=test-results/r1']),
+    { kind: 'node', argv: ['scripts/r1-player-smoke.mjs', '--out=test-results/r1'] });
+  assert.deepEqual(normalizeStep(['C:\\Program Files\\nodejs\\node.exe', '.\\scripts\\c9-radio-smoke.mjs']).argv, ['scripts/c9-radio-smoke.mjs']);
+  assert.deepEqual(normalizeStep(['npx', 'vite', 'build', '--outDir', 'dist-b']), { kind: 'vite', argv: ['build', '--outDir', 'dist-b'] });
+  assert.deepEqual(normalizeStep(['npm', 'run', 'build']), { kind: 'vite', argv: ['build'] });
+  assert.deepEqual(normalizeStep(['npm', 'run', 'smoke'], { smoke: 'node scripts/opencity-smoke.mjs --x=1' }).argv,
+    ['scripts/opencity-smoke.mjs', '--x=1']);
+});
+
+test('allow-list: refuses shells, other programs, wrappers, local scripts and unsafe args', () => {
+  const refused = [
+    ['bash', '-c', 'rm -rf ~'], ['powershell', 'x'], ['node', '-e', 'process.exit()'], ['node', 'tools/sync.mjs'],
+    ['node', 'scripts/../tools/x.mjs'], ['node', 'scripts/a1.local.mjs'], ['node', 'scripts/gpu-farm/runner.mjs'],
+    ['node', 'scripts/with-build-lock.mjs', '--', 'x'], ['node', 'scripts/x.mjs', '--out=../../etc'],
+    ['node', 'scripts/x.mjs', '--out=/etc/passwd'], ['node', 'scripts/x.mjs', '--out=C:/Windows'], ['node', 'scripts/x.mjs', '$(id)'],
+    ['node', 'scripts/x.mjs', 'a;b'], ['npx', 'vite', 'dev'], ['npx', 'cowsay'], ['npm', 'install', 'evil'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['npm', 'run', 'x'], { x: 'node scripts/a.mjs && curl evil' }));
+  assert.throws(() => normalizeStep(['npm', 'run', 'nope'], {}));
+  assert.equal(argProblem('--scenarios=drive,firefight'), null);
+  assert.equal(argProblem('--url=http://127.0.0.1:5393/x'), null);
+  assert.match(argProblem('--x=a,../b'), /parent/);
+  assert.throws(() => validateSteps(Array(5).fill(['npx', 'vite', 'build'])), /at most/);
+});
+
+test('GameSystems: Blender scripts only, with a fixed set of Blender options', () => {
+  const blender = 'C:\\Tools\\Blender\\blender.exe';
+  const step = normalizeStep([blender, '--factory-startup', '-b', '--python', 'scripts/carkit_build.py', '--', '--vehicle', 'p1_sedan',
+    '--out', 'renders/farm', '--quick'], {}, 'gamesystems');
+  assert.deepEqual(step, { kind: 'blender', argv: ['scripts/carkit_build.py', '--vehicle', 'p1_sedan', '--out', 'renders/farm', '--quick'] });
+  assert.deepEqual(normalizeStep(stepArgv(step), {}, 'gamesystems'), step); // what the broker and runner re-check
+  assert.deepEqual(normalizeStep(['blender', '-b', 'vehicles/p1_sedan/design.blend', '-P', 'tools/blender/shots.py'], {}, 'gamesystems'),
+    { kind: 'blender', argv: ['tools/blender/shots.py'], blend: 'vehicles/p1_sedan/design.blend' });
+  assert.deepEqual(normalizeStep(['blender', '--python=scripts/bpy/weapons/build.py'], {}, 'gamesystems').argv, ['scripts/bpy/weapons/build.py']);
+  const refused = [
+    ['blender', '-b', '--python-expr', 'import os'], ['blender', '-b', '--python', 'demo/x.py'], ['blender', '-b'],
+    ['blender', '--python', 'scripts/../x.py'], ['blender', '--python', 'scripts/a.py', '--python', 'scripts/b.py'],
+    ['blender', '--addons', 'x', '--python', 'scripts/a.py'], ['blender', '-o', '/tmp/x', '--python', 'scripts/a.py'],
+    ['blender', '--python', 'scripts/a.py', '--', '--out', 'C:/Windows'], ['blender', '--python', 'scripts/a.py', '--', '$(id)'],
+    ['node', 'scripts/x.mjs'], ['python', 'scripts/a.py'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv, {}, 'gamesystems'), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['blender', '--python', 'scripts/a.py'], {}, 'opencity'));
+  assert.throws(() => normalizeStep(['node', 'scripts/a.mjs'], {}, 'nope'), /unknown repo/);
+  assert.equal(safeResultPath('renders/carkit/front34.png', 'gamesystems'), 'renders/carkit/front34.png');
+  assert.equal(safeResultPath('tests/out/gpu-farm/j1/extra/export/a.glb', 'gamesystems'), 'tests/out/gpu-farm/j1/extra/export/a.glb');
+  assert.equal(safeResultPath('scripts/carkit_build.py', 'gamesystems'), null);
+  assert.equal(safeResultPath('renders/carkit/a.png', 'opencity'), null);
+  assert.equal(repoFromUrl('https://github.com/someone/GameSystems.git\n'), 'gamesystems');
+  assert.equal(repoFromUrl('git@github.com:someone/OpenCity.git'), 'opencity');
+  assert.equal(repoFromUrl('https://example.com/x/Other.git'), null);
+  assert.equal(siblingUrl('https://github.com/someone/OpenCity.git', 'gamesystems'), 'https://github.com/someone/GameSystems.git');
+  assert.equal(siblingUrl('git@github.com:someone/OpenCity', 'gamesystems'), 'git@github.com:someone/GameSystems.git');
+});
+
+test('gpu-run: a Blender script path picks the GameSystems checkout and becomes relative to it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-gs-'));
+  try {
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/someone/GameSystems.git']);
+    mkdirSync(join(dir, 'scripts'));
+    writeFileSync(join(dir, 'scripts', 'carkit_build.py'), '');
+    const target = resolveTarget([['C:/Tools/Blender/blender.exe', '-b', '--python', join(dir, 'scripts', 'carkit_build.py'), '--',
+      '--out', join(dir, 'renders', 'farm'), `--save=${join(dir, 'renders', 'a.blend')}`]], process.cwd());
+    assert.equal(target.repo, 'gamesystems');
+    assert.equal(target.root.toLowerCase(), execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+      .replace(/\//g, join('a', 'b').slice(1, 2)).toLowerCase());
+    assert.deepEqual(target.steps[0].slice(1), ['-b', '--python', 'scripts/carkit_build.py', '--', '--out', 'renders/farm', '--save=renders/a.blend']);
+    assert.deepEqual(validateSteps(target.steps, {}, target.repo)[0].argv, ['scripts/carkit_build.py', '--out', 'renders/farm', '--save=renders/a.blend']);
+    const same = resolveTarget([['node', 'scripts/r1-player-smoke.mjs']], process.cwd());
+    assert.equal(same.repo, 'opencity');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('steps: && splits, lock wrappers unwrap', () => {
+  assert.deepEqual(splitSteps(['npx', 'vite', 'build', '&&', 'node', 'scripts/a.mjs']), [['npx', 'vite', 'build'], ['node', 'scripts/a.mjs']]);
+  assert.deepEqual(splitSteps(['node', 'scripts/with-build-lock.mjs', '--', 'node', 'scripts/a.mjs', '--x']), [['node', 'scripts/a.mjs', '--x']]);
+});
+
+test('env: only lane prefixes, never lock or farm control vars', () => {
+  assert.deepEqual(filterEnv({ OPENCITY_SMOKE_GPU: '1', OPENCITY_LOCK_ROOT: 'C:/x', OPENCITY_GPU_FARM: '1', PATH: '/bin', VITE_X: 'a\nb', A7H_MODE: 'b' }),
+    { OPENCITY_SMOKE_GPU: '1', A7H_MODE: 'b' });
+});
+
+test('result paths stay under test-results/', () => {
+  assert.equal(safeResultPath('test-results/r1/01-spawn.png'), 'test-results/r1/01-spawn.png');
+  assert.equal(safeResultPath('test-results\\r1\\a.json'), 'test-results/r1/a.json');
+  for (const bad of ['src/game/main.js', 'test-results/../src/x.js', '/test-results/a', 'C:/test-results/a', 'test-results', 'test-results//a', 'test-results/a:b']) {
+    assert.equal(safeResultPath(bad), null, bad);
+  }
+});
+
+test('gpu classes and the shared-GPU yield', () => {
+  assert.ok(gpuMatches('NVIDIA GeForce RTX 5090', '5090'));
+  assert.ok(gpuMatches('NVIDIA GeForce RTX 3080 Ti', '3080ti'));
+  assert.ok(!gpuMatches('NVIDIA GeForce RTX 3080 Ti', '5090'));
+  assert.ok(gpuMatches('anything', null));
+  const apps = parseComputeApps('1234, 6100\n99, [N/A]\n');
+  assert.deepEqual(apps, [{ pid: 1234, mb: 6100 }, { pid: 99, mb: 0 }]);
+  assert.match(shouldYield({ apps, util: 5 }), /6100 MB/);
+  assert.equal(shouldYield({ apps, util: 5, ownPids: new Set([1234]) }), null);
+  assert.match(shouldYield({ apps: [], util: 85 }), /busy/);
+  assert.equal(shouldYield({ apps: [{ pid: 1, mb: 400 }], util: 3 }), null);
+});
+
+test('renderer check: the label must match what Chrome drew on', () => {
+  const igpu = 'ANGLE (AMD, AMD Radeon Graphics (radeonsi raphael_mendocino LLVM 20.1.2), OpenGL ES 3.2)';
+  const log = `r1: booted {"quality":"MEDIUM","renderer":"${igpu}"}\nx\nr1: booted {"renderer":"${igpu}"}\n`;
+  assert.deepEqual(renderersIn(log), [igpu]);
+  assert.deepEqual(rendererMismatch('AMD Radeon RX 7900 XTX (radeonsi)', renderersIn(log)), [igpu]);
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', ['ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11)']), null);
+  assert.equal(rendererMismatch('AMD Radeon Graphics (Raphael iGPU)', [igpu]), null); // no model number: cannot tell
+  assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', []), null);
+});
+
+test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const a = queue.add(job({ id: 'a' }));
+  now += 1;
+  const b = queue.add(job({ id: 'b', machine: 'mint2026' }));
+  now += 1;
+  const c = queue.add(job({ id: 'c', gpuClass: '5090' }));
+  const big = { machine: 'DESKTOP-N09QOSU', gpu: 'NVIDIA GeForce RTX 5090' };
+  const mint = { machine: 'Mint2026', gpu: 'NVIDIA GeForce RTX 3090' };
+
+  assert.equal(queue.claim(big).id, 'a'); // oldest first
+  assert.equal(queue.claim(big).id, 'c'); // b is pinned to Mint
+  assert.equal(queue.claim(big), null);
+  assert.equal(queue.claim({ ...mint, yielding: true }), null); // TTS has the GPU
+  assert.equal(queue.claim(mint).id, 'b');
+  assert.equal(a.ranOn, 'DESKTOP-N09QOSU');
+
+  assert.equal(queue.finish('a', 'wrong-token', { exitCode: 0 }), null);
+  assert.equal(queue.finish('a', a.token, { exitCode: 0, files: ['test-results/x.png'] }).status, 'done');
+  assert.equal(queue.finish('a', a.token, { exitCode: 1 }), null); // no longer claimed
+
+  const pair = queue.add(job({ id: 'pair', sameMachineAs: 'a' }));
+  assert.equal(pair.machine, 'DESKTOP-N09QOSU');
+  assert.equal(queue.claim(mint), null);
+  assert.throws(() => queue.add(job({ sameMachineAs: 'nope' })), /has not run/);
+  assert.equal(queue.cancel('pair'), true);
+  assert.equal(queue.claim(big), null);
+  assert.equal(queue.cancel(b.id), false); // claimed: too late to cancel
+
+  // A silent runner's claim goes back to pending, once; the second time the job fails. (Its client keeps polling.)
+  now += 100_000;
+  queue.touch('c');
+  queue.reap();
+  assert.equal(c.status, 'pending');
+  assert.equal(queue.claim(big).id, 'c');
+  now += 100_000;
+  queue.touch('c');
+  queue.reap();
+  assert.equal(c.status, 'failed');
+
+  assert.throws(() => queue.add({ ref: 'master', sha, steps: [['node', 'scripts/a.mjs']] }), /gpu\//);
+  assert.throws(() => queue.add(job({ steps: [['bash', '-c', 'x']] })));
+  const renders = new JobQueue({ now: () => now });
+  const render = renders.add(job({ id: 'render', repo: 'gamesystems', steps: [['blender', '-b', '--python', 'scripts/carkit_build.py']] }));
+  assert.equal(renders.claim(mint), null); // Mint has no Blender
+  assert.equal(renders.claim(big), null);
+  assert.equal(renders.claim({ ...big, blender: 'Blender 5.2.2 LTS' }).id, 'render');
+  assert.deepEqual(render.steps, [{ kind: 'blender', argv: ['scripts/carkit_build.py'] }]);
+  assert.throws(() => renders.add(job({ repo: 'gamesystems' })), /GameSystems/); // node steps are OpenCity's
+  const local = queue.add({ id: 'l', status: 'local', ranOn: 'THISPC', steps: [] });
+  assert.equal(queue.add(job({ id: 'after-local', sameMachineAs: local.id })).machine, 'THISPC');
+});
+
+test('queue state survives a broker restart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-'));
+  const file = join(dir, 'state.json');
+  const queue = new JobQueue({ file });
+  queue.add(job({ id: 'persist' }));
+  const claimed = queue.claim({ machine: 'm', gpu: 'g' });
+  const again = new JobQueue({ file });
+  assert.equal(again.jobs.get('persist').status, 'claimed');
+  assert.ok(again.owned('persist', claimed.token));
+  rmSync(dir, { recursive: true });
+});
+
+test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-broker-'));
+  const port = 47800 + Math.floor(Math.random() * 150);
+  const configFile = join(dir, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const base = `http://127.0.0.1:${port}`;
+  const json = async (path, options = {}) => {
+    const response = await fetch(base + path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
+    return { status: response.status, body: await response.json().catch(() => null) };
+  };
+  try {
+    for (let i = 0; i < 40; i += 1) { try { await fetch(base + '/health'); break; } catch { await delay(100); } }
+    const bad = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ steps: [['bash', '-c', 'id']] })) });
+    assert.equal(bad.status, 400);
+    const submitted = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ lane: 't' })) });
+    assert.equal(submitted.status, 200);
+    const id = submitted.body.id;
+    assert.deepEqual(submitted.body.steps, [{ kind: 'node', argv: ['scripts/r1-player-smoke.mjs'] }]);
+    const { body: { job: claimed } } = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'm', gpu: 'g', waitMs: 0 }) });
+    assert.equal(claimed.id, id);
+    const q = `?token=${claimed.token}`;
+    assert.equal((await fetch(`${base}/jobs/${id}/log?token=wrong`, { method: 'POST', body: 'x' })).status, 409);
+    assert.equal((await fetch(`${base}/jobs/${id}/log${q}`, { method: 'POST', body: 'hello\n' })).status, 200);
+    assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('src/evil.js')}`, { method: 'PUT', body: 'x' })).status, 400);
+    assert.equal((await fetch(`${base}/jobs/${id}/file${q}&path=${encodeURIComponent('test-results/t/a.txt')}`, { method: 'PUT', body: 'png' })).status, 200);
+    const vendor = { lockSha256: 'a'.repeat(64), gameSystems: 'b'.repeat(40), srcVendor: 'lane', restored: true, note: '<script>' };
+    const done = await json(`/jobs/${id}/done${q}`, { method: 'POST', body: JSON.stringify({ exitCode: 0, files: ['test-results/t/a.txt', '../x'], vendor }) });
+    assert.equal(done.body.status, 'done');
+    assert.deepEqual(done.body.vendor, { lockSha256: 'a'.repeat(64), gameSystems: 'b'.repeat(40), creatureKit: null, characterCreator: null,
+      srcVendor: 'lane', restored: true }, 'the job record carries the vendor lock it ran on, and nothing else the runner sent');
+    assert.deepEqual(done.body.files, ['test-results/t/a.txt']);
+    assert.equal(done.body.token, undefined);
+    assert.equal(await (await fetch(`${base}/jobs/${id}/file?path=test-results/t/a.txt`)).text(), 'png');
+    assert.match(await (await fetch(`${base}/jobs/${id}/log?from=0`)).text(), /hello/);
+  } finally {
+    broker.kill();
+    await new Promise(done => broker.once('exit', done));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('queue: a resubmitted id is the same job, a client can cancel a running job, a silent client is reaped', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const first = queue.add(job({ id: 'r' }));
+  assert.equal(queue.add(job({ id: 'r' })), first); // a submit retried after a lost response
+  assert.equal(queue.jobs.size, 1);
+  assert.throws(() => queue.add(job({ id: 'r', sha: 'b'.repeat(40) })), /already exists/);
+  const runner = { machine: 'Mint2026', gpu: 'AMD Radeon RX 7900 XTX' };
+  const claimed = queue.claim(runner);
+  assert.equal(queue.cancel('r'), false); // the "this PC came free first" cancel never takes a running job
+  assert.equal(queue.cancel('r', { running: true }), true);
+  assert.equal(first.status, 'cancelled');
+  assert.equal(queue.owned('r', claimed.token), null); // the runner's next write gets 409 and it stops
+
+  const orphan = queue.add(job({ id: 'o' }));
+  const { token } = queue.claim(runner);
+  now += 60_000;
+  queue.touch('o'); // the client still polls
+  now += 60_000;
+  queue.beat('o', token); // and the runner still works on it
+  now += 50_000;
+  queue.beat('o', token);
+  queue.reap();
+  assert.equal(orphan.status, 'claimed');
+  now += 20_000; // the client went silent 130 s ago (killed with no chance to cancel)
+  queue.reap();
+  assert.equal(orphan.status, 'cancelled');
+  assert.match(orphan.error, /client stopped polling/);
+});
+
+// A throwaway broker config on a free port with its own spool.
+function brokerConfig() {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-start-'));
+  const port = 47960 + Math.floor(Math.random() * 30);
+  const file = join(dir, 'config.json');
+  writeFileSync(file, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
+  return { dir, file, base: `http://127.0.0.1:${port}` };
+}
+const runChild = (code, env) => new Promise((done, fail) => {
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: process.cwd(), env: { ...process.env, ...env } });
+  let out = '';
+  let err = '';
+  child.stdout.on('data', data => { out += data; });
+  child.stderr.on('data', data => { err += data; });
+  child.on('exit', status => (status === 0 ? done({ out, err }) : fail(new Error(`child exit ${status}: ${err}`))));
+});
+
+test('four parallel clients with the broker down start it once and all submit', async () => {
+  const { dir, file, base } = brokerConfig();
+  const client = `
+    import { reachBroker, submitJob } from './scripts/gpu-run.mjs';
+    import { loadConfig } from './scripts/gpu-farm/config.mjs';
+    const config = loadConfig();
+    const health = await reachBroker(config);
+    const job = await submitJob(config, { id: 'j' + process.pid, lane: 't', ref: 'gpu/t/j' + process.pid, sha: '${sha}',
+      steps: [['node', 'scripts/r1-player-smoke.mjs']] });
+    console.log(JSON.stringify({ broker: health.pid, job: job.id }));`;
+  let brokerPid = null;
+  try {
+    const results = await Promise.all(Array.from({ length: 4 }, () => runChild(client, { OPENCITY_GPU_FARM_CONFIG: file })));
+    const parsed = results.map(({ out }) => JSON.parse(out.trim().split('\n').pop()));
+    brokerPid = parsed[0].broker;
+    assert.equal(results.filter(({ err }) => /starting it/.test(err)).length, 1, 'exactly one client starts the broker');
+    assert.deepEqual(new Set(parsed.map(p => p.broker)).size, 1, 'all four talk to the same broker');
+    const jobs = await (await fetch(`${base}/jobs`)).json();
+    assert.equal(jobs.length, 4);
+    assert.equal(existsSync(join(dir, 'spool', 'start.lock')), false);
+  } finally {
+    if (brokerPid) { try { process.kill(brokerPid); } catch { /* gone */ } }
+    await delay(300);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// A broker stand-in that drops the first `drops` POST /jobs connections without answering (or all of them).
+async function droppingBroker(drops) {
+  let posts = 0;
+  const server = createServer((req, res) => {
+    if (req.url === '/health') return res.end(JSON.stringify({ ok: true, pid: 1, runners: [{ machine: 'FARM', gpu: 'NVIDIA GeForce RTX 5090' }] }));
+    if (req.method === 'POST' && req.url === '/jobs') {
+      posts += 1;
+      if (posts <= drops) return req.socket.destroy();
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      return req.on('end', () => res.end(JSON.stringify({ ...JSON.parse(body), status: 'pending' })));
+    }
+    res.end('{}');
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  return { server, posts: () => posts, config: { broker: `http://127.0.0.1:${server.address().port}`, spool: tmpdir() } };
+}
+
+test('submit: a dropped connection is retried with backoff; one that never answers fails loudly', async () => {
+  const flaky = await droppingBroker(3);
+  try {
+    const submitted = await submitJob(flaky.config, job({ id: 'drop' }), { backoffMs: 10 });
+    assert.equal(submitted.id, 'drop');
+    assert.equal(flaky.posts(), 4);
+  } finally { flaky.server.close(); }
+  const dead = await droppingBroker(Infinity);
+  try {
+    await assert.rejects(submitJob(dead.config, job({ id: 'dead' }), { attempts: 3, backoffMs: 10, reach: async () => null }),
+      /submit failed after 3 attempts/);
+  } finally { dead.server.close(); }
+});
+
+test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --allow-local-fallback', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-fallback-'));
+  const origin = join(dir, 'origin.git');
+  const root = join(dir, 'lane');
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  execFileSync('git', ['init', '--quiet', '--bare', origin]);
+  mkdirSync(join(root, 'scripts'), { recursive: true });
+  git(root, 'init', '--quiet');
+  git(root, 'config', 'user.email', 'farm@example.invalid');
+  git(root, 'config', 'user.name', 'farm test');
+  writeFileSync(join(root, 'package.json'), '{}');
+  writeFileSync(join(root, 'scripts', 'mark-smoke.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync('ran.txt', 'yes');\n");
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'lane');
+  git(root, 'remote', 'add', 'origin', origin);
+  const saved = Object.fromEntries(['OPENCITY_GPU_FARM_CONFIG', 'OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM_ALLOW_LOCAL',
+    'OPENCITY_GPU_FARM_URL', 'OPENCITY_GPU_FARM_MACHINE', 'OPENCITY_GPU_FARM_GPU_CLASS'].map(key => [key, process.env[key]]));
+  for (const key of Object.keys(saved)) delete process.env[key];
+  process.env.OPENCITY_LOCK_ROOT = dir; // never the shared GPU lock
+  const command = ['node', 'scripts/mark-smoke.mjs'];
+  const quiet = console.error;
+  console.error = () => {};
+  const broker = await droppingBroker(Infinity);
+  try {
+    // 1. The broker cannot be reached (a non-loopback URL, so nothing is started).
+    const configFile = join(dir, 'unreachable.json');
+    writeFileSync(configFile, JSON.stringify({ broker: 'http://127.0.0.2:9', spool: join(dir, 'spool') }));
+    process.env.OPENCITY_GPU_FARM_CONFIG = configFile;
+    assert.equal(await gpuRun(command, { root, options: {} }), 3);
+    assert.equal(existsSync(join(root, 'ran.txt')), false);
+    assert.equal(await gpuRun(command, { root, options: { 'allow-local-fallback': true } }), 0);
+    assert.equal(existsSync(join(root, 'ran.txt')), true);
+    rmSync(join(root, 'ran.txt'));
+
+    // 2. The broker answers but every submit is dropped, while this PC's lock is busy.
+    const liveFile = join(dir, 'live.json');
+    writeFileSync(liveFile, JSON.stringify({ broker: broker.config.broker, spool: join(dir, 'spool') }));
+    process.env.OPENCITY_GPU_FARM_CONFIG = liveFile;
+    const busy = await acquireBuildLock(dir, { pollMs: 20 });
+    const started = Date.now();
+    assert.equal(await gpuRun(command, { root, options: { lane: 't' }, submit: { attempts: 2, backoffMs: 10 } }), 3);
+    assert.ok(Date.now() - started < 20_000);
+    assert.ok(broker.posts() >= 2);
+    assert.equal(execFileSync('git', ['-C', origin, 'branch', '--list', 'gpu/*'], { encoding: 'utf8' }).trim(), '', 'the snapshot ref is deleted');
+    const fallback = gpuRun(command, { root, options: { lane: 't', 'allow-local-fallback': true }, submit: { attempts: 2, backoffMs: 10 } });
+    await delay(500);
+    busy(); // the lane asked to fall back, so it waits for this PC's lock and runs once it is free
+    assert.equal(await fallback, 0);
+    assert.equal(existsSync(join(root, 'ran.txt')), true);
+  } finally {
+    console.error = quiet;
+    broker.server.close();
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('exit: a client that just used fetch() exits with its own code (Windows: process.exit() there aborted with 127)', async () => {
+  const configUrl = new URL('../scripts/gpu-farm/config.mjs', import.meta.url).href;
+  const body = `
+    import { createServer } from 'node:http';
+    import { exitWith } from ${JSON.stringify(configUrl)};
+    const server = createServer((req, res) => res.end('ok')).listen(0, '127.0.0.1', async () => {
+      const url = 'http://127.0.0.1:' + server.address().port + '/';
+      for (let i = 0; i < 3; i += 1) await (await fetch(url)).text();
+      server.close();
+      exitWith(7);
+    });`;
+  const codes = await Promise.all(Array.from({ length: 6 }, () => new Promise((done) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', body], { stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('exit', (code) => done({ code, stderr }));
+  })));
+  for (const { code, stderr } of codes) {
+    assert.equal(code, 7, stderr);
+    assert.doesNotMatch(stderr, /Assertion failed/);
+  }
+});
+
+test('vendor info: only hashes, commits and known values survive', () => {
+  assert.equal(vendorInfo(null), null);
+  assert.equal(vendorInfo('x'), null);
+  assert.deepEqual(vendorInfo({ lockSha256: 'not hex', gameSystems: 'C'.repeat(40), srcVendor: 'elsewhere', restored: 'yes' }),
+    { lockSha256: null, gameSystems: null, creatureKit: null, characterCreator: null, srcVendor: null, restored: null });
+});
+
+test('tiers: a runner capped at maxTier never gets a heavier job, and gpu-run reads the tier from the command', () => {
+  assert.equal(jobTier([['node', 'scripts/w0-world-smoke.mjs', '--tiers=LOW,HIGH']]), 'HIGH');
+  assert.equal(jobTier([{ kind: 'node', argv: ['scripts/w0-build-smoke.mjs', '--tier=medium'] }]), 'MEDIUM');
+  assert.equal(jobTier([['node', 'scripts/c1-missions-smoke.mjs', '--quality=low']]), 'LOW');
+  assert.equal(jobTier([['node', 'scripts/r1-player-smoke.mjs']]), null, 'no tier named: not routed by tier');
+  assert.equal(jobTier([['node', 'scripts/r1-player-smoke.mjs']], 'high'), 'HIGH', 'gpu-run --tier= declares it');
+  assert.equal(jobTier([['node', 'scripts/x.mjs', '--tiers=HIGH']], 'LOW'), 'HIGH', 'a declaration never makes a job lighter');
+  assert.equal(tierAllowed('HIGH', 'MEDIUM'), false);
+  assert.equal(tierAllowed('MEDIUM', 'medium'), true);
+  assert.equal(tierAllowed('HIGH', null), true);
+  assert.equal(tierAllowed(null, 'LOW'), true);
+
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const mint = { machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', maxTier: 'MEDIUM' };
+  const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' };
+  const high = queue.add(job({ steps: [['node', 'scripts/w0-build-smoke.mjs', '--tier=high']], tier: 'LOW' }));
+  assert.equal(high.tier, 'HIGH');
+  assert.equal(queue.claim(mint), null, 'Mint (max MEDIUM) leaves the HIGH job alone');
+  now += 1;
+  const medium = queue.add(job({ ref: 'gpu/lane/j2', steps: [['node', 'scripts/w0-build-smoke.mjs', '--tier=medium']] }));
+  assert.equal(queue.claim(mint).id, medium.id, 'and takes the next job it can run');
+  assert.equal(queue.claim(big).id, high.id, 'an uncapped runner takes the HIGH job');
+});
+
+test('browser: false keeps smokes off a runner unless pinned there; builds still go', () => {
+  assert.equal(needsBrowser({ steps: [{ kind: 'vite', argv: ['build'] }] }), false);
+  assert.equal(needsBrowser({ steps: [{ kind: 'vite', argv: ['build'] }, { kind: 'node', argv: ['scripts/r1-player-smoke.mjs'] }] }), true);
+  assert.equal(needsBrowser({ steps: [{ kind: 'blender', argv: ['scripts/x.py'] }] }), false);
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const mint = { machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', browser: false };
+  const smoke = queue.add(job());
+  assert.equal(queue.claim(mint), null, 'a smoke is not for a browser-less runner');
+  now += 1;
+  const build = queue.add(job({ ref: 'gpu/lane/j2', steps: [['npx', 'vite', 'build']] }));
+  assert.equal(queue.claim(mint).id, build.id, 'a build is');
+  now += 1;
+  const pinned = queue.add(job({ ref: 'gpu/lane/j3', machine: 'Mint' }));
+  assert.equal(queue.claim(mint).id, pinned.id, 'a smoke pinned there runs (re-qualifying the runner)');
+  assert.equal(queue.claim({ machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' }).id, smoke.id);
+});
+
+test('meminfo: available RAM and swap in use, in MB', () => {
+  assert.deepEqual(parseMeminfo('MemTotal: 15467772 kB\nMemAvailable:    4816368 kB\nSwapTotal:  2002940 kB\nSwapFree:   751336 kB\n'),
+    { availableMb: 4703, swapUsedMb: 1222 });
+  assert.deepEqual(parseMeminfo(''), { availableMb: null, swapUsedMb: null });
+});
+
+test('chrome wrapper: feature lists merge into the caller\'s last-wins switches, other args go in front', t => {
+  const script = chromeWrapper('printf', ['%s\n', '--use-angle=vulkan', '--enable-features=Vulkan,HigherRendererMemoryLimit', "--x=it's"]);
+  assert.match(script, /^#!\/bin\/sh\n/);
+  assert.doesNotMatch(script, /--disable-features/);
+  assert.match(chromeWrapper('/c', ['--a']), /^#!\/bin\/sh\nexec '\/c' '--a' "\$@"\n$/);
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-wrapper-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'w.sh'), script);
+  const run = (...args) => spawnSync('sh', [join(dir, 'w.sh'), ...args], { encoding: 'utf8' });
+  if (run().error) { t.skip('no sh here'); return; }
+  assert.deepEqual(run('--headless', '--enable-features=A,B', '--disable-features=C', '--y=a b').stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=A,B,Vulkan,HigherRendererMemoryLimit', '--disable-features=C', '--y=a b']);
+  assert.deepEqual(run('--headless').stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
+});
+
+test('a runner busy with a long job stays live; one silent for 2 min is stale, across a broker restart too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-live-'));
+  try {
+    let now = 1_000_000;
+    const file = join(dir, 'state.json');
+    const queue = new JobQueue({ file, now: () => now });
+    queue.add(job());
+    const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' };
+    const claimed = queue.claim(big);
+    for (let s = 0; s < 600; s += 2) { now += 2000; queue.beat(claimed.id, claimed.token); } // a 10-minute bench
+    assert.deepEqual(queue.liveRunners().map(runner => [runner.machine, runner.busy]), [['Big', claimed.id]]);
+    assert.deepEqual(queue.staleRunners(), []);
+    queue.save();
+    now += 121_000; // the runner goes quiet (crash, reboot, cable)
+    assert.deepEqual(queue.liveRunners(), []);
+    assert.deepEqual(queue.staleRunners().map(runner => [runner.machine, runner.silentS]), [['Big', 121]]);
+    const restarted = new JobQueue({ file, now: () => now });
+    assert.deepEqual(restarted.staleRunners().map(runner => runner.machine), ['Big'], 'a restarted broker still knows it');
+    restarted.claim(big); // it comes back and asks for work
+    assert.deepEqual(restarted.staleRunners(), []);
+    assert.equal(restarted.liveRunners()[0].busy, undefined);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

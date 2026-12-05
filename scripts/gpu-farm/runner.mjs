@@ -1,0 +1,403 @@
+// R3 GPU farm runner: claims jobs from the broker and runs them on this machine's GPU, one at a time.
+//   node scripts/gpu-farm/supervise.mjs     (keeps this alive and up to date; see docs/GPU_FARM.md)
+//   node scripts/gpu-farm/runner.mjs        (one runner process; exits 75 when its own code changed upstream)
+// Per job: fetch the pushed gpu/... ref from origin (GitHub) into a separate checkout, check the sha, restore vendor
+// (tools/fetch-vendor.mjs) and node_modules (npm ci) when their lock files changed, take this machine's build lock,
+// run the allow-listed steps (each capped at 15 min), and upload test-results/ to the broker.
+// GameSystems jobs (Blender scripts) use a second checkout next to the first (`<checkout>-gamesystems`), skip the
+// npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
+// The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+import {
+  STEP_CAP_MS, chromeWrapper, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+} from './core.mjs';
+import { call, exitWith, farmHome, loadConfig } from './config.mjs';
+import { acquireBuildLock } from '../build-lock.mjs';
+
+const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+const config = loadConfig();
+const home = join(farmHome(), 'gpu-farm');
+const baseWork = resolve(config.checkout || join(home, 'work'));
+let work = baseWork; // the checkout of the job being run (OpenCity's, or <checkout>-<repo> for another repo)
+const lockRoot = resolve(config.lockRoot || repo);
+const stopFile = join(home, 'STOP');
+const windows = process.platform === 'win32';
+const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio'];
+delete process.env.OPENCITY_LOCK_HELD;
+delete process.env.OPENCITY_LOCK_ROOT;
+
+const say = message => console.log(`${new Date().toISOString()} runner: ${message}`);
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const sha256 = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'none';
+const stamp = (name, value) => {
+  const file = join(work, '.farm', name);
+  if (value === undefined) return existsSync(file) ? readFileSync(file, 'utf8') : null;
+  mkdirSync(join(work, '.farm'), { recursive: true });
+  writeFileSync(file, value);
+};
+
+function nvidia(args) {
+  const result = spawnSync('nvidia-smi', args, { encoding: 'utf8', timeout: 10_000 });
+  return result.status === 0 ? result.stdout : '';
+}
+// AMD on Linux (Mint's RX 7900 XTX) has no nvidia-smi: read the amdgpu sysfs of the card with the most VRAM.
+function amdCard() {
+  if (process.platform !== 'linux' || !existsSync('/sys/class/drm')) return null;
+  const read = file => { try { return readFileSync(file, 'utf8').trim(); } catch { return null; } };
+  const cards = readdirSync('/sys/class/drm').filter(name => /^card\d+$/.test(name)).map(name => `/sys/class/drm/${name}/device`)
+    .filter(dir => read(`${dir}/vendor`) === '0x1002' && read(`${dir}/mem_info_vram_total`));
+  cards.sort((a, b) => Number(read(`${b}/mem_info_vram_total`)) - Number(read(`${a}/mem_info_vram_total`)));
+  if (!cards.length) return null;
+  const dir = cards[0];
+  return { usedMb: () => Math.round(Number(read(`${dir}/mem_info_vram_used`)) / 2 ** 20), busy: () => Number(read(`${dir}/gpu_busy_percent`)) || 0 };
+}
+const amd = amdCard();
+const gpuInfo = () => {
+  const [name = null, driver = null] = nvidia(['--query-gpu=name,driver_version', '--format=csv,noheader']).split(/\r?\n/)[0].split(',').map(s => s.trim());
+  if (name) return { gpu: config.gpu || name, driver };
+  let lspci = '';
+  if (process.platform === 'linux') lspci = spawnSync('lspci', [], { encoding: 'utf8' }).stdout ?? '';
+  const vga = lspci.split('\n').filter(line => /VGA|Display|3D/.test(line)).map(line => line.split(': ').slice(1).join(': '));
+  return { gpu: config.gpu || vga.find(line => /Navi|Radeon|GeForce|RTX/i.test(line)) || vga[0] || 'unknown GPU',
+    driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8' }).stdout?.trim()}` : null };
+};
+const { gpu, driver } = gpuInfo();
+
+// Blender for GameSystems render jobs: `blender` in the config, else the portable install at C:\Tools\Blender, else
+// blender on PATH (Linux). A runner without it never claims Blender jobs.
+const blenderPath = config.blender || (windows ? 'C:\\Tools\\Blender\\blender.exe'
+  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8' }).stdout ?? '').trim());
+const blender = blenderPath && existsSync(blenderPath)
+  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
+  : null;
+
+// GPU back-off (Mint shares its GPU with TTS voice generation): yield while another process holds VRAM or keeps the GPU
+// busy, and only claim after `quietSeconds` of continuous quiet.
+const yieldConfig = { vramMb: 1500, util: 40, quietSeconds: 0, ...config.yield };
+let quietSince = Date.now();
+function yieldReason() {
+  let apps, util;
+  if (amd) {
+    // No per-process list: VRAM used beyond the idle desktop's baseline counts as another program (the TTS model).
+    apps = [{ pid: -1, mb: Math.max(0, amd.usedMb() - (yieldConfig.baselineMb ?? 0)) }];
+    util = amd.busy();
+  } else {
+    apps = parseComputeApps(nvidia(['--query-compute-apps=pid,used_memory', '--format=csv,noheader,nounits']));
+    util = Number(nvidia(['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']).trim().split(/\r?\n/)[0]) || 0;
+  }
+  const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util });
+  if (reason) { quietSince = Date.now(); return reason; }
+  const quietFor = (Date.now() - quietSince) / 1000;
+  return quietFor < yieldConfig.quietSeconds ? `GPU quiet for ${Math.round(quietFor)} s of ${yieldConfig.quietSeconds}` : null;
+}
+
+// Linux Chrome needs ANGLE-on-Vulkan flags for a hardware GPU in headless mode, and the smokes hard-code their Chrome
+// args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at. Feature lists are merged with
+// Puppeteer's own --enable-features/--disable-features, since Chrome keeps only the last of each (see chromeWrapper).
+function chromePath() {
+  if (!config.chrome || !config.chromeArgs?.length || windows) return config.chrome ?? null;
+  const wrapper = join(home, 'chrome-gpu.sh');
+  writeFileSync(wrapper, chromeWrapper(config.chrome, config.chromeArgs), { mode: 0o755 });
+  return wrapper;
+}
+
+function killTree(child) {
+  if (!child.pid || child.exitCode !== null) return;
+  if (windows) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+  else { try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); } }
+}
+
+// Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
+// steps themselves wrote outside test-results/ comes back as an extra.
+function changedFiles() {
+  const out = new Map();
+  try {
+    for (const line of git(work, 'status', '--porcelain', '-uall', '-z').split('\0').filter(Boolean)) {
+      if (/^.D|^D/.test(line)) continue;
+      const rel = line.slice(3);
+      if (VENDOR_DIRS.some(dir => rel.startsWith(`${dir}/`)) || rel.startsWith('.farm/') || /^dist[^/]*\//.test(rel)) continue;
+      try { const info = statSync(join(work, rel)); if (info.isFile()) out.set(rel, { mtime: info.mtimeMs, size: info.size }); } catch { /* gone */ }
+    }
+  } catch { /* not a checkout yet */ }
+  return out;
+}
+
+// ---------------------------------------------------------------- one job
+async function runJob(job) {
+  const started = Date.now();
+  const token = job.token;
+  const q = `?token=${encodeURIComponent(token)}`;
+  let buffer = '';
+  let lost = false;
+  let current = null;
+  const stop = new AbortController(); // the claim is gone (cancelled by its client, or reaped): stop waiting and running
+  const out = text => { buffer += text; };
+  const flush = async () => {
+    const chunk = buffer;
+    buffer = '';
+    try { await call(config, `/jobs/${job.id}/log${q}`, { method: 'POST', raw: chunk, headers: { 'content-type': 'text/plain' } }); }
+    catch (error) {
+      if (error.status === 409) {
+        if (!lost) say(`${job.id}: claim gone on the broker (cancelled by its client?); stopping it`);
+        lost = true;
+        stop.abort();
+        if (current) killTree(current);
+      }
+      else buffer = chunk + buffer; // broker briefly away: keep the text and try again
+    }
+  };
+  const flusher = setInterval(flush, 1500);
+  // RAM during the job (Linux): the lowest MemAvailable and the most swap in use, noted at the end of the log.
+  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null };
+  const sampleMemory = () => {
+    if (windows) return;
+    try {
+      const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
+      if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
+      if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
+    } catch { /* no /proc */ }
+  };
+  const sampler = setInterval(sampleMemory, 2000);
+  sampleMemory();
+  const note = message => out(`[farm ${config.machine}] ${message}\n`);
+  const repoId = job.repo ?? 'opencity';
+  const info = repoInfo(repoId);
+  const opencity = repoId === 'opencity';
+  work = opencity ? baseWork : `${baseWork}-${repoId}`;
+
+  // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
+  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => new Promise(done => {
+    note(`$ ${label}`);
+    const nice = !windows && Number(config.nice ?? (config.yield ? 10 : 0));
+    const [command, ...args] = nice ? ['nice', '-n', String(nice), ...argv] : argv;
+    const child = spawn(command, args, { cwd, env, detached: !windows, windowsHide: true, shell: false });
+    current = child;
+    child.stdout.on('data', data => out(data.toString()));
+    child.stderr.on('data', data => out(data.toString()));
+    const timer = setTimeout(() => { note(`step cap ${Math.round(cap / 60_000)} min reached, stopping`); killTree(child); child.capped = true; }, cap);
+    child.on('error', error => { note(`spawn failed: ${error.message}`); });
+    child.on('close', (code, signal) => { clearTimeout(timer); current = null; done(child.capped ? 124 : code ?? (signal ? 1 : 0)); });
+  });
+  const node = process.execPath;
+  const npm = windows ? [process.env.ComSpec || 'cmd.exe', '/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['npm', 'ci', '--no-audit', '--no-fund'];
+
+  let exitCode = 1;
+  let error = null;
+  let release = null;
+  let vendor = null;
+  let jobTmp = null;
+  let before = new Map();
+  try {
+    note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
+    if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
+    // 1. Checkout: a separate clone; fetch the pushed ref from origin and insist on the exact sha.
+    if (!existsSync(join(work, '.git'))) {
+      mkdirSync(work, { recursive: true });
+      const origin = git(repo, 'remote', 'get-url', 'origin');
+      const url = opencity ? origin : config.repos?.[repoId] || siblingUrl(origin, repoId);
+      execFileSync('git', ['clone', '--no-checkout', '--quiet', url, work], { stdio: 'ignore' });
+    }
+    const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
+    if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
+    const fetched = git(work, 'rev-parse', 'FETCH_HEAD');
+    if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
+    git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
+    if (opencity) {
+      git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
+        ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
+    } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
+    if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
+    const steps = validateSteps(job.steps, {}, repoId);
+    for (const step of steps) {
+      for (const file of step.kind === 'vite' ? [] : [step.argv[0], step.blend].filter(Boolean)) {
+        if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
+      }
+      if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
+    }
+
+    // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
+    if (opencity) {
+      const pkgHash = sha256(join(work, 'package-lock.json'));
+      if (stamp('npm') !== pkgHash || !existsSync(join(work, 'node_modules'))) {
+        if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
+        stamp('npm', pkgHash);
+      }
+      // The vendor must be exactly what this commit's vendor.lock.json names. A lock that cannot be restored fails the job:
+      // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
+      // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
+      const vendorHash = sha256(join(work, 'vendor.lock.json'));
+      const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+      let restored = false;
+      if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+        stamp('vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
+        const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
+        if (code !== 0) {
+          throw new Error(`vendor.lock.json of ${job.sha.slice(0, 10)} cannot be restored (tools/fetch-vendor.mjs exit ${code}), so the `
+            + 'job does not run on an older vendor. Usually the lock pins a GameSystems commit that is not pushed or lacks an '
+            + 'extension the sync config needs: push GameSystems, run `npm run sync` and commit vendor.lock.json.');
+        }
+        stamp('vendor', vendorHash);
+        restored = true;
+      }
+      // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
+      if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
+      let sources = {};
+      try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
+      vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
+        characterCreator: sources.CharacterCreator?.commit, srcVendor: tracksVendor ? 'lane' : 'lock', restored };
+      note(`vendor: lock ${vendorHash.slice(0, 12)}, GameSystems ${String(vendor.gameSystems).slice(0, 10)}; `
+        + `src/vendor from the ${tracksVendor ? 'lane snapshot' : 'lock'}; ${restored ? 'restored for this job' : 'already restored for this lock'}`);
+    }
+
+    // 3. This machine's GPU lock, then the steps.
+    before = changedFiles();
+    note(`waiting for the build lock at ${lockRoot}`);
+    release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
+    note('build lock held');
+    // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
+    // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
+    // tmpfs.
+    jobTmp = join(tmpRoot, job.id);
+    mkdirSync(jobTmp, { recursive: true });
+    const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
+      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
+      TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
+    const chrome = chromePath();
+    if (chrome) env.CHROME_PATH = chrome;
+    const vite = join(work, 'node_modules', 'vite', 'bin', 'vite.js');
+    const build = async outDir => {
+      const code = await run([node, vite, 'build', ...(outDir ? ['--outDir', outDir] : [])], { env, label: `vite build${outDir ? ` --outDir ${outDir}` : ''}` });
+      if (code === 0) writeFileSync(join(work, outDir || 'dist', '.farm-sha'), job.sha);
+      return code;
+    };
+    const builtFor = dir => existsSync(join(work, dir, '.farm-sha')) && readFileSync(join(work, dir, '.farm-sha'), 'utf8') === job.sha;
+    exitCode = 0;
+    for (const step of steps) {
+      if (lost) throw new Error('claim lost');
+      if (step.kind === 'blender') {
+        const [script, ...args] = step.argv;
+        // Blender resolves a plain relative output path against the drive root, not its cwd, so the script, the .blend and
+        // every result-root argument (`renders/x`, `--out=tests/out/x`) become absolute paths inside this checkout.
+        const inWork = rel => join(work, rel);
+        const rooted = arg => {
+          const at = arg.startsWith('--') ? arg.indexOf('=') + 1 : 0;
+          const value = arg.slice(at);
+          return (at || !arg.startsWith('-')) && info.results.some(root => value === root || value.startsWith(`${root}/`))
+            ? arg.slice(0, at) + inWork(value) : arg;
+        };
+        exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [inWork(step.blend)] : []), '--python-exit-code', '1',
+          '--python', inWork(script), '--', ...args.map(rooted)],
+          { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+      } else if (step.kind === 'vite') {
+        const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
+        const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
+        exitCode = await run([node, vite, ...step.argv], { env, label: `vite ${step.argv.join(' ')}` });
+        if (exitCode === 0) writeFileSync(join(work, outDir || 'dist', '.farm-sha'), job.sha);
+      } else {
+        // A smoke that reads a build: make sure that build is this commit's (lanes usually run the build as its own job).
+        const distArg = step.argv.find(arg => arg.startsWith('--dist='))?.slice(7);
+        const source = readFileSync(join(work, step.argv[0]), 'utf8');
+        const dir = distArg ?? (/['"]dist['"]\s*\)/.test(source) ? 'dist' : null); // option('dist', 'dist')
+        if (dir && !builtFor(dir)) {
+          note(`${dir} is not built for this commit; building it first`);
+          exitCode = await build(dir === 'dist' ? null : dir);
+          if (exitCode !== 0) break;
+        }
+        exitCode = await run([node, ...step.argv], { env, label: `node ${step.argv.join(' ')}` });
+      }
+      if (exitCode !== 0) break;
+    }
+  } catch (caught) {
+    error = caught.message;
+    note(`error: ${error}`);
+    exitCode = exitCode || 1;
+  } finally {
+    release?.();
+    if (jobTmp) rmSync(jobTmp, { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
+  // other new or changed files, kept apart under <records>/<job>/extra/ so a result can never overwrite a lane's source.
+  const files = [];
+  const upload = async (file, rel) => {
+    try {
+      if (statSync(file).size > 100 * 1024 * 1024) { note(`skipping ${rel}: over 100 MB`); return; }
+      await call(config, `/jobs/${job.id}/file${q}&path=${encodeURIComponent(rel)}`, { method: 'PUT', raw: readFileSync(file),
+        headers: { 'content-type': 'application/octet-stream' }, timeout: 120_000 });
+      files.push(rel);
+    } catch (caught) { note(`upload ${rel} failed: ${caught.message}`); }
+  };
+  // Builds under test-results/ (c9's test-results/c9/dist) stay on the runner: a lane needs the evidence, not the bundle.
+  const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
+    ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
+  for (const root of lost ? [] : info.results) {
+    for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
+  }
+  for (const [rel, changed] of lost ? [] : changedFiles()) {
+    if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
+    if (before.get(rel)?.mtime === changed.mtime) continue;
+    await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
+  }
+  clearInterval(sampler);
+  if (memory.minAvailableMb !== null) {
+    note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`);
+  }
+  note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
+  clearInterval(flusher);
+  await flush();
+  if (!lost) {
+    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started, vendor } }); }
+    catch (caught) { say(`could not report ${job.id}: ${caught.message}`); }
+  }
+}
+
+// ---------------------------------------------------------------- main loop
+let lastUpdateCheck = 0;
+function codeChanged() {
+  if (Date.now() - lastUpdateCheck < 5 * 60_000) return false;
+  lastUpdateCheck = Date.now();
+  try {
+    git(repo, 'fetch', '--quiet', 'origin', 'master');
+    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs'],
+      { stdio: 'ignore' }).status === 1;
+  } catch { return false; }
+}
+
+mkdirSync(home, { recursive: true });
+// Job temp dirs live in a job-tmp folder of their own (never tmpDir itself, which may be /tmp or /dev/shm). Only this
+// runner uses it, so whatever an earlier run left behind (a crash, a kill) goes now.
+const tmpRoot = join(resolve(config.tmpDir || home), 'job-tmp');
+rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
+mkdirSync(tmpRoot, { recursive: true });
+writeFileSync(join(home, 'runner.pid'), String(process.pid));
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
+  + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
+let lastState = '';
+for (;;) {
+  if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
+  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); exitWith(75); break; }
+  const reason = yieldReason();
+  const state = reason ? `yielding: ${reason}` : 'idle';
+  if (state !== lastState) { say(state); lastState = state; }
+  try {
+    const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
+      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
+    if (job) {
+      say(`claimed ${job.id} (${job.ref})`);
+      await runJob(job);
+      lastState = '';
+      continue;
+    }
+    if (reason) await delay(10_000);
+  } catch (error) {
+    if (lastState !== 'broker unreachable') say(`broker unreachable: ${error.message}`);
+    lastState = 'broker unreachable';
+    await delay(10_000);
+  }
+}

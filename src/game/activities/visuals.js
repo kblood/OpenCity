@@ -18,7 +18,7 @@ export function createActivityVisuals(scene, physics, courses) {
     edge.scale.setScalar(radius);
     edge.rotation.x = -Math.PI / 2;
     const light = new THREE.Mesh(curtain, keep(new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide,
+      color, transparent: true, opacity: .16, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     })));
     light.position.y = height / 2;
     light.scale.set(radius, height, radius);

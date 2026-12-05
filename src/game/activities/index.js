@@ -4,6 +4,7 @@ import { createStreetRaces } from './race.js';
 import { createStuntJumps } from './jumps.js';
 import { nearbyIndex } from './progress.js';
 import { createEmergencyJobs } from '../emergency/jobs.js';
+import { createPrompt } from '../../vendor/extensions/onboarding/index.js';
 import './style.css';
 
 const milestones = new Map([[6, 40], [12, 70], [18, 110], [24, 180]]);
@@ -21,6 +22,7 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
   notice.setAttribute('role', 'status');
   hud.append(status, notice);
   parent.append(hud);
+  const statusPrompt = createPrompt(status); // "J · Night Sprint · …" and "Shift+J · Start taxi shift" get key caps
 
   const findNearby = nearbyIndex(courses.finds);
   const shown = new Set();
@@ -162,13 +164,14 @@ export function mountActivities({ parent, scene, physics, courses, progress, veh
         else if (emergency.active) text = emergency.tick(dt, car, tier);
         else if (!missionActive()) {
           text = emergency.prompt(car) || races.prompt(vehicles.target, car);
-          if (!text && car && vehicles.passengerEntry(car.id) && Math.abs(car.speed) < .5) text = `Shift+${key()} · Start taxi shift`;
+          if (!text && car && vehicles.passengerEntry(car.id) && Math.abs(car.speed) < .5) text = `Shift + ${key()} · Start taxi shift`;
         }
       } else if (movingAs) {
         resetSample();
       }
       const message = now < reportUntil ? reportText : '';
-      if (status.textContent !== text) { status.textContent = text; changed = true; }
+      if (statusPrompt.set(text || null)) changed = true;
+      status.hidden = false;
       if (notice.textContent !== message) { notice.textContent = message; changed = true; }
       hud.hidden = !text && !message;
       return changed;

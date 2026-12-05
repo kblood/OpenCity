@@ -8,13 +8,12 @@ import { playerAvatar } from './avatar-config.js';
 import { COLLISION, FIXED_STEP } from './physics.js';
 import { resolvePlayerPose } from './player-pose.js';
 import { createPlayerWeaponPose } from './combat/weapon-pose.js';
+import { RUN_GAIT, RUN_SPEED, WALK_SPEED } from './player-speeds.js';
 
 const RADIUS = 0.34;
 const HEIGHT = 1.76;
 const HALF_HEIGHT = HEIGHT / 2;
 const STEM = HEIGHT - RADIUS * 2;
-const WALK_SPEED = 1.95;
-const RUN_SPEED = 4.55;
 const LOOK_GAIN = 0.0025;
 const IDLE_FADE = 0.18;
 const AIR_CLIP = {
@@ -189,7 +188,7 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;
     }
-    const next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > 2.65 ? 'run' : 'walk';
+    const next = !grounded ? 'fall' : speed < 0.15 ? 'idle' : speed > RUN_GAIT ? 'run' : 'walk';
     if (next !== gait) {
       gait = next;
       idleFor = 0;
@@ -237,18 +236,21 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
     character.applyPose(out.pose);
   }
 
-  // Position is the base of the capsule in world metres. Yaw is radians from +Z.
-  function teleport({ position, yaw: facing = yaw }) {
+  // Position is the base of the capsule in world metres. Yaw is radians from +Z. velocity (world m/s): the body keeps
+  // moving with it (B11: stepping off a rolling car runs on instead of stopping dead).
+  function teleport({ position, yaw: facing = yaw, velocity = null }) {
     if (!Array.isArray(position) || position.length !== 3 || !position.every(Number.isFinite) || !Number.isFinite(facing)) {
       throw new TypeError('teleport needs { position: [x, y, z], yaw } in world metres and radians');
     }
     before = [position[0], position[1] + HALF_HEIGHT + 0.012, position[2]];
-    lastVelocity = [0, 0, 0];
+    const carry = velocity?.length === 3 && velocity.every(Number.isFinite) ? [velocity[0], 0, velocity[2]] : null;
+    lastVelocity = carry ?? [0, 0, 0];
     const pose = { position: before };
     if (seated) seatedPose = pose;
     else {
       physics.suspendBody(handle);
-      physics.resumeBody(handle, pose);
+      if (carry) physics.resumeBody(handle, pose, carry);
+      else physics.resumeBody(handle, pose);
     }
     yaw = cameraYaw = facing;
     root.rotation.y = yaw;

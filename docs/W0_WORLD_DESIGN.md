@@ -234,19 +234,26 @@ The state map shows sightlines of up to 15 km: the Thornback peak over the basin
 | Far-field GPU memory | HIGH 96 MB, MEDIUM 64 MB, LOW 32 MB, MINIMAL 16 MB | Atlases mip-dropped by tier |
 | JS heap ceiling after a 20-minute roam | HIGH ≤ 1 GB, MINIMAL ≤ 600 MB | Checked in every section gate |
 
-## A12. Phase 2 (running now)
+## A12. Phase 2
 
-1. **GameSystems `extensions/world-layout`.** It is standalone and model-agnostic, with no OpenCity vocabulary and no three.js in its core. It contains:
-   - schema `world-layout/1` with migrations;
-   - `world.json` and section manifests, with content hashes;
+1. **GameSystems `extensions/world-layout`: landed.** See GameSystems `docs/world_layout.md`. It is standalone, with no imports from other extensions and no three.js; the boundary test enforces both. It provides:
+   - schema `world-layout/1` with migrations (the unversioned v1 file migrates with the game's grid and seed);
    - geometry: polygons, ellipses, clusters and raster sampling;
-   - coordinates: tile and cell indexing, section ownership, the rebase controller and canonical/local conversion;
-   - per-tile seeds;
-   - validation: connectivity, slopes, lot access, coverage gaps and density counts;
-   - the generator interfaces.
-2. **The OpenCity legacy adapter.** Today's city runs through the kit with **no visible change**: identical coordinates, IDs, lane graph and spawns. `?world=legacy|solvarra` selects the layout. This is checked with fixed-camera screenshots, the C2 smoke and the 300 s loop on all tiers.
-3. **The editor and viewer**, a browser lab page. It loads `world-macro.v1.json` with layers for sections, districts, roads, rail and water. It lets you edit points and polygons, runs validation live, and exports JSON.
-4. **Then W2 = S1 as a complete city**, in parallel with vehicle M1, followed by sections in the order of §A3.
+   - the tile/cell grid, section ownership (every tile has exactly one owner) and per-tile seeds `tileSeed(worldSeed, section, i, j, stage)`;
+   - the floating origin (768 m step, 1536 m threshold) with rebase events;
+   - section manifests with per-section content hashes, portals `p:A-B:line[:n]` and the world index;
+   - validation: structure, connectivity, authored slopes, access and coverage. v1 passes with 0 errors and 20 warnings (slopes and access the generators owe). The validator found 2 duplicate POI ids and 5 unjoined road groups in v1; both were fixed in `tools/w0-make-v1.py`.
+   - Generator interfaces arrive with W2, where the first generator needs them.
+2. **The OpenCity adapter: landed** (`src/game/world/`). Today's city sits in the kit's frame with **no visible change**:
+   - Each legacy 96 m tile is exactly one kit tile; kit tile (0, 0) is centred on the origin.
+   - Every tile is owned by S1, in both worlds.
+   - The adapter is read-only (a test checks the generated city is byte-identical).
+   - The whole city lies inside one rebase threshold, so the origin stays at (0, 0). The adapter throws if a larger city ever crosses it without rebase consumers.
+   - `?world=legacy` is the default (a one-section layout spanning today's city). `?world=solvarra` loads the full-state layout as a separate chunk.
+   - `window.__opencity.world()` reports it in debug runs.
+   - Checks: `tests/world-adapter.test.js`, plus `scripts/w0-world-smoke.mjs`. On every tier the smoke compares the master build with this build (legacy and solvarra) using walk and drive input and fixed-camera pixel diffs.
+3. **The editor: landed** (GameSystems `extensions/world-layout/tools/editor.html?src=<layout url>`). It shows layers for land, water, districts, roads, rail, POIs, grid and portals, coloured by section or district. You can edit vertices and polygons or edit an item as JSON, with undo. Validation runs live (coverage optional), a sections table is shown, and Export writes the JSON.
+4. **Next: W2 = S1 as a complete city**, in parallel with vehicle M1, followed by sections in the order of §A3.
 
 ---
 

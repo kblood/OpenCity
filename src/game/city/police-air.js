@@ -84,7 +84,7 @@ export function createPoliceAir(scene, physics, origin, heading, time, requestSh
         alpha *= 1. - smoothstep(.70, 1., section.y);
         gl_FragColor = vec4(1., .89, .64, alpha);
       }`,
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, forceSinglePass: true,
   });
   const beam = new THREE.Mesh(beamGeometry, beamPaint);
   beam.frustumCulled = false;

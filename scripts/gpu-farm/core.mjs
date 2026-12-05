@@ -1,0 +1,510 @@
+// R3 GPU farm: the pure parts (allow-list, job queue, pinning, result paths, GPU yield). No I/O except the optional
+// state file the queue persists to, so tests/gpu-farm.test.js can cover everything here without a network or a GPU.
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+export const DEFAULT_PORT = 47710;
+export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
+export const MAX_STEPS = 4;
+export const RUNNER_STALE_MS = 90_000; // a claimed job whose runner is silent this long goes back to pending
+export const RUNNER_LIVE_MS = 30_000; // a runner heard from (claim poll or job heartbeat) this recently is live
+export const RUNNER_LOST_MS = 120_000; // silent this long: the broker alerts and gpu-run warns
+export const JOB_TTL_MS = 24 * 3600_000;
+// A client polls its job every second. A queued or running job whose client has been silent this long (killed, even
+// with taskkill /F where no handler runs) is cancelled, so its runner stops instead of working for nobody.
+export const CLIENT_STALE_MS = 120_000;
+
+// ---------------------------------------------------------------- repos
+// The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
+// the client writes its job records to (gitignored in that repo).
+export const REPOS = {
+  opencity: { name: 'OpenCity', results: ['test-results'], records: 'test-results/gpu-farm' },
+  gamesystems: { name: 'GameSystems', results: ['renders', 'tests/out'], records: 'tests/out/gpu-farm' },
+};
+export const repoInfo = repo => {
+  const info = REPOS[repo ?? 'opencity'];
+  if (!info) throw new Error(`unknown repo ${repo} (${Object.keys(REPOS).join(', ')})`);
+  return info;
+};
+/** The farm repo id for a git remote URL (`.../GameSystems.git` -> gamesystems), or null. */
+export function repoFromUrl(url) {
+  const name = String(url ?? '').trim().replace(/\/+$/, '').split(/[/:]/).pop().replace(/\.git$/i, '').toLowerCase();
+  return Object.keys(REPOS).find(id => REPOS[id].name.toLowerCase() === name) ?? null;
+}
+/** The clone URL of another farm repo next to `originUrl` (same host and owner), e.g. OpenCity's -> GameSystems'. */
+export const siblingUrl = (originUrl, repo) => String(originUrl).trim().replace(/[^/:]+?(\.git)?\/*$/i, `${repoInfo(repo).name}.git`);
+
+// ---------------------------------------------------------------- allow-list
+// A job step is argv, never a shell string. Only these shapes run on a runner:
+//   OpenCity:
+//     node scripts/<name>.mjs [args]      a repo script at the job's commit (not a wrapper, not *.local.mjs)
+//     npx vite build [args]               the build (vendor is restored by the runner, so no prebuild sync)
+//     npm run <name>                      only when package.json maps it to one of the two shapes above
+//   GameSystems:
+//     blender [--factory-startup] [-b] [file.blend] --python <scripts/...py | tools/blender/...py> [-- args]
+//                                         the runner always adds --factory-startup -b --python-exit-code 1
+const SCRIPT = /^scripts\/[A-Za-z0-9][\w.-]*\.mjs$/;
+const BLENDER_SCRIPT = /^(scripts|tools\/blender)\/([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.py$/;
+const BLEND_FILE = /^([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.blend$/;
+const BLENDER_FLAGS = new Set(['--factory-startup', '-b', '--background', '-noaudio']);
+const WRAPPERS = new Set(['scripts/with-build-lock.mjs', 'scripts/a7g-locked.mjs', 'scripts/gpu-run.mjs']);
+const SAFE_ARG = /^[\w@%+=:,./-]*$/;
+const ENV_KEY = /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)[A-Z0-9_]*$/;
+const ENV_BLOCK = new Set(['OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM', 'OPENCITY_GPU_FARM_URL',
+  'OPENCITY_GPU_FARM_SECRET', 'OPENCITY_GPU_FARM_CONFIG']);
+
+/** Why `arg` is refused, or null. Args are paths and flags: no parent dirs, no absolute paths, no shell syntax. */
+export function argProblem(arg) {
+  if (typeof arg !== 'string') return 'not a string';
+  if (arg.length > 300) return 'too long';
+  if (!SAFE_ARG.test(arg)) return `characters outside [\\w@%+=:,./-] in ${JSON.stringify(arg)}`;
+  if (arg.split(/[=,:]/).some(part => part.split('/').includes('..'))) return `parent directory in ${arg}`;
+  if (/(^|[=,])\//.test(arg) || /(^|[=,])[A-Za-z]:/.test(arg)) return `absolute path in ${arg}`;
+  return null;
+}
+
+/**
+ * Normalises one step's argv to a runnable shape, or throws with the reason. `pkgScripts` is package.json "scripts" (for
+ * `npm run`). Accepts `node`, `node.exe` or an absolute node path as argv[0] so a lane can pass process.execPath.
+ * Returns { kind: 'node'|'vite'|'blender', argv } where argv starts at the script (node, blender) or at `build` (vite);
+ * a blender step may also carry `blend`, the .blend file Blender opens first. `repo` picks the allowed shapes.
+ */
+export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
+  if (!Array.isArray(argv) || !argv.length) throw new Error('empty step');
+  repoInfo(repo);
+  const [head, ...rest] = argv;
+  const exe = String(head).replace(/\\/g, '/').split('/').pop().toLowerCase();
+  if (repo === 'gamesystems') {
+    if (exe !== 'blender' && exe !== 'blender.exe') {
+      throw new Error(`not allowed on the farm for GameSystems: ${argv.join(' ')} (blender ... --python scripts/<name>.py -- args)`);
+    }
+    return normalizeBlender(rest);
+  }
+  if (exe === 'node' || exe === 'node.exe') {
+    let [script, ...args] = rest;
+    script = String(script ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!SCRIPT.test(script)) throw new Error(`not an allowed script: ${script || '(none)'} (only scripts/<name>.mjs)`);
+    if (script.endsWith('.local.mjs')) throw new Error(`${script} is local-only`);
+    if (WRAPPERS.has(script)) throw new Error(`${script} is a lock wrapper; pass the command it wraps`);
+    if (script.startsWith('scripts/gpu-farm')) throw new Error('farm scripts cannot be jobs');
+    for (const arg of args) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+    return { kind: 'node', argv: [script, ...args] };
+  }
+  if ((exe === 'npx' || exe === 'npx.cmd') && rest[0] === 'vite' && rest[1] === 'build') {
+    const args = rest.slice(2);
+    for (const arg of args) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+    return { kind: 'vite', argv: ['build', ...args] };
+  }
+  if ((exe === 'npm' || exe === 'npm.cmd') && rest[0] === 'run' && rest.length === 2) {
+    const body = pkgScripts[rest[1]];
+    if (rest[1] === 'build') return { kind: 'vite', argv: ['build'] }; // prebuild's live sync needs sibling repos
+    if (typeof body !== 'string') throw new Error(`no package.json script ${rest[1]}`);
+    const words = body.trim().split(/\s+/);
+    if (words.some(word => /[;&|<>`$()]/.test(word))) throw new Error(`npm script ${rest[1]} is not a single command`);
+    return normalizeStep(words[0] === 'vite' ? ['npx', ...words] : words, {});
+  }
+  throw new Error(`not allowed on the farm: ${argv.join(' ')} (node scripts/<name>.mjs, npx vite build, npm run <script>)`);
+}
+
+/** Blender's args after the executable: a few harmless flags, an optional .blend, one --python script, then `--` args. */
+function normalizeBlender(words) {
+  const cut = words.indexOf('--');
+  const head = cut < 0 ? words : words.slice(0, cut);
+  const args = cut < 0 ? [] : words.slice(cut + 1);
+  let script = null;
+  let blend = null;
+  for (let i = 0; i < head.length; i += 1) {
+    const word = String(head[i]).replace(/\\/g, '/');
+    if (BLENDER_FLAGS.has(word)) continue;
+    if (word === '--python-exit-code') { i += 1; continue; }
+    if (word === '--python' || word === '-P') {
+      if (script) throw new Error('one --python script per step');
+      script = String(head[i + 1] ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+      i += 1;
+      continue;
+    }
+    if (word.startsWith('--python=')) {
+      if (script) throw new Error('one --python script per step');
+      script = word.slice(9).replace(/^\.\//, '');
+      continue;
+    }
+    const file = word.replace(/^\.\//, '');
+    if (!blend && BLEND_FILE.test(file)) { blend = file; continue; }
+    throw new Error(`blender option not allowed on the farm: ${head[i]} (only --factory-startup, -b, a .blend and --python)`);
+  }
+  if (!script || !BLENDER_SCRIPT.test(script)) {
+    throw new Error(`not an allowed Blender script: ${script || '(none)'} (scripts/**/<name>.py or tools/blender/**/<name>.py)`);
+  }
+  for (const arg of args) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+  return blend ? { kind: 'blender', argv: [script, ...args], blend } : { kind: 'blender', argv: [script, ...args] };
+}
+
+/** The command line a normalised step stands for (what normalizeStep accepts again). */
+export function stepArgv(step) {
+  if (!step?.argv) return step;
+  if (step.kind === 'vite') return ['npx', 'vite', ...step.argv];
+  if (step.kind === 'blender') {
+    const [script, ...args] = step.argv;
+    return ['blender', ...(step.blend ? [step.blend] : []), '--python', script, '--', ...args];
+  }
+  return ['node', ...step.argv];
+}
+
+/** Splits argv on `&&` tokens into steps; unwraps a leading lock wrapper (`node scripts/with-build-lock.mjs -- ...`). */
+export function splitSteps(argv) {
+  const steps = [[]];
+  for (const word of argv) {
+    if (word === '&&') steps.push([]);
+    else steps.at(-1).push(word);
+  }
+  return steps.filter(step => step.length).map(step => {
+    const script = String(step[1] ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+    if (/node(\.exe)?$/i.test(step[0]) && WRAPPERS.has(script)) {
+      const split = step.indexOf('--');
+      return split >= 0 ? step.slice(split + 1) : step;
+    }
+    return step;
+  });
+}
+
+/** Validates a job's steps (argv arrays, or already-normalised steps). Returns the normalised steps or throws. */
+export function validateSteps(steps, pkgScripts, repo = 'opencity') {
+  if (!Array.isArray(steps) || !steps.length) throw new Error('no steps');
+  if (steps.length > MAX_STEPS) throw new Error(`at most ${MAX_STEPS} steps per job`);
+  return steps.map(step => normalizeStep(stepArgv(step), pkgScripts, repo));
+}
+
+/** Keeps only env vars a job may set on a runner (OPENCITY_* and a few lane prefixes), with plain one-line values. */
+export function filterEnv(env = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(env)) {
+    if (!ENV_KEY.test(key) || ENV_BLOCK.has(key)) continue;
+    if (typeof value !== 'string' || value.length > 500 || /[\r\n\0]/.test(value)) continue;
+    out[key] = value;
+  }
+  return out;
+}
+
+export const isGitRef = ref => typeof ref === 'string' && /^(gpu\/[\w.-]+(\/[\w.-]+)*|[0-9a-f]{40})$/.test(ref) && !ref.includes('..');
+export const isSha = sha => typeof sha === 'string' && /^[0-9a-f]{40}$/.test(sha);
+
+/**
+ * The vendor a job ran on, as a runner reports it: vendor.lock.json's sha256, the commits it pins, where src/vendor came
+ * from ('lock', or 'lane' when the snapshot carried the lane's own src/vendor) and whether it was restored for this job.
+ * Anything else a runner sends is dropped.
+ */
+export function vendorInfo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const hex = value => (typeof value === 'string' && /^[0-9a-f]{40}$|^[0-9a-f]{64}$/.test(value) ? value : null);
+  return {
+    lockSha256: hex(raw.lockSha256),
+    gameSystems: hex(raw.gameSystems),
+    creatureKit: hex(raw.creatureKit),
+    characterCreator: hex(raw.characterCreator),
+    srcVendor: ['lock', 'lane'].includes(raw.srcVendor) ? raw.srcVendor : null,
+    restored: typeof raw.restored === 'boolean' ? raw.restored : null,
+  };
+}
+
+// ---------------------------------------------------------------- result paths
+/**
+ * A result path from a runner, made safe to write under the lane's checkout: POSIX, no `..`, and under one of the
+ * repo's result roots (OpenCity: test-results/; GameSystems: renders/ and tests/out/).
+ */
+export function safeResultPath(rel, repo = 'opencity') {
+  if (typeof rel !== 'string' || !rel || rel.length > 400) return null;
+  const clean = rel.replace(/\\/g, '/');
+  if (clean.startsWith('/') || /^[A-Za-z]:/.test(clean)) return null;
+  const parts = clean.split('/');
+  if (parts.some(part => part === '..' || part === '.' || part === '' || /[\0<>:"|?*]/.test(part))) return null;
+  const roots = REPOS[repo ?? 'opencity']?.results ?? [];
+  if (!roots.some(root => clean.startsWith(`${root}/`))) return null;
+  return clean;
+}
+
+// ---------------------------------------------------------------- GPU matching and yield
+const squash = text => String(text ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+/** `gpu-class=5090` matches "NVIDIA GeForce RTX 5090"; `3080ti` matches "... RTX 3080 Ti". */
+export const gpuMatches = (gpuName, gpuClass) => !gpuClass || squash(gpuName).includes(squash(gpuClass));
+
+// Quality tiers, lightest first. A runner whose config sets `maxTier` only takes jobs up to that tier: Mint's renderer
+// crashed on W0's HIGH run (three back-to-back HIGH page loads in one tab, 15 GB of RAM), so Mint runs MEDIUM at most.
+export const TIERS = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH'];
+const tierRank = name => TIERS.indexOf(String(name ?? '').toUpperCase());
+export const tierName = name => TIERS[tierRank(name)] ?? null;
+
+/**
+ * The heaviest tier a job's steps ask for, from `--tier=`, `--tiers=a,b` or `--quality=` arguments; or `declared` (gpu-run
+ * --tier=) when that is heavier; null when nothing names a tier (the job is then not routed by tier).
+ */
+export function jobTier(steps = [], declared = null) {
+  let rank = tierRank(declared);
+  for (const step of steps) {
+    for (const arg of Array.isArray(step) ? step : step?.argv ?? []) {
+      const match = /^--(?:tiers?|quality)=(.+)$/i.exec(String(arg));
+      if (match) for (const name of match[1].split(',')) rank = Math.max(rank, tierRank(name.trim()));
+    }
+  }
+  return TIERS[rank] ?? null;
+}
+
+/** Jobs that may open a browser: every node script step (smokes, captures, benches). Vite builds and Blender do not. */
+export const needsBrowser = job => (job?.steps ?? []).some(step => (Array.isArray(step) ? 'node' : step.kind ?? 'node') === 'node');
+
+/** MemAvailable and used swap, in MB, from /proc/meminfo text; null fields when a line is missing. */
+export function parseMeminfo(text = '') {
+  const kb = name => { const match = new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text); return match ? Number(match[1]) : null; };
+  const [available, swapTotal, swapFree] = [kb('MemAvailable'), kb('SwapTotal'), kb('SwapFree')];
+  return {
+    availableMb: available === null ? null : Math.round(available / 1024),
+    swapUsedMb: swapTotal === null || swapFree === null ? null : Math.round((swapTotal - swapFree) / 1024),
+  };
+}
+
+/**
+ * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
+ * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
+ * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ */
+export function chromeWrapper(chrome, chromeArgs = []) {
+  const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
+  const lists = new Map([['--enable-features', []], ['--disable-features', []]]);
+  const plain = [];
+  for (const arg of chromeArgs.map(String)) {
+    const at = arg.indexOf('=');
+    const flag = at > 0 ? arg.slice(0, at) : arg;
+    if (at > 0 && lists.has(flag)) lists.get(flag).push(...arg.slice(at + 1).split(',').filter(Boolean));
+    else plain.push(arg);
+  }
+  const lines = ['#!/bin/sh'];
+  const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
+  if (merged.length) {
+    for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
+    lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
+    for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    lines.push('  esac', '  set -- "$@" "$a"', 'done');
+    for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
+  }
+  lines.push(`exec ${[chrome, ...plain].map(quote).join(' ')} "$@"`);
+  return `${lines.join('\n')}\n`;
+}
+
+/** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
+export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
+
+/** The WebGL renderer strings the smokes logged ("renderer":"ANGLE (...)"), deduplicated. What Chrome really drew on. */
+export function renderersIn(logText = '') {
+  return [...new Set([...String(logText).matchAll(/"renderer"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(match => match[1]))];
+}
+
+/**
+ * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, ...)
+ * with each renderer; null when it cannot tell (no renderer logged, or a label without a model number).
+ */
+export function rendererMismatch(gpuLabel, renderers) {
+  const model = /\b(\d{4})\b/.exec(gpuLabel ?? '')?.[1];
+  if (!model || !renderers.length) return null;
+  const off = renderers.filter(renderer => !renderer.includes(model));
+  return off.length ? off : null;
+}
+
+/**
+ * Should an idle runner leave the GPU alone? `apps` is nvidia-smi compute apps [{ pid, mb }], `util` the GPU utilisation
+ * in percent. Another program (the Mint TTS job) holding VRAM or keeping the GPU busy means yield.
+ */
+export function shouldYield({ apps = [], util = 0, ownPids = new Set() }, { yieldVramMb = 1500, yieldUtil = 40 } = {}) {
+  const foreign = apps.filter(app => !ownPids.has(app.pid)).reduce((sum, app) => sum + (Number.isFinite(app.mb) ? app.mb : 0), 0);
+  if (foreign >= yieldVramMb) return `another process holds ${foreign} MB VRAM`;
+  if (util >= yieldUtil) return `GPU busy at ${util}%`;
+  return null;
+}
+
+/** Parses `nvidia-smi --query-compute-apps=pid,used_memory --format=csv,noheader,nounits`. "[N/A]" memory counts as 0. */
+export function parseComputeApps(text) {
+  return String(text ?? '').split(/\r?\n/).map(line => line.split(',').map(cell => cell.trim())).filter(cells => /^\d+$/.test(cells[0]))
+    .map(([pid, mb]) => ({ pid: Number(pid), mb: /^\d+$/.test(mb ?? '') ? Number(mb) : 0 }));
+}
+
+// ---------------------------------------------------------------- queue
+/**
+ * The broker's job table. Jobs: pending -> claimed -> done|failed, or pending -> cancelled, or `local` (a run the client
+ * did on its own GPU, recorded so --same-machine-as can point at it). Claims are fenced by a random token.
+ */
+export class JobQueue {
+  constructor({ file, now = () => Date.now() } = {}) {
+    this.file = file;
+    this.now = now;
+    this.jobs = new Map();
+    this.runners = new Map();
+    if (file && existsSync(file)) {
+      try {
+        const state = JSON.parse(readFileSync(file, 'utf8'));
+        for (const job of state.jobs ?? []) this.jobs.set(job.id, job);
+        // Known runners survive a restart too, so one that never comes back is still noticed (staleRunners).
+        for (const runner of state.runners ?? []) if (runner?.machine) this.runners.set(runner.machine, runner);
+      } catch { /* a torn state file only loses history */ }
+    }
+    // After a broker restart every live client gets a full grace period to poll again.
+    for (const job of this.jobs.values()) if (['pending', 'claimed'].includes(job.status)) job.clientSeen = this.now();
+  }
+
+  save() {
+    if (!this.file) return;
+    mkdirSync(dirname(this.file), { recursive: true });
+    const temp = `${this.file}.${process.pid}.tmp`;
+    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()], runners: [...this.runners.values()] }));
+    renameSync(temp, this.file);
+  }
+
+  /** Resolves `sameMachineAs` to a machine pin. Throws when the referenced job is unknown or has no machine yet. */
+  resolvePin(spec) {
+    if (!spec.sameMachineAs) return spec.machine ?? null;
+    const other = this.jobs.get(spec.sameMachineAs);
+    if (!other?.ranOn) throw new Error(`--same-machine-as=${spec.sameMachineAs}: that job has not run anywhere yet`);
+    if (spec.machine && spec.machine.toLowerCase() !== other.ranOn.toLowerCase()) throw new Error('machine and same-machine-as disagree');
+    return other.ranOn;
+  }
+
+  add(spec) {
+    const id = spec.id ?? `j${this.now().toString(36)}${randomUUID().slice(0, 6)}`;
+    // A client retrying a submit whose response was lost gets the job it already made, never a second one.
+    const known = this.jobs.get(id);
+    if (known) {
+      if ((known.ref ?? null) !== (spec.ref ?? null) || (known.sha ?? null) !== (spec.sha ?? null)) throw new Error(`job ${id} already exists`);
+      return known;
+    }
+    const job = {
+      id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
+      ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
+      machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
+      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null,
+    };
+    if (job.status === 'pending') {
+      if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
+      job.steps = validateSteps(job.steps, {}, job.repo);
+      job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
+    }
+    this.jobs.set(id, job);
+    this.save();
+    return job;
+  }
+
+  eligible(job, runner) {
+    if (job.status !== 'pending') return false;
+    if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
+    if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
+    if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
+    // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
+    if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
+    return gpuMatches(runner.gpu, job.gpuClass);
+  }
+
+  /** Atomic within the broker process: the first eligible pending job (oldest first) becomes claimed by `runner`. */
+  claim(runner) {
+    this.seen(runner);
+    if (runner.yielding) return null;
+    const job = [...this.jobs.values()].filter(candidate => this.eligible(candidate, runner)).sort((a, b) => a.created - b.created)[0];
+    if (!job) return null;
+    Object.assign(job, { status: 'claimed', claimedBy: runner.machine, ranOn: runner.machine, gpu: runner.gpu,
+      driver: runner.driver ?? null, token: randomUUID(), claimedAt: this.now(), lastBeat: this.now() });
+    job.attempts += 1;
+    this.save();
+    return job;
+  }
+
+  /** The job, if `token` is its current claim. */
+  owned(id, token) {
+    const job = this.jobs.get(id);
+    return job && job.status === 'claimed' && token && job.token === token ? job : null;
+  }
+
+  beat(id, token) {
+    const job = this.owned(id, token);
+    if (job) {
+      job.lastBeat = this.now();
+      // A runner busy with a long job does not ask for work, so its job's heartbeat is what keeps it live. Without
+      // this the 5090 dropped off /runners during a 10-minute bench and gpu-run said "no matching runner is live".
+      const runner = this.runners.get(job.claimedBy);
+      if (runner) Object.assign(runner, { lastSeen: this.now(), busy: job.id });
+      else this.runners.set(job.claimedBy, { machine: job.claimedBy, gpu: job.gpu, driver: job.driver, busy: job.id, lastSeen: this.now() });
+    }
+    return job;
+  }
+
+  finish(id, token, result) {
+    const job = this.owned(id, token);
+    if (!job) return null;
+    Object.assign(job, { status: result.exitCode === 0 ? 'done' : 'failed', finished: this.now(), exitCode: result.exitCode,
+      files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null, vendor: vendorInfo(result.vendor) });
+    this.save();
+    return job;
+  }
+
+  /**
+   * Cancels a job while nobody has claimed it; with `running`, a claimed job too (its claim token is voided, so the
+   * runner's next write gets 409 and it stops the step). Returns true when the job is now cancelled.
+   */
+  cancel(id, { running = false, reason = null } = {}) {
+    const job = this.jobs.get(id);
+    if (!job || !(job.status === 'pending' || (running && job.status === 'claimed'))) return job?.status === 'cancelled';
+    Object.assign(job, { status: 'cancelled', finished: this.now(), token: null, exitCode: job.exitCode ?? 130,
+      error: reason ?? (job.status === 'claimed' ? 'cancelled by its client while running' : null) });
+    this.save();
+    return true;
+  }
+
+  /** A client poll: keeps its queued or running job alive. */
+  touch(id) {
+    const job = this.jobs.get(id);
+    if (job) job.clientSeen = this.now();
+    return job;
+  }
+
+  seen(runner) {
+    this.runners.set(runner.machine, { ...runner, lastSeen: this.now() });
+  }
+
+  /** Runners that asked for work, or heartbeat a job (`busy`: its id), in the last 30 s. */
+  liveRunners() {
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < RUNNER_LIVE_MS);
+  }
+
+  /** Runners not heard from for `ms` (default 2 min): stopped, crashed, rebooted or cut off. Forgotten after a week. */
+  staleRunners(ms = RUNNER_LOST_MS) {
+    for (const [machine, runner] of this.runners) if (this.now() - runner.lastSeen > 7 * 24 * 3600_000) this.runners.delete(machine);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen > ms)
+      .map(runner => ({ machine: runner.machine, gpu: runner.gpu, lastSeen: runner.lastSeen, silentS: Math.round((this.now() - runner.lastSeen) / 1000) }));
+  }
+
+  /** Requeues claims whose runner went quiet (twice at most), and forgets finished jobs after a day. */
+  reap() {
+    let changed = false;
+    for (const job of this.jobs.values()) {
+      if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
+        this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });
+        changed = true;
+        continue;
+      }
+      if (job.status === 'claimed' && this.now() - job.lastBeat > RUNNER_STALE_MS) {
+        Object.assign(job, job.attempts >= 2 ? { status: 'failed', error: `runner ${job.claimedBy} went silent`, exitCode: 1, finished: this.now() }
+          : { status: 'pending', token: null, claimedBy: null, ranOn: null });
+        changed = true;
+      }
+      if (['done', 'failed', 'cancelled', 'local'].includes(job.status) && this.now() - (job.finished ?? job.created) > JOB_TTL_MS) {
+        this.jobs.delete(job.id);
+        changed = true;
+      }
+    }
+    if (changed) this.save();
+    return changed;
+  }
+
+  /** The job as a client may see it (no claim token). */
+  view(job) {
+    if (!job) return null;
+    const { token: _token, ...rest } = job;
+    return rest;
+  }
+}

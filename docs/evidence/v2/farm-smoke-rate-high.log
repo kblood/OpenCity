@@ -1,0 +1,52 @@
+[farm] HIGH: not on Mint2026 (max MEDIUM)
+[farm] job jmxamwy919151 queued: gpu/tree/jmxamwy919151 @ f24a2edcaa
+[farm] jmxamwy919151 claimed by DESKTOP-N09QOSU (NVIDIA GeForce RTX 5090)
+[farm DESKTOP-N09QOSU] job jmxamwy919151 for lane tree: OpenCity gpu/tree/jmxamwy919151 @ f24a2edcaa on NVIDIA GeForce RTX 5090 (driver 621.47)
+[farm DESKTOP-N09QOSU] $ git fetch --no-tags --quiet origin refs/heads/gpu/tree/jmxamwy919151
+[farm DESKTOP-N09QOSU] $ C:\Program Files\nodejs\node.exe tools/fetch-vendor.mjs --cache C:\Users\Caldor\.opencity\gpu-farm\vendor-cache
+fetch-vendor: fetching https://github.com/kblood/GameSystems.git at d1bafd6 (extensions, export/vehicles)
+fetch-vendor: https://github.com/kblood/CharacterCreator.git already at dc664c0
+fetch-vendor: character-cc snapshot: 63 files from CharacterCreator dc664c0
+locked host: 10 file(s) changed
+locked adapters: 1 file(s) changed
+locked avatar: 27 file(s) changed
+locked character-cc: 12 file(s) changed
+locked humanoid: 12 file(s) changed
+locked audio: 7 file(s) changed
+locked ai: 12 file(s) changed
+locked hitreact: 7 file(s) changed
+locked vehicle: 9 file(s) changed
+locked vehicle-dynamics: 8 file(s) changed
+locked vehicle-damage: 9 file(s) changed
+locked checkpoint: 3 file(s) changed
+locked gore: 12 file(s) changed
+locked fire-fx: 6 file(s) changed
+locked thermal: 8 file(s) changed
+locked pools: 5 file(s) changed
+locked smoke: 1 file(s) changed
+locked flow: 1 file(s) changed
+locked anim-graph: 20 file(s) changed
+locked melee: 5 file(s) changed
+locked static-instances: 1 file(s) changed
+locked smashables: 1 file(s) changed
+locked police-response: 3 file(s) changed
+locked weather: 9 file(s) changed
+locked perception: 4 file(s) changed
+locked social: 7 file(s) changed
+locked barks: 6 file(s) changed
+locked weapon-pose: 5 file(s) changed
+locked Vehicle sidecars: 15 file(s) changed
+locked Contracts character modules: 22 file(s) changed
+locked: 248 differences across 28 extensions, vehicle assets and Contracts. Imports: adapters, ai, anim-graph, audio, avatar, barks, character-cc, checkpoint, fire-fx, flow, gore, hitreact, host, humanoid, melee, perception, police-response, pools, smashables, smoke, social, static-instances, thermal, vehicle, vehicle-damage, vehicle-dynamics, weapon-pose, weather.
+fetch-vendor: src/vendor, public/vehicle-assets and public/avatar-assets match vendor.lock.json (GameSystems d1bafd6)
+[farm DESKTOP-N09QOSU] waiting for the build lock at C:\LLM\gpu-farm\OpenCity
+[farm DESKTOP-N09QOSU] build lock held
+[farm DESKTOP-N09QOSU] $ node scripts/v2-social-smoke.mjs --port=5747 --only=rate --tiers=HIGH,MINIMAL
+rate HIGH: social 5.18 Hz (target 10), fps 18.9, jobs {"population":{"hz":1.99,"msPerCall":0.42},"pedestrians":{"hz":9.97,"msPerCall":0.396},"traffic":{"hz":8.57,"msPerCall":0.416},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":1,"msPerCall":0},"parked-cars":{"hz":5.58,"msPerCall":0.039},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":5.18,"msPerCall":0.415}}
+FAIL HIGH: the social job keeps its rate while playing (5.18 of 10 Hz)
+rate MINIMAL: social 4.2 Hz (target 5), fps 15.4, jobs {"population":{"hz":2,"msPerCall":0.14},"pedestrians":{"hz":4.2,"msPerCall":0.205},"traffic":{"hz":4.6,"msPerCall":0.209},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":0,"msPerCall":0},"parked-cars":{"hz":4.4,"msPerCall":0.023},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":4.2,"msPerCall":0.281}}
+PASS MINIMAL: the social job keeps its rate while playing (4.2 of 5 Hz)
+checks 1/2, errors 0, lock 20s -> C:\LLM\gpu-farm\work\test-results\v2/report.json
+[farm DESKTOP-N09QOSU] exit 1 after 28 s, 1 result files
+[farm] jmxamwy919151 finished on DESKTOP-N09QOSU: exit 1
+[farm] job jmxamwy919151 ran on DESKTOP-N09QOSU (NVIDIA GeForce RTX 5090): exit 1; 1 result files copied; record test-results/gpu-farm/jmxamwy919151.json

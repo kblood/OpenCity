@@ -209,8 +209,9 @@ export function mountShops({ parent, locations, vehicles, combat, life, host, wa
     },
     get prompt() {
       const place = nearby();
-      if (place === 'garage') return `${key()} · Repair / Respray · ${names.garage}`;
-      return place ? `${key()} · ${names[place]}` : '';
+      if (!place) return '';
+      const verb = { garage: 'Repair or respray', atm: 'Use ATM', home: 'Garage' }[place] ?? 'Shop';
+      return `${key()} · ${verb} · ${names[place]}`;
     },
     action(code) {
       if (code !== 'KeyJ') return false;

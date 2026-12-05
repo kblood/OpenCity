@@ -6,6 +6,7 @@ export const actions = {
   KeyN: 'Kick', Comma: 'Sidestep / previous radio station', KeyI: 'Pistol-whip', Period: 'Switch melee target / next radio station', Digit3: 'Fists',
   KeyO: 'Phone', KeyJ: 'Mission / shop / safehouse',
   KeyV: 'Crash replay', KeyZ: 'Photo mode',
+  Digit4: 'Greet / call out', Digit5: 'Compliment', Digit6: 'Insult / yell',
 };
 
 const storageKey = 'opencity.settings';

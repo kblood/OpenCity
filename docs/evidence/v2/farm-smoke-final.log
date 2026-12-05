@@ -1,0 +1,25 @@
+[farm] submit failed: fetch failed
+[lock] held, running: node scripts/v2-social-smoke.mjs --port=5747
+PASS HIGH: every verb reached a faced person and got an outcome
+PASS HIGH: the player's line and a reply were barked and captioned
+rate HIGH: social 3.85 Hz (target 10), fps 7.9, jobs {"population":{"hz":1.65,"msPerCall":0.156},"pedestrians":{"hz":5.87,"msPerCall":5.472},"traffic":{"hz":4.58,"msPerCall":3.488},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":0.92,"msPerCall":0.02},"parked-cars":{"hz":3.85,"msPerCall":0.052},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":3.85,"msPerCall":0.776}}
+FAIL HIGH: the social job keeps its rate while playing (3.85 of 10 Hz)
+PASS conversation: smalltalk lines overheard (captioned)
+PASS conversation: lingering got "mind your business"
+PASS conversation: lingering longer broke it up (leave or confront)
+PASS follow: the walker grew uneasy (suspicious remark, faster walk)
+PASS follow: the walker reacted (confront, flee or call the police)
+PASS follow: the reaction was said out loud
+PASS car yell: every key yelled from the car
+PASS car yell: a pedestrian or driver within range answered
+PASS armed walk: a weapon was drawn
+PASS armed walk: people reacted to the weapon (comments, stepping aside, fleeing)
+PASS unarmed walk: nobody panicked at an unarmed stranger
+PASS gunfire: panic barks
+PASS gunfire: a witness called the police (bark at the report)
+PASS MEDIUM: every verb reached a faced person and got an outcome
+PASS MEDIUM: the player's line and a reply were barked and captioned
+rate MEDIUM: social 7.76 Hz (target 8), fps 49.7, jobs {"population":{"hz":2.19,"msPerCall":0.155},"pedestrians":{"hz":14.92,"msPerCall":0.535},"traffic":{"hz":13.92,"msPerCall":0.633},"wanted":{"hz":0,"msPerCall":0},"crime":{"hz":0.99,"msPerCall":0},"parked-cars":{"hz":9.55,"msPerCall":0.081},"emergency":{"hz":0,"msPerCall":0},"social":{"hz":7.76,"msPerCall":0.344}}
+PASS MEDIUM: the social job keeps its rate while playing (7.76 of 8 Hz)
+PASS LOW: every verb reached a faced person and got an outcome
+PASS LOW: the player's line and a reply were barked and captioned

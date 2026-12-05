@@ -1,15 +1,36 @@
 import { createSound } from './mixer.js';
 import { createScanner } from './scanner.js';
 import { createRadio } from './radio.js';
+import { createEnvironmentTracker, PROBE_RANGE } from '../../vendor/extensions/gunshot-audio/environment.js';
 
 const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
 const distance = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 const trafficCaps = { HIGH: 4, MEDIUM: 2, LOW: 1, MINIMAL: 0 };
 const jetCaps = { HIGH: 2, MEDIUM: 2, LOW: 1, MINIMAL: 1 };
+// S1: one environment probe ray per interval (seconds); five rays (+x, +z, -x, -z, up) make one reading of the space.
+const probeEvery = { HIGH: .2, MEDIUM: .2, LOW: .3, MINIMAL: .4 };
+const probeDirections = [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, 1, 0]];
 
-export function createCitySound({ host, city, player, blocked, trace }) {
+export function createCitySound({ host, city, player, blocked, probe, trace }) {
   const audio = createSound({ blocked, trace });
+  // S1: gunshot tails follow the space around the listener: street canyon, open ground or a room.
+  const space = createEnvironmentTracker({ hold: 2 });
+  const reading = { walls: [null, null, null, null], ceiling: null };
+  let probeIndex = 0, nextProbe = 0, probes = 0;
+  function probeSpace(now, origin) {
+    if (!probe || now < nextProbe) return;
+    nextProbe = now + probeEvery[tier];
+    const [dx, dy, dz] = probeDirections[probeIndex];
+    const range = dy ? 30 : PROBE_RANGE;
+    const from = [origin[0], origin[1] + 1.6, origin[2]];
+    const fraction = probe(from, [from[0] + dx * range, from[1] + dy * range, from[2] + dz * range]);
+    probes++;
+    const hit = Number.isFinite(fraction) ? fraction * range : null;
+    if (dy) reading.ceiling = hit; else reading.walls[probeIndex] = hit;
+    probeIndex = (probeIndex + 1) % probeDirections.length;
+    if (probeIndex === 0) audio.setEnvironment(space.update(reading));
+  }
   // ?radio=off keeps the radio out of a build, for A/B frame-time runs.
   const radio = createRadio({ audio, manifestURL: () => new URL('audio/radio/stations.json', document.baseURI).href,
     enabled: !new URLSearchParams(globalThis.location?.search).has('radio', 'off') });
@@ -28,6 +49,8 @@ export function createCitySound({ host, city, player, blocked, trace }) {
   }
   const off = [
     createScanner(audio, host),
+    // S1: NPC and police gunfire goes through the same layered gunshots as the player's.
+    host.on('npc:gunfire', ({ position, sound }) => { if (position) audio.gunshot({ sound: sound ?? 'pistol', position }); }),
     host.on('police:spiked', ({ position }) => audio.play('contact_metal_light',
       { position, bus: 'vehicles', gain: .52, priority: 8, minGap: .12 })),
     host.on('vehicle:impact', ({ id, other, point, impulse, speed, surface }) => {
@@ -163,6 +186,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
     nextMix = now + .045;
     const matrix = camera.matrixWorld.elements;
     listener = drive?.position ?? [matrix[12], matrix[13], matrix[14]];
+    probeSpace(now, drive?.position ?? player.getPose().position);
     audio.setListener(listener, [-matrix[8], -matrix[9], -matrix[10]], [matrix[4], matrix[5], matrix[6]]);
     if (drive?.rpm > 0 && !drive.destroyed) {
       if (previousCar === drive.id && drive.gear > 0 && previousGear > 0 && drive.gear !== previousGear) shiftUntil = now + .12;
@@ -243,7 +267,7 @@ export function createCitySound({ host, city, player, blocked, trace }) {
       mixUpdates++;
       mixMs += performance.now() - start;
     },
-    stats: () => ({ ...audio.stats(), mixUpdates, mixMs, radio: radio.stats() }),
+    stats: () => ({ ...audio.stats(), mixUpdates, mixMs, radio: radio.stats(), space: { ...space.current, probes } }),
     dispose() { for (const unsubscribe of off) unsubscribe(); radio.dispose(); audio.dispose(); },
   };
 }

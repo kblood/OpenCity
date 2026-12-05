@@ -7,6 +7,7 @@ import { forgetOccupants, noteOccupant, occupantRole } from '../people/occupants
 import { trafficModel, trafficPaint, trafficRear, vehicleModel } from '../vehicles/catalog.js';
 import { visualLOD } from '../vehicles/parking.js';
 import { serviceRole } from '../emergency/config.js';
+import { signalPoles } from '../props/layout.js';
 
 const LAMP = { red: new THREE.Color('#f34438'), green: new THREE.Color('#40ef75'), left: new THREE.Color('#c6e949') };
 const BODY_LIMIT = { HIGH: 4, MEDIUM: 3, LOW: 2, MINIMAL: 1 };
@@ -15,7 +16,6 @@ const PROXY_CAPACITY = 80;
 const POSE_DISTANCE = { HIGH: 28, MEDIUM: 22, LOW: 16, MINIMAL: 12 };
 const mask = new THREE.Object3D();
 const dummy = new THREE.Object3D();
-const signalDirections = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const lerp = THREE.MathUtils.lerp;
 
 function renderPose(car, samples, time) {
@@ -129,7 +129,9 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   const poles = instance(scene, 'Traffic signal poles', new THREE.BoxGeometry(0.115, 3.1, 0.115), hardware, capacity);
   const heads = instance(scene, 'Traffic signal housings', new THREE.BoxGeometry(0.28, 0.49, 0.15), hardware, capacity);
   const lamps = instance(scene, 'Traffic signal faces', new THREE.BoxGeometry(0.17, 0.17, 0.04), bulbs, capacity);
-  const beacons = instance(scene, 'Police light bars', new THREE.BoxGeometry(0.41, 0.1, 0.2), bulbs, 40);
+  // Its own material: the bars get per-instance colours only once a police car shows up, and a material shared between an
+  // InstancedMesh with colours and one without makes three re-pick its shader program twice per frame.
+  const beacons = instance(scene, 'Police light bars', new THREE.BoxGeometry(0.41, 0.1, 0.2), bulbs.clone(), 40);
   const red = new THREE.Color('#fa343d'), blue = new THREE.Color('#3b72ff');
   const proxyHeads = instance(scene, 'Distant driver heads', new THREE.BoxGeometry(0.18, 0.23, 0.19), people, PROXY_CAPACITY);
   const proxyBodies = instance(scene, 'Distant driver bodies', new THREE.BoxGeometry(0.33, 0.4, 0.22), people, PROXY_CAPACITY);
@@ -138,6 +140,11 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
   // Instance colours from the start, so the programs never change when the first proxy is drawn (A7g).
   for (const mesh of [proxyHeads, proxyBodies, proxyHair]) mesh.setColorAt(0, new THREE.Color());
   const cachedSignals = { x: Infinity, z: Infinity, budget: 0, nearby: [], phases: new Map() };
+  const polesAt = new Map();
+  for (const pole of signalPoles(city)) {
+    if (!polesAt.has(pole.intersection)) polesAt.set(pole.intersection, []);
+    polesAt.get(pole.intersection).push(pole);
+  }
   const display = [];
   // Seats drawn per car at the last render (a seated driver, a driver pose or a distant proxy each count one); the browser sweep
   // compares it with the seats the car should have.
@@ -168,14 +175,11 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
     } else if (!signalsChanged(traffic)) return;
     cachedSignals.phases.clear();
     let count = 0;
-    const control = city.grid.roadWidth / 2 + 0.6;
     for (const item of cachedSignals.nearby) {
       const phase = traffic.phase(item.id);
       cachedSignals.phases.set(item.id, phase.green);
-      for (const [dx, dz] of signalDirections) {
-        const x = item.x - dx * control - dz * control;
-        const z = item.z - dz * control + dx * control;
-        const yaw = Math.atan2(-dx, -dz);
+      // The layout owns where the poles stand, so the picture and the physics city's colliders agree (P1).
+      for (const { x, z, dx, dz, yaw } of polesAt.get(item.id) ?? []) {
         const horizontal = dx ? 'x' : 'z';
         const color = phase.green === horizontal ? 'green' : phase.green === `${horizontal}:${dx + dz}` ? 'left' : 'red';
         place(poles, count, x, 1.65, z, yaw);
@@ -297,6 +301,7 @@ export async function createLifeView({ scene, vehicles, city, assetsURL, signal 
       proxyHair.material.dispose();
       hardware.dispose();
       bulbs.dispose();
+      beacons.material.dispose();
       people.dispose();
     },
   };

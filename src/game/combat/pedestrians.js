@@ -56,6 +56,28 @@ const SIT = {
 };
 const HAIL = { rightUpperArm: bend(-2.2), rightLowerArm: bend(-0.25) };
 const CALL = { rightUpperArm: bend(-0.55), rightLowerArm: bend(-1.65) };
+// V2 social layer (src/game/social): head turn toward what the person looks at, a nod with their voice, a talking hand.
+const HEAD_TURN = new THREE.Quaternion(), HEAD_NOD = new THREE.Quaternion(), HEAD = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
+function socialPose(actor, now, dt) {
+  const s = actor.social, joints = actor.pose.joints;
+  let turn = 0;
+  if (s.look && s.lookUntil > now) {
+    const { x, z } = actor.root.position;
+    const toward = Math.atan2(s.look.x - x, s.look.z - z) - actor.root.rotation.y;
+    turn = THREE.MathUtils.clamp(Math.atan2(Math.sin(toward), Math.cos(toward)), -1.05, 1.05);
+  }
+  s.headYaw += (turn - s.headYaw) * Math.min(1, dt * 7);
+  const talk = s.talkUntil > now ? s.talk : 0;
+  if (Math.abs(s.headYaw) < 1e-3 && !talk) return;
+  HEAD.fromArray(joints.head ?? [0, 0, 0, 1]).multiply(HEAD_TURN.setFromAxisAngle(UP, s.headYaw))
+    .multiply(HEAD_NOD.setFromAxisAngle(RIGHT, -0.16 * talk));
+  joints.head = HEAD.toArray();
+  if (talk && actor.mode !== 'report' && actor.mode !== 'phone' && actor.mode !== 'cower') {
+    joints.rightUpperArm = bend(-0.32 - 0.16 * talk);
+    joints.rightLowerArm = bend(-1.05 - 0.35 * Math.sin(now * 3.1 + actor.agent.index));
+  }
+}
 
 class PedestrianRoot extends THREE.Group {
   updateMatrixWorld(force) {
@@ -199,7 +221,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const yaw = Math.atan2(edge.to.x - edge.from.x, edge.to.z - edge.from.z);
     Object.assign(actor.agent.intent, { velocity: { x: 0, z: 0 }, moving: false, speed: 0, face: yaw });
     Object.assign(actor, { edge, goal: edge.to, entry, yaw, health: 100, expired: false, deathAt: Infinity,
-      fleeUntil: 0, pace: 1.08 + 0.13 * (actor.agent.index % 3), activity: 'idle', activityUntil: 0, crossingWait: null, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
+      fleeUntil: 0, pace: 1.08 + 0.13 * (actor.agent.index % 3), social: null, activity: 'idle', activityUntil: 0, crossingWait: null, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
       sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null, riding: null,
@@ -519,7 +541,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       return false;
     }
     actor.mode = panic ? 'flee' : actor.crossing ? 'cross' : actor.reportUntil > now ? 'report' : 'wander';
-    const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace * (1 + 0.18 * rain);
+    const hurry = actor.social?.hurryUntil > now ? actor.social.hurry : 1;
+    const speed = panic ? 3.35 : actor.crossing ? 2.2 : actor.pace * hurry * (1 + 0.18 * rain);
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
     const next = stepSidewalk(position, keepWalkProgress(position, velocity, edge, speed), dt, edge);
@@ -770,6 +793,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (actor.mode === 'report' || actor.mode === 'phone') Object.assign(actor.pose.joints, CALL);
       if (actor.mode === 'sit') Object.assign(actor.pose.joints, SIT);
       if (actor.mode === 'hail') Object.assign(actor.pose.joints, HAIL);
+      if (actor.social) socialPose(actor, now, dt);
       actor.character.root.position.set(0, actor.mode === 'cower' ? -.29 : actor.mode === 'sit' ? -.39 : 0, 0);
       if (meleeLayer) actor.character.root.position.fromArray(actor.pose.root ?? [0, 0, 0]);
       actor.character.applyPose(actor.pose);
@@ -790,6 +814,9 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           if (!actor.guard || policeMelee()) continue;
           for (const action of actor.guard.intent.actions) {
             officerWeapons.action(actor, action, now);
+            // S1: police gunfire is heard through the same layered gunshots as the player's (sound/city.js).
+            if (action.type === 'fire' && action.origin) emit('npc:gunfire', { id: actor.id, source: 'police', sound: 'pistol',
+              position: [action.origin.x, action.origin.y, action.origin.z] });
             if (action.type !== 'fire' || Math.hypot(action.aim.x - action.target.x, action.aim.y - action.target.y,
               action.aim.z - action.target.z) > 1.45) continue;
             if (!blocked(action.origin, { ...context.observer, y: context.observer.y + 1.2 })) onDamagePlayer(8, 'police');
@@ -1271,6 +1298,75 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       scheduler.invalidate('pedestrians');
     },
     report(id, until) { const actor = byId.get(id); if (actor) actor.reportUntil = until; },
+    /** V2 social layer (src/game/social): who is near, and small nudges. Ids are slot ids; `generation` tells people apart. */
+    social: {
+      near(x, z, radius, out = []) {
+        return scheduler.spatial.query(x, z, radius, value => value.kind === 'pedestrian' && !value.agent.dead && !value.expired &&
+          !value.concealed, out);
+      },
+      get(id) { const actor = byId.get(id); return actor && !actor.agent.dead && !actor.expired ? actor : null; },
+      /** Stand still facing `face` for `seconds` (mode 'talk' gestures on the proxy); 0 seconds lets them walk on. */
+      hold(id, seconds, now, face = null, mode = 'talk') {
+        const actor = byId.get(id);
+        if (!actor || actor.guard || actor.scripted || actor.agent.dead || actor.fleeUntil > now || actor.fightUntil > now) return false;
+        actor.activity = mode;
+        actor.activityUntil = seconds > 0 ? now + seconds : 0;
+        if (face) {
+          const { x, z } = actor.agent.position;
+          actor.yaw = actor.root.rotation.y = actor.agent.intent.face = Math.atan2(face.x - x, face.z - z);
+        }
+        scheduler.invalidate('pedestrians');
+        return true;
+      },
+      look(id, point, until) {
+        const actor = byId.get(id);
+        if (!actor) return;
+        actor.social ??= { look: null, lookUntil: 0, headYaw: 0, talk: 0, talkUntil: 0, hurry: 1, hurryUntil: 0 };
+        actor.social.look = point && { x: point.x, z: point.z };
+        actor.social.lookUntil = until;
+      },
+      talk(id, level, until) {
+        const actor = byId.get(id);
+        if (!actor) return;
+        actor.social ??= { look: null, lookUntil: 0, headYaw: 0, talk: 0, talkUntil: 0, hurry: 1, hurryUntil: 0 };
+        actor.social.talk = level;
+        actor.social.talkUntil = until;
+      },
+      hurry(id, factor, until) {
+        const actor = byId.get(id);
+        if (!actor) return;
+        actor.social ??= { look: null, lookUntil: 0, headYaw: 0, talk: 0, talkUntil: 0, hurry: 1, hurryUntil: 0 };
+        actor.social.hurry = factor;
+        actor.social.hurryUntil = until;
+        actor.activityUntil = 0;
+      },
+      flee(id, from, now) {
+        const actor = byId.get(id);
+        if (!actor || actor.guard || actor.agent.dead) return false;
+        actor.activityUntil = 0;
+        flee(actor, makePoint(from.x, actor.agent.position.y, from.z), now);
+        return true;
+      },
+      cower(id, now, seconds = 4) {
+        const actor = byId.get(id);
+        if (!actor || actor.guard || actor.scripted || actor.agent.dead) return false;
+        actor.activity = actor.mode = 'cower';
+        actor.activityUntil = now + seconds;
+        actor.fleeUntil = 0;
+        scheduler.invalidate('pedestrians');
+        return true;
+      },
+      fight(id, now, seconds = 13) {
+        const actor = byId.get(id);
+        if (!actor || actor.guard || actor.scripted || actor.agent.dead) return false;
+        actor.activityUntil = 0;
+        actor.fleeUntil = 0;
+        actor.fightUntil = now + seconds;
+        actor.protected = true;
+        scheduler.invalidate('pedestrians');
+        return true;
+      },
+    },
     validWitness(id) { const actor = byId.get(id); return Boolean(actor && !actor.agent.dead && !actor.expired); },
     crossing(id) { return actors.some(actor => !actor.expired && !actor.agent.dead && actor.crossing === id); },
     hear(point, radius, now, type = 'gunshot') {

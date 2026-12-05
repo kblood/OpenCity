@@ -7,6 +7,7 @@ import { mountOutfitters } from './outfitters.js';
 import { buildStorefronts } from './storefronts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
+import { createPrompt } from '../../vendor/extensions/onboarding/index.js';
 import './style.css';
 
 const money = amount => '$' + amount.toLocaleString('en-US');
@@ -38,6 +39,7 @@ export function createMoneyHUD(parent) {
 export function createCityEconomy({ scene, camera, physics, city, vehicles, combat, life, host, wallet, hud, message, input, wake, pause, shopKey,
   renderer, player, look }) {
   const locations = economyLocations(city);
+  const promptView = createPrompt(hud.prompt); // "J · Use ATM · Quay Credit" drawn with a key cap
   const store = new THREE.Vector3(...locations.store);
   const spray = new THREE.Vector3(...locations.respray);
   const clerk = store.clone().add(new THREE.Vector3(0, 1.44, 0.85));
@@ -104,10 +106,13 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       root.add(mesh);
     }
   }
-  for (const { at, size, color } of storeParts) fixedBox(store.clone().add(new THREE.Vector3(...at)), size, color);
-  sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
+  // B10: a walk-in storefront (business/plaza.js) replaces the market kiosk when the city carries `replacedKiosks`
+  if (!city.replacedKiosks?.has('store')) {
+    for (const { at, size, color } of storeParts) fixedBox(store.clone().add(new THREE.Vector3(...at)), size, color);
+    sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
+  }
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
-  buildStorefronts({ box: fixedBox, sign, locations });
+  buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks });
   sign('POLICE STATION', stationSign, 2.7, 0.45);
   fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
   fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
@@ -241,7 +246,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
       }
       if (!running || combat.dead || arrestAt !== null) {
         if (mugging.target || bag.visible || action || tracking) clearEncounter();
-        if (hud.prompt.textContent) hud.prompt.textContent = '';
+        promptView.set(null);
         return false;
       }
       time += dt;
@@ -299,7 +304,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         }
         if (bag.visible) {
           bag.scale.y = 0.25 + 0.75 * storeResult.progress;
-          prompt = 'Clerk filling bag · ' + Math.round(storeResult.progress * 100) + '% · U to rush';
+          prompt = 'U · Hurry the clerk · bag ' + Math.round(storeResult.progress * 100) + '% full';
         }
 
         const held = mugging.target;
@@ -347,7 +352,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         }
         if (mugging.target) prompt = 'Hands up';
       } else if (mugging.target || bag.visible || tracking) clearEncounter();
-      if (hud.prompt.textContent !== prompt) hud.prompt.textContent = prompt;
+      promptView.set(prompt);
       return changed || bag.visible || Boolean(mugging.target);
     },
     dispose() {

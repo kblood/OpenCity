@@ -315,7 +315,7 @@ export function mountOutfitters({ parent, renderer, scene, player, look, locatio
     get prompt() {
       const place = shop ? null : nearby();
       if (!place) return '';
-      return life.wanted.stars ? `${SHOPS[place].name} · closed while you are wanted` : `${key()} · ${SHOPS[place].name}`;
+      return life.wanted.stars ? `${SHOPS[place].name} · closed while you are wanted` : `${key()} · ${place === 'barber' ? 'Get a haircut' : 'Try on clothes'} · ${SHOPS[place].name}`;
     },
     action(code) {
       if (code !== 'KeyJ' || shop) return false;

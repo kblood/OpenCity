@@ -594,3 +594,78 @@ Commit `3a11af4` (the candidate tree). All runs used the hardware GPU (`OPENCITY
 - One HIGH long run of ten had a 719 ms frame at 1.3 s, while activation was still running (`Leather` and `Paint` programs linked in-frame). A car or variant reached the screen before both the warm-up and the load gate. It did not happen again in 9 further runs, and the trace did not identify the variant.
 - Single 100–210 ms frames during the first seconds of activation: a few on the long drive, and the one in the HIGH 0★ run. They have no program or upload delta; they are main-thread time outside the frame sections (warm-up slices and asset decode).
 - To cut the GPU cost of the persistent lights, the spots could be culled to a fixed light count with a shader-side mask instead of intensity 0.
+
+## A7h · Warm-up stalls behind the loading screen
+
+### Where the early 100–210 ms frames came from
+
+A7g left two things: one 719 ms frame and a few 100–210 ms frames early in a session. The second kind was the activation warm-up itself. `perf.js` measures frame time as the difference between `requestAnimationFrame` timestamps, which lags a stall that sits between two callbacks. The A7h tools therefore also record the gap between the *starts* of consecutive frame callbacks (`startGapMs` in `scripts/a7g-hitch.mjs`) and a CPU profile of the run (`--cpu-profile`, read with `scripts/a7h-busy.mjs`, `a7h-chain.mjs` and `a7h-gaps.mjs`). A baseline profile of the first 10 s showed main-thread tasks of 50–150 ms outside the frame sections, all in `warmActivation`:
+
+- **First-use program waits in the `drawSliced` chunks** (50–150 ms each, about 400 ms in total per activation). three's `onFirstUse` calls `getProgramInfoLog`, which on ANGLE D3D11 blocks until the program is really linked, even after `compileAsync` reported it ready (`KHR_parallel_shader_compile`). Turning `checkShaderErrors` off only moves the wait to `useProgram` and the first draw, so that change was tried and dropped.
+- **Vehicle batch baking**: `vehicle-batches` `template()` and `warm()` merge the geometry on the CPU, 25–50 ms per model and LOD variant.
+- **One 55 ms `texSubImage2D`** upload.
+- About 170 ms of `compileAsync` JavaScript in all.
+
+None of these ran inside a frame callback, so none of them showed in the A7g frame histogram, but a player who started moving in the first seconds felt them as hitches.
+
+### The 719 ms frame
+
+It was one run of ten on HIGH in A7g. Its two programs, `Leather` and `Paint`, exist only in the car models (`aster_sedan`, `halden_suv`, `vireo_coupe` and their LODs; checked in the GLBs). So a car variant was first linked in a live frame, before the warm-up reached it and in spite of the load gate. The class of cause is the same as above, a first-draw ANGLE wait, but the exact path was not reproduced: the 24 candidate and 24 control runs of the protocol below did not show it again. With the gate (below) a player cannot reach the street before the warm-up has finished.
+
+### Fix
+
+The warm-up moves behind the loading screen. The entry button reads "Preparing graphics…" and stays disabled until `warmActivation` resolves, with a 90 s cap after which it opens anyway and the warm-up carries on in the background as before. While gated, the warm-up uses a faster pace (`PACE.gated` in `src/game/activation.js`: 30 ms slices, 2 ms pauses, 24 pending compiles, instead of 8 ms, 16 ms and 6) because nothing is being played. `?activationGate=off` restores the old behaviour; test pages keep the immediate button unless `?activationGate=on` (`a7g-hitch.mjs --gate`).
+
+The gate does not change what is drawn. It changes when the player may start.
+
+### Results (uncapped, D3D11 RTX 3080 Ti, real keys, control = master `bb25ef8` (build `dist-base`), candidate = `bb25ef8` plus the A7h changes of `1a3a411` (build `dist-cand`))
+
+The protocol was shortened: **three alternating repetitions instead of five** (24 runs per build: HIGH and MEDIUM × B7 0★/4★/5★ and the night/rain long drive). A repetition took about an hour because the GPU lock was shared with six or more other agents, and the rest would have kept it from them for hours. Raw per-run output is in `test-results/a7h/bench/{base,cand}`; `node scripts/a7h-report.mjs <base dir> <cand dir>` prints the tables.
+
+The machine was loaded by other agents in some runs, which shows in the number of frames drawn in a fixed time (`n`). The long drive normally draws 8300–14300 frames; three long runs drew 3084–4996 (control HIGH r1, candidate HIGH r1 and r3), with p95 at 29–38 ms. Those are counted in the first rows below and left out of the second pair.
+
+| Rows | Build | Runs | Frames >100 ms | Frames >50 ms | Worst frame ms | Start gaps >100 ms | Start gaps >50 ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| all runs | control | 24 | 35 | 261 | 500 | 34 | 213 |
+| all runs | candidate | 24 | 14 | 117 | 357 | 14 | 91 |
+| without the 3 loaded long runs | control | 23 | 32 | 220 | 500 | | |
+| without the 3 loaded long runs | candidate | 22 | 3 | 68 | 190 | | |
+
+By row (all runs, three per cell):
+
+| Tier | Scenario | Control >100 / >50 / worst | Candidate >100 / >50 / worst |
+|---|---|---|---|
+| HIGH | B7 0★ | 9 / 40 / 288 | 0 / 11 / 79 |
+| HIGH | B7 4★ | 2 / 38 / 149 | 0 / 19 / 88 |
+| HIGH | B7 5★ | 2 / 33 / 148 | 1 / 30 / 178 |
+| HIGH | night/rain drive | 8 / 63 / 224 | 11 / 49 / 357 (one loaded run, see above) |
+| MEDIUM | B7 0★ | 5 / 33 / 198 | 1 / 4 / 187 |
+| MEDIUM | B7 4★ | 0 / 11 / 84 | 0 / 0 / 35 |
+| MEDIUM | B7 5★ | 2 / 12 / 140 | 0 / 3 / 56 |
+| MEDIUM | night/rain drive | 7 / 31 / 500 | 1 / 1 / 190 |
+
+Notes on reading this:
+
+- The control numbers are much worse than the A7g ones (3 frames over 100 ms in 40 runs). The control here is the A7g tree plus other agents' later commits, run on a machine that was often busy, so the absolute counts say more about the machine than about the code. The candidate-against-control comparison ran alternately, minutes apart.
+- In every candidate run the warm-up had finished before the capture started (4.9–8.4 s before it). In the control runs it ended between 0 and 12.5 s into the capture (median about 4 s), which is where its stalls landed.
+- Programs created during a capture were recorded only in the runs started with `--program-keys` (the benchmark runs did not). In those, the three quiet candidate drives (`prof-resid`) created none, the 40 s-cap run described below created five car programs, and the second run of the 40 s-cap build created a single points-material program.
+- Three further profiled candidate long drives made while the machine was quiet (`prof-resid/z1..z3`, HIGH, 7500–12600 frames each) had 0, 0 and 1 frames over 50 ms, a worst frame of 35.5, 33.5 and 50.4 ms and no start gap over 37 ms.
+- The remaining candidate frames over 100 ms (a 173 ms callback at 7 s in HIGH B7 5★, 202 ms and 215 ms gaps in the HIGH and MEDIUM first-repetition long drives, the cluster in the loaded HIGH r3 run) created no programs. They were not attributed to code: with a profile attached the same scenario was clean, and the loaded run drew half the usual frames. They may be other processes on the machine.
+
+What it costs:
+
+- **The entry button waits for the warm-up.** On this machine it enabled 11–63 s after the world was ready (median about 29 s; 11–18 s in the quietest B7 4★/5★ runs, about 30 s with the CPU profiler attached; control: 0–2 s). The activation used to run during play, finishing 3–12 s into the drive; the same work now happens before the first click, and at a faster pace. It is the price of no hitch in the first seconds; a slow machine can shorten it with `?activationGate=off`.
+- **A first gated attempt with a 40 s cap was too short for a loaded machine.** The button opened with the warm-up unfinished, car programs (`Leather`, `Rubber_Tire`) linked in play and a 543 ms frame followed. The cap is now 90 s.
+
+### Verification
+
+- `npm run build` passed. `node --test`: 2258 of 2258 passed in the shared checkout (a worktree at `bb25ef8` showed three failures in `tests/scratches.test.js`; this change does not touch that file).
+- Screenshots (`scripts/a7h-shots.mjs`, `scripts/a7h-imgdiff.py`, `test-results/a7h/shots`): plaza and drive views on HIGH, MEDIUM, LOW and MINIMAL, control against candidate. Shading, materials, lighting and HUD are identical. What differs is live traffic and pedestrians (a truck appears at the end of the plaza street in one pair, the walker and the traffic cars move) and about 0.3 m of camera position in the drive shots. Plaza pixel differences over 8/255: HIGH 7.4%, MEDIUM 5.6%, LOW 0.6%, MINIMAL 0.35%; the drive shots differ by 3–28% from moving traffic and a camera that is 0.3 m apart.
+- GPU runs (`OPENCITY_SMOKE_GPU=1`, shared lock, one at a time, at most 15 minutes per hold) are the benchmark and screenshot runs above; the existing GPU smokes were not rerun, because the change touches only the order of start-up work and the entry button.
+
+### Left
+
+- The 719 ms frame is explained only as a class (a first-draw ANGLE wait for a car variant). It has not recurred.
+- Frames over 100 ms still appear on a loaded machine (about 3 in 22 runs once the loaded runs are set aside). They created no programs and were not attributed.
+- Two more repetitions of the protocol (five were asked for).
+- The gate wait: slicing `template()` baking and the 55 ms upload further would shorten it.
