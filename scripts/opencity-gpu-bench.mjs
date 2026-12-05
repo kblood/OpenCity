@@ -28,6 +28,7 @@ const options = parseArgs({ options: {
   'compare-traffic-batches': { type: 'boolean' },
   'results-dir': { type: 'string' }, 'trace-categories': { type: 'string' }, 'cpu-profile': { type: 'boolean' }, 'cdp-probes': { type: 'boolean' },
   'overlap-activation': { type: 'boolean' },
+  query: { type: 'string' },
 } }).values;
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
@@ -207,6 +208,8 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (options['draw-profile']) url.searchParams.set('trace', '1');
   if (options['legacy-render-wake']) url.searchParams.set('renderWake', 'legacy');
   if (options['freeze-idle-lighting'] && scenario === 'idle') url.searchParams.set('daySeconds', '1e15');
+  // Extra page parameters for an A/B on one build, e.g. --query=scratches=off.
+  for (const [key, value] of new URLSearchParams(options.query ?? '')) url.searchParams.set(key, value);
   const ambient = scenario !== 'lineup' && !options['ambient-off'];
   url.search = new URLSearchParams({ ...Object.fromEntries(url.searchParams), test: '1', perf: '1', debug: '1', quality: tier, seed,
     ambient: ambient ? 'on' : 'off' });

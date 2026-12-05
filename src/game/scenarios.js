@@ -445,6 +445,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       visualStats: hooks.vehicles.visualStats,
       scratchInfo: hooks.vehicles.scratchInfo,
       scratchPool: hooks.vehicles.scratchPool,
+      scratchAdd: hooks.vehicles.scratchAdd,
       dentField: hooks.vehicles.dentField,
       partCentres: hooks.vehicles.partCentres,
       setHidden: hooks.vehicles.setHidden,

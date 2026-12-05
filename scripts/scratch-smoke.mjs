@@ -172,6 +172,7 @@ async function summarise(run, name, ids) {
   run.log = await page.evaluate(() => { const l = window.__scratchProbe.log.slice(-40); window.__scratchProbe.log.length = 0; return l; });
   run.pool = await T('scratchPool');
   run.programsAfter = await programs();
+  console.log(`${name}: worst frames [s, ms] ${JSON.stringify(run.worstFrames)}`);
   console.log(`${name}: ${JSON.stringify(run.cars)} pool ${JSON.stringify(run.pool)} programs ${run.programsBefore}->${run.programsAfter}`);
 }
 
@@ -179,6 +180,10 @@ async function boot() {
   const url = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
   for (const key of ['damageRig', 'carVisual', 'scratches']) if (arg(key)) url.searchParams.set(key, arg(key));
   url.searchParams.set('quality', quality);
+  if (cases.includes('ab')) {
+    url.searchParams.set('ambient', 'off');
+    url.searchParams.set('daySeconds', '1e15');
+  }
   await page.goto(url.href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.click('#capture');
@@ -330,20 +335,133 @@ async function parkedCase(name, speedKmh, { targetYaw, aimOffset = null, startX 
   await takeCar(mine);
   await frames(10);
   await shot(`${name}-before`, run);
+  for (let flat = 0, last = -1, tries = 0; flat < 6 && tries < 120; tries++) { const now = await programs(); flat = now === last ? flat + 1 : 0; last = now; await sleep(500); }
   const [tx, , tz] = (await car(target)).position;
   run.programsBefore = await programs();
   // Side swipe: hold the clear line 0.2 m wide of the parked car until the nose has passed its tail, then lean 0.15 m into it.
   const aim = aimOffset === null ? () => [tx, tz] : state => [tx + aimOffset + (state.position[2] > tz - 4.4 ? 0.3 : -0.1), state.position[2] + 8];
   const done = state => aimOffset === null ? (state.scratches?.length > 0 && speedOf(state) < 0.5) || state.position[2] > tz + 3
     : state.position[2] > (throughZ ?? tz + 9);
+  // Frame times through the drive and the hit (rAF deltas), to compare a crash with and without --scratches=off.
+  await page.evaluate(() => { window.__fr = []; let last = performance.now(); const step = now => { window.__fr.push([now, now - last]); last = now; if (!window.__frStop) requestAnimationFrame(step); }; window.__frStop = false; requestAnimationFrame(step); });
   run.trace = await drive(mine, aim, speedKmh, done, 16);
+  run.worstFrames = await page.evaluate(() => { window.__frStop = true; const t0 = window.__fr[0][0]; return window.__fr.filter(f => f[1] > 40).sort((a, b) => b[1] - a[1]).slice(0, 5).map(f => [Math.round((f[0] - t0) / 100) / 10, Math.round(f[1])]); });
   await sleep(600);
   await halt(mine);
+  if (process.env.OPENCITY_SMOKE_GLSPY === '1') {
+    run.links = await page.evaluate(() => { const t0 = window.__fr?.[0]?.[0] ?? 0; const seen = new Set(window.__links.filter(l => l.at < t0).map(l => l.hash)); return window.__links.filter(l => l.at >= t0).map(l => ({ s: Math.round((l.at - t0) / 100) / 10, hash: l.hash, len: l.len, seenBefore: seen.has(l.hash), scratch: l.scratch })); });
+    console.log(`${name}: links after the drive started ${JSON.stringify(run.links)}`);
+  }
   await finish(run, name, mine, target);
   return run;
 }
 
+// Unscratched paint must render exactly as it did before the scratch system: parked clean cars of the four catalogue bodies under fixed
+// light, photographed from the hood and roof side. Run once as is and once with --scratches=off (same --tag suffix), then scripts/scratch-ab.mjs.
+async function abCase() {
+  const run = { case: 'ab' };
+  report.runs.push(run);
+  const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+  const { cars } = await T('run', 'vehicle-crash', { cars: models.map((modelId, i) => ({ modelId, at: [(i - 1.5) * 4.2, 0], yaw: 0 })), watch: [0, -14] });
+  await T('setEnvironment', { hour: 12, weather: 'clear' });
+  await frames(30);
+  for (const [index, id] of cars.entries()) {
+    const state = await car(id);
+    const [x, y, z] = state.position;
+    for (const [label, eye] of [['hood', [x - 1.4, y + 2.4, z + 5.2]], ['roof', [x + 2.2, y + 3.1, z - 2.6]]]) {
+      await T('lookAt', eye, [x, y + 1, z]);
+      await frames(12);
+      await shot(`ab-${models[index]}-${label}`, run);
+    }
+    await T('clearLookAt');
+  }
+  return run;
+}
+
+// A respray at the C8 garage covers the scratches: put the player's car in the respray zone, stroke its flank by hand, check the paint and the
+// damage record, press U (respray), then check both are clean again. Scratches then are photographed before and after.
+async function resprayCase() {
+  const run = { case: 'respray' };
+  report.runs.push(run);
+  await T('run', 'perf-idle');
+  await page.evaluate(() => window.__opencityTest.moneyFixture.stageRespray());
+  await wait(() => Boolean(window.__opencityTest.player().car));
+  const id = await page.evaluate(() => window.__opencityTest.player().car);
+  await frames(20);
+  const strokes = [
+    { k: 0, a: [0.97, 0.62, 1.9], b: [0.97, 0.62, -1.9], n: [1, 0, 0], w: 0.05, s: 0.95, seed: 11 },
+    { k: 0, a: [0.97, 0.84, 1.2], b: [0.97, 0.84, -1.4], n: [1, 0, 0], w: 0.04, s: 0.8, seed: 12 },
+    { k: 1, a: [0.5, 0.95, 2.3], b: [0.5, 0.95, 2.3], n: [0, 0, 1], w: 0.18, s: 0.8, seed: 13 },
+  ];
+  run.added = await T('scratchAdd', id, strokes);
+  await frames(30);
+  run.before = { info: await T('scratchInfo', id), recorded: (await car(id)).scratches?.length ?? 0 };
+  await T('lookAt', ...(await resprayEye(id)));
+  await frames(10);
+  await shot('respray-before', run);
+  await T('clearLookAt');
+  await wait(() => document.querySelector('.wallet-prompt')?.textContent.includes('Respray'));
+  await page.keyboard.press('u');
+  await wait(id => (window.__opencityTest.scratchInfo(id)?.strokes ?? 0) === 0 && !window.__opencityTest.car(id).scratches?.length, id);
+  await frames(30);
+  run.after = { info: await T('scratchInfo', id), recorded: (await car(id)).scratches?.length ?? 0 };
+  await T('lookAt', ...(await resprayEye(id)));
+  await frames(10);
+  await shot('respray-after', run);
+  await T('clearLookAt');
+  assert.ok(run.before.recorded === strokes.length && (run.before.info?.strokes ?? 0) === strokes.length, `respray: strokes did not land ${JSON.stringify(run.before)}`);
+  assert.equal(run.after.recorded, 0, 'respray: the damage record still holds scratches');
+  console.log('respray:', JSON.stringify({ before: run.before, after: run.after }));
+  return run;
+}
+async function resprayEye(id) {
+  const state = await car(id);
+  const [x, y, z] = state.position;
+  const yaw = yawOf(state.quaternion);
+  // The car's left flank (+x in its frame), from 3 m out and a little above.
+  return [[x + 3 * Math.cos(yaw), y + 1.4, z - 3 * Math.sin(yaw)], [x, y + 0.7, z]];
+}
+
+// First-scratch hitch: frame times (rAF deltas) for 1.5 s around the first strokes on a visible car, then around a second batch. Run it with and
+// without --scratches=off: the difference is what the scratch system costs the first time a car is scratched.
+async function hitchCase() {
+  const run = { case: 'hitch' };
+  report.runs.push(run);
+  const { cars: [first] } = await T('run', 'vehicle-crash', { cars: [{ modelId: model, at: [0, -2], yaw: 0 }], watch: [-6, -10] });
+  await T('setEnvironment', { hour: 12, weather: 'clear' });
+  await frames(40);
+  const [x, y, z] = (await car(first)).position;
+  await T('lookAt', [x + 3.2, y + 1.6, z - 1], [x, y + 0.7, z]);
+  await frames(40);
+  // Let the scene finish compiling what it has not seen yet (the program count is flat for 3 s) so only the scratch cost is measured.
+  for (let flat = 0, last = -1, tries = 0; flat < 6 && tries < 120; tries++) { const now = await programs(); flat = now === last ? flat + 1 : 0; last = now; await sleep(500); }
+  const sample = () => page.evaluate(() => new Promise(done => {
+    const deltas = []; let last = performance.now();
+    const step = now => { deltas.push(now - last); last = now; if (now - window.__hitchStart < 1500) requestAnimationFrame(step); else done(deltas); };
+    window.__hitchStart = performance.now();
+    requestAnimationFrame(step);
+  }));
+  const stroke = (seed, zz) => ({ k: 0, a: [0.97, 0.62, zz], b: [0.97, 0.62, zz - 1.8], n: [1, 0, 0], w: 0.05, s: 0.9, seed });
+  const measure = async (strokes) => {
+    const programsBefore = await programs();
+    const sampling = sample();
+    await sleep(120);
+    await T('scratchAdd', first, strokes);
+    const deltas = await sampling;
+    deltas.sort((a, b) => a - b);
+    return { p95: round(deltas[Math.ceil(deltas.length * 0.95) - 1], 2), max: round(deltas.at(-1), 1), over25: deltas.filter(d => d > 25).length, frames: deltas.length, programs: (await programs()) - programsBefore };
+  };
+  run.quiet = await measure([]);
+  run.first = await measure([stroke(21, 1.9)]);
+  run.second = await measure([stroke(22, 0.2)]);
+  console.log('hitch:', JSON.stringify({ quiet: run.quiet, first: run.first, second: run.second, pool: await T('scratchPool') }));
+  return run;
+}
+
 const scenarios = {
+  hitch: () => hitchCase(),
+  respray: () => resprayCase(),
+  ab: () => abCase(),
   wall: speed => wallCase(speed),
   // Parked car along the +z axis (yaw 0): the player passes it on its left side 1.8 m between centres, aimed to rub it.
   side: speed => parkedCase(`side-${speed}`, speed, { targetYaw: 0, aimOffset: -1.85, startX: -2.5, startZ: -30 }),
@@ -354,7 +472,7 @@ const scenarios = {
 try {
   assert.ok(chrome, 'Set CHROME_PATH');
   await mkdir(out, { recursive: true });
-  if (!dist && process.env.OPENCITY_SCRATCH_DEV !== '1') unlock = await acquireBuildLock(root);
+  if (!dist && !process.env.OPENCITY_LOCK_HELD && process.env.OPENCITY_SCRATCH_DEV !== '1') unlock = await acquireBuildLock(root);
   // OPENCITY_SCRATCH_DEV=1 serves through the Vite dev server (no build, no lock): fine for looking, not for timings.
   const port = Number(process.env.OPENCITY_SCRATCH_PORT ?? 5482);
   if (process.env.OPENCITY_SCRATCH_DEV === '1') {
@@ -365,11 +483,23 @@ try {
   } else server = await preview({ root, build: dist ? { outDir: dist } : undefined, preview: { host: '127.0.0.1', port, strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 180_000,
-    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
+    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu',
+      ...(flag('uncapped') ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])]
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   page = await browser.newPage();
+  if (process.env.OPENCITY_SMOKE_GLSPY === '1') {
+    // Log every shader program link (time, whether it carries the scratch patch, its #define set) to see what compiles at a hit.
+    await page.evaluateOnNewDocument(() => {
+      const sources = new WeakMap(); window.__links = [];
+      const proto = WebGL2RenderingContext.prototype, shaderSource = proto.shaderSource, attach = proto.attachShader, link = proto.linkProgram;
+      proto.shaderSource = function (shader, text) { sources.set(shader, text); return shaderSource.call(this, shader, text); };
+      proto.attachShader = function (program, shader) { (sources.get(program) ?? sources.set(program, []).get(program)).push(sources.get(shader) ?? ''); return attach.call(this, program, shader); };
+      proto.linkProgram = function (program) { const t = performance.now(), out = link.call(this, program); const text = (sources.get(program) ?? []).join(String.fromCharCode(10));
+        let h = 5381; for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0; window.__links.push({ at: Math.round(t), hash: h, len: text.length, scratch: text.includes('uScratchMap'), defines: [...text.matchAll(/#define (USE_[A-Z_]+|[A-Z_]*SCRATCH[A-Z_]*|NUM_[A-Z_]+ [0-9]+)/g)].map(m => m[1]).slice(0, 30).join(' ') }); return out; };
+    });
+  }
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   await boot();

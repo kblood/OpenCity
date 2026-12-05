@@ -285,6 +285,11 @@ function carRoot(color = '#33aa66') {
 test('a car allocates nothing until its first scratch, then swaps only paint and glass meshes onto the shared variant', () => {
   const system = createScratchSystem({ THREE });
   const { root, body, pane, wheel, paint, glass } = carRoot();
+  glass.onBeforeCompile = shader => {
+    assert.equal(shader.uniforms.uScratchMap, undefined);
+    shader.uniforms.uRoofGlass = { value: 1 };
+  };
+  glass.customProgramCacheKey = function () { return this.onBeforeCompile.toString(); };
   const skin = system.attach(root, { quality: 'HIGH' });
   assert.equal(system.stats.created, 0);
   assert.equal(body.material, paint, 'untouched while pristine');
@@ -299,6 +304,7 @@ test('a car allocates nothing until its first scratch, then swaps only paint and
   assert.equal(wheel.material.name, 'Rubber_Tire', 'tyres keep their material');
   assert.equal(body.material.color.getHex(), paint.color.getHex());
   const key = body.material.customProgramCacheKey();
+  assert.ok(key.startsWith(paint.customProgramCacheKey() + "|"));
   assert.match(key, /oc-scratch/);
   // Two different cars share one program key, so the renderer compiles one variant: no per-car shader.
   const second = carRoot('#aa3333');
@@ -318,6 +324,8 @@ test('a car allocates nothing until its first scratch, then swaps only paint and
   assert.equal(shader.uniforms.uScratchMode.value, 0);
   const glassShader = { uniforms: {}, vertexShader: shader.vertexShader.slice(0, 0) + '#include <common>', fragmentShader: '#include <common>' };
   pane.material.onBeforeCompile(glassShader, null);
+  assert.equal(glassShader.uniforms.uRoofGlass.value, 1);
+  assert.ok(pane.material.customProgramCacheKey().startsWith(glass.customProgramCacheKey() + '|'));
   assert.equal(glassShader.uniforms.uScratchMode.value, 1, 'glass is scuffed, not scratched');
   skin.dispose();
   assert.equal(body.material, paint);

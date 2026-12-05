@@ -127,9 +127,10 @@ function crackGlass(root, rig, quality, skin) {
   return { damage, staged };
 }
 
-function crackedGlassStage(source, rig, quality) {
+function crackedGlassStage(source, rig, quality, scratches) {
   const root = source.clone(true);
-  const cracked = crackGlass(root, rig, quality);
+  const skin = scratches?.attach(root, { quality, wheels: WHEEL_NODES });
+  const cracked = crackGlass(root, rig, quality, skin);
   if (!cracked) return null;
   const drop = [];
   root.traverse(node => { if (node.isMesh && !cracked.staged.has(node)) drop.push(node); });
@@ -290,11 +291,14 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
             }
           }
           if (WARM_DAMAGE && quality !== 'MINIMAL') {
-            const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality);
+            const cracked = crackedGlassStage(asset.root, RIGS[asset.id], quality, scratches);
             if (cracked) {
               // Keep a material reference so Three retains the compiled programs.
               warmedDamage.push(cracked.damage);
               yield cracked.root;
+              // A scratched car's cracked glass is the scratch variant with the crack map: draw the same panes again on it, so the first
+              // crash on a scratched car does not compile it.
+              if (cracked.damage.scratch?.warm()) yield cracked.root;
             }
           }
         }

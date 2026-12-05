@@ -907,6 +907,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       visualStats(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.damageStats; },
       scratchInfo: id => (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.scratchStats ?? null,
       scratchPool: () => models.scratchPool ?? null,
+      // Test: stroke a car's paint by hand (the respray / repair proof); the dynamics event paints it and records it.
+      scratchAdd: (id, strokes) => dynamics.addScratches(id, strokes),
       impactDamage(id, amount, localPoint, wheel) {
         const car = lookup.get(id);
         const state = dynamics.state(id);
