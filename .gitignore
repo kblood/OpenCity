@@ -5,3 +5,4 @@
 /public/avatar-assets/
 /public/vehicle-assets/
 /.build-lock/
+/.vendor-cache/
