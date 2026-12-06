@@ -46,24 +46,24 @@ export function downtownFacade(building, block) {
   switch (kind) {
     case 'curtain':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'curtain', flags: street, bay: 1.6, storey: 3.7, ground: 5.2,
-        window: { width: 1.6, sill: 0, head: 3.7 }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.26, 0.4) });
+        window: { width: 1.6, sill: 0, head: 3.7 }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.34, 0.5) });
     case 'office':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'ribbon', flags: flags | FLAGS.frameMetal, bay: between(random, 2.8, 3.2),
-        storey: 3.5, ground: retail ? 4.4 : 4.0, window: { width: 3, sill: 0.95, head: 2.75 }, room: 'office' });
+        storey: 3.5, ground: retail ? 5.4 : 4.0, window: { width: 3, sill: 0.95, head: 2.75 }, room: 'office' });
     case 'precast':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'punched', flags: flags | FLAGS.frameMetal, bay: 3.0, storey: 3.3,
-        ground: retail ? 4.4 : 3.6, window: { width: 2.0, sill: 0.85, head: 2.55 }, room: 'office' });
+        ground: retail ? 5.2 : 3.6, window: { width: 2.0, sill: 0.85, head: 2.55 }, room: 'office' });
     case 'band':
-      return facadeSpec({ ...base, layer: 'stucco', scheme: 'ribbon', flags, bay: 3.2, storey: 3.1, ground: retail ? 4.2 : 3.4,
+      return facadeSpec({ ...base, layer: 'stucco', scheme: 'ribbon', flags, bay: 3.2, storey: 3.1, ground: retail ? 5.0 : 3.4,
         window: { width: 3, sill: 0.9, head: 2.35 }, room: 'apartment' });
     case 'brick':
       return facadeSpec({ ...base, layer: 'brick', scheme: 'punched', flags: flags | (metal ? FLAGS.frameMetal : 0),
-        bay: between(random, 3.0, 3.6), storey: 3.1, ground: retail ? 4.3 : 3.5,
-        window: { width: between(random, 1.25, 1.6), sill: 0.9, head: 2.45 }, room: random() < 0.85 ? 'apartment' : 'hotel' });
+        bay: between(random, 3.0, 3.6), storey: 3.1, ground: retail ? 5.0 : 3.5,
+        window: { width: between(random, 1.1, 1.4), sill: 0.85, head: 2.55 }, room: random() < 0.85 ? 'apartment' : 'hotel' });
     default:
       return facadeSpec({ ...base, layer: 'stucco', scheme: 'punched', flags: flags | (metal ? FLAGS.frameMetal : 0),
-        bay: between(random, 3.3, 3.9), storey: 3.0, ground: retail ? 4.2 : 3.4,
-        window: { width: between(random, 1.4, 1.8), sill: 0.9, head: 2.4 }, room: 'apartment' });
+        bay: between(random, 3.3, 3.9), storey: 3.0, ground: retail ? 4.9 : 3.4,
+        window: { width: between(random, 1.2, 1.5), sill: 0.85, head: 2.5 }, room: 'apartment' });
   }
 }
 
@@ -92,10 +92,11 @@ export const housePane = (building, side, sill) => facadeSpec({ layer: 'stucco',
 export const gableFacade = building => facadeSpec({ layer: 'siding', scheme: 'none', seed: seededAt(building.x, building.z, 5)(),
   roof: 'roof-tile', room: null, wear: 0.4 });
 
-/** An industrial shed: ribbed metal or block, roll-up doors on its street face, a clerestory band. */
+/** An industrial shed: ribbed metal, painted block or tilt-up concrete, roll-up doors on its street face, a clerestory band. */
 export function shedFacade(building) {
   const random = seededAt(building.x, building.z, 6);
-  return facadeSpec({ layer: random() < 0.65 ? 'metal-rib' : 'block', scheme: 'industrial', seed: random(),
+  const roll = random();
+  return facadeSpec({ layer: roll < 0.5 ? 'metal-rib' : roll < 0.75 ? 'block' : 'concrete', scheme: 'industrial', seed: random(),
     flags: streetBit(0, building.facing ?? 1), bay: between(random, 5.6, 6.6), storey: 2.6, ground: Math.min(5.0, building.height - 0.6),
     parapet: 0.45, window: { width: 4, sill: 0.9, head: 2.4 }, lit: 0.25, room: 'storage', roof: 'membrane',
     wear: between(random, 0.45, 0.8), trim: 0.35 });
@@ -135,6 +136,12 @@ export function structureFacade(prop, district) {
         roof: grey(prop.color) ? 'concrete' : 'membrane', wear: 0.45 });
     }
     if (height <= 0.6 && width * depth >= 4) return facadeSpec({ layer: 'concrete', scheme: 'none', flags: FLAGS.worldUV, seed, room: null, roof: 'concrete', wear: 0.5 });
+    // A building body (the motel's room block, an office): textured walls, a membrane roof. Its doors and windows are
+    // the descriptor's own details.
+    if (height >= 2.2 && width * depth >= 6) {
+      return facadeSpec({ layer: grey(prop.color) ? 'concrete' : 'stucco', scheme: 'none', flags: FLAGS.worldUV, seed, room: null,
+        roof: 'membrane', wear: 0.55 });
+    }
     return null;
   }
   // Shipping containers on the docks: ribbed steel on their own box (the ribs line up with each container's edges).
