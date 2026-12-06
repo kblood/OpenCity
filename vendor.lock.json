@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "fadd7da72cc7efa7cd036a6e354641e4cc7b34cb"
+      "commit": "77b9c99172caed8f1b731b38796cd7a430c2ec39"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -510,19 +510,19 @@
       }
     },
     "water": {
-      "commit": "fadd7da72cc7efa7cd036a6e354641e4cc7b34cb",
+      "commit": "77b9c99172caed8f1b731b38796cd7a430c2ec39",
       "files": {
         "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
         "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
         "core.js": "db081ae7e867c298474ee3bcb31a32c3438e9493e2e311d8cc17055fca926b7b",
-        "index.js": "3dc3434cc38807942e82b024e626ee6aaf053b135659da0ba77bd016713d23e5",
+        "index.js": "fa3a168b772a164df88265a289fc274668db670cee399df2ea4fbee69816a670",
         "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
-        "swim-clips.js": "516dcb3d41989de349b5c22d9b41441c90d4ed6054f3954d6d89bbbc24a8acd7",
+        "swim-clips.js": "bd9b9b8574af106177dc29c7f67f0457fa91dd6fa82f2165d6baa0b67aa23705",
         "swim.js": "688fe1cb50fe040e4e6edb6ad90261f19328743536254f061cda6bdc5f91af7c",
-        "three-bed.js": "3922f96432534f04d52eea7e1c7e4c35484067e6cd0268f42a5f43bc696a33f4",
+        "three-bed.js": "b98c586c944b856d38c5866b16309253c9d7b3be184514e4e72f067ef5d1e86a",
         "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
         "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
-        "three-surface.js": "6417dad796b471b9d81d6fc0bd9a91fd5bfcad649ebfae816e2d25374c4fda84",
+        "three-surface.js": "cb55b63c1a33c1b1ff96252e571d48690d6192f6d2c8340abb950cb372dd9808",
         "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
       }
     }

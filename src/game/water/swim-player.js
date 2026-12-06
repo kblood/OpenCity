@@ -15,7 +15,7 @@
 // A climb follows the haul-out clip's timeline (CLIMB_PHASES), so the hands stay on the edge: up the ladder first if
 // there is one, then reach (the body stays in the water), press (up until the shoulders are about 0.6 m over the edge),
 // knee (onto it) and stand (forward over it).
-import { createSwimmer, SWIM_CLIPS, WATERLINE, CLIMB_PHASES } from '../../vendor/extensions/water/index.js';
+import { createSwimmer, SWIM_CLIPS, WATERLINE, CLIMB_PHASES, CLIMB_EDGE } from '../../vendor/extensions/water/index.js';
 
 const HEIGHT = 1.76, HALF = 0.88, MASS = 75, GRAVITY = 9.81;
 const HIP = 0.53 * HEIGHT;
@@ -27,8 +27,10 @@ const CLIMB_WINDOW = 0.3;                 // s a Space press keeps reaching for 
 const LADDER_SNAP = 1.1;                  // m along the wall within which an edge is climbed by its ladder
 const LADDER_OFF = 0.46;                  // m from the wall face to the body's axis on a ladder (rails 0.1 out, the capsule)
 const LADDER_SPEED = 1.05;                // m/s up a ladder
-const REACH_FEET = 1.6;                   // the ladder ends (and the reach starts) with the edge this far over the feet
-const PRESS_FEET = 0.85;                  // the press ends with the feet this far under the edge (shoulders ~0.6 m over it)
+// The body moves between the clip's edge heights on its timeline, so the clip's hands stay on the edge: the ladder ends and
+// the reach holds with the edge CLIMB_EDGE.reach over the feet, the press ends with it CLIMB_EDGE.press over them, and
+// the knee phase ends with the feet just over it.
+const REACH_FEET = CLIMB_EDGE.reach, PRESS_FEET = CLIMB_EDGE.press, TOP_FEET = CLIMB_EDGE.top;
 const { reach: REACH_S, press: PRESS_S, knee: KNEE_S, stand: STAND_S } = CLIMB_PHASES;
 
 export function createSwimController({ world, adapter, emit = () => {}, collisionMask = -1, ignoreGroup = 2, ladders = [] }) {
@@ -117,8 +119,9 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
           steer(handle, ox * 6, LADDER_SPEED, oz * 6, 10, 10, dt);
           if (feetY >= top - REACH_FEET) nextPhase('reach', feetY);
         } else if (climb.phase === 'reach') {
-          // the hands go up onto the edge; the body stays where it is, pressed to the wall
-          steer(handle, dx * 0.3, 0, dz * 0.3, 10, 12, dt);
+          // the hands go up onto the edge; the body settles to the clip's reach height, pressed to the wall
+          const left = Math.max(REACH_S - climb.phaseClock, dt);
+          steer(handle, dx * 0.3, Math.min(1.2, Math.max(-0.8, (top - REACH_FEET - feetY) / left)), dz * 0.3, 10, 12, dt);
           if (climb.phaseClock >= REACH_S) nextPhase('press', feetY);
         } else if (climb.phase === 'press') {
           // up past the planted hands, arriving as the press ends
@@ -128,8 +131,8 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
         } else if (climb.phase === 'knee') {
           // a knee onto the edge: the body rises clear of it
           const left = Math.max(KNEE_S - climb.phaseClock, dt);
-          steer(handle, dx * 0.5, Math.max(0.6, (top + 0.06 - feetY) / left), dz * 0.5, 10, 30, dt);
-          if (feetY >= top + 0.06 || climb.phaseClock >= KNEE_S + 0.35) nextPhase('stand', feetY);
+          steer(handle, dx * 0.5, Math.max(0.6, (top - TOP_FEET - feetY) / left), dz * 0.5, 10, 30, dt);
+          if (feetY >= top - TOP_FEET || climb.phaseClock >= KNEE_S + 0.35) nextPhase('stand', feetY);
         } else {
           // forward over the edge and up
           steer(handle, dx * 2.2, 0.3, dz * 2.2, 14, 10, dt);
