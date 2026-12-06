@@ -120,7 +120,8 @@ export function createTrafficGraph(graph, { parallelSpacing = 0, arterialSpeed =
       }
       for (const exit of targets) {
         const a = entry.b, b = exit.a;
-        const control = raw.uTurn ? point(...raw.path[1])
+        // R7-2: a connector from the lane-network kit names its own control point (any angle); the legacy grid derives it.
+        const control = raw.control ? point(...raw.control) : raw.uTurn ? point(...raw.path[1])
           : entry.direction[0] === 0 ? point(a.x, b.z) : point(b.x, a.z);
         const points = raw.turn === 'straight' ? [a, b] :
           Array.from({ length: 13 }, (_, i) => {
@@ -128,8 +129,8 @@ export function createTrafficGraph(graph, { parallelSpacing = 0, arterialSpeed =
             return lerp(lerp(a, control, t), lerp(control, b, t), t);
           });
         const [dx, dz] = entry.direction;
-        const axis = dx ? 'x' : 'z';
-        const group = raw.turn === 'left' ? `${axis}:${dx + dz}` : axis;
+        const axis = entry.axis ?? (dx ? 'x' : 'z');
+        const group = raw.turn === 'left' ? `${axis}:${entry.sign ?? dx + dz}` : axis;
         const connector = add({ ...raw, id: entry.index || exit.index ? `${raw.id}@${entry.index}:${exit.index}` : raw.id,
           a, b, incoming: entry.id, outgoing: exit.id, group, next: [exit.id], ...arc(points) });
         entry.next.push(connector.id);
@@ -169,7 +170,8 @@ export function createTrafficGraph(graph, { parallelSpacing = 0, arterialSpeed =
       for (const id of byId.get(current.id).next) {
         if (closed.has(id)) continue;
         const edge = byId.get(id);
-        const cost = current.cost + edge.length / edge.speedLimit;
+        // A lane change inside a junction (laneShift, R7-2) costs a little, so equal routes keep their lane.
+        const cost = current.cost + edge.length / edge.speedLimit + (edge.laneShift ?? 0) * 1.5;
         if (cost >= (costs.get(id) ?? Infinity)) continue;
         costs.set(id, cost);
         parents.set(id, current.id);

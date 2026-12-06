@@ -22,7 +22,8 @@ const laneEdges = city => {
 /** Circles and rectangles the city itself keeps clear: hydrants and the suburban driveway mouths. */
 export function cityExclusions(city) {
   const list = [];
-  for (const prop of streetProps(city).props) {
+  // The real profile has no street furniture yet (R7-5 brings it): only the grid city lists hydrants.
+  for (const prop of city.grid ? streetProps(city).props : []) {
     if (prop.kind === 'hydrant') list.push({ x: prop.x, z: prop.z, r: HYDRANT_CLEARANCE, fit: true, source: 'hydrant' });
   }
   for (const block of city.blocks ?? []) {
@@ -41,6 +42,17 @@ export function cityExclusions(city) {
 export function kerbSlots(city, exclusions = []) {
   const blocked = [...cityExclusions(city), ...exclusions];
   const slots = [];
+  // R7-2: a city with a lane network (the real profile) parks only where its cross-sections have a parking strip: each run
+  // is the strip's centre line, already clear of the junctions, so no kerb offset or junction margin is assumed.
+  if (city.parkingRuns) {
+    for (const run of city.parkingRuns) {
+      for (const slot of curbRun({ from: run.from, to: run.to, lateral: 0, margin: 0, sides: [1], size: CAR_SIZE, exclusions: blocked })) {
+        slots.push({ id: `${run.id}#${slot.index}`, kind: 'curb', position: slot.position, yaw: slot.yaw, size: CAR_SIZE,
+          lane: run.lane, district: run.district ?? 'downtown', public: true });
+      }
+    }
+    return slots;
+  }
   for (const { edge, start, end } of laneEdges(city)) {
     const run = curbRun({ from: [start.x, start.z], to: [end.x, end.z], lateral: KERB_OFFSET, margin: JUNCTION_MARGIN,
       sides: [1], size: CAR_SIZE, exclusions: blocked });

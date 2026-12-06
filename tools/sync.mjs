@@ -46,7 +46,8 @@ const CHARACTER_CREATOR_REPO = 'https://github.com/kblood/CharacterCreator.git';
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
   'vehicle-render', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
-  'weapons', 'gunshot-audio', 'onboarding', 'parking', 'transit', 'fauna', 'fauna-view', 'buildings', 'garages', 'water', 'lod', 'impostors'];
+  'weapons', 'gunshot-audio', 'onboarding', 'parking', 'transit', 'fauna', 'fauna-view', 'buildings', 'garages', 'water', 'facades', 'lod',
+  'impostors'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
 // without crumple.js is the old radial dent (goal A3); anim-graph and humanoid without the joint limits are pre-A6b.
 const REQUIRED_FILES = {
@@ -152,8 +153,8 @@ async function sources() {
         + 'again: CI and clean clones fetch the locked commit from GitHub.');
     }
     // Uncommitted work in the synced paths: other lanes' WIP in the shared worktree. Only the synced extensions matter.
-    const synced = new Set([...EXTENSIONS.map(name => `extensions/${name}/`), 'export/vehicles/', 'export/weapons/', 'audio/gunshots/']);
-    const dirty = (git(gameSystems, 'status', '--porcelain', '--untracked-files=all', '--', 'extensions', 'export/vehicles', 'export/weapons', 'audio/gunshots') ?? '')
+    const synced = new Set([...EXTENSIONS.map(name => `extensions/${name}/`), 'export/vehicles/', 'export/weapons/', 'export/facades/', 'audio/gunshots/']);
+    const dirty = (git(gameSystems, 'status', '--porcelain', '--untracked-files=all', '--', 'extensions', 'export/vehicles', 'export/weapons', 'export/facades', 'audio/gunshots') ?? '')
       .split('\n').filter(Boolean).map(line => line.slice(3).replace(/^"|"$/g, ''))
       .filter(path => [...synced].some(prefix => path.startsWith(prefix)));
     if (dirty.length) {
@@ -324,6 +325,17 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
   copies.push({ name: 'Gunshot banks', key: rel(gunshotAudio), to: gunshotAudio, files: gunshotFiles,
     commit: (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'audio/gunshots')) || rev,
     contents: await readSource(reader, 'audio/gunshots', gunshotFiles), origin: 'GameSystems/audio/gunshots' });
+
+  // R7-4: the facade atlas (CC0 trim sheet, ambientCG layers, Blender room cards; licences.json lists every source).
+  const facadeAssets = join(root, 'public', 'facade-assets');
+  await assertOwned(facadeAssets, roots);
+  const facadeFiles = (await reader.list('export/facades')).filter(file => file.endsWith('.webp') || file === 'manifest.json' || file === 'licences.json');
+  if (!facadeFiles.includes('manifest.json') || !facadeFiles.includes('licences.json')) {
+    throw new Error(`GameSystems export/facades is missing its manifest or licences in ${reader.label}. Sync from GameSystems main.`);
+  }
+  copies.push({ name: 'Facade atlas', key: rel(facadeAssets), to: facadeAssets, files: facadeFiles,
+    commit: (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'export/facades')) || rev,
+    contents: await readSource(reader, 'export/facades', facadeFiles), origin: 'GameSystems/export/facades' });
 
   const character = join(contracts, 'src', 'extensions', 'character-cc');
   const cc = join(character, 'vendor', 'cc');

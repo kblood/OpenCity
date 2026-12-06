@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "40dafbab572665c07fcf57164f3089cfdfbdfe50"
+      "commit": "6fcacbb8821c23f44542a726748eecbcc521a75a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -151,7 +151,7 @@
       }
     },
     "vehicle": {
-      "commit": "223838720c82439998ba558ad7215a1da66d8d22",
+      "commit": "8c90d46218d1d8b8dad45872c7862fb7358adde9",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
@@ -161,7 +161,7 @@
         "index.js": "17b5ab8adf3d160cc6b872426b5d62d5ddad471232b9832c4e638bfa91e59cd2",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
         "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
-        "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
+        "visuals.js": "9a499b3f5bf04c9d590664064a2a557154c0391f00f629d069511a92582ffa35"
       }
     },
     "vehicle-dynamics": {
@@ -263,18 +263,18 @@
       }
     },
     "vehicle-render": {
-      "commit": "671cea07691256980898644d7c080d5903d4528e",
+      "commit": "8c90d46218d1d8b8dad45872c7862fb7358adde9",
       "files": {
         "batches.js": "b9e82362f6ebebde78cc0a3f775f1b40165985171c149afc52eb10fbd9390d21",
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
-        "flags.js": "c5870f9971772e831946fb3f9b4326f8b0b3f2b71c3216b8ebc4fb00896e7b3e",
+        "flags.js": "3e0643457155fe298060da07ae2997b9cf6da8fa51a20afa339214d5d4ee3784",
         "glass.js": "a465ccfc68644335f0b276f5d901a9602ba2bf40c4eda8758688cf9e9efe709d",
-        "index.js": "92499270f6024c081dab8fc6b0661fc5de805979affe0b5788762c889bda15be",
+        "impostors.js": "1fc21e0c653ca76143b98733f26dfa480645898eac2d97bc36921a382c3b8b41",
+        "index.js": "a901e2e34ebb8b0113dbb247553725694d60d7ed160985a406338d2b3cc7d43e",
         "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
-        "primitive-car.js": "1810e1ea1bab10f37cadf8a4f72dd6ff5a575c8a9a3d63f7d31cc13d498110b4",
-        "renderer.js": "68112d396fa79f7232e5d1247c253ba001ad994a2f52fc63d797eb8cfc44ad02",
+        "renderer.js": "020d7791e9ccf9acb48993471e7046292a49f17d93daddc0d194287d78673130",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
@@ -410,19 +410,23 @@
       }
     },
     "world-layout": {
-      "commit": "5b051c5d4e0a68ab96f4f25a6905cb0b5434fe90",
+      "commit": "9de6585de585aa38bdf418f60105753c14332d77",
       "files": {
+        "blocks.js": "507f46b1fe203fba5b08e16f1dc1a8bb661858466e32459387e4067f10c7865c",
         "editor.html": "5ecead79d4bafc8085094ada22a8cb0fbba19e378a8c516aac9830a16ae02efe",
         "editor.js": "acff4a05dad94628cf8f37e1e843c3c57f09b8b00c68f6ce0c67b15460641ffc",
         "geometry.js": "5e72454fa2cc859f99f0b4ac801fb764e5522372a9d9bd368299e0ee1561a863",
         "grid.js": "b39d8751e7e148f9c8df148d7a2fe699ef0a42a8cb7c585d466c36492a4a7245",
         "hash.js": "05c17448bde23702eef56910dc395d277855053e32531c28499f64e1872e0e34",
-        "index.js": "082a7ad9bfb7a55af0d2172bf1605a3dd45dc01eb8b0f6655f6446d916771a62",
+        "index.js": "8d7841cb8b8294d2166612d5a5713c1e5982796e68d60228ec37480361f50ce6",
+        "lanes.js": "562f8376cd00c2f5c953cd8e24a1c0e4e399b60bf56ebee3a3829af9abbf3b39",
         "layout.js": "c0c7f3159cc31357eecbbed16b459253d84c3503a0d37aeef902757f88581f43",
         "origin.js": "369f972381710e75cedb439d31cad01c6b76f80b068efbc1975b85b1282fdaeb",
+        "profiles.js": "e5709c25b679414088001c2109ff22541e9dbd752ece5ed03ea8f963acdca869",
         "sample.js": "ecd8acc4603511e06d325033481d5465013c719f1271f8d87728cacdc284c3b9",
         "schema.js": "cffac7c8f73ce37be5082c673d014d328878e403ac9770a110017a2dc78e6864",
         "sections.js": "26cbc7c9ae5a47e211f31f6cf67d3019d20afb266468f9ce6a6fa4ac0b8ac93f",
+        "streets.js": "aeef47e5d144bd1d2649519fb68e7652047e7c621ee6153fe9a5f00b9e62f0a0",
         "validate.js": "0a34315697d8881a64447c5a3f9fd2622998c881aa4507c53e6d141285626359"
       }
     },
@@ -510,16 +514,27 @@
       }
     },
     "buildings": {
-      "commit": "d27f12af1e124bd521177d6c6d0963b8f5b161eb",
+      "commit": "2307ab246606237836389619fa1f23cdfd4e927b",
       "files": {
-        "README.md": "f33786aec63e0ca48f1681bfb74d1663db262f3d533cedbbcdbe8efbcfa9b249",
-        "catalog.js": "ed6171ce94214b044e19a2c546169e3efdb3695f29ab75ab7b2fd69cc425be68",
+        "README.md": "4d1cee68f2494f4c79b2b43d9d17a096b8f8b4a2037784c3b55ed459cc3910e6",
+        "catalog.js": "a4d4adb50cee3e3f3dceb762db726a37f8920acd8d701886a3528b94f19bc487",
         "generators.js": "c20134437efb52e7167f71349aabb87caf9fa9a5d450e1acf20f19510f1aee9e",
         "grammar.js": "187f20a0c8572acffb9a41e6c36e07058c091caa52fb4c5d9eb251cd74833abf",
-        "index.js": "46f9b086b73e15a1390d7d4e6518a2cfba097639b7b12cfafd3eda622045ca5c",
+        "index.js": "6661237f93439418be1791f51fa54d3b311260791c0a462f062ca051b46318dd",
         "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
-        "names.js": "c9348e38c5596cfd10f873015b49e0341a97bb5414509bba0c620b2fb284dc8e",
+        "names.js": "3de002ab83e7acbffccebb99d12a9f3317cb1d36433828972b8ef3f3cc9fbaff",
         "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
+        "real-catalog.js": "5adbdbdd9f1a10e5f5342c2ade68e888e8bedee744c78e2d4dab286ba11a1a08",
+        "real-envelope.js": "7f58d000adb08fac13c6e014cda4ec41268b04b98adcbb9e472b87fdb5d53b1c",
+        "real-facade.js": "4819cf77a9cb516ecb5ec58a43f5599f8efca75719acc8e837e407e60282c74c",
+        "real-generators.js": "56a83f3e4991eebb19898e16d0de5ceb2fbe885cb3d4fba4f24997d295d625e1",
+        "real-highrise.js": "63da55d4335294067bf61032b251564c8db336ee68e03b3277bcff0e8422ab85",
+        "real-house.js": "1212ac74a0c1da26bc5d9932589ac22a70cf5c57c660d70b6c0e982103b29880",
+        "real-parts.js": "8e12ce22d7f181dce937dc209cb01010e8e275a126329ec091196cb3b157ebb2",
+        "real-retail.js": "90f8898b1823886121b78b5dbdb72cd50b8081d12c4893b3177537f8e57432ad",
+        "real-roadside.js": "3b3265482598df1c5e8726492e3593199892bae6b0ef2d276415d20a1269ba55",
+        "real-scale.js": "c892ce5c88c4a452dbdc0f857ed931aae91c2560df5ac9326e33e7e37e646f90",
+        "real-structures.js": "ded2b676d5c35493ee0a433c95d023f0271c086dfc82a280e91d78c90eea5ce5",
         "runtime.js": "9f728cafef64d5c0fba04d0e80a1bd90d4a2236a3dd652ad4c815903c471d5c3",
         "signs.js": "085f1b3465cc55d4a23673a323df9c521e555fadf6c92945697b0c990a124eb6"
       }
@@ -547,32 +562,45 @@
         "three-surface.js": "d8714d4bddc355acb141f02affeab1c73d4532639aec019f60c830204cb7d8c2",
         "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
       }
+    },
+    "facades": {
+      "commit": "6fcacbb8821c23f44542a726748eecbcc521a75a",
+      "files": {
+        "README.md": "e47e474882fb0c19a22489e479031ba8dc0971e9edca8a9f0226d0af477306cc",
+        "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
+        "kit.js": "3d74abf787a7e514b186f17cdf2654d77241b72cefd3496b5ffa45fac5482e11",
+        "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
+        "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
+        "params.js": "0e389630441f4d310fc63366d97e1a1301db32a646f21a8999adc7387474656c",
+        "runtime.js": "8f3a7f5bf5a3f0675b5ce0326fef590838527b89093ff0656fe4fd7cbb762b7e",
+        "shader.js": "fe4d99b6de44b9fe02852424d5964e61c4f71f075404f755afca9fcc07a4a2c8"
+      }
     }
   },
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "763381a3c895308b8c91916a1608634b742db8d3",
+      "commit": "4c52ce94b27108d66e0ed47ad6c22aa953501af9",
       "files": {
         "aster_sedan.glb": "879bc67e965c820aac462c9f98ca3af6455f773c40b6e8de4ecb3cb098ecc1a4",
-        "aster_sedan_low.glb": "e3371755ee2a05e8e6618ab2c64310684efcf072e2f0e8b00a46885af290f743",
+        "aster_sedan_low.glb": "19ec987229ddd8c807ed3a58fe25ed001e9a7e11e34fe1ece0e324e8c5eb312d",
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
-        "vireo_coupe_lod1.glb": "b822a5f414e69c23faa9dab26a50e86e2bcb54a003828a287f4f6fb933ef0ad6",
-        "vireo_coupe_lod2.glb": "18405d024417c997b64cb75159544f61db655cecdbacbd6c4466a7fa1217a3e1",
+        "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
+        "vireo_coupe_lod2.glb": "e97fb426bbcb2f2925645cd0cf8ccc013a3d8e1defbc262116045e12ecfef5c4",
         "mote_hatch.glb": "b1e66d3798bba2702aaa12e89f7c7f0864b8a6871b097c262252264119720552",
-        "mote_hatch_lod1.glb": "76fe9812e249effb479117a57dbde1119ebaca0b635337f3154ce8473e86ed22",
-        "mote_hatch_lod2.glb": "e4a4c983e4a9f590f2f10d5df1a96190dcf36416f29b3921583c398005cf3da9",
+        "mote_hatch_lod1.glb": "647c8c583abd351c45f1db03d9d9775371f7c66f175d257d45fe50762ab273a9",
+        "mote_hatch_lod2.glb": "a2661820384ee1e08d791d9e3f70b85a913dd28cba2bea50c62fa4a5612b442e",
         "halden_suv.glb": "d4d315fca64830b7717dd9d4f62ef6aabbca5e5397ad2fc0151c9a7352069c82",
-        "halden_suv_lod1.glb": "2a20c271c989fe85f99d0eca22de3101ef1dc8ff9b98cf195387ef1b9a1c98f8",
-        "halden_suv_lod2.glb": "8bfb3d6db02948c055ad3721d3f235ae08b4fc2f25ff169897896d3addc0046e",
+        "halden_suv_lod1.glb": "63487a0964cc2186ccdbf87f42703e993bd608271c20b392a97f524f2d53472a",
+        "halden_suv_lod2.glb": "e19b13070c5125d1e5b47953d37d70d55de29e53cd518046a44943604716b9e8",
         "tolvan_box.glb": "3d6e159600536a2d16e8d7747b8204bd777f8b0256b931c93c38009100cb45c1",
-        "tolvan_box_lod1.glb": "e24a8d688fb96b7eabd11978456a66ad3c5c5a987f00c43f6950225e60c4b3b9",
-        "tolvan_box_lod2.glb": "fc8dcf9c55772806df636d43d769a046c85dfacae75f8a7dc288ad7eeed18f76"
+        "tolvan_box_lod1.glb": "ad1a836423a45b0d01240e9731f3e88b17258cd25abdbbdff48f6f912285cdce",
+        "tolvan_box_lod2.glb": "2ebbe69a493ba2bf91d94d7ff9dd7e56687ebb13afa04f384df864cb845b310b"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "763381a3c895308b8c91916a1608634b742db8d3",
+      "commit": "4c52ce94b27108d66e0ed47ad6c22aa953501af9",
       "files": {
         "aster_sedan.anchors.json": "6e70262d072ff4d4d3c9f1a99a61bca1c27a0a66f52a3b9d2e4b4ff2ce361c04",
         "aster_sedan.seats.json": "c7ba2340a8295caea9a9ffe9bfb0fa8a5817619a57f3b6b20f3b3836f3b25f3a",
@@ -713,6 +741,23 @@
         "tail_street_01.ogg": "d95b4d55916928ca2e6764ccc088b07ab1f2e5cff42c0ed7e40cdbd0e7762ae6",
         "tail_street_02.ogg": "908206997689febe3c0c3b016d1f9e32813dd3228322a849f9c124dc10022b34",
         "tail_street_03.ogg": "5d934faf6d23026a56f895a05fa8b878ab7e76aa25aa3fd72e57430ba7ee9d43"
+      }
+    },
+    "public/facade-assets": {
+      "from": "GameSystems/export/facades",
+      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad",
+      "files": {
+        "licences.json": "434f75004ec7de7c9c035bdfb648a7a93775042f4a4dd4e525cfb0da7a834c8a",
+        "manifest.json": "01081c3c3fd9b880b5af70a3551930b0f7ce5d78e3f67ea6f52e06109ee6c0dd",
+        "materials-128-albedo.webp": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4",
+        "materials-128-normal.webp": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff",
+        "materials-256-albedo.webp": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87",
+        "materials-256-normal.webp": "6cdc8f4b81d0bccb5a579184477f796d7447e2210f5b690e1197ccaece586682",
+        "materials-512-albedo.webp": "3a934ee2e0b35b8fc6fb8da88c217c7d39d6413d9d312a4c3022bfea6491da10",
+        "materials-512-normal.webp": "c3db4ade418eeec8052abc2880b67197e3fa652040b50f4d87706f74951989d7",
+        "rooms-128.webp": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28",
+        "rooms-256.webp": "3f5b42af703a01ef6781caf458a6e7a25452b7e4ee21f64735bea9e97c310ac2",
+        "rooms-512.webp": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a"
       }
     },
     "src/vendor/extensions/character-cc/vendor/cc": {

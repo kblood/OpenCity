@@ -1,8 +1,12 @@
+import { LEGACY_SCALE } from './scale.js';
+
+const { centreShare, speed: SPEED } = LEGACY_SCALE.lanes;
+
 // Coordinates use metres on the XZ plane, with right-hand traffic. A lane edge
 // ends at the intersection boundary; a connector crosses to the next lane.
 export function createLaneGraph(coordinates, roadWidth, options = {}) {
   const halfRoad = roadWidth / 2;
-  const laneOffset = roadWidth / 4;
+  const laneOffset = roadWidth * centreShare;
   const arterial = coordinates[Math.floor(coordinates.length / 2)];
   const intersections = [];
   const nodes = [];
@@ -28,7 +32,7 @@ export function createLaneGraph(coordinates, roadWidth, options = {}) {
       z: to.z + dx * laneOffset - dz * halfRoad, intersection: to.id,
     };
     const onArterial = (from.x === arterial && to.x === arterial) || (from.z === arterial && to.z === arterial);
-    const speedLimit = onArterial ? 13.9 : 8.3;
+    const speedLimit = onArterial ? SPEED.arterial : SPEED.local;
     const edge = { id, kind: 'lane', from: start.id, to: end.id, direction: [dx, dz], speedLimit };
     if (options.district) edge.district = options.district({ x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 });
     nodes.push(start, end);
@@ -60,7 +64,7 @@ export function createLaneGraph(coordinates, roadWidth, options = {}) {
       addLane(previous, intersection);
       addLane(intersection, previous);
       for (const id of [intersection.incoming[0], intersection.outgoing[0]]) {
-        Object.assign(lanes.get(id).edge, { speedLimit: 11.1, walkable: false, type: 'feeder' });
+        Object.assign(lanes.get(id).edge, { speedLimit: SPEED.feeder, walkable: false, type: 'feeder' });
       }
       previous = intersection;
     }
@@ -81,7 +85,7 @@ export function createLaneGraph(coordinates, roadWidth, options = {}) {
           : dx === 0 ? [end.x, start.z] : [start.x, end.z];
         edges.push({
           id: `turn:${incoming}:${outgoing}`, kind: 'connector', from: end.id, to: start.id,
-          intersection: intersection.id, turn, uTurn, speedLimit: turn === 'straight' ? Math.min(entry.speedLimit, exit.speedLimit) : 5,
+          intersection: intersection.id, turn, uTurn, speedLimit: turn === 'straight' ? Math.min(entry.speedLimit, exit.speedLimit) : SPEED.turn,
           path: turn === 'straight' ? [[end.x, end.z], [start.x, start.z]] : [[end.x, end.z], control, [start.x, start.z]],
         });
       }
