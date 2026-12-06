@@ -43,7 +43,7 @@ const STYLE = `
 `;
 
 export function createCityBuildings({ scene, city, physics, vehicles, host, wallet, parent, message = () => {}, pause = () => {},
-  timeWeather, tier: startTier = 'HIGH', shopKey = () => 'J', life = null, test = null }) {
+  timeWeather, tier: startTier = 'HIGH', shopKey = () => 'J', life = null, test = null, facades = null }) {
   const sites = city.buildingSites ?? [];
   const adapter = physics.adapter ?? physics;
   let tier = startTier, clock = 0, days = 0, lastHour = null, pendingBindings = [], doorsMoved = false;
@@ -53,7 +53,7 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
   const registry = createVehicleRegistry({ emit: host.emit, now: () => clock, quality: RUNTIME_TIER[tier] });
   const garages = new Map(); // id → { def, site, cell, label }
   const owns = id => property.owns(id) || (garages.has(id) && registry.garage(id).owned);
-  const view = createBuildingsView({ parent: scene, sites, tier });
+  const view = createBuildingsView({ parent: scene, sites, tier, facades });
   const blockers = new Map(); // door id → { handle, at, active }
   const runtime = createBuildingRuntime({
     emit: host.emit, owns, quality: RUNTIME_TIER[tier],
