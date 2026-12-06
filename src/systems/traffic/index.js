@@ -18,6 +18,7 @@ export const TRAFFIC_QUALITY = Object.freeze({
   MINIMAL: { cars: 5, bodies: 0, inner: 19, outer: 53, draw: 39, hz: [7, 4, 2], change: false },
 });
 
+const LONG_LANE = 110;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 // Distance from the stop line to a waiting car's centre.
@@ -183,7 +184,11 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const phase = signalPhase(now, signalOffset(intersection));
       // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
       // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
-      return phase.green === next.group || (car.committed === next.id && car.speed > 1) || reckless(car);
+      if (phase.green === next.group) car.greenAt = now;
+      // R7-2: the exemption lasts only as long as the green it was committed on (the clearance interval), not for as long as the
+      // car keeps moving: `committed` was re-armed every tick the exemption held, so a car creeping forward after the player (or a
+      // blocked exit) released it ran in on red.
+      return phase.green === next.group || (car.committed === next.id && car.speed > 1 && now - (car.greenAt ?? -Infinity) < 0.9) || reckless(car);
     }
     // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
     if (reckless(car)) return true;
@@ -499,7 +504,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     for (const lane of network.lanes) {
       if (network.isClosed(lane.id)) continue;
-      const s = lane.length * (0.25 + 0.5 * random());
+      let s = lane.length * (0.25 + 0.5 * random());
+      // R7-2: a long real-profile link (arterial blocks run 160 m and more) would put its one random sample outside the spawn ring
+      // nearly every time, so the tier's cars never appear. Aim the sample at the ring. No legacy lane is this long (<= 98 m), so
+      // the legacy random stream is untouched.
+      if (lane.length > LONG_LANE) {
+        const along = projectArc(lane, observer).s, reach = (config.inner + config.outer) / 2 * (0.7 + 0.6 * random());
+        s = Math.min(lane.length, Math.max(0, along + (random() < 0.5 ? -reach : reach)));
+      }
       const pose = sampleArc(lane, s);
       const distance = dist(pose, observer);
       if (distance < config.inner || distance > config.outer) continue;

@@ -1,0 +1,1361 @@
+{
+ "tiers": {
+  "MINIMAL": {
+   "shots": [],
+   "signal-straight": {
+    "player": {
+     "x": 26.108438573998736,
+     "z": 4.125,
+     "yaw": 1.5707963267948966,
+     "speed": 11.177959999999759
+    },
+    "stats": {
+     "active": 5,
+     "physical": 0,
+     "spawned": 26,
+     "despawned": 21,
+     "entries": 2,
+     "completed": 0,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 25,
+      "hits": 2,
+      "cached": 25,
+      "closures": 0
+     },
+     "throughput": {},
+     "time": 15.816899999999945,
+     "parked": 598,
+     "frames": 933
+    },
+    "render": {
+     "calls": 312,
+     "triangles": 438892
+    },
+    "hud": {
+     "id": "lane:arterial.ew#3:f0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 9.802292752001252
+    },
+    "violations": [],
+    "cars": 5,
+    "shots": 4
+   },
+   "signal-right": {
+    "player": {
+     "x": -8.379609599492406,
+     "z": 30.05829084885439,
+     "yaw": 0.06253213842965874,
+     "speed": 11.159839999999653
+    },
+    "stats": {
+     "active": 5,
+     "physical": 0,
+     "spawned": 32,
+     "despawned": 27,
+     "entries": 4,
+     "completed": 2,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 31,
+      "hits": 7,
+      "cached": 31,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 2
+     },
+     "time": 29.71729999999961,
+     "parked": 598,
+     "frames": 1762
+    },
+    "render": {
+     "calls": 300,
+     "triangles": 436956
+    },
+    "hud": {
+     "id": "lane:arterial.ns#1:f1",
+     "laneIndex": 1,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 72.13127874345544
+    },
+    "violations": [],
+    "cars": 5,
+    "shots": 4
+   },
+   "signal-left": {
+    "player": {
+     "x": 3.444075929784783,
+     "z": -30.014473852885583,
+     "yaw": 3.0400068982458692,
+     "speed": 11.245800000000173
+    },
+    "stats": {
+     "active": 5,
+     "physical": 0,
+     "spawned": 40,
+     "despawned": 35,
+     "entries": 4,
+     "completed": 3,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 43,
+      "hits": 14,
+      "cached": 43,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 3
+     },
+     "time": 45.18440000000039,
+     "parked": 598,
+     "frames": 2690
+    },
+    "render": {
+     "calls": 278,
+     "triangles": 435596
+    },
+    "hud": {
+     "id": "lane:arterial.ns#0:b0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "yield",
+     "distance": 526.357395873637
+    },
+    "violations": [],
+    "cars": 5,
+    "shots": 4
+   },
+   "stop-straight": {
+    "player": {
+     "x": -344.47848293703794,
+     "z": -191.7983779954085,
+     "yaw": -3.0385691004809705,
+     "speed": 11.008150000000077
+    },
+    "stats": {
+     "active": 5,
+     "physical": 0,
+     "spawned": 48,
+     "despawned": 43,
+     "entries": 4,
+     "completed": 3,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 52,
+      "hits": 19,
+      "cached": 52,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 3
+     },
+     "time": 59.33470000000128,
+     "parked": 598,
+     "frames": 3539
+    },
+    "render": {
+     "calls": 278,
+     "triangles": 435596
+    },
+    "hud": {
+     "id": "lane:corridor.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "collector",
+     "next": "yield",
+     "distance": 124.59481268713779
+    },
+    "violations": [],
+    "cars": 5,
+    "shots": 4
+   },
+   "yield-straight": {
+    "player": {
+     "x": 70.26706642238749,
+     "z": -238.4116800271682,
+     "yaw": 3.179132069577953,
+     "speed": 11.054290000000135
+    },
+    "stats": {
+     "active": 5,
+     "physical": 0,
+     "spawned": 56,
+     "despawned": 51,
+     "entries": 7,
+     "completed": 4,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 64,
+      "hits": 23,
+      "cached": 64,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 3,
+      "j:67.6:-214.9": 1
+     },
+     "time": 80.00190000000488,
+     "parked": 598,
+     "frames": 4779
+    },
+    "render": {
+     "calls": 686,
+     "triangles": 1207538
+    },
+    "hud": {
+     "id": "lane:suburb.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "local",
+     "next": "yield",
+     "distance": 70.74242532695848
+    },
+    "violations": [],
+    "cars": 5,
+    "shots": 5
+   }
+  },
+  "LOW": {
+   "shots": [],
+   "signal-straight": {
+    "player": {
+     "x": 26.151847144000794,
+     "z": 4.125,
+     "yaw": 1.5707963267948966,
+     "speed": 11.241950000000227
+    },
+    "stats": {
+     "active": 9,
+     "physical": 0,
+     "spawned": 72,
+     "despawned": 63,
+     "entries": 9,
+     "completed": 5,
+     "recoveries": 0,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 73,
+      "hits": 38,
+      "cached": 73,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 4,
+      "j:67.6:-214.9": 1
+     },
+     "time": 94.40230000000777,
+     "parked": 598,
+     "frames": 5643
+    },
+    "render": {
+     "calls": 312,
+     "triangles": 438892
+    },
+    "hud": {
+     "id": "lane:arterial.ew#3:f0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 9.754833710999218
+    },
+    "violations": [],
+    "cars": 9,
+    "shots": 4
+   },
+   "signal-right": {
+    "player": {
+     "x": -8.308419358069843,
+     "z": 30.15857972098121,
+     "yaw": 0.03311427730277597,
+     "speed": 10.901580000000124
+    },
+    "stats": {
+     "active": 9,
+     "physical": 0,
+     "spawned": 77,
+     "despawned": 68,
+     "entries": 11,
+     "completed": 6,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 76,
+      "hits": 43,
+      "cached": 76,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 4,
+      "j:67.6:-214.9": 1,
+      "j:0:0": 1
+     },
+     "time": 108.28590000001061,
+     "parked": 598,
+     "frames": 6476
+    },
+    "render": {
+     "calls": 324,
+     "triangles": 439276
+    },
+    "hud": {
+     "id": "lane:arterial.ns#1:f1",
+     "laneIndex": 1,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 71.64676021162195
+    },
+    "violations": [],
+    "cars": 9,
+    "shots": 4
+   },
+   "signal-left": {
+    "player": {
+     "x": 3.1969142559011745,
+     "z": -29.898769478763512,
+     "yaw": 3.0361898685265913,
+     "speed": 11.02555000000053
+    },
+    "stats": {
+     "active": 9,
+     "physical": 0,
+     "spawned": 81,
+     "despawned": 72,
+     "entries": 13,
+     "completed": 9,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 80,
+      "hits": 45,
+      "cached": 80,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 7,
+      "j:67.6:-214.9": 1,
+      "j:0:0": 1
+     },
+     "time": 123.75320000001376,
+     "parked": 598,
+     "frames": 7404
+    },
+    "render": {
+     "calls": 554,
+     "triangles": 749960
+    },
+    "hud": {
+     "id": "lane:arterial.ns#0:b0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "yield",
+     "distance": 526.1012305212365
+    },
+    "violations": [],
+    "cars": 9,
+    "shots": 4
+   },
+   "stop-straight": {
+    "player": {
+     "x": -344.3406089182519,
+     "z": -191.7760200995193,
+     "yaw": -3.094532832262966,
+     "speed": 10.893979999999718
+    },
+    "stats": {
+     "active": 9,
+     "physical": 0,
+     "spawned": 94,
+     "despawned": 85,
+     "entries": 13,
+     "completed": 9,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 95,
+      "hits": 56,
+      "cached": 95,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 7,
+      "j:67.6:-214.9": 1,
+      "j:0:0": 1
+     },
+     "time": 138.0702000000169,
+     "parked": 598,
+     "frames": 8263
+    },
+    "render": {
+     "calls": 452,
+     "triangles": 910210
+    },
+    "hud": {
+     "id": "lane:corridor.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "collector",
+     "next": "yield",
+     "distance": 123.88179614264034
+    },
+    "violations": [],
+    "cars": 9,
+    "shots": 4
+   },
+   "yield-straight": {
+    "player": {
+     "x": 70.44812584328012,
+     "z": -238.05733487619926,
+     "yaw": 3.1570307957917785,
+     "speed": 11.248969999999767
+    },
+    "stats": {
+     "active": 9,
+     "physical": 0,
+     "spawned": 110,
+     "despawned": 101,
+     "entries": 16,
+     "completed": 11,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 110,
+      "hits": 67,
+      "cached": 110,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 7,
+      "j:67.6:-214.9": 3,
+      "j:0:0": 1
+     },
+     "time": 158.7207000000216,
+     "parked": 598,
+     "frames": 9502
+    },
+    "render": {
+     "calls": 416,
+     "triangles": 788650
+    },
+    "hud": {
+     "id": "lane:suburb.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "local",
+     "next": "yield",
+     "distance": 71.2941400744647
+    },
+    "violations": [],
+    "cars": 9,
+    "shots": 5
+   }
+  },
+  "MEDIUM": {
+   "shots": [],
+   "signal-straight": {
+    "player": {
+     "x": 26.123897668999113,
+     "z": 4.125,
+     "yaw": 1.5707963267948966,
+     "speed": 10.996540000000527
+    },
+    "stats": {
+     "active": 15,
+     "physical": 0,
+     "spawned": 133,
+     "despawned": 118,
+     "entries": 18,
+     "completed": 12,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 133,
+      "hits": 87,
+      "cached": 133,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 8,
+      "j:67.6:-214.9": 3,
+      "j:0:0": 1
+     },
+     "time": 174.15430000002507,
+     "parked": 598,
+     "frames": 10428
+    },
+    "render": {
+     "calls": 312,
+     "triangles": 438892
+    },
+    "hud": {
+     "id": "lane:arterial.ew#3:f0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 9.22610233100089
+    },
+    "violations": [],
+    "cars": 15,
+    "shots": 4
+   },
+   "signal-right": {
+    "player": {
+     "x": -7.490326430151885,
+     "z": 29.85859114396973,
+     "yaw": 6.313448283644868,
+     "speed": 11.11588000000065
+    },
+    "stats": {
+     "active": 15,
+     "physical": 0,
+     "spawned": 141,
+     "despawned": 126,
+     "entries": 26,
+     "completed": 19,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 143,
+      "hits": 95,
+      "cached": 143,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 12,
+      "j:67.6:-214.9": 3,
+      "j:0:0": 4
+     },
+     "time": 195.05490000002982,
+     "parked": 598,
+     "frames": 11682
+    },
+    "render": {
+     "calls": 678,
+     "triangles": 1187978
+    },
+    "hud": {
+     "id": "lane:arterial.ns#1:f1",
+     "laneIndex": 1,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 71.58440885603027
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     }
+    ],
+    "cars": 15,
+    "shots": 5
+   },
+   "signal-left": {
+    "player": {
+     "x": 3.4426043622666724,
+     "z": -30.20410628591228,
+     "yaw": 3.05441344115706,
+     "speed": 11.317670000000446
+    },
+    "stats": {
+     "active": 15,
+     "physical": 0,
+     "spawned": 155,
+     "despawned": 140,
+     "entries": 32,
+     "completed": 24,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 151,
+      "hits": 109,
+      "cached": 151,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 14,
+      "j:67.6:-214.9": 3,
+      "j:0:0": 7
+     },
+     "time": 210.58870000003336,
+     "parked": 598,
+     "frames": 12614
+    },
+    "render": {
+     "calls": 306,
+     "triangles": 436216
+    },
+    "hud": {
+     "id": "lane:arterial.ns#0:b0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "yield",
+     "distance": 526.1695451272575
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     }
+    ],
+    "cars": 15,
+    "shots": 4
+   },
+   "stop-straight": {
+    "player": {
+     "x": -344.43146662318287,
+     "z": -191.74978899148016,
+     "yaw": -3.066325085061413,
+     "speed": 11.14576999999929
+    },
+    "stats": {
+     "active": 11,
+     "physical": 0,
+     "spawned": 172,
+     "despawned": 161,
+     "entries": 32,
+     "completed": 24,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 167,
+      "hits": 125,
+      "cached": 167,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 14,
+      "j:67.6:-214.9": 3,
+      "j:0:0": 7
+     },
+     "time": 225.07250000003663,
+     "parked": 598,
+     "frames": 13483
+    },
+    "render": {
+     "calls": 896,
+     "triangles": 1498434
+    },
+    "hud": {
+     "id": "lane:corridor.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "collector",
+     "next": "yield",
+     "distance": 123.91081837156068
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     }
+    ],
+    "cars": 11,
+    "shots": 4
+   },
+   "yield-straight": {
+    "player": {
+     "x": 70.2360908138624,
+     "z": -238.52317695308162,
+     "yaw": 3.192508681941911,
+     "speed": 11.014110000000144
+    },
+    "stats": {
+     "active": 15,
+     "physical": 0,
+     "spawned": 194,
+     "despawned": 179,
+     "entries": 36,
+     "completed": 26,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 188,
+      "hits": 147,
+      "cached": 188,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 14,
+      "j:67.6:-214.9": 4,
+      "j:0:0": 7,
+      "j:67.6:-314.7": 1
+     },
+     "time": 245.65630000004128,
+     "parked": 598,
+     "frames": 14718
+    },
+    "render": {
+     "calls": 1252,
+     "triangles": 2247140
+    },
+    "hud": {
+     "id": "lane:suburb.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "local",
+     "next": "yield",
+     "distance": 70.0768230469184
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     }
+    ],
+    "cars": 15,
+    "shots": 5
+   }
+  },
+  "HIGH": {
+   "shots": [],
+   "signal-straight": {
+    "player": {
+     "x": 25.919358218004987,
+     "z": 4.125,
+     "yaw": 1.5707963267948966,
+     "speed": 11.262120000000301
+    },
+    "stats": {
+     "active": 22,
+     "physical": 0,
+     "spawned": 230,
+     "despawned": 208,
+     "entries": 38,
+     "completed": 28,
+     "recoveries": 1,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 216,
+      "hits": 177,
+      "cached": 192,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 16,
+      "j:67.6:-214.9": 4,
+      "j:0:0": 7,
+      "j:67.6:-314.7": 1
+     },
+     "time": 261.09010000004474,
+     "parked": 598,
+     "frames": 15644
+    },
+    "render": {
+     "calls": 390,
+     "triangles": 446640
+    },
+    "hud": {
+     "id": "lane:arterial.ew#3:f0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 9.804983869994638
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     }
+    ],
+    "cars": 22,
+    "shots": 4
+   },
+   "signal-right": {
+    "player": {
+     "x": -7.489241765712894,
+     "z": 30.28162593926768,
+     "yaw": 6.331583585164277,
+     "speed": 11.221140000001444
+    },
+    "stats": {
+     "active": 22,
+     "physical": 0,
+     "spawned": 241,
+     "despawned": 219,
+     "entries": 42,
+     "completed": 32,
+     "recoveries": 2,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 227,
+      "hits": 187,
+      "cached": 192,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 17,
+      "j:67.6:-214.9": 4,
+      "j:0:0": 10,
+      "j:67.6:-314.7": 1
+     },
+     "time": 282.04060000004944,
+     "parked": 598,
+     "frames": 16901
+    },
+    "render": {
+     "calls": 1900,
+     "triangles": 2858622
+    },
+    "hud": {
+     "id": "lane:arterial.ns#1:f1",
+     "laneIndex": 1,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "signal",
+     "distance": 72.08048142941787
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     },
+     {
+      "car": "traffic-240",
+      "t": 277.2,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.5,
+      "green": null,
+      "group": "x"
+     }
+    ],
+    "cars": 22,
+    "shots": 5
+   },
+   "signal-left": {
+    "player": {
+     "x": 3.106869613157069,
+     "z": -30.289641851605474,
+     "yaw": 3.047027850605388,
+     "speed": 11.321530000002742
+    },
+    "stats": {
+     "active": 22,
+     "physical": 0,
+     "spawned": 256,
+     "despawned": 234,
+     "entries": 48,
+     "completed": 36,
+     "recoveries": 3,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 238,
+      "hits": 201,
+      "cached": 192,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 17,
+      "j:67.6:-214.9": 4,
+      "j:0:0": 12,
+      "j:67.6:-314.7": 1,
+      "j:0:109.193": 2
+     },
+     "time": 297.541000000053,
+     "parked": 598,
+     "frames": 17831
+    },
+    "render": {
+     "calls": 724,
+     "triangles": 992854
+    },
+    "hud": {
+     "id": "lane:arterial.ns#0:b0",
+     "laneIndex": 0,
+     "lanes": 2,
+     "cls": "arterial",
+     "next": "yield",
+     "distance": 526.6335896595505
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     },
+     {
+      "car": "traffic-240",
+      "t": 277.2,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.5,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-211",
+      "t": 282.6,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.2,
+      "green": null,
+      "group": "x:1"
+     }
+    ],
+    "cars": 22,
+    "shots": 4
+   },
+   "stop-straight": {
+    "player": {
+     "x": -344.1166121319152,
+     "z": -191.45330545146413,
+     "yaw": -3.1172380912576383,
+     "speed": 11.077219999997956
+    },
+    "stats": {
+     "active": 17,
+     "physical": 0,
+     "spawned": 277,
+     "despawned": 260,
+     "entries": 48,
+     "completed": 36,
+     "recoveries": 3,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 250,
+      "hits": 222,
+      "cached": 192,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 17,
+      "j:67.6:-214.9": 4,
+      "j:0:0": 12,
+      "j:67.6:-314.7": 1,
+      "j:0:109.193": 2
+     },
+     "time": 311.99150000005625,
+     "parked": 598,
+     "frames": 18698
+    },
+    "render": {
+     "calls": 902,
+     "triangles": 1297908
+    },
+    "hud": {
+     "id": "lane:corridor.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "collector",
+     "next": "yield",
+     "distance": 124.39217735184218
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     },
+     {
+      "car": "traffic-240",
+      "t": 277.2,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.5,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-211",
+      "t": 282.6,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.2,
+      "green": null,
+      "group": "x:1"
+     }
+    ],
+    "cars": 17,
+    "shots": 4
+   },
+   "yield-straight": {
+    "player": {
+     "x": 70.14137627832851,
+     "z": -238.2674230316009,
+     "yaw": 3.1667964731391867,
+     "speed": 11.049399999998952
+    },
+    "stats": {
+     "active": 22,
+     "physical": 0,
+     "spawned": 305,
+     "despawned": 283,
+     "entries": 55,
+     "completed": 41,
+     "recoveries": 3,
+     "laneChanges": 0,
+     "routing": {
+      "searches": 270,
+      "hits": 249,
+      "cached": 192,
+      "closures": 0
+     },
+     "throughput": {
+      "j:-51.625:-5.25": 17,
+      "j:67.6:-214.9": 5,
+      "j:0:0": 12,
+      "j:67.6:-314.7": 3,
+      "j:0:109.193": 2,
+      "j:67.6:-115.1": 2
+     },
+     "time": 332.6253000000609,
+     "parked": 598,
+     "frames": 19936
+    },
+    "render": {
+     "calls": 2274,
+     "triangles": 3247744
+    },
+    "hud": {
+     "id": "lane:suburb.v0.0#0:b0",
+     "laneIndex": 0,
+     "lanes": 1,
+     "cls": "local",
+     "next": "yield",
+     "distance": 71.07297421898971
+    },
+    "violations": [
+     {
+      "car": "traffic-140",
+      "t": 188.5,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.6,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-119",
+      "t": 193.8,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.1,
+      "green": "x:-1",
+      "group": "x:1"
+     },
+     {
+      "car": "traffic-240",
+      "t": 277.2,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "straight",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.5,
+      "green": null,
+      "group": "x"
+     },
+     {
+      "car": "traffic-211",
+      "t": 282.6,
+      "junction": "j:0:0",
+      "mode": "signal",
+      "turn": "left",
+      "fromLane": 0,
+      "lanes": 2,
+      "cls": "arterial",
+      "speed": 4.2,
+      "green": null,
+      "group": "x:1"
+     }
+    ],
+    "cars": 22,
+    "shots": 5
+   }
+  }
+ },
+ "errors": [],
+ "junctionKinds": {
+  "yield": 19,
+  "stop": 10,
+  "signal": 13
+ },
+ "drive": [],
+ "aiConnectorEntries": 55,
+ "aiLaneChoice": {
+  "arterial straight lane 0 of 2 (signal)": 5,
+  "collector left lane 0 of 1 (yield)": 9,
+  "collector right lane 0 of 1 (yield)": 10,
+  "local straight lane 0 of 1 (yield)": 4,
+  "local right lane 0 of 1 (yield)": 6,
+  "local left lane 0 of 1 (yield)": 8,
+  "arterial right lane 1 of 2 (signal)": 3,
+  "arterial left lane 0 of 2 (signal)": 3,
+  "arterial straight lane 1 of 2 (signal)": 7
+ },
+ "aiViolations": [
+  {
+   "car": "traffic-140",
+   "t": 188.5,
+   "junction": "j:0:0",
+   "mode": "signal",
+   "turn": "straight",
+   "fromLane": 0,
+   "lanes": 2,
+   "cls": "arterial",
+   "speed": 4.6,
+   "green": null,
+   "group": "x"
+  },
+  {
+   "car": "traffic-119",
+   "t": 193.8,
+   "junction": "j:0:0",
+   "mode": "signal",
+   "turn": "left",
+   "fromLane": 0,
+   "lanes": 2,
+   "cls": "arterial",
+   "speed": 4.1,
+   "green": "x:-1",
+   "group": "x:1"
+  },
+  {
+   "car": "traffic-240",
+   "t": 277.2,
+   "junction": "j:0:0",
+   "mode": "signal",
+   "turn": "straight",
+   "fromLane": 0,
+   "lanes": 2,
+   "cls": "arterial",
+   "speed": 4.5,
+   "green": null,
+   "group": "x"
+  },
+  {
+   "car": "traffic-211",
+   "t": 282.6,
+   "junction": "j:0:0",
+   "mode": "signal",
+   "turn": "left",
+   "fromLane": 0,
+   "lanes": 2,
+   "cls": "arterial",
+   "speed": 4.2,
+   "green": null,
+   "group": "x:1"
+  }
+ ]
+}
