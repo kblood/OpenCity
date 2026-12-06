@@ -184,7 +184,11 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const phase = signalPhase(now, signalOffset(intersection));
       // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
       // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
-      return phase.green === next.group || (car.committed === next.id && car.speed > 1) || reckless(car);
+      if (phase.green === next.group) car.greenAt = now;
+      // R7-2: the exemption lasts only as long as the green it was committed on (the clearance interval), not for as long as the
+      // car keeps moving: `committed` was re-armed every tick the exemption held, so a car creeping forward after the player (or a
+      // blocked exit) released it ran in on red.
+      return phase.green === next.group || (car.committed === next.id && car.speed > 1 && now - (car.greenAt ?? -Infinity) < 0.9) || reckless(car);
     }
     // Fleeing suspects and police in pursuit do not wait their turn at a stop sign either.
     if (reckless(car)) return true;

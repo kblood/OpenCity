@@ -171,3 +171,42 @@ test('R7-2: the spawn ring finds the long real-profile links on every tier', () 
     traffic.dispose();
   }
 });
+
+// R7-2 follow-up: a car held by an obstacle at the stop line must re-check its signal when the obstacle goes away. The player stood in
+// the box (or in front of the line) during red; on release the cars behind crept in on red because the "committed on green" exemption
+// refreshed itself while the car kept moving.
+import { signalOffset, signalPhase } from '../src/systems/traffic/index.js';
+test('R7-2: cars held by an obstacle at a signal re-check the light on release (no non-green entry)', () => {
+  const origin = city.laneGraph.intersections.find(i => i.id === 'j:0:0');
+  const offset = signalOffset(origin);
+  const entries = [];
+  for (const [holdAt, releaseAfter, seed] of Array.from({ length: 16 }, (_, i) => [i * 5.5, 3 + (i % 5), 3 + i * 8])) {
+    const scheduler = createSimulationScheduler();
+    let state = seed;
+    const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32 });
+    traffic.setQuality('HIGH');
+    const lanes = traffic.network.lanes.filter(l => l.to === 'j:0:0' || city.laneGraph.nodes.find(n => n.id === l.to)?.intersection === 'j:0:0');
+    for (const lane of lanes) for (let k = 0; k < 3; k++) traffic.spawn(lane.id, Math.max(2, lane.length - 6 - 9 * k), { speed: 6 });
+    const seen = new Map();
+    const player = { kind: 'player', obstacle: true, pose: { x: 0, z: 0, yaw: 0 } };
+    let held = false;
+    for (let t = 0; t < 70; t += 0.1) {
+      const time = holdAt + t;
+      // the obstacle stands in the box from the start and leaves `releaseAfter` seconds after the signal turned red for the first time
+      const hold = t < releaseAfter + 8;
+      if (hold && !held) { scheduler.spatial.set('player', 0, 0, player); held = true; }
+      if (!hold && held) { scheduler.spatial.remove('player'); held = false; }
+      scheduler.tick(time, { active: true, observer: { x: -30, z: 4, y: 0 }, ambient: false, density: 1 });
+      for (const car of traffic.cars) {
+        const edge = traffic.network.byId.get(car.edge), before = seen.get(car.id);
+        if (before === car.edge) continue;
+        seen.set(car.id, car.edge);
+        if (edge.kind !== 'connector' || edge.intersection !== 'j:0:0' || before === undefined) continue;
+        const green = (at) => signalPhase(at, offset).green === edge.group;
+        if (!green(time) && !green(time - 1)) entries.push({ seed, time: +time.toFixed(1), group: edge.group, green: signalPhase(time, offset).green, speed: +car.speed.toFixed(1) });
+      }
+    }
+    traffic.dispose();
+  }
+  assert.deepEqual(entries, [], 'every junction entry is on green, or within a second of it ending');
+});
