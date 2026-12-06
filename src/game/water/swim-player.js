@@ -7,22 +7,35 @@
 //   gait(next)        the clip to play instead of the walk gait ('swim', 'tread', 'dive') or `next`
 //   visualOffset(visual, dt)  metres to lift the drawn avatar so the clip's waterline sits on the moving surface
 //
-// Controls: W A S D swim, Shift sprint-swim, C (held) dives, Space (held) rises; Space at a quay wall, a pool edge or the
-// canal side climbs out, swimming or wading (W towards the edge). Breath lasts about 32 s under water; drowning costs health through the `swim:drowning` event.
-import { createSwimmer, SWIM_CLIPS, WATERLINE } from '../../vendor/extensions/water/index.js';
+// Controls: W A S D swim, Shift sprint-swim, C (held) dives, Space (held) rises; Space at an edge climbs out, swimming or
+// wading (W towards the edge): straight over a pool edge or anything within arm's reach of the surface, up a ladder on the
+// quay, canal and mole walls (water/layout.js puts one every 30 m). Breath lasts about 32 s under water; drowning costs
+// health through the `swim:drowning` event.
+//
+// A climb follows the haul-out clip's timeline (CLIMB_PHASES), so the hands stay on the edge: up the ladder first if
+// there is one, then reach (the body stays in the water), press (up until the shoulders are about 0.6 m over the edge),
+// knee (onto it) and stand (forward over it).
+import { createSwimmer, SWIM_CLIPS, WATERLINE, CLIMB_PHASES } from '../../vendor/extensions/water/index.js';
 
 const HEIGHT = 1.76, HALF = 0.88, MASS = 75, GRAVITY = 9.81;
 const HIP = 0.53 * HEIGHT;
 const FLOAT_K = 22, FLOAT_C = 8.5;        // spring holding the floating swimmer at the waterline (1/s^2, 1/s)
 const STEER = 3.2, DIVE_STEER = 2.4;      // velocity blend rates (1/s)
-const CLIMB_HEIGHT = 2.5;                 // highest edge (above the surface) a swimmer can pull out onto
+const CLIMB_HEIGHT = 2.5;                 // highest edge (above the surface) a swimmer can climb out onto (by a ladder)
+const HAUL_REACH = 0.75;                  // highest edge above the surface a swimmer hauls out over with no ladder
 const CLIMB_WINDOW = 0.3;                 // s a Space press keeps reaching for an edge (pressed just before it)
+const LADDER_SNAP = 1.1;                  // m along the wall within which an edge is climbed by its ladder
+const LADDER_OFF = 0.46;                  // m from the wall face to the body's axis on a ladder (rails 0.1 out, the capsule)
+const LADDER_SPEED = 1.05;                // m/s up a ladder
+const REACH_FEET = 1.6;                   // the ladder ends (and the reach starts) with the edge this far over the feet
+const PRESS_FEET = 0.85;                  // the press ends with the feet this far under the edge (shoulders ~0.6 m over it)
+const { reach: REACH_S, press: PRESS_S, knee: KNEE_S, stand: STAND_S } = CLIMB_PHASES;
 
-export function createSwimController({ world, adapter, emit = () => {}, collisionMask = -1, ignoreGroup = 2 }) {
+export function createSwimController({ world, adapter, emit = () => {}, collisionMask = -1, ignoreGroup = 2, ladders = [] }) {
   const swimmer = createSwimmer({ id: 'player', height: HEIGHT, emit, world });
   const state = swimmer.state;
   const flow = [0, 0];
-  let climb = null;        // { phase: 'rise' | 'step', top, dir: [x, z], clock, stepping }
+  let climb = null;        // { phase: 'ladder' | 'reach' | 'press' | 'knee' | 'stand', top, dir: [x, z], clock, phaseClock, ladder }
   let climbTry = null;     // why the last Space at an edge did or did not climb (debug: inspect().climbTry)
   let reach = 0;           // s left of the last Space press's reach for an edge
   let offset = 0, inWater = false;
@@ -45,11 +58,30 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     if (rise < 0.05 || rise > CLIMB_HEIGHT) return no('rise ' + rise.toFixed(2));
     const head = adapter.raycast([ax, top.point[1] + 0.05, az], [ax, top.point[1] + HEIGHT, az], { group: ignoreGroup, mask: collisionMask & ~ignoreGroup });
     if (head) return no('no head room at ' + head.point.map(v => v.toFixed(2)));
-    climbTry = { reason: 'climb', at: [x, feetY, z], top: top.point[1] };
-    climb = { phase: 'rise', top: top.point[1], dir: [fx, fz], clock: 0, stepping: 0, from: feetY };
-    emit('swim:climb', { id: 'player', x, y: top.point[1], z });
+    // a wall taller than arm's reach is climbed by its ladder, if there is one at hand
+    const ladder = rise > HAUL_REACH ? ladderAt(wall.point[0], wall.point[2], fx, fz) : null;
+    if (rise > HAUL_REACH && !ladder) return no('no ladder (rise ' + rise.toFixed(2) + ')');
+    climbTry = { reason: 'climb', at: [x, feetY, z], top: top.point[1], ladder: Boolean(ladder) };
+    const dir = ladder ? [-ladder.nx, -ladder.nz] : [fx, fz];
+    climb = { phase: ladder ? 'ladder' : 'reach', top: top.point[1], dir, clock: 0, phaseClock: 0, from: feetY, ladder };
+    emit('swim:climb', { id: 'player', x, y: top.point[1], z, ladder: Boolean(ladder) });
     return true;
   }
+
+  /** The ladder on the wall in front (facing the swimmer, within LADDER_SNAP of where the swimmer meets the wall). */
+  function ladderAt(wx, wz, fx, fz) {
+    let best = null, bestAlong = LADDER_SNAP;
+    for (const l of ladders) {
+      if (-(l.nx * fx + l.nz * fz) < 0.5) continue;
+      const dx = wx - l.x, dz = wz - l.z;
+      if (Math.abs(dx * l.nx + dz * l.nz) > 0.6) continue;           // on that wall's face
+      const along = Math.abs(dx * -l.nz + dz * l.nx);
+      if (along < bestAlong) { best = l; bestAlong = along; }
+    }
+    return best;
+  }
+
+  function nextPhase(phase, feetY) { climb.phase = phase; climb.phaseClock = 0; climb.phaseFrom = feetY; }
 
   function steer(handle, vx, vy, vz, rateXZ, rateY, dt, cancelGravity = true) {
     const v = adapter.velocity(handle).linear;
@@ -76,17 +108,35 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
       const feetY = y - HALF;
       if (climb) {
         climb.clock += dt;
-        if (climb.phase === 'rise') {
-          // straight up the face (a little pressed into it), then over the edge
-          steer(handle, climb.dir[0] * 0.4, 3.4, climb.dir[1] * 0.4, 12, 14, dt);
-          if (feetY >= climb.top + 0.06) climb.phase = 'step';
+        climb.phaseClock += dt;
+        const [dx, dz] = climb.dir, top = climb.top;
+        if (climb.phase === 'ladder') {
+          // up the ladder, held on its line, until the edge is at the shoulders
+          const l = climb.ladder;
+          const ox = l.x + l.nx * LADDER_OFF - x, oz = l.z + l.nz * LADDER_OFF - z;
+          steer(handle, ox * 6, LADDER_SPEED, oz * 6, 10, 10, dt);
+          if (feetY >= top - REACH_FEET) nextPhase('reach', feetY);
+        } else if (climb.phase === 'reach') {
+          // the hands go up onto the edge; the body stays where it is, pressed to the wall
+          steer(handle, dx * 0.3, 0, dz * 0.3, 10, 12, dt);
+          if (climb.phaseClock >= REACH_S) nextPhase('press', feetY);
+        } else if (climb.phase === 'press') {
+          // up past the planted hands, arriving as the press ends
+          const left = Math.max(PRESS_S - climb.phaseClock, dt);
+          steer(handle, dx * 0.3, Math.max(0, (top - PRESS_FEET - feetY) / left), dz * 0.3, 10, 30, dt);
+          if (climb.phaseClock >= PRESS_S) nextPhase('knee', feetY);
+        } else if (climb.phase === 'knee') {
+          // a knee onto the edge: the body rises clear of it
+          const left = Math.max(KNEE_S - climb.phaseClock, dt);
+          steer(handle, dx * 0.5, Math.max(0.6, (top + 0.06 - feetY) / left), dz * 0.5, 10, 30, dt);
+          if (feetY >= top + 0.06 || climb.phaseClock >= KNEE_S + 0.35) nextPhase('stand', feetY);
         } else {
-          climb.stepping += dt;
-          steer(handle, climb.dir[0] * 2.4, 0.4, climb.dir[1] * 2.4, 14, 10, dt);
+          // forward over the edge and up
+          steer(handle, dx * 2.2, 0.3, dz * 2.2, 14, 10, dt);
         }
-        // The step gets its own time to carry the body over the edge, however long the rise took (a 2 m quay
-        // takes about a second); a climb that cannot rise gives up.
-        if (climb.stepping > 0.45 || climb.clock > 1.4 + (climb.top - climb.from) / 3.4) {
+        // a climb that cannot rise gives up
+        const ladderS = climb.ladder ? (top - REACH_FEET - climb.from) / LADDER_SPEED : 0;
+        if ((climb.phase === 'stand' && climb.phaseClock >= STAND_S) || climb.clock > ladderS + REACH_S + PRESS_S + KNEE_S + STAND_S + 1.2) {
           climbTry = { ...climbTry, ended: climb.phase, clock: +climb.clock.toFixed(2), feet: +feetY.toFixed(2) };
           climb = null;
         }
@@ -132,7 +182,7 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     },
 
     gait(next) {
-      if (climb) return 'climb';
+      if (climb) return climb.phase === 'ladder' ? 'ladder' : 'climb';
       const animation = state.animation;
       return animation === 'swim' || animation === 'tread' || animation === 'dive' ? animation : next;
     },
@@ -151,7 +201,8 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
 
     inspect() {
       return { mode: swimmer.mode, breath: swimmer.breath, headDepth: state.headImmersion, column: state.column, depthAtFeet: state.depthAtFeet,
-        soaked: { ...state.soaked }, climbing: Boolean(climb), climbClock: climb ? +climb.clock.toFixed(2) : null, climbTry, inWater, surface: lastSurface };
+        soaked: { ...state.soaked }, climbing: Boolean(climb), climbClock: climb ? +climb.clock.toFixed(2) : null, climbPhase: climb?.phase ?? null,
+        phaseClock: climb ? +climb.phaseClock.toFixed(2) : null, climbTry, inWater, surface: lastSurface };
     },
     reset() { swimmer.reset(); climb = null; climbTry = null; reach = 0; offset = 0; },
     dispose() {},

@@ -65,10 +65,13 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
     const key = `${body.level}|${body.style}`;
     if (!bedMaterials.has(key)) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94, metalness: 0, name: `Water bed (${body.style})` });
-      visuals.beds.apply(material, { level: body.level, tint: body.kind === 'pool' ? 0.12 : 0.35,
+      // a park pond's or fen's murky water: the bed takes its tint within a metre and little sunlight pattern reaches it
+      const murky = body.style === 'pond' || body.style === 'swamp';
+      visuals.beds.apply(material, { level: body.level, tint: body.kind === 'pool' ? 0.12 : murky ? 0.5 : 0.35,
         wetBand: body.kind === 'sea' ? 0.55 : body.kind === 'lake' ? 0.06 : 0.2,
-        waterTint: body.kind === 'pool' ? '#bfe8ee' : body.style === 'pond' || body.style === 'swamp' ? '#a3a46c' : '#7fb2a8',
-        swell: body.exposure, bank: bed.bank ?? null, wetDarken: bed.bank ? 0.8 : 0.58 });
+        waterTint: body.kind === 'pool' ? '#bfe8ee' : murky ? '#a3a46c' : '#7fb2a8',
+        swell: body.exposure, bank: bed.bank ?? null, wetDarken: bed.bank ? 0.8 : 0.58,
+        caustics: body.style === 'pond' ? 0.3 : body.style === 'swamp' ? 0.1 : 1, tintDepth: murky ? 1.1 : 3 });
       bedMaterials.set(key, material);
     }
     const geometry = bedColors(visuals.bedGeometry({ body: bed.body, min: bed.min, max: bed.max, step: bed.step }), bed.color, bed.split);
@@ -192,7 +195,8 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
     }
   }
 
-  const swim = createSwimController({ world, adapter, emit });
+  const swim = createSwimController({ world, adapter, emit, ladders: layout.ladders ?? [] });
+  let rain;   // the weather's precipitation group (time-weather.js), hidden while the camera is under water
 
   function visibleFrom(position) {
     // Cheap: the nearest point of any body's bounds within the tier's range of the camera.
@@ -246,6 +250,9 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
       visuals.keepCameraClear(camera, 0.3, mode === 'diving' || mode === 'drowning' ? -1 : swim.swimming ? 1 : 0);
       visuals.update(dt, camera);
       visuals.applyFog(scene.fog);
+      // no rain falls under water (the weather shows it again on its next update)
+      if (rain === undefined) rain = scene.getObjectByName('Weather precipitation') ?? null;
+      if (rain && visuals.underwater) rain.visible = false;
     },
     setLighting(options) { visuals.setLighting(options); },
     setTier(name) {

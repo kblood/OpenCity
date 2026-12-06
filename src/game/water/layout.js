@@ -4,7 +4,9 @@
 //   holes              rectangles cut out of the ground slab, the road plane and the block islands
 //   beds               the bottom under each body: a render rectangle (bed geometry) and its collider
 //   structures         tile structures the city already draws and collides with: quay and canal walls (draw only),
-//                      bridges, the harbour mole, the lido's deck and loungers, the fen's reeds
+//                      bridges, the harbour mole, the lido's deck and loungers, the fen's reeds, the wall ladders
+//   ladders            where a swimmer climbs out of the harbour, the canal and off the mole: { x, z, nx, nz, top }, the
+//                      foot of the ladder on the wall face, the face's normal (towards the water) and the wall's top
 //
 // The world it describes: the docks' outer road edge is a harbour quay (sea level -2, 7 m of water); a mole separates the
 // harbour from a sandy beach to the south; the open sea runs east to the horizon past two headlands. A canal leaves the
@@ -23,6 +25,8 @@ const FAR = 1100, WIDE = 516;    // the drawn sea reaches the horizon; the physi
 const STONE = '#77746b', COPING = '#a29d90', DECK = '#3c434a', PARAPET = '#9d998e';
 const WET_STONE = '#4f4d45';     // the band the tide and the waves keep wet on a wall
 const LAWN = '#718658';          // park lawn (districts.js): a park bed's bank above the water
+const LADDER = '#c8a43a';        // wall ladders: galvanised steel painted yellow, so a swimmer can find one
+const LADDER_STEP = 30;          // m between ladders along a wall, on a grid anchored at 40 (one at Brindle Quay, z = 40)
 
 const rect = (x0, z0, x1, z1) => ({ min: [x0, z0], max: [x1, z1] });
 // A custom bed whose function is not enumerable: the layout stays plain data, so two cities from one seed are deep-equal.
@@ -244,6 +248,35 @@ export function waterLayout(city) {
     // beams under the deck, so the bridge reads as a span from the water
     for (const z of [cz0 + 0.5, cz1 - 0.5]) put(slab([west, -1.05, z - 0.25], [outer ? quay : east, -0.8, z + 0.25], '#6a6a63'));
   }
+  // Ladders down the quay, canal and mole walls (rails rising into a hoop over the edge, rungs every 0.3 m), none under a
+  // bridge deck. Where a wall is taller than arm's reach a swimmer climbs out only at one (water/swim-player.js).
+  const ladders = [];
+  const ladderFaces = [
+    // [a, b, the face's outward normal, the wall's top]
+    [[quay, moleZ + 3], [quay, canal.min[1]], [1, 0], 0], [[quay, canal.max[1]], [quay, north], [1, 0], 0],
+    [[quay, north], [edge, north], [0, -1], 0],
+    [[cx0, cz0], [cx1, cz0], [0, 1], curb], [[cx0, cz1], [cx1, cz1], [0, -1], curb],
+    [[quay, moleZ - 3], [moleX1, moleZ - 3], [0, -1], 0.62], [[quay, moleZ + 3], [moleX1, moleZ + 3], [0, 1], 0.62],
+  ];
+  const bridgeClear = half + sidewalk + 1.5;
+  for (const [[ax, az], [bx, bz], [nx, nz], top] of ladderFaces) {
+    const alongX = nz !== 0, lo = Math.min(alongX ? ax : az, alongX ? bx : bz) + 6, hi = Math.max(alongX ? ax : az, alongX ? bx : bz) - 6;
+    for (let p = 40 + Math.ceil((lo - 40) / LADDER_STEP) * LADDER_STEP; p <= hi; p += LADDER_STEP) {
+      if (alongX && roads.some(x => Math.abs(p - x) < bridgeClear)) continue;
+      const x = alongX ? p : ax, z = alongX ? az : p;
+      ladders.push({ x, z, nx, nz, top });
+      const tx = -nz, tz = nx;   // along the wall
+      const at = (side, out) => [x + tx * side + nx * out, z + tz * side + nz * out];
+      const box = ([x0, z0], [x1, z1], y0, y1, t = 0.025) => put(slab(
+        [Math.min(x0, x1) - t, y0, Math.min(z0, z1) - t], [Math.max(x0, x1) + t, y1, Math.max(z0, z1) + t], LADDER));
+      for (const side of [-0.23, 0.23]) {
+        box(at(side, 0.1), at(side, 0.1), SEA_LEVEL - 1.4, top + 0.85);               // rail
+        box(at(side, 0.1), at(side, -0.35), top + 0.8, top + 0.85);                   // the hoop over the edge
+        box(at(side, -0.35), at(side, -0.35), top, top + 0.85);                       // and down into the coping
+      }
+      for (let y = SEA_LEVEL - 1.1; y < top - 0.15; y += 0.3) box(at(-0.23, 0.1), at(0.23, 0.1), y - 0.02, y + 0.02, 0.02);
+    }
+  }
   // The lido: pool walls with coping, a pale deck, loungers and two umbrellas.
   const [lx0, lz0] = lido.min, [lx1, lz1] = lido.max, deepest = lidoBed.height + lidoBed.slope[0] * (lx1 - lx0) - 0.3;
   put(slab([lx0 - 0.35, deepest, lz0 - 0.35], [lx1 + 0.35, curb + 0.025, lz0], '#e9eef0'));
@@ -278,7 +311,7 @@ export function waterLayout(city) {
 
   const water = {
     seaLevel: SEA_LEVEL, quay, north, edge, border, mole: { z: moleZ, x1: moleX1 },
-    bodies, shelter, holes, beds, structures, obstacles,
+    bodies, shelter, holes, beds, structures, obstacles, ladders,
     rects: { canal, pond: pondHole, lido, fen },
   };
   const queries = {
@@ -345,10 +378,13 @@ export function applyWater(city, add) {
       const top = item.y + item.height / 2, bottom = bed - 0.4;
       item.y = (top + bottom) / 2;
       item.height = top - bottom;
-      // standing in the water: a wet band at the waterline and a foam ring round it
+      // standing in the water: a wet band at the waterline, graded (darker where the water keeps it wet, lighter above,
+      // in the concrete's own tone: a dark stone band on a pale pillar read as a black skirt), and a foam ring round it
       if (bed < SEA_LEVEL) {
-        add(slab([item.x - item.width / 2 - 0.02, SEA_LEVEL - 0.6, item.z - item.depth / 2 - 0.02],
-          [item.x + item.width / 2 + 0.02, SEA_LEVEL + 0.5, item.z + item.depth / 2 + 0.02], WET_STONE));
+        const band = (y0, y1, grow, color) => add(slab([item.x - item.width / 2 - grow, y0, item.z - item.depth / 2 - grow],
+          [item.x + item.width / 2 + grow, y1, item.z + item.depth / 2 + grow], color));
+        band(SEA_LEVEL - 0.6, SEA_LEVEL + 0.3, 0.02, '#77736a');
+        band(SEA_LEVEL + 0.3, SEA_LEVEL + 0.6, 0.012, '#8d897f');
         water.obstacles.push({ type: 'circle', center: [item.x, item.z], radius: 0.55 * Math.max(item.width, item.depth) });
       }
     }

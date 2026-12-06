@@ -343,7 +343,8 @@ async function player() {
       newPrograms.push(...linked(names, await programNames()).map(name => 'swim:' + name));
     }
     // 3. Climb out: swim to the lido's side from its deep end, wade to its end wall in the shallow end, and swim to the
-    //    quay wall from the harbour; Space pulls out. The quay comes last, next to where the car part starts.
+    //    quay wall from the harbour, at its ladder; Space climbs out. The quay comes last, next to where the car part
+    //    starts. Each climb is shot mid-press (hands on the edge, chest at it), the quay also on its ladder.
     //    Each starts from the dry edge (so the swimmer's mode starts from dry, as when walking in), then in the water.
     if (parts.includes('climb')) for (const [label, dry, start, yaw, landed, from] of [
       ['9-climb-lido', [-84.5, 0.3, 216], [-66, -1.0, 216.5], 0, p => p[2] > 220.6, 'swimming'],
@@ -369,24 +370,32 @@ async function player() {
         // a climb lasts about a second: the debug record of the last attempt says one started even between polls
         if (!climbing && (last.player?.climbing || last.player?.climbTry?.reason === 'climb')) {
           climbing = true;
-          // the pull frame: let the climb clip blend in (0.18 s fade) before the shot, in game time, so it shows the pose
-          for (let i = 0; i < 40 && last.player?.climbing && last.player.climbClock < 0.3; i++) {
-            await sleep(25);
+          // a frame of the climb once `ready` (in game time): a screenshot takes longer than a lido climb lasts, so the
+          // game holds still for it, then carries on with W held again
+          const grab = async (name, ready) => {
+            for (let i = 0; i < 200 && last.player?.climbing && !ready(last.player); i++) {
+              await sleep(20);
+              last = await water();
+            }
+            if (!last.player?.climbing) return;
+            await page.evaluate(() => window.__opencityTest.holdStill(true));
+            const state = async () => { const p = (await water()).player; return { phase: p?.climbPhase ?? null, at: p?.phaseClock ?? null, gait: (await pose()).gait }; };
+            const at = await state();
+            await shot(`${tier}-${label}-${name}`);
+            const after = await state();
+            await page.evaluate(() => window.__opencityTest.holdStill(false));
+            // the pause let the pointer go, as Esc does: click back in, then W again
+            await hold('KeyW', false);
+            await page.click('#capture');
+            await wait(() => Boolean(document.pointerLockElement));
+            await hold('KeyW', true);
+            (report.pulls ??= []).push({ shot: `${tier}-${label}-${name}`, before: at, after });
+            console.log('pull', JSON.stringify(report.pulls.at(-1)));
             last = await water();
-          }
-          // a screenshot takes longer than a lido climb lasts: hold the game still for it, then carry on with W held again
-          await page.evaluate(() => window.__opencityTest.holdStill(true));
-          const at = { clock: (await water()).player?.climbClock ?? null, gait: (await pose()).gait };
-          await shot(`${tier}-${label}-pull`);
-          const after = { clock: (await water()).player?.climbClock ?? null, gait: (await pose()).gait };
-          await page.evaluate(() => window.__opencityTest.holdStill(false));
-          // the pause let the pointer go, as Esc does: click back in, then W again
-          await hold('KeyW', false);
-          await page.click('#capture');
-          await wait(() => Boolean(document.pointerLockElement));
-          await hold('KeyW', true);
-          (report.pulls ??= []).push({ shot: `${tier}-${label}-pull`, before: at, after });
-          console.log('pull', JSON.stringify(report.pulls.at(-1)));
+          };
+          if (last.player?.climbTry?.ladder) await grab('ladder', p => p.climbPhase === 'ladder' && p.phaseClock >= 0.7);
+          // mid-press: the chest at the edge, the elbows bent
+          await grab('pull', p => (p.climbPhase === 'press' && p.phaseClock >= 0.22) || p.climbPhase === 'knee' || p.climbPhase === 'stand');
         }
         const p = (await pose()).position;
         if (climbing && last.player?.mode === 'dry' && landed(p)) out = p;
