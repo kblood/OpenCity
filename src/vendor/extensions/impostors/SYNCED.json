@@ -1,0 +1,13 @@
+{
+  "source": "GameSystems/extensions/impostors",
+  "gameSystemsCommit": "802ab88ed039f2463f1c864cb3c099017636ea04",
+  "extensionCommit": "802ab88ed039f2463f1c864cb3c099017636ea04",
+  "files": {
+    "LICENSE-NOTES.md": "9744783dfa1df411db388f09a0102ab3da8d4e767a5ff916a7a7726f41e58099",
+    "LICENSE-three-ez.txt": "f2303e10ee489543167d52eaa99937e239659e24638d40e3feca2ab96107d590",
+    "capture.js": "946011b560abec0c7d525a7cb5353a8aac4ce767675767211aac1425f54a0e12",
+    "index.js": "fd1bf7d0ca6d2991d7c7ec9eea0fd87ee3e7825aa3d686e5018c1b4d435e1590",
+    "octahedral.js": "2be32b0c0af25dcfc03aec921d4584530901b65840ecbe7b087afd3ba78c9522",
+    "yaw-ring.js": "d9f87e4233c4cf9601bc3caadd6e3ab430b31482488eea3a085991923d2a25e9"
+  }
+}

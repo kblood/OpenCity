@@ -1,0 +1,164 @@
+{
+ "schema": "gamesystems.vehicle-anchors.v1",
+ "asset": "tolvan_box",
+ "derived": "derive_anchors.mjs: door mesh bounds of tolvan_box.glb, door hinges of tolvan_box.vehicle.json, tolvan_box.seats.json, TUNING",
+ "doorMounted": [
+  "handle",
+  "innerHandle"
+ ],
+ "seats": {
+  "driver": {
+   "door": "door_fl",
+   "side": -1,
+   "role": "driver",
+   "hinge": [
+    -1.15,
+    2,
+    3.06
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": 1.15,
+   "handle": [
+    -1.185,
+    1.48,
+    2.082
+   ],
+   "innerHandle": [
+    -1.06,
+    1.785,
+    2.68
+   ],
+   "sill": [
+    -1.07,
+    1.252,
+    2.35
+   ],
+   "floor": [
+    -0.62,
+    1.38,
+    2.8
+   ],
+   "seat": [
+    -0.6,
+    1.87,
+    2.3
+   ],
+   "roofEdge": [
+    -1.1,
+    2.775,
+    2.42
+   ],
+   "approach": [
+    -1.55,
+    0,
+    1.682
+   ],
+   "approachYaw": 1.5707963267948966,
+   "exitPoint": [
+    -1.41,
+    0,
+    2.37
+   ],
+   "wheel": {
+    "center": [
+     -0.6,
+     2.12,
+     2.78
+    ],
+    "radius": 0.22,
+    "tilt": 0.6
+   },
+   "pedals": [
+    -0.6,
+    1.46,
+    3.08
+   ],
+   "step": [
+    -1.27,
+    0.66,
+    2.12
+   ],
+   "grab": [
+    -1.22,
+    1.78,
+    1.93
+   ]
+  },
+  "front-passenger": {
+   "door": "door_fr",
+   "side": 1,
+   "role": "passenger",
+   "hinge": [
+    1.15,
+    2,
+    3.06
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": -1.15,
+   "handle": [
+    1.185,
+    1.48,
+    2.082
+   ],
+   "innerHandle": [
+    1.06,
+    1.785,
+    2.68
+   ],
+   "sill": [
+    1.07,
+    1.252,
+    2.35
+   ],
+   "floor": [
+    0.62,
+    1.38,
+    2.8
+   ],
+   "seat": [
+    0.6,
+    1.87,
+    2.3
+   ],
+   "roofEdge": [
+    1.1,
+    2.775,
+    2.42
+   ],
+   "approach": [
+    1.55,
+    0,
+    1.682
+   ],
+   "approachYaw": -1.5707963267948966,
+   "exitPoint": [
+    1.41,
+    0,
+    2.37
+   ],
+   "pedals": [
+    0.6,
+    1.46,
+    3.08
+   ],
+   "step": [
+    1.27,
+    0.66,
+    2.12
+   ],
+   "grab": [
+    1.22,
+    1.78,
+    1.93
+   ]
+  }
+ }
+}

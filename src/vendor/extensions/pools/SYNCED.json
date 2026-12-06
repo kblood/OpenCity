@@ -1,0 +1,12 @@
+{
+  "source": "GameSystems/extensions/pools",
+  "gameSystemsCommit": "802ab88ed039f2463f1c864cb3c099017636ea04",
+  "extensionCommit": "802ab88ed039f2463f1c864cb3c099017636ea04",
+  "files": {
+    "bottle-bridge.js": "1d88ecf4e6203aecdd3d53298f5a26a45f7092aec80ae0c852ed1db5f5e7fce1",
+    "index.js": "3b18108fb8a464f021e0e702504b18d94cef8b71b5a5c021bd3e51354ed2092d",
+    "provenance.js": "44372861f6e90b6f355c19d18500cbf5332418b44d6d235b0c877fc3bea6e03b",
+    "query.js": "cb3189c1f87735032d56a4aaee2489f280722c2dbecde097c987f5f960bf3f45",
+    "snapshot.js": "70ad0666b0c3e4046c865784da43b387b298bb0f450e51e3829e11c4d6751b05"
+  }
+}
