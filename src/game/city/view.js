@@ -5,6 +5,11 @@ import { DISTRICTS } from './districts.js';
 import { createTileStream } from './tile-stream.js';
 import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
 import { streetProps } from '../props/layout.js';
+import { QUALITY } from '../quality.js';
+import {
+  copingFacade, createCityFacades, downtownFacade, facadeLighting, facadesEnabled, gableFacade, houseFacade, housePane, landmarkFacade,
+  shedCoping, shedFacade, structureFacade,
+} from './facades.js';
 
 const ASPHALT = '#363e44';
 const CONCRETE = '#b7b1a2';
@@ -65,9 +70,15 @@ function facadeMaterial() {
   return material;
 }
 
-function buildBatch(group, name, geometry, material, instances, { cast = false, receive = true } = {}) {
+function buildBatch(group, name, geometry, material, instances, { cast = false, receive = true, facades = null } = {}) {
   if (!instances.length) return null;
-  const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
+  // R7-4: a batch whose instances carry `facade` specs gets its own geometry with the four facade attributes.
+  const faceted = facades && material.userData.facade && instances.some(item => item.facade);
+  const mesh = new THREE.InstancedMesh(faceted ? geometry.clone() : geometry, material, instances.length);
+  if (faceted) {
+    facades.attach(mesh, instances.map(item => item.facade ?? null));
+    mesh.userData.ownGeometry = true;
+  }
   const transform = new THREE.Object3D();
   const tint = new THREE.Color();
   for (const [index, item] of instances.entries()) {
@@ -106,7 +117,7 @@ function createMarkings(out, x, z, dx, dz, { pitch, roadWidth }) {
   line(pitch - half - 3.05, 2.95, 0.2, 5.25, MARKINGS.white);
 }
 
-function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
+function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, facades = null) {
   const { pitch, curb, roadWidth } = city.grid;
   const group = new THREE.Group();
   group.name = `City ${chunk.row},${chunk.column}`;
@@ -145,17 +156,23 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
     for (const building of block.buildings) {
       const { x: bx, z: bz, width, depth, height, color, cap, style, facing } = building;
       const y = curb + height / 2;
-      masses.push(box(bx, y, bz, width, height, depth, color));
+      // R7-4: the wall, window and roof numbers ride on the mass instance (facades.js picks them).
+      const wall = facades ? (style === 'house' ? houseFacade(building) : style === 'shed' ? shedFacade(building) : downtownFacade(building, block)) : null;
+      masses.push({ ...box(bx, y, bz, width, height, depth, color), facade: wall });
       if (style === 'house') {
-        gables.push(box(bx, curb + height - 0.02, bz, width + 0.48, 1.65, depth + 0.55, building.roof));
+        gables.push({ ...box(bx, curb + height - 0.02, bz, width + 0.48, 1.65, depth + 0.55, building.roof), facade: facades && gableFacade(building) });
         const front = bz + facing * (depth / 2 + 0.04);
         masses.push(box(bx, curb + 1.05, front, 0.92, 2.1, 0.09, '#5e5147'));
         for (const ox of [-2.1, 2.1]) {
           masses.push(box(bx + ox, curb + 1.8, front, 1.2, 1.03, 0.1, '#e9e1d1'));
-          masses.push(box(bx + ox, curb + 1.8, front + facing * 0.061, 0.98, 0.83, 0.035, '#637e83'));
+          masses.push({ ...box(bx + ox, curb + 1.8, front + facing * 0.061, 0.98, 0.83, 0.035, '#637e83'),
+            facade: facades && housePane(building, ox, 1.8 - 0.415) });
         }
         continue;
       }
+      if (cap && facades) roofs.push({ ...box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'),
+        facade: style === 'shed' ? shedCoping(building) : copingFacade(building) });
+      if (facades) continue;
       const wallH = height - 1.4;
       if (style !== 'shed') faces.push(
         plane(bx, y, bz + depth / 2 + 0.014, width - 0.55, wallH, color, SOUTH, 0),
@@ -167,9 +184,10 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
     }
     for (const prop of block.props ?? []) {
       if (prop.shape === 'disc') ponds.push({ yaw: 0, pitch: 0, ...prop });
+      else if (facades && prop.door) continue; // R7-4: the facade shader draws the shed's roll-up doors
       else if (prop.height <= 0.08 && !prop.pitch && !prop.yaw) {
         markings.push(plane(prop.x, prop.y + prop.height / 2, prop.z, prop.width, prop.depth, prop.color));
-      } else masses.push({ yaw: 0, pitch: 0, ...prop });
+      } else masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop, district) });
     }
     if (!block.plaza) {
       for (const { x: tx, z: tz } of block.trees) {
@@ -213,22 +231,22 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs) {
     const extentXZ = Math.hypot(width, depth) / 2;
     bounds.expandByPoint(extent.set(x - extentXZ, y - height / 2, z - extentXZ));
     bounds.expandByPoint(extent.set(x + extentXZ, y + height / 2, z + extentXZ));
-    masses.push({ yaw: 0, pitch: 0, ...prop });
+    masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop) });
   }
   // Roof caps share the box geometry and material. Keep them at the end so
   // distance LOD can drop them by shortening the draw without uploading data.
-  const massBatch = buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.city,
-    separateRoofs ? masses : masses.concat(roofs), { cast: true });
+  const massBatch = buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.mass,
+    separateRoofs ? masses : masses.concat(roofs), { cast: true, facades });
   buildBatch(group, 'Road markings', geometries.plane, materials.markings, markings);
   buildBatch(group, 'Canopies', geometries.crown, materials.city, crowns, { cast: true });
-  buildBatch(group, 'Pitched roofs', geometries.gable, materials.city, gables, { cast: true });
+  buildBatch(group, 'Pitched roofs', geometries.gable, materials.mass, gables, { cast: true, facades });
   buildBatch(group, 'Ponds', geometries.disc, materials.city, ponds);
   const facade = buildBatch(group, 'Facades', geometries.plane, materials.facade, faces);
-  const roof = separateRoofs ? buildBatch(group, 'Rooflines', geometries.box, materials.city, roofs, { cast: true }) : null;
+  const roof = separateRoofs ? buildBatch(group, 'Rooflines', geometries.box, materials.mass, roofs, { cast: true, facades }) : null;
   return { group, bounds, facade, roof, massBatch, massCount: masses.length, roofCount: roofs.length };
 }
 
-export function createCityView(scene, city, { wet } = {}) {
+export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDIUM', search } = {}) {
   const root = new THREE.Group();
   root.name = 'City';
   root.matrixAutoUpdate = root.matrixWorldAutoUpdate = false;
@@ -250,6 +268,13 @@ export function createCityView(scene, city, { wet } = {}) {
     bulb: new THREE.MeshStandardMaterial({ color: '#e5c597', emissive: '#ffcb81', emissiveIntensity: 0 }),
     pool: new THREE.MeshBasicMaterial({ color: '#ffce80', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }),
   };
+  // R7-4: building masses, pitched roofs and the landmark tower draw facades (one patched program, no extra draws). The
+  // atlas loads in the background; the kit's one-texel fallbacks draw until it arrives.
+  const facades = facadesEnabled(search) ? createCityFacades({ THREE, renderer, tier }) : null;
+  materials.mass = facades ? facades.patch(new THREE.MeshStandardMaterial({ roughness: 0.93 })) : materials.city;
+  const facadesReady = facades ? facades.load().catch(error => { console.warn('facades: atlas failed, keeping the fallback', error); return null; })
+    : Promise.resolve(null);
+  const facadeLight = {};
   // How much of the weather's fog range also applies to the distant landmarks (their fixed 95-620 fade would otherwise ignore it).
   const landmarkFog = { value: 0 };
   materials.landmark.onBeforeCompile = shader => {
@@ -270,8 +295,9 @@ export function createCityView(scene, city, { wet } = {}) {
       #endif
     `);
   };
+  if (facades) facades.patch(materials.landmark);   // after its own hook (chained), before wet (which reads the cache key)
   // The wet-surface hook patches every city material once, before its first render: weather changes are uniforms only (no relink, A7g).
-  if (wet) for (const key of ['city', 'markings', 'asphalt', 'landmark', 'facade']) wet.apply(materials[key]);
+  if (wet) for (const key of ['city', 'markings', 'asphalt', 'landmark', 'facade', ...(facades ? ['mass'] : [])]) wet.apply(materials[key]);
   const groundSize = Math.max(950, city.cityEdge * 3);
   // C15: the ground and road planes stop at the water's cut-outs; the water beds are drawn by water/index.js.
   const cut = (x0, z0, x1, z1) => city.water ? subtractRects([x0, z0, x1, z1], city.water.holes) : [[x0, z0, x1, z1]];
@@ -291,8 +317,8 @@ export function createCityView(scene, city, { wet } = {}) {
   }
   const chimney = geometries.chimney = new THREE.CylinderGeometry(0.43, 0.5, 1, 10);
   for (const { name, parts } of city.landmarks ?? []) {
-    const instances = parts.map(part => ({ yaw: 0, pitch: 0, ...part }));
-    const boxes = buildBatch(root, name, geometries.box, materials.landmark, instances.filter(p => !p.shape));
+    const instances = parts.map((part, index) => ({ yaw: 0, pitch: 0, ...part, facade: facades && landmarkFacade(name, part, index) }));
+    const boxes = buildBatch(root, name, geometries.box, materials.landmark, instances.filter(p => !p.shape), { facades });
     const stacks = buildBatch(root, name, chimney, materials.landmark, instances.filter(p => p.shape === 'chimney'));
     if (boxes) boxes.frustumCulled = false;
     if (stacks) stacks.frustumCulled = false;
@@ -365,7 +391,7 @@ export function createCityView(scene, city, { wet } = {}) {
   const params = new URLSearchParams(globalThis.location?.search);
   const separateRoofs = params.get('test') === '1' && params.get('cityRoofBatch') === 'off';
   const chunks = (city.tiles ?? city.chunks).map(tile => ({
-    ...tile, ...makeChunk(city, tile, geometries, materials, root, separateRoofs),
+    ...tile, ...makeChunk(city, tile, geometries, materials, root, separateRoofs, facades),
   }));
   const stream = city.expanded && createTileStream(chunks,
     ({ group }) => { group.visible = false; root.add(group); }, ({ group }) => group.removeFromParent());
@@ -426,6 +452,8 @@ export function createCityView(scene, city, { wet } = {}) {
   return {
     setQuality(next, x, z) {
       settings = next;
+      const name = Object.keys(QUALITY).find(key => QUALITY[key] === next);
+      if (facades && name) facades.setQuality(name);
       updateVisibility(x, z, true);
     },
     updateVisibility,
@@ -439,6 +467,7 @@ export function createCityView(scene, city, { wet } = {}) {
         last.set(Infinity, 0, Infinity);
       }
       materials.facade.emissiveIntensity = dark * 1.65;
+      if (facades && scene.background?.isColor) facades.setLighting(facadeLighting(dark, scene.background, scene.fog?.color ?? scene.background, facadeLight));
       materials.bulb.emissiveIntensity = dark * 3;
       materials.pool.opacity = dark * (0.25 + rain * 0.22);
       lightPools.visible = dark > 0.01;
@@ -456,15 +485,22 @@ export function createCityView(scene, city, { wet } = {}) {
       });
     },
     lamps,
+    /** R7-4 facade system (null with ?facades=off); `facadesReady` resolves once the atlas is on the GPU. */
+    facades,
+    facadesReady,
     get visibleChunks() { return visibleChunks; },
     get streaming() { return stream ? stream.stats() : null; },
     get warmRoots() { return chunks.map(({ group }) => group); },
     dispose() {
       root.removeFromParent();
-      root.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
-      for (const { group } of chunks) {
-        if (!group.parent) group.traverse(object => { if (object.isInstancedMesh) object.dispose(); });
-      }
+      const release = object => {
+        if (!object.isInstancedMesh) return;
+        object.dispose();
+        if (object.userData.ownGeometry) object.geometry.dispose();
+      };
+      root.traverse(release);
+      for (const { group } of chunks) if (!group.parent) group.traverse(release);
+      facades?.dispose();
       materials.facade.map.dispose();
       materials.pool.map.dispose();
       for (const material of Object.values(materials)) material.dispose();

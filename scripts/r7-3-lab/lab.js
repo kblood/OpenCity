@@ -3,12 +3,16 @@
 // everything else goes through the game's own `createBuildingsView` (details, lit panels, glass, signs, pools, doors),
 // with the game's lighting numbers (main.js) and tier table (quality.js). A 1.76 m figure and a real car model stand
 // in the frame for scale. Driven from scripts/r7-3-shots.mjs through window.__lab.
+// R7-4: the shell and the room-facing panes take the city's facades (kit params for real-size descriptors, the city's own
+// mapping for legacy shells); `?facades=off` draws them plain, the before shots.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { buildSite, createNamer, seeded, lightLevel, ALL_ARCHETYPES } from '../../src/vendor/extensions/buildings/index.js';
 import { createBuildingsView } from '../../src/game/buildings/view.js';
 import { QUALITY } from '../../src/game/quality.js';
+import { createCityFacades, facadeLighting, facadesEnabled, structureFacade } from '../../src/game/city/facades.js';
+import { kitSite } from '../../src/vendor/extensions/facades/kit.js';
 
 const SKY_DAY = '#b7c9cd', SKY_NIGHT = '#0a1020';
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -28,6 +32,9 @@ scene.add(world);
 
 const box = new THREE.BoxGeometry(1, 1, 1);
 const shellMaterial = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+const facades = facadesEnabled(location.search) ? createCityFacades({ THREE, renderer, tier: 'HIGH' }) : null;
+if (facades) facades.patch(shellMaterial);
+const facadeLight = {};
 const NEAR0 = 0.11;
 const stage = { site: null, view: null, shell: null, extras: new THREE.Group(), tier: 'HIGH', hour: 14, loaded: false };
 world.add(stage.extras);
@@ -83,6 +90,7 @@ function setLighting(hour) {
   sun.color.set(dark > 0.7 ? '#9db4e8' : '#fff0d6');
   sun.intensity = 2.5 * day + 0.28 * dark;
   renderer.toneMappingExposure = 1.12;
+  if (facades) facades.setLighting(facadeLighting(dark, scene.background, scene.fog.color, facadeLight));
   return dark;
 }
 
@@ -95,7 +103,7 @@ function applyLights() {
 
 function clearSite() {
   if (stage.view) stage.view.dispose();
-  if (stage.shell) { stage.shell.removeFromParent(); stage.shell.dispose(); }
+  if (stage.shell) { stage.shell.removeFromParent(); stage.shell.dispose(); if (stage.shell.geometry !== box) stage.shell.geometry.dispose(); }
   stage.extras.clear();
   stage.view = stage.shell = stage.site = null;
 }
@@ -118,8 +126,16 @@ function ground(site) {
 }
 
 function addShell(site) {
-  const items = site.boxes.filter(b => !b.hidden);
-  const mesh = new THREE.InstancedMesh(box, shellMaterial, items.length);
+  const kit = site.facade ? kitSite(site).boxes : null;
+  const specs = [];
+  const items = site.boxes.filter((b, i) => {
+    if (b.hidden) return false;
+    // As the city maps them: kit params for a real-size descriptor, city/facades.js for a legacy shell box.
+    specs.push(kit ? kit[i] : structureFacade({ x: b.at[0], y: b.at[1], z: b.at[2], width: b.size[0], height: b.size[1], depth: b.size[2],
+      color: b.color, solid: b.solid !== false, b9: true }, 'lab'));
+    return true;
+  });
+  const mesh = new THREE.InstancedMesh(facades ? box.clone() : box, shellMaterial, items.length);
   const transform = new THREE.Object3D(), tint = new THREE.Color();
   items.forEach((item, i) => {
     transform.position.fromArray(item.at);
@@ -129,6 +145,7 @@ function addShell(site) {
     mesh.setMatrixAt(i, transform.matrix);
     mesh.setColorAt(i, tint.set(item.color ?? '#ffffff'));
   });
+  if (facades) facades.attach(mesh, specs);
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   world.add(mesh);
@@ -173,7 +190,7 @@ window.__lab = {
     stage.site = site;
     ground(site);
     addShell(site);
-    stage.view = createBuildingsView({ parent: world, sites: [site], tier: stage.tier });
+    stage.view = createBuildingsView({ parent: world, sites: [site], tier: stage.tier, facades });
     stage.shell.layers.enableAll();
     return { boxes: site.boxes.length, details: site.details.length, glass: site.glass.length, lit: site.lit.length, name: site.name,
       enterable: site.enterable, plan: site.plan, height: site.height };
@@ -184,13 +201,19 @@ window.__lab = {
     if (figure) { const f = figureMesh(); f.position.set(figure[0], 0, figure[1]); f.userData.prop = true; stage.extras.add(f); }
     if (car) { const c = carMesh(); c.position.set(car[0], 0, car[1]); c.rotation.y = car[2] ?? 0; c.userData.prop = true; stage.extras.add(c); }
   },
-  /** Quality tier and hour; call after `show`. */
-  setup(tier, hour) {
+  /** Quality tier and hour; call after `show`. Loads the facade atlas at the tier's texture size, as a game started on it would. */
+  async setup(tier, hour) {
     stage.hour = hour;
     setLighting(hour);
     configureTier(tier, stage.site);
+    if (facades) {
+      facades.setQuality(tier);
+      if (!facades.ready || facades.stats().textureTier !== tier) await facades.load(tier);
+    }
     applyLights();
   },
+  /** Facade runtime stats (texture bytes, tier) or null when `?facades=off`. */
+  facades: () => facades?.stats() ?? null,
   /** Camera and one rendered frame (two, so shadow maps and light levels settle). */
   async shoot({ eye, target, clearFog = false }) {
     // Evidence shots only: `clearFog` removes the tier fog and far plane so a 100 m building can be seen whole (the game's fog stays on for the tier shots).

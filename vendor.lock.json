@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "9de6585de585aa38bdf418f60105753c14332d77"
+      "commit": "bf2f1ab405a01fbb10dd4b32775710dcc3d1874a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -514,9 +514,9 @@
       }
     },
     "buildings": {
-      "commit": "1643d987262a4047f98243c6d510d741b8a19ba3",
+      "commit": "2307ab246606237836389619fa1f23cdfd4e927b",
       "files": {
-        "README.md": "270599167681ee81a387be2c310676adaf72685a20b385ea1c6cb0b3e1481e51",
+        "README.md": "4d1cee68f2494f4c79b2b43d9d17a096b8f8b4a2037784c3b55ed459cc3910e6",
         "catalog.js": "a4d4adb50cee3e3f3dceb762db726a37f8920acd8d701886a3528b94f19bc487",
         "generators.js": "c20134437efb52e7167f71349aabb87caf9fa9a5d450e1acf20f19510f1aee9e",
         "grammar.js": "187f20a0c8572acffb9a41e6c36e07058c091caa52fb4c5d9eb251cd74833abf",
@@ -525,7 +525,7 @@
         "names.js": "3de002ab83e7acbffccebb99d12a9f3317cb1d36433828972b8ef3f3cc9fbaff",
         "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
         "real-catalog.js": "5adbdbdd9f1a10e5f5342c2ade68e888e8bedee744c78e2d4dab286ba11a1a08",
-        "real-envelope.js": "4b9e619118244fd903502489ce44f7383e414be55da7542ca0417642ce62d893",
+        "real-envelope.js": "7f58d000adb08fac13c6e014cda4ec41268b04b98adcbb9e472b87fdb5d53b1c",
         "real-facade.js": "4819cf77a9cb516ecb5ec58a43f5599f8efca75719acc8e837e407e60282c74c",
         "real-generators.js": "56a83f3e4991eebb19898e16d0de5ceb2fbe885cb3d4fba4f24997d295d625e1",
         "real-highrise.js": "63da55d4335294067bf61032b251564c8db336ee68e03b3277bcff0e8422ab85",
@@ -561,6 +561,19 @@
         "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
         "three-surface.js": "d8714d4bddc355acb141f02affeab1c73d4532639aec019f60c830204cb7d8c2",
         "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
+      }
+    },
+    "facades": {
+      "commit": "bf2f1ab405a01fbb10dd4b32775710dcc3d1874a",
+      "files": {
+        "README.md": "021fd358129321c6e01f28e62fe8f84fccdf6b34f25eda02cdb22b69c1282fea",
+        "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
+        "kit.js": "0beedcebba6a1a97afed84b7c436b39ba362ade857bf6b71f8bcfb6a98323e6c",
+        "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
+        "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
+        "params.js": "5d92e3c9893e694d8914572404bc033b639fc631b35f5ded7c3ad246492fe648",
+        "runtime.js": "c499d4782d5aaf72baadba38467baeb9de85d7cc648ed879f057df6adbb2ee92",
+        "shader.js": "8d81bcf052bae3d62fbbf92da059c192563462272c4a5bf4d3f5fa8318be7df4"
       }
     }
   },
@@ -728,6 +741,23 @@
         "tail_street_01.ogg": "d95b4d55916928ca2e6764ccc088b07ab1f2e5cff42c0ed7e40cdbd0e7762ae6",
         "tail_street_02.ogg": "908206997689febe3c0c3b016d1f9e32813dd3228322a849f9c124dc10022b34",
         "tail_street_03.ogg": "5d934faf6d23026a56f895a05fa8b878ab7e76aa25aa3fd72e57430ba7ee9d43"
+      }
+    },
+    "public/facade-assets": {
+      "from": "GameSystems/export/facades",
+      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad",
+      "files": {
+        "licences.json": "434f75004ec7de7c9c035bdfb648a7a93775042f4a4dd4e525cfb0da7a834c8a",
+        "manifest.json": "01081c3c3fd9b880b5af70a3551930b0f7ce5d78e3f67ea6f52e06109ee6c0dd",
+        "materials-128-albedo.webp": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4",
+        "materials-128-normal.webp": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff",
+        "materials-256-albedo.webp": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87",
+        "materials-256-normal.webp": "6cdc8f4b81d0bccb5a579184477f796d7447e2210f5b690e1197ccaece586682",
+        "materials-512-albedo.webp": "3a934ee2e0b35b8fc6fb8da88c217c7d39d6413d9d312a4c3022bfea6491da10",
+        "materials-512-normal.webp": "c3db4ade418eeec8052abc2880b67197e3fa652040b50f4d87706f74951989d7",
+        "rooms-128.webp": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28",
+        "rooms-256.webp": "3f5b42af703a01ef6781caf458a6e7a25452b7e4ee21f64735bea9e97c310ac2",
+        "rooms-512.webp": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a"
       }
     },
     "src/vendor/extensions/character-cc/vendor/cc": {

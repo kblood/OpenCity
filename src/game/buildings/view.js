@@ -15,6 +15,7 @@
 // intensity, never by visibility.
 import * as THREE from 'three';
 import { TIER_RULES, layoutAtlas, paintAtlas } from '../../vendor/extensions/buildings/index.js';
+import { kitSite } from '../../vendor/extensions/facades/kit.js';
 
 const TIERS = { MINIMAL: 'minimal', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
 const tierRules = name => TIER_RULES[TIERS[name] ?? name] ?? TIER_RULES.mid;
@@ -147,7 +148,12 @@ function instanced(geometry, material, items, name, { level = false, rects = nul
   return mesh;
 }
 
-export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
+/**
+ * `facades` (R7-4, optional): the city's facade runtime. Panes of real-size descriptors that look into a room nobody can
+ * enter (an upstairs flat, an office floor) are drawn opaque with an interior-mapped room behind the glass, one extra
+ * draw per site; see-through glass stays for modelled interiors.
+ */
+export function createBuildingsView({ parent, sites, tier = 'MEDIUM', facades = null }) {
   const root = new THREE.Group();
   root.name = 'B9 buildings';
   parent.add(root);
@@ -162,6 +168,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     roller: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.3, map: slatTexture() }),
     glassDoor: new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.38, depthWrite: false }),
     pool: poolMaterial(),
+    windows: facades ? facades.patch(new THREE.MeshStandardMaterial({ roughness: 0.12, metalness: 0 })) : null,
   };
 
   // One atlas for every sign in the city, painted once at boot. 2048 wide: the city's 49 faces need about 0.93 Mpx at
@@ -205,7 +212,12 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     const covered = site.details.filter(item => item.cover).length;
     const detail = instanced(box, materials.detail, sorted, `${site.id} details`, { cast: false, level: true });
     const panels = instanced(box, materials.lit, site.lit, `${site.id} lit`, { level: true });
-    const glass = instanced(box, materials.glass, site.glass, `${site.id} glass`, { level: true });
+    const paneSpecs = facades && site.facade ? kitSite(site).panes : site.glass.map(() => null);
+    const clear = site.glass.filter((pane, i) => !paneSpecs[i]);
+    const mapped = site.glass.filter((pane, i) => paneSpecs[i]);
+    const glass = instanced(box, materials.glass, clear, `${site.id} glass`, { level: true });
+    const windows = mapped.length ? instanced(box.clone(), materials.windows, mapped, `${site.id} windows`, { cast: false }) : null;
+    if (windows) facades.attach(windows, paneSpecs.filter(Boolean));
     // Signs: a plane on the sign's street face, its atlas rectangle per instance.
     const faces = site.signs.map(sign => {
       const out = [0, 0, sign.size[2] / 2 + 0.006];
@@ -225,16 +237,16 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       pitch: pool.surface === 'wall' ? 0 : pool.surface === 'ceiling' ? Math.PI / 2 : -Math.PI / 2 }));
     const pools = instanced(plane, materials.pool, discs, `${site.id} pools`, { level: true });
     if (pools) pools.receiveShadow = false;
-    for (const mesh of [detail, panels, glass, signs, pools]) if (mesh) group.add(mesh);
+    for (const mesh of [detail, panels, glass, windows, signs, pools]) if (mesh) group.add(mesh);
     if (detail) bind(detail, sorted);
     if (panels) bind(panels, site.lit);
-    if (glass) bind(glass, site.glass);
+    if (glass) bind(glass, clear);
     if (signs) bind(signs, faces);
     if (pools) bind(pools, discs);
     // Unlit signs still read by day: their level floor is 0 and the map carries the colour; lit ones glow at night.
     root.add(group);
     const [minX, minZ] = site.bounds.min, [maxX, maxZ] = site.bounds.max;
-    return { site, group, detail, covered, lit: panels, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
+    return { site, group, detail, covered, lit: panels, glass, windows, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
   });
 
   // Doors: three global batches (slatted rollers, glass sliders, solid leaves). Each leaf is an instance; matrices are
@@ -360,7 +372,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     get warmRoots() { return [...views.map(view => view.group), doorGroup]; },
     stats() {
       let draws = Object.values(doorMeshes).filter(Boolean).length;
-      for (const view of views) if (view.group.visible) for (const mesh of [view.detail, view.lit, view.glass, view.signs, view.pools]) if (mesh?.visible) draws++;
+      for (const view of views) if (view.group.visible) for (const mesh of [view.detail, view.lit, view.glass, view.windows, view.signs, view.pools]) if (mesh?.visible) draws++;
       return { sites: views.length, visible: views.filter(view => view.group.visible).length, draws, doors: leaves.length,
         atlas: `${atlas.width}x${atlas.height}`, signFaces: atlas.entries.size };
     },
@@ -368,7 +380,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       root.removeFromParent();
       root.traverse(object => { if (object.isInstancedMesh) { object.dispose(); if (object.geometry !== box && object.geometry !== plane) object.geometry.dispose(); } });
       box.dispose(); plane.dispose(); texture.dispose(); materials.pool.map.dispose(); materials.roller.map.dispose();
-      for (const material of Object.values(materials)) material.dispose();
+      for (const material of Object.values(materials)) material?.dispose();
     },
   };
 }

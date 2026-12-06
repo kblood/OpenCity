@@ -50,7 +50,7 @@ function wallX(frame, out, z, x0, x1, color, openings = []) {
   let at = x0;
   const piece = (from, to, y0, y1) => {
     if (to - from < 0.02 || y1 - y0 < 0.02) return;
-    out.push(box(frame, [(from + to) / 2, FLOOR + (y0 + y1) / 2, z], [to - from, y1 - y0, WALL], color));
+    out.push(box(frame, [(from + to) / 2, FLOOR + (y0 + y1) / 2, z], [to - from, y1 - y0, WALL], color, true, { shell: 'wall' }));
   };
   for (const cut of cuts) {
     piece(at, cut.from, 0, HEIGHT);
@@ -66,8 +66,8 @@ export function shell(frame, structures, { x0 = -HALF + 0.3, x1 = HALF - 0.3, ba
   openings = [...openings, ...windows.map(([from, to]) => ({ from, to, sill: 0.85, head: 2.6 }))];
   wallX(frame, structures, back, x0, x1, color);
   wallX(frame, structures, front, x0, x1, color, [{ from: doorX - DOOR / 2, to: doorX + DOOR / 2, sill: 0, head: DOOR_HEIGHT }, ...openings]);
-  for (const x of [x0, x1]) structures.push(box(frame, [x, FLOOR + HEIGHT / 2, mid], [WALL, HEIGHT, depth], color));
-  structures.push(box(frame, [(x0 + x1) / 2, FLOOR + HEIGHT + 0.15, mid], [x1 - x0 + 0.4, 0.3, depth + 0.4], '#51565d'));
+  for (const x of [x0, x1]) structures.push(box(frame, [x, FLOOR + HEIGHT / 2, mid], [WALL, HEIGHT, depth], color, true, { shell: 'wall' }));
+  structures.push(box(frame, [(x0 + x1) / 2, FLOOR + HEIGHT + 0.15, mid], [x1 - x0 + 0.4, 0.3, depth + 0.4], '#51565d', true, { shell: 'roof' }));
   structures.push(box(frame, [(x0 + x1) / 2, FLOOR + 0.02, mid], [x1 - x0 - 0.3, 0.04, depth - 0.3], '#cdbf9e', false));
 }
 

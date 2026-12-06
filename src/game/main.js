@@ -137,7 +137,7 @@ async function start() {
   scene.add(sun, sun.target);
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
-  const cityView = createCityView(scene, city, { wet: timeWeather.wet });
+  const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -189,6 +189,9 @@ async function start() {
   let activationReady = Promise.resolve();
   let raf = 0;
   let idleTimer = 0;
+  // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
+  // `dirty` and everything wake() reads exist: a small atlas (MINIMAL) can land during the physics preload above.
+  cityView.facadesReady.then(stats => { if (stats) { dirty = true; wake(); } });
   let messageTimer = 0;
   let lastFrame, lastRender, fpsSince;
   let accumulator = 0;
@@ -793,7 +796,8 @@ async function start() {
     // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
     if (buildingsOn && city.buildingSites?.length) {
       buildings = createCityBuildings({ scene, city, physics, vehicles, host, wallet, parent: elements.game, message: vehicleMessage,
-        pause: pauseGameplay, timeWeather, life, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), test });
+        pause: pauseGameplay, timeWeather, life, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), test,
+        facades: cityView.facades });
       buildings.setQuality(QUALITY_NAMES[level], settings.distance);
     }
     businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
@@ -910,6 +914,8 @@ async function start() {
         floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
       scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
+      // R7-4: facade atlas and tier state (null with ?facades=off)
+      scenarios.api.facades = cityView.facades && { stats: () => cityView.facades.stats(), ready: () => cityView.facadesReady };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment

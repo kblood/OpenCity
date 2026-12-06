@@ -28,7 +28,7 @@ let work = baseWork; // the checkout of the job being run (OpenCity's, or <check
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
-const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio'];
+const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio', 'public/facade-assets'];
 delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 
