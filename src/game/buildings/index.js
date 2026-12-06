@@ -438,7 +438,9 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
     if (lastHour == null || Math.floor(hour) !== Math.floor(lastHour)) property.step();
     lastHour = hour;
     const at = vehicles.target;
-    runtime.frame({ hour, dark: timeWeather?.dark ?? 0, viewer: [at.x, at.y, at.z], vehicle: vehicles.driving });
+    const dark = timeWeather?.dark ?? 0;
+    runtime.frame({ hour, dark, viewer: [at.x, at.y, at.z], vehicle: vehicles.driving });
+    view.setDark(dark);
     doorsMoved = false;
     runtime.step(dt);
     registry.step(clock);
@@ -492,6 +494,8 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
       vehicles: () => registry.vehicles(),
       garage: id => registry.garage(id),
       grant: (garageId) => registry.purchase(garageId),
+      /** Hold a door open whatever its lock (evidence shots of a lock-up's inside). */
+      open: id => runtime.doors.open(id, { force: true }),
       store: garageId => storeCar(vehicles.identity()?.id, garageId),
       lights: () => runtime.lights(),
       place: () => whereAmI(),

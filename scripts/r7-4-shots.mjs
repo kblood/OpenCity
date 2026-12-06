@@ -76,7 +76,9 @@ try {
       ...Object.fromEntries(options.query ? options.query.split('&').map(pair => pair.split('=')) : []) });
     await page.goto(url.href, { waitUntil: 'load' });
     const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 90_000, polling: 50 }, ...args);
-    await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0);
+    await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0).catch(error => {
+      throw new Error(`${tier} ${hour}: no frame (${error.message}); page errors: ${JSON.stringify(errors)}`);
+    });
     await page.evaluate(() => window.__opencity.waitForActivation());
     // Click in, as the player does: before that the loop only renders on demand, so a fixed camera would get one frame.
     await page.click('#capture');

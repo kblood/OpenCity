@@ -128,7 +128,12 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   fixedBoxes.length = 0;
   const arms = [-0.28, 0.28].map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
     [0.14, 0.49, 0.15], 0xb47c5e));
-  const beacon = box(store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
+  // B9-2: when a storefront unit has taken the market over, the beacon hangs where that unit's alarm is (robbery.alarm, on
+  // its wall), not where the old kiosk's back panel stood (inside the new shop).
+  const marketAlarm = city.replacedKiosks?.has('store')
+    ? (city.buildingSites ?? []).flatMap(site => site.businesses ?? []).find(slot => slot.kiosk === 'store')?.robbery?.alarm : null;
+  const beacon = box(marketAlarm ? new THREE.Vector3(...marketAlarm)
+    : store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
   beacon.material.emissive.setHex(0xf13b20);
   beacon.material.emissiveIntensity = 0;
   const bag = box(store.clone().add(new THREE.Vector3(0.65, 1.15, 0)), [0.38, 0.23, 0.27], 0x926f45);

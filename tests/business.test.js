@@ -85,29 +85,27 @@ test('the synced business kit has everything the adapter calls', () => {
   biz.dispose();
 });
 
-test('plaza storefronts replace the four kiosks, stay idempotent and keep the economy origins reachable', async () => {
+test('the plaza row (B9) takes the four kiosks, B10 adds the ATM booths and keeps the set, the economy origins stay reachable', async () => {
   const { reservePlazaUnits } = await import('../src/game/business/plaza.js');
+  const { applySites } = await import('../src/game/buildings/sites.js');
   const { economyLocations, shopCollisionLayout } = await import('../src/game/economy/locations.js');
   const city = generateCity({ expanded: true });
   const kioskBoxes = shopCollisionLayout(city)[0].boxes.length;
+  applySites(city);
+  const kiosks = ['armory', 'barber', 'outfitter', 'store'];
+  assert.deepEqual([...city.replacedKiosks].sort(), kiosks, 'B9 replaces the kiosks');
   const before = city.tiles.reduce((sum, tile) => sum + tile.structures.length, 0);
   const first = reservePlazaUnits(city);
   assert.ok(first, 'the expanded city has a plaza tile');
-  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'outfitter', 'store']);
+  assert.deepEqual([...city.replacedKiosks].sort(), kiosks, 'B10 merges into the set instead of replacing it');
   assert.equal(reservePlazaUnits(city), first);
+  assert.deepEqual(first.units.map(unit => unit.type), ['atm', 'atm'], 'only the ATM booths are left to B10');
   assert.equal(city.tiles.reduce((sum, tile) => sum + tile.structures.length, 0) - before, first.units.reduce((sum, unit) => sum + unit.structures.length, 0));
   assert.ok(shopCollisionLayout(city)[0].boxes.length < kioskBoxes, 'replaced kiosks stop colliding through the economy');
+  // The clerk's counter spot and the C16 fitting spots are not blocked by a solid box of the row (all boxes there are
+  // axis-aligned: the row turns by a half turn).
   const at = economyLocations(city);
-  for (const unit of first.units.filter(entry => entry.type !== 'atm')) {
-    assert.ok(unit.decor.boxes.length > 20, unit.id + ' is dressed');
-    assert.ok(unit.signs.length === 1 && unit.signs[0].text);
-    const origin = at[unit.id === 'store' ? 'store' : unit.id];
-    // the shop's centre sits within a few metres of the economy origin, so counters and fitting rooms line up
-    assert.ok(Math.hypot(unit.center[0] - origin[0], unit.center[2] - origin[2]) < 6, unit.id);
-    for (const structure of unit.structures) assert.ok([structure.x, structure.y, structure.z, structure.width, structure.height, structure.depth].every(Number.isFinite));
-  }
-  // the clerk's counter spot and the C16 walk-in rectangles are not blocked by a solid box
-  const solid = first.units.flatMap(unit => unit.structures).filter(structure => structure.solid);
+  const solid = city.tiles.flatMap(tile => tile.structures).filter(structure => structure.solid && structure.b9);
   const blocked = (x, z) => solid.some(s => Math.abs(x - s.x) < s.width / 2 && Math.abs(z - s.z) < s.depth / 2 && s.y - s.height / 2 < 1.2 && s.y + s.height / 2 > 0.4);
   assert.equal(blocked(at.outfitter[0], at.outfitter[2] - 0.35), false, 'the outfitter fitting spot is free');
   assert.equal(blocked(at.barber[0], at.barber[2] - 0.2), false, 'the barber fitting spot is free');

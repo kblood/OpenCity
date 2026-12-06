@@ -9,13 +9,13 @@
 // The manager owns no engine objects. The vehicle layer gives it a host (spawn, inspect, retire, release, ...).
 import { createSlotRegistry, occupantOf, refillSlot, stream } from '../../vendor/extensions/parking/index.js';
 
-// radius: how far from the viewer slots hold cars (the car mesh view radius plus a margin); hold: how far a car is kept
-// before it is retired; max: live parked cars; perTick: cars built per update (spreads the model and body cost).
+// radius: how far from the viewer slots hold cars (the car mesh LOD distance, vehicles/parking.js CAR_LOD, plus a margin;
+// past it the slot's car is drawn as an impostor from the plan, `farSlots`); hold: how far a car is kept before it is retired; max: live parked cars; perTick: cars built per update (spreads the model and body cost).
 export const PARKING_TIERS = Object.freeze({
-  HIGH: { radius: 74, hold: 92, max: 90, perTick: 3, refill: 40 },
-  MEDIUM: { radius: 62, hold: 78, max: 60, perTick: 2, refill: 60 },
-  LOW: { radius: 50, hold: 64, max: 38, perTick: 2, refill: 90 },
-  MINIMAL: { radius: 40, hold: 52, max: 20, perTick: 1, refill: 150 },
+  HIGH: { radius: 122, hold: 131, max: 190, perTick: 4, refill: 40 },
+  MEDIUM: { radius: 97, hold: 108, max: 120, perTick: 3, refill: 60 },
+  LOW: { radius: 62, hold: 72, max: 56, perTick: 2, refill: 90 },
+  MINIMAL: { radius: 38, hold: 48, max: 22, perTick: 1, refill: 150 },
 });
 export const MOVED_LIMIT = 2.5;       // metres a car may be shoved before it counts as no longer parked
 export const ALARM_SECONDS = 24;
@@ -262,6 +262,19 @@ export function createParking({ seed = 0, host, pick, registry = createSlotRegis
       for (const slotId of live.keys()) { const d = registry.get(slotId)?.district ?? 'none'; byDistrict[d] = (byDistrict[d] ?? 0) + 1; }
       return { slots: registry.size, live: live.size, damaged: damage.size, emptied: emptied.size, forced: forced.size, claimed: claimed.size,
         owed, refilled, taken, alarms: alarms.size, byDistrict, ...stats };
+    },
+    /**
+     * Occupied slots between `inner` and `outer` metres of the viewer that hold no car right now (not built yet, or past the
+     * parking radius), with the car the plan puts there: the vehicle layer draws these as impostors. Damaged slots are left out.
+     */
+    farSlots(observer, inner, outer) {
+      const out = [];
+      for (const { slot, distance } of registry.near(observer.x, observer.z, outer)) {
+        if (distance < inner || live.has(slot.id) || claimed.has(slot.id) || damage.has(slot.id)) continue;
+        const { occupant, yaw, position: at } = position(slot);
+        if (occupant) out.push({ slot: slot.id, distance, modelId: occupant.modelId, paint: occupant.paint, position: at, yaw });
+      }
+      return out;
     },
     liveCars: () => [...live].map(([slotId, entry]) => ({ slot: slotId, id: entry.id, locked: entry.locked, alarmed: entry.alarmed })),
   };

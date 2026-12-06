@@ -4,11 +4,45 @@
 // `city.buildingSites` listing the placed descriptors for the view and the runtime.
 //
 // The lots follow W0 ("keep using the legacy lots"): gas station and motel in Alderbank (suburbs), the safehouse garage and
-// the parking garage in Ledger Heights (downtown), the lock-ups and the warehouse garage in Cinderworks (industrial).
-import { createNamer, createShell, generate, hashId, placeDescriptor, seeded } from '../../vendor/extensions/buildings/index.js';
+// the parking garage in Ledger Heights (downtown), the lock-ups and the warehouse garage in Cinderworks (industrial). B9-2
+// adds the plaza's storefront row, whose units take over C8's kiosks (`city.replacedKiosks`).
+import { createNamer, createShell, generate, hashId, lotTransform, placeDescriptor, seeded } from '../../vendor/extensions/buildings/index.js';
 import { kitSite } from '../../vendor/extensions/facades/kit.js';
+import { economyLocations, fittingRooms } from '../economy/locations.js';
+import { CLOSE_HOUR, OPEN_HOUR } from '../economy/store-logic.js';
 
-const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
+const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0, NORTH = Math.PI;
+
+/**
+ * The plaza row's units, west to east along the row (lot +x is world -x: the row faces the plaza, to -z). Each takes over
+ * one C8 kiosk and is built round that kiosk's economy origin, so the counter hit boxes and C16's fitting rooms line up:
+ * the market counter at the origin, the armory counter 1.03 m behind it, the fitting spots where `fittingRooms` puts
+ * them, facing a mirror partition behind C16's mirror plane (the mirror camera clips everything 1.62 m past the origin,
+ * see economy/outfitters.js). `lines` are the party walls in lot x.
+ */
+const MIRROR_CLIP = 1.62;
+const PLAZA_ROW = {
+  lines: [-14.2, -7.0, -0.6, 7.4, 14.2],
+  depth: 9.4,
+  units: [
+    { id: 'armory', type: 'gun-store', name: 'Latch & Lead', accent: '#5b3e31', counter: 1.03, hours: { open: OPEN_HOUR, close: CLOSE_HOUR } },
+    { id: 'barber', type: 'barber', name: 'Brass Comb Barbers', accent: '#2f5a6e', fitting: true, hours: { always: true } },
+    { id: 'store', type: 'convenience', name: 'Wren Corner Market', accent: '#3f7a6c', counter: 0, hours: { always: true } },
+    { id: 'outfitter', type: 'clothing', name: 'Thread & Tack', accent: '#5a4a6a', fitting: true, hours: { always: true } },
+  ],
+};
+
+/** The plaza row's unit specs in lot space, from the economy origins (world) and the lot. */
+export function plazaRowUnits(city, lot) {
+  const locations = economyLocations(city), t = lotTransform(lot);
+  return PLAZA_ROW.units.map(({ id, counter, fitting, ...unit }, i) => {
+    const origin = locations[id];
+    const [door] = t.local(origin);
+    const at = dz => t.local([origin[0], origin[1], origin[2] + dz])[2];
+    return { ...unit, id, from: PLAZA_ROW.lines[i], to: PLAZA_ROW.lines[i + 1], door: Math.round(door * 1000) / 1000,
+      anchor: at(fitting ? fittingRooms[id].spot[2] : counter), ...(fitting ? { mirror: at(MIRROR_CLIP) } : {}), slot: { kiosk: id } };
+  });
+}
 
 /**
  * Sites. `block` is [row, column] in the legacy grid (negative and > 5 are the expanded districts); `offset` moves the lot
@@ -25,6 +59,11 @@ export const SITES = Object.freeze([
   { id: 'heron-fuel', archetype: 'gas-station', block: [1, -1], offset: [0, 0], yaw: EAST },
   { id: 'sawgrass-motel', archetype: 'motel', block: [2, -2], offset: [0, 0], yaw: EAST },
   { id: 'ledger-parking', archetype: 'parking-garage', block: [1, 4], offset: [0, 0], yaw: SOUTH },
+  // The plaza's north row: its street face 3.4 m in front of the kiosk origins, the canopy over the plaza paving. Real
+  // storeys (5.0 m shop floor, 3.6 m upper); 9.4 m deep, as deep as the plaza allows: B10's east ATM booth stands just
+  // behind the armory's back corner. Real shops want 15-25 m (a convenience store 250-400 m2): R7's larger blocks.
+  { id: 'plaza-row', archetype: 'storefront-row', block: [3, 3], offset: [0.4, 5.55], yaw: NORTH,
+    options: (city, lot) => ({ units: plazaRowUnits(city, lot), depth: PLAZA_ROW.depth }) },
 ]);
 
 const overlaps = (a, b) => a.min[0] < b.max[0] && a.max[0] > b.min[0] && a.min[1] < b.max[1] && a.max[1] > b.min[1];
@@ -52,7 +91,8 @@ export function planSites(city, sites = SITES) {
     const lot = { x: bx + site.offset[0], y: curb, z: bz + site.offset[1], yaw: site.yaw };
     const random = seeded(hashId(site.id) ^ city.seed);
     const name = site.name ?? namer.name(archetypeNaming(site.archetype));
-    const descriptor = generate(site.archetype, site.id, { random, name, kerb: curb, ...site.options });
+    const options = typeof site.options === 'function' ? site.options(city, lot) : site.options;
+    const descriptor = generate(site.archetype, site.id, { random, name, kerb: curb, ...options });
     const shell = createShell(descriptor);
     for (const [x, edge, width] of site.kerbs ?? []) shell.ramp(x, width, edge, 0, edge + curb * 9, -curb, 0.12, '#a9a69d', { driveway: true });
     const placed = placeDescriptor(descriptor, lot);
@@ -101,6 +141,8 @@ export function applySites(city, sites = SITES) {
     for (const detail of site.details) if (detail.solid) tile.structures.push(structure(detail, true, true));
     // Panes collide too, until windows can break (B8 smashables integration).
     for (const pane of site.glass) tile.structures.push(structure({ ...pane, size: [pane.size[0], pane.size[1], Math.max(pane.size[2], 0.08)] }, true, true));
+    // A unit that takes over a C8 kiosk: the economy, B10 and C16 skip the kiosk's old boxes, shelves and sign.
+    for (const slot of site.businesses) if (slot.kiosk) (city.replacedKiosks ??= new Set()).add(slot.kiosk);
   }
   city.buildingSites = placed;
   return placed;

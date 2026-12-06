@@ -219,7 +219,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencityPerf && window.__opencity?.getFrameCount() > 0,
-    { timeout: 45_000, polling: 100 });
+    { timeout: 90_000, polling: 100 }); // a HIGH boot is ~22 s alone, longer beside another lane's job
   const startupMs = await page.evaluate(() => Object.fromEntries(
     performance.getEntriesByType('measure').filter(entry => entry.name.startsWith('OpenCity '))
       .map(entry => [entry.name, entry.duration]),

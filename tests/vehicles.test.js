@@ -44,17 +44,30 @@ test('every parking model occupies deterministic clear parking spots beside lega
 test('vehicle tiers and mesh distance vary independently with hysteresis', () => {
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', ...extras });
   assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(6), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(6, { currentLOD: 0 }), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(22), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(31), { tier: 'minimal', mesh: 2 });
-  assert.deepEqual(at(24, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(31, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 2 });
-  assert.deepEqual(at(80), { tier: 'minimal', mesh: null });
-  assert.deepEqual(at(80, { moving: true }), { tier: 'low', mesh: null });
+  assert.deepEqual(at(17), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(19), { tier: 'low', mesh: 1 });
+  assert.deepEqual(at(19, { currentLOD: 0 }), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(31), { tier: 'minimal', mesh: 1 });
+  assert.deepEqual(at(17, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
+  assert.deepEqual(at(68), { tier: 'minimal', mesh: 1 });
+  assert.deepEqual(at(72), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(72, { currentLOD: 1 }), { tier: 'minimal', mesh: 1 });
+  assert.deepEqual(at(119), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(125), { tier: 'minimal', mesh: 'impostor' });
+  assert.deepEqual(at(115, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 'impostor' });
+  assert.deepEqual(at(108, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(206, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 'impostor' });
+  assert.deepEqual(at(212), { tier: 'minimal', mesh: null });
+  assert.deepEqual(at(212, { moving: true }), { tier: 'low', mesh: null });
   assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 0 });
   for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
     assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 0 });
+  }
+  // Every tier keeps mesh LODs before the impostor, and the impostor reaches the draw distance.
+  for (const quality of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
+    const levels = [1, 10, 25, 40, 60, 80, 100, 130, 200, 260].map(distance => at(distance, { quality }).mesh);
+    assert.deepEqual(levels.filter(level => level !== null), levels.slice(0, levels.filter(level => level !== null).length));
+    assert.ok(levels.includes('impostor'), quality);
   }
 });
 
@@ -134,12 +147,13 @@ test('pristine full-detail cars batch opaque parts and restore the shared origin
     assert.equal(wheelMesh.instanceMatrix.version, uploaded[meshes.indexOf(wheelMesh)][0] + 1);
     assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
     const { root, setBatched } = cars[0];
-    assert.equal(root.getObjectByName('Body').layers.mask, 0);
+    // Frozen leaves drawn by a batch leave the scene graph while batched (no per-frame traversal); live ones stay, hidden.
+    assert.equal(root.getObjectByName('Body'), undefined);
     for (const name of ['Lamp_Head_L', 'Sign', 'Caster', 'Receiver']) {
       assert.equal(root.getObjectByName(name).layers.mask, 1);
     }
     // Both panes (one mirrored) hide behind a single merged transparent mesh that keeps the shared material.
-    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name).layers.mask, 0);
+    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name), undefined);
     const panes = root.children.filter(node => node.name === 'Vehicle glass');
     assert.equal(panes.length, 1);
     assert.equal(panes[0].material, glass);
