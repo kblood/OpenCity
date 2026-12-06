@@ -138,8 +138,6 @@ async function start() {
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
-  // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle.
-  cityView.facadesReady.then(stats => { if (stats) { dirty = true; wake(); } });
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -191,6 +189,9 @@ async function start() {
   let activationReady = Promise.resolve();
   let raf = 0;
   let idleTimer = 0;
+  // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
+  // `dirty` and everything wake() reads exist: a small atlas (MINIMAL) can land during the physics preload above.
+  cityView.facadesReady.then(stats => { if (stats) { dirty = true; wake(); } });
   let messageTimer = 0;
   let lastFrame, lastRender, fpsSince;
   let accumulator = 0;
