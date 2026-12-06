@@ -125,8 +125,19 @@ try {
         await delay(500);
         await page.keyboard.press('KeyF');
         await delay(1500);
-        await hold(['KeyW'], 4000);
-        await snap('drive');
+        await page.keyboard.down('KeyW');
+        let top = 0;
+        for (let i = 0; i < 10; i++) {
+          await delay(500);
+          const v = await page.evaluate(id => window.__opencityTest.car(id), near).catch(() => null);
+          top = Math.max(top, Math.abs(v?.speed ?? 0));
+          // A queue at a signal can hold the car: pull out round it into the opposing lane, like a driver would.
+          if (i === 3 && top < 3) { await page.keyboard.down('KeyA'); await delay(450); await page.keyboard.up('KeyA'); await page.keyboard.down('KeyD'); await delay(250); await page.keyboard.up('KeyD'); }
+          if (i === 8) await snap('drive');
+        }
+        await page.keyboard.up('KeyW');
+        run.topSpeed = +top.toFixed(1);
+        if (!(top > 3)) run.errors.push(`the car reached only ${top.toFixed(1)} m/s`);
         run.drove = await page.evaluate(() => window.__opencity.getDriveState().car != null);
         if (!run.drove) run.errors.push('did not enter a car');
       } else run.errors.push('no parked car near the player');
