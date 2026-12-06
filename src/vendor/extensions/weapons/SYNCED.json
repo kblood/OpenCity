@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/weapons",
+  "gameSystemsCommit": "84169232f831c2a36a71fa4a997a562255dbade5",
+  "extensionCommit": "84169232f831c2a36a71fa4a997a562255dbade5",
+  "files": {
+    "README.md": "75de9186353efcdbb09a1d91c1ccb4b0acaa8c2d58420341b4e454e0668f864e",
+    "catalog.json": "101849722eb6dde1bcba5b9ca44263667f4f93294683fc416a30df930777d7fe",
+    "index.js": "30340ec2f3462148cf56c9449250f6a8481c1e892c9145f2af26e74369f0ce7b",
+    "loadout.js": "b728ad3a4c4844ca89a6450e258f64862e0f9e24d23cd4151ed670f8d8721e65",
+    "schema.js": "99f149919b3308fa298dc54d004230f9de0e70604fa41cfbcbedb567bff7be98",
+    "state.js": "e244245d34f60aa25b86cb4df53f9cecac5c5d388d65e7dd2dd5a58203131157",
+    "stats.js": "746a0a0396c27d0d0e0698e1e034666a339fd40bf9633862f262bee51e1c991a",
+    "three-models.js": "c8bf12239d9fbb6b4b6d5661564fd0bff63464e6d125086a4165565cdc853fb2"
+  }
+}

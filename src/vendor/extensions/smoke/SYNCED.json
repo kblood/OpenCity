@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/smoke",
+  "gameSystemsCommit": "84169232f831c2a36a71fa4a997a562255dbade5",
+  "extensionCommit": "84169232f831c2a36a71fa4a997a562255dbade5",
+  "files": {
+    "index.js": "d38d6a02f6076ab37a2b7520d1471391dc2876dfe9340d52ca43a0ed9148b881"
+  }
+}
