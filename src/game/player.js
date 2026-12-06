@@ -200,8 +200,10 @@ export async function createPlayer({ scene, physics, input, assetsURL, spawn, si
       THREE.MathUtils.lerp(before[2], z, alpha),
     );
     const speed = Math.hypot(vx, vz);
-    if (melee || aim || speed > 0.13) {
-      const direction = melee?.yaw ?? (aim ? cameraYaw : Math.atan2(vx, vz));
+    // C15: climbing out faces the edge, whatever way the wall nudges the capsule
+    const climbYaw = water?.climbYaw ?? null;
+    if (melee || aim || climbYaw !== null || speed > 0.13) {
+      const direction = melee?.yaw ?? (aim ? cameraYaw : climbYaw ?? Math.atan2(vx, vz));
       const turn = Math.atan2(Math.sin(direction - yaw), Math.cos(direction - yaw));
       yaw += turn * (1 - Math.exp(-19 * dt));
       root.rotation.y = yaw;

@@ -102,6 +102,8 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     get swimming() { const m = swimmer.mode; return m === 'swimming' || m === 'diving' || m === 'drowning' || Boolean(climb); },
     /** No blob shadow on the bed under a swimmer or a wader in deep water. */
     get hideShadow() { return this.swimming || state.depthAtFeet > 0.25; },
+    /** The yaw a climb faces (towards the edge or the ladder), or null when not climbing. */
+    get climbYaw() { return climb ? Math.atan2(climb.dir[0], climb.dir[1]) : null; },
     /** The capsule needs stepping (afloat, under water or climbing out). */
     get active() { return this.swimming; },
 
