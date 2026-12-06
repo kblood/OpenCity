@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 

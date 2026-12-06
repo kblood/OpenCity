@@ -13,9 +13,11 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const { values: opt } = parseArgs({ options: {
   build: { type: 'string', default: 'dist' }, out: { type: 'string', default: 'test-results/a7g/run' },
@@ -218,8 +220,7 @@ for (let rep = 0; rep < runs; rep++) for (const tier of tiers) {
     server = await preview({ root, logLevel: 'warn', build: { outDir: opt.build },
       preview: { host: '127.0.0.1', port: Number(opt.port), strictPort: true } });
     browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-      args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11',
-        '--disable-frame-rate-limit', '--disable-gpu-vsync'],
+      args: chromeArgs({ uncapped: true, extra: ['--use-angle=d3d11'] }),
       defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
     const cases = opt.scenario === 'b7' ? opt.stars.split(',').map(Number) : ['long'];
     for (const name of cases) {

@@ -7,6 +7,7 @@ import { extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { cityCollisionLayout, generateCity } from '../src/game/city/generate.js';
 import { activityCourses } from '../src/game/activities/courses.js';
@@ -17,6 +18,7 @@ import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
 import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
 import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
@@ -326,9 +328,7 @@ async function smoke() {
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
     // OPENCITY_SMOKE_GPU=1 runs on the hardware GPU (ANGLE default backend); otherwise SwiftShader for CI parity.
-    args: process.env.OPENCITY_SMOKE_GPU === '1'
-      ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs(),
     defaultViewport: viewport,
   });
   report.browser = await browser.version();

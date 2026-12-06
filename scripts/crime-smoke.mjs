@@ -18,7 +18,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
@@ -358,8 +360,7 @@ try {
   server = await preview({ root, build: { outDir },
     preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? 5441), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
   page = await browser.newPage();
   page.setDefaultTimeout(30_000);

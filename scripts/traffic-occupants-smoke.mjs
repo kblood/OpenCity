@@ -10,8 +10,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { createServer } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -134,8 +136,7 @@ async function main() {
   server = await createServer({ root, logLevel: 'warn', server: { host: '127.0.0.1', port, strictPort: true, hmr: false, watch: null } });
   await server.listen();
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 180_000,
-    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
   let failures = 0;
   try {

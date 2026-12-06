@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 
 const [a, b] = process.argv.slice(2).map(dir => resolve(dir));
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);

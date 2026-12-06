@@ -6,8 +6,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = new URL('../test-results/pedestrian-smoke.json', import.meta.url);
@@ -23,7 +25,7 @@ try {
   assert.ok(chrome, 'Set CHROME_PATH to a Chrome or Edge executable');
   server = await preview({ root, preview: { host: '127.0.0.1', port: 0 } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   report.browser = await browser.version();
   const page = await browser.newPage({ viewport: { width: 800, height: 520 } });
   page.on('pageerror', error => report.errors.push(error.message));

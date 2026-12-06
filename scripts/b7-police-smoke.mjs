@@ -4,9 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_B7_RESULTS ?? 'test-results/b7-police');
@@ -321,8 +323,7 @@ for (const tier of tiers) {
     server = await preview({ root, build: { outDir: build }, preview: { host: '127.0.0.1',
       port: Number(process.env.OPENCITY_B7_PORT ?? 5597), strictPort: true } });
     browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 45_000,
-      args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11',
-        ...(bench ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])],
+      args: chromeArgs({ uncapped: bench, extra: ['--use-angle=d3d11'] }),
       defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
     const results = report.tiers[tier] = {};
     page = await browser.newPage();

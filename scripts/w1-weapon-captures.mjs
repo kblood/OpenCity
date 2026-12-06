@@ -17,8 +17,10 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const { values: opt } = parseArgs({ options: {
   'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'MEDIUM' }, evidence: { type: 'boolean' },
@@ -400,7 +402,7 @@ try {
   assert.ok(existsSync(resolve(dist, 'index.html')), 'Build first');
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(opt.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--disable-gpu-vsync', '--disable-frame-rate-limit'],
+    args: chromeArgs(),
     defaultViewport: { width: 960, height: 600, deviceScaleFactor: 1 } });
   await freshPage();
   const tiers = opt.tiers.split(',').filter(Boolean);

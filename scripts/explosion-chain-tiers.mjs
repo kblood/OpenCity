@@ -9,7 +9,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/explosion-chain-tiers');
@@ -29,11 +31,9 @@ async function run() {
   const outDir = process.env.OPENCITY_CHAIN_BUILD ?? 'dist';
   assert.ok(existsSync(resolve(root, outDir, 'index.html')), 'Run npm run build first');
   server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CHAIN_PORT ?? 5443), strictPort: true } });
-  const gpu = process.env.OPENCITY_SMOKE_GPU === '1';
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: gpu ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   report.browser = await browser.version();
