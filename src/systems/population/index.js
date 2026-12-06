@@ -3,7 +3,45 @@ import { SIMULATION_TIERS } from '../scheduler/index.js';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const cornerKey = (id, x, z) => `${id}:${x}:${z}`;
 
-export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 }, paths = []) {
+// R7-2: a lane graph from the lane-network kit carries its own walker graph (`laneGraph.walk`): sidewalk centre lines at the
+// offset of each street class's cross-section, corner paths, crossings at junctions and mid-block crossings on long blocks.
+// The legacy grid has no such graph and keeps the (roadWidth + sidewalk) / 2 corner offset.
+function createWalkGraph(walk, curb, paths) {
+  const nodes = new Map(), edges = [];
+  for (const { id, x, z } of walk.nodes) nodes.set(id, { id, x, y: curb, z, links: [] });
+  for (const e of walk.edges) {
+    const a = nodes.get(e.a), b = nodes.get(e.b);
+    if (a.links.some(link => link.to === b)) continue;
+    const length = distance(a, b);
+    if (!length) continue;
+    const crossing = e.kind === 'crossing' ? e.id : null;
+    const width = (crossing ? 2.4 : e.width ?? 2) / 2 - 0.3;
+    const forward = { id: [a.id, b.id].sort().join('/'), from: a, to: b, length, crossing, width };
+    a.links.push(forward);
+    b.links.push({ ...forward, from: b, to: a });
+    edges.push(forward);
+  }
+  void paths;
+  const walks = edges.filter(edge => !edge.crossing);
+  return { nodes, edges, walks, nearest: createNearest(walks, curb) };
+}
+
+function createNearest(walks, curb) {
+  return point => {
+    let best;
+    for (const edge of walks) {
+      const { from, to, length } = edge;
+      const t = Math.max(0, Math.min(1, ((point.x - from.x) * (to.x - from.x) + (point.z - from.z) * (to.z - from.z)) / length ** 2));
+      const position = { x: from.x + (to.x - from.x) * t, y: curb, z: from.z + (to.z - from.z) * t };
+      const gap = distance(point, position);
+      if (!best || gap < best.gap) best = { edge, position, gap };
+    }
+    return best;
+  };
+}
+
+export function createSidewalkGraph(laneGraph, { roadWidth, sidewalk, curb = 0 } = {}, paths = []) {
+  if (laneGraph.walk) return createWalkGraph(laneGraph.walk, curb, paths);
   const offset = (roadWidth + sidewalk) / 2;
   const intersections = new Map(laneGraph.intersections.map(item => [item.id, item]));
   const laneNodes = new Map(laneGraph.nodes.map(item => [item.id, item]));
