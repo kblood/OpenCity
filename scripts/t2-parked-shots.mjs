@@ -2,6 +2,8 @@
 // of several streets, counts the parked cars the game holds and draws, and takes a screenshot.
 //   node scripts/gpu-run.mjs -- node scripts/t2-parked-shots.mjs --tiers=HIGH,MEDIUM,LOW,MINIMAL --out=test-results/t2/before
 // The numbers are `__opencityTest.parked()` (legacy kerb pool) plus every non-ambient car in the vehicle table.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';

@@ -8,10 +8,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
   JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
-  jobTier, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
+  jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
-import { acquireBuildLock } from '../scripts/build-lock.mjs';
+import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
+import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
+import { unguarded } from '../scripts/gpu-guard.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -566,6 +568,46 @@ test('meminfo: available RAM and swap in use, in MB', () => {
   assert.deepEqual(parseMeminfo('MemTotal: 15467772 kB\nMemAvailable:    4816368 kB\nSwapTotal:  2002940 kB\nSwapFree:   751336 kB\n'),
     { availableMb: 4703, swapUsedMb: 1222 });
   assert.deepEqual(parseMeminfo(''), { availableMb: null, swapUsedMb: null });
+});
+
+test('memory guard: stops a job before RAM or VRAM runs out (Mint, 2026-12-05)', () => {
+  // Normal MEDIUM loads on Mint: about 8 GB free and 9.4 of 24 GB VRAM.
+  assert.equal(memoryGuardReason({ availableMb: 8200, vramUsedMb: 9400, vramTotalMb: 24560 }), null);
+  // The hang: a second game load in the same tab; 30 s later VRAM was past full and 1.2 GB of RAM was left.
+  assert.match(memoryGuardReason({ availableMb: 2770, vramUsedMb: 19800, vramTotalMb: 24560 }), /MemAvailable 2770 MB/);
+  assert.match(memoryGuardReason({ availableMb: 4600, vramUsedMb: 21800, vramTotalMb: 24560 }), /VRAM 21800 of 24560 MB/);
+  assert.equal(memoryGuardReason({ availableMb: 100, vramUsedMb: null, vramTotalMb: null }, { minAvailableMb: 0 }), null, '0 switches it off');
+  assert.equal(memoryGuardReason({}), null, 'no readings (Windows, no AMD card): nothing to say');
+});
+
+test('governor: CPU cap in percent, 0 = off, 100 = no cap', () => {
+  assert.equal(cpuPercentFrom(undefined), 50);
+  assert.equal(cpuPercentFrom('30'), 30);
+  assert.equal(cpuPercentFrom(0), 0);
+  assert.equal(cpuPercentFrom(250), 100);
+  assert.equal(cpuPercentFrom('junk'), 50);
+});
+
+test('lock base: a linked worktree shares its main checkout lock', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'lockbase-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const main = join(dir, 'main');
+  const linked = join(main, '.git', 'worktrees', 'lane');
+  mkdirSync(linked, { recursive: true });
+  writeFileSync(join(linked, 'commondir'), '../..\n');
+  const wt = join(dir, 'wt', 'lane');
+  mkdirSync(wt, { recursive: true });
+  writeFileSync(join(wt, '.git'), `gitdir: ${linked}\n`);
+  assert.equal(lockBase(wt, {}), main);
+  assert.equal(lockBase(main, {}), main, 'the main checkout keeps its own');
+  assert.equal(lockBase(join(dir, 'plain'), {}), join(dir, 'plain'), 'not a checkout: unchanged');
+  assert.equal(lockBase(wt, { OPENCITY_LOCK_ROOT: join(dir, 'x') }), join(dir, 'x'), 'OPENCITY_LOCK_ROOT still wins');
+});
+
+test('gpu guard: Chrome scripts are unguarded only outside the lock and the farm', () => {
+  assert.equal(unguarded({}), true);
+  assert.equal(unguarded({ OPENCITY_LOCK_HELD: '1' }), false);
+  assert.equal(unguarded({ OPENCITY_FARM_JOB: 'j1' }), false);
 });
 
 test('chrome wrapper: feature lists merge into the caller\'s last-wins switches, other args go in front', t => {

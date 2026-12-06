@@ -181,10 +181,31 @@ export function killTreeSync(pid) {
   for (const each of tree) { try { process.kill(each, 'SIGKILL'); } catch { /* gone */ } }
 }
 
+/**
+ * The folder whose `.build-lock` a checkout uses: OPENCITY_LOCK_ROOT if set, else the repo's main checkout. A linked git
+ * worktree (`.git` is a file naming `<main>/.git/worktrees/<name>`) shares its main checkout's lock, so a lane in a
+ * worktree that forgot OPENCITY_LOCK_ROOT still queues with everyone else. Before 2026-12-06 such a lane got a lock of
+ * its own, and its with-build-lock or gpu-run --local Chrome ran next to the other lanes' jobs.
+ */
+export function lockBase(root, env = process.env) {
+  if (env.OPENCITY_LOCK_ROOT) return resolve(env.OPENCITY_LOCK_ROOT);
+  const here = resolve(root);
+  try {
+    const dotGit = resolve(here, '.git');
+    if (!statSync(dotGit).isFile()) return here;
+    const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+    if (!gitdir) return here;
+    const linked = resolve(here, gitdir);
+    const common = resolve(linked, readFileSync(resolve(linked, 'commondir'), 'utf8').trim());
+    // The common dir is <main>/.git for an ordinary repo; a bare or unusual layout keeps the checkout's own lock.
+    return /[\\/]\.git$/.test(common) ? resolve(common, '..') : here;
+  } catch { return here; }
+}
+
 export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000 } = {}) {
   if (process.env.OPENCITY_LOCK_HELD === '1') return () => {};
-  // OPENCITY_LOCK_ROOT lets agents in separate git worktrees share the main checkout's GPU lock.
-  const base = resolve(process.env.OPENCITY_LOCK_ROOT || root);
+  // One lock per machine: OPENCITY_LOCK_ROOT if set, else the main checkout of `root`'s repo (see lockBase).
+  const base = lockBase(root);
   const lock = resolve(base, '.build-lock');
   const queue = resolve(base, QUEUE);
   const deadline = Date.now() + timeoutMs;

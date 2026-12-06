@@ -13,6 +13,8 @@
 //
 // Writes <out>/<class>.json (segments of float PCM as base64 little-endian) for tools/s1_ab_report.py, plus limiter and
 // cost measurements in <out>/measure.json.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

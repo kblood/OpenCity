@@ -7,6 +7,8 @@
 // See docs/T6A_MEMORY_NOTES.md for what each option isolates.
 //
 // Output: test-results/t6a/b/leak-trace-<stamp>/{report.json,summary.md}
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

@@ -7,6 +7,8 @@
 // The page runs with ?perf=1, so every frame records its interval, per-system CPU, GPU passes, draws and physics steps.
 // --uncapped removes vsync; --auto leaves the quality on the AUTO preference (no ?quality) and reports the tier it ends on;
 // --cpu-throttle=N slows the page's CPU N times (a weaker laptop CPU); --width/--height/--dpr set the window.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

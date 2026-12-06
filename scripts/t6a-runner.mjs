@@ -1,3 +1,5 @@
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

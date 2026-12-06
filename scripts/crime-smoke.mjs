@@ -10,6 +10,8 @@
 // killed-foot        a mugger killed during the foot chase: `suspect-killed`
 // killed-car         a carjacker whose car is destroyed: `suspect-killed`
 // refill             a stolen parked car is replaced by a fresh one out of view; a quick-load restores the saved parked set
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

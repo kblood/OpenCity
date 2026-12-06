@@ -4,6 +4,8 @@
 //   node scripts/gpu-run.mjs -- node scripts/t2-parked-smoke.mjs --tiers=HIGH,MEDIUM,LOW,MINIMAL --out=test-results/t2/smoke
 // Real input (pointer capture, F, W). Fixtures only place the player at a door (approachSeat) and set a car down at rest
 // (placeCar) so the crash is a real drive-in. Fails on console or page errors or a step that does not happen.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

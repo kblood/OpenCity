@@ -3,6 +3,8 @@
 // would (wheel zoom, mouse drag), undoes with Ctrl+Z, and screenshots each step. SVG only: no WebGL.
 //
 //   node scripts/w0-editor-smoke.mjs [--out=test-results/w0-editor] [--port=5672]
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import http from 'node:http';

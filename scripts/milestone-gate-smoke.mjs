@@ -5,6 +5,8 @@
 // it, get out, fire the pistol, open the pause menu and read its build footer. The one fixture is `approachSeat`, which puts
 // the player at the parked car's door, as r1-player-smoke does. One page for the whole run, so no freshPage is needed.
 // Writes <out>/report.json and the screenshots; look at them. Exit code 0 only when every step passed.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

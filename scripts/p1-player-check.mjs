@@ -8,6 +8,8 @@
 //             "[J] Use ATM · Quay Credit" at an ATM; the hint bar on foot and in a car;
 //   pole      the player's car set on the road aimed at a traffic-light pole, then W held: the car must stop at the pole;
 //   reds      60 s of ambient traffic near the start: no civilian car may enter a signal crossing on red.
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';

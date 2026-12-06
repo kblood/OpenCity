@@ -298,6 +298,26 @@ export function parseMeminfo(text = '') {
 }
 
 /**
+ * Why a running job must be stopped to save the machine, or null. On 2026-12-05 Mint (15 GB RAM, 24 GB VRAM) hung for
+ * good: a smoke loaded the game a second time in the same tab, the renderer grew past 8.8 GB (HigherRendererMemoryLimit
+ * had lifted its 8 GB cap) and the 7900 XTX's VRAM went from 9.4 to 25.7 GB, so amdgpu spilled buffers into system RAM
+ * that no OOM kill could free. MemAvailable fell from 8.4 GB to 1.2 GB in 30 s, swap ran out, and the OOM killer took
+ * the desktop, sshd's neighbours and tailscale before the box locked up in a VRAM eviction. Stopping the job's tree
+ * while there is still memory left frees all of it.
+ *   sample: { availableMb, vramUsedMb, vramTotalMb } (nulls are skipped); limits: { minAvailableMb, maxVramPercent }.
+ */
+export function memoryGuardReason(sample = {}, { minAvailableMb = 3072, maxVramPercent = 85 } = {}) {
+  const { availableMb = null, vramUsedMb = null, vramTotalMb = null } = sample;
+  if (availableMb !== null && minAvailableMb > 0 && availableMb < minAvailableMb) {
+    return `MemAvailable ${availableMb} MB is under ${minAvailableMb} MB`;
+  }
+  if (vramUsedMb !== null && vramTotalMb && maxVramPercent > 0 && maxVramPercent < 100 && vramUsedMb > vramTotalMb * maxVramPercent / 100) {
+    return `VRAM ${vramUsedMb} of ${vramTotalMb} MB in use (over ${maxVramPercent} %; the rest would spill into system RAM)`;
+  }
+  return null;
+}
+
+/**
  * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
  * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
  * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead

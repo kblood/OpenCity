@@ -14,10 +14,11 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  STEP_CAP_MS, STEP_GRACE_MS, chromeWrapper, descendantPids, isGitRef, isSha, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  STEP_CAP_MS, STEP_GRACE_MS, chromeWrapper, descendantPids, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
+import { cpuPercentFrom, governSelf } from './governor.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
@@ -54,7 +55,8 @@ function amdCard() {
   cards.sort((a, b) => Number(read(`${b}/mem_info_vram_total`)) - Number(read(`${a}/mem_info_vram_total`)));
   if (!cards.length) return null;
   const dir = cards[0];
-  return { usedMb: () => Math.round(Number(read(`${dir}/mem_info_vram_used`)) / 2 ** 20), busy: () => Number(read(`${dir}/gpu_busy_percent`)) || 0 };
+  return { usedMb: () => Math.round(Number(read(`${dir}/mem_info_vram_used`)) / 2 ** 20), busy: () => Number(read(`${dir}/gpu_busy_percent`)) || 0,
+    totalMb: Math.round(Number(read(`${dir}/mem_info_vram_total`)) / 2 ** 20) };
 }
 const amd = amdCard();
 const gpuInfo = () => {
@@ -99,10 +101,16 @@ function yieldReason() {
 // Linux Chrome needs ANGLE-on-Vulkan flags for a hardware GPU in headless mode, and the smokes hard-code their Chrome
 // args, so `chromeArgs` in the config becomes a tiny wrapper that CHROME_PATH points at. Feature lists are merged with
 // Puppeteer's own --enable-features/--disable-features, since Chrome keeps only the last of each (see chromeWrapper).
+// HigherRendererMemoryLimit is never passed on: the renderer's 8 GB data cap is what stops a leaking tab before it takes
+// the machine (Mint hung for good on 2026-12-05 with the cap at 16 GB; see memoryGuardReason in core.mjs).
+const RISKY_FEATURES = new Set(['HigherRendererMemoryLimit']);
 function chromePath() {
   if (!config.chrome || !config.chromeArgs?.length || windows) return config.chrome ?? null;
   const wrapper = join(home, 'chrome-gpu.sh');
-  writeFileSync(wrapper, chromeWrapper(config.chrome, config.chromeArgs), { mode: 0o755 });
+  const args = config.chromeArgs.map(String).map(arg => arg.startsWith('--enable-features=')
+    ? `--enable-features=${arg.slice(18).split(',').filter(name => name && !RISKY_FEATURES.has(name)).join(',')}` : arg)
+    .filter(arg => arg !== '--enable-features=');
+  writeFileSync(wrapper, chromeWrapper(config.chrome, args), { mode: 0o755 });
   return wrapper;
 }
 
@@ -188,16 +196,27 @@ async function runJob(job) {
   };
   const flusher = setInterval(flush, 1500);
   // RAM during the job (Linux): the lowest MemAvailable and the most swap in use, noted at the end of the log.
-  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null };
+  // The memory guard stops the running step's whole tree when RAM runs low or the GPU's VRAM is nearly full (core.mjs
+  // memoryGuardReason: what hung Mint on 2026-12-05). config.memoryGuard: { minAvailableMb, maxVramPercent }; 0 = off.
+  const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null, maxVramMb: null, guard: null };
   const sampleMemory = () => {
     if (windows) return;
     try {
       const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
       if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
       if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
+      const vramUsedMb = amd ? amd.usedMb() : null;
+      if (vramUsedMb !== null) memory.maxVramMb = Math.max(memory.maxVramMb ?? 0, vramUsedMb);
+      const reason = current && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb: amd?.totalMb ?? null }, config.memoryGuard);
+      if (reason) {
+        memory.guard = reason;
+        note(`memory guard: ${reason}; stopping the step and everything it started`);
+        current.memoryGuard = true;
+        killTree(current);
+      }
     } catch { /* no /proc */ }
   };
-  const sampler = setInterval(sampleMemory, 2000);
+  const sampler = setInterval(sampleMemory, 1000);
   sampleMemory();
   const note = message => out(`[farm ${config.machine}] ${message}\n`);
   const repoId = job.repo ?? 'opencity';
@@ -226,7 +245,7 @@ async function runJob(job) {
       const leftovers = killTree(child);
       if (leftovers) note(`stopped ${leftovers} process(es) the step left running`);
       current = null;
-      done(child.capped ? 124 : code ?? (signal ? 1 : 0));
+      done(child.capped ? 124 : child.memoryGuard ? 137 : code ?? (signal ? 1 : 0));
     };
     const timer = setTimeout(() => { note(`step cap ${Math.round(cap / 60_000)} min reached, stopping`); child.capped = true; killTree(child); }, cap);
     child.on('error', error => { note(`spawn failed: ${error.message}`); if (child.pid === undefined) finish(127, null); });
@@ -371,6 +390,7 @@ async function runJob(job) {
       }
       if (exitCode !== 0) break;
     }
+    if (memory.guard) error = `memory guard stopped the job: ${memory.guard}`;
   } catch (caught) {
     error = caught.message;
     note(`error: ${error}`);
@@ -404,7 +424,8 @@ async function runJob(job) {
   }
   clearInterval(sampler);
   if (memory.minAvailableMb !== null) {
-    note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`);
+    note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`
+      + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${amd.totalMb} MB` : ''}`);
   }
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
@@ -434,6 +455,10 @@ const tmpRoot = join(resolve(config.tmpDir || home), 'job-tmp');
 rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 3 });
 mkdirSync(tmpRoot, { recursive: true });
 writeFileSync(join(home, 'runner.pid'), String(process.pid));
+// Windows: the runner and every job it starts share a CPU cap (default 50 % of the cores) at low priority, so a runner
+// that is also somebody's desktop stays usable (governor.mjs). Linux steps run at `nice` instead.
+const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENCITY_CPU_PERCENT ?? config.cpuPercent) });
+if (governed) say(governed);
 say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
   + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
 let lastState = '';
