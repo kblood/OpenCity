@@ -18,6 +18,7 @@ export const TRAFFIC_QUALITY = Object.freeze({
   MINIMAL: { cars: 5, bodies: 0, inner: 19, outer: 53, draw: 39, hz: [7, 4, 2], change: false },
 });
 
+const LONG_LANE = 110;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 // Distance from the stop line to a waiting car's centre.
@@ -499,7 +500,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     }
     for (const lane of network.lanes) {
       if (network.isClosed(lane.id)) continue;
-      const s = lane.length * (0.25 + 0.5 * random());
+      let s = lane.length * (0.25 + 0.5 * random());
+      // R7-2: a long real-profile link (arterial blocks run 160 m and more) would put its one random sample outside the spawn ring
+      // nearly every time, so the tier's cars never appear. Aim the sample at the ring. No legacy lane is this long (<= 98 m), so
+      // the legacy random stream is untouched.
+      if (lane.length > LONG_LANE) {
+        const along = projectArc(lane, observer).s, reach = (config.inner + config.outer) / 2 * (0.7 + 0.6 * random());
+        s = Math.min(lane.length, Math.max(0, along + (random() < 0.5 ? -reach : reach)));
+      }
       const pose = sampleArc(lane, s);
       const distance = dist(pose, observer);
       if (distance < config.inner || distance > config.outer) continue;

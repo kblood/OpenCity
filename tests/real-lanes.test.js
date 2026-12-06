@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRealLaneGraph } from '../src/game/city/real-graph.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from '../src/game/city/scale.js';
+import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
+import { createTrafficSystem } from '../src/systems/traffic/index.js';
 import { createTrafficGraph } from '../src/systems/traffic/graph.js';
 import { createSidewalkGraph } from '../src/systems/population/index.js';
 import { kerbSlots, CAR_SIZE } from '../src/game/parking/city-slots.js';
@@ -156,4 +158,16 @@ test('R7-2: traffic on the real graph obeys the junction controls and holds the 
   assert.ok(report.lanesUsed['arterial:0/2'] > 0 && report.lanesUsed['arterial:1/2'] > 0, 'both arterial lanes carry traffic');
   assert.equal(report.stats.laneChanges, 0, 'no mid-block lane changes');
   assert.ok(report.stats.completed > 40);
+});
+
+test('R7-2: the spawn ring finds the long real-profile links on every tier', () => {
+  for (const [tier, cars] of [['MINIMAL', 5], ['LOW', 9], ['MEDIUM', 15], ['HIGH', 22]]) {
+    const scheduler = createSimulationScheduler();
+    let seed = 5;
+    const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 });
+    traffic.setQuality(tier);
+    for (let t = 0; t < 12; t += 0.25) scheduler.tick(t, { active: true, observer: { x: -220, z: 4, y: 0 }, ambient: true, density: 1 });
+    assert.ok(traffic.stats().active >= Math.ceil(cars / 2), `${tier}: ${traffic.stats().active} of ${cars} cars`);
+    traffic.dispose();
+  }
 });
