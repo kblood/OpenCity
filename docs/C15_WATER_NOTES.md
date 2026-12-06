@@ -6,7 +6,7 @@ GameSystems). OpenCity keeps a thin layer in `src/game/water/`.
 
 | File | What |
 |---|---|
-| `src/game/water/layout.js` | Where the water is (pure). It produces the bodies, shelter zones, cut-outs, beds with colliders, and structures (quays, the mole, bridges, the lido, reeds). |
+| `src/game/water/layout.js` | Where the water is (pure). It produces the bodies, shelter zones, cut-outs, beds with colliders, and structures (quays, the mole, bridges, ladders, the lido, reeds). |
 | `src/game/water/index.js` | `createCityWater` builds the runtime. It holds the world bound to the weather and physics, bed meshes, the surface and effects, and the car buoyancy, flooding and stalls. It also provides the debug API. |
 | `src/game/water/swim-player.js` | The player's swim controller: it moves the capsule, picks the clip and handles climbing out. |
 | `city/expanded.js`, `city/generate.js`, `city/view.js`, `physics.js` | Apply the layout. They remove what stands in the water, cut the ground, island and road planes, and add the bed colliders. |
@@ -20,11 +20,11 @@ The water lives in the expanded city (`?expanded`, the default); the 6-block cit
 
 | Place | Body | Where (x, z) | Still level | Depth | Notes |
 |---|---|---|---|---|---|
-| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays (its chop follows the square of the wave energy), and its murk (0.85) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip. |
+| **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays (its chop follows the square of the wave energy), and its murk (0.85) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip, and a ladder every 30 m. |
 | **Beach** | `bay` | south of the mole: x 247.5 → 344, z −344 → −150 | −2 | 0 → 9 m | Dry sand falls 1:20 from the road, the waterline is at x 287.5, and the bed drops 1:5 past 0.6 m of water (a step beach). The wet-sand band follows the swell. |
 | **Open sea** | `bay` | east of the city edge x = 344 to x = 1100, z ±516 | −2 | 9 → 30 m | Full wind waves. The **physics border stays at x = 344.5**, so the far sea is drawn but not reachable (see Limits). |
 | **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. |
-| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.25 | 1.6 m bowl | It has a heightfield bed (0.5 m cells) with a lawn bank that rises a quarter metre clear of the water, and you can walk out. |
+| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.25 | 1.6 m bowl | It has a heightfield bed (0.5 m cells) with a lawn bank that rises a quarter metre clear of the water, and you can walk out. The water is dark olive, clear only at the edge, so the sky's sheen shows on it, and the lawn runs a hand's depth under the water (a wet-grass margin). |
 | **Lido** | `lido` (pool) | park south row, (−72, 216) ±10 × ±4.5 | 0 | 1.2 → 2.2 m | It has tiled walls, a deck, 6 loungers and 2 umbrellas. Climb out with Space at the edge. |
 | **Fen** | `fen` (lake, style swamp) | park, (−216, 216) ±14 | 0.05 | 0.15–0.7 m | It has a noise heightfield with hummocks and reed clumps, and a rounded, irregular waterline inside a lawn-coloured bank. Its water is murky and nearly still, with no foam. |
 
@@ -70,17 +70,37 @@ The player uses the GameSystems swimmer (`createSwimmer`); `swim-player.js` move
 - **Breath**: one full breath lasts 32 s under water and comes back in 6 s in the air. `swim:breath-low` fires at 25 %.
   - Each second of drowning emits `swim:drowning`, and combat takes 9 health per tick (`cause: 'drowning'`).
 - **Climbing out**: W towards a quay wall, pool edge or canal side, then Space, pulls the swimmer out. This also works
-  while wading (the lido's shallow end). The edge must be at most 2.5 m above the water, with a walkable top and head room.
-  - The climb rises up the face, then steps over the edge (the step has its own 0.45 s, however long the rise took).
-    It plays the GameSystems `climb` clip: both hands on the edge, the chest over it, one knee coming up.
+  while wading (the lido's shallow end). The edge needs a walkable top and head room.
+  - **Hauling out** works over an edge at most 0.75 m above the water (the lido, the pond and fen banks). It follows the
+    GameSystems `climb` clip's timeline, `CLIMB_PHASES`. The game moves the body between the clip's `CLIMB_EDGE`
+    heights, steadily within each phase:
+    - reach (0.25 s): the hands go up onto the edge while the body settles with the edge 1.5 m over the feet. It also
+      draws the body in until its axis is 0.36 m from the wall face, because a climb can start up to 0.9 m out;
+    - press (0.45 s): the body rises until the edge is 0.85 m over the feet;
+    - knee (0.25 s): a knee comes onto the edge and the body rises clear of it;
+    - stand (0.3 s): the body steps forward.
+    
+    The climb turns the body to face the wall square on, whatever angle the swimmer came at it, so the hands land
+    side by side on the edge. The clip solves the arms (two bones, on the avatar's rig) to put the hands on the edge,
+    0.45 m in front of the body.
+    The hands stay there from the end of the reach to the end of the press, and a GameSystems test checks it with forward
+    kinematics: within 4 cm.
+  - **Ladders** climb anything taller, up to 2.5 m. That covers the quays, the headland, the canal walls and the mole.
+    - There are 22 ladders, every 30 m along those faces, kept clear of the bridges. Each is two rails, rungs and a
+      hoop over the edge, drawn as batched structure boxes (no extra draw calls).
+    - Space within 1.1 m of a ladder snaps the swimmer onto it. The body climbs at 1.05 m/s, playing the `ladder` clip
+      (hand over hand), until the edge is at the shoulders, and then hauls out over the top as above.
+    - Elsewhere a wall that high says "no ladder", and the swimmer swims along to one. The first blind reviews saw
+      a swimmer rise up a 2 m quay face standing on nothing.
   - A Space press keeps reaching for 0.3 s, so pressing just before touching the wall still climbs.
-  - `swim:climb` fires when a climb starts. `inspect().climbTry` records why the last press did or did not climb.
+  - `swim:climb { ladder }` fires when a climb starts. `inspect().climbTry` records why the last press did or did not
+    climb, and `inspect().climbPhase` shows the current phase.
 - **Soaking** (the wet-clothing hook): `water:soaked { regions: { feet, legs, torso, arms, head } }` fires when any region
   changes by 0.1. Regions under water soak in about 0.6 s, dry in 180 s, and rain soaks the upper body slowly.
   - C16's wardrobe already listens (`people/player-look.js`, `soakToWetness`): a swim darkens the player's clothes up
     to the waterline, and they dry over time.
-- **Splashes**: entering the water and swim strokes call `world.disturb`. This drives the rings on the surface and the
-  pooled droplets.
+- **Splashes and wake**: entering the water calls `world.disturb`. So does every stroke (each 0.31 s), as a `wake` ring
+  at the feet. This drives the rings on the surface, the wake trail behind a swimmer, and the pooled droplets.
 - The clips are the procedural `SWIM_CLIPS` fallback. The avatar is lifted so the clip's waterline sits on the moving
   surface where it is drawn.
 - **Input change**: C was already "takedown / look back". On foot it is now also held, so it dives in the water. The
@@ -122,7 +142,7 @@ style's bed colour (`looks`, taken from the layout's beds), so the lido stays cy
 | Rain ripples | — | — | yes | yes |
 | Reflection (sky, Fresnel) / refraction (screen copy) | sky only | sky only | yes | yes |
 | Caustics on the bed | — | — | — | yes |
-| Splash droplets (pool) | 0 | 48 | 128 | 256 |
+| Splash droplets (pool) | 0 | 0 (rings only) | 128 | 256 |
 | Idle redraw near water | none | 15 Hz | 24 Hz | 30 Hz |
 
 - The surface is **one program for every body**. Styles are uniforms: sea, harbour, canal, pond, pool and swamp.
@@ -136,6 +156,19 @@ style's bed colour (`looks`, taken from the layout's beds), so the lido stays cy
   along the 1 m grid (the second blind review).
 - **Light.** The colour scattered out of the water follows the sun's strength, so under storm cloud or at night the water
   dims with the scene instead of glowing; rain also greys the reflection.
+- **Murky water darkens with depth.**
+  - Murky water (the pond, the fen and the harbour) fades to its deep colour within a metre or two, so the middle of
+    the pond reads darker than its rim.
+  - The pond and fen beds take the depth tint over 1.1 m, not 3 m, and draw caustics at 0.3 and 0.1 strength. The
+    third blind review read the pond as a sunlit lawn, bright in the middle.
+  - The GameSystems `pond` look is dark and clear only in the first hand's depth (clarity 3.4).
+  - Bank colours run 0.14 m under the waterline, so the pond's edge is wet grass, not a ring of bare bed.
+- **Rain rings on any water.** Where a rain ring is drawn, the surface also leans a little toward the sky reflection.
+  This makes the rings show on the dark pond, the fen and the pool, not only in the glossy harbour. Rain streaks are
+  hidden while the camera is under water.
+- **Highway supports** standing in the beach and the bay get two graded concrete wet bands, not a black skirt.
+- **Seen from below**, the surface outside Snell's window (total internal reflection) is the underwater fog colour. Before,
+  it was a grey slab that met the fog wall in a hard seam.
 - **Under water** a fog-coloured backdrop is drawn first, so a ray that misses every mesh shows the water's fog, not the
   sky. three applies fog after tone mapping and encoding, so the backdrop encodes its colour for the target it draws
   into (GameSystems 9ddaf17); written linear it was darker than the fogged surface and bed around it and showed as a
@@ -235,9 +268,9 @@ Runs (R3 GPU farm, all on the RTX 5090; the full PNGs stay under `test-results/c
 
 | Run | Job | Result |
 |---|---|---|
-| `--player`, all tiers | `jmxb3754r01e0` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it. The pull frames are held still at 0.3 s into the climb. One frame (HIGH car splash) failed to upload from the runner; that tile is from `jmxb1vt6o66ae`, which ran the same car code |
-| `--shots`, all tiers, ten sites | `jmxb1vt6o66ae` | pass: no program linked while the camera visits every site |
-| `--shots --weather=storm`, LOW and HIGH | `jmxb1vt6o66ae` | pass |
+| `--player`, all tiers | `jmxb6xprk786a` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it. The game holds still for the climb frames: the ladder frame 0.7 s up the ladder, the pull frames 0.22 s into the press |
+| `--shots`, all tiers, ten sites | `jmxb5p2yfbd4d` | pass: no program linked while the camera visits every site |
+| `--shots --weather=storm`, LOW and HIGH | `jmxb5p2yfbd4d` | pass |
 | `--bench` A/B, all tiers | `jmxazym710cbc` / `jmxazz5hk28b7`, back to back (master 128921c, GameSystems 38410da) | at most +0.1 ms at p50; at most +0.1 ms at p95 (HIGH drive +0.3); the mean rises 0.02 to 0.12 ms. The same after job ran `--player` on every tier: 32 of 32 |
 
 Unit tests: 19 in GameSystems (`water-core`, `water-adapters`) and 8 in OpenCity (`water-layout`), all in `npm run ci`.
@@ -255,7 +288,15 @@ off the quay.
 - **NPCs**: pedestrians never path into water. A pedestrian thrown into the harbour falls to the bed (no swim).
 - **Authored swim clips**: the procedural fallback is used. Authored clips can replace `SWIM_CLIPS` by name.
 - **Burning cars** that sink are not put out by the water.
-- **Ladders and steps**: the lido and the quays have none. Climbing out is the Space pull at the edge.
+- **Steps**: the lido has no steps or ladder. Its edge is low enough to haul out over, which is what Space does.
+- **Look items the third blind review scored 3 and C15 did not change**:
+  - At minimal, the beach water fades into fog.
+  - The canal is one depth across: a channel bed profile would no longer match its box colliders.
+  - The lido's floor and walls are plain cyan with no tile pattern.
+  - The fen has little sky sheen.
+  - In fair weather the open sea has no long swell.
+- **Storm puddles** on the roads are the weather lane's (GameSystems `extensions/weather`). Its own tuning (b9056f8,
+  "puddles cover less and reflect less") is in the vendor lock; C15 did not change the weather system.
 - **Breakwater**: the look target asks for one between the harbour and the swell. Only the mole on the south side is
   built; the harbour is open to the sea on the east, and its calm comes from its shelter zone (0.22), not from a wall.
   The second blind review noted that no breakwater shows from the harbour camera.
