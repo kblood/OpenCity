@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 

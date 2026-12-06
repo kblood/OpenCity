@@ -11,8 +11,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -234,7 +236,7 @@ async function separatedViews(run, name, mine, target, { wall } = {}) {
   let backed = await separation();
   if (backed < apart) {
     await hold('KeyS', true);
-    while (backed < apart && Date.now() - t0 < 5000) { await sleep(80); backed = await separation(); }
+    while (backed < apart && Date.now() - t0 < 5000) { await sleep(100); backed = await separation(); }
     await hold('KeyS', false);
     await hold('KeyW', true); // a player taps W to brake a reversing car (W brakes while moving backwards)
     await sleep(500);
@@ -622,8 +624,7 @@ try {
     preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRASH_PORT ?? 5471), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 180_000,
-    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   page = await browser.newPage();

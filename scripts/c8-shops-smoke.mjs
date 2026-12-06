@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { economyLocations } from '../src/game/economy/locations.js';
@@ -39,7 +40,11 @@ try {
   const fixture = (method, ...args) => page.evaluate((method, args) => window.__opencityTest[method](...args), method, args);
   const money = (method, ...args) => page.evaluate((method, args) => window.__opencityTest.moneyFixture[method](...args), method, args);
   const cash = () => money('funds');
+  // B11: getting out is animated. It ends by standing the player at the door (undoing a teleport), and quick save refuses
+  // until it is over.
+  const settled = () => wait(() => !window.__opencityTest.player().transfer);
   const onFoot = async (position, yaw = 0) => {
+    await settled();
     const frame = await page.evaluate((position, yaw) => {
       const { player, getFrameCount } = window.__opencity;
       player.teleport({ position, yaw });
@@ -250,6 +255,7 @@ try {
   await shopTitle('Wren Flat Garage');
   await click('park');
   await locked();
+  await settled();
   assert.equal((await fixture('player')).car, null);
   await snap('wren-parked');
   await act('k');
@@ -325,6 +331,7 @@ try {
   assert.equal(await money('owned'), claim);
   await click('park');
   await locked();
+  await settled();
   await act('k');
   await act('l');
   assert.equal(await money('owned'), claim);

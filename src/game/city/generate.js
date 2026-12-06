@@ -1,9 +1,12 @@
 import { Euler, Quaternion } from 'three';
 import { createLaneGraph } from './lane-graph.js';
 import { expandCity } from './expanded.js';
+import { subtractRects } from '../water/layout.js';
+import { LEGACY_SCALE } from './scale.js';
 
 export const DEFAULT_SEED = 1704;
-export const GRID = Object.freeze({ blocks: 6, pitch: 48, roadWidth: 12, sidewalk: 2.45, curb: 0.16, chunkSize: 2 });
+// R7: the dimensions live in scale.js (CITY_SCALE); GRID stays the name every consumer imports.
+export const GRID = LEGACY_SCALE.grid;
 const COLORS = ['#b2a28b', '#a69b83', '#aa7057', '#d2bc9e', '#889895', '#a97d66', '#a7aba2', '#d5cbbb'];
 
 function randomSequence(seed) {
@@ -24,6 +27,7 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks, expand
   if (!Number.isSafeInteger(seed)) throw new TypeError('City seed must be a safe integer');
   if (!Number.isInteger(blocks) || blocks < 2 || blocks > 12) throw new RangeError('City needs 2–12 blocks per side');
   const { pitch, roadWidth, sidewalk, curb, chunkSize } = GRID;
+  const { footprint, height: tall } = LEGACY_SCALE.downtown;
   const halfRoad = roadWidth / 2;
   const cityEdge = blocks * pitch / 2 + halfRoad + 1.5;
   const coordinates = Array.from({ length: blocks + 1 }, (_, index) => (index - blocks / 2) * pitch);
@@ -50,9 +54,9 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks, expand
       } else {
         for (const ox of [-1, 1]) {
           for (const oz of [-1, 1]) {
-            const width = plot * (0.65 + random() * 0.3);
-            const depth = plot * (0.65 + random() * 0.3);
-            const height = Math.round(6 + random() * 11 + random() ** 3 * 24);
+            const width = plot * (footprint.min + random() * footprint.range);
+            const depth = plot * (footprint.min + random() * footprint.range);
+            const height = Math.round(tall.base + random() * tall.range + random() ** 3 * tall.tall);
             const building = {
               x: block.x + ox * plot / 2, z: block.z + oz * plot / 2, width, depth, height,
               color: COLORS[Math.floor(random() * COLORS.length)], cap: random() > 0.35,
@@ -91,7 +95,10 @@ export function cityCollisionLayout(city) {
     const surfaces = [];
     const buildings = [];
     for (const block of blocks) {
-      surfaces.push({ center: [block.x, curb / 2, block.z], size: [island, curb, island] });
+      // C15: a block with water in it (the canal, the park's pond, lido and fen) keeps its top slab around the hole
+      if (block.islandPieces) {
+        for (const [x0, z0, x1, z1] of block.islandPieces) surfaces.push({ center: [(x0 + x1) / 2, curb / 2, (z0 + z1) / 2], size: [x1 - x0, curb, z1 - z0] });
+      } else surfaces.push({ center: [block.x, curb / 2, block.z], size: [island, curb, island] });
       for (const { x, z, width, height, depth } of block.buildings) {
         buildings.push({ center: [x, curb + height / 2, z], size: [width, height, depth] });
       }
@@ -118,9 +125,16 @@ export function cityCollisionLayout(city) {
     { center: [-edge, 4, 0], size: [1, 10, reach] }, { center: [edge, 4, 0], size: [1, 10, reach] },
     { center: [0, 4, -edge], size: [reach, 10, 1] }, { center: [0, 4, edge], size: [reach, 10, 1] },
   ];
+  const ground = { center: [0, -0.5, 0], size: [reach, 1, reach] };
+  // C15: with water the ground is a 12 m slab around the cut-outs; its faces are the quay and canal walls.
+  const grounds = city.water
+    ? subtractRects([-reach / 2, -reach / 2, reach / 2, reach / 2], city.water.holes)
+      .map(([x0, z0, x1, z1]) => ({ center: [(x0 + x1) / 2, -6, (z0 + z1) / 2], size: [x1 - x0, 12, z1 - z0] }))
+    : [ground];
   return {
-    ground: { center: [0, -0.5, 0], size: [reach, 1, reach] },
+    ground, grounds,
     chunks,
     borders,
+    waterBeds: city.water ? city.water.beds.filter(bed => bed.colliders) : [],
   };
 }

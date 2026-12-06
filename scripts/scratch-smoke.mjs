@@ -14,8 +14,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { createServer, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -114,7 +116,7 @@ async function drive(id, aim, speedKmh, done, limitS = 16) {
 async function halt(id) {
   await hold('KeyS', true);
   const start = Date.now();
-  while (Date.now() - start < 5000) { if (speedOf(await car(id)) < 0.4) break; await sleep(80); }
+  while (Date.now() - start < 5000) { if (speedOf(await car(id)) < 0.4) break; await sleep(100); }
   await hold('KeyS', false);
   await sleep(500);
 }
@@ -488,9 +490,7 @@ try {
   } else server = await preview({ root, build: dist ? { outDir: dist } : undefined, preview: { host: '127.0.0.1', port, strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 180_000,
-    args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu',
-      ...(flag('uncapped') ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])]
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: chromeArgs({ uncapped: flag('uncapped') }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   page = await browser.newPage();

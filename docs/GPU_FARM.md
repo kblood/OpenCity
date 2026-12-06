@@ -184,6 +184,29 @@ The allow-list for GameSystems is Blender only:
 | refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
 | after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
 
+### Test CPU budget
+
+Browser tests must be cheap: this PC is shared by every lane, so a test that pins the CPU slows all of them. R6
+(`docs/research/R6_BROWSER_VS_NATIVE.md`) measured the two big costs, and they are now closed off in one place,
+`scripts/lib/chrome-args.mjs`.
+
+- **No SwiftShader.** Software GL costs about 45x the CPU per frame and pins several cores. A rendering script gets its
+  Chrome flags from `chromeArgs()`, which throws `needs a hardware GPU` unless `OPENCITY_SMOKE_GPU=1`. `gpu-run` sets
+  it for local runs and the farm runners set it for remote ones, so run browser scripts through `gpu-run`. There is
+  no `--swiftshader` or fallback any more.
+- **Vsynced at 60.** The uncapped flags (`--disable-frame-rate-limit --disable-gpu-vsync`) cost about 5x the CPU. Only
+  scripts that measure uncapped frame time ask for them (`chromeArgs({ uncapped: true })`, used by the `--bench`
+  modes and `a7f-draw-profile`, `a7g-hitch`), and even then only when the run says `--uncapped` or sets
+  `OPENCITY_UNCAPPED=1` (`opencity-gpu-bench` has had its own `--uncapped` all along). A bare `--bench` is vsynced.
+- **Slow polling.** `scripts/lib/polling-floor.mjs` (imported by every script that launches Puppeteer) raises
+  `page.waitForFunction` from per-frame (`raf`, Puppeteer's default) and anything under 100 ms to 100 ms.
+  `OPENCITY_POLL_MS=<ms>` overrides it (use `16` to get the old behaviour back when chasing a flaky wait).
+- **CPU-only by design.** Scripts that never open a browser (`node --test`, `npm run ci`, `scripts/t6a-c-benchmark-guard.mjs`
+  and the other pure logic checks) need no GPU and are the only ones that may run without one.
+
+When you add a browser script, take its args from `chromeArgs()`, import `./lib/polling-floor.mjs` next to
+`puppeteer-core`, and check the machine with the Task Manager CPU column while it runs.
+
 ### Pinning, and benchmarks that must not mix GPUs
 
 | Option | Effect |

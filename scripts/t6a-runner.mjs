@@ -7,6 +7,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { webglDevice } from '../src/game/perf-gpu.js';
 

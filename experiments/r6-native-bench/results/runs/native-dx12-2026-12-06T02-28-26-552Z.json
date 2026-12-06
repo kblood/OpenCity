@@ -1,0 +1,113 @@
+{
+  "target": "native-dx12",
+  "kind": "native",
+  "machine": "AMD Ryzen 7 5700G with Radeon Graphics",
+  "date": "2026-12-06T02:28:26.393Z",
+  "seconds": 60,
+  "pageUrl": null,
+  "startup": {
+    "launchToFirstFrameMs": 1195.800048828125,
+    "bootMs": 1163.6
+  },
+  "page": {
+    "target": "Rust wgpu (dx12) + Rapier, native",
+    "renderer": "NVIDIA GeForce RTX 3080 Ti (Dx12, driver 32.0.15.8180 )",
+    "backend": "Dx12",
+    "label": "native-dx12",
+    "checksum": 86361.76411766,
+    "buildings": 2000,
+    "drawCalls": 350,
+    "bootMs": 1163.6,
+    "measuredWallS": 56.998,
+    "frames": 3417,
+    "steps": 3420,
+    "fps": 59.95,
+    "stepsPerS": 60.002,
+    "simMs": {
+      "n": 3417,
+      "mean": 0.37653,
+      "p50": 0.3541,
+      "p95": 0.5533,
+      "p99": 0.6618,
+      "max": 0.9714
+    },
+    "renderMs": {
+      "n": 3417,
+      "mean": 1.24202,
+      "p50": 1.1863,
+      "p95": 1.7417,
+      "p99": 1.9363,
+      "max": 2.5923
+    },
+    "cpuMainMs": {
+      "n": 3417,
+      "mean": 1.61856,
+      "p50": 1.5456,
+      "p95": 2.2477,
+      "p99": 2.5444,
+      "max": 3.193
+    },
+    "presentWaitMs": {
+      "n": 3417,
+      "mean": 14.97292,
+      "p50": 15.0454,
+      "p95": 15.4559,
+      "p99": 15.5869,
+      "max": 19.5497
+    },
+    "intervalMs": {
+      "n": 3417,
+      "mean": 16.68065,
+      "p50": 16.6689,
+      "p95": 17.0844,
+      "p99": 17.4291,
+      "max": 22.1038
+    },
+    "gpuMs": {
+      "n": 3417,
+      "mean": 0.78582,
+      "p50": 0.78438,
+      "p95": 0.88576,
+      "p99": 0.9001,
+      "max": 2.22822
+    },
+    "timerQuery": true,
+    "pacingSleeps": 71,
+    "sanity": {
+      "avgCarSpeed": 8.5401,
+      "minChassisY": 0.7272
+    }
+  },
+  "tree": {
+    "wallS": 56.915,
+    "cores": 0.11832337696565054,
+    "machinePct": 0.7395211060353158,
+    "cpuMsPerFrame": 1.973701033622194,
+    "wsMB": 216.5703125,
+    "privMB": 391.203125,
+    "processes": 1,
+    "names": [
+      "r6bench.exe"
+    ],
+    "affinities": [
+      61440
+    ],
+    "cpuMsPerFrameByType": {
+      "main": 1.9737010336221938
+    },
+    "memByType": {
+      "main": 216.5703125
+    }
+  },
+  "gpuUtil": {
+    "meanPct": 12.694244604316546,
+    "samples": 278,
+    "estMsPerFrame": 2.1174719940477975,
+    "memUsedMB": 879
+  },
+  "harness": {
+    "cpuMsPerS": 1.0877383813751118,
+    "polls": 0,
+    "screenshots": 0
+  }
+}

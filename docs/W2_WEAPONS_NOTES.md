@@ -84,7 +84,10 @@ Tern) migrates on load. The checkpoint, quick save (K), quick load (L) and the s
 
 **Player smoke** (`OPENCITY_SMOKE_GPU=1 node scripts/w2-weapons-smoke.mjs`; report in
 `test-results/w2-weapons/report.json`). It passed on the RTX 3080 Ti under the shared build lock, and again on the branch
-merged with master (d42df23) on the farm's RTX 5090 (job `jmxayj8u8312f`, 0 errors); the evidence images are from that run. Weapons and parts are granted as setup (the store smoke buys them);
+merged with master (d42df23) on the farm's RTX 5090 (job `jmxayj8u8312f`, 0 errors); the evidence images are from that run.
+On the final branch (70deddd, merged with master's B9-1, T1 and C13) the weapons, store (`scripts/w2-store-smoke.mjs`) and
+B9 buildings smokes pass together on the 5090 (job `jmxb7f3kk7830`, 0 errors each), and C8's shops smoke passes (job
+`jmxb7d6jree20`). Weapons and parts are granted as setup (the store smoke buys them);
 everything the player does is real keys and mouse:
 
 - all 25 catalog weapons load their GLB and are selected with the slot keys (1, 2, 3) and photographed held from a
@@ -152,10 +155,19 @@ On this PC's RTX 3080 Ti the same alternating pair could not be measured. Other 
 - **Godot.** `gs_weapon_catalog` carries weapons only; attachments, finishes and throwables need a Godot port of
   `three-models.js` `configure()`.
 - **Extended magazines** stretch the stock magazine rather than swapping in a modelled long one.
-- **Heron's factory scope.** Removing it did not survive a save and load. GameSystems `523a4a7` fixes this: the loadout
-  saves a removed default part as `slot: null`. OpenCity's vendor is still locked at `d8290d9`, so the fix arrives with the
-  next `npm run sync`. I did not bump the lock here, because that would also pull in other lanes' unsynced buildings, water
-  and weather changes.
+- **Heron's factory scope** (fixed). Removing it did not survive a save and load. GameSystems `523a4a7` saves a removed
+  default part as `slot: null`, and master's vendor lock now carries `weapons` at that commit.
+- **Parked trunks** (fixed, not a weapons change). T2's idle path for parked cars skipped the vehicle core step, which is
+  what moves panels, so a trunk opened on a resting car never moved. C8's shops smoke timed out at its trunk step, and a
+  player could not open a parked car's trunk either. GameSystems `2238387` keeps a car awake while a panel travels; the
+  lock moves only `vehicle` and `vehicle-dynamics` to it.
+- **Garage prompt mid get-in** (fixed). A shop dialog pauses the game, so pressing J during B11's animated get-in froze
+  the player at the door, and 'Park and get out' then failed. `vehicles.canService()` now also requires the driver to be
+  seated; B9-1's garage prompt uses the same check. The C8 smoke also needed waits for B11's animated get-out and P1's
+  new respray prompt; master's own run of it had stopped at the armory since W2 changed the slot keys. It passes again
+  on the farm's RTX 5090 (job `jmxb7d6jree20`, 6 checks, 0 errors).
+- **Other smokes on old text.** `b7-police-smoke` still waits for the prompt 'Repair / Respray', which P1 renamed to
+  'Repair or respray'; it belongs to the police lane.
 - **Late programs elsewhere.** The program diagnostic (`scripts/w2-programs-diag.mjs`) saw vehicle materials link
   `oc-scratch-v2` variants on the frame near parked cars (vehicle-damage `scratch-gpu.js`); not a weapons issue, noted
   for the vehicle lane.

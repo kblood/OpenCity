@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -14,7 +16,7 @@ let server, browser;
 try {
   server = await preview({ root, preview: { host: '127.0.0.1', port: 5335, strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+    args: chromeArgs() });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.goto(new URL('?test=1&debug=1&quality=high', server.resolvedUrls.local[0]).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { timeout: 36_000 });

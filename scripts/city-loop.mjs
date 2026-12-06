@@ -5,15 +5,17 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { CITY_LOOP_RULES, summarizeIncidents } from '../src/game/city-loop.js';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const { values } = parseArgs({ options: {
   tier: { type: 'string', default: 'MEDIUM' }, seconds: { type: 'string', default: '300' },
   seed: { type: 'string', default: String(DEFAULT_SEED) },
-  swiftshader: { type: 'boolean' }, 'soft-screenshots': { type: 'string', default: '6' },
+  'soft-screenshots': { type: 'string', default: '6' },
 } });
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_CITY_LOOP_BUILD ?? 'dist';
@@ -68,9 +70,7 @@ async function run() {
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 45_000, timeout: 15_000,
     handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
-    args: values.swiftshader
-      ? ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-      : ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
+    args: chromeArgs(),
     defaultViewport: { width: 1000, height: 650, deviceScaleFactor: 1 },
   });
   if (stopping) { await browser.close(); return; }
@@ -180,7 +180,7 @@ function summarize() {
   }
   frameTimes.sort((a, b) => a - b);
   const percentile = p => frameTimes[Math.floor((frameTimes.length - 1) * p)] ?? null;
-  return { tier, seed, requestedSeconds: seconds, elapsed, renderer, rendererMode: values.swiftshader ? 'SwiftShader' : 'hardware requested',
+  return { tier, seed, requestedSeconds: seconds, elapsed, renderer, rendererMode: 'hardware',
     counts, agentHours, rules, dropped, errors, debris: { peak: debrisPeak, final: debrisFinal },
     tripsCompleted: eventCounts['traffic:trip'] ?? 0,
     police: {

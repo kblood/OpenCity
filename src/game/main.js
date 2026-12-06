@@ -42,6 +42,7 @@ import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
 import { createAnimals } from './animals/index.js';
 import { mountBuildLabel } from './build-info.js';
+import { createCityWater } from './water/index.js';
 import { applySites, createCityBuildings } from './buildings/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
@@ -170,6 +171,7 @@ async function start() {
   const legacyRender = test && params.get('renderWake') === 'legacy';
   let level = startLevel;
   let settings = QUALITY[QUALITY_NAMES[level]];
+  let water = null; // C15: the city's water (water/index.js)
   let player, vehicles, combat, life, economy, moneyHUD, missions, activities, props, propsAt, transit;
   let social = null;
   let playerLook = null; // C16: the player's wardrobe and saved look (people/player-look.js)
@@ -262,6 +264,7 @@ async function start() {
     recording?.setTier(tier);
     props?.setTier(tier);
     animals?.setQuality(tier);
+    water?.setTier(tier.toLowerCase());
     buildings?.setQuality(tier, settings.distance);
     resize();
   }
@@ -407,6 +410,7 @@ async function start() {
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
     timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
+    water?.render(dt, now);
     cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
@@ -461,7 +465,7 @@ async function start() {
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
     const animalsChanged = animals?.tick(now / 1000, { running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead });
-    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active;
+    const simulate = player.active || vehicles.active || combat.physical || life.activePhysics() || props.active || Boolean(water?.active);
     if (simulate) {
       accumulator += lastFrame === undefined ? FIXED_STEP : Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;
@@ -475,6 +479,7 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
+    const waterChanged = water?.tick(now) ?? false;
     const activityChanged = activities?.tick(now, !spectator && (input.locked || gamepad?.using), QUALITY_NAMES[level]);
 
     if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
@@ -485,13 +490,13 @@ async function start() {
       input.takeLook(vehicleLook);
       movedInVehicle = vehicleOrbit.update(now, drive.speed, vehicleLook, input.lookBack);
     }
-    const active = player.active || player.settling || vehicles.active || combat.continuous;
+    const active = player.active || player.settling || vehicles.active || combat.continuous || Boolean(water?.active);
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
       animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(animals?.visualActivity) || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
-      : Math.max(combat.idleHz, life.idleHz);
+      : Math.max(combat.idleHz, life.idleHz, water?.idleHz ?? 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
-    const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged;
+    const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged || waterChanged;
     if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
         animalsChanged || movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
       render(now, simulate ? accumulator / FIXED_STEP : 1);
@@ -671,6 +676,7 @@ async function start() {
     player?.dispose();
     host.dispose();
     physics.dispose();
+    water?.dispose();
     timeWeather.dispose();
     beams.dispose();
     props?.dispose();
@@ -715,6 +721,7 @@ async function start() {
       invalidate() { dirty = true; wake(); },
       compile: root => prepareRoot(renderer, scene, camera, root),
       stepWorld(dt) {
+        water?.beforeStep(dt);
         player.beforeStep();
         physics.adapter.stepFixed(dt);
         player.afterStep();
@@ -735,6 +742,12 @@ async function start() {
       compile: root => prepareRoot(renderer, scene, camera, root, events.signal),
     });
     vehicles.setInventory(combat.inventory);
+    // C15: the sea, harbour, canal and park water: cars float and sink, the player swims (docs/C15_WATER_NOTES.md).
+    if (city.water && params.get('water') !== 'off') {
+      water = createCityWater({ city, scene, camera, renderer, adapter: physics.adapter, emit: host.emit,
+        tier: QUALITY_NAMES[level].toLowerCase(), timeWeather, sun, vehicles });
+      player.setWater(water.swim);
+    }
     life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
@@ -851,6 +864,7 @@ async function start() {
     await timeWeather.attachHost(host);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await timeWeather.prewarm(renderer, camera);
+    await water?.prewarm();
     await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal);
     economy.publishLocations();
     buildings?.publishLocations();
@@ -898,6 +912,8 @@ async function start() {
       scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
+      // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment
+      scenarios.api.holdStill = on => pauseGameplay(Boolean(on), false);
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
         timeWeather.setHour(hour);
         if (weather) timeWeather.setWeather(weather, { immediate: true });
@@ -996,6 +1012,9 @@ async function start() {
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
         missions: missions.inspect,
         animals: () => animals?.debug(),
+        // C15: the water debug API; `programs` names every linked program (the smoke reports any that link in play)
+        water: water && { inspect: water.inspect, world: water.world,
+          programs: () => renderer.info.programs.map(p => p.name) },
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => activationReady,

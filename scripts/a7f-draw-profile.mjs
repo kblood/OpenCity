@@ -8,8 +8,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquirePatiently as acquireBuildLock } from './a7f-lock.mjs';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const o = parseArgs({ options: { dist: { type: 'string', default: 'dist' }, tier: { type: 'string', default: 'high' },
@@ -20,8 +22,7 @@ const executablePath = ['C:/Program Files/Google/Chrome/Application/chrome.exe',
 const unlock = await acquireBuildLock(root);
 const server = await preview({ root, build: { outDir: resolve(root, o.dist) }, preview: { host: '127.0.0.1', port: Number(o.port), strictPort: true } });
 const browser = await puppeteer.launch({ executablePath, headless: true, defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
-  protocolTimeout: 75_000, args: ['--enable-gpu', '--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=d3d11',
-    '--disable-frame-rate-limit', '--disable-gpu-vsync'] });
+  protocolTimeout: 75_000, args: chromeArgs({ uncapped: true, extra: ['--use-angle=d3d11'] }) });
 try {
   const page = await browser.newPage();
   page.on('pageerror', e => console.log('PAGEERROR', e.message));

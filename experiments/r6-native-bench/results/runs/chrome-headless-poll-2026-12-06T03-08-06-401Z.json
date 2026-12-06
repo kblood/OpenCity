@@ -1,0 +1,116 @@
+{
+  "target": "chrome-headless-poll",
+  "kind": "pptr",
+  "machine": "AMD Ryzen 7 5700G with Radeon Graphics",
+  "date": "2026-12-06T03:08:06.119Z",
+  "seconds": 60,
+  "pageUrl": "/index.html?seconds=60&warm=3&label=chrome-headless-poll&report=http%3A%2F%2F127.0.0.1%3A49842%2Fevent",
+  "startup": {
+    "launchToFirstFrameMs": 1004.89990234375,
+    "bootMs": 458.2998046875
+  },
+  "page": {
+    "target": "three.js + rapier.js",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "label": "chrome-headless-poll",
+    "checksum": 86361.7641176599,
+    "buildings": 2000,
+    "drawCalls": 350,
+    "triangles": 61860,
+    "bootMs": 458.2998046875,
+    "measuredWallS": 57.01369995117187,
+    "frames": 3415,
+    "steps": 3420,
+    "fps": 59.89788424404488,
+    "stepsPerS": 59.98558246402152,
+    "simMs": {
+      "n": 3415,
+      "mean": 1.056866766174227,
+      "p50": 1,
+      "p95": 1.3000001907348633,
+      "p99": 1.5999999046325684,
+      "max": 4.900000095367432
+    },
+    "renderMs": {
+      "n": 3415,
+      "mean": 2.586500731394197,
+      "p50": 2.5,
+      "p95": 3.5,
+      "p99": 3.9000000953674316,
+      "max": 5.200000047683716
+    },
+    "cpuMainMs": {
+      "n": 3415,
+      "mean": 3.643367497568424,
+      "p50": 3.5999999046325684,
+      "p95": 4.699999809265137,
+      "p99": 5.300000190734863,
+      "max": 8.799999952316284
+    },
+    "intervalMs": {
+      "n": 3415,
+      "mean": 16.695168374816983,
+      "p50": 16.700000047683716,
+      "p95": 16.800000190734863,
+      "p99": 17,
+      "max": 64.70000004768372
+    },
+    "gpuMs": {
+      "n": 3414,
+      "mean": 10.100543737551243,
+      "p50": 13.11232,
+      "p95": 16.959488,
+      "p99": 18.156544,
+      "max": 32.029696
+    },
+    "timerQuery": true,
+    "sanity": {
+      "avgCarSpeed": 8.5401727938497,
+      "minChassisY": 0.7271605730056763,
+      "jsHeapMB": 20.6604061126709
+    }
+  },
+  "tree": {
+    "wallS": 56.848,
+    "cores": 0.7127009745285674,
+    "machinePct": 4.454381090803547,
+    "cpuMsPerFrame": 11.89860015129708,
+    "wsMB": 446.72265625,
+    "privMB": 323.35546875,
+    "processes": 7,
+    "names": [
+      "chrome.exe"
+    ],
+    "affinities": [
+      61440
+    ],
+    "cpuMsPerFrameByType": {
+      "utility:storage.mojom.StorageService": 0,
+      "renderer": 4.515319147272012,
+      "gpu-process": 6.997826930477458,
+      "crashpad-handler": 0,
+      "main": 0.39004281251841566,
+      "utility:network.mojom.NetworkService": 0
+    },
+    "memByType": {
+      "utility:storage.mojom.StorageService": 16.72265625,
+      "renderer": 145.07421875,
+      "gpu-process": 111.265625,
+      "crashpad-handler": 9.7890625,
+      "main": 126.80859375,
+      "utility:network.mojom.NetworkService": 37.0625
+    }
+  },
+  "gpuUtil": {
+    "meanPct": 11.96376811594203,
+    "samples": 276,
+    "estMsPerFrame": 1.9973607193198115,
+    "memUsedMB": 746
+  },
+  "harness": {
+    "cpuMsPerS": 11.786372007366483,
+    "polls": 506,
+    "screenshots": 10
+  }
+}

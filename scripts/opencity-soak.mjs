@@ -5,8 +5,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { execFileSync } from 'node:child_process';
+import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/edge-soak.json');
@@ -24,7 +26,7 @@ let server, browser;
 try {
   server = await preview({ root, build: { outDir: 'dist-test' }, preview: { host: '127.0.0.1', port: 5331, strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--js-flags=--expose-gc'] });
+    args: chromeArgs({ extra: ['--js-flags=--expose-gc'] }) });
   report.browser = await browser.version();
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const cdp = await page.createCDPSession();

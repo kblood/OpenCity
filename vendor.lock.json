@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "68c600044ccda18e2298e66b5f5434be106157f4"
+      "commit": "40dafbab572665c07fcf57164f3089cfdfbdfe50"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -151,24 +151,24 @@
       }
     },
     "vehicle": {
-      "commit": "1845c92f0a6c09b3c5360115c527e99b858c4992",
+      "commit": "223838720c82439998ba558ad7215a1da66d8d22",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
         "definition.js": "d5d10fca2fecafa1047662d60399e6e64abd27fcf393c90aab28e9acd2274ad1",
         "dynamics-tuning.js": "94895c15dcb1249bc4afb74c7bf8cf7e2c3e6dcdb691b708b5a9a37dce26cc92",
         "fuel-port.js": "65cf4aae2090135b7c4f47ed7d334dfabbc8dfdeeb416bd4132b80fd600fd301",
-        "index.js": "3a958e82b386c423a853f0297335f46d737c6250ad399d0086bb8215e41af79a",
+        "index.js": "17b5ab8adf3d160cc6b872426b5d62d5ddad471232b9832c4e638bfa91e59cd2",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
         "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
         "visuals.js": "8a020a6a677ccea5e10b7ec6e1a0c7a43afd7f7735a712a940189921eb07c502"
       }
     },
     "vehicle-dynamics": {
-      "commit": "84169232f831c2a36a71fa4a997a562255dbade5",
+      "commit": "223838720c82439998ba558ad7215a1da66d8d22",
       "files": {
         "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
-        "index.js": "cad9c248121d0a1e6fbc16e020c4592f47a714cf9c571a82c26352593b84b73b",
+        "index.js": "024d44b92a7357eeeb53037cdad53288812a0b4c1302ccc8aabd864d1c1d0a97",
         "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
         "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
         "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
@@ -336,14 +336,14 @@
       }
     },
     "weather": {
-      "commit": "b9056f85d6a17dc1f15da0245c457dfc4212b6e1",
+      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
         "index.js": "75786fe871a6fa27cce0638fcbdc5cb4b38b083ba7177838cc401e38eea4599c",
         "presets.js": "daca384c6040d274f4de14b323f05e3d80d9c1b4a18dde34c52fdc2e5f9ea06c",
         "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
-        "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
+        "three-environment.js": "76300df16e3a4552d160eaf976e5b43acd0f66449b98f7192c535f0cdb5bbf0c",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
         "three-precip.js": "4b6160e8fb0cc77eede753c3d32ef13bc7ab4d8a678aa585af103148042874fd",
         "three-wet.js": "c718556f51f2d93cf51cd0fcda06dd947c50abc237ba99bc1ff0dba85d4d2673"
@@ -529,6 +529,23 @@
       "files": {
         "README.md": "ce17b07d11c5fec6dc58b3cd26154f2cdeefe6e6b9c317e140438fffefa798d7",
         "index.js": "f31d840fb2e674935dcc6f16effd4315e6844168dd46e396874e22991af578a2"
+      }
+    },
+    "water": {
+      "commit": "40dafbab572665c07fcf57164f3089cfdfbdfe50",
+      "files": {
+        "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
+        "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
+        "core.js": "db081ae7e867c298474ee3bcb31a32c3438e9493e2e311d8cc17055fca926b7b",
+        "index.js": "fa3a168b772a164df88265a289fc274668db670cee399df2ea4fbee69816a670",
+        "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
+        "swim-clips.js": "8734f0731a6591a04b48c4e37a1878a3f8e88123130738a54b25b97af8a71164",
+        "swim.js": "bc092b101da39e0be015e26ee656e28fa1c593520ec19ef83c3f1686b023c2ed",
+        "three-bed.js": "9d4974eb7e6707dda3caa510d713c5ef1223726215cbf1925601ca4d71ec1533",
+        "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
+        "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
+        "three-surface.js": "d8714d4bddc355acb141f02affeab1c73d4532639aec019f60c830204cb7d8c2",
+        "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
       }
     }
   },
