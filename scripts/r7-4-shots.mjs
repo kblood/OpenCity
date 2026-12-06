@@ -117,3 +117,6 @@ try {
 await writeFile(resolve(outDir, 'shots.json'), JSON.stringify({ label: options.label, query: options.query ?? null,
   seconds: Math.round((Date.now() - started) / 1000), rows }, null, 2) + '\n');
 console.log('wrote', outDir, 'in', Math.round((Date.now() - started) / 1000), 's');
+// Exit now: a handle left open (a preview socket, a Chrome helper pipe) once kept this process alive until the farm's
+// 15 min step cap.
+process.exit(0);
