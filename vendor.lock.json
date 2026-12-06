@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "30b5b162ebf694046bb8ba534122f969522702e0"
+      "commit": "e9c6cd70a4ee98212aa659c7afb279f4c20140ad"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -514,7 +514,7 @@
       }
     },
     "buildings": {
-      "commit": "49dc411bece8c7a313957f7f16daf3782a051e6a",
+      "commit": "e9c6cd70a4ee98212aa659c7afb279f4c20140ad",
       "files": {
         "README.md": "82266ca8d2ef938e1bacc335b89541e34d42f34ec6490173e93e356c94bb2054",
         "catalog.js": "0768625aa9d262a06d358599e7ae2800007657e39d6faa1aa4646d18d77aec2d",
@@ -535,7 +535,7 @@
         "real-retail.js": "90f8898b1823886121b78b5dbdb72cd50b8081d12c4893b3177537f8e57432ad",
         "real-roadside.js": "3b3265482598df1c5e8726492e3593199892bae6b0ef2d276415d20a1269ba55",
         "real-scale.js": "c892ce5c88c4a452dbdc0f857ed931aae91c2560df5ac9326e33e7e37e646f90",
-        "real-structures.js": "ded2b676d5c35493ee0a433c95d023f0271c086dfc82a280e91d78c90eea5ce5",
+        "real-structures.js": "9996606e37b6fbeced20488053b82bde41047e120ba50f49d3d8df6338f8f9f5",
         "runtime.js": "60ceca8e0623a892f3a0f5c51b83f1c19e3b0d50d673405fd0136929f2246eef",
         "signs.js": "875a67182afbd2c44fbfd229c9d8570f79fc8e2fd318563121e324be931df9be",
         "storefronts.js": "d6aa0c4748602ae5d34e11979efc6f605233134ff80851fb7ab7c27a53b54f88"
