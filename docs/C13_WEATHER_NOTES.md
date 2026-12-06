@@ -100,9 +100,11 @@ so the only comparisons that mean anything are the ones whose two arms share a s
 - The new weather costs about what the old rain did (a fraction of a millisecond to a few on a loaded machine) and nothing measurable
   on the 5090. A storm on the 3080 Ti showed +8 ms once (`ab-3080-new-storm`), but its clear phases ranged 15–23 ms in that same run, so it
   is load, not the storm.
-- Clear weather before vs after (`build-ab-high`, the two builds alternated in one job): before 8.6 ms, after 10.7 ms in the two runs that
-  were not drowned by other lanes (before 26.7 ms in a loaded one). Taking the wet hook out of the after build gave 7.4 ms against 7.7 ms
-  (`abI-*`, quiet pair), so the always-present wet code costs about 0.3 ms on HIGH; the rest of that gap is not separable from load.
+- Clear weather before vs after (`build-ab-high`, `build-ab-high2`: the two builds alternated in one job, HIGH, mean ms, only the runs that
+  were not drowned by other lanes' load): before 8.6, 5.7 and 7.9–8.1 (`abH-legacy-*`); after 7.6, 7.7 and 10.7. Both builds also had
+  runs at 15–27 ms. That is the same spread and no regression I can separate from it. Taking the wet hook out of the after build gave
+  7.4 ms against 7.7 ms (`abI-*`, quiet pair), so the always-present wet code costs about 0.3 ms on HIGH. Rain minus clear in the same
+  runs: old rain +2.3 ms (`build-ab-high2`), new rain +0.3 ms in the two runs of that job.
 - Draw calls and triangles (hardware, `final*/report.json`, HIGH): clear 360–419 calls, 706–718 k triangles; rain 302 calls, 760 k;
   storm 378 calls, 715 k; snow 374 calls, 776 k. Precipitation adds up to three draws; the call count moves with the camera's view, not the weather.
 - Programs: HIGH and MEDIUM 161 in every kind (no relink during any weather change).
