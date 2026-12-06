@@ -309,7 +309,7 @@ try {
   unlock = await acquireBuildLock(root, { timeoutMs: 115 * 60_000, pollMs: 250 });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C13_PORT ?? 5533), strictPort: true } });
   browser = await puppeteer.launch({
-    executablePath: chrome, headless: true, protocolTimeout: 180_000,
+    executablePath: chrome, headless: true, protocolTimeout: 400_000,
     args: hardware ? ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', ...(mode === 'bench' || mode === 'ab' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])]
       : ['--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },

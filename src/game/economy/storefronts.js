@@ -1,7 +1,7 @@
 import { Vector3 } from 'three';
 import { armoryParts, atmParts, barberParts, outfitterParts, repairBayParts } from './locations.js';
 
-export function buildStorefronts({ box, sign, locations, replaced = new Set() }) {
+export function buildStorefronts({ box, sign, locations, replaced = new Set(), homeShell = false }) {
   const place = (origin, [x, y, z]) => new Vector3(origin[0] + x, origin[1] + y, origin[2] + z);
   const parts = (origin, pieces) => {
     for (const { at, size, color } of pieces) box(place(origin, at), size, color);
@@ -74,7 +74,8 @@ export function buildStorefronts({ box, sign, locations, replaced = new Set() })
   box(place(homeBay, [.4, 2.94, 0]), [3.9, .17, 5.9], 0x51606b);
   for (const z of [-2.8, 2.8]) box(place(homeBay, [2.25, 1.42, z]), [.18, 2.84, .18], 0x51606b);
   sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, -2.97]), 3.9, .43, '#283d48');
-  sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, 2.97]), 3.9, .43, '#283d48');
+  // B9: with the Wren Flat shell standing behind the carport, the back sign would cross the flat's facade.
+  if (!homeShell) sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, 2.97]), 3.9, .43, '#283d48');
   box(place(homeDesk, [.63, .59, 0]), [.54, 1.16, .44], 0x304550);
   sign('CAR SALES', place(homeDesk, [.62, 1.49, 0]), 1.31, .34, '#283d48');
   for (const [origin, color, width] of [[respray, 0xc3a163, 1.6], [homeBay, 0x80b9c9, 1.3]]) {

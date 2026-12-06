@@ -76,7 +76,8 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.1, .78), new THREE.MeshBasicMaterial({ map: facade, side: THREE.DoubleSide }));
   sign.rotation.y = -Math.PI / 2;
   sign.position.set(safehouse.x + .9, 2.3, safehouse.z);
-  scene.add(sign);
+  // B9: the Wren Flat shell carries its own plaque, and this free-standing panel would cut through its carport.
+  if (!city.buildingSites?.some(site => site.id === 'wren-garage')) scene.add(sign);
   const cot = new THREE.Group();
   cot.position.set(bed.x + .7, bed.y, bed.z);
   for (const [size, height, color] of [

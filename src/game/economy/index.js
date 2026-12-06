@@ -112,7 +112,8 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     sign('WREN CORNER MARKET', store.clone().add(new THREE.Vector3(0, 2.61, -1.94)), 4.8, 0.65);
   }
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
-  buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks });
+  buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks,
+    homeShell: Boolean(city.buildingSites?.some(site => site.id === 'wren-garage')) });
   sign('POLICE STATION', stationSign, 2.7, 0.45);
   fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
   fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
