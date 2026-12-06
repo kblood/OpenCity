@@ -2,6 +2,7 @@ import { addDistrictBlock, districtAt, districtFor } from './districts.js';
 import { createLaneGraph } from './lane-graph.js';
 import { addHighway, highwayPlan } from './highway.js';
 import { placeLandmarks } from './landmarks.js';
+import { LEGACY_SCALE } from './scale.js';
 import { transitStructures } from '../transit/structures.js';
 import transitData from '../transit/data/opencity.transit.json' with { type: 'json' };
 import { applyWater } from '../water/layout.js';
@@ -9,7 +10,8 @@ import { applyWater } from '../water/layout.js';
 export function expandCity(city, random) {
   const { blocks, pitch, sidewalk, curb, roadWidth, chunkSize } = city.grid;
   const origin = city.coordinates[0];
-  const extension = { west: 2, east: 2, north: 2, south: 2 };
+  const extension = { ...LEGACY_SCALE.expansion };
+  const { boost } = LEGACY_SCALE.downtown;
   const coordinates = (before, after) => Array.from({ length: blocks + 1 + before + after },
     (_, index) => origin + (index - before) * pitch);
   const x = coordinates(extension.west, extension.east);
@@ -41,7 +43,7 @@ export function expandCity(city, random) {
   for (const block of city.blocks) {
     block.district = 'downtown';
     for (const building of block.buildings) {
-      building.height = Math.round(building.height * (1.1 + random() * 0.65));
+      building.height = Math.round(building.height * (boost.min + random() * boost.range));
       building.color = ['#9ea9aa', '#8e9ba8', '#aba59b', '#a8a6a4', '#738997'][Math.floor(random() * 5)];
     }
     getTile(block.column, block.row).blocks.push(block);

@@ -2,9 +2,11 @@ import { Euler, Quaternion } from 'three';
 import { createLaneGraph } from './lane-graph.js';
 import { expandCity } from './expanded.js';
 import { subtractRects } from '../water/layout.js';
+import { LEGACY_SCALE } from './scale.js';
 
 export const DEFAULT_SEED = 1704;
-export const GRID = Object.freeze({ blocks: 6, pitch: 48, roadWidth: 12, sidewalk: 2.45, curb: 0.16, chunkSize: 2 });
+// R7: the dimensions live in scale.js (CITY_SCALE); GRID stays the name every consumer imports.
+export const GRID = LEGACY_SCALE.grid;
 const COLORS = ['#b2a28b', '#a69b83', '#aa7057', '#d2bc9e', '#889895', '#a97d66', '#a7aba2', '#d5cbbb'];
 
 function randomSequence(seed) {
@@ -25,6 +27,7 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks, expand
   if (!Number.isSafeInteger(seed)) throw new TypeError('City seed must be a safe integer');
   if (!Number.isInteger(blocks) || blocks < 2 || blocks > 12) throw new RangeError('City needs 2–12 blocks per side');
   const { pitch, roadWidth, sidewalk, curb, chunkSize } = GRID;
+  const { footprint, height: tall } = LEGACY_SCALE.downtown;
   const halfRoad = roadWidth / 2;
   const cityEdge = blocks * pitch / 2 + halfRoad + 1.5;
   const coordinates = Array.from({ length: blocks + 1 }, (_, index) => (index - blocks / 2) * pitch);
@@ -51,9 +54,9 @@ export function generateCity({ seed = DEFAULT_SEED, blocks = GRID.blocks, expand
       } else {
         for (const ox of [-1, 1]) {
           for (const oz of [-1, 1]) {
-            const width = plot * (0.65 + random() * 0.3);
-            const depth = plot * (0.65 + random() * 0.3);
-            const height = Math.round(6 + random() * 11 + random() ** 3 * 24);
+            const width = plot * (footprint.min + random() * footprint.range);
+            const depth = plot * (footprint.min + random() * footprint.range);
+            const height = Math.round(tall.base + random() * tall.range + random() ** 3 * tall.tall);
             const building = {
               x: block.x + ox * plot / 2, z: block.z + oz * plot / 2, width, depth, height,
               color: COLORS[Math.floor(random() * COLORS.length)], cap: random() > 0.35,
