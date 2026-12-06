@@ -6,8 +6,8 @@ import { districtAt } from '../city/districts.js';
 // impostor baked from the car itself (vehicle-render/impostors.js) to the city's draw distance (`view`, game/quality.js).
 // Each switch holds the current level `HOLD` of the distance longer, and the impostor cross-fades in and out with a dither.
 export const CAR_LOD = Object.freeze({
-  HIGH: { full: 30, lod1: 70, lod2: 120, view: 205 },
-  MEDIUM: { full: 20, lod1: 45, lod2: 80, view: 135 },
+  HIGH: { full: 18, lod1: 70, lod2: 120, view: 205 },
+  MEDIUM: { full: 14, lod1: 45, lod2: 80, view: 135 },
   LOW: { full: 10, lod1: 24, lod2: 42, view: 88 },
   MINIMAL: { full: 6, lod1: 14, lod2: 26, view: 56 },
 });

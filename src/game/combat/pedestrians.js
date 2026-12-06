@@ -22,7 +22,7 @@ import { disposeRig, dressRig, hatWarmRoot, loadHats, prepareRig } from '../peop
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
 import { createOfficerWeapons } from './officer-weapons.js';
-import { createFarPeople, PERSON_FADE_SECONDS } from '../people/far-people.js';
+import { BAKE_LEVEL, createFarPeople, PERSON_FADE_SECONDS } from '../people/far-people.js';
 import { createRigLODs, rigLevel } from '../people/rig-lod.js';
 import { COMBAT_QUALITY } from './quality.js';
 
@@ -899,10 +899,11 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           pool.find(item => item.castIndex === actor.castIndex && !item.holder) ??
           pool.find(item => item.castIndex === actor.castIndex) ?? rigs.find(item => item.castIndex === actor.castIndex);
         const holder = entry?.holder && entry.holder !== true ? entry.holder : null;
+        // Photographed at mesh LOD 1: a tile is at most 64 px tall, and every tile of the bake draws half the triangles.
         const level = entry ? rigLODs.level(entry.character.root) : 0;
-        if (level) rigLODs.set(entry.character.root, 0);
+        if (entry && level !== BAKE_LEVEL) rigLODs.set(entry.character.root, BAKE_LEVEL);
         farPeople.ensure(key, entry, actor.look, holder?.near ? holder.pose : null);
-        if (level) rigLODs.set(entry.character.root, level);
+        if (entry && rigLODs.level(entry.character.root) !== level) rigLODs.set(entry.character.root, level);
       }
       if (!farPeople.ready(key)) { actor.farFade = 0; continue; }
       if (actor.farFade !== target) {

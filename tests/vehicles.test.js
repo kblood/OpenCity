@@ -44,10 +44,11 @@ test('every parking model occupies deterministic clear parking spots beside lega
 test('vehicle tiers and mesh distance vary independently with hysteresis', () => {
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', ...extras });
   assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(29), { tier: 'minimal', mesh: 0 });
+  assert.deepEqual(at(17), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(19), { tier: 'low', mesh: 1 });
+  assert.deepEqual(at(19, { currentLOD: 0 }), { tier: 'low', mesh: 0 });
   assert.deepEqual(at(31), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at(31, { currentLOD: 0 }), { tier: 'minimal', mesh: 0 });
-  assert.deepEqual(at(29, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
+  assert.deepEqual(at(17, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
   assert.deepEqual(at(68), { tier: 'minimal', mesh: 1 });
   assert.deepEqual(at(72), { tier: 'minimal', mesh: 2 });
   assert.deepEqual(at(72, { currentLOD: 1 }), { tier: 'minimal', mesh: 1 });

@@ -241,7 +241,7 @@ test('street-parked cars keep their model through the generated LODs, then an im
   const { vehicleLOD } = await import('../../src/game/vehicles/parking.js');
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', parked: true, ...extras });
   assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(19), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(15), { tier: 'low', mesh: 0 });
   assert.deepEqual(at(40), { tier: 'minimal', mesh: 1 });
   assert.deepEqual(at(100), { tier: 'minimal', mesh: 2 });
   assert.deepEqual(at(150), { tier: 'minimal', mesh: 'impostor' });

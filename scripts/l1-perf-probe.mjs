@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tier: { type: 'string', default: 'HIGH' }, dist: { type: 'string' }, port: { type: 'string', default: '5797' },
   label: { type: 'string', default: 'probe' }, seconds: { type: 'string', default: '3' }, view: { type: 'string', default: 'street' },
-  profile: { type: 'boolean' },
+  profile: { type: 'boolean' }, draws: { type: 'boolean' },
 } }).values;
 const dist = resolve(root, options.dist ?? 'test-results/l1/dist-probe');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
@@ -48,13 +48,20 @@ try {
       window.__opencity.player.teleport({ position: [3.2, 0.2, -140], yaw: 0 });
       window.__opencityTest.lookAt([-1.2, 1.7, -140], [-1.2, 1.4, 60]);
     });
+  } else if (options.view === 'drive') {
+    // As the player: into a car on the road with F (the profile then holds W).
+    const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: true }));
+    await delay(1500);
+    await page.keyboard.press('KeyF');
+    await page.waitForFunction(id => { const p = window.__opencityTest.player(); return p.car === id && p.transfer?.kind === 'seated'; },
+      { timeout: 40_000, polling: 100 }, car);
   } else {
     await page.evaluate(() => window.__opencity.player.teleport({ position: [-7.6, 0.2, -120], yaw: 0 }));
   }
   await delay(6000);
   if (options.profile) {
     // A CPU profile while the view runs (walking: W held), self time summed per function.
-    if (options.view === 'walk') await page.keyboard.down('KeyW');
+    if (options.view === 'walk' || options.view === 'drive') await page.keyboard.down('KeyW');
     const cdp = await page.createCDPSession();
     await cdp.send('Profiler.enable');
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
@@ -63,7 +70,7 @@ try {
     await delay(Number(options.seconds) * 1000);
     const { profile } = await cdp.send('Profiler.stop');
     const frames1 = await page.evaluate(() => window.__opencity.getFrameCount());
-    if (options.view === 'walk') await page.keyboard.up('KeyW');
+    if (options.view === 'walk' || options.view === 'drive') await page.keyboard.up('KeyW');
     const byId = new Map(profile.nodes.map(node => [node.id, node]));
     const self = new Map(), total = profile.endTime - profile.startTime;
     const dt = profile.timeDeltas;
@@ -110,6 +117,43 @@ try {
     console.log(out.graph.join('\n'));
     console.log(['SELF', ...out.profile.self, 'INCLUSIVE', ...out.profile.inclusive].join('\n'));
   }
+  if (options.draws) {
+    // Every draw of ten frames attributed to its pass (camera or shadow map), top-level root, object and material.
+    out.draws = await page.evaluate(async () => {
+      const { scene } = window.__opencity;
+      const counts = new Map(), roots = new Map(), wrapped = [];
+      let active = false;
+      const clean = text => String(text).replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d+/g, '#');
+      scene.traverse(object => {
+        if (!(object.isMesh || object.isLine || object.isPoints || object.isSprite)) return;
+        let root = object;
+        while (root.parent && root.parent !== scene) root = root.parent;
+        const rootName = clean(root.name || root.type);
+        const original = object.onBeforeRender;
+        wrapped.push([object, Object.prototype.hasOwnProperty.call(object, 'onBeforeRender') ? original : null]);
+        object.onBeforeRender = function (renderer, s, camera, geometry, material) {
+          if (active) {
+            const pass = camera.isPerspectiveCamera ? 'main' : 'shadow';
+            const key = `${pass} | ${rootName} | ${object.isInstancedMesh ? '[inst] ' : ''}${clean(object.name || object.type)} | ${clean(material?.name || material?.type)}`;
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+            const rk = `${pass} | ${rootName}`;
+            roots.set(rk, (roots.get(rk) ?? 0) + 1);
+          }
+          return original.apply(this, arguments);
+        };
+      });
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      await frame();
+      active = true;
+      for (let i = 0; i < 10; i++) await frame();
+      active = false;
+      for (const [object, own] of wrapped) { if (own) object.onBeforeRender = own; else delete object.onBeforeRender; }
+      const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, value]) => `${(value / 10).toFixed(1).padStart(7)}  ${key}`);
+      const sum = pass => [...roots].filter(([key]) => key.startsWith(pass)).reduce((n, [, v]) => n + v, 0) / 10;
+      return [`per frame: main ${sum('main')}, shadow ${sum('shadow')}`, 'ROOTS', ...top(roots, 30), 'OBJECTS', ...top(counts, 50)];
+    });
+    console.log(out.draws.join('\n'));
+  }
   const capture = async (name, setup, undo) => {
     if (setup) await page.evaluate(setup);
     await delay(1200);
@@ -147,7 +191,7 @@ try {
   // The switches: everything named like them in the scene goes invisible, and comes back after.
   const hide = test => `(() => { window.__l1hidden = []; window.__opencity.scene.traverse(o => { if ((${test})(o) && o.visible) { o.visible = false; window.__l1hidden.push(o); } }); return window.__l1hidden.length; })()`;
   const show = () => { for (const o of window.__l1hidden ?? []) o.visible = true; window.__l1hidden = []; };
-  if (!options.profile) {
+  if (!options.profile && !options.draws) {
   await capture('baseline');
   await capture('no far people', new Function(`return ${hide("o => /Far people|Seated people/.test(o.name)")}`), show);
   await capture('no car impostors', new Function(`return ${hide("o => /impostor/i.test(o.name) && !/people/i.test(o.name)")}`), show);

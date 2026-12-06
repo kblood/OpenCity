@@ -22,6 +22,8 @@ export const SEATED_PEOPLE_TIERS = Object.freeze({
   MINIMAL: { slots: 12, yaws: 6, walk: 0, tile: [18, 28] },
 });
 export const PERSON_FADE_SECONDS = 0.3;
+/** The rig mesh level a look is photographed at (people/rig-lod.js). */
+export const BAKE_LEVEL = 1;
 // A look drawn in the last half second keeps its slot: with more people than slots the newcomer waits (keeps their rig or
 // stays hidden) instead of evicting someone on screen, who would be re-baked next frame (a bake is 56 renders of a rig).
 const HOLD_FRAMES = 30;
