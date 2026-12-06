@@ -65,7 +65,9 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     const ladder = rise > HAUL_REACH ? ladderAt(wall.point[0], wall.point[2], fx, fz) : null;
     if (rise > HAUL_REACH && !ladder) return no('no ladder (rise ' + rise.toFixed(2) + ')');
     climbTry = { reason: 'climb', at: [x, feetY, z], top: top.point[1], ladder: Boolean(ladder) };
-    const dir = ladder ? [-ladder.nx, -ladder.nz] : [fx, fz];
+    // a climb faces the wall square on, however the swimmer came at it
+    const nl = Math.hypot(wall.normal[0], wall.normal[2]);
+    const dir = ladder ? [-ladder.nx, -ladder.nz] : nl > 0.5 ? [-wall.normal[0] / nl, -wall.normal[2] / nl] : [fx, fz];
     // where the hands go: the ladder's top, or where the swimmer met the wall
     const face = ladder ? [ladder.x, ladder.z] : [wall.point[0], wall.point[2]];
     climb = { phase: ladder ? 'ladder' : 'reach', top: top.point[1], dir, face, clock: 0, phaseClock: 0, from: feetY, ladder };

@@ -347,8 +347,10 @@ async function player() {
     //    starts. Each climb is shot mid-press (hands on the edge, chest at it), the quay also on its ladder.
     //    Each starts from the dry edge (so the swimmer's mode starts from dry, as when walking in), then in the water.
     if (parts.includes('climb')) for (const [label, dry, start, yaw, landed, from] of [
-      ['9-climb-lido', [-84.5, 0.3, 216], [-66, -1.0, 216.5], 0, p => p[2] > 220.6, 'swimming'],
-      ['11-climb-lido-shallow', [-84.5, 0.3, 216], [-80.6, -1.2, 216], -Math.PI / 2, p => p[0] < -82.1, 'wading'],
+      // the lido climbs come at the wall at an angle (the climb turns square to it), so the chase camera sees them from
+      // three-quarters, hands on the edge
+      ['9-climb-lido', [-84.5, 0.3, 216], [-69, -1.0, 216.5], 0.7, p => p[2] > 220.6, 'swimming'],
+      ['11-climb-lido-shallow', [-84.5, 0.3, 216], [-80.6, -1.2, 215.5], -Math.PI / 2 + 0.6, p => p[0] < -82.1, 'wading'],
       ['10-climb-quay', [243, 0.1, 40], [250.5, -2.6, 40], -Math.PI / 2, p => p[0] < 247.3, 'swimming'],
     ]) {
       await page.evaluate(([position, yaw]) => window.__opencity.player.teleport({ position, yaw }), [dry, yaw]);
