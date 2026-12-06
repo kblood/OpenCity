@@ -24,7 +24,7 @@ The water lives in the expanded city (`?expanded`, the default); the 6-block cit
 | **Beach** | `bay` | south of the mole: x 247.5 → 344, z −344 → −150 | −2 | 0 → 9 m | Dry sand falls 1:20 from the road, the waterline is at x 287.5, and the bed drops 1:5 past 0.6 m of water (a step beach). The wet-sand band follows the swell. |
 | **Open sea** | `bay` | east of the city edge x = 344 to x = 1100, z ±516 | −2 | 9 → 30 m | Full wind waves. The **physics border stays at x = 344.5**, so the far sea is drawn but not reachable (see Limits). |
 | **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. |
-| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.08 | 1.6 m bowl | It has a heightfield bed with a lawn-coloured bank, and you can walk out. |
+| **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.25 | 1.6 m bowl | It has a heightfield bed (0.5 m cells) with a lawn bank that rises a quarter metre clear of the water, and you can walk out. |
 | **Lido** | `lido` (pool) | park south row, (−72, 216) ±10 × ±4.5 | 0 | 1.2 → 2.2 m | It has tiled walls, a deck, 6 loungers and 2 umbrellas. Climb out with Space at the edge. |
 | **Fen** | `fen` (lake, style swamp) | park, (−216, 216) ±14 | 0.05 | 0.15–0.7 m | It has a noise heightfield with hummocks and reed clumps, and a rounded, irregular waterline inside a lawn-coloured bank. Its water is murky and nearly still, with no foam. |
 
@@ -131,6 +131,9 @@ style's bed colour (`looks`, taken from the layout's beds), so the lido stays cy
 - **Foam lips.** The quay faces, headland walls, canal walls, the mole and every highway support standing in the bay are
   obstacles (`city.water.obstacles`); the 12 edges nearest the camera get a foam lip, and the walls and supports have a
   wet band at the waterline.
+- **Lawn banks.** The pond and fen beds turn to the lawn colour just above the waterline per pixel (the bed material's
+  `bank`), so the edge of the lawn follows the bed's contour. Blending it in the vertex colours drew a saw-tooth dark rim
+  along the 1 m grid (the second blind review).
 - **Light.** The colour scattered out of the water follows the sun's strength, so under storm cloud or at night the water
   dims with the scene instead of glowing; rain also greys the reflection.
 - **Under water** a fog-coloured backdrop is drawn first, so a ray that misses every mesh shows the water's fog, not the
@@ -206,8 +209,7 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
   - The old "Brindle Basin" plane east of the docks is gone. It is drawn only in a city without water.
 - **C14 animals**: `terrain.ground` is not water-aware. Animals can path into the cut-outs and stand on the beds. Use
   `city.water.inHole(x, z, 1)` to reject targets, or `water.world.getDepth` at runtime.
-- **T1 transit**: its (still uncommitted) `transitStructures` line in `expanded.js` sits right after `applyWater`. The
-  two do not overlap.
+- **T1 transit**: `applyWater` runs just before the T1 transit structures in `expanded.js`. The two do not overlap.
 - **Props and ragdolls**: the buoyancy helper takes any body. Props knocked into the water and ragdolls are not wired yet
   (see Left).
 
@@ -233,10 +235,10 @@ Runs (R3 GPU farm, all on the RTX 5090; the full PNGs stay under `test-results/c
 
 | Run | Job | Result |
 |---|---|---|
-| `--player`, all tiers | `jmxaya0c8738d` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it |
-| `--shots`, all tiers, ten sites | `jmxaya0c8738d` | pass: no program linked while the camera visits every site |
-| `--shots --weather=storm`, LOW and HIGH | `jmxaya0c8738d` | pass |
-| `--bench` A/B, all tiers | `jmxavcp68afb4` / `jmxavdckcd3fe`, back to back (GameSystems 60c8e1f) | at most +0.1 ms at p50; at most +0.1 ms at p95 (HIGH drive +0.2); the mean rises 0.01 to 0.13 ms. The two later water commits (c79fbf2 the camera's preferred side, 9ddaf17 the backdrop's encoding) change no draw above water |
+| `--player`, all tiers | `jmxb3754r01e0` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it. The pull frames are held still at 0.3 s into the climb. One frame (HIGH car splash) failed to upload from the runner; that tile is from `jmxb1vt6o66ae`, which ran the same car code |
+| `--shots`, all tiers, ten sites | `jmxb1vt6o66ae` | pass: no program linked while the camera visits every site |
+| `--shots --weather=storm`, LOW and HIGH | `jmxb1vt6o66ae` | pass |
+| `--bench` A/B, all tiers | `jmxazym710cbc` / `jmxazz5hk28b7`, back to back (master 128921c, GameSystems 38410da) | at most +0.1 ms at p50; at most +0.1 ms at p95 (HIGH drive +0.3); the mean rises 0.02 to 0.12 ms. The same after job ran `--player` on every tier: 32 of 32 |
 
 Unit tests: 19 in GameSystems (`water-core`, `water-adapters`) and 8 in OpenCity (`water-layout`), all in `npm run ci`.
 
@@ -254,3 +256,6 @@ off the quay.
 - **Authored swim clips**: the procedural fallback is used. Authored clips can replace `SWIM_CLIPS` by name.
 - **Burning cars** that sink are not put out by the water.
 - **Ladders and steps**: the lido and the quays have none. Climbing out is the Space pull at the edge.
+- **Breakwater**: the look target asks for one between the harbour and the swell. Only the mole on the south side is
+  built; the harbour is open to the sea on the east, and its calm comes from its shelter zone (0.22), not from a wall.
+  The second blind review noted that no breakwater shows from the harbour camera.
