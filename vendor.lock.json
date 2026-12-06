@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "be8aaf98abd90523b6710ce75a27b51f826f79ee"
+      "commit": "bf2f1ab405a01fbb10dd4b32775710dcc3d1874a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -564,16 +564,16 @@
       }
     },
     "facades": {
-      "commit": "ae1544478e5ce828c51049f013546d31b0903273",
+      "commit": "bf2f1ab405a01fbb10dd4b32775710dcc3d1874a",
       "files": {
-        "README.md": "5983e3b9cacfd6b5595887920668ef8609a67cebcd4de2ea22c399d424552462",
+        "README.md": "021fd358129321c6e01f28e62fe8f84fccdf6b34f25eda02cdb22b69c1282fea",
         "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
         "kit.js": "0beedcebba6a1a97afed84b7c436b39ba362ade857bf6b71f8bcfb6a98323e6c",
         "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
         "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
         "params.js": "5d92e3c9893e694d8914572404bc033b639fc631b35f5ded7c3ad246492fe648",
-        "runtime.js": "8f3a7f5bf5a3f0675b5ce0326fef590838527b89093ff0656fe4fd7cbb762b7e",
-        "shader.js": "40a2d542be7f842974f1a9388ec15c2b6e94b74970f1ed26ac9b1d239326a53a"
+        "runtime.js": "c499d4782d5aaf72baadba38467baeb9de85d7cc648ed879f057df6adbb2ee92",
+        "shader.js": "8d81bcf052bae3d62fbbf92da059c192563462272c4a5bf4d3f5fa8318be7df4"
       }
     }
   },

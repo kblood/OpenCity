@@ -7,6 +7,7 @@ import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { createCityView } from '../src/game/city/view.js';
 import { downtownFacade, facadesEnabled, houseFacade, shedFacade, structureFacade } from '../src/game/city/facades.js';
 import { reserveBusinessLots } from '../src/game/business/lots.js';
+import { applySites } from '../src/game/buildings/sites.js';
 import { kitSite } from '../src/vendor/extensions/facades/kit.js';
 import { buildSite, createNamer, seeded } from '../src/vendor/extensions/buildings/index.js';
 
@@ -88,4 +89,19 @@ test('business lot shells take textured walls and a coped membrane roof; their f
   }
   for (const roof of roofs) assert.equal(structureFacade(roof).scheme, 'coping');
   assert.ok(parts.filter(part => !part.shell).every(part => structureFacade(part) === null), 'counters, shelves and pumps stay plain');
+});
+
+test('legacy B9 sites: building bodies (the motel block) take textured walls and a membrane roof', () => {
+  const city = generateCity({ expanded: true });
+  const sites = applySites(city);
+  const motel = sites.find(site => site.archetype === 'motel');
+  assert.ok(motel && !motel.facade, 'the motel is a legacy shell (no kit facade)');
+  const parts = city.tiles.flatMap(tile => tile.structures).filter(part => part.b9 && part.solid && !part.hidden);
+  const bodies = parts.filter(part => part.height >= 2.2 && part.width * part.depth >= 6);
+  assert.ok(bodies.length > 0, 'the legacy sites have building bodies');
+  for (const body of bodies) {
+    const spec = structureFacade(body);
+    assert.equal(spec.scheme, 'none');
+    assert.equal(spec.roof, 'membrane');
+  }
 });

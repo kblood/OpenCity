@@ -49,21 +49,21 @@ export function downtownFacade(building, block) {
         window: { width: 1.6, sill: 0, head: 3.7 }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.26, 0.4) });
     case 'office':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'ribbon', flags: flags | FLAGS.frameMetal, bay: between(random, 2.8, 3.2),
-        storey: 3.5, ground: retail ? 4.4 : 4.0, window: { width: 3, sill: 0.95, head: 2.75 }, room: 'office' });
+        storey: 3.5, ground: retail ? 5.4 : 4.0, window: { width: 3, sill: 0.95, head: 2.75 }, room: 'office' });
     case 'precast':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'punched', flags: flags | FLAGS.frameMetal, bay: 3.0, storey: 3.3,
-        ground: retail ? 4.4 : 3.6, window: { width: 2.0, sill: 0.85, head: 2.55 }, room: 'office' });
+        ground: retail ? 5.2 : 3.6, window: { width: 2.0, sill: 0.85, head: 2.55 }, room: 'office' });
     case 'band':
-      return facadeSpec({ ...base, layer: 'stucco', scheme: 'ribbon', flags, bay: 3.2, storey: 3.1, ground: retail ? 4.2 : 3.4,
+      return facadeSpec({ ...base, layer: 'stucco', scheme: 'ribbon', flags, bay: 3.2, storey: 3.1, ground: retail ? 5.0 : 3.4,
         window: { width: 3, sill: 0.9, head: 2.35 }, room: 'apartment' });
     case 'brick':
       return facadeSpec({ ...base, layer: 'brick', scheme: 'punched', flags: flags | (metal ? FLAGS.frameMetal : 0),
-        bay: between(random, 3.0, 3.6), storey: 3.1, ground: retail ? 4.3 : 3.5,
-        window: { width: between(random, 1.25, 1.6), sill: 0.9, head: 2.45 }, room: random() < 0.85 ? 'apartment' : 'hotel' });
+        bay: between(random, 3.0, 3.6), storey: 3.1, ground: retail ? 5.0 : 3.5,
+        window: { width: between(random, 1.1, 1.4), sill: 0.85, head: 2.55 }, room: random() < 0.85 ? 'apartment' : 'hotel' });
     default:
       return facadeSpec({ ...base, layer: 'stucco', scheme: 'punched', flags: flags | (metal ? FLAGS.frameMetal : 0),
-        bay: between(random, 3.3, 3.9), storey: 3.0, ground: retail ? 4.2 : 3.4,
-        window: { width: between(random, 1.4, 1.8), sill: 0.9, head: 2.4 }, room: 'apartment' });
+        bay: between(random, 3.3, 3.9), storey: 3.0, ground: retail ? 4.9 : 3.4,
+        window: { width: between(random, 1.2, 1.5), sill: 0.85, head: 2.5 }, room: 'apartment' });
   }
 }
 
@@ -135,6 +135,12 @@ export function structureFacade(prop, district) {
         roof: grey(prop.color) ? 'concrete' : 'membrane', wear: 0.45 });
     }
     if (height <= 0.6 && width * depth >= 4) return facadeSpec({ layer: 'concrete', scheme: 'none', flags: FLAGS.worldUV, seed, room: null, roof: 'concrete', wear: 0.5 });
+    // A building body (the motel's room block, an office): textured walls, a membrane roof. Its doors and windows are
+    // the descriptor's own details.
+    if (height >= 2.2 && width * depth >= 6) {
+      return facadeSpec({ layer: grey(prop.color) ? 'concrete' : 'stucco', scheme: 'none', flags: FLAGS.worldUV, seed, room: null,
+        roof: 'membrane', wear: 0.55 });
+    }
     return null;
   }
   // Shipping containers on the docks: ribbed steel on their own box (the ribs line up with each container's edges).
