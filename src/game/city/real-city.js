@@ -16,6 +16,8 @@ import { buildSite, createNamer, hashId, seeded } from '../../vendor/extensions/
 import { ALL_ARCHETYPES } from '../../vendor/extensions/buildings/real-catalog.js';
 import { kitSite } from '../../vendor/extensions/facades/kit.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
+import { realTransitData } from '../transit/real-routes.js';
+import { transitStructures } from '../transit/structures.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
 
 export const REAL_SEED = 1704;
@@ -365,6 +367,10 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     : id === 'midrise' ? s.position[0] < 0 && s.position[2] > 0 : s.position[0] < 0 && s.position[2] < 0));
   const hospitals = ['downtown', 'midrise', 'corridor', 'suburb'].map(pick).filter(Boolean).map((s, i) => ({ ...s, id: `hospital-${i + 1}` }));
 
+  // T1 transit (R7-7a): bus routes and stops generated from the lane graph, and the stop furniture on the pavements.
+  const transitData = realTransitData(laneGraph, network.links);
+  for (const item of transitStructures(transitData)) tileAt(item.x, item.z).structures.push({ ...item, y: item.y + CURB });
+
   const edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
   const tileList = [...tiles.values()].filter(t => t.blocks.length || t.structures.length);
   const city = {
@@ -378,7 +384,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     laneGraph, spawns: { player, sidewalks: sidewalkSpawns, vehicles: network.spawns, hospitals },
     districtVehicleSpawns: [],
     streets, districts: districts.map(({ layout, ...d }) => ({ ...d, stats: layout.stats })), network, parkingRuns: network.parking,
-    sites, buildingSites: sites, roadSurfaces,
+    sites, buildingSites: sites, roadSurfaces, transitData,
     bounds: { minX: reachX[0], maxX: reachX[1], minZ: reachZ[0], maxZ: reachZ[1] },
   };
   return city;

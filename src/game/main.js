@@ -851,7 +851,7 @@ async function start() {
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
-    if (!real) transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+    transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
       message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
