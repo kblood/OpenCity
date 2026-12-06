@@ -115,7 +115,7 @@ try {
     if (options.drive) {
       const near = await page.evaluate(() => {
         const s = window.__opencity.getState(); const p = window.__opencity.player.getPose().position;
-        const cars = s.vehicles.cars.filter(c => c.position && !c.destroyed);
+        const cars = s.vehicles.cars.filter(c => c.position && !c.destroyed && !String(c.id).startsWith('traffic'));
         cars.sort((a, b) => Math.hypot(a.position[0] - p[0], a.position[2] - p[2]) - Math.hypot(b.position[0] - p[0], b.position[2] - p[2]));
         return cars[0]?.id ?? null;
       });
