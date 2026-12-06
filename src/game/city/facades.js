@@ -67,9 +67,9 @@ export function downtownFacade(building, block) {
   }
 }
 
-/** The parapet cap on a downtown roof: the trim sheet's cornice on its sides. */
+/** The parapet cap on a downtown roof: the trim sheet's cornice on its sides, a membrane roof inside a concrete coping. */
 export const copingFacade = building => facadeSpec({ layer: 'concrete', scheme: 'coping', seed: seededAt(building.x, building.z, 2)(),
-  wear: 0.5, trim: 0.55, room: null, roof: null });
+  wear: 0.5, trim: 0.55, room: null, roof: 'membrane' });
 
 /**
  * A suburban house: siding or stucco, windows drawn on the side and back walls (the front's door and two windows are
@@ -101,9 +101,9 @@ export function shedFacade(building) {
     wear: between(random, 0.45, 0.8), trim: 0.35 });
 }
 
-/** A shed's roof cap: a metal coping. */
+/** A shed's roof cap: a metal coping round a ribbed metal roof. */
 export const shedCoping = building => facadeSpec({ layer: 'metal-rib', scheme: 'coping', seed: seededAt(building.x, building.z, 7)(),
-  wear: 0.6, trim: 0.2, room: null, roof: null });
+  wear: 0.6, trim: 0.2, room: null, roof: 'metal-rib' });
 
 const grey = hex => {
   const n = parseInt(String(hex).slice(1, 7), 16);
@@ -143,7 +143,7 @@ export function landmarkFacade(name, part, index) {
     parapet: 0.9, window: { width: 1.6, sill: 0, head: 3.7 }, room: 'office', lit: 0.5, roof: 'membrane', wear: 0.35, trim: 0.8 });
   if (index === 1) return facadeSpec({ layer: 'concrete', scheme: 'ribbon', seed: 0.61, flags: FLAGS.frameMetal, bay: 2.4, storey: 4.2,
     ground: 0, parapet: 0.6, window: { width: 2.4, sill: 1.0, head: 3.4 }, room: 'office', lit: 0.4, roof: 'membrane', wear: 0.35 });
-  if (index === 2) return facadeSpec({ layer: 'concrete', scheme: 'coping', seed: 0.2, room: null, roof: null, wear: 0.3, trim: 0.5 });
+  if (index === 2) return facadeSpec({ layer: 'concrete', scheme: 'coping', seed: 0.2, room: null, roof: 'membrane', wear: 0.3, trim: 0.5 });
   return null;
 }
 

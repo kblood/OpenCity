@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "0dee909a2224ca149dfa4fbda575bc198f701a97"
+      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -564,7 +564,7 @@
       }
     },
     "facades": {
-      "commit": "0dee909a2224ca149dfa4fbda575bc198f701a97",
+      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad",
       "files": {
         "README.md": "e47e474882fb0c19a22489e479031ba8dc0971e9edca8a9f0226d0af477306cc",
         "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
@@ -572,8 +572,8 @@
         "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
         "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
         "params.js": "0e389630441f4d310fc63366d97e1a1301db32a646f21a8999adc7387474656c",
-        "runtime.js": "666f248544ab245c66fa9de144989cdf05bb0859f09f4d8a2684161643af66fd",
-        "shader.js": "51af7dfcda05e1cc445f8feb3b205cfab299bb6f6de70862d6a99219fdfff243"
+        "runtime.js": "8f3a7f5bf5a3f0675b5ce0326fef590838527b89093ff0656fe4fd7cbb762b7e",
+        "shader.js": "b6379d398a9ff02c33430ed570c8462397bea3df0367b29f27cc16cdaf42fa22"
       }
     }
   },
@@ -745,10 +745,10 @@
     },
     "public/facade-assets": {
       "from": "GameSystems/export/facades",
-      "commit": "0dee909a2224ca149dfa4fbda575bc198f701a97",
+      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad",
       "files": {
         "licences.json": "434f75004ec7de7c9c035bdfb648a7a93775042f4a4dd4e525cfb0da7a834c8a",
-        "manifest.json": "998ddd5d7e05eafbbf68bc26dea06c0a903e7a561f142413c232534c35c87051",
+        "manifest.json": "01081c3c3fd9b880b5af70a3551930b0f7ce5d78e3f67ea6f52e06109ee6c0dd",
         "materials-128-albedo.webp": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4",
         "materials-128-normal.webp": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff",
         "materials-256-albedo.webp": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87",
