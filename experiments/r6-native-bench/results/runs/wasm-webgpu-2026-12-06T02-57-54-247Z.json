@@ -1,0 +1,124 @@
+{
+  "target": "wasm-webgpu",
+  "kind": "plain-chrome",
+  "machine": "AMD Ryzen 7 5700G with Radeon Graphics",
+  "date": "2026-12-06T02:57:53.007Z",
+  "seconds": 60,
+  "pageUrl": "/wasm.html?seconds=60&warm=3&label=wasm-webgpu&report=http%3A%2F%2F127.0.0.1%3A65225%2Fevent&backend=webgpu",
+  "startup": {
+    "launchToFirstFrameMs": 919,
+    "bootMs": 445.1
+  },
+  "page": {
+    "target": "Rust wgpu (WebGPU) + Rapier, WASM",
+    "renderer": " (BrowserWebGpu, driver  )",
+    "backend": "BrowserWebGpu",
+    "label": "wasm-webgpu",
+    "checksum": 86361.76411766,
+    "buildings": 2000,
+    "drawCalls": 350,
+    "bootMs": 445.1,
+    "measuredWallS": 57.014,
+    "frames": 3417,
+    "steps": 3420,
+    "fps": 59.933,
+    "stepsPerS": 59.985,
+    "simMs": {
+      "n": 3417,
+      "mean": 0.68013,
+      "p50": 0.7,
+      "p95": 0.9,
+      "p99": 1.2,
+      "max": 10
+    },
+    "renderMs": {
+      "n": 3417,
+      "mean": 0.3803,
+      "p50": 0.4,
+      "p95": 0.5,
+      "p99": 0.8,
+      "max": 7.6
+    },
+    "cpuMainMs": {
+      "n": 3417,
+      "mean": 1.06043,
+      "p50": 1,
+      "p95": 1.4,
+      "p99": 1.9,
+      "max": 10.7
+    },
+    "presentWaitMs": {
+      "n": 3417,
+      "mean": 0.03325,
+      "p50": 0,
+      "p95": 0.1,
+      "p99": 0.2,
+      "max": 0.4
+    },
+    "intervalMs": {
+      "n": 3417,
+      "mean": 16.6854,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 17.1,
+      "max": 34.3
+    },
+    "gpuMs": {
+      "n": 3417,
+      "mean": 0.54419,
+      "p50": 0.4905,
+      "p95": 0.61645,
+      "p99": 2.02138,
+      "max": 3.76934
+    },
+    "timerQuery": true,
+    "pacingSleeps": 0,
+    "sanity": {
+      "avgCarSpeed": 8.5402,
+      "minChassisY": 0.7272
+    },
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+  },
+  "tree": {
+    "wallS": 56.896,
+    "cores": 0.29769228065241843,
+    "machinePct": 1.8605767540776152,
+    "cpuMsPerFrame": 4.967084588664316,
+    "wsMB": 481.2109375,
+    "privMB": 362.83203125,
+    "processes": 7,
+    "names": [
+      "chrome.exe"
+    ],
+    "affinities": [
+      61440
+    ],
+    "cpuMsPerFrameByType": {
+      "crashpad-handler": 0,
+      "renderer": 1.8786943554911157,
+      "gpu-process": 3.051732782334349,
+      "main": 0.03665745083885104,
+      "utility:storage.mojom.StorageService": 0,
+      "utility:network.mojom.NetworkService": 0
+    },
+    "memByType": {
+      "crashpad-handler": 9.828125,
+      "renderer": 117.140625,
+      "gpu-process": 175.8203125,
+      "main": 124.7421875,
+      "utility:storage.mojom.StorageService": 16.6484375,
+      "utility:network.mojom.NetworkService": 37.03125
+    }
+  },
+  "gpuUtil": {
+    "meanPct": 20.09025270758123,
+    "samples": 277,
+    "estMsPerFrame": 3.352118650423177,
+    "memUsedMB": 786
+  },
+  "harness": {
+    "cpuMsPerS": 0.26308404658341517,
+    "polls": 0,
+    "screenshots": 0
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "target": "electron",
+  "kind": "electron",
+  "machine": "AMD Ryzen 7 5700G with Radeon Graphics",
+  "date": "2026-12-06T03:04:56.989Z",
+  "seconds": 60,
+  "pageUrl": "/index.html?seconds=60&warm=3&label=electron&report=http%3A%2F%2F127.0.0.1%3A49560%2Fevent",
+  "startup": {
+    "launchToFirstFrameMs": 493.699951171875,
+    "bootMs": 150.60009765625
+  },
+  "page": {
+    "target": "three.js + rapier.js",
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) r6-electron-shell/0.1.0 Chrome/156.0.8078.129 Electron/45.6.1 Safari/537.36",
+    "label": "electron",
+    "checksum": 86361.7641176599,
+    "buildings": 2000,
+    "drawCalls": 350,
+    "triangles": 61860,
+    "bootMs": 150.60009765625,
+    "measuredWallS": 57.01360009765625,
+    "frames": 3418,
+    "steps": 3420,
+    "fps": 59.9506081732332,
+    "stepsPerS": 59.98568752266166,
+    "simMs": {
+      "n": 3418,
+      "mean": 1.1974253957909127,
+      "p50": 1.2000000476837158,
+      "p95": 1.5,
+      "p99": 1.7000000476837158,
+      "max": 2.5
+    },
+    "renderMs": {
+      "n": 3418,
+      "mean": 2.6472791097818447,
+      "p50": 2.6999998092651367,
+      "p95": 3.4000000953674316,
+      "p99": 3.700000047683716,
+      "max": 4.5
+    },
+    "cpuMainMs": {
+      "n": 3418,
+      "mean": 3.844704505572757,
+      "p50": 3.8000001907348633,
+      "p95": 4.799999952316284,
+      "p99": 5.1000001430511475,
+      "max": 6.099999904632568
+    },
+    "intervalMs": {
+      "n": 3418,
+      "mean": 16.680485664158972,
+      "p50": 16.700000047683716,
+      "p95": 16.799999952316284,
+      "p99": 16.90000009536743,
+      "max": 17.299999952316284
+    },
+    "gpuMs": {
+      "n": 3417,
+      "mean": 14.959518304945854,
+      "p50": 15.574016,
+      "p95": 16.504832,
+      "p99": 16.836608,
+      "max": 17.287168
+    },
+    "timerQuery": true,
+    "sanity": {
+      "avgCarSpeed": 8.5401727938497,
+      "minChassisY": 0.7271605730056763,
+      "jsHeapMB": 17.108290672302246
+    }
+  },
+  "tree": {
+    "wallS": 56.878,
+    "cores": 0.6722172896374696,
+    "machinePct": 4.201358060234186,
+    "cpuMsPerFrame": 11.212851881252504,
+    "wsMB": 348.40234375,
+    "privMB": 255.11328125,
+    "processes": 4,
+    "names": [
+      "electron.exe"
+    ],
+    "affinities": [
+      61440
+    ],
+    "cpuMsPerFrameByType": {
+      "renderer": 4.54104463192531,
+      "utility:network.mojom.NetworkService": 0,
+      "gpu-process": 6.671807249327196,
+      "main": 0
+    },
+    "memByType": {
+      "renderer": 118.26953125,
+      "utility:network.mojom.NetworkService": 45.8203125,
+      "gpu-process": 100.015625,
+      "main": 84.296875
+    }
+  },
+  "gpuUtil": {
+    "meanPct": 16.216606498194945,
+    "samples": 277,
+    "estMsPerFrame": 2.7049944933561747,
+    "memUsedMB": 745
+  },
+  "harness": {
+    "cpuMsPerS": 1.1049336162898784,
+    "polls": 0,
+    "screenshots": 0
+  }
+}

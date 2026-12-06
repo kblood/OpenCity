@@ -1,0 +1,26 @@
+[
+  {
+    "target": "A three.js + rapier.js (web download)",
+    "rawMB": 4.61,
+    "gzipMB": 1.69,
+    "files": 2
+  },
+  {
+    "target": "B Electron app (install, Chromium runtime + same page)",
+    "rawMB": 362.35,
+    "gzipMB": 155.89,
+    "files": 76
+  },
+  {
+    "target": "C native exe (wgpu + Rapier, release)",
+    "rawMB": 7.25,
+    "gzipMB": 3.18,
+    "files": 1
+  },
+  {
+    "target": "D Rust WASM (web download, wasm-opt -O3)",
+    "rawMB": 4.51,
+    "gzipMB": 1.73,
+    "files": 3
+  }
+]
