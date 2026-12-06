@@ -3,7 +3,7 @@
 //   - CPU rate hard cap: everything in the job (node, vite, npm, Chrome and its GPU/renderer processes) shares
 //     `cpuPercent` % of the machine's logical cores. Chrome's own sandbox jobs nest inside ours, so the cap holds for
 //     every process the job starts; nothing can break away (no BREAKAWAY_OK).
-//   - Priority: the wrapper itself becomes BelowNormal, which every child inherits (Windows hands a BelowNormal or Idle
+//   - Priority: the wrapper itself becomes BelowNormal (one already at Idle stays Idle), which every child inherits (Windows hands a BelowNormal or Idle
 //     parent's class down), and a small watcher turns every chrome.exe in the job to Idle.
 // The watcher is a hidden PowerShell process with a few lines of C#. It exits when the governed process exits; the cap
 // and priorities stay with the processes either way. Linux runners already run steps at `nice` (runner.mjs).
@@ -35,6 +35,7 @@ public static class FarmJob {
   [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
   [StructLayout(LayoutKind.Sequential)] struct CpuRate { public uint ControlFlags; public uint Rate; }
   static IntPtr job;
+  public static string Class = "";
   public static string Govern(int pid, int percent) {
     job = CreateJobObject(IntPtr.Zero, null);
     if (job == IntPtr.Zero) return "CreateJobObject failed " + Marshal.GetLastWin32Error();
@@ -45,7 +46,11 @@ public static class FarmJob {
     IntPtr handle = OpenProcess(0x0100 | 0x0001 | 0x0200 | 0x1000, false, pid); // SET_QUOTA | TERMINATE | SET_INFORMATION | QUERY_LIMITED
     if (handle == IntPtr.Zero) return "OpenProcess failed " + Marshal.GetLastWin32Error();
     if (!AssignProcessToJobObject(job, handle)) return "AssignProcessToJobObject failed " + Marshal.GetLastWin32Error();
-    Process.GetProcessById(pid).PriorityClass = ProcessPriorityClass.BelowNormal;
+    // Only ever lower the class: a wrapper that already runs at Idle stays there.
+    var self = Process.GetProcessById(pid);
+    if (self.PriorityClass != ProcessPriorityClass.Idle) self.PriorityClass = ProcessPriorityClass.BelowNormal;
+    self.Refresh();
+    Class = self.PriorityClass.ToString();
     return null;
   }
   // Every chrome process in the job goes to Idle. Returns false once the governed process is gone.
@@ -72,7 +77,7 @@ public static class FarmJob {
 $target = [int]$env:FARM_GOVERN_PID
 $problem = [FarmJob]::Govern($target, [int]$env:FARM_GOVERN_CPU)
 if ($problem) { [Console]::Out.WriteLine("error $problem"); [Console]::Out.Flush(); exit 1 }
-[Console]::Out.WriteLine('ready'); [Console]::Out.Flush()
+[Console]::Out.WriteLine('ready ' + [FarmJob]::Class); [Console]::Out.Flush()
 while ([FarmJob]::Sweep($target)) { Start-Sleep -Seconds 2 }
 `;
 
@@ -99,11 +104,12 @@ export function governSelf({ cpuPercent = cpuPercentFrom(process.env.OPENCITY_CP
     child.on('exit', code => finish(`CPU governor exited ${code} before it was ready${text.trim() ? `: ${text.trim()}` : ''}; running uncapped`));
     child.stdout.on('data', data => {
       text += data;
-      if (/^ready/m.test(text)) {
+      const ready = /^ready ?(\w*)/m.exec(text);
+      if (ready) {
         child.stdout.destroy();
         child.unref();
         const cores = cpus().length;
-        finish(`CPU governor: job tree capped at ${cpuPercent < 100 ? `${cpuPercent} % of ${cores} logical cores` : 'no CPU cap'}; node BelowNormal, Chrome Idle`);
+        finish(`CPU governor: job tree capped at ${cpuPercent < 100 ? `${cpuPercent} % of ${cores} logical cores` : 'no CPU cap'}; node ${ready[1] || 'BelowNormal'}, Chrome Idle`);
       } else if (/^error/m.test(text)) finish(`CPU governor failed: ${text.trim()}; running uncapped`);
     });
   });
