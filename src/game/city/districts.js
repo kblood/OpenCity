@@ -80,7 +80,7 @@ export function addDistrictBlock(block, random, curb) {
       const height = 5.4 + random() * 3;
       building(side * 8.3, -2.6, 14.3, height, 20.5, choose(['#968775', '#b7a283', '#a39188', '#848c80']),
         { style: 'shed', cap: true, facing: 1 });
-      prop(side * 8.3, 1.25, 8.1, 6.2, 2.5, 0.68, '#5d605e');
+      prop(side * 8.3, 1.25, 8.1, 6.2, 2.5, 0.68, '#5d605e', { door: true }); // the plain city's door (facades draw their own)
       prop(side * 8.3, 0.05, 11, 12, 0.08, 4.8, '#999389');
       block.aprons.push({ index: block.aprons.length, x: x + side * 8.3, z: z + 11, width: 12, depth: 4.8 });
       prop(side * 10, height + 0.65, -7.5, 1.7, 1.3, 2.9, '#6d665d');

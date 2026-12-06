@@ -112,11 +112,19 @@ const grey = hex => {
 };
 
 /**
- * A city structure: a B9/R7-3 shell box (its kit facade when the kit gave one, else a textured wall or slab), or a dock
- * container. Everything else (props, sidewalks, benches) stays plain.
+ * A city structure: a B9/R7-3 shell box (its kit facade when the kit gave one, else a textured wall or slab), a business
+ * lot's shell wall or roof slab (`shell`), or a dock container. Everything else (props, sidewalks, benches) stays plain.
  */
 export function structureFacade(prop, district) {
   if (prop.facade !== undefined) return prop.facade;
+  if (prop.shell === 'wall') {
+    return facadeSpec({ layer: grey(prop.color) ? 'concrete' : 'stucco', scheme: 'none', flags: FLAGS.worldUV,
+      seed: seededAt(prop.x, prop.z, 10)(), room: null, roof: 'membrane', wear: 0.55 });
+  }
+  if (prop.shell === 'roof') {
+    return facadeSpec({ layer: 'concrete', scheme: 'coping', seed: seededAt(prop.x, prop.z, 11)(), wear: 0.5, trim: 0.55, room: null,
+      roof: 'membrane' });
+  }
   const { width, height, depth } = prop;
   if (prop.b9) {
     if (!prop.solid) return null;
