@@ -1,0 +1,20 @@
+{
+  "source": "GameSystems/extensions/vehicle-render",
+  "gameSystemsCommit": "261d3a4c823bb8a9106a753e4c1035f0c55215fe",
+  "extensionCommit": "cb1b8f4adf4f8f34eba84e5a4ab0e569dcabcffd",
+  "files": {
+    "batches.js": "36c9dd28663a64c19df9b1afccb0e8ef76da3ee05bce253325d3cda61738cc90",
+    "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
+    "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
+    "flags.js": "3e0643457155fe298060da07ae2997b9cf6da8fa51a20afa339214d5d4ee3784",
+    "glass.js": "fd90aa710609f981be43540e6011f167917570bd2a717516363dc9f7d540a715",
+    "impostors.js": "1fc21e0c653ca76143b98733f26dfa480645898eac2d97bc36921a382c3b8b41",
+    "index.js": "a901e2e34ebb8b0113dbb247553725694d60d7ed160985a406338d2b3cc7d43e",
+    "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
+    "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
+    "renderer.js": "470ae366fa85750eaa8788cfa260dd0fc9a9ff2bba7a4e2fc1ebc5a4beb10144",
+    "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
+    "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
+    "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
+  }
+}

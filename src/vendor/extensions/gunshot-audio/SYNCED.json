@@ -1,0 +1,13 @@
+{
+  "source": "GameSystems/extensions/gunshot-audio",
+  "gameSystemsCommit": "261d3a4c823bb8a9106a753e4c1035f0c55215fe",
+  "extensionCommit": "1366a9aa39f240748d670db5453e6b43a812d464",
+  "files": {
+    "README.md": "781599a05beb234548a2b7153be2be1dc094851cf69354a1d97eda00f0c2509a",
+    "environment.js": "f71a49b53de386ba87d178b8f536db5360c889089d04156dba9617752731f812",
+    "index.js": "dd6c1ca37af3509c2e745541a8c7a8542d1b06d98ed0058e6fb8f7c0d44c04bc",
+    "limiter.js": "792e477020e73448862573dcaf188dcc11d9779f4b998994835e58b05b15b657",
+    "mix.js": "46c1335e3384d1093efcee01f27d617c9c4a0ec6229a92609a71c11f7a59f1eb",
+    "player.js": "3f66933c79c8b10508cfad46c58bd9045454359a4e32a0e8efa644e5a80544af"
+  }
+}
