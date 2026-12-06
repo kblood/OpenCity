@@ -427,12 +427,12 @@
       }
     },
     "weapons": {
-      "commit": "1366a9aa39f240748d670db5453e6b43a812d464",
+      "commit": "523a4a7c19c43ff7b8c29d5494815520269b70db",
       "files": {
-        "README.md": "75de9186353efcdbb09a1d91c1ccb4b0acaa8c2d58420341b4e454e0668f864e",
+        "README.md": "c527ca498fa15eb90507619bc42aa5c6f829b343fbd689744292303d71f36a78",
         "catalog.json": "101849722eb6dde1bcba5b9ca44263667f4f93294683fc416a30df930777d7fe",
         "index.js": "30340ec2f3462148cf56c9449250f6a8481c1e892c9145f2af26e74369f0ce7b",
-        "loadout.js": "b728ad3a4c4844ca89a6450e258f64862e0f9e24d23cd4151ed670f8d8721e65",
+        "loadout.js": "dea380f1df2d811539e5d032603071ac1403b85e88fa802eac5c94c3741545f9",
         "schema.js": "99f149919b3308fa298dc54d004230f9de0e70604fa41cfbcbedb567bff7be98",
         "state.js": "e244245d34f60aa25b86cb4df53f9cecac5c5d388d65e7dd2dd5a58203131157",
         "stats.js": "746a0a0396c27d0d0e0698e1e034666a339fd40bf9633862f262bee51e1c991a",
@@ -507,45 +507,6 @@
         "birds.js": "c7431574ff2ecd0b3f4dbf9a7193c7c6d58c8300f366f18ed046ed1243654987",
         "index.js": "bfdafee873a009053a3034eff9a80b04efcd307f5585305f250e898cebffbabf",
         "leash.js": "a62110da634cf9420a622693b3ac38e576a823b5f3d6acd1a4e605303e78ae4f"
-      }
-    },
-    "water": {
-      "commit": "7d22570950d90f31be1484bc3933c5dbf5778797",
-      "files": {
-        "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
-        "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
-        "core.js": "f30d00f5af0c45c54c0a07c0718cfda6f5625d6e620e7295aa60616d4da00481",
-        "index.js": "a8cbc3b307f7db17500781bfe1465949dfe44a945d87f12570ebf8c0a1a2f662",
-        "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
-        "swim-clips.js": "efb8741eec021cdca529f45c8080e3386c7420a70bac888989e9b119e5e0fd78",
-        "swim.js": "9a06e11ff5c9ca4e7526273db41553483b323b26003890a8db3fad30116675b6",
-        "three-bed.js": "f87194858156f9faac6ebe3278c937f47f761bd9398130f54e88d24aa246181e",
-        "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
-        "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
-        "three-surface.js": "503ecd7abcbef87f5d9fad5fd7f568ecc47bb18206681a267a745233efbdcd4e",
-        "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
-      }
-    },
-    "buildings": {
-      "commit": "48bf13f89785318931fcd11714f0d554baf17f1c",
-      "files": {
-        "README.md": "78121dbad6d1332bef568044ec9ae1cf945b5558d6f1e9ed78cbf2361c04b2da",
-        "catalog.js": "ed6171ce94214b044e19a2c546169e3efdb3695f29ab75ab7b2fd69cc425be68",
-        "generators.js": "29309f2603accbc5720f12f8da92e1327edb2e05791a07046eb908df25e57b95",
-        "grammar.js": "5c31fd337a421af5684c7661065341bf2155e8667042b4bad63ff5e56e34f201",
-        "index.js": "46f9b086b73e15a1390d7d4e6518a2cfba097639b7b12cfafd3eda622045ca5c",
-        "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
-        "names.js": "c9348e38c5596cfd10f873015b49e0341a97bb5414509bba0c620b2fb284dc8e",
-        "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
-        "runtime.js": "9f728cafef64d5c0fba04d0e80a1bd90d4a2236a3dd652ad4c815903c471d5c3",
-        "signs.js": "085f1b3465cc55d4a23673a323df9c521e555fadf6c92945697b0c990a124eb6"
-      }
-    },
-    "garages": {
-      "commit": "be249a548b061d6792e0e5ce15c6e3e7009c4c3b",
-      "files": {
-        "README.md": "ce17b07d11c5fec6dc58b3cd26154f2cdeefe6e6b9c317e140438fffefa798d7",
-        "index.js": "f31d840fb2e674935dcc6f16effd4315e6844168dd46e396874e22991af578a2"
       }
     }
   },
