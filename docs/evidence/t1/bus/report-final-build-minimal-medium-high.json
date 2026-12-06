@@ -1,0 +1,84 @@
+{
+  "knownErrors": [],
+  "mode": "bus",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "high: a bus comes and the board prompt appears": {
+      "waitedSeconds": 10.128,
+      "hud": "F board B1 Downtown Loop | to Old Quarter · $3"
+    },
+    "high: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B1#13",
+      "hud": "Downtown Loop - Old Quarter | F get off · E skip to the next stop"
+    },
+    "high: the bus leaves the stop and the player moves with it": {
+      "moved": 6.798379671079502,
+      "hud": "Downtown Loop - next: Market Square | 13 s · E skip to the next stop"
+    },
+    "high: E skips to the next stop": {
+      "jumped": 87.60212208003952,
+      "hud": "Downtown Loop - Market Square | F get off · E skip to the next stop"
+    },
+    "high: F gets off at the stop": {
+      "position": [
+        25.5,
+        0.13999902725219726,
+        -88.80000305175781
+      ]
+    },
+    "minimal: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.062,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "minimal: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "minimal: the bus leaves the stop and the player moves with it": {
+      "moved": 14.163665612584794,
+      "hud": "Northgate - Southfield - next: Southfield | 12 s · E skip to the next stop"
+    },
+    "minimal: E skips to the next stop": {
+      "jumped": 82.78611702714981,
+      "hud": "Northgate - Southfield - Southfield | F get off · E skip to the next stop"
+    },
+    "minimal: F gets off at the stop": {
+      "position": [
+        40.79999923706055,
+        0.02160000324249267,
+        169.5
+      ]
+    },
+    "medium: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.124,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "medium: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "medium: the bus leaves the stop and the player moves with it": {
+      "moved": 9.071043165552197,
+      "hud": "Northgate - Southfield - next: Southfield | 13 s · E skip to the next stop"
+    },
+    "medium: E skips to the next stop": {
+      "jumped": 88.58837038923409,
+      "hud": "Northgate - Southfield - Southfield | F get off · E skip to the next stop"
+    },
+    "medium: F gets off at the stop": {
+      "position": [
+        40.79999923706055,
+        0.1399747085571289,
+        169.5
+      ]
+    }
+  },
+  "errors": [],
+  "failures": [],
+  "rows": [],
+  "passed": true
+}

@@ -1,0 +1,80 @@
+{
+  "knownErrors": [],
+  "mode": "trouble",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "minimal: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.024,
+      "hud": "F board B1 Downtown Loop | to Old Quarter · $3"
+    },
+    "minimal: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B1#3",
+      "hud": "Downtown Loop - Ledger Plaza | F get off · E skip to the next stop"
+    },
+    "minimal: a shot on board stops the bus and puts the rider off": {
+      "message": "",
+      "position": [
+        89.4000015258789,
+        0.02160000324249267,
+        23.441251754760742
+      ]
+    },
+    "medium: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.089,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "medium: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "medium: a shot on board stops the bus and puts the rider off": {
+      "message": "",
+      "position": [
+        41.400001525878906,
+        0.1399977159500122,
+        70.03437805175781
+      ]
+    },
+    "high: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.298,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "high: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "high: a shot on board stops the bus and puts the rider off": {
+      "message": "",
+      "position": [
+        41.400001525878906,
+        0.1399991464614868,
+        70.02820587158203
+      ]
+    },
+    "low: a bus comes and the board prompt appears": {
+      "waitedSeconds": 0.064,
+      "hud": "F board B2 Northgate - Southfield | to Southfield · $3"
+    },
+    "low: F boards, the fare is paid, the player rides": {
+      "before": null,
+      "riding": "B2#6",
+      "hud": "Northgate - Southfield - Midtown | F get off · E skip to the next stop"
+    },
+    "low: a shot on board stops the bus and puts the rider off": {
+      "message": "",
+      "position": [
+        41.400001525878906,
+        0.13945292949676513,
+        70.02266693115234
+      ]
+    }
+  },
+  "errors": [],
+  "failures": [],
+  "rows": [],
+  "passed": true
+}

@@ -66,7 +66,7 @@ export function createShifts({ core, layer, network, vehicles, wallet, navigatio
     const line = core.line(run.line);
     const at = layer.placeOf(line, event);
     const spot = sampleArc(network.byId.get(at.edge), at.s);
-    const carId = vehicles.spawnMissionVehicle([spot.x, spot.y ?? 0, spot.z], { modelId: 'tolvan_box', yaw: spot.yaw, ephemeral: true });
+    const carId = vehicles.spawnMissionVehicle([spot.x, spot.y ?? 0, spot.z], { modelId: 'tolvan_box', yaw: spot.yaw });
     const provider = () => {
       const car = vehicles.combatCar(carId);
       return car && { x: car.position[0], y: car.position[1], z: car.position[2], yaw: yawOf(car.quaternion), speed: car.speed };

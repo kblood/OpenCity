@@ -82,18 +82,24 @@ Host events: `transit:boarded { line, run, mode }`, `transit:alighted { stop }`,
 
 ## Honest limits
 
-* **Browser evidence** (real key events, headless Chrome on the GPU, all four tiers): the bus ride (wait, board, ride, skip, get off) passed on
-  MINIMAL, MEDIUM, HIGH and LOW; the metro (gate, lift, platform, board, ride, skip, get off) passed on all four. The **driver's shift**
-  and the **trouble-on-board** runs were fixed late (below) and are covered headless by `tests/transit-shifts.test.js` and the core tests; their
-  in-browser runs are listed in `docs/evidence/t1/` only if a `drive` / `trouble` report is there. Treat them as not yet player-verified
-  otherwise.
-* Late fixes found by those runs: (1) a loop's lap-closing arrival was not offered to the shift, so J at the loop's first stop found no bus;
-  (2) the shift ended at once because the bus car takes a few frames to exist (now a 6 s grace); (3) core: an external run carried into the next
-  lap of a loop kept the lap-closing position and never arrived at a stop again (GameSystems 61c8e63); (4) a shift ending on its last stop
-  threw inside the same frame (the shift was cleared under the step that was still using it).
+* **Browser evidence** (real key events, headless Chrome on the GPU, all four tiers, screenshots in `docs/evidence/t1/` and looked at):
+  bus ride (wait, board, ride, skip, get off) passes on MINIMAL, MEDIUM, HIGH (final build, `bus/report-final-build-minimal-medium-high.json`)
+  and LOW (`report-low.json`); metro (gate, lift, platform, board, ride, skip, get off) passes on all four; a **shot on board** stops the
+  bus and puts the rider off at a stop on all four (`trouble/`); **J starts a bus shift, F takes the driver's seat, W drives off** passes on
+  all four (`drive/`: the check asserts the player is in the driver seat and the bus covers more than 12 m; MEDIUM and HIGH needed 24-28 s
+  because of signals and traffic). Not browser-verified: serving all six stops of a shift by hand (the headless `transit-shifts` test does
+  it with a scripted driver), a train shift (J on a platform), police and wanted stars on board, rail closures.
+* The shift bus the player drives is the `tolvan_box` box truck (white), not a bus body: the placeholder yellow bus visual is only drawn for
+  AI buses. A real bus model drops in behind the vehicle plan section 13 interface.
+* Bugs the browser runs found, all fixed: (1) a loop's lap-closing arrival was not offered to the shift, so J at the loop's first stop found no
+  bus; (2) the shift ended at once because the bus car takes a few frames to exist (now a 6 s grace); (3) core: an external run carried into
+  the next lap of a loop kept the lap-closing position and never arrived at a stop again (GameSystems 61c8e63); (4) a shift ending on its last
+  stop threw inside the same frame; (5) F on a shift boarded the shift's own bus as a passenger (a stale board prompt) instead of entering
+  the driver's seat, and the shift car was spawned `ephemeral`, which the vehicle system never offers for entry; an earlier "passing" drive
+  run was a false pass for these reasons, so the check now asserts the seat and the distance.
 * **Buses crawl in dense ambient traffic (the main open issue).** A bus is an ordinary traffic car, so it queues at lights and in gridlock like
   every other car. On LOW the first bus took 281 s of game time to reach the stop in the verified run, and the HIGH bus run passed on earlier
-  builds but not on the latest (`test-results/t1/bus-b`: no bus served the stop in 280 s; B1 averaged about 1 m/s through a jam near its first
+  builds, failed once, and passed again on the final build after 10 s (`bus/report-minimal-medium-high-fail.json`: no bus served the stop in 280 s; B1 averaged about 1 m/s through a jam near its first
   stop, and the 60 s watchdog handed one wedged bus back to the timetable). The timetable is honoured by `arrivals`/the HUD (the bus is late,
   not missing), but a player standing at a stop can wait minutes on HIGH. Next steps: bus priority at signals or in the lane-change logic,
   a shorter watchdog that re-spawns the bus at its next stop, and a bus-lane or lighter-traffic corridor in W0's layout.
