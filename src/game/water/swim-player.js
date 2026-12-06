@@ -26,6 +26,7 @@ const HAUL_REACH = 0.75;                  // highest edge above the surface a sw
 const CLIMB_WINDOW = 0.3;                 // s a Space press keeps reaching for an edge (pressed just before it)
 const LADDER_SNAP = 1.1;                  // m along the wall within which an edge is climbed by its ladder
 const LADDER_OFF = 0.46;                  // m from the wall face to the body's axis on a ladder (rails 0.1 out, the capsule)
+const HUG = 0.36;                         // m from the wall face to the body's axis once the reach has drawn it in (radius 0.34)
 const LADDER_SPEED = 1.05;                // m/s up a ladder
 // The body moves between the clip's edge heights on its timeline, so the clip's hands stay on the edge: the ladder ends and
 // the reach holds with the edge CLIMB_EDGE.reach over the feet, the press ends with it CLIMB_EDGE.press over them, and
@@ -65,7 +66,9 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
     if (rise > HAUL_REACH && !ladder) return no('no ladder (rise ' + rise.toFixed(2) + ')');
     climbTry = { reason: 'climb', at: [x, feetY, z], top: top.point[1], ladder: Boolean(ladder) };
     const dir = ladder ? [-ladder.nx, -ladder.nz] : [fx, fz];
-    climb = { phase: ladder ? 'ladder' : 'reach', top: top.point[1], dir, clock: 0, phaseClock: 0, from: feetY, ladder };
+    // where the hands go: the ladder's top, or where the swimmer met the wall
+    const face = ladder ? [ladder.x, ladder.z] : [wall.point[0], wall.point[2]];
+    climb = { phase: ladder ? 'ladder' : 'reach', top: top.point[1], dir, face, clock: 0, phaseClock: 0, from: feetY, ladder };
     emit('swim:climb', { id: 'player', x, y: top.point[1], z, ladder: Boolean(ladder) });
     return true;
   }
@@ -123,7 +126,13 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
         } else if (climb.phase === 'reach') {
           // the hands go up onto the edge; the body settles to the clip's reach height, pressed to the wall
           const left = Math.max(REACH_S - climb.phaseClock, dt);
-          steer(handle, dx * 0.3, Math.min(1.2, Math.max(-0.8, (top - REACH_FEET - feetY) / left)), dz * 0.3, 10, 12, dt);
+          // and in against the wall (the press-up needs the edge within arm's reach; a climb starts up to 0.9 m out), on
+          // the ladder's line when there is one
+          let gx = climb.face[0] - dx * HUG - x, gz = climb.face[1] - dz * HUG - z;
+          if (!climb.ladder) { const along = Math.max(0, gx * dx + gz * dz); gx = dx * along; gz = dz * along; }
+          const vy = Math.min(1.2, Math.max(-0.8, (top - REACH_FEET - feetY) / left));
+          const pull = Math.min(1, 2.5 * left / Math.max(Math.hypot(gx, gz), 1e-6)) / left;   // at most 2.5 m/s
+          steer(handle, gx * pull + dx * 0.3, vy, gz * pull + dz * 0.3, 14, 12, dt);
           if (climb.phaseClock >= REACH_S) nextPhase('press', feetY);
         } else if (climb.phase === 'press') {
           // up past the planted hands, arriving as the press ends
