@@ -38,15 +38,21 @@ const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Appli
 const city = generateRealCity();
 const origins = city.economy.locations;
 const siteById = id => city.sites.find(s => s.site.request === id);
-/** A standing point 9 m out from a site's first door, on the street side, looking at it. */
+/** Lot-local point to world (world = lot + Ry(yaw) * local) and a pose standing there, looking at the lot origin's side. */
+const world = (lot, [lx, lz]) => [lot.x + lx * Math.cos(lot.yaw) + lz * Math.sin(lot.yaw), 0.16, lot.z - lx * Math.sin(lot.yaw) + lz * Math.cos(lot.yaw)];
+const faceTo = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2]);
+/** On the street side of the lot (lot +z), just past its edge, looking back at the site. */
 const frontOf = site => {
-  const door = site.doors[0], at = door.position ?? door.at;
-  const toward = [site.lot.x - at[0], site.lot.z - at[2]], len = Math.hypot(...toward) || 1;
-  const p = [at[0] - toward[0] / len * 9, 0.16, at[2] - toward[1] / len * 9];
-  return { position: p, yaw: Math.atan2(at[0] - p[0], at[2] - p[2]) };
+  const p = world(site.lot, [0, site.footprint.depth / 2 + 3]), c = [site.lot.x, 0, site.lot.z];
+  return { position: p, yaw: faceTo(p, c) };
+};
+/** In the back garden of a house, looking at its lanai. */
+const backOf = site => {
+  const p = world(site.lot, [0, -14]);
+  return { position: p, yaw: faceTo(p, [site.lot.x, 0, site.lot.z]) };
 };
 const siteSpots = ['heron-fuel', 'sawgrass-motel', 'ledger-parking', 'cinder-lockups', 'high-street'].map(id => [id, siteById(id)]).filter(([, s]) => s);
-const lanai = city.sites.find(s => s.site.archetype === 'house-real' && s.details?.length && s.site.district === 'suburb');
+const lanai = city.sites.find(s => s.site.archetype === 'house-real' && s.site.district === 'suburb');
 const report = { query: 'world=real', runs: [] };
 let server, browser;
 try {
@@ -88,6 +94,8 @@ try {
       try { await wait(check, 12_000, ...args); } catch { run.errors.push(`timed out walking (${code})`); } finally { await page.keyboard.up(code); }
     };
 
+    await place({ position: [origins.store[0], 0.16, origins.store[2] - 22], yaw: 0 });
+    await delay(3000);
     if (!options['no-shops']) for (const unit of PLAZA.units) {
       const o = origins[unit.id], rec = { id: unit.id, name: unit.name };
       // street side is world -z of the origin: the row's face is 3.4 m in front of it
@@ -97,6 +105,7 @@ try {
       rec.promptOk = rec.prompt.includes(unit.name);
       if (!rec.promptOk) run.errors.push(`${unit.id}: no prompt at the counter ("${rec.prompt}")`);
       await snap(`${unit.id}-inside`);
+      await page.evaluate(() => window.__opencityTest.moneyFixture.hurt(30)).catch(() => {});
       const before = await cash();
       await page.keyboard.press('KeyJ');
       try {
@@ -105,9 +114,24 @@ try {
         await snap(`${unit.id}-dialog`);
         rec.bought = await page.evaluate(() => {
           const d = document.querySelector('dialog[open]');
-          const b = [...d.querySelectorAll('button[data-command], .outfitter-basket ~ button, button')].find(x => !x.disabled && /buy|purchase|\$|[0-9]/i.test(x.textContent + (x.dataset.command ?? '')) && !/leave|close/i.test(x.textContent));
-          if (!b) return null; b.click(); return b.dataset.command ?? b.textContent.trim().slice(0, 40);
+          const all = [...d.querySelectorAll('button')];
+          const label = x => (x.dataset.command ?? x.textContent.trim()).slice(0, 40);
+          if (d.querySelector('.outfitter-tabs')) {
+            // the barber and the outfitter: choose a look that is not the current one, then Buy
+            const looks = all.filter(x => !x.classList.contains('outfitter-tab') && !x.closest('.shop-actions') && !x.disabled && !/^(None|Buy|Leave|Undo)/i.test(x.textContent.trim())
+              && !x.classList.contains('selected') && x.getAttribute('aria-pressed') !== 'true' && !x.classList.contains('active'));
+            const pick = looks.find(x => /$/.test(x.textContent)) ?? looks[0];
+            if (!pick) return null;
+            pick.click();
+            return label(pick);
+          }
+          const b = all.find(x => !x.disabled && /$/.test(x.textContent) && !/leave|close|back/i.test(x.textContent));
+          if (!b) return null; b.click(); return label(b);
         });
+        if (rec.bought && await page.$('dialog[open] .outfitter-tabs')) {
+          await delay(1200);
+          await page.evaluate(() => [...document.querySelectorAll('dialog[open] button')].find(x => /^Buy/.test(x.textContent.trim()) && !x.disabled)?.click());
+        }
         await delay(700);
         rec.spent = before - await cash();
         await snap(`${unit.id}-bought`);
@@ -123,7 +147,7 @@ try {
     await place({ position: [origins.store[0], 0.16, origins.store[2] - 22], yaw: 0 });
     await snap('plaza');
     for (const [id, site] of siteSpots) { await place(frontOf(site)); await snap(id); }
-    if (lanai) { await place(frontOf(lanai)); await snap('suburb-lanai'); }
+    if (lanai) { await place(backOf(lanai)); await snap('suburb-lanai'); }
     if (run.errors.length) console.warn(tier, hour, run.errors.slice(0, 6));
     report.runs.push(run);
     await context.close();
