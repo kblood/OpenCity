@@ -244,6 +244,9 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
       if (sun) sunColor.copy(sun.color).multiplyScalar(Math.max(0.04, strength));
       visuals.setLighting({ sunDirection: timeWeather?.direction, sunColor: sun ? sunColor : undefined, sunStrength: strength,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog?.color });
+      // a pond's or fen's lawn bank darkens in the rain with the lawn round it (the weather's wet-surface hook)
+      const wx = timeWeather?.wet?.uniforms;
+      if (wx) visuals.beds.setRainWetness(wx.uWxWet.value * wx.uWxMode.value.x);
       // the chase camera never straddles the surface (half sky, half underwater fog): it keeps 0.3 m clear, on the
       // diver's side while diving and above a swimmer at the surface
       const mode = swim.mode;

@@ -277,12 +277,14 @@ export function waterLayout(city) {
       for (let y = SEA_LEVEL - 1.1; y < top - 0.15; y += 0.3) box(at(-0.23, 0.1), at(0.23, 0.1), y - 0.02, y + 0.02, 0.02);
     }
   }
-  // The lido: pool walls with coping, a pale deck, loungers and two umbrellas.
+  // The lido: pool walls with coping, a pale deck, loungers and two umbrellas. The walls stand 3 cm into the pool, so
+  // their inner faces cover the lawn slab's cut edge (on the same plane they z-fought into a green hatched strip).
   const [lx0, lz0] = lido.min, [lx1, lz1] = lido.max, deepest = lidoBed.height + lidoBed.slope[0] * (lx1 - lx0) - 0.3;
-  put(slab([lx0 - 0.35, deepest, lz0 - 0.35], [lx1 + 0.35, curb + 0.025, lz0], '#e9eef0'));
-  put(slab([lx0 - 0.35, deepest, lz1], [lx1 + 0.35, curb + 0.025, lz1 + 0.35], '#e9eef0'));
-  put(slab([lx0 - 0.35, deepest, lz0], [lx0, curb + 0.025, lz1], '#e9eef0'));
-  put(slab([lx1, deepest, lz0], [lx1 + 0.35, curb + 0.025, lz1], '#e9eef0'));
+  const lin = 0.03;
+  put(slab([lx0 - 0.35, deepest, lz0 - 0.35], [lx1 + 0.35, curb + 0.025, lz0 + lin], '#e9eef0'));
+  put(slab([lx0 - 0.35, deepest, lz1 - lin], [lx1 + 0.35, curb + 0.025, lz1 + 0.35], '#e9eef0'));
+  put(slab([lx0 - 0.35, deepest, lz0], [lx0 + lin, curb + 0.025, lz1], '#e9eef0'));
+  put(slab([lx1 - lin, deepest, lz0], [lx1 + 0.35, curb + 0.025, lz1], '#e9eef0'));
   for (const [x0, z0, x1, z1] of subtractRects([lx0 - 4, lz0 - 4.5, lx1 + 4, lz1 + 4.5], [rect(lx0 - 0.35, lz0 - 0.35, lx1 + 0.35, lz1 + 0.35)])) {
     put(slab([x0, curb, z0], [x1, curb + 0.012, z1], '#d9d3c4'));
   }

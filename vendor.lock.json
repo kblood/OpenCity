@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "223838720c82439998ba558ad7215a1da66d8d22"
+      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -336,14 +336,14 @@
       }
     },
     "weather": {
-      "commit": "b9056f85d6a17dc1f15da0245c457dfc4212b6e1",
+      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe",
       "files": {
         "audio.js": "587d09ed0ff0005ac39325b031c851bf2f5d755c78da7e984beea02762290e02",
         "core.js": "aba827fc4428f2d16b0cac59acf32e413db6c70a1578c7c73cb8793fdcaea194",
         "index.js": "75786fe871a6fa27cce0638fcbdc5cb4b38b083ba7177838cc401e38eea4599c",
         "presets.js": "daca384c6040d274f4de14b323f05e3d80d9c1b4a18dde34c52fdc2e5f9ea06c",
         "rng.js": "9bb0a3dbc912a56ee6c7b908ad29afe34d028c917c342e131b5ee4748aa008e1",
-        "three-environment.js": "9b813a8d3aca5b40821e3f54e03043e6eb397a558167dacc6a2174b69780431f",
+        "three-environment.js": "76300df16e3a4552d160eaf976e5b43acd0f66449b98f7192c535f0cdb5bbf0c",
         "three-layer.js": "672a553bd067afc4a4365f4e1d3a11120391048106ff342a9598645911832de8",
         "three-precip.js": "4b6160e8fb0cc77eede753c3d32ef13bc7ab4d8a678aa585af103148042874fd",
         "three-wet.js": "c718556f51f2d93cf51cd0fcda06dd947c50abc237ba99bc1ff0dba85d4d2673"
@@ -532,7 +532,7 @@
       }
     },
     "water": {
-      "commit": "39239a9a3a029797dd291bba10226073d8de8668",
+      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe",
       "files": {
         "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
         "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
@@ -541,10 +541,10 @@
         "rng.js": "83de995b25cef56e9c1990b5339f4157df8cdefe98466542bd1421564a505337",
         "swim-clips.js": "8734f0731a6591a04b48c4e37a1878a3f8e88123130738a54b25b97af8a71164",
         "swim.js": "688fe1cb50fe040e4e6edb6ad90261f19328743536254f061cda6bdc5f91af7c",
-        "three-bed.js": "b98c586c944b856d38c5866b16309253c9d7b3be184514e4e72f067ef5d1e86a",
+        "three-bed.js": "9d4974eb7e6707dda3caa510d713c5ef1223726215cbf1925601ca4d71ec1533",
         "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
         "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
-        "three-surface.js": "cb55b63c1a33c1b1ff96252e571d48690d6192f6d2c8340abb950cb372dd9808",
+        "three-surface.js": "caae631ee024d6214a66836cf3b215e92c238d40bdfb5ff8d130e4bfbb6c52a6",
         "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
       }
     }
