@@ -40,6 +40,13 @@ a train lets the rider off at its next station. A driver shift ends when the pla
   track), `centre`, `length`, `y`. `entranceOf(station)` yields the entrance a building can attach.
 * Depots: buses currently spawn on the lane at the first stop of a line and retire at the last. A depot can set the spawn/retire
   position by returning a different `{ edge, s }` from `placeOf` for the spawn event; the core does not care.
+* Cinder lots (checked against B9-1 after `0771578`): M1 runs on the z = -144 street, the Cinderworks frontage street. The deck is
+  8.4 m wide (z -148.2 to -139.8), top 7.5 m, underside 6.6 m. The lockup-garage lot ends at z -150.3 (h 4.4 m) and the warehouse lot
+  at z -150.3 (h 6 m), so the deck does not overhang either lot and clears the tallest roof by 0.6 m. Pillars stand on the street
+  centre line at x = -130 (in front of the lockup door, 3 m from the lane centres) and x = -106; the 12 m offset keeps them out of
+  the junctions at x = -144 and -96. Verdict: no move. The deck does cross the shot of B9's `cinder` camera (eye -108, 7, -133 looks
+  through it from the far kerb). A shot without it needs the camera moved, e.g. along the street to x about -118, between the two
+  pillars; the lot edge stays. If W0 relocates M1, `path` and `pillarOffset` in `opencity.transit.json` are the only things to change.
 
 ## For W0 (corridors and map data)
 
