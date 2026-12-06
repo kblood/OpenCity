@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe"
+      "commit": "09aad40ef579b669d4d516e1e3a0b16c72266860"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -532,7 +532,7 @@
       }
     },
     "water": {
-      "commit": "c38fbfbd64bf37eae9a9fa50843628d230b4e5fe",
+      "commit": "09aad40ef579b669d4d516e1e3a0b16c72266860",
       "files": {
         "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
         "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
@@ -544,7 +544,7 @@
         "three-bed.js": "9d4974eb7e6707dda3caa510d713c5ef1223726215cbf1925601ca4d71ec1533",
         "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
         "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
-        "three-surface.js": "caae631ee024d6214a66836cf3b215e92c238d40bdfb5ff8d130e4bfbb6c52a6",
+        "three-surface.js": "85ad3931708d946148fc2826383d5167edaf29f222db9e1ba80ff224d793ee36",
         "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
       }
     }

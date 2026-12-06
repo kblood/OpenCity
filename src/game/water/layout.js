@@ -240,13 +240,14 @@ export function waterLayout(city) {
   for (const x of roads) {
     const west = x - half - sidewalk, east = Math.min(quay, x + half + sidewalk);
     const outer = x + half + sidewalk > quay; // the edge road has a verge, not a pavement, on its sea side
-    put(slab([x - half, -0.8, cz0], [outer ? quay : x + half, 0, cz1], DECK, { solid: true, surface: true }));
-    put(slab([west, -0.8, cz0], [x - half, curb, cz1], '#888d89', { solid: true, surface: true }));
-    if (!outer) put(slab([x + half, -0.8, cz0], [east, curb, cz1], '#888d89', { solid: true, surface: true }));
+    // a thin deck (0.45 m) on beams, so from the canal the span shows a gap of daylight over the water
+    put(slab([x - half, -0.45, cz0], [outer ? quay : x + half, 0, cz1], DECK, { solid: true, surface: true }));
+    put(slab([west, -0.45, cz0], [x - half, curb, cz1], '#888d89', { solid: true, surface: true }));
+    if (!outer) put(slab([x + half, -0.45, cz0], [east, curb, cz1], '#888d89', { solid: true, surface: true }));
     put(slab([west, curb, cz0], [west + 0.3, curb + 0.9, cz1], PARAPET, { solid: true }));
     put(slab(outer ? [quay - 0.3, 0, cz0] : [east - 0.3, curb, cz0], [outer ? quay : east, (outer ? 0 : curb) + 0.9, cz1], PARAPET, { solid: true }));
     // beams under the deck, so the bridge reads as a span from the water
-    for (const z of [cz0 + 0.5, cz1 - 0.5]) put(slab([west, -1.05, z - 0.25], [outer ? quay : east, -0.8, z + 0.25], '#6a6a63'));
+    for (const z of [cz0 + 0.5, cz1 - 0.5]) put(slab([west, -0.7, z - 0.25], [outer ? quay : east, -0.45, z + 0.25], '#6a6a63'));
   }
   // Ladders down the quay, canal and mole walls (rails rising into a hoop over the edge, rungs every 0.3 m), none under a
   // bridge deck. Where a wall is taller than arm's reach a swimmer climbs out only at one (water/swim-player.js).
