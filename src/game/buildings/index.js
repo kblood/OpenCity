@@ -494,6 +494,8 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
       vehicles: () => registry.vehicles(),
       garage: id => registry.garage(id),
       grant: (garageId) => registry.purchase(garageId),
+      /** Hold a door open whatever its lock (evidence shots of a lock-up's inside). */
+      open: id => runtime.doors.open(id, { force: true }),
       store: garageId => storeCar(vehicles.identity()?.id, garageId),
       lights: () => runtime.lights(),
       place: () => whereAmI(),

@@ -20,7 +20,7 @@ doors, the J pages and the save). The plan and the contracts are in [B9_BUILDING
 - **Plaza storefronts (B9-2, done).** The `plaza-row` site (`SITES` in `src/game/buildings/sites.js`, kit archetype
   `storefront-row`) is one two-storey streamline row on the plaza's south half, *Sawgrass Commons*, with four walk-in
   shops: Latch & Lead (armory), Brass Comb Barbers, Wren Corner Market (store) and Thread & Tack (outfitter). It is
-  built at real dimensions: a 5.0 m shop floor (3.9 m ceiling), a 3.6 m upper storey, 1.1 × 2.45 m glass doors,
+  built at real dimensions: a 5.0 m shop floor (3.9 m ceiling), a 3.6 m upper storey, 1.1 × 2.2 m glass doors under a glazed transom,
   29 × 9.4 m on plan (see "For R7" for why not deeper). Its units
   are built round the economy origins (`plazaRowUnits(city, lot)`): each door stands on its origin's x, 3.4 m in front
   of it; the market counter is on the origin, the armory's at z+1.03, the outfitter's fitting spot at z−0.35 and the
@@ -64,9 +64,16 @@ doors, the J pages and the save). The plan and the contracts are in [B9_BUILDING
   shadow maps from back faces, and the back face of a 1.2 cm slab sits inside the sun's bias: HIGH and MEDIUM showed
   concentric acne rings across every lot until the slabs got thick.
 - Pools also lie on ceilings and walls (`surface: 'ceiling' | 'wall'`, `radius` as `[across, along]`). A canopy light
-  gets a halo on the soffit round it, and a wall pack washes the wall below it as well as the apron, so its light
-  starts at the wall base instead of floating a metre out. Same batch, same program; the view only picks the plane's
-  pitch per surface.
+  gets a halo on the soffit round it, and a wall pack throws a short scallop on the wall just under it as well as the
+  apron pool, so its light starts at the wall base instead of floating a metre out. Same batch, same program; the view
+  only picks the plane's pitch per surface. Keep wall pools short and dim (B9-2: the core half a metre under the lens,
+  at most 0.8 m along, 0.1 to 0.12 of the group). A wash the height of the wall read as a lit egg in the blind review,
+  on a narrow pier between two roller doors as a white strip, and centred a metre down as a disc floating free of the
+  lamp.
+- A sign that must read from across a square or a road wants dark plaques with light lettering (cream `#f3ead6` or amber
+  on navy `#1d2a36`): a light plaque glows as a white slab at night even at half alpha. Size lettering for its distance:
+  the plaza pediment's name is 0.6 m high, the gas pylon's prices 0.5 m. A shop's box sign stands on its canopy's front
+  edge; on the facade band above a 1.5 m canopy, the canopy edge hid the lettering's lower third from the square.
 - The city's hemisphere light has a brown ground colour (`#8f7e68` in main.js), which turns any face pointing down
   khaki: a white canopy underside rendered at about RGB 126,109,85. Shell boxes ride the city batch and its material,
   so soffits that must read light (the gas canopy, the motel walkway, ceilings) are `cover` detail linings. The detail
@@ -161,7 +168,7 @@ doors, the J pages and the save). The plan and the contracts are in [B9_BUILDING
 ## For R7 (city scale, 0.4)
 
 The kit builds at real dimensions from B9-2 on. The storefront row: a 5.0 m retail floor (floor to floor), a 3.6 m
-upper storey, a 3.9 m shop ceiling, shop glazing from a 0.45 m stall riser to a 3.2 m head, 1.1 × 2.45 m glass doors,
+upper storey, a 3.9 m shop ceiling, shop glazing from a 0.45 m stall riser to a 3.2 m head, 1.1 × 2.2 m glass doors under a glazed transom,
 upper windows 1.2 × 1.55 m at a 0.9 m sill, the canopy underside at 3.85 m. Its default depth is 18 m (catalog lot
 29 × 19.8 m). What still holds the city at toy scale:
 
@@ -176,14 +183,16 @@ upper windows 1.2 × 1.55 m at a 0.9 m sill, the canopy underside at 3.85 m. Its
   sizes from local constants (`const [x0, x1, zb, zf, h] = [...]` in `generators.js`), not from the lot. A bigger lot
   needs generator parameters first. Per archetype:
   - Gas station: the store is 16 × 9 m (144 m²) and 4.2 m high; a real forecourt store is 200 to 300 m² and 4.5 to
-    5.5 m high. The 5.0 m canopy clearance and the 2.4 × 2.6 m sliding door are real. A real site is about 50 × 60 m
-    with 4 to 6 pump islands (the kit has 2).
+    5.5 m high. The 5.0 m canopy clearance, the 2.4 × 2.6 m sliding door and (from B9-2) the price pylon (4.4 × 5 m
+    panel, 10 m high) are real. A real site is about 50 × 60 m with 4 to 6 pump islands (the kit has 2).
   - Motel: 3.0 m storeys and 4 × 8 m rooms are real. The lot holds 12 rooms; real roadside motels have 20 to 40.
   - Parking garage: 3.2 m between decks and 2.6 m stalls are real, but 30 × 30 m is one bay and a ramp; a real
     garage is 35 × 60 m or more (two 17 m bays).
   - Lock-ups (3.4 m units, 7.5 m deep, 2.7 × 2.55 m doors), the garage warehouse (16 × 15 m, 6 m high, 5.4 × 4.2 m door)
     and Wren Flat (3.2 m storeys, 5.4 × 2.5 m garage door) are already real sizes.
-- B9-3 to B9-9 wait for R7's plan (`docs/research/R7_CITY_SCALE.md`).
+- R7's plan landed in 739f80b (`docs/research/R7_CITY_SCALE.md`): R7-3 resizes these archetypes and adds the new
+  families, R7-6 turns `SITES` and the plaza units into slot requests and podium bays. B9-3 to B9-9 wait until the
+  coordinator folds them into R7-3 and R7-6; the storefront row's `depth` and `units` already take R7's 15 to 21 m bays.
 
 ## Open items
 

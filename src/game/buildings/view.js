@@ -164,9 +164,12 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     pool: poolMaterial(),
   };
 
-  // One atlas for every sign in the city, painted once at boot.
+  // One atlas for every sign in the city, painted once at boot. 2048 wide: the city's 49 faces need about 0.93 Mpx at
+  // 96 px/m (B9-2), and a 1024-wide shelf clamped the longest names (squeezed lettering). If the city outgrows it, the
+  // kit lowers the density rather than leaving a panel blank.
   const allSigns = sites.flatMap(site => site.signs);
-  const atlas = layoutAtlas(allSigns, { width: 1024, maxHeight: 1024 });
+  const atlas = layoutAtlas(allSigns, { width: 2048, maxHeight: 1024 });
+  if (atlas.pixelsPerMetre < 96) console.warn(`[buildings] sign atlas full: ${atlas.pixelsPerMetre.toFixed(0)} px/m, ${atlas.overflow.length} faces left out`);
   const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(atlas.width, atlas.height)
     : Object.assign(document.createElement('canvas'), { width: atlas.width, height: atlas.height });
   paintAtlas(canvas.getContext('2d'), atlas);
