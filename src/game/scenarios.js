@@ -10,7 +10,8 @@ const length = (value, min, max) => {
 };
 
 export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
-  const { x, z } = city.blocks.find(block => block.plaza);
+  // R7-5: the real city has no plaza; fixtures are placed round the player's start.
+  const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
   const ground = city.grid.curb;
   const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
   const fixtureIds = new Set();

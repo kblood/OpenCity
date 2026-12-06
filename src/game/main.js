@@ -3,6 +3,7 @@ import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
+import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
@@ -81,11 +82,17 @@ async function start() {
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
-  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
-  const buildingsOn = params.get('buildings') !== 'off';
+  // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, water, transit, missions,
+  // activities, animals and the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7 port them.
+  const real = params.get('world') === 'real';
+  const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off' })
+    : generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  const buildingsOn = params.get('buildings') !== 'off' && !real;
   if (buildingsOn) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
-  reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
-  reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
+  if (!real) {
+    reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
+    reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
+  }
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
@@ -766,7 +773,7 @@ async function start() {
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
     // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
-    if (params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+    if (!real && params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
       parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
       aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
       hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
@@ -790,7 +797,7 @@ async function start() {
     );
     moneyHUD = createMoneyHUD(elements.game);
     const sceneCount = scene.children.length;
-    economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
+    if (!real) economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook, clock: timeWeather });
     // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
@@ -800,7 +807,7 @@ async function start() {
         facades: cityView.facades });
       buildings.setQuality(QUALITY_NAMES[level], settings.distance);
     }
-    businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+    if (!real) businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
@@ -831,7 +838,7 @@ async function start() {
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
-    missions = mountMissions({
+    if (!real) missions = mountMissions({
       parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
@@ -839,12 +846,12 @@ async function start() {
       sideJobActive: () => activities?.active,
       appearance: playerLook,
     });
-    activities = mountActivities({
+    if (!real) activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
-    transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+    if (!real) transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
       message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
     navigationHud.glyphs(false);
     gamepad = createGamepad({
@@ -870,9 +877,9 @@ async function start() {
     await timeWeather.prewarm(renderer, camera);
     await water?.prewarm();
     await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal);
-    economy.publishLocations();
+    economy?.publishLocations();
     buildings?.publishLocations();
-    businesses.publishLocations();
+    businesses?.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
     // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
@@ -912,11 +919,11 @@ async function start() {
         place: options => animals.place(options), clear: options => animals.clear(options),
         birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [], perchCat: key => animals.perchCat(key),
         floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
-      scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
+      if (transit) scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
       // R7-4: facade atlas and tier state (null with ?facades=off)
       scenarios.api.facades = cityView.facades && { stats: () => cityView.facades.stats(), ready: () => cityView.facadesReady };
-      scenarios.api.activities = () => ({ ...activities.inspect(), courses,
+      if (activities) scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment
       scenarios.api.holdStill = on => pauseGameplay(Boolean(on), false);
@@ -1013,10 +1020,10 @@ async function start() {
         on: host.on,
         world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped, trafficProbe: life.trafficProbe },
-        economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        economy: economy && { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
-        missions: missions.inspect,
+        missions: missions?.inspect,
         animals: () => animals?.debug(),
         // C15: the water debug API; `programs` names every linked program (the smoke reports any that link in play)
         water: water && { inspect: water.inspect, world: water.world,

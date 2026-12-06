@@ -134,8 +134,10 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, fa
   const extent = new THREE.Vector3();
   for (const block of chunk.blocks) {
     const { x, z, row, column, district } = block;
-    bounds.expandByPoint(extent.set(x - pitch / 2, 0, z - pitch / 2));
-    bounds.expandByPoint(extent.set(x + pitch / 2, 1, z + pitch / 2));
+    // R7-5: a real-scale block carries its own slab rectangle (`extent`) and its paint; it has no 48 m pitch to mark out.
+    const [ex0, ez0, ex1, ez1] = block.extent ?? [x - pitch / 2, z - pitch / 2, x + pitch / 2, z + pitch / 2];
+    bounds.expandByPoint(extent.set(ex0, 0, ez0));
+    bounds.expandByPoint(extent.set(ex1, 1, ez1));
     const island = pitch - roadWidth;
     const pavement = DISTRICTS[district]?.pavement ?? CONCRETE;
     // C15: blocks with water keep their top slab around the hole (water/layout.js)
@@ -144,13 +146,15 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, fa
     } else masses.push(box(x, curb / 2, z, island, curb, island, pavement));
     const west = x - pitch / 2;
     const north = z - pitch / 2;
-    createMarkings(markings, west, north, 1, 0, city.grid);
-    createMarkings(markings, west, north, 0, 1, city.grid);
-    if (north + pitch === (city.roadCoordinates?.z ?? city.coordinates).at(-1)) {
-      createMarkings(markings, west, north + pitch, 1, 0, city.grid);
-    }
-    if (west + pitch === (city.roadCoordinates?.x ?? city.coordinates).at(-1)) {
-      createMarkings(markings, west + pitch, north, 0, 1, city.grid);
+    if (!block.real) {
+      createMarkings(markings, west, north, 1, 0, city.grid);
+      createMarkings(markings, west, north, 0, 1, city.grid);
+      if (north + pitch === (city.roadCoordinates?.z ?? city.coordinates).at(-1)) {
+        createMarkings(markings, west, north + pitch, 1, 0, city.grid);
+      }
+      if (west + pitch === (city.roadCoordinates?.x ?? city.coordinates).at(-1)) {
+        createMarkings(markings, west + pitch, north, 0, 1, city.grid);
+      }
     }
 
     for (const building of block.buildings) {
@@ -307,8 +311,9 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   const { minX, maxX, minZ, maxZ } = city.roadBounds ?? {
     minX: -city.cityEdge, maxX: city.cityEdge, minZ: -city.cityEdge, maxZ: city.cityEdge,
   };
+  // R7-5: the real city's roads are one rectangle per street (kerb to kerb), not one plane over the whole grid.
   buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt,
-    cut(minX, minZ, maxX, maxZ).map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPHALT)));
+    (city.roadSurfaces ?? [[minX, minZ, maxX, maxZ]]).flatMap(rect => cut(...rect)).map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPHALT)));
   if (city.highway && !city.water) {
     const waterWidth = city.cityEdge - maxX;
     buildBatch(root, 'Brindle Basin', geometries.plane, materials.city, [

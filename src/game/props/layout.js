@@ -1,5 +1,6 @@
 // Where the street furniture stands. Pure and deterministic (city seed in, the same list out), so the view, the physics layout and the
 // tests agree. Every prop sits on a block's sidewalk ring; `yaw` turns the prop's local +Z towards the road.
+import { realSignalPoles, realStreetProps } from '../city/real-props.js';
 const hash = (...values) => {
   let h = 2166136261;
   for (const value of values) h = Math.imul(h ^ (value | 0), 16777619) >>> 0;
@@ -72,6 +73,7 @@ const SIGNAL_DIRECTIONS = Object.freeze([[1, 0], [-1, 0], [0, 1], [0, -1]]);
 
 export function signalPoles(city) {
   if (signalCache.has(city)) return signalCache.get(city);
+  if (city.real) { const poles = realSignalPoles(city); signalCache.set(city, poles); return poles; }
   const { owner } = cityTiles(city);
   const control = city.grid.roadWidth / 2 + 0.6;
   const poles = [];
@@ -89,6 +91,7 @@ export function signalPoles(city) {
 
 export function streetProps(city) {
   if (cache.has(city)) return cache.get(city);
+  if (city.real) { const real = realStreetProps(city); cache.set(city, real); return real; }
   const { pitch, roadWidth, curb } = city.grid;
   const half = (pitch - roadWidth) / 2;
   const { tiles, owner } = cityTiles(city);
