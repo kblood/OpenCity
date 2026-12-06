@@ -479,6 +479,12 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return [...traffic.cars].filter(car => traffic.network.byId.get(car.edge).intersection === id).map(car => car.id);
     },
     remove(id) { testPatrols.delete(id); traffic.remove(id, 'scenario'); },
+    /** Removes the ambient traffic cars within `radius` metres of (x, z) (photographs that need an empty road); the ids. */
+    removeNear(x, z, radius) {
+      const ids = [...traffic.cars].filter(car => Math.hypot(car.pose.x - x, car.pose.z - z) < radius).map(car => car.id);
+      for (const id of ids) traffic.remove(id, 'scenario');
+      return ids;
+    },
     // Force and inspect ambient incidents. `near` is [x, z], [x, y, z] or { x, z }.
     crime: {
       trigger(type, { seed, near, variant } = {}) {

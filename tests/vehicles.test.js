@@ -146,12 +146,13 @@ test('pristine full-detail cars batch opaque parts and restore the shared origin
     assert.equal(wheelMesh.instanceMatrix.version, uploaded[meshes.indexOf(wheelMesh)][0] + 1);
     assert.deepEqual(uploads().map(([, paint]) => paint), uploaded.map(([, paint]) => paint));
     const { root, setBatched } = cars[0];
-    assert.equal(root.getObjectByName('Body').layers.mask, 0);
+    // Frozen leaves drawn by a batch leave the scene graph while batched (no per-frame traversal); live ones stay, hidden.
+    assert.equal(root.getObjectByName('Body'), undefined);
     for (const name of ['Lamp_Head_L', 'Sign', 'Caster', 'Receiver']) {
       assert.equal(root.getObjectByName(name).layers.mask, 1);
     }
     // Both panes (one mirrored) hide behind a single merged transparent mesh that keeps the shared material.
-    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name).layers.mask, 0);
+    for (const name of ['Glass_Door', 'Glass_Mirror']) assert.equal(root.getObjectByName(name), undefined);
     const panes = root.children.filter(node => node.name === 'Vehicle glass');
     assert.equal(panes.length, 1);
     assert.equal(panes[0].material, glass);

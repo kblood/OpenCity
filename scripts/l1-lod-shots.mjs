@@ -135,10 +135,14 @@ try {
       const place = async d => {
         // Camera at eye height d metres down the road, the player (LOD observer) 2.5 m to its side, out of frame.
         await page.evaluate((tx, ty, tz, d) => {
+          // An empty stretch of road between the camera and the subject (traffic would drive through the photograph).
+          for (let s = 0; s <= d + 30; s += 30) window.__opencityTest.clearTraffic?.(tx, tz + s, 40);
           window.__opencity.player.teleport({ position: [tx - 2.5, ty + 0.05, tz + d], yaw: Math.PI });
           window.__opencityTest.lookAt([tx, ty + 1.65, tz + d], [tx, ty + 0.95, tz]);
         }, tx, ty, tz, d);
         await frames(40, 1600);
+        await page.evaluate((tx, tz, d) => { for (let s = 0; s <= d + 30; s += 30) window.__opencityTest.clearTraffic?.(tx, tz + s, 40); }, tx, tz, d);
+        await frames(3);
       };
       for (const d of distances) {
         await place(d);

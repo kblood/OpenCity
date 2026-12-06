@@ -515,6 +515,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       person: hooks.readPerson,
       // L1: far cars and people as impostors (baked looks, instances, draws, atlas bytes); null on a build without them.
       lod: () => ({ cars: vehicles.impostors ?? null, people: hooks.farPeople?.() ?? null }),
+      clearTraffic: (x, z, radius) => lifeTest.removeNear(x, z, radius),
       meleeTargets: hooks.placePeople,
       pedestrians: () => combat.stats().pedestrians,
       effects,
