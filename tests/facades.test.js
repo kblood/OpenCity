@@ -5,7 +5,8 @@ import test from 'node:test';
 import { Scene } from 'three';
 import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { createCityView } from '../src/game/city/view.js';
-import { downtownFacade, facadesEnabled, houseFacade, shedFacade } from '../src/game/city/facades.js';
+import { downtownFacade, facadesEnabled, houseFacade, shedFacade, structureFacade } from '../src/game/city/facades.js';
+import { reserveBusinessLots } from '../src/game/business/lots.js';
 import { kitSite } from '../src/vendor/extensions/facades/kit.js';
 import { buildSite, createNamer, seeded } from '../src/vendor/extensions/buildings/index.js';
 
@@ -70,4 +71,21 @@ test('real-size sites (R7-3) take the kit facade on their wall boxes and room-fa
   const mapped = kitSite(site);
   assert.ok(mapped.boxes.some(Boolean), 'wall boxes mapped');
   assert.ok(mapped.panes.some(Boolean), 'upper-floor flats get interior-mapped panes');
+});
+
+test('business lot shells take textured walls and a coped membrane roof; their fittings stay plain', () => {
+  const city = generateCity({ expanded: true });
+  const { lots } = reserveBusinessLots(city);
+  assert.ok(lots.length > 0, 'the streamed city has business lots');
+  const parts = lots.flatMap(lot => lot.structures);
+  const walls = parts.filter(part => part.shell === 'wall');
+  const roofs = parts.filter(part => part.shell === 'roof');
+  assert.ok(walls.length >= lots.length * 4 && roofs.length === lots.length);
+  for (const wall of walls) {
+    const spec = structureFacade(wall);
+    assert.equal(spec.scheme, 'none');
+    assert.ok(['stucco', 'concrete'].includes(spec.layer));
+  }
+  for (const roof of roofs) assert.equal(structureFacade(roof).scheme, 'coping');
+  assert.ok(parts.filter(part => !part.shell).every(part => structureFacade(part) === null), 'counters, shelves and pumps stay plain');
 });

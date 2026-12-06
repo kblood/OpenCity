@@ -106,5 +106,8 @@ try {
 await writeFile(resolve(out, 'player.json'), JSON.stringify(report, null, 2) + '\n');
 console.log('wrote', out);
 if (report.runs.some(run => run.errors.length)) process.exitCode = 1;
+// Chrome's helper processes outlive browser.close() by a moment. As a farm job's last step, leave them time to go before
+// the runner deletes the job's temp dir (their profile): a locked file there once orphaned the whole job.
+await new Promise(done => setTimeout(done, 5_000));
 // A farm step must end: if a leftover handle (a preview socket, a Chrome pipe) keeps Node alive, leave after 10 s.
 setTimeout(() => process.exit(), 10_000).unref();

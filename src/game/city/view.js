@@ -184,6 +184,7 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, fa
     }
     for (const prop of block.props ?? []) {
       if (prop.shape === 'disc') ponds.push({ yaw: 0, pitch: 0, ...prop });
+      else if (facades && prop.door) continue; // R7-4: the facade shader draws the shed's roll-up doors
       else if (prop.height <= 0.08 && !prop.pitch && !prop.yaw) {
         markings.push(plane(prop.x, prop.y + prop.height / 2, prop.z, prop.width, prop.depth, prop.color));
       } else masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop, district) });
