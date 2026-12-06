@@ -230,11 +230,6 @@ function crosswalks(link, info, out) {
 
 // --- the city ---------------------------------------------------------------------------------------------------------
 
-const rectIn = (rect, tile) => {
-  const cx = (rect[0] + rect[2]) / 2, cz = (rect[1] + rect[3]) / 2;
-  return [tileIndex(cx), tileIndex(cz), tile];
-};
-
 /**
  * Builds the real-scale core. Returns a city the view, physics, traffic and world adapter read like the legacy one:
  * `tiles` (192 m, each with `blocks` and `structures`), `laneGraph`, `spawns`, `cityEdge`, and the real extras
