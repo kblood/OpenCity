@@ -18,8 +18,9 @@ No layout, logo, name or presentation is copied from a game. Every name on a sig
   distance on HIGH and MEDIUM. Neon glows only when it is dark.
 - **Night.** Interiors glow warm and white through the glass. Canopies and garages use cool white downlights.
   Unlit windows stay dark. The building is never brighter than the street.
-- **Scale.** A storey is 3.0 to 3.2 m. Doors are 2.1 to 2.3 m. A garage door is 2.5 m tall and 5.4 m wide, with room
-  for two cars side by side. People and cars must look right beside every door.
+- **Scale.** Real-world sizes (the user's hyper-realism direction, 2026-12-06): a retail ground floor is 4.5 to 6 m
+  floor to floor, an upper or residential storey 3 to 4 m. Doors are 2.1 to 2.3 m. A garage door is 2.5 m tall and
+  5.4 m wide, with room for two cars side by side. People and cars must look right beside every door.
 
 ## Per type
 

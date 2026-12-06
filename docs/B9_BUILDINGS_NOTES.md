@@ -196,6 +196,20 @@ upper windows 1.2 × 1.55 m at a 0.9 m sill, the canopy underside at 3.85 m. Its
 
 ## Open items
 
+- B9-2 blind review round 6 passed with notes (`docs/evidence/b9/REVIEW-B9-2.md`). Polish for a later pass, none
+  below 4:
+  - Fine shadow acne on the eyebrow fascias and soffit band (HIGH and MEDIUM by day).
+  - The dark-red stock box on the market's back wall has no visible mount.
+  - The navy and brown sign panels go near-black at night, though the letters stay legible.
+  - LATCH & LEAD's panel is small.
+  - The barber's price board is cut by a mullion when seen through the window.
+  - The parking entry shows a slight lip at the deck edge.
+  - The gas store's night glow is weak.
+  - The outfitter's mirrors can read as dark glass doors.
+  - The barber chair is blocky.
+  - The armory reads as gallery-like from the street.
+  - The stucco is close to pure white.
+  - The armory's OPEN placard shows red letters while unlit.
 - Cinder Lock-ups are now a row of four one-car units (unit 1 nearest the warehouse is at world x about −133.6). Two-car
   units are a kit option (`slotsPerUnit: 2`) for later rows.
 - The B9 player smoke runs with `ambient=off` (no traffic or pedestrians), so a car does not block the bays mid-run.
