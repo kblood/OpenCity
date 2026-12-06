@@ -61,9 +61,16 @@ test('street props, parked cars, course gates, spawns and shops keep off the sit
   for (const { anchor: [x, , z] } of [...parkedCars(city, PARKED_SLOT_POOL), ...districtParking(city, PARKED_SLOT_POOL)]) {
     for (const site of sites) assert.ok(!inside(grow(site.bounds, 4), x, z), `parked car in front of ${site.id}`);
   }
-  const marks = points([activityCourses(city), city.spawns, economyLocations(city)]);
+  // The plaza row is built round the kiosks it replaces: their origins are its counters and fitting spots.
+  const { store, armory, outfitter, barber, ...locations } = economyLocations(city);
+  const marks = points([activityCourses(city), city.spawns, locations]);
   assert.ok(marks.length > 100);
   for (const [x, z] of marks) for (const site of sites) assert.ok(!inside(grow(site.bounds, 1), x, z), `${x},${z} inside ${site.id}`);
+  const row = sites.find(site => site.id === 'plaza-row');
+  for (const [x, , z] of [store, armory, outfitter, barber]) {
+    assert.ok(inside(row.bounds, x, z), `${x},${z} is a plaza-row unit`);
+    for (const site of sites) if (site !== row) assert.ok(!inside(grow(site.bounds, 1), x, z), `${x},${z} inside ${site.id}`);
+  }
 });
 
 test('shells become tile structures (one batch) and colliders, in the tile that holds them', () => {
@@ -111,4 +118,43 @@ test('the C15 waterfront hook turns the water edge of a site with its lot', () =
   const [normal] = waterfrontSites(city, SITES.map(site => site.id === 'wren-garage' ? { ...site, waterfront: '-z' } : site)).map(site => site.normal);
   // Wren Flat's lot turns +z (its street side) to -x, so its back (-z) faces +x.
   assert.ok(Math.abs(normal[0] - 1) < 1e-9 && Math.abs(normal[1]) < 1e-9, JSON.stringify(normal));
+});
+
+test('the plaza row takes over the four kiosks round their economy origins', async () => {
+  const { fittingRooms } = await import('../src/game/economy/locations.js');
+  const { cityBirdSites } = await import('../src/game/animals/sites.js');
+  const { city, sites } = built();
+  const row = sites.find(site => site.id === 'plaza-row');
+  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'outfitter', 'store']);
+  const at = economyLocations(city);
+  const solid = city.tiles.flatMap(tile => tile.structures).filter(s => s.solid && s.b9 && !s.pitch);
+  const blocked = (x0, x1, z0, z1) => solid.filter(s => s.x + s.width / 2 > x0 && s.x - s.width / 2 < x1 && s.z + s.depth / 2 > z0
+    && s.z - s.depth / 2 < z1 && s.y - s.height / 2 < 2.1 && s.y + s.height / 2 > 0.25);
+  for (const id of ['store', 'armory', 'outfitter', 'barber']) {
+    const door = row.doors.find(d => d.id === `plaza-row:${id}-door`);
+    assert.ok(Math.abs(door.at[0] - at[id][0]) < 1e-3, `${id} door on its origin's x (C8's smoke walks straight in)`);
+    assert.ok(door.at[2] < at[id][2] - 2 && door.lock === 'hours', `${id} door in front of its origin`);
+    assert.ok(row.businesses.some(slot => slot.kiosk === id), `${id} slot names its kiosk`);
+    // From the canopy to the origin the way is clear.
+    assert.deepEqual(blocked(at[id][0] - 0.45, at[id][0] + 0.45, door.at[2] - 1.5, at[id][2] - 0.4), [], `${id} walk-in`);
+  }
+  assert.equal(row.businesses.find(slot => slot.kiosk === 'armory').hours.open, 9);
+  // The economy's counter hit zones (economy/shops.js) and C16's walk-in areas hold no solid part.
+  const [sx, , sz] = at.store, [ax, , az] = at.armory;
+  // The market counter stands on the origin (front face 0.35 m short of it), the zone's last few cm run into it.
+  assert.deepEqual(blocked(sx - 2.18, sx + 2.18, sz - 1.95, sz - 0.4), [], 'market counter zone');
+  assert.deepEqual(blocked(ax - 2.95, ax + 2.95, az - 2.35, az + 0.63), [], 'armory counter zone');
+  for (const id of ['outfitter', 'barber']) {
+    const [x, , z] = at[id], room = fittingRooms[id];
+    assert.deepEqual(blocked(x - room.halfWidth, x + room.halfWidth, z + room.from, z + room.to), [], `${id} walk-in area`);
+    // The mirror camera clips everything 1.62 m past the origin: nothing of the row stands between that plane and the spot.
+    const between = [...row.boxes, ...row.details].filter(b => !b.cover && b.at[1] > 0.25 && b.at[1] < 3.6 && Math.abs(b.at[0] - x) < room.halfWidth
+      && b.at[2] - b.size[2] / 2 < z + 1.62 && b.at[2] + b.size[2] / 2 > z + room.spot[2]);
+    assert.deepEqual(between, [], `${id}: nothing between the mirror and the spot`);
+  }
+  // The plaza pigeons keep off the row.
+  for (const flock of cityBirdSites(city).filter(site => site.key.startsWith('pigeon:plaza'))) {
+    const { min, max } = flock.area;
+    assert.ok(!overlaps({ min, max }, row.bounds), `${flock.key} inside the row`);
+  }
 });

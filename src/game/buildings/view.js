@@ -2,7 +2,9 @@
 // Per site (one group, streamed by distance):
 //   - interior details (one instanced draw, cut at the tier's detail radius; covered floors and wall linings sort first
 //     and stay drawn past it, so an opening keeps reading as a room). Details are lit as indoors: direct light is
-//     scaled down, so a floor under a slab looks the same on a tier without shadow maps as on one with them;
+//     scaled down, so a floor under a slab looks the same on a tier without shadow maps as on one with them. A detail
+//     inside a cell that names a light group also takes a fill from that group at night (its level times darkness, in
+//     the shader), so a lit shop seen through clear glass shows its stock;
 //   - lit panels and glass (one draw each). Per-instance light levels live in an instanced attribute, so a light group
 //     changes one attribute range and never a material or a program;
 //   - signs (one draw from a city-wide atlas);
@@ -48,9 +50,18 @@ function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false, 
  * its ground colour: under a roof that light is bounce off a lit floor, and the city's brown ground tint would turn a
  * white ceiling into wood.
  */
-function indoorMaterial(options, direct = 0.22) {
+function indoorMaterial(options, direct = 0.22, fill = 0.42) {
   const material = new THREE.MeshStandardMaterial(options);
+  const dark = { value: 0 };
+  material.userData.dark = dark;
   material.onBeforeCompile = shader => {
+    shader.uniforms.uDark = dark;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aLevel;\nvarying float vFill;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFill = aLevel;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFill;\nuniform float uDark;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vFill * uDark * ${fill.toFixed(2)};`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
 reflectedLight.directDiffuse *= ${direct.toFixed(2)};
 reflectedLight.directSpecular *= ${direct.toFixed(2)};
@@ -63,7 +74,7 @@ for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
 }
 #endif`);
   };
-  material.customProgramCacheKey = () => `b9-indoor-${direct}-soffit`;
+  material.customProgramCacheKey = () => `b9-indoor-${direct}-soffit-fill-${fill}`;
   return material;
 }
 
@@ -174,14 +185,23 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
     list.push({ mesh, index, share: item.level ?? 1 });
   });
 
+  // The light group of the lit cell a point stands in (cells carry the lot's yaw), for the details' night fill.
+  const cellLight = (cells, [x, y, z]) => cells.find(cell => {
+    const c = Math.cos(cell.yaw ?? 0), s = Math.sin(cell.yaw ?? 0), dx = x - cell.center[0], dz = z - cell.center[2];
+    return Math.abs(dx * c - dz * s) <= cell.size[0] / 2 + 0.05 && Math.abs(dx * s + dz * c) <= cell.size[2] / 2 + 0.05
+      && Math.abs(y - cell.center[1]) <= cell.size[1] / 2 + 0.05;
+  })?.light ?? null;
+
   const views = sites.map(site => {
     const group = new THREE.Group();
     group.name = `B9 ${site.id}`;
     // Covered floors and linings first: past the detail radius the batch draws only those.
-    const sorted = [...site.details.filter(item => item.cover), ...site.details.filter(item => !item.cover)];
+    const lit = (site.cells ?? []).filter(cell => cell.light);
+    const sorted = [...site.details.filter(item => item.cover), ...site.details.filter(item => !item.cover)]
+      .map(item => ({ ...item, light: lit.length ? cellLight(lit, item.at) : null, level: 1 }));
     const covered = site.details.filter(item => item.cover).length;
-    const detail = instanced(box, materials.detail, sorted, `${site.id} details`, { cast: false });
-    const lit = instanced(box, materials.lit, site.lit, `${site.id} lit`, { level: true });
+    const detail = instanced(box, materials.detail, sorted, `${site.id} details`, { cast: false, level: true });
+    const panels = instanced(box, materials.lit, site.lit, `${site.id} lit`, { level: true });
     const glass = instanced(box, materials.glass, site.glass, `${site.id} glass`, { level: true });
     // Signs: a plane on the sign's street face, its atlas rectangle per instance.
     const faces = site.signs.map(sign => {
@@ -202,15 +222,16 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       pitch: pool.surface === 'wall' ? 0 : pool.surface === 'ceiling' ? Math.PI / 2 : -Math.PI / 2 }));
     const pools = instanced(plane, materials.pool, discs, `${site.id} pools`, { level: true });
     if (pools) pools.receiveShadow = false;
-    for (const mesh of [detail, lit, glass, signs, pools]) if (mesh) group.add(mesh);
-    if (lit) bind(lit, site.lit);
+    for (const mesh of [detail, panels, glass, signs, pools]) if (mesh) group.add(mesh);
+    if (detail) bind(detail, sorted);
+    if (panels) bind(panels, site.lit);
     if (glass) bind(glass, site.glass);
     if (signs) bind(signs, faces);
     if (pools) bind(pools, discs);
     // Unlit signs still read by day: their level floor is 0 and the map carries the colour; lit ones glow at night.
     root.add(group);
     const [minX, minZ] = site.bounds.min, [maxX, maxZ] = site.bounds.max;
-    return { site, group, detail, covered, lit, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
+    return { site, group, detail, covered, lit: panels, glass, signs, pools, bounds: { minX, minZ, maxX, maxZ }, height: site.height };
   });
 
   // Doors: three global batches (slatted rollers, glass sliders, solid leaves). Each leaf is an instance; matrices are
@@ -318,6 +339,8 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
         dirtyLevels.add(mesh);
       }
     },
+    /** Darkness (0 day … 1 night) for the interiors' night fill: one uniform, no upload. */
+    setDark(dark) { materials.detail.userData.dark.value = dark; },
     setDoor(id, openness) {
       for (const i of doorIndex.get(id) ?? []) {
         placeLeaf(i, openness);

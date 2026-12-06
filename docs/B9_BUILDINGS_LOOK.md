@@ -1,9 +1,9 @@
 # B9 buildings: look target and rubric
 
-This is the visual target for the B9-1 shells. The fixed-camera shots in `docs/evidence/b9/` are judged against it.
+This is the visual target for the B9 shells (B9-1, and the plaza storefront row from B9-2). The fixed-camera shots in `docs/evidence/b9/` are judged against it.
 It describes the type and what must read at each distance, and its references are real-world places (plan §1.2).
 No layout, logo, name or presentation is copied from a game. Every name on a sign comes from the kit's word lists
-(`extensions/buildings/names.js`) and passes its deny-list.
+(`extensions/buildings/names.js`) and passes its deny-list; the plaza shops keep the names C8 and B10 gave them.
 
 ## Shared language (Alderbank and Cinderworks, T3 to T4)
 
@@ -30,6 +30,7 @@ No layout, logo, name or presentation is copied from a game. Every name on a sig
 | **Warehouse garage** | A tall single volume with one large roller door, a clerestory band and a flat roof. | One aisle with bays on both sides. Tiers open more bays. | Light-industrial bays in Cinderworks; Florida tilt-up warehouses |
 | **Gas station** | A flat pump canopy on slim columns with a coloured fascia band. Behind it, a low kiosk store with a glass front and a box sign, plus a price pylon. | Pump islands with bollards. The store's glass front shows shelves and a till. The sliding doors open during trading hours. | Sun Belt gas station with convenience store (plan §1.2) |
 | **Motel** | A two-storey L or U shape with exterior walkways and rails. A pool sits in the court, and an angled neon pylon at the street carries the name and VACANCY. | Numbered room doors and a breeze-block screen. The office has a desk. The rented room has a bed. | MiMo motels on Biscayne Boulevard (Miami Modern) |
+| **Storefront row** (B9-2, plaza) | A two-storey streamline commercial block with a stepped name pediment, horizontal speed bands, and an eyebrow canopy along the street. One box sign per shop sits over the canopy. Pilasters mark the units. | Each shop has its own glass front and door. Inside, a lit ceiling and the shop's own fit-out: the market has a counter and till, back shelves and a fridge wall; the armory has a glass case counter and a gun rack; the outfitter has a mirror wall, cubicles and rails; the barber has mirror stations and chairs on a checker floor. | Miami Beach and Lincoln Road streamline retail blocks; strip-mall storefronts on US-1 |
 | **Parking garage** | A four-level concrete deck with open spandrels showing the floors, ramps, a stair core with roof access, and a sign. | Columns and painted bay lines, a ramp slope you can drive, and a parapet at the roof. | Downtown split-level garages; Miami 21 liner rule (later) |
 
 ## Rubric (1 to 5; a pass is 4 or more on every item, and anything below 3 blocks)

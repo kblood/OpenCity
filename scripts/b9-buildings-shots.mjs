@@ -31,7 +31,10 @@ export const CAMERAS = {
   'wren-garage': { eye: [-53, 4.2, -47], target: [-33, 2.4, -33], stand: [-56, 0.2, -50] },
   // Just inside the roller door, looking to the back wall; the player waits outside on the driveway, out of shot.
   'wren-inside': { eye: [-37.6, 1.75, -36.1], target: [-26.8, 1.0, -36.1], stand: [-40.6, 0.2, -36.1] },
-  'cinder': { eye: [-108, 7, -133], target: [-120, 2.2, -156], stand: [-104, 0.2, -129] },
+  // Just north of the M1 metro deck (T1: z -148.2 to -139.8, underside 6.6 m, pillars at x -130 and -106 on z -144): low
+  // and pitched 3.5 degrees down, so the deck's far edge (28 degrees up) stays above the frame's top (26 degrees); the
+  // pillars fall outside the frame and the lots (fronts at z -151.8) fill it.
+  'cinder': { eye: [-119.5, 1.6, -138.8], target: [-119.5, 0.5, -156], stand: [-119.5, 0.2, -134] },
   'gas-station': { eye: [-137, 6, -51], target: [-168, 2.4, -73], stand: [-132, 0.2, -46] },
   'motel': { eye: [-186, 8, -3], target: [-216, 3.4, -25], stand: [-181, 0.2, 2] },
   'parking-garage': { eye: [101, 11, -40], target: [72, 5, -72], stand: [106, 0.2, -36] },
@@ -39,6 +42,16 @@ export const CAMERAS = {
   'motel-walk': { eye: [-220.8, 1.7, -10.6], target: [-221.4, 1.5, -30], stand: [-214, 0.2, -8] },
   // Under the canopy's street edge, down the lane between the pump islands to the store (columns out of frame).
   'gas-canopy': { eye: [-155.5, 1.7, -72], target: [-172, 1.6, -71], stand: [-154, 0.2, -66] },
+  // The ramp mouth from the street: lit soffit, kerb lamps, arrow and ENTER sign (past the mission marker at 82.3, -47.3).
+  'parking-entry': { eye: [84.5, 1.8, -49.5], target: [83, 2.4, -62], stand: [83.5, 0.2, -41] },
+  // B9-2's storefront row on the plaza's south half (fronts face -z, the square); the four walk-in shops from inside.
+  'plaza-wide': { eye: [19, 5, 9], target: [27, 3.4, 28], stand: [17, 0.2, 5] },
+  'plaza-front': { eye: [25.2, 2.1, 16.5], target: [25.2, 2.7, 27], stand: [25.2, 0.2, 12] },
+  'plaza-market': { eye: [24.4, 1.75, 26.3], target: [19.4, 1.2, 31.6], stand: [21, 0.2, 18] },
+  'plaza-armory': { eye: [32, 1.75, 26.3], target: [37, 1.2, 31.6], stand: [35.25, 0.2, 18] },
+  // Just inside the door, down the middle: the rail on the left, open shelving on the right, the mirrors ahead.
+  'plaza-outfitter': { eye: [13.0, 1.7, 26.1], target: [13.2, 1.25, 30.9], stand: [13.5, 0.2, 18] },
+  'plaza-barber': { eye: [25.6, 1.75, 26.3], target: [30.6, 1.3, 31.6], stand: [29, 0.2, 18] },
 };
 const cameras = options.cameras ? options.cameras.split(',') : Object.keys(CAMERAS);
 for (const name of cameras) assert.ok(CAMERAS[name], 'Unknown camera ' + name);

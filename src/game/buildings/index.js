@@ -438,7 +438,9 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
     if (lastHour == null || Math.floor(hour) !== Math.floor(lastHour)) property.step();
     lastHour = hour;
     const at = vehicles.target;
-    runtime.frame({ hour, dark: timeWeather?.dark ?? 0, viewer: [at.x, at.y, at.z], vehicle: vehicles.driving });
+    const dark = timeWeather?.dark ?? 0;
+    runtime.frame({ hour, dark, viewer: [at.x, at.y, at.z], vehicle: vehicles.driving });
+    view.setDark(dark);
     doorsMoved = false;
     runtime.step(dt);
     registry.step(clock);

@@ -30,7 +30,9 @@ const report = { steps: [], errors: [], shots: [], tiers: [], passed: false };
 
 // World points (seed 1704, expanded city). The Wren Flat garage door faces -x; its cars stand nose out (yaw -PI/2).
 const WREN = { id: 'wren-garage', door: 'wren-garage:garage-door', cell: 'wren-garage:garage', doorX: -38.275, centreZ: -36, entry: [-41.275, 0.16, -36] };
-const EAST = Math.PI / 2, WEST = -Math.PI / 2;
+const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0, NORTH = Math.PI;
+// B9-2 plaza row: shop fronts (door plane) at z 25.6 facing -z, each door on its economy origin's x; `inside` is 1.6 m in.
+const PLAZA = { doors: { store: 21, armory: 35.25, outfitter: 13.5, barber: 29 }, front: 25.6, inside: 27.2 };
 
 let server, browser, page;
 const wait = (fn, timeout = 20_000, ...args) => page.waitForFunction(fn, { timeout, polling: 50 }, ...args);
@@ -390,7 +392,38 @@ async function flow() {
   await delay(400);
   step('in-shop', { door: await door('heron-fuel:store-door'), inside: (await b9()).inside });
   await shot('14-fuel-shop');
+
+  // 11. B9-2: walk into each plaza shop from the square with W, to the counter or fitting spot.
+  for (const [i, id] of Object.keys(PLAZA.doors).entries()) {
+    await walkInto(id);
+    await shot(`${15 + i}-plaza-${id}`);
+  }
+  // 12. The armory shuts at 21 while the player is inside: its door still lets them out, then stays shut from the square.
+  await test(() => window.__opencityTest.setEnvironment({ hour: 22, weather: 'clear' }));
+  await settle();
+  await teleport([PLAZA.doors.armory, 0.2, PLAZA.inside + 0.4], NORTH);
+  await settle();
+  await page.keyboard.down('KeyW');
+  try { await wait(z => window.__opencityTest.player().position[2] < z, 8000, PLAZA.front - 1.6); } finally { await page.keyboard.up('KeyW'); }
+  step('armory-left-after-hours', { door: await door('plaza-row:armory-door') });
+  await walkInto('armory', { expect: false });
   await page.close();
+}
+
+/** Walks from the square through a plaza-row shop door with W; `expect: false` checks the door holds instead. */
+async function walkInto(id, { expect = true } = {}) {
+  await teleport([PLAZA.doors[id], 0.2, PLAZA.front - 4], SOUTH);
+  await settle();
+  await page.keyboard.down('KeyW');
+  try {
+    await wait(z => window.__opencityTest.player().position[2] > z, 8000, PLAZA.inside).catch(error => { if (expect) throw error; });
+  } finally { await page.keyboard.up('KeyW'); }
+  await delay(400);
+  const { inside } = await b9();
+  const at = (await me()).position;
+  step(`plaza-${id}${expect ? '' : '-shut'}`, { door: await door(`plaza-row:${id}-door`), inside, at });
+  assert.equal(JSON.stringify(inside ?? '').includes(`plaza-row:${id}`), expect, `${id}: inside ${JSON.stringify(inside)} at ${at}`);
+  if (!expect) assert.ok(at[2] < PLAZA.front, `${id}: through a shut door at ${at}`);
 }
 
 /** One walk into the garage per tier, at night (the lit garage and the signs), with the frame stats. */
@@ -412,6 +445,9 @@ async function tierPass(tier) {
   report.tiers.push({ tier, inside: state.inside, stats: state.stats, frame, errors: report.errors.slice(start) });
   step(`tier-${tier}`, { inside: state.inside, frame, structures: state.stats });
   assert.ok(JSON.stringify(state.inside ?? '').includes(WREN.cell), `${tier}: inside the garage`);
+  // B9-2: the plaza market trades all night; walk in from the square.
+  await walkInto('store');
+  await shot(`tier-${tier}-plaza-market`);
   await page.close();
 }
 
