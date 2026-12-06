@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>R6 bench (Rust wgpu + Rapier, WASM)</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:1280px;height:720px}</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script type="module">
+// Target D: the native Rust code compiled to wasm32. ?backend=webgl (default, same ANGLE path as three.js) or webgpu.
+import init, { create_bench } from './pkg/r6core.js';
+const params = new URLSearchParams(location.search);
+const reportUrl = params.get('report');
+const label = params.get('label') ?? 'wasm';
+const backend = params.get('backend') ?? 'webgl';
+const state = { label, phase: 'boot', done: false, results: null };
+window.__r6 = state;
+const post = body => reportUrl ? fetch(reportUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {}) : Promise.resolve();
+try {
+  await init();
+  const bench = await create_bench(document.getElementById('c'), backend, label, Number(params.get('seconds') ?? 60), Number(params.get('warm') ?? 3));
+  state.phase = 'running';
+  state.adapter = bench.adapter();
+  const frame = now => {
+    requestAnimationFrame(frame);
+    if (state.done) return;
+    const out = bench.frame(now);
+    if (!out) return;
+    for (const line of out.split('\n')) {
+      const event = JSON.parse(line);
+      if (event.event === 'done') { event.results.userAgent = navigator.userAgent; state.results = event.results; state.done = true; }
+      post(JSON.stringify(event));
+    }
+  };
+  requestAnimationFrame(frame);
+} catch (error) {
+  state.error = String(error?.stack ?? error);
+  post(JSON.stringify({ event: 'error', label, error: state.error }));
+}
+</script>
+</body>
+</html>

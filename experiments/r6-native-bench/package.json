@@ -1,0 +1,24 @@
+{
+  "name": "r6-native-bench",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "R6: browser vs Electron vs native Rust vs Rust/WASM on one OpenCity-shaped workload",
+  "scripts": {
+    "build:web": "node harness/build-web.mjs",
+    "build:native": "node harness/build-native.mjs",
+    "bench": "node harness/run-bench.mjs",
+    "report": "node harness/report.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "binaryen": "^132.0.0",
+    "electron": "45.6.1",
+    "esbuild": "0.28.2",
+    "puppeteer-core": "25.19.0"
+  }
+}

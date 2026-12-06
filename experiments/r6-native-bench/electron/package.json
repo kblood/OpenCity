@@ -1,0 +1,7 @@
+{
+  "name": "r6-electron-shell",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "main": "main.cjs"
+}

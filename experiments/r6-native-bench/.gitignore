@@ -1,0 +1,6 @@
+node_modules/
+web/dist/
+native/target/
+native/pkg/
+results/raw-logs/
+results/smoke/

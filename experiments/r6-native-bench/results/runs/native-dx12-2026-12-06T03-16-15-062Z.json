@@ -1,0 +1,113 @@
+{
+  "target": "native-dx12",
+  "kind": "native",
+  "machine": "AMD Ryzen 7 5700G with Radeon Graphics",
+  "date": "2026-12-06T03:16:14.904Z",
+  "seconds": 60,
+  "pageUrl": null,
+  "startup": {
+    "launchToFirstFrameMs": 1184.199951171875,
+    "bootMs": 1154.8
+  },
+  "page": {
+    "target": "Rust wgpu (dx12) + Rapier, native",
+    "renderer": "NVIDIA GeForce RTX 3080 Ti (Dx12, driver 32.0.15.8180 )",
+    "backend": "Dx12",
+    "label": "native-dx12",
+    "checksum": 86361.76411766,
+    "buildings": 2000,
+    "drawCalls": 350,
+    "bootMs": 1154.8,
+    "measuredWallS": 56.998,
+    "frames": 3417,
+    "steps": 3420,
+    "fps": 59.95,
+    "stepsPerS": 60.002,
+    "simMs": {
+      "n": 3417,
+      "mean": 0.34662,
+      "p50": 0.3345,
+      "p95": 0.4724,
+      "p99": 0.5551,
+      "max": 0.8817
+    },
+    "renderMs": {
+      "n": 3417,
+      "mean": 1.1582,
+      "p50": 1.1159,
+      "p95": 1.4418,
+      "p99": 1.6215,
+      "max": 2.5646
+    },
+    "cpuMainMs": {
+      "n": 3417,
+      "mean": 1.50482,
+      "p50": 1.4533,
+      "p95": 1.8584,
+      "p99": 2.0764,
+      "max": 2.9251
+    },
+    "presentWaitMs": {
+      "n": 3417,
+      "mean": 15.09353,
+      "p50": 15.1595,
+      "p95": 15.4578,
+      "p99": 15.5537,
+      "max": 16.2252
+    },
+    "intervalMs": {
+      "n": 3417,
+      "mean": 16.68064,
+      "p50": 16.6706,
+      "p95": 17.0477,
+      "p99": 17.27,
+      "max": 18.8179
+    },
+    "gpuMs": {
+      "n": 3417,
+      "mean": 0.72488,
+      "p50": 0.69325,
+      "p95": 0.79872,
+      "p99": 3.18054,
+      "max": 3.81645
+    },
+    "timerQuery": true,
+    "pacingSleeps": 64,
+    "sanity": {
+      "avgCarSpeed": 8.5401,
+      "minChassisY": 0.7272
+    }
+  },
+  "tree": {
+    "wallS": 56.893,
+    "cores": 0.11067925755365335,
+    "machinePct": 0.6917453597103335,
+    "cpuMsPerFrame": 1.8461927865496803,
+    "wsMB": 216.78515625,
+    "privMB": 391.80859375,
+    "processes": 1,
+    "names": [
+      "r6bench.exe"
+    ],
+    "affinities": [
+      61440
+    ],
+    "cpuMsPerFrameByType": {
+      "main": 1.8461927865496803
+    },
+    "memByType": {
+      "main": 216.78515625
+    }
+  },
+  "gpuUtil": {
+    "meanPct": 13.158273381294965,
+    "samples": 278,
+    "estMsPerFrame": 2.1948746257372753,
+    "memUsedMB": 868
+  },
+  "harness": {
+    "cpuMsPerS": 0,
+    "polls": 0,
+    "screenshots": 0
+  }
+}
