@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "1d51cc22fbd4ee2fbbe640e411a6c5740c235c9e"
+      "commit": "fe2d52aa6c64aca24ea3ca310f1fff51e5eed5d1"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -566,16 +566,16 @@
       }
     },
     "facades": {
-      "commit": "a684955cbacf5bec2248eb22426257e2577fa54d",
+      "commit": "fe2d52aa6c64aca24ea3ca310f1fff51e5eed5d1",
       "files": {
-        "README.md": "1dcaa45bb3ca298a464dcc905fc6fb9d5b056b3bf1230d4ee9e1f43f2cfdafc4",
+        "README.md": "b2990346135fe0d9b33c42d7ca689be3a08cbfd897e616db00e38c64552e329e",
         "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
         "kit.js": "0beedcebba6a1a97afed84b7c436b39ba362ade857bf6b71f8bcfb6a98323e6c",
-        "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
+        "loader.js": "c41a0f04f6fe7bfeaee3eea85d4e00ffad22e070c29333d392786e5bfb9fb2da",
         "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
         "params.js": "5d92e3c9893e694d8914572404bc033b639fc631b35f5ded7c3ad246492fe648",
-        "runtime.js": "c499d4782d5aaf72baadba38467baeb9de85d7cc648ed879f057df6adbb2ee92",
-        "shader.js": "53abd80a88562b24ebd40017e7b3608f7b37d1daf88bbf2ea6a611f73c7bf581"
+        "runtime.js": "24523ca87c65bae9731931e52df89f18b52532aa9b4d26b066cfa587d663da99",
+        "shader.js": "15d3e55d0a302af07a2ed184d6f5ebf433d76670760af82fb6c28adf7a69b097"
       }
     }
   },
@@ -747,10 +747,10 @@
     },
     "public/facade-assets": {
       "from": "GameSystems/export/facades",
-      "commit": "e6af3a7f6405049b87811ec20d8a94d68d6d6aad",
+      "commit": "fe2d52aa6c64aca24ea3ca310f1fff51e5eed5d1",
       "files": {
-        "licences.json": "434f75004ec7de7c9c035bdfb648a7a93775042f4a4dd4e525cfb0da7a834c8a",
-        "manifest.json": "01081c3c3fd9b880b5af70a3551930b0f7ce5d78e3f67ea6f52e06109ee6c0dd",
+        "licences.json": "17bc6962f4930fef6cc2fa6bdc78a7fa5dbe5e32d823d1cdba38ca85efff4b55",
+        "manifest.json": "caa369d05bdfe28d398ddd3a66a7b69659d7dae2f5fd57acccc56af6fd934e27",
         "materials-128-albedo.webp": "a3e2adf3740d69a416bb254a1759f3a6622ca5e19fe7adfd054d2d996dcb6be4",
         "materials-128-normal.webp": "b7e2e47723079a093a406e417340eef88bedb4f6eb36e86d6e69569cf21af8ff",
         "materials-256-albedo.webp": "f7bd293eeb136f05e8992201cd409660ab0262d09edd3e8eba4df00c63cd0a87",
@@ -759,7 +759,9 @@
         "materials-512-normal.webp": "c3db4ade418eeec8052abc2880b67197e3fa652040b50f4d87706f74951989d7",
         "rooms-128.webp": "f6f69f4dbf8d6cd51eadeaf9854aa106cd837537f07bc30f4563580b8f34bd28",
         "rooms-256.webp": "3f5b42af703a01ef6781caf458a6e7a25452b7e4ee21f64735bea9e97c310ac2",
-        "rooms-512.webp": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a"
+        "rooms-512.webp": "79e14aa8e679c19c3955577e4bc554e69bca11887077f7a273cd55582c38365a",
+        "signs-256.webp": "b6e09931bca1b3c5b69610c653e5f2625c2b0b47dc14b2aecb9c9e021f94eaae",
+        "signs-512.webp": "ac73ddda92ff599a985d7ceb4938e9656f59d25ddccae9645b4788c541f467de"
       }
     },
     "src/vendor/extensions/character-cc/vendor/cc": {

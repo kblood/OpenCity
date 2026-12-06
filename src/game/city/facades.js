@@ -44,9 +44,15 @@ export function downtownFacade(building, block) {
   };
   const flags = street | (retail ? FLAGS.retail : 0);
   switch (kind) {
-    case 'curtain':
-      return facadeSpec({ ...base, layer: 'concrete', scheme: 'curtain', flags: street, bay: 1.6, storey: 3.7, ground: 5.2,
-        window: { width: 1.6, sill: 0, head: 3.7 }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.34, 0.5) });
+    case 'curtain': {
+      // Towers differ in rhythm, not only in glass: mullion spacing and floor height come from a stream of the tower's own
+      // (the shader adds its glass colour, mullion colour, split lites, fins or spandrel bands from the seed).
+      const rhythm = seededAt(building.x, building.z, 12);
+      const bay = [1.5, 1.8, 2.4, 3.0][Math.floor(rhythm() * 4)];
+      const storey = [3.6, 3.8, 4.0, 4.2][Math.floor(rhythm() * 4)];
+      return facadeSpec({ ...base, layer: 'concrete', scheme: 'curtain', flags: street, bay, storey, ground: 5.2,
+        window: { width: bay, sill: 0, head: storey }, room: random() < 0.75 ? 'office' : 'hotel', lit: between(random, 0.34, 0.5) });
+    }
     case 'office':
       return facadeSpec({ ...base, layer: 'concrete', scheme: 'ribbon', flags: flags | FLAGS.frameMetal, bay: between(random, 2.8, 3.2),
         storey: 3.5, ground: retail ? 5.4 : 4.0, window: { width: 3, sill: 0.95, head: 2.75 }, room: 'office' });
