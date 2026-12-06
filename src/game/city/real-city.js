@@ -15,7 +15,11 @@ import {
 import { buildSite, createNamer, hashId, seeded } from '../../vendor/extensions/buildings/index.js';
 import { ALL_ARCHETYPES } from '../../vendor/extensions/buildings/real-catalog.js';
 import { kitSite } from '../../vendor/extensions/facades/kit.js';
+import { lotTransform } from '../../vendor/extensions/buildings/index.js';
+import { plazaRowUnits } from '../buildings/sites.js';
+import { atmUnits } from '../business/plaza.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
+import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
 
 export const REAL_SEED = 1704;
@@ -106,10 +110,10 @@ const fits = (region, side, [lotW, lotD]) => {
   return (vertical ? z1 - z0 : x1 - x0) >= lotW - 1e-6 && (vertical ? x1 - x0 : z1 - z0) >= lotD - 1e-6;
 };
 
-const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5] };
+const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5], lockup: [28, 12] };
 
 /** What stands on a block: placements `{ archetype, lot }` chosen per district profile from the block's regions (R7 §3.3). */
-function planBlock(block, district, random, insets) {
+function planBlock(block, district, random, insets, role = null) {
   const [x0, z0, x1, z1] = block.uv, plans = [];
   const width = x1 - x0, depth = z1 - z0;
   const put = (archetype, region, side, key, along = 0.5) => {
@@ -118,6 +122,7 @@ function planBlock(block, district, random, insets) {
     plans.push({ archetype, lot: lotInRegion(region, side, size, insets[side], along) });
     return true;
   };
+  if (role) return plans;                                  // a plaza or high-street block is laid out by planRow, not by the profile
   if (district.id === 'downtown') {
     // Two cells along the long side; a tower where 64 x 76 fits, otherwise a pair of apartment blocks or a parking structure.
     const cells = 2, w = width / cells;
@@ -146,6 +151,8 @@ function planBlock(block, district, random, insets) {
     put(strip ? 'strip-centre-real' : 'supermarket-real', pad, side, strip ? 'strip' : 'supermarket');
     put('gas-station-real', rest, 'N', 'gas', random());
     if (random() < 0.5) put('motel-real', rest, 'S', 'motel', random()); else put('gas-station-real', rest, 'S', 'gas', random());
+    // A lock-up yard on the block's far end, in the band the gas station and the motel leave between them (R7-6: B9's lock-ups).
+    if (block.i % 2 === 0) put('lockup-row-real', [rest[0], z0 + LOT.gas[1], rest[2], z1 - LOT.motel[1]], left ? 'E' : 'W', 'lockup', 0.5);
   } else {
     for (const lot of block.lots) {
       const side = lot.front.facing.z < 0 ? 'N' : 'S';
@@ -155,6 +162,77 @@ function planBlock(block, district, random, insets) {
     }
   }
   return plans;
+}
+
+// --- slot requests (R7-6) ---------------------------------------------------------------------------------------------------
+
+/** Which blocks carry the plaza row and the high-street row: the two downtown blocks nearest the arterial crossing. */
+function blockRoles(districts) {
+  const downtown = districts.find(d => d.id === 'downtown');
+  const away = b => Math.hypot(b.centre[0] - downtown.near.x, b.centre[1] - downtown.near.z);
+  const ordered = [...downtown.layout.blocks].sort((a, b) => away(a) - away(b) || (a.id < b.id ? -1 : 1));
+  return new Map([[`downtown.${ordered[0].id}`, 'plaza'], [`downtown.${ordered[1].id}`, 'high-street']]);
+}
+
+/**
+ * The storefront row a role asks for, as a plan entry. The plaza row stands on the block's south face and looks north over the
+ * plaza paving (C8's shops all face world -z); its economy origins come from where its units are, by unit id. The high-street
+ * row holds the LOT_PLAN shops no real family builds (diner, bank, liquor, pawn, electronics, pizza).
+ */
+function planRow(role, block, insets, plaza) {
+  const [x0, z0, x1, z1] = block.uv;
+  if (role === 'plaza') {
+    const widths = PLAZA.units.map(u => u.width), lines = rowLines(widths);
+    const width = lines.at(-1) - lines[0] + 0.6, depth = PLAZA.depth + PLAZA.canopy + 0.3;
+    const lot = { x: (x0 + x1) / 2, y: CURB, z: z1 - depth / 2 - 1.5, yaw: Math.PI, edge: depth / 2 + insets.S };
+    const t = lotTransform(lot), zf = (PLAZA.depth - PLAZA.canopy) / 2;
+    const locations = {};
+    PLAZA.units.forEach((u, i) => {
+      const [wx, , wz] = t.point([(lines[i] + lines[i + 1]) / 2, 0, zf - ORIGIN_BEHIND_FACE]);
+      locations[u.id] = [wx, CURB, wz];
+    });
+    Object.assign(plaza, { block: block.id, face: block.uv, locations, lines, lot, width, depth, frontZ: lot.z - zf });
+    return { archetype: 'storefront-row', lot, name: 'Wren Plaza Row',
+      options: { units: plazaRowUnits(null, lot, { locations, lines }), depth: PLAZA.depth, canopy: PLAZA.canopy } };
+  }
+  const units = HIGH_STREET.units, lines = rowLines(units.map(() => HIGH_STREET.unitWidth));
+  const width = lines.at(-1) - lines[0] + 0.6, depth = HIGH_STREET.depth + HIGH_STREET.canopy + 0.3;
+  const placed = lotInRegion([x0, z0, x1, z1], 'N', [width, depth], insets.N);
+  return { archetype: 'storefront-row', lot: placed, name: 'Ledger High Street',
+    options: { units: units.map((u, i) => ({ id: u.id, type: u.type, name: u.name, accent: u.accent, from: lines[i], to: lines[i + 1] })),
+      depth: HIGH_STREET.depth, canopy: HIGH_STREET.canopy } };
+}
+
+/** The site and business requests, answered. Marks each claimed site `site.request`. */
+function resolveRequests(sites, plaza) {
+  const site = resolveSiteRequests(sites);
+  for (const request of SITE_REQUESTS) {
+    if (!request.role) continue;
+    const placed = sites.find(s => s.site.role === request.role);
+    if (placed) site.resolved[request.id] = placed.id; else site.unresolved.push(request.id);
+  }
+  const owner = Object.fromEntries(Object.entries(site.resolved).map(([request, id]) => [id, request]));
+  for (const s of sites) if (owner[s.id]) s.site.request = owner[s.id];
+  // Requested sites first, so a LOT_PLAN gas station is the one B9's heron-fuel names.
+  const ordered = [...sites].sort((a, b) => (owner[b.id] ? 1 : 0) - (owner[a.id] ? 1 : 0));
+  return { sites: site, businesses: resolveBusinessRequests(ordered), plaza: Boolean(plaza.locations) };
+}
+
+/**
+ * The economy's world (C8, C16): the shop origins by unit id, from the plaza row; the ATM booths, the respray bay, the Wren Flat
+ * car-sales bay and desk and the police station on the plaza's east and west sides. Replaces legacy `economyLocations`.
+ */
+function economyOf(plaza, tileAt, requests) {
+  const [x0, z0, x1, z1] = plaza.face, { locations } = plaza;
+  const cx = (x0 + x1) / 2, front = plaza.frontZ - 8;
+  const atms = [[cx - 26, CURB, front], [cx + 26, CURB, front]];
+  const booths = atmUnits(atms);
+  for (const item of booths.structures) tileAt(item.x, item.z).structures.push(item);
+  const bay = [x1 - 22, CURB, z0 + 52];
+  return { unitIds: Object.keys(locations), requests,
+    locations: { ...locations, atms, respray: [x1 - 22, CURB + 0.01, z0 + 26], homeBay: bay, homeDesk: [bay[0] + 0.95, CURB, bay[2] - 4.5],
+      station: { position: [x0 + 16, CURB, z0 + 16], yaw: Math.PI } },
+    atmUnits: booths.units, replaced: new Set(Object.keys(locations)) };
 }
 
 // --- sites to structures ------------------------------------------------------------------------------------------------
@@ -269,6 +347,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
   const sites = [], blocks = [];
   const namer = createNamer(seeded(hashId('r75-names') ^ seed));
   const siteSeed = seed;
+  const roles = blockRoles(districts), plaza = {};
   for (const district of districts) {
     for (const block of district.layout.blocks) {
       const [bx0, bz0, bx1, bz1] = block.uv;
@@ -283,16 +362,19 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
       blocks.push(record);
       if (!buildings) continue;
       const random = mulberry32(hashParts(seed, 'plan', district.id, block.i, block.j));
-      for (const [index, plan] of planBlock(block, district, random, ins).entries()) {
+      const role = roles.get(record.id) ?? null;
+      const plans = planBlock(block, district, random, ins, role);
+      if (role) plans.push(planRow(role, block, ins, plaza));
+      for (const [index, plan] of plans.entries()) {
         const id = `${block.id}.${index}`;
         const lot = { x: plan.lot.x, y: CURB, z: plan.lot.z, yaw: plan.lot.yaw };
-        const options = { edge: plan.lot.edge, kerb: CURB, ...(plan.archetype === 'house-real' ? { vegetation: false } : {}) };
+        const options = { edge: plan.lot.edge, kerb: CURB, ...(plan.archetype === 'house-real' ? { vegetation: false } : {}), ...plan.options };
         // The kit namer runs out of fixed-size lists (apartment blocks); past that a site is numbered, never unnamed.
-        let name;
-        try { name = namer.name(ALL_ARCHETYPES[plan.archetype]?.naming ?? plan.archetype); }
+        let name = plan.name;
+        if (!name) try { name = namer.name(ALL_ARCHETYPES[plan.archetype]?.naming ?? plan.archetype); }
         catch { name = `${plan.archetype.replace(/-real$/, '')} ${district.id} ${id}`; }
         const site = buildSite({ archetype: plan.archetype, id: `${district.id}:${id}`, lot, seed: siteSeed, name, options });
-        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id };
+        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id, ...(role ? { role } : {}) };
         const owner = tileAt(site.lot.x, site.lot.z);
         const facades = site.facade ? kitSite({ ...site, glass: [] }).boxes : null;
         site.boxes.forEach((box, i) => owner.structures.push(structureOf(box, box.solid !== false, box.hidden === true, facades ? facades[i] : undefined)));
@@ -302,6 +384,11 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
       }
     }
   }
+
+  // R7-6: the slot requests, resolved against what was built. B9 sites claim a placed site, LOT_PLAN entries a business slot, and
+  // the economy's shops find their counters by unit id (`city.economy.locations`).
+  const requests = resolveRequests(sites, plaza);
+  const economy = buildings && plaza.locations ? economyOf(plaza, tileAt, requests) : null;
 
   // Arterial medians: a raised island between the two carriageways, cut back at every junction by the stand-off.
   const medians = network.links.filter(l => l.class === 'arterial').flatMap(link => {
@@ -379,6 +466,9 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     districtVehicleSpawns: [],
     streets, districts: districts.map(({ layout, ...d }) => ({ ...d, stats: layout.stats })), network, parkingRuns: network.parking,
     sites, buildingSites: sites, roadSurfaces,
+    requests, economy, plaza: plaza.locations ? plaza : null,
+    ...(economy ? { replacedKiosks: economy.replaced, plazaUnits: { units: economy.atmUnits, replaced: economy.replaced } } : {}),
+    businessLots: buildings ? { lots: [], slots: registrableSlots(sites), requests: requests.businesses } : null,
     bounds: { minX: reachX[0], maxX: reachX[1], minZ: reachZ[0], maxZ: reachZ[1] },
   };
   return city;

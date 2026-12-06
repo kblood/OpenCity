@@ -1,4 +1,5 @@
 export function economyLocations(city) {
+  if (city.economy) return city.economy.locations;   // R7-6: the real city places the shops, then names where they stand (by unit id)
   const { x, z } = city.blocks.find(block => block.plaza);
   const homeStreet = city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
   return {
