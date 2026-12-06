@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/facades",
+  "gameSystemsCommit": "40dbf8209cbe8da9bca0347dbde0e423e5789b68",
+  "extensionCommit": "2307ab246606237836389619fa1f23cdfd4e927b",
+  "files": {
+    "README.md": "9844e06858324621100a959fd937fa25f286460f0ca1feff32cab978a2c0021e",
+    "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
+    "kit.js": "3d74abf787a7e514b186f17cdf2654d77241b72cefd3496b5ffa45fac5482e11",
+    "loader.js": "1a9d1b5545dbee7d7c099fd3d7223f6bb51d20de79ffc2741c5dbe0ed6660ae2",
+    "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
+    "params.js": "0e389630441f4d310fc63366d97e1a1301db32a646f21a8999adc7387474656c",
+    "runtime.js": "666f248544ab245c66fa9de144989cdf05bb0859f09f4d8a2684161643af66fd",
+    "shader.js": "907e479d5a311aff6087ef44d390c82c11cc29c0619f85b8e635502bc70de56c"
+  }
+}

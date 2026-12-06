@@ -6,6 +6,7 @@
 // scripts/lib/chrome-args.mjs: no SwiftShader), builds each archetype in the lab (the game's own building view,
 // lighting and tier table), places a 1.76 m figure and a car for scale, and writes
 // <out>/<archetype>-<shot>-<tier>-<day|night>.png plus shots.json. Sync GameSystems first (`node tools/sync.mjs --worktree`).
+// `--query facades=off` adds a query to the lab URL (R7-4: the plain shells, the before shots).
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   archetypes: { type: 'string', default: '' }, tiers: { type: 'string', default: 'HIGH,MINIMAL' }, hours: { type: 'string', default: '14,22' },
   shots: { type: 'string', default: '' }, out: { type: 'string', default: 'docs/evidence/r7-3' }, port: { type: 'string', default: '5753' },
-  width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
+  width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' }, query: { type: 'string', default: '' },
 } }).values;
 
 /** Camera presets per archetype id; every number is metres in lot space (+z is the street). `w`/`d` are the lot. */
@@ -56,7 +57,7 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(`${message.type()}: ${message.text()}`); });
-  await page.goto(`http://127.0.0.1:${options.port}/scripts/r7-3-lab/index.html`, { waitUntil: 'load' });
+  await page.goto(`http://127.0.0.1:${options.port}/scripts/r7-3-lab/index.html${options.query ? `?${options.query}` : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__lab, { timeout: 60_000 });
   await page.evaluate((w, h) => window.__lab.init(w, h), Number(options.width), Number(options.height));
   const adapter = await page.evaluate(() => { const gl = document.querySelector('canvas').getContext('webgl2'); const e = gl.getExtension('WEBGL_debug_renderer_info'); return gl.getParameter(e.UNMASKED_RENDERER_WEBGL); });
@@ -80,8 +81,9 @@ try {
         const dx = baseView.eye[0] - ex, dz = baseView.eye[2] - ez, dist = Math.hypot(dx, dz);
         if (tier === 'MINIMAL' && dist > 38) { const k = 38 / dist; const eye = [ex + dx * k, Math.max(2.3, baseView.eye[1] * Math.max(k, 0.45)), ez + dz * k]; view = { ...baseView, eye, target: [baseView.target[0] + eye[0] - baseView.eye[0], Math.min(baseView.target[1], 16), baseView.target[2] + eye[2] - baseView.eye[2]] }; }
         if (shot === 'overview' && tier === 'HIGH') view = { ...view, clearFog: true };   // evidence only: the HIGH overview of a 100 m building would sit in the tier's fog (94-205 m)
-        await page.evaluate((view, tier, hour) => { window.__lab.props(view); window.__lab.setup(tier, hour); }, view, tier, hour);
+        await page.evaluate((view, tier, hour) => { window.__lab.props(view); return window.__lab.setup(tier, hour); }, view, tier, hour);
         const stats = await page.evaluate(view => window.__lab.shoot(view), view);
+        stats.facades = await page.evaluate(() => window.__lab.facades?.() ?? null);
         const file = `${archetype}-${shot}-${tier.toLowerCase()}-${hour < 18 ? 'day' : 'night'}.png`;
         await page.screenshot({ path: resolve(outDir, file) });
         rows.push({ archetype, shot, tier, hour, file, ...stats, info });
