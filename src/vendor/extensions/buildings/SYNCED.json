@@ -1,0 +1,28 @@
+{
+  "source": "GameSystems/extensions/buildings",
+  "gameSystemsCommit": "9de6585de585aa38bdf418f60105753c14332d77",
+  "extensionCommit": "1643d987262a4047f98243c6d510d741b8a19ba3",
+  "files": {
+    "README.md": "270599167681ee81a387be2c310676adaf72685a20b385ea1c6cb0b3e1481e51",
+    "catalog.js": "a4d4adb50cee3e3f3dceb762db726a37f8920acd8d701886a3528b94f19bc487",
+    "generators.js": "c20134437efb52e7167f71349aabb87caf9fa9a5d450e1acf20f19510f1aee9e",
+    "grammar.js": "187f20a0c8572acffb9a41e6c36e07058c091caa52fb4c5d9eb251cd74833abf",
+    "index.js": "6661237f93439418be1791f51fa54d3b311260791c0a462f062ca051b46318dd",
+    "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
+    "names.js": "3de002ab83e7acbffccebb99d12a9f3317cb1d36433828972b8ef3f3cc9fbaff",
+    "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
+    "real-catalog.js": "5adbdbdd9f1a10e5f5342c2ade68e888e8bedee744c78e2d4dab286ba11a1a08",
+    "real-envelope.js": "4b9e619118244fd903502489ce44f7383e414be55da7542ca0417642ce62d893",
+    "real-facade.js": "4819cf77a9cb516ecb5ec58a43f5599f8efca75719acc8e837e407e60282c74c",
+    "real-generators.js": "56a83f3e4991eebb19898e16d0de5ceb2fbe885cb3d4fba4f24997d295d625e1",
+    "real-highrise.js": "63da55d4335294067bf61032b251564c8db336ee68e03b3277bcff0e8422ab85",
+    "real-house.js": "1212ac74a0c1da26bc5d9932589ac22a70cf5c57c660d70b6c0e982103b29880",
+    "real-parts.js": "8e12ce22d7f181dce937dc209cb01010e8e275a126329ec091196cb3b157ebb2",
+    "real-retail.js": "90f8898b1823886121b78b5dbdb72cd50b8081d12c4893b3177537f8e57432ad",
+    "real-roadside.js": "3b3265482598df1c5e8726492e3593199892bae6b0ef2d276415d20a1269ba55",
+    "real-scale.js": "c892ce5c88c4a452dbdc0f857ed931aae91c2560df5ac9326e33e7e37e646f90",
+    "real-structures.js": "ded2b676d5c35493ee0a433c95d023f0271c086dfc82a280e91d78c90eea5ce5",
+    "runtime.js": "9f728cafef64d5c0fba04d0e80a1bd90d4a2236a3dd652ad4c815903c471d5c3",
+    "signs.js": "085f1b3465cc55d4a23673a323df9c521e555fadf6c92945697b0c990a124eb6"
+  }
+}
