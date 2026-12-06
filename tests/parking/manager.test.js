@@ -237,17 +237,32 @@ test('exclusions rebake the kerb through the supplied function', () => {
   assert.deepEqual(manager.registry.ownedBy('kerb').map(slot => slot.id), ['kerb:x0']);
 });
 
-test('street-parked cars use a far silhouette beyond the detail distance, real models close up, with hysteresis', async () => {
+test('street-parked cars keep their model through the generated LODs, then an impostor to the draw distance', async () => {
   const { vehicleLOD } = await import('../../src/game/vehicles/parking.js');
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', parked: true, ...extras });
   assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(10), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(19), { tier: 'low', mesh: 'far', real: 1 });
-  assert.deepEqual(at(13), { tier: 'low', mesh: 'far', real: 1 });
-  assert.deepEqual(at(11, { currentFar: true }), { tier: 'low', mesh: 'far', real: 1 });
-  assert.deepEqual(at(40), { tier: 'minimal', mesh: 'far', real: 2 });
-  assert.deepEqual(at(80), { tier: 'minimal', mesh: null });
-  assert.deepEqual(vehicleLOD({ distance: 40, quality: 'HIGH', currentTier: 'minimal' }), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(15), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at(40), { tier: 'minimal', mesh: 1 });
+  assert.deepEqual(at(100), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at(150), { tier: 'minimal', mesh: 'impostor' });
+  assert.deepEqual(at(240), { tier: 'minimal', mesh: null });
   assert.deepEqual(vehicleLOD({ distance: 19, quality: 'HIGH', currentTier: 'minimal', parked: true, occupied: true }),
     { tier: 'high', mesh: 0 });
+});
+
+test('slots past the parking radius report their planned car for impostors, nearest first', () => {
+  const { host, manager } = make();
+  street(manager);
+  for (let i = 0; i < 80; i++) manager.update({ x: 0, z: 0 }, 'HIGH', 1 + i * 0.1);
+  const far = manager.farSlots({ x: 0, z: 0 }, 0, 205);
+  assert.ok(far.length > 0);
+  const live = new Set(manager.liveCars().map(car => car.slot));
+  for (const ghost of far) {
+    assert.ok(ghost.distance <= 205 && !live.has(ghost.slot));
+    assert.ok(['aster_sedan', 'mote_hatch'].includes(ghost.modelId));
+    assert.equal(ghost.position.length, 3);
+  }
+  assert.ok(far.every(ghost => ghost.distance > PARKING_TIERS.HIGH.radius - 1e-6), 'slots inside the radius hold live cars');
+  assert.ok(host.cars.size > 0);
+  assert.deepEqual(far.map(ghost => ghost.distance), [...far.map(ghost => ghost.distance)].sort((a, b) => a - b));
 });

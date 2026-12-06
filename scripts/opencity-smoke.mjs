@@ -167,7 +167,7 @@ async function smokeLife(base) {
     const after = await state();
     life.tiers[tier] = { ...times, calls: after.calls, triangles: after.triangles,
       cars: after.traffic.active, physical: after.traffic.physical, drawn: after.traffic.drawn,
-      drivers: after.traffic.drivers, occupants: after.traffic.proxies + after.traffic.drivers,
+      drivers: after.traffic.drivers, occupants: after.traffic.seated + after.traffic.drivers,
       people: after.combat.pedestrians.visible, systems: taskChanges(before, after, Math.max(1, after.frames - before.frames)) };
     await capture(tier.toLowerCase());
   }

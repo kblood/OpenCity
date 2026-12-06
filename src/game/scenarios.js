@@ -136,6 +136,20 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },
+    // L1 distance sweep: a parked car with a person beside it on the Outer Reach's long east straight (500 m of clear road
+    // heading +z), for photographs from 25 to 400 m. The caller moves the player (the LOD observer) and the test camera.
+    'lod-sweep'({ modelId = DEFAULT_MODEL, paint = '#8a2f2a', yaw = 0.6 }) {
+      if (!city.highway) throw new Error('This city has no highway');
+      vehicleModel(modelId);
+      // On the deck (the straight is a viaduct over the shore), clear of the corner at z = -248.
+      const [cx, , cz] = highwayStart();
+      const deck = city.highway.height;
+      const car = spawn([cx, deck + 0.05, cz - 30], { modelId, paint, yaw });
+      // Clear of the car's doors (a person against a door opens it, which would change the car between two photographs).
+      const [person] = hooks.placePeople([[cx - 4.4, deck, cz - 29]]);
+      player.teleport({ position: [cx - 4, deck + 0.05, cz - 22], yaw: Math.PI });
+      return { car, person, target: [cx - 1, deck, cz - 30], toward: [0, 0, 1] };
+    },
     // B11: an empty car rolling down the perf-drive street at a steady `speed` m/s, the player `behind` metres behind its
     // `seat` door, facing down the street (sprint after it and get in on the run).
     'rolling-car'({ modelId = DEFAULT_MODEL, speed = 10 / 3.6, behind = 6, seat = 'driver' }) {
@@ -499,6 +513,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       // W2: the loadout API, for smoke setup and for reading the mounted parts back.
       arsenal: combat.arsenal,
       person: hooks.readPerson,
+      // L1: far cars and people as impostors (baked looks, instances, draws, atlas bytes); null on a build without them.
+      lod: () => ({ cars: vehicles.impostors ?? null, people: hooks.farPeople?.() ?? null }),
+      clearTraffic: (x, z, radius) => lifeTest.removeNear(x, z, radius),
       meleeTargets: hooks.placePeople,
       pedestrians: () => combat.stats().pedestrians,
       effects,

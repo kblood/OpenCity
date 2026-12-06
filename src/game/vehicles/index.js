@@ -5,7 +5,7 @@ import { createVehicleFuelPort } from '../../vendor/extensions/vehicle/fuel-port
 import { COLLISION, FIXED_STEP } from '../physics.js';
 import { nearestHit } from '../combat/resolve.js';
 import { CARJACK_SPEED, createCarjack } from '../../systems/traffic/carjack.js';
-import { PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
+import { CAR_LOD, PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, REFILL_CLEARANCE, vehicleLOD } from './parking.js';
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
@@ -28,7 +28,7 @@ import { dressRig, loadHats, prepareRig, showHat } from '../people/dress.js';
 import { occupantLook, occupantRole } from '../people/occupants.js';
 import { requireVendor } from '../vendor-capabilities.js';
 import { createParking } from '../parking/index.js';
-import { createFarCars } from '../parking/far-cars.js';
+import { createVehicleImpostors } from '../../vendor/extensions/vehicle-render/impostors.js';
 import { kerbSlots, lotSlots } from '../parking/city-slots.js';
 
 // C12: carjack puppets are the traffic drivers' rigs (people/appearance.js DRIVER_CAST); each pull-out dresses its
@@ -79,10 +79,16 @@ function escapeAnchors(car, model) {
   ];
 }
 
-export function createCityVehicles({ city, scene, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy, timeWeather,
-  activities, onReplayDamage, compile }) {
+export function createCityVehicles({ city, scene, renderer, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy,
+  timeWeather, activities, onReplayDamage, compile }) {
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
-  const far = createFarCars({ scene, dimensions: id => vehicleModel(id).definition.dimensionsM });
+  // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
+  // Street-parked cars are keyed by their slot, so a slot drawn before its car exists hands over without a pop.
+  const impostors = renderer ? createVehicleImpostors({ renderer, scene, loadSource: (id, lod) => models.loadSource(id, lod),
+    resolveModel: vehicleModel }) : null;
+  const impostorKey = car => (car.parkedSlot ? `slot:${car.parkedSlot}` : `car:${car.id}`);
+  const slotGhosts = new Set();
+  let lodClock = 0, ghostView = null;
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);
@@ -617,7 +623,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function removeRuntime(car) {
-    far.remove(car.id);
+    const key = impostorKey(car);
+    // A retired street-parked car far away stays as its slot's impostor; the next slot pass keeps or fades it.
+    if (car.parkedSlot && impostors?.has(key)) {
+      slotGhosts.add(key);
+      if (ghostView) ghostView.pending = true;
+    } else impostors?.hide(key, { fade: false });
     dynamics.remove(car.id);
     core.remove(car.id);
     car.visual?.dispose();
@@ -1153,7 +1164,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       read(id) {
         const car = lookup.get(id);
         const state = car && core.state(id);
-        return car && { ...stateOf(car), ambient: Boolean(car.ambient), driver: Boolean(car.driver), lod: car.visual?.lod,
+        return car && { ...stateOf(car), ambient: Boolean(car.ambient), driver: Boolean(car.driver), lod: car.lodLevel === 'impostor' ? 'impostor' : car.visual?.lod, impostorBlock: impostorBlock(car),
           physicalMassKg: dynamics.body(id)?.mass,
           parts: state.parts, cargo: core.cargoState(id), running: state.running, controls: state.controls,
           locked: modelFor(id).doors.every(door => state.parts[door].locked) };
@@ -1168,12 +1179,41 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
     };
   }
 
-  // Only a car at rest in its slot, with no dents, open panels or broken window, may be drawn as a far silhouette.
-  function farSilhouette(car) {
-    return Boolean(car.parkedSlot) && !car.brokenIn && !(car.impacts?.size > 0) && !car.replayDamage &&
-      !movingPanels.has(car.id) && car.state.engineStage === 'clean' && !hasChassisDamage(car.state) && stopped(car.state) &&
-      carjack.state?.id !== car.id && interaction.id !== car.id;
+  // A car is drawn as its impostor only when the bake shows it as it is: at rest, no dents, panels shut, windows whole.
+  // `impostorBlock` names why a car may not be its impostor (null when it may).
+  function impostorBlock(car) {
+    if (!impostors) return 'no renderer';
+    if (car.brokenIn) return 'broken in';
+    if (car.impacts?.size > 0 || car.replayDamage) return 'dented';
+    if (movingPanels.has(car.id)) return 'panel moving';
+    if (car.state.engineStage !== 'clean') return `engine ${car.state.engineStage}`;
+    if (hasChassisDamage(car.state)) return 'chassis damage';
+    if (!stopped(car.state)) return 'moving';
+    if (carjack.state?.id === car.id || interaction.id === car.id) return 'in use';
+    return null;
   }
+  const impostorFits = car => impostorBlock(car) === null;
+
+  // Occupied kerb slots past the parking radius hold no car; their cars are impostors straight from the slot plan, keyed by the
+  // slot so the car that later materialises there takes the same instance over. Damaged slots are left out (no faithful bake).
+  function updateSlotGhosts(observer, quality) {
+    if (!impostors) return;
+    const lod = CAR_LOD[quality] ?? CAR_LOD.HIGH;
+    const moved = !ghostView || ghostView.quality !== quality || Math.hypot(observer.x - ghostView.x, observer.z - ghostView.z) > 6;
+    if (!moved && !ghostView.pending) return;
+    const seen = new Set();
+    let pending = false;
+    for (const ghost of parking.farSlots(observer, lod.lod2 * 0.92, lod.view)) {
+      const key = `slot:${ghost.slot}`;
+      if (!impostors.show(key, ghost.modelId, ghost.paint, ghost.position, ghost.yaw, { now: lodClock })) { pending = true; continue; }
+      seen.add(key);
+    }
+    for (const key of slotGhosts) if (!seen.has(key) && !liveSlotKeys.has(key)) impostors.hide(key, { now: lodClock });
+    slotGhosts.clear();
+    for (const key of seen) slotGhosts.add(key);
+    ghostView = { x: observer.x, z: observer.z, quality, pending };
+  }
+  const liveSlotKeys = new Set();
 
   // Street parking (src/game/parking): the manager turns slots near the viewer into real cars through this host.
   let parkClock = 0;
@@ -1465,10 +1505,14 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       const base = models.warmRoots(quality, signal);
       return (async function* () {
         yield* base;
-        yield far.warmRoot(PARKING_WEIGHTS.map(([id]) => id));
+        if (!impostors) return;
+        await impostors.prepare(PARKING_WEIGHTS.map(([id]) => id));
+        for (const mesh of impostors.meshes) yield mesh;
       }());
     },
-    get farParked() { return far.stats(); },
+    /** Far cars drawn as impostors: baked models, instances, draws and atlas bytes. */
+    get impostors() { return impostors?.stats() ?? null; },
+    impostorLayer: () => impostors,
     attachTraffic,
     abandonTraffic,
     detachTraffic(actor) {
@@ -1930,7 +1974,11 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       carEntry.setTier(quality);
       sceneQuality = quality;
       if (now !== undefined) parkClock = now;
+      lodClock = performance.now() / 1000;
+      impostors?.setTier(quality);
       parking.update(observer, quality, parkClock);
+      liveSlotKeys.clear();
+      for (const car of cars) if (car.parkedSlot && !car.ambient) liveSlotKeys.add(impostorKey(car));
       for (const car of cars) {
         if (car.ambient) {
           car.visual?.dispose();
@@ -1939,10 +1987,12 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
         }
         const [x, , z] = car.state.position;
         const occupied = interaction.id === car.id;
-        const next = occupied || city.isLoaded?.({ x, z }) !== false ?
-          vehicleLOD({ distance: Math.hypot(x - observer.x, z - observer.z), quality,
-            occupied, parked: Boolean(car.parkedSlot), moving: isMoving(car.state) || upY(car.state) < 0.75,
-            currentTier: car.state.tier, currentLOD: car.visual?.lod, currentFar: far.has(car.id) }) : { tier: 'minimal', mesh: null };
+        const distance = Math.hypot(x - observer.x, z - observer.z);
+        // Past the physics tiles a car keeps no body work, but it is still drawn (as its impostor) to the draw distance.
+        const loaded = occupied || city.isLoaded?.({ x, z }) !== false;
+        const next = vehicleLOD({ distance, quality, occupied, parked: Boolean(car.parkedSlot),
+          moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier, currentLOD: car.lodLevel });
+        if (!loaded) next.tier = 'minimal';
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
             physics.setVelocity(dynamics.body(car.id), [0, 0, 0], [0, 0, 0]);
@@ -1952,15 +2002,18 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
           car.dirty = true;
           syncMasks();
         }
-        // A still, undamaged street-parked car far from the player is one instance of a shared silhouette mesh, not a model.
-        if (next.mesh === 'far' && farSilhouette(car)) {
-          if (!far.has(car.id)) far.set(car.id, car.modelId, car.paint, car.state.position, heading(car.state.quaternion));
-          if (car.visual) { car.visual.dispose(); car.visual = null; }
+        const key = impostorKey(car);
+        // A damaged or moving car has no faithful impostor: it stays on its far mesh to the draw distance.
+        const mesh = next.mesh === 'impostor' && !impostorFits(car) ? 2 : next.mesh;
+        car.lodLevel = mesh;
+        if (mesh === 'impostor' && impostors.show(key, car.modelId, car.paint, car.state.position, heading(car.state.quaternion),
+          { now: lodClock })) {
+          // Cross-fade: the model stays until the impostor has dithered in over it.
+          if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
-        far.remove(car.id);
-        const mesh = next.mesh === 'far' ? next.real : next.mesh;
-        if (mesh === null) {
+        const level = mesh === 'impostor' ? 2 : mesh;
+        if (level === null) {
           car.visual?.dispose();
           car.visual = null;
         } else {
@@ -1969,9 +2022,15 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
             car.dirty = true;
           }
           car.visual.setQuality(quality);
-          car.visual.setLOD(mesh);
+          car.visual.setLOD(level);
+        }
+        // Coming back in: the impostor stays until the mesh has loaded (if it still shows the car as it is), then dithers out.
+        if (impostors?.has(key)) {
+          if (level === null || car.visual?.root || !impostorFits(car)) impostors.hide(key, { now: lodClock });
+          else impostors.show(key, car.modelId, car.paint, car.state.position, heading(car.state.quaternion), { now: lodClock });
         }
       }
+      updateSlotGhosts(observer, quality);
     },
     setWeatherLighting(enabled) {
       if (enabled === weatherLights) return;
@@ -1986,6 +2045,8 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       // Crash dents run a few milliseconds per frame; keep drawing until the backlog is clear.
       models.pumpDamage();
       if (models.dentsPending) invalidate();
+      // Impostor cross-fades run on the frame clock.
+      if (impostors?.update(performance.now() / 1000)) invalidate();
       for (const car of cars) {
         if (!car.visual) continue;
         const swing = carEntry.swingDoor(car.id);

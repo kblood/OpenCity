@@ -45,7 +45,7 @@ export function nearestHospital(spawns, position) {
   return chosen;
 }
 
-export async function createCombat({ camera, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator, rain = () => 0,
+export async function createCombat({ camera, renderer, city, scene, assetsURL, signal, host, physics, player, vehicles, input, hud, wake, spectator, rain = () => 0,
   scheduler, visibleAt, canCross, ambientTrace, ambientDamage, test, wanted = () => 0, gamepadActive = () => false,
   gameTime = () => performance.now(), weaponsURL = new URL('weapon-assets/', document.baseURI).href, compile = null }) {
   let view = null;
@@ -371,7 +371,7 @@ export async function createCombat({ camera, city, scene, assetsURL, signal, hos
     await view.prepare(arsenal.owned);
     for (const id of arsenal.owned) syncBuild(id);
     await view.prepareWarm();
-    pedestrians = await createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit: host.emit,
+    pedestrians = await createPedestrians({ scene, renderer, city, assetsURL, signal, physics, blood, emit: host.emit,
       wake, scheduler, visibleAt, canCross, onDamagePlayer: hitPlayer, test,
       meleeOpponent: melee, policeMelee: () => melee.assault && wanted() === 1 && !vehicles.driving && !spectator?.(),
       meleeEnabled: () => !vehicles.driving && deadAt === null && !spectator?.() && (input.locked || gamepadActive()) });

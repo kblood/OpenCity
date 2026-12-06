@@ -11,11 +11,13 @@ export * from './signals.js';
 export * from './carjack.js';
 export * from './intercept.js';
 
+// draw / outer (L1): traffic lives and is drawn out to the car impostor distance (vehicles/parking.js CAR_LOD), inside the
+// physics tiles (game/physics.js TILE_RADIUS).
 export const TRAFFIC_QUALITY = Object.freeze({
-  HIGH: { cars: 22, bodies: 5, inner: 28, outer: 105, draw: 84, hz: [20, 12, 4], change: true },
-  MEDIUM: { cars: 15, bodies: 3, inner: 26, outer: 88, draw: 65, hz: [15, 9, 3], change: true },
-  LOW: { cars: 9, bodies: 2, inner: 22, outer: 69, draw: 50, hz: [10, 6, 2], change: false },
-  MINIMAL: { cars: 5, bodies: 0, inner: 19, outer: 53, draw: 39, hz: [7, 4, 2], change: false },
+  HIGH: { cars: 26, bodies: 5, inner: 28, outer: 130, draw: 128, hz: [20, 12, 4], change: true },
+  MEDIUM: { cars: 18, bodies: 3, inner: 26, outer: 108, draw: 106, hz: [15, 9, 3], change: true },
+  LOW: { cars: 10, bodies: 2, inner: 22, outer: 80, draw: 78, hz: [10, 6, 2], change: false },
+  MINIMAL: { cars: 6, bodies: 0, inner: 19, outer: 56, draw: 54, hz: [7, 4, 2], change: false },
 });
 
 const LONG_LANE = 110;
