@@ -3,8 +3,8 @@
 //   node scripts/gpu-run.mjs --lane=r7-4 -- node scripts/r7-4-player.mjs
 //   node scripts/gpu-run.mjs --lane=r7-4 -- node scripts/r7-4-player.mjs --tiers minimal --hours 21.5 --query facades=off
 //
-// Per tier and hour: start on a downtown sidewalk, click in, hold W (then Shift+W) down the street, turn with the mouse
-// towards the towers, and photograph what the chase camera shows after each leg. No camera override: these are the
+// Per tier and hour: start on a downtown sidewalk, click in, hold W down the street, turn with the mouse, walk on, then
+// sprint (Shift+W), and photograph what the chase camera shows after each leg. No camera override: these are the
 // frames a player sees. Pictures and a report (draw calls, facade stats, page errors) go to test-results/r7-4/player/.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -77,17 +77,19 @@ try {
       await delay(ms);
       for (const code of [...codes].reverse()) await page.keyboard.up(code);
     };
+    // Pointer lock reads movementX between mouse events: step the cursor one way only, so the motion adds up.
+    let cursor = width / 2;
     const turn = async dx => {
-      for (let i = 0; i < 10; i++) { await page.mouse.move(width / 2 + dx / 10, height / 2); await page.mouse.move(width / 2, height / 2); }
+      for (let i = 0; i < 12; i++) { cursor += dx / 12; await page.mouse.move(cursor, height / 2); await delay(16); }
     };
     await snap('start');
     await hold(['KeyW'], 3000);
     await snap('walk');
-    await hold(['ShiftLeft', 'KeyW'], 3000);
-    await snap('sprint');
-    await turn(260);
+    await turn(-420);
     await hold(['KeyW'], 1500);
     await snap('turn');
+    await hold(['ShiftLeft', 'KeyW'], 3000);
+    await snap('sprint');
     assert.equal(await page.evaluate(() => window.__opencity.getState().quality), tier);
     const moved = run.shots.at(-1).player && run.shots[0].player
       && Math.hypot(run.shots.at(-1).player[0] - run.shots[0].player[0], run.shots.at(-1).player[2] - run.shots[0].player[2]);
