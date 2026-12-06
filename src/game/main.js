@@ -42,6 +42,7 @@ import { createReplayRecording } from './replay/recording.js';
 import { createProps } from './props/index.js';
 import { createAnimals } from './animals/index.js';
 import { mountBuildLabel } from './build-info.js';
+import { applySites, createCityBuildings } from './buildings/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
@@ -80,6 +81,8 @@ async function start() {
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  const buildingsOn = params.get('buildings') !== 'off';
+  if (buildingsOn) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
   reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
   reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
   const world = await loadWorld(worldFrom(params), city);
@@ -173,6 +176,7 @@ async function start() {
   let businesses = null;
   let recording, captureViewer, recordingTime, openingCapture = false;
   let animals = null;
+  let buildings = null;
   const captureSubscriptions = [];
   const wallet = createWallet((balance, delta) => moneyHUD?.update(balance, delta),
     amount => activityProgress.add('earned', amount));
@@ -258,6 +262,7 @@ async function start() {
     recording?.setTier(tier);
     props?.setTier(tier);
     animals?.setQuality(tier);
+    buildings?.setQuality(tier, settings.distance);
     resize();
   }
 
@@ -452,6 +457,7 @@ async function start() {
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
+    if (buildings?.tick(now, input.locked && !spectator)) { dirty = true; wake(); }
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
     propsAt = now;
     const animalsChanged = animals?.tick(now / 1000, { running: Boolean(spectator) || (input.locked || gamepad?.using) && !combat.dead });
@@ -611,6 +617,7 @@ async function start() {
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
       if (transit?.job(code)) { dirty = true; wake(); return; }
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (buildings?.action(code)) { dirty = true; wake(); return; }
       if (social?.action(code)) { dirty = true; wake(); return; }
       if (animals?.action(code)) { dirty = true; wake(); return; }
       if (code === 'KeyF') vehicles.toggle(shifted);
@@ -653,6 +660,7 @@ async function start() {
     navigationHud?.dispose();
     navigation.dispose();
     economy?.dispose();
+    buildings?.dispose();
     businesses?.dispose();
     social?.dispose();
     life?.dispose();
@@ -769,6 +777,12 @@ async function start() {
     economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook, clock: timeWeather });
+    // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
+    if (buildingsOn && city.buildingSites?.length) {
+      buildings = createCityBuildings({ scene, city, physics, vehicles, host, wallet, parent: elements.game, message: vehicleMessage,
+        pause: pauseGameplay, timeWeather, life, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), test });
+      buildings.setQuality(QUALITY_NAMES[level], settings.distance);
+    }
     businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
@@ -837,8 +851,9 @@ async function start() {
     await timeWeather.attachHost(host);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await timeWeather.prewarm(renderer, camera);
-    await warmCityTiles(renderer, scene, camera, cityView.warmRoots, events.signal);
+    await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal);
     economy.publishLocations();
+    buildings?.publishLocations();
     businesses.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
@@ -880,6 +895,7 @@ async function start() {
         birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [], perchCat: key => animals.perchCat(key),
         floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
       scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
+      scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {

@@ -2,6 +2,8 @@
 // getParameters + getProgramCacheKey per draw). Wraps customProgramCacheKey, which three calls exactly then, and counts calls
 // per material over N frames, on foot and in a car.
 //   node scripts/gpu-run.mjs --machine=Mint2026 -- npx vite build '&&' node scripts/p1-program-probe.mjs --tier=medium
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';

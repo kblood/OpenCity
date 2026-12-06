@@ -36,6 +36,7 @@ import {
   TIERS, gpuMatches, jobTier, needsBrowser, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed, validateSteps,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
+import { governSelf } from './gpu-farm/governor.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const log = message => console.error(`[farm] ${message}`);
@@ -62,6 +63,8 @@ function localVendor(root, repo) {
 async function runLocal(command, root, release) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
+  // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
+  if (!process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1') { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const child = spawn(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32', cwd: root,
     env: { ...process.env, OPENCITY_LOCK_HELD: '1' } });
   release.adopt?.(child); // the lock stays held while this job runs, even if this client is killed

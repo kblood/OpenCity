@@ -176,6 +176,7 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
   });
   if (economy) checkpoint.register('economy', economy);
   if (activities) checkpoint.register('activities', activities);
+  const extras = new Map(); // later providers (B9 buildings): saves made before they existed restore them to `empty`
   function restore(snapshot) {
     if (economy && snapshot?.state && Object.keys(snapshot.state).length === 1 && Object.hasOwn(snapshot.state, 'driving')) {
       snapshot = { ...snapshot, state: { ...snapshot.state, economy: { version: 1, cash: STARTING_CASH } } };
@@ -183,11 +184,19 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
     if (activities && snapshot?.state && !Object.hasOwn(snapshot.state, 'activities')) {
       snapshot = { ...snapshot, state: { ...snapshot.state, activities: EMPTY_PROGRESS } };
     }
+    for (const [name, empty] of extras) {
+      if (snapshot?.state && !Object.hasOwn(snapshot.state, name)) snapshot = { ...snapshot, state: { ...snapshot.state, [name]: empty } };
+    }
     checkpoint.restore(snapshot);
   }
   return {
     capture: checkpoint.capture,
     restore,
+    /** Adds a provider after the driving ones (it commits after them). Older saves give it `empty`. */
+    register(name, provider, empty = null) {
+      checkpoint.register(name, provider);
+      extras.set(name, empty);
+    },
     save() { localStorage.setItem(key, checkpoint.encode()); },
     load() {
       const saved = localStorage.getItem(key);

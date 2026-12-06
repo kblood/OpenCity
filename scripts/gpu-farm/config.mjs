@@ -15,6 +15,10 @@
 //   browser       false: no browser jobs (smokes, benches) unless pinned here with --machine=; builds and Blender only.
 //   tmpDir        folder for <tmpDir>/job-tmp/<job>, each job's own TMPDIR (Chrome profiles, crash dumps), deleted after
 //                 the job; default ~/.opencity/gpu-farm. Put it on a tmpfs or another disk when the main disk is full.
+//   memoryGuard   { minAvailableMb, maxVramPercent } (Linux; default 3072 and 85): a running step whose machine drops
+//                 under that much free RAM, or whose GPU fills past that share of VRAM, is stopped (core.memoryGuardReason).
+//   cpuPercent    Windows: CPU cap for the runner and its jobs, percent of all cores (default 50; 100 = no cap, 0 = no
+//                 cap and normal priority). OPENCITY_CPU_PERCENT overrides it. See governor.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';

@@ -861,7 +861,7 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
   }
 
   function isParkedTarget(car, loadedOnly) {
-    if (!car?.state || car.mission || car.ambient || car.driver || car.id === ownCar || car.id === ownedId ||
+    if (!car?.state || car.mission || car.ambient || car.kept || car.driver || car.id === ownCar || car.id === ownedId ||
         interaction.id === car.id || carjack.state?.id === car.id) return false;
     const { state } = car;
     if (loadedOnly && city.isLoaded?.({ x: state.position[0], z: state.position[2] }) === false) return false;
@@ -1710,6 +1710,60 @@ export function createCityVehicles({ city, scene, physics, player, input, stepWo
       forget(car);
       invalidate();
       return '';
+    },
+    // B9 garages: the player owns several cars. `kept` cars are theirs (stored, displayed or out): ambient crime and the parked
+    // refill leave them alone. `ownedId` stays C8's one registered car (the one the shops and the bay mean).
+    keep(id, kept = true) {
+      const car = lookup.get(id);
+      if (!car) return false;
+      car.kept = Boolean(kept);
+      return true;
+    },
+    setOwned(id) {
+      if (id != null && !lookup.has(id)) return false;
+      ownedId = id ?? undefined;
+      return true;
+    },
+    /** A kept car at a garage slot or a valet drop. Null when another car stands within 3 m. */
+    spawnOwned(position, { modelId, paint, yaw = Math.PI }) {
+      if (cars.some(({ state }) => Math.hypot(state.position[0] - position[0], state.position[2] - position[2]) < 3)) return null;
+      let id;
+      do id = `aster-${++serial}`; while (lookup.has(id));
+      const car = { id, position, yaw, modelId, paint, kept: true };
+      addCar(car, 'low');
+      lookup.set(id, car);
+      cars.push(car);
+      invalidate();
+      return id;
+    },
+    /** Can the player keep the car they drive (not a mission, traffic or service vehicle)? */
+    storable() {
+      const car = lookup.get(interaction.id);
+      return Boolean(car && !car.mission && !car.ambient && !serviceForVehicle(car.id));
+    },
+    /**
+     * B9: stands the seated player at `position` without the door (a car just stored in a full two-car bay, where
+     * the walls and the neighbour block both doors). The car must be at rest.
+     */
+    exitTo(position, yaw) {
+      const id = interaction.id, seat = interaction.seat, car = lookup.get(id);
+      if (!car || carjack.state || carEntry.transferring || !stopped(car.state)) return false;
+      carEntry.cancel();
+      interaction.release();
+      input.setDriving(false);
+      standPlayer(position, yaw);
+      emit('vehicle:exited', { vehicleId: id, occupantId: 'player', seat, position, placed: true });
+      return true;
+    },
+    /** B9: a provider saved with the driving checkpoint (committed after the cars are back). */
+    registerCheckpoint: (name, provider, empty) => checkpoint.register(name, provider, empty),
+    /** Removes an empty, stopped kept car (a stored car leaving the display radius). */
+    despawnKept(id) {
+      const car = lookup.get(id);
+      if (!car?.kept || interaction.id === id || !stopped(car.state) || Object.keys(car.state.occupants).length) return false;
+      forget(car);
+      invalidate();
+      return true;
     },
     /**
      * Police extraction (B1): the arresting officer walks from `from` (a world point, or 4 m out from the door) to the

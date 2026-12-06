@@ -249,7 +249,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
 
   function prompts(position, now) {
     const working = shifts.text();
-    if (working) { show(working[0], working[1]); return; }
+    if (working) { boardTarget = null; lift = null; show(working[0], working[1]); return; } // on shift: F is the vehicle's, not a ride
     if (riding) {
       const { run } = riding;
       const line = core.line(run.line);
@@ -352,7 +352,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   function action(code) {
     if (code === 'KeyF') {
       if (riding) return alight();
-      if (vehicles.driving) return false;
+      if (vehicles.driving || shifts.active) return false;
       if (boardTarget) return board(boardTarget);
       return lift ? useLift() : false;
     }
@@ -417,11 +417,22 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
         return stop;
       },
       /** Stand beside the bus a bus shift took out (so F can take the driver's seat). */
-      toHeroBus() {
+      toHeroBus(dx = 0, dz = 0) {
         const car = shifts.shift?.carId && vehicles.combatCar(shifts.shift.carId);
         if (!car) return false;
-        player.teleport({ position: [car.position[0] + 2.9, 0.02, car.position[2]], yaw: Math.PI / 2 });
+        // the driver's entry point of the tolvan_box seats file ([-1.55, 0, 2.52] in the car's frame), facing the door
+        const [qx, qy, qz, qw] = car.quaternion;
+        const yaw = Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
+        const lx = -1.55 + dx, lz = 2.52 + dz;
+        player.teleport({ position: [car.position[0] + lx * Math.cos(yaw) + lz * Math.sin(yaw), 0.02, car.position[2] - lx * Math.sin(yaw) + lz * Math.cos(yaw)], yaw: yaw + Math.PI / 2 });
         return true;
+      },
+      /** Whether the player sits in the shift bus' driver seat, and how the bus moves. */
+      driveState() {
+        const id = shifts.shift?.carId;
+        const car = id && vehicles.combatCar(id);
+        return { shift: Boolean(shifts.shift), inBus: Boolean(id) && vehicles.current?.id === id, driver: Boolean(vehicles.driver), speed: car ? Math.round(car.speed * 10) / 10 : null,
+          x: car ? Math.round(car.position[0] * 10) / 10 : null, z: car ? Math.round(car.position[2] * 10) / 10 : null, stops: shifts.shift?.stops ?? null, phase: shifts.shift?.run.phase ?? null };
       },
       /** The bus stop whose next bus is due soonest (a test waits there instead of at a quiet one). */
       soonestStop() {
@@ -435,7 +446,8 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
       },
       boardable: () => boardTarget?.id ?? null,
       /** A shot fired on board (what the trouble rule watches for). */
-      fire: () => host.emit('combat:shot', { test: true }),
+      /** A shot as the combat system reports it (position, no witnesses), so every listener sees a well-formed event. */
+      fire: () => host.emit('combat:shot', { weapon: 'pistol', kind: null, id: null, surface: null, blocked: false, end: [0, 0, 0], position: [vehicles.target.x, 1.3, vehicles.target.z], witnesses: [] }),
       prompt: () => hudText,
     };
   }

@@ -1,0 +1,842 @@
+{
+  "knownErrors": [],
+  "mode": "drive",
+  "renderer": "hardware",
+  "hour": 13,
+  "checks": {
+    "medium: J starts a bus shift and the bus is at the stop": {
+      "hud": "Downtown Loop shift - 0/6 stops | Old Quarter - doors open 39 s - 0/38 aboard - on time"
+    },
+    "medium: F takes the driver's seat and the bus drives": {
+      "hud": "Downtown Loop shift - 0/6 stops | next: Market Square - 78 m - on time"
+    },
+    "high: J starts a bus shift and the bus is at the stop": {
+      "hud": "Old Quarter | B1 to Old Quarter in 21 s · J drive a bus shift"
+    },
+    "high: F takes the driver's seat and the bus drives": {
+      "hud": "Downtown Loop shift - 0/6 stops | next: Market Square - 55 m - on time"
+    },
+    "minimal: J starts a bus shift and the bus is at the stop": {
+      "hud": "Old Quarter | B1 to Old Quarter in 19 s · J drive a bus shift"
+    },
+    "minimal: F takes the driver's seat and the bus drives": {
+      "hud": "Downtown Loop shift - 0/6 stops | next: Market Square - 43 m - 31 s early"
+    },
+    "low: J starts a bus shift and the bus is at the stop": {
+      "hud": "Downtown Loop shift - 0/6 stops | Old Quarter - doors open 39 s - 0/38 aboard - on time"
+    },
+    "low: F takes the driver's seat and the bus drives": {
+      "hud": "Downtown Loop shift - 0/6 stops | next: Market Square - 52 m - 24 s early"
+    }
+  },
+  "errors": [],
+  "failures": [],
+  "rows": [],
+  "doorOffset": {
+    "medium": [
+      0,
+      -1.2
+    ],
+    "high": [
+      0.5,
+      0
+    ],
+    "minimal": [
+      0,
+      0
+    ],
+    "low": [
+      0,
+      0
+    ]
+  },
+  "drive": {
+    "medium": {
+      "start": {
+        "shift": true,
+        "inBus": true,
+        "driver": true,
+        "speed": 0,
+        "x": -71.6,
+        "z": -93,
+        "stops": 0,
+        "phase": "move"
+      },
+      "track": [
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.6,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0.4,
+          "x": -71.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.4,
+          "x": -70.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 2.3,
+          "x": -68,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 3,
+          "x": -64.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 4.4,
+          "x": -60.5,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 5.5,
+          "x": -55.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        }
+      ]
+    },
+    "high": {
+      "start": {
+        "shift": true,
+        "inBus": true,
+        "driver": true,
+        "speed": 0,
+        "x": -72.5,
+        "z": -93,
+        "stops": 0,
+        "phase": "move"
+      },
+      "track": [
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72.5,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72.5,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.5,
+          "x": -72.3,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0.5,
+          "x": -71.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.8,
+          "x": -70.1,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -69.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -69.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0.9,
+          "x": -68.8,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 2.1,
+          "x": -67.2,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 2.1,
+          "x": -64.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 4.2,
+          "x": -60.8,
+          "z": -93.1,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 4.2,
+          "x": -56.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 7,
+          "x": -50.5,
+          "z": -93.2,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 6.9,
+          "x": -44.3,
+          "z": -93.5,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 7.1,
+          "x": -37.8,
+          "z": -93.5,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 5.3,
+          "x": -31.6,
+          "z": -93.5,
+          "stops": 0,
+          "phase": "move"
+        }
+      ]
+    },
+    "minimal": {
+      "start": {
+        "shift": true,
+        "inBus": true,
+        "driver": true,
+        "speed": 0,
+        "x": -72,
+        "z": -93,
+        "stops": 0,
+        "phase": "dwell"
+      },
+      "track": [
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0.9,
+          "x": -71.9,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 5.7,
+          "x": -67.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 8,
+          "x": -60.6,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 10,
+          "x": -50.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 11.5,
+          "x": -39.1,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 13,
+          "x": -24.8,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        }
+      ]
+    },
+    "low": {
+      "start": {
+        "shift": true,
+        "inBus": true,
+        "driver": true,
+        "speed": 0,
+        "x": -72.7,
+        "z": -93,
+        "stops": 0,
+        "phase": "dwell"
+      },
+      "track": [
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -72.7,
+          "z": -93,
+          "stops": 0,
+          "phase": "dwell"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 0,
+          "x": -71.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.4,
+          "x": -71.1,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.4,
+          "x": -69.6,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 1.9,
+          "x": -67.1,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 5.5,
+          "x": -63.6,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 7.1,
+          "x": -59.5,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 9.3,
+          "x": -50.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 6.2,
+          "x": -43.3,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 8.3,
+          "x": -35.9,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        },
+        {
+          "shift": true,
+          "inBus": true,
+          "driver": true,
+          "speed": 3.5,
+          "x": -30.4,
+          "z": -93,
+          "stops": 0,
+          "phase": "move"
+        }
+      ]
+    }
+  },
+  "passed": true
+}

@@ -98,6 +98,31 @@ again (a chain of benches or smokes) queues behind everyone already waiting.
   rebased.
 - **Unchanged:** the lock directory, the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
   hold rule.
+- **Worktrees share the main checkout's lock.** Without `OPENCITY_LOCK_ROOT`, a linked git worktree used to get a lock
+  of its own, so `with-build-lock` in a worktree and `gpu-run --local` in the main checkout ran Chrome side by side
+  (2026-12-05). `lockBase()` in `build-lock.mjs` now follows the worktree's `.git` file to the main checkout, so every
+  checkout of one clone queues on one lock. `OPENCITY_LOCK_ROOT` still wins when set.
+- **Chrome outside the lock warns.** Smokes that do not take the lock themselves call `gpuGuard(import.meta.url)`
+  (`scripts/gpu-guard.mjs`). Run by hand, with no lock held and no farm job, they print
+  `[gpu-guard] WARNING: ... opens Chrome without the GPU lock or the farm`. `OPENCITY_GPU_GUARD=refuse` makes that
+  exit 2; `OPENCITY_GPU_GUARD=off` silences it. A preview server a lane starts by hand is not covered; open it from a
+  `gpu-run` step instead.
+
+### Desktop machines stay usable: the CPU governor (Windows)
+
+The 5090 runner is also a desktop, and a MEDIUM smoke used to take all 16 cores. On Windows, the farm runner, and
+`with-build-lock` and `gpu-run --local` once they hold the lock, put themselves into a Job Object
+(`scripts/gpu-farm/governor.mjs`):
+- **CPU cap.** The Job Object has a hard CPU rate cap (default 50 % of all logical cores). Everything the job starts
+  stays inside it: node, vite, npm, Chrome and its GPU and renderer processes. Chrome's own sandbox jobs nest inside.
+- **Priority.** The wrapper drops to BelowNormal, which its children inherit, and a hidden watcher sets every Chrome in
+  the job to Idle every 2 s.
+- **Log line.** `CPU governor: job tree capped at 50 % of 16 logical cores; node BelowNormal, Chrome Idle`. If the
+  governor cannot start, the job still runs and the line says `running uncapped`.
+- **Settings.** `cpuPercent` in the runner config, or `OPENCITY_CPU_PERCENT`, sets the cap: 100 means no cap and
+  0 turns the governor off. Linux runners use `nice` instead.
+
+Frame-time benchmarks run slower under the cap. Compare them only with runs made under the same cap.
 
 Every run records its job id, machine and GPU, local runs included. **Look at the screenshots** in the copied
 `test-results/` as usual.
@@ -219,7 +244,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
---enable-features=Vulkan,HigherRendererMemoryLimit` (the second feature is explained below); Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
+--enable-features=Vulkan`. `HigherRendererMemoryLimit` was removed after the hang described below. Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
 Two things here are not obvious:
 - **Headless Chrome on ANGLE GL/EGL ignores `DRI_PRIME` and `--render-node-override`.** It always picks the Ryzen
   iGPU (`raphael_mendocino`).
@@ -258,8 +283,9 @@ it (`--machine=Mint2026`).
   Puppeteer's Chrome profile, cache and crash dumps land there. The folder is deleted when the job ends, and the whole
   `job-tmp` folder is cleared when the runner starts, which catches what a killed job left. Puppeteer already passes
   `--disable-dev-shm-usage`.
-- **A memory log line on Linux.** The runner samples `/proc/meminfo` every 2 s while a job runs and logs
-  `memory: lowest MemAvailable X MB, swap in use up to Y MB` at the end. A crash next to a low number is memory; a
+- **A memory log line on Linux.** The runner samples `/proc/meminfo` (and AMD VRAM) every second while a job runs and logs
+  `memory: lowest MemAvailable X MB, swap in use up to Y MB, VRAM up to Z of T MB` at the end. The memory guard
+  (below) acts on the same samples. A crash next to a low number is memory; a
   crash next to plenty of free RAM is something else.
 - **Nothing a step starts outlives it.** A step ends when its own process exits. If processes it started still hold
   its output (a Chrome or crashpad that inherited the pipes), the runner waits 15 s, then stops them and keeps the
@@ -281,8 +307,39 @@ disk. Mint had 4.6 GB free and a 14 GB disk when one happened. A smoke that load
 leaves 3 or 4 old documents alive, each holding wasm and ArrayBuffer memory. A probe measured the renderer's VmData
 at up to 6.6 GB against an `RLIMIT_DATA` of 8 GB (in `/proc/<pid>/limits`). An allocation over the cap makes the
 renderer kill itself on purpose, and the segfault was always at the same spot. Windows has no such limit, which is
-why the 5090 never crashed with the same heap pattern. `HigherRendererMemoryLimit` in Mint's `--enable-features`
-raises the cap to 16 GB.
+why the 5090 never crashed with the same heap pattern. `HigherRendererMemoryLimit` raises the cap to 16 GB.
+**Do not use it.** The 8 GB cap is what stopped a runaway renderer before it took the whole machine, as the next
+section shows. The runner strips it from `chromeArgs`.
+
+**Mint hard-hung on 2026-12-05 (about 17:42 local time) and needed a power cycle.** The runner was taking 10 MEDIUM
+requalification smokes, and the first one did this:
+- **The trigger.** It ran `w0-world-smoke` from a snapshot older than `freshPage`, so it loaded the game a second time
+  in the same tab.
+- **The flag let it grow.** With `HigherRendererMemoryLimit` the renderer grew past the old 8 GB cap to 8.9 GB.
+- **VRAM overflowed into RAM.** XTX VRAM use went from 9.4 GB to past its 24 GB, and amdgpu spilled the rest into
+  system RAM (GTT, then TTM swap-out into shmem).
+- **Memory ran out in about 30 s.** MemAvailable fell from 8.4 GB to 1.2 GB, and the 2 GB swap filled.
+- **The OOM killer could not help.** GPU-held memory cannot be reclaimed by killing processes. It killed the desktop
+  session and user services instead, and the box hung in amdgpu while it evicted VRAM under memory pressure.
+- **The kernel log shows** `Out of memory: Killed process ... (chrome) ... anon-rss:8.9G` and `gpu_active:7.9G` in the
+  OOM report, and no amdgpu ring timeout or reset before it.
+- **Not involved.** Bonsai (stopped), Ollama (small and idle), and other farm jobs (one job at a time).
+
+Three things changed:
+1. **The flag is gone.** The runner removes `HigherRendererMemoryLimit` from `chromeArgs`.
+2. **A memory guard.** On Linux the runner samples free RAM and AMD VRAM every second while a step runs. If
+   MemAvailable drops under `memoryGuard.minAvailableMb` (3072) or VRAM passes `memoryGuard.maxVramPercent` (85 %), it
+   stops the step and everything the step started. The job then fails with `memory guard stopped the job: ...`. At
+   17:41:46 on the day of the hang, about 20 s before the box hung, Mint had 2.8 GB free and 20 GB of VRAM in use.
+   That reading trips both limits.
+3. **The memory log line** also reports the highest VRAM use: `VRAM up to X of Y MB`.
+
+Kernel-side settings would also help, but they need root, so they were not changed here:
+- more swap than the current 2 GB;
+- `power/control=on` for the XTX (or `amdgpu.runpm=0`), so the card is not runtime-suspended while memory is short.
+
+Mint stays paused (`STOP`) until it is requalified. Start with one pinned MEDIUM smoke from current master while
+watching memory, then go on to the 10.
 
 **A smoke that loads the game more than once should use a new page for each load.** Use `freshPage(browser, page)`
 from `scripts/smoke-page.mjs` before each `goto`. It closes the old page, which frees that load's memory, and opens a
@@ -334,13 +391,15 @@ never asked for anything. A job that is already running is not interrupted; it i
   "broker": "http://<broker-pc-lan-ip>:47710",
   "checkout": "<a folder for the job checkout>",
   "chrome": "<chrome or chromium binary>",
-  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan,HigherRendererMemoryLimit"],   // Linux only
+  "chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"],  // Linux only; HigherRendererMemoryLimit is stripped
   "env": { "DRI_PRIME": "pci-0000_03_00_0" },                         // optional, Linux
   "gpu": "AMD Radeon RX 7900 XTX (radeonsi)",                         // optional name override (no nvidia-smi)
   "yield": { "baselineMb": 30, "vramMb": 4000, "util": 50, "quietSeconds": 30 },
   "nice": 10,
   "maxTier": "MEDIUM",                                                // optional: heaviest quality tier this runner takes
   "browser": false,                                                   // optional: no Chrome jobs unless pinned here
+  "memoryGuard": { "minAvailableMb": 3072, "maxVramPercent": 85 },   // optional, Linux: stop a step before RAM runs out
+  "cpuPercent": 50,                                                   // optional, Windows: CPU cap for the job tree (100 = none)
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },

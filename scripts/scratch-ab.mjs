@@ -1,5 +1,7 @@
 // Compares two scratch-smoke `ab` runs (scratch system on vs --scratches=off) pixel by pixel: unscratched paint must be identical.
 //   node scripts/scratch-ab.mjs test-results/scratch/ab-on test-results/scratch/ab-off
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import { readFileSync, readdirSync, existsSync, writeFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';

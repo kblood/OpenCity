@@ -208,15 +208,32 @@ async function drive(tier) {
   });
   await check(`${tier}: F takes the driver's seat and the bus drives`, async () => {
     await sleep(1200);
-    assert.ok(await page.evaluate(() => window.__opencityTest.transit.toHeroBus()), 'the shift bus exists');
-    await sleep(600);
-    await page.keyboard.press('f');
-    await sleep(1500);
+    // walk to the driver's door (the seats file's entry point, nudged if the car's origin is not where the door is) and press F
+    let seated = null;
+    for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1.2], [0.5, -1.2], [0, 1], [0.5, 1], [-0.4, 0]]) {
+      assert.ok(await page.evaluate((x, z) => window.__opencityTest.transit.toHeroBus(x, z), dx, dz), 'the shift bus exists');
+      await sleep(700);
+      await page.keyboard.press('f');
+      await sleep(1800);
+      seated = await page.evaluate(() => window.__opencityTest.transit.driveState());
+      if (seated.inBus) { (report.doorOffset ??= {})[tier] = [dx, dz]; break; }
+    }
     await shot(`${tier}-2-in-bus`);
+    assert.ok(seated.inBus && seated.driver, 'F put the player in the bus driver seat: ' + JSON.stringify(seated));
+    const start = seated;
     await page.keyboard.down('w');
-    await sleep(6000);
-    await page.keyboard.up('w');
+    const track = [];
+    for (let i = 0; i < 28; i++) { // a signal or a queue ahead may hold the bus for a while: drive until it has covered the distance
+      await sleep(1000);
+      track.push(await page.evaluate(() => window.__opencityTest.transit.driveState()));
+      if (i >= 7 && Math.hypot(track.at(-1).x - start.x, track.at(-1).z - start.z) > 40) break;
+    }
     await shot(`${tier}-3-driving`);
+    await page.keyboard.up('w');
+    const end = track.at(-1);
+    const moved = Math.hypot(end.x - start.x, end.z - start.z);
+    (report.drive ??= {})[tier] = { start, track };
+    assert.ok(moved > 12 && Math.max(...track.map(item => item.speed)) > 3, `W drives the bus: moved ${moved.toFixed(1)} m, speeds ${track.map(item => item.speed)}`);
     return { hud: await hud() };
   });
 }

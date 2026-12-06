@@ -1,6 +1,8 @@
 // T2: where the frame time goes on a parked street. Boots a tier, stands on the downtown street, runs the V8 CPU profiler for a
 // few seconds and prints the heaviest functions (self time) plus frame-time percentiles.
 //   node scripts/gpu-run.mjs -- node scripts/t2-profile.mjs --tier=HIGH [--seconds=6] [--out=test-results/t2/profile]
+import { gpuGuard } from './gpu-guard.mjs';
+gpuGuard(import.meta.url);
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';

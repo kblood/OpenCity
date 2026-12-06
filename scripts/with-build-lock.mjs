@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { exitWith } from './gpu-farm/config.mjs';
+import { governSelf } from './gpu-farm/governor.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const split = process.argv.indexOf('--');
@@ -23,6 +24,8 @@ async function main() {
   const release = await acquirePatiently(root);
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
+  // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
+  if (!process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1') { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const child = spawn(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32', cwd: root,
     env: { ...process.env, OPENCITY_LOCK_HELD: '1' } });
   release.adopt?.(child); // the lock stays held while this job runs, even if this wrapper is killed
