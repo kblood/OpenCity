@@ -102,10 +102,37 @@ Frame-time regressions found on the way and fixed (CPU profiles of the HIGH walk
 
 Together: 23 -> 142 frames in the same 5.6 s profile window.
 
-BENCH_TABLE
+Uncapped bench, before = master 63b5ca2, after = this branch merged on it, same evening, one machine (DESKTOP-4CE4B1R,
+RTX 3080 Ti, D3D11, Chrome under the farm's 50 % CPU cap at idle priority, 1920x1080; `scripts/opencity-gpu-bench.mjs
+--uncapped --existing-dist --scenarios walk,drive,crowd --tiers high,medium,low,minimal`). Draws and triangles are the
+per-frame p50 of the whole frame; first frame is from page load. Every run passed its checks with no browser errors.
 
-Boot: the first frame comes ~5 s later on HIGH (16.5 -> ~21.7 s to the first frame under the farm's 50 % CPU cap): ~2.6 s
-more first-frame update (more cars and people placed) and ~3 s more first render (more meshes uploaded). The 8 extra spare
+| Tier / scenario | renders/s | frame p50 / p95 ms | GPU p95 ms | draws p50 | triangles p50 | first frame s |
+|---|---|---|---|---|---|---|
+| high walk | 65.2 -> 30.9 | 14.8 / 31.6 -> 30.5 / 46.5 | 11.1 -> 17.7 | 339 -> 631 | 0.53 M -> 2.35 M | 19.5 -> 30.8 |
+| high drive | 57.9 -> 24.3 | 16.3 / 31.7 -> 36.1 / 69.6 | 13.1 -> 22.9 | 360 -> 674 | 0.79 M -> 3.34 M | 9.5 -> 16.0 |
+| high crowd | 78.8 -> 32.1 | 12.4 / 15.7 -> 30.1 / 38.3 | 9.5 -> 16.1 | 312 -> 670 | 0.48 M -> 2.76 M | 9.0 -> 14.7 |
+| medium walk | 102.4 -> 42.7 | 9.6 / 12.8 -> 22.7 / 27.0 | 7.7 -> 13.3 | 248 -> 574 | 0.30 M -> 1.15 M | 15.0 -> 23.5 |
+| medium drive | 63.2 -> 40.2 | 15.0 / 31.9 -> 23.0 / 33.9 | 12.0 -> 15.9 | 349 -> 515 | 0.72 M -> 1.87 M | 7.0 -> 14.4 |
+| medium crowd | 92.6 -> 43.8 | 10.5 / 13.1 -> 22.0 / 29.0 | 8.3 -> 12.4 | 279 -> 539 | 0.36 M -> 1.31 M | 6.7 -> 13.7 |
+| low walk | 187.3 -> 86.3 | 5.1 / 7.0 -> 11.3 / 13.7 | 3.1 -> 8.2 | 141 -> 336 | 0.15 M -> 0.43 M | 19.6 -> 23.5 |
+| low drive | 79.9 -> 70.1 | 12.2 / 16.4 -> 13.5 / 18.2 | 9.1 -> 10.3 | 321 -> 370 | 0.63 M -> 1.10 M | 7.7 -> 10.8 |
+| low crowd | 159.8 -> 89.5 | 6.1 / 8.3 -> 10.7 / 13.5 | 3.8 -> 7.8 | 159 -> 338 | 0.19 M -> 0.49 M | 7.9 -> 10.4 |
+| minimal walk | 212.3 -> 177.0 | 4.5 / 6.6 -> 5.4 / 7.4 | 2.8 -> 4.1 | 103 -> 159 | 0.11 M -> 0.17 M | 10.1 -> 9.7 |
+| minimal drive | 134.2 -> 99.7 | 7.2 / 10.0 -> 9.7 / 12.5 | 6.0 -> 9.1 | 158 -> 241 | 0.40 M -> 0.68 M | 8.5 -> 9.7 |
+| minimal crowd | 235.6 -> 207.7 | 3.9 / 6.0 -> 4.5 / 6.6 | 3.0 -> 3.8 | 113 -> 153 | 0.15 M -> 0.17 M | 8.0 -> 9.9 |
+
+**The cost grows, honestly a lot on HIGH and MEDIUM**: about half the renders per second on HIGH (65 -> 31 walking, 58 -> 24
+driving) and MEDIUM (102 -> 43 walking), 1.6-2.3x the frame p50, 1.9x the draws and 4x the triangles. LOW loses 12-54 %,
+MINIMAL 12-26 %. The frame is mostly CPU (GPU p95 stays at 8-23 ms while frame p50 doubles): one instanced draw per model x
+level x material for the far cars (~240 draws on the HIGH street) and the larger crowd of real rigs (rig to 30 m instead of
+18 m). The previous L1 build, before the draw and bake fixes listed above, was at 19 / 17 renders/s on HIGH walk / drive.
+Cuts not done yet, in order of payoff: one BatchedMesh (multi-draw) per material across all car models and levels instead of
+one InstancedMesh per model and level (~-200 draws on HIGH); a far-only merged LOD2 (~8k triangles per car instead of
+18-34k); shorter rig distance on MEDIUM.
+
+Boot: the first frame comes 4-11 s later on HIGH and MEDIUM, 0-4 s on LOW and MINIMAL (column above, under the farm's 50 %
+CPU cap): more first-frame update (more cars and people placed) and a longer first render (more meshes uploaded). The 8 extra spare
 rigs now load after the city opens instead of before.
 
 ## Evidence
@@ -143,6 +170,7 @@ build, still open:
 
 - Car LOD2 triangles: merge each car's ~121 primitives by material before simplifying (a far-only flattened level) to cut
   LOD2 to the old ~8k without losing the outline; it needs the batch layer to accept a merged level.
+- Far-car draws: one BatchedMesh (multi-draw) per material across car models and levels (~-200 draws on HIGH).
 - Boot: spread the first frame's car and people placement over the first frames.
 - Trees are still box crowns at every distance (not a LOD; needs real tree assets, CC0).
 - The replay stage still builds primitive figures for people (`replay/stage.js`).
