@@ -280,10 +280,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return { car };
     },
     'explosion-chain'({ count = 4, models = [DEFAULT_MODEL] }) {
+      // Open plaza floor south of the shop row (z + 5): the outfitter, market and barber shells are solid from x - 12.9, and a car
+      // spawned inside one is pushed through the floor and never burns out (C16 put shops on the old z + 4 row, 2026-12-05).
       if (!Array.isArray(models) || !models.length) throw new RangeError('Expected at least one vehicle model');
       const cars = Array.from({ length: length(count, 1, 12) }, (_, i) =>
-        spawn([x - 13 + 2.43 * i, ground, z + 4], { modelId: models[i % models.length] }));
-      player.teleport({ position: at(0, -9), yaw: 0 });
+        spawn([x - 13 + 2.43 * i, ground, z - 2], { modelId: models[i % models.length] }));
+      player.teleport({ position: at(0, -15), yaw: 0 });
       for (const id of cars.slice(1)) damage(id, 0.55);
       damage(cars[0], 0.61);
       return { cars };
