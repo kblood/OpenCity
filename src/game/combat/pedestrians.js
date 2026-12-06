@@ -22,12 +22,22 @@ import { disposeRig, dressRig, hatWarmRoot, loadHats, prepareRig } from '../peop
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
 import { createOfficerWeapons } from './officer-weapons.js';
-import { createFigure, createPedestrianBatch, pedestrianUsesRig, setFigure } from './pedestrian-batch.js';
+import { createFarPeople, PERSON_FADE_SECONDS } from '../people/far-people.js';
+import { createRigLODs, rigLevel } from '../people/rig-lod.js';
+import { COMBAT_QUALITY } from './quality.js';
 
 const CORPSE_SECONDS = 7;
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
-const TOTAL_SLOTS = 40 + RESERVED_SLOTS;
+// People are CharacterCreator rigs close up and yaw-ring impostors photographed from those rigs further out
+// (people/far-people.js). Rigs are a pool handed to the nearest people: one per ambient cast plus `SPARE_RIGS` more of
+// the same casts; the reserved slots (police, fares, suspects) keep their own.
+const SPARE_RIGS = 8;
+const TOTAL_SLOTS = 60 + RESERVED_SLOTS;
+/** Whether a person wants a rig (close, or doing something only a rig can show); holds a little past the distance. */
+export function pedestrianUsesRig(distance, near, alreadyDetailed, interaction) {
+  return interaction || distance < near + (alreadyDetailed ? 1.5 : 0);
+}
 const STALL_SECONDS = 3;
 const TARGETS = [
   ['head', centeredBox([0, 1.61, 0], [0.29, 0.31, 0.30])],
@@ -85,7 +95,7 @@ class PedestrianRoot extends THREE.Group {
   }
 }
 
-export async function createPedestrians({ scene, city, assetsURL, signal, physics, blood, emit, wake,
+export async function createPedestrians({ scene, renderer, city, assetsURL, signal, physics, blood, emit, wake,
   scheduler, visibleAt, canCross, onDamagePlayer, meleeOpponent, policeMelee, meleeEnabled, test }) {
   const graph = createSidewalkGraph(city.laneGraph, city.grid, city.parkPaths);
   const random = createRng(city.seed + 153).next;
@@ -102,56 +112,68 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   // C12: each rig slot is one person of the cast (sex, body, hair, garments); every recycle gives it a new look.
   const lookFor = (id, generation, cast, role = null) =>
     rollLook(lookRandom(lookSeed(id, (city.seed ^ generation * 7919) >>> 0)), cast, role);
-  const loaded = await Promise.allSettled([loadHats(), ...Array.from({ length: AMBIENT_SLOTS + RESERVED_SLOTS }, (_, i) => provider.create({
-    kind: 'npc', signal, options: castOptions(PEDESTRIAN_CAST[i], lookFor(`pedestrian-${i + 1}`, 0, PEDESTRIAN_CAST[i])),
-  }))]).then(([hats, ...rigs]) => (hats.status === 'rejected' ? [hats, ...rigs] : rigs));
+  const rigCast = i => (i < AMBIENT_SLOTS + RESERVED_SLOTS ? i : (i - AMBIENT_SLOTS - RESERVED_SLOTS) % AMBIENT_SLOTS);
+  const createRig = i => provider.create({
+    kind: 'npc', signal, options: castOptions(PEDESTRIAN_CAST[rigCast(i)], lookFor(`pedestrian-rig-${i + 1}`, 0, PEDESTRIAN_CAST[rigCast(i)])),
+  });
+  // The cast rigs load before the city opens; the spare rigs (more people drawn as rigs at once) follow in the background.
+  const loaded = await Promise.allSettled([loadHats(), ...Array.from({ length: AMBIENT_SLOTS + RESERVED_SLOTS }, (_, i) => createRig(i))])
+    .then(([hats, ...rigs]) => (hats.status === 'rejected' ? [hats, ...rigs] : rigs));
   const failure = loaded.find(result => result.status === 'rejected');
   if (failure || signal.aborted) {
     for (const result of loaded) if (result.status === 'fulfilled') result.value.dispose();
     throw failure?.reason ?? signal.reason;
   }
-  const up = new THREE.Vector3(0, 1, 0);
-  const legDirection = new THREE.Vector3();
-  const batch = createPedestrianBatch(scene, TOTAL_SLOTS);
+  // A rig: the character with its wardrobe, measured skeleton and gait. Ambient rigs move between people (`holder`).
+  const makeRig = (character, castIndex, id, hat) => {
+    const cast = PEDESTRIAN_CAST[castIndex];
+    const wardrobe = prepareRig(character, { hat: hat || HAT_HAIR.has(cast.hair) });
+    const rig = measureCharacter(character, { skin: false });
+    character.root.visible = false;
+    return { character, castIndex, cast, wardrobe, cap: wardrobe?.hat ?? null, rig, animator: createNPCAnimator(rig, { id }),
+      holder: null };
+  };
+  const rigs = loaded.map((result, i) => makeRig(result.value, rigCast(i), `pedestrian-rig-${i + 1}`, i >= AMBIENT_SLOTS));
+  const pool = rigs.filter((_, i) => i < AMBIENT_SLOTS);
+  let disposed = false;
+  (async () => {
+    for (let i = AMBIENT_SLOTS + RESERVED_SLOTS; i < AMBIENT_SLOTS + RESERVED_SLOTS + SPARE_RIGS; i++) {
+      const character = await createRig(i).catch(() => null);
+      if (!character) return;
+      if (disposed) { character.dispose(); return; }
+      const entry = makeRig(character, rigCast(i), `pedestrian-rig-${i + 1}`, false);
+      rigs.push(entry);
+      pool.push(entry);
+    }
+  })();
+  const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS });
+  // Rigs further off draw generated mesh LODs of themselves (same skeleton and skin weights), one rig's build per frame.
+  const rigLODs = createRigLODs({ budget: 1 });
   const actors = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
-    const character = loaded[i]?.value;
-    const reserved = i >= AMBIENT_SLOTS && i < loaded.length;
+    const reserved = i >= AMBIENT_SLOTS && i < AMBIENT_SLOTS + RESERVED_SLOTS;
+    const castIndex = reserved ? i : i % AMBIENT_SLOTS;
+    const own = reserved ? rigs[i] : null;
     const id = `pedestrian-${i + 1}`;
     const root = new PedestrianRoot();
     root.name = id;
     root.visible = false;
-    const proxy = new THREE.Object3D();
-    const cast = character ? PEDESTRIAN_CAST[i] : null;
+    const cast = PEDESTRIAN_CAST[castIndex];
     const look = lookFor(id, 0, cast);
-    const figure = setFigure(createFigure(), look);
-    // Officers wear the cap, and short-haired people sometimes a hat, on the head bone: it follows the walk, the fall
-    // and the ragdoll.
-    const wardrobe = character ? prepareRig(character, { hat: reserved || HAT_HAIR.has(cast.hair) }) : null;
-    dressRig(wardrobe, look);
-    const legs = [-0.105, 0.105].map(x => {
-      const mesh = new THREE.Object3D();
-      return { mesh, hip: new THREE.Vector3(x, 0.89, 0), foot: new THREE.Vector3(x, 0.085, 0) };
-    });
-    const arms = [-0.245, 0.245].map(x => {
-      const pivot = new THREE.Object3D();
-      const mesh = new THREE.Object3D();
-      pivot.position.set(x, 1.39, 0);
-      mesh.position.y = -0.24;
-      mesh.scale.set(0.78, 0.48, 0.73);
-      return { pivot, mesh };
-    });
-    const cap = wardrobe?.hat ?? null;
-    if (character) root.add(character.root);
+    if (own) {
+      own.holder = true;
+      root.add(own.character.root);
+      dressRig(own.wardrobe, look);
+    }
     scene.add(root);
-    const rig = character && measureCharacter(character, { skin: false });
-    const animator = rig && createNPCAnimator(rig, { id });
     const agent = {
       index: i, position: { ...initial.position }, moveConfig: MOVE_DEFAULTS, dead: false,
       intent: { velocity: { x: 0, z: 0 }, speed: 0, moving: false, face: 0 },
     };
     return {
-      id, kind: 'pedestrian', root, proxy, legs, arms, color: figure.top, skin: figure.skin, figure, cast, look, wardrobe,
-      cap, character, rig, animator, agent, yaw: 0, health: 100, body: null, reactor: null,
+      id, kind: 'pedestrian', root, castIndex, cast, look, color: new THREE.Color(look.silhouette.top),
+      skin: new THREE.Color(look.skin), rigEntry: own, character: own?.character ?? null, rig: own?.rig ?? null,
+      animator: own?.animator ?? null, wardrobe: own?.wardrobe ?? null, cap: own?.cap ?? null, agent, yaw: 0, health: 100,
+      body: null, reactor: null, farWalked: 0, farMoving: false, farFade: 0,
       edge: initial.edge, visible: false, near: false, expired: true, reserved, deathAt: Infinity,
       fleeUntil: 0, reportUntil: 0, fightUntil: 0, crossing: null, fixture: null,
       perception: createPerceptionState(), rng: createRng((city.seed + i * 19) >>> 0), pose: { joints: {} },
@@ -197,15 +219,77 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.destination = actor.route.at(-1)?.to ?? actor.goal;
   }
 
-  // A new person in the slot: a fresh look (colours on the rig, the whole figure on the silhouette). Material colours and
-  // instance attributes only, so no program or upload changes.
+  // A new person in the slot: a fresh look (material colours on the rig it holds; a new far impostor key). No program or
+  // upload changes.
   function dress(actor, role = null) {
     wear(actor, lookFor(actor.id, actor.generation ?? 0, actor.cast, role));
   }
   function wear(actor, look) {
+    // The old look's impostor slot is free at once (it would otherwise wait to be the least recently used).
+    if (actor.lookSerial !== undefined) farPeople.forget(lookKey(actor));
     actor.look = look;
-    setFigure(actor.figure, look);
-    dressRig(actor.wardrobe, look);
+    actor.lookSerial = (actor.lookSerial ?? 0) + 1;
+    actor.color.set(look.silhouette.top);
+    actor.skin.set(look.skin);
+    if (actor.wardrobe) dressRig(actor.wardrobe, shownLook(actor, actor.rigEntry));
+  }
+  // The look a rig shows for this person: their own on a rig of their cast, else the same person adopted by the stand-in.
+  function shownLook(actor, entry) {
+    if (!entry || entry.castIndex === actor.castIndex) return actor.look;
+    return adoptLook(entry.cast, actor.look, lookSeed(actor.id, actor.generation ?? 0));
+  }
+  const lookKey = actor => `${actor.id}#${actor.lookSerial ?? 0}`;
+
+  // --- Rig hand-over: the nearest people who want a rig get one; a far person is their impostor. ---
+  function attachRig(actor, entry) {
+    if (entry.holder && entry.holder !== actor) detachRig(entry.holder);
+    entry.holder = actor;
+    Object.assign(actor, { rigEntry: entry, character: entry.character, rig: entry.rig, animator: entry.animator,
+      wardrobe: entry.wardrobe, cap: entry.cap, meleePose: null, lastPose: null, contacts: null });
+    actor.root.add(entry.character.root);
+    entry.character.root.position.set(0, 0, 0);
+    dressRig(entry.wardrobe, shownLook(actor, entry));
+    entry.animator.reset();
+    entry.character.resetPose();
+    entry.character.root.visible = actor.visible;
+  }
+  function detachRig(actor) {
+    const entry = actor.rigEntry;
+    if (!entry || actor.reserved) return;
+    actor.reactor?.dispose();
+    actor.reactor = null;
+    if (actor.cap) actor.cap.visible = false;
+    entry.character.root.visible = false;
+    entry.character.root.removeFromParent();
+    entry.holder = null;
+    Object.assign(actor, { rigEntry: null, character: null, rig: null, animator: null, wardrobe: null, cap: null,
+      meleePose: null, near: false, lastPose: null, contacts: null });
+  }
+  // A held rig may move to someone else only while its person is calm (no reaction, fight, script or injury).
+  const calm = actor => !actor.reserved && !actor.reactor && !actor.fighter && !actor.scripted && !actor.injury &&
+    !actor.guard && !actor.riding && !actor.demandHeld && !actor.agent.dead && !actor.body;
+  /** Gives `actor` a rig now (a free one of their cast, any free one, or the furthest calm holder's). */
+  function ensureRig(actor, observer = context?.observer ?? origin) {
+    if (actor.character) return true;
+    const free = pool.filter(entry => !entry.holder);
+    let entry = free.find(item => item.castIndex === actor.castIndex) ?? free[0];
+    if (!entry) {
+      const mine = flatDistance(actor.agent.position, observer);
+      let far = -1;
+      for (const item of pool) {
+        const holder = item.holder;
+        if (!holder || !calm(holder) || !holder.expired && !farPeople.ready(lookKey(holder))) continue;
+        const d = holder.expired ? Infinity : flatDistance(holder.agent.position, observer);
+        if (d > far && (holder.expired || d > mine)) { far = d; entry = item; }
+      }
+      if (entry && entry.holder) {
+        entry.holder.farFade = 1;
+        detachRig(entry.holder);
+      }
+    }
+    if (!entry) return false;
+    attachRig(actor, entry);
+    return true;
   }
 
   function recycle(actor, position, edge, entry = null) {
@@ -224,7 +308,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       fleeUntil: 0, pace: 1.08 + 0.13 * (actor.agent.index % 3), social: null, activity: 'idle', activityUntil: 0, crossingWait: null, nextMove: 0, lastMove: null, idleUntil: 0, mode: 'wander', protected: false,
       crossing: null, fixture: null, reportUntil: 0, fightUntil: 0, panicSource: null,
       escape: [], pose: { joints: {} }, perception: createPerceptionState(),
-      sample: null, lastPose: null, contacts: null, proxyDistance: 0, proxyLift: 0, scripted: null, riding: null,
+      sample: null, lastPose: null, contacts: null, farWalked: 0, farMoving: false, scripted: null, riding: null,
       travelAttempted: false, groundSpeed: 0, renderSpeed: 0, clipSpeed: 0, distanceTravelled: 0, lackProgress: 0,
       walletClaimed: false, demandHeld: false, injury: null, fixtureArchetype: null, struckAt: -Infinity,
       meleeReportAt: -Infinity, generation: (actor.generation ?? 0) + 1 });
@@ -232,8 +316,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     plan(actor);
     actor.animator?.reset();
     actor.character?.resetPose();
-    actor.proxy.rotation.z = 0;
-    actor.proxy.position.y = 0;
+    actor.farFade = 0;
     actor.root.position.set(...asArray(position));
     actor.root.rotation.set(0, yaw, 0);
     scheduler.spatial.remove(actor.id);
@@ -330,6 +413,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     scheduler.paths.cancel(`sidewalk:${actor.id}`);
     removeBody(actor);
     scheduler.spatial.remove(actor.id);
+    detachRig(actor);
+    actor.farFade = 0;
   }
 
   function react(actor, physical, meleeHit = false) {
@@ -401,6 +486,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   }
 
   function chooseLOD(observer, now) {
+    rigLODs.begin();
     const sorted = actors.filter(actor => !actor.expired && !actor.riding).map(actor => ({
       actor, distance: flatDistance(actor.agent.position, observer),
     })).sort((a, b) => a.distance - b.distance);
@@ -408,16 +494,30 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     simulated.length = 0;
     let civilians = 0;
     let ragdolls = 0;
+    const live = [];
     for (const { actor, distance } of sorted) {
       const loaded = city.isLoaded?.(actor.agent.position) !== false;
       if (!loaded && !pinnedPerson(actor, now) && !actor.reserved) { expire(actor); continue; }
       const activeReaction = Boolean(actor.reactor && actor.reactor.state !== 'standing');
       actor.visible = loaded && distance < quality.far && (actor.protected || civilians < peopleCap());
       if (actor.visible && !actor.protected) civilians++;
-      const wasNear = actor.near;
+      // A body on the ground, a fight, a script or an injury only a rig can show: such a person keeps or takes one.
       const needsRig = Boolean(activeReaction || actor.fighter || actor.injury || actor.scripted || actor.demandHeld ||
-        actor.guard || actor.fixture && distance < quality.near);
-      actor.near = Boolean(actor.character) && actor.visible && pedestrianUsesRig(distance, quality.rig, wasNear, needsRig);
+        actor.guard || actor.agent.dead || actor.fixture && distance < quality.near);
+      actor.wantsRig = actor.visible && pedestrianUsesRig(distance, quality.rig, Boolean(actor.character), needsRig);
+      actor.needsRig = needsRig;
+      live.push({ actor, distance, loaded });
+    }
+    // Rigs go to the nearest people who want one. A person leaving the rig distance keeps theirs until their impostor has
+    // faded in over it (`farFade`), then gives it back; a person who needs a rig and finds none free takes the furthest
+    // calm holder's.
+    for (const { actor } of live) {
+      if (actor.character && !actor.reserved && !actor.wantsRig && calm(actor) && actor.farFade >= 1) detachRig(actor);
+    }
+    for (const { actor } of live) if (actor.wantsRig && !actor.character) ensureRig(actor, observer);
+    for (const { actor, distance, loaded } of live) {
+      const wasNear = actor.near;
+      actor.near = Boolean(actor.character) && actor.visible;
       actor.hiddenSimulated = !actor.visible || !visibleAt(actor.agent.position);
       if (loaded && !actor.agent.dead && !actor.injury) simulated.push(actor);
       if (actor.near !== wasNear) {
@@ -432,8 +532,12 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
       if (actor.visible) visible.push(actor);
       else removeBody(actor);
-      actor.root.visible = actor.visible && !actor.concealed;
-      if (actor.character) actor.character.root.visible = actor.near;
+      // A dead person far away with no rig left is not drawn (an impostor stands).
+      actor.root.visible = actor.visible && !actor.concealed && (Boolean(actor.character) || !actor.agent.dead);
+      if (actor.character) {
+        actor.character.root.visible = actor.near;
+        if (actor.near) rigLODs.set(actor.character.root, rigLevel(distance, quality.rig, rigLODs.level(actor.character.root)));
+      }
       if (actor.cap) actor.cap.visible = Boolean(actor.near && actor.look.hat && (actor.look.role !== 'police' || actor.guard || actor.scripted?.cap));
       if (loaded && !actor.agent.dead && !actor.injury && (distance < quality.far || actor.crossing)) index(actor);
       else scheduler.spatial.remove(actor.id);
@@ -645,6 +749,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.reactor.dispose();
       actor.reactor = null;
     }
+    // Only a rig can fall, bleed or lie dead: a far person who is hit takes one now.
+    if (!actor.character && ensureRig(actor)) actor.near = actor.visible;
     if (actor.character && impulse > 0) {
       if (!actor.reactor) {
         actor.meleeReactor = cause === 'melee' && causedByPlayer;
@@ -664,10 +770,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       actor.agent.dead = true;
       actor.deathAt = now + CORPSE_SECONDS;
       actor.reactor?.kill();
-      if (!actor.character) {
-        actor.proxy.rotation.z = Math.PI / 2;
-        actor.proxy.position.y = 0.23;
-      }
       removeBody(actor);
       scheduler.spatial.remove(actor.id);
     } else if (cause === 'melee' && causedByPlayer) {
@@ -705,30 +807,6 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.root.position.lerpVectors(sample.from, actor.agent.position, t);
   }
 
-  function proxyPose(actor, stride, dt, moving, now) {
-    actor.proxyDistance += stride;
-    actor.proxyLift = moving ? 1 : Math.max(0, actor.proxyLift - dt * 5);
-    const sitting = actor.mode === 'sit';
-    actor.proxy.position.y = sitting ? -0.39 : 0;
-    for (const [i, { mesh, hip, foot }] of actor.legs.entries()) {
-      const cycle = 0.88;
-      const u = (actor.proxyDistance / cycle + i * 0.5) % 1;
-      const swing = Math.max(0, (u - 0.6) / 0.4);
-      foot.y = 0.085 + Math.sin(swing * Math.PI) * 0.1 * actor.proxyLift;
-      foot.z = (u < 0.6 ? 0.3 - u : -0.3 + 0.6 * swing * swing * (3 - 2 * swing)) * cycle * actor.proxyLift;
-      const arm = actor.arms[i].pivot;
-      arm.rotation.x = actor.mode === 'hands-up' ? -2.35 : foot.z * 2;
-      if (sitting) foot.set(hip.x, 0.55, 0.35);
-      if (i === 1 && actor.mode === 'phone') arm.rotation.x = -1.15;
-      if (i === 1 && actor.mode === 'hail') arm.rotation.x = -2.35;
-      if (i === 1 && actor.mode === 'talk') arm.rotation.x = -0.36 + 0.32 * Math.sin(now * 3 + actor.agent.index);
-      legDirection.subVectors(hip, foot);
-      mesh.position.lerpVectors(hip, foot, 0.5);
-      mesh.scale.y = legDirection.length();
-      mesh.quaternion.setFromUnitVectors(up, legDirection.normalize());
-    }
-  }
-
   function measureFootSlide(actor, frame, position, yaw, dt) {
     const feet = fkPositions(actor.rig.H, frame.pose);
     const sin = Math.sin(yaw), cos = Math.cos(yaw);
@@ -763,9 +841,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.clipSpeed = motion.moving ? motion.speed : 0;
     actor.lastPose = { x: position.x, y: position.y, z: position.z, now };
     if (!actor.near) {
-      proxyPose(actor, flatDistance(last, position), elapsed, motion.moving, now);
+      // A far person is their impostor: it steps through the baked walk frames by the distance walked.
+      actor.farWalked += flatDistance(last, position);
+      actor.farMoving = motion.moving;
       return;
     }
+    actor.farWalked += flatDistance(last, position);
+    actor.farMoving = motion.moving;
     const steps = Math.max(1, Math.ceil(elapsed / 0.1));
     for (let step = 1; step <= steps; step++) {
       const t = step / steps;
@@ -798,6 +880,43 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       if (meleeLayer) actor.character.root.position.fromArray(actor.pose.root ?? [0, 0, 0]);
       actor.character.applyPose(actor.pose);
     }
+  }
+
+  // Far people: each visible person without a rig, or whose rig is handing over, is their impostor. The impostor dithers
+  // in over a rig before the rig is let go and out when a rig takes over. Looks are baked on demand, a few per frame.
+  let farDrawn = -1;
+  function drawFar(dt) {
+    const step = dt / PERSON_FADE_SECONDS;
+    let fading = false;
+    farPeople.begin();
+    for (const actor of visible) {
+      if (actor.expired || !actor.root.visible || actor.agent.dead) continue;
+      const key = lookKey(actor);
+      const target = actor.character && (actor.wantsRig || !calm(actor)) ? 0 : 1;
+      if (target === 1 && !farPeople.ready(key)) {
+        // The look is photographed from a rig of the person's cast (a free one when there is), dressed as them.
+        const entry = actor.rigEntry?.castIndex === actor.castIndex ? actor.rigEntry :
+          pool.find(item => item.castIndex === actor.castIndex && !item.holder) ??
+          pool.find(item => item.castIndex === actor.castIndex) ?? rigs.find(item => item.castIndex === actor.castIndex);
+        const holder = entry?.holder && entry.holder !== true ? entry.holder : null;
+        const level = entry ? rigLODs.level(entry.character.root) : 0;
+        if (level) rigLODs.set(entry.character.root, 0);
+        farPeople.ensure(key, entry, actor.look, holder?.near ? holder.pose : null);
+        if (level) rigLODs.set(entry.character.root, level);
+      }
+      if (!farPeople.ready(key)) { actor.farFade = 0; continue; }
+      if (actor.farFade !== target) {
+        actor.farFade = target ? Math.min(1, actor.farFade + step) : Math.max(0, actor.farFade - step);
+        fading = true;
+      }
+      if (actor.farFade <= 0) continue;
+      const { x, y, z } = actor.root.position;
+      farPeople.add(key, x, y, z, actor.root.rotation.y, actor.farWalked, actor.farMoving, actor.farFade);
+    }
+    const count = farPeople.finish();
+    const changedCount = count !== farDrawn;
+    farDrawn = count;
+    return fading || changedCount || (moving && count > 0);
   }
 
   const unregister = scheduler.register('pedestrians', {
@@ -879,11 +998,11 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   function occupant(point, now, kind, from = point, look = null) {
     let spare = actors.find(actor => actor.expired && actor.reserved);
     if (!spare && kind !== 'officer') {
-      spare = ambient.find(actor => actor.character && recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+      spare = ambient.find(actor => recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
     }
     if (look && kind !== 'officer') {
       const observer = context?.observer ?? origin;
-      const free = actors.filter(actor => actor.character && (actor.expired && actor.reserved ||
+      const free = actors.filter(actor => (actor.expired && actor.reserved ||
         !actor.reserved && recyclablePerson(actor, observer, quality.far, now)));
       for (const actor of free) if (castMatch(actor.cast, look) > castMatch(spare?.cast, look)) spare = actor;
     }
@@ -892,12 +1011,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const sidewalk = graph.nearest(position);
     if (!sidewalk) return null;
     recycle(spare, position, sidewalk.edge, sidewalk.position);
+    ensureRig(spare);
     if (look && kind !== 'officer') wear(spare, adoptLook(spare.cast, look, lookSeed(spare.id, spare.generation)));
     spare.protected = true;
-    spare.near = spare.visible = spare.root.visible = true;
+    spare.visible = spare.root.visible = true;
+    spare.near = Boolean(spare.character);
     if (kind === 'officer') {
       dress(spare, 'police');
-      spare.cap.visible = true;
+      if (spare.cap) spare.cap.visible = true;
       spare.guard = guards.addAgent(createGuardBrain({ route: [sidewalk.position], sightRange: 47 }),
         { position, get yaw() { return spare.yaw; } }, { id: spare.id });
       guards.stimulus({ type: 'gunshot', position: makePoint(...from), radius: 65, occlude: false });
@@ -921,12 +1042,13 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
   // --- Ambient crime API (additive): scripted actors for criminals and arresting officers. ---
   function script(point, now, { role = 'criminal', cap = false, speed = 2.6, goal = null, reach = 0.35 } = {}) {
     let spare = actors.find(actor => actor.expired && actor.reserved);
-    if (!spare && !cap) spare = ambient.find(actor => actor.character && recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
+    if (!spare && !cap) spare = ambient.find(actor => recyclablePerson(actor, context?.observer ?? origin, quality.far, now));
     if (!spare) return null;
     const sidewalk = graph.nearest(makePoint(...point));
     if (!sidewalk) return null;
     const { x, y, z } = sidewalk.position;
     recycle(spare, makePoint(x, y, z), sidewalk.edge);
+    ensureRig(spare);
     spare.protected = true;
     spare.scripted = { role, cap: cap && Boolean(spare.cap), speed, reach, arrived: false, stuck: 0, hold: false,
       goal: goal && { x: goal.x, z: goal.z } };
@@ -1026,9 +1148,8 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     actor.protected = wasProtected;
     actor.deathAt = deathAt;
     if (treated || !actor.agent.dead) {
-      actor.root.rotation.z = actor.proxy.rotation.z = 0;
+      actor.root.rotation.z = 0;
       actor.root.position.set(...asArray(actor.agent.position));
-      actor.proxy.position.y = 0;
     }
     if (treated) {
       actor.reactor?.dispose();
@@ -1053,7 +1174,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
     const actor = byId.get(id);
     if (!actor || actor.expired || actor.agent.dead || actor.reactor) return false;
     if (!actor.riding) {
-      if (!actor.character) return false;
+      if (!actor.character && !ensureRig(actor)) return false;
       removeBody(actor);
       scheduler.spatial.remove(id);
       actor.visible = false;
@@ -1140,13 +1261,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       Object.assign(actor, { goal: edge.from, route: [edge], destination: edge.to });
       return { id, from: position, to: asArray(edge.to) };
     };
+    test.farPeople = () => farPeople.stats();
     test.readPerson = id => {
       const actor = byId.get(id);
       if (!actor) return null;
       return { position: actor.root.position.toArray(), health: actor.health, mode: actor.mode,
         visible: actor.visible && !actor.expired, crossing: actor.crossing, destination: actor.destination?.id ?? null,
         route: actor.edge.id, generation: actor.generation, distanceTravelled: actor.distanceTravelled,
-        speed: actor.renderSpeed, clipSpeed: actor.clipSpeed };
+        speed: actor.renderSpeed, clipSpeed: actor.clipSpeed, rig: Boolean(actor.character), impostor: actor.farFade };
     };
   }
 
@@ -1155,7 +1277,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       for (const actor of visible) {
         if (!actor.expired && actor.root.visible) visit(actor.id, actor.generation, actor.root, actor.color, actor.skin,
           actor.renderSpeed, actor.agent.dead || actor.reactor?.state === 'downed' ? 'downed' : actor.mode,
-          actor.near ? actor.distanceTravelled : actor.proxyDistance);
+          actor.near ? actor.distanceTravelled : actor.farWalked);
       }
     },
     *telemetryAgents() {
@@ -1177,9 +1299,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       }
     },
     get warmRoots() {
-      return [batch.mesh, hatWarmRoot(), ...actors.filter(actor => actor.character).map(actor => actor.character.root)].filter(Boolean);
+      return [farPeople.mesh, hatWarmRoot(), ...rigs.map(entry => entry.character.root)].filter(Boolean);
     },
-    setQuality(next) { quality = next; if (context) context.refresh = true; scheduler.invalidate('pedestrians'); },
+    setQuality(next) {
+      quality = next;
+      farPeople.setTier(Object.keys(COMBAT_QUALITY).find(name => COMBAT_QUALITY[name] === next) ?? 'HIGH');
+      if (context) context.refresh = true;
+      scheduler.invalidate('pedestrians');
+    },
     prepare(now, observer, active, nextDensity = 1, wetness = 0) {
       rain = wetness;
       nextDensity *= DISTRICTS[districtAt(city, observer)].people;
@@ -1305,7 +1432,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
           !value.concealed, out);
       },
       get(id) { const actor = byId.get(id); return actor && !actor.agent.dead && !actor.expired ? actor : null; },
-      /** Stand still facing `face` for `seconds` (mode 'talk' gestures on the proxy); 0 seconds lets them walk on. */
+      /** Stand still facing `face` for `seconds` (mode 'talk' gestures on the rig); 0 seconds lets them walk on. */
       hold(id, seconds, now, face = null, mode = 'talk') {
         const actor = byId.get(id);
         if (!actor || actor.guard || actor.scripted || actor.agent.dead || actor.fleeUntil > now || actor.fightUntil > now) return false;
@@ -1475,13 +1602,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         }
         dirty ||= actor.visible;
       }
-      if (dirty) {
-        batch.begin();
-        for (const actor of visible) {
-          if (!actor.near && !actor.expired && actor.root.visible) batch.add(actor);
-        }
-        batch.finish();
-      }
+      dirty = drawFar(dt) || dirty;
       return dirty;
     },
     trace(from, to) {
@@ -1528,6 +1649,7 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
       };
     },
     dispose() {
+      disposed = true;
       unregister();
       population.dispose();
       for (const actor of actors) {
@@ -1535,11 +1657,14 @@ export async function createPedestrians({ scene, city, assetsURL, signal, physic
         scheduler.spatial.remove(actor.id);
         removeBody(actor);
         actor.reactor?.dispose();
-        disposeRig(actor.wardrobe);
-        actor.character?.dispose();
         actor.root.removeFromParent();
       }
-      batch.dispose();
+      for (const entry of rigs) {
+        rigLODs.set(entry.character.root, 0); // the character disposes its own (source) geometries
+        disposeRig(entry.wardrobe);
+        entry.character.dispose();
+      }
+      farPeople.dispose();
       officerWeapons.dispose();
     },
   };

@@ -715,7 +715,7 @@ async function start() {
     playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
-      city, scene, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
+      city, scene, renderer, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
@@ -730,7 +730,7 @@ async function start() {
     });
     combat = await createCombat({
       rain: () => timeWeather.rain,
-      camera, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
+      camera, renderer, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
       canCross: (id, jaywalk) => life?.canCross(id, jaywalk),
       wanted: () => life?.wanted.stars ?? 0,
@@ -748,7 +748,7 @@ async function start() {
         tier: QUALITY_NAMES[level].toLowerCase(), timeWeather, sun, vehicles });
       player.setWater(water.swim);
     }
-    life = await createCityLife({ city, scene, vehicles, combat, physics: physics.adapter, host, scheduler,
+    life = await createCityLife({ city, scene, renderer, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },

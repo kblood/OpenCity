@@ -1,12 +1,17 @@
 import { chooseModel, DEFAULT_MODEL, PARKING_WEIGHTS, parkingPaints, vehicleModel } from './catalog.js';
-import { batchVehicles } from './vehicle-batches.js';
 import { districtAt } from '../city/districts.js';
 
-const VIEW_RADIUS = { HIGH: 68, MEDIUM: 56, LOW: 44, MINIMAL: 34 };
-const CLOSE = batchVehicles ? { HIGH: 5.5, MEDIUM: 4.5, LOW: 3.25, MINIMAL: 0 }
-  : { HIGH: 7, MEDIUM: 5, LOW: 3.5, MINIMAL: 0 };
-const NEAR = batchVehicles ? { HIGH: 23, MEDIUM: 17, LOW: 11, MINIMAL: 7 }
-  : { HIGH: 30, MEDIUM: 22, LOW: 14, MINIMAL: 8 };
+// Car levels of detail per quality tier, in metres from the viewer: the full model (LOD0) until `full`, the generated
+// LOD1 and LOD2 (the same model with fewer triangles, GameSystems tools/lod) until `lod1` and `lod2`, then an octahedral
+// impostor baked from the car itself (vehicle-render/impostors.js) to the city's draw distance (`view`, game/quality.js).
+// Each switch holds the current level `HOLD` of the distance longer, and the impostor cross-fades in and out with a dither.
+export const CAR_LOD = Object.freeze({
+  HIGH: { full: 30, lod1: 70, lod2: 120, view: 205 },
+  MEDIUM: { full: 20, lod1: 45, lod2: 80, view: 135 },
+  LOW: { full: 10, lod1: 24, lod2: 42, view: 88 },
+  MINIMAL: { full: 6, lod1: 14, lod2: 26, view: 56 },
+});
+const HOLD = 0.08;
 const squaredDistance = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
 
 export function parkedCars(city, count = 10) {
@@ -85,22 +90,31 @@ export function placeParked({ anchor: [x, y, z], yaw }, modelId) {
   return { position: [x + Math.cos(yaw) * shift, y, z - Math.sin(yaw) * shift], yaw };
 }
 
-export function visualLOD(distance, quality, { occupied = false, currentLOD, limit = VIEW_RADIUS[quality] } = {}) {
+/**
+ * The level a car is drawn at: 0, 1 or 2 (mesh LODs), 'impostor', or null (beyond `limit`). `currentLOD` is the level
+ * drawn now (a mesh level or 'impostor'); it is kept until the distance is `HOLD` past its boundary.
+ */
+export function visualLOD(distance, quality, { occupied = false, currentLOD, limit } = {}) {
   if (occupied) return 0;
-  if (distance >= limit) return null;
-  if (CLOSE[quality] && distance < CLOSE[quality] + (currentLOD === 0 ? 1.5 : 0)) return 0;
-  return distance < NEAR[quality] + (currentLOD === 1 ? 3 : 0) ? 1 : 2;
+  const lod = CAR_LOD[quality] ?? CAR_LOD.HIGH;
+  const view = limit ?? lod.view;
+  if (distance >= view + (currentLOD != null ? view * HOLD * 0.5 : 0)) return null;
+  const rank = currentLOD === 'impostor' ? 3 : currentLOD ?? -1;
+  const bounds = [lod.full, lod.lod1, lod.lod2];
+  for (let level = 0; level < 3; level++) {
+    // Moving out, the current level holds a little past its boundary; moving in, the next level waits as long.
+    const edge = bounds[level] * (rank === level ? 1 + HOLD : rank > level ? 1 - HOLD : 1);
+    if (distance < edge) return level;
+  }
+  return 'impostor';
 }
 
 // A street-parked car only needs a physics body where something can touch it soon: a moving car closes this in well under a second.
 const PARKED_NEAR = { HIGH: 30, MEDIUM: 24, LOW: 18, MINIMAL: 14 };
-// A street-parked car beyond this distance is drawn as an instanced far silhouette (game/parking/far-cars.js) instead of a model.
-const FAR_FROM = { HIGH: 12, MEDIUM: 9, LOW: 8, MINIMAL: 6 };
-export function vehicleLOD({ distance, quality, occupied, parked, moving, currentTier, currentLOD, currentFar }) {
+export function vehicleLOD({ distance, quality, occupied, parked, moving, currentTier, currentLOD, limit }) {
   const reach = parked ? PARKED_NEAR[quality] ?? 24 : 35;
   const near = distance < (currentTier === 'minimal' ? reach * 0.8 : reach);
-  const real = visualLOD(distance, quality, { occupied, currentLOD });
-  const far = parked && !occupied && real !== null && real > 0 && distance >= (FAR_FROM[quality] ?? 14) - (currentFar ? 2 : 0);
+  const mesh = visualLOD(distance, quality, { occupied, currentLOD, limit });
   const tier = occupied ? (quality === 'HIGH' ? 'high' : 'medium') : moving || near ? 'low' : 'minimal';
-  return far ? { tier, mesh: 'far', real } : { tier, mesh: real };
+  return { tier, mesh };
 }

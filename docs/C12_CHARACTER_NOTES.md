@@ -130,4 +130,4 @@ All GPU runs: hardware D3D11 on an RTX 3080 Ti, under the shared `.build-lock`, 
   variety without new programs.
 - The rig cast is fixed per tier (8 ambient bodies). Swapping garments at run time is possible (the CharacterCreator clothing manager
   is uniform-only) but would load and upload new meshes, so it should be time-sliced and prewarmed before anyone tries it.
-- The far silhouettes are still blocky by design. On LOW and MINIMAL they are the people the player sees most.
+- Superseded by L1 (`docs/L1_LOD_NOTES.md`): the blocky far silhouettes and `pedestrian-batch.js` are gone; past the rig distance a person is a yaw-ring impostor photographed from their own rig.

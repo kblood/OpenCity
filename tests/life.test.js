@@ -3,7 +3,7 @@ import test from 'node:test';
 import { generateCity } from '../src/game/city/generate.js';
 import { createPathBudget, createSimulationScheduler, createSpatialHash, simulationBand } from '../src/systems/scheduler/index.js';
 import { canSpawnPerson, createSidewalkGraph } from '../src/systems/population/index.js';
-import { canSpawnTraffic, createCarjack, createTrafficGraph, createTrafficSystem, gapAccepted,
+import { TRAFFIC_QUALITY, canSpawnTraffic, createCarjack, createTrafficGraph, createTrafficSystem, gapAccepted,
   idmAcceleration, mobilLaneChange, projectArc, pursuitSteering, sampleArc, signalPhase, trafficPhysicsTier } from '../src/systems/traffic/index.js';
 import { createWantedSystem } from '../src/systems/wanted/index.js';
 
@@ -190,7 +190,7 @@ test('traffic keeps flowing through a populated city for 60 simulated seconds', 
   }
   assert.ok(last.at(-1) >= 28, JSON.stringify(last));
   assert.ok(last.slice(2).every((count, i) => count > last[i + 1]), JSON.stringify(last));
-  assert.ok(traffic.stats().active <= 22);
+  assert.ok(traffic.stats().active <= TRAFFIC_QUALITY.HIGH.cars);
   for (const car of traffic.cars) {
     assert.ok(Number.isFinite(car.pose.x) && Number.isFinite(car.pose.z));
     assert.ok(car.s >= 0 && car.speed >= 0);

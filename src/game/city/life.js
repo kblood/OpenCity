@@ -34,9 +34,9 @@ export function createVisibility(camera) {
   };
 }
 
-export async function createCityLife({ city, scene, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute,
+export async function createCityLife({ city, scene, renderer, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute,
   telemetry, requestShadow }) {
-  const view = await createLifeView({ scene, vehicles, city, assetsURL, signal });
+  const view = await createLifeView({ scene, renderer, vehicles, city, assetsURL, signal });
   // The sweep is not gated on `active`: with the game paused or the pointer lock lost the traffic stops but the player's car still rolls
   // and must not pass through the frozen cars. It only runs inside physics steps, so a still world costs nothing.
   const trafficProxies = createTrafficProxies({ physics, nearby: () => proxiesOff ? [] : [...traffic.cars].filter(car =>

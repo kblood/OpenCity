@@ -63,7 +63,9 @@ test('a bus is removed from the traffic when the player is far away, and the lin
 
 test('a bus halts at its stop, dwells with doors open, then drives to the next stop', { timeout: 120_000 }, () => {
   const w = world({ observer: { x: -72, z: -88 } });
-  w.step(420);
+  // L1: traffic lives out to the car impostor distance, so a bus stays a traffic car (signals, queues) a little longer
+  // before it becomes a timetable run; eight minutes gives one run its three stops.
+  w.step(480);
   const arrives = w.events.filter(event => event.type === 'arrive' && event.level === 'external');
   assert.ok(arrives.length >= 4, `external arrivals ${arrives.length}`);
   // consecutive stops of one run are visited in order
@@ -71,7 +73,16 @@ test('a bus halts at its stop, dwells with doors open, then drives to the next s
   for (const event of arrives) byRun.set(event.run, [...(byRun.get(event.run) ?? []), event.global]);
   const longest = [...byRun.values()].sort((a, b) => b.length - a.length)[0];
   assert.ok(longest.length >= 3, `one bus served ${longest.length} stops`);
-  for (let i = 1; i < longest.length; i++) assert.notEqual(longest[i], longest[i - 1], `a stop is not served twice in a row ${longest}`);
+  // Consecutive arrivals of one run are never the same stop, unless the timetable carried the bus round its loop in
+  // between (minutes later; timetable stops raise no arrivals).
+  const every = new Map();
+  for (const event of arrives) every.set(event.run, [...(every.get(event.run) ?? []), event]);
+  for (const stops of every.values()) {
+    for (let i = 1; i < stops.length; i++) {
+      assert.ok(stops[i].global !== stops[i - 1].global || stops[i].t - stops[i - 1].t > 180,
+        `a stop is not served twice in a row ${stops.map(stop => `${stop.global}@${Math.round(stop.t)}`)}`);
+    }
+  }
   assert.ok(w.events.some(event => event.type === 'depart'));
   for (const event of arrives) {
     assert.ok(event.speed < 0.9, `stopped at ${event.stop} (${event.speed} m/s)`);
