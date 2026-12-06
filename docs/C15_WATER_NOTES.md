@@ -23,9 +23,9 @@ The water lives in the expanded city (`?expanded`, the default); the 6-block cit
 | **Harbour** | `bay` (sea) | east of the docks' outer road: quay x = 247.5, from the mole (z = −150) to the north headland (z = 247.5) | −2 | 7 m dredged | The quay is a stone wall with a coping. A **mole** at z −153 to −147 runs from x 247.5 to 330 and has a light at its end. Shelter is 0.22, so the water is calm at the quays (its chop follows the square of the wave energy), and its murk (0.85) makes it greener and cloudier than the sea. The quay faces, the headland walls and the mole have a wet band and a foam lip, and a ladder every 30 m. |
 | **Beach** | `bay` | south of the mole: x 247.5 → 344, z −344 → −150 | −2 | 0 → 9 m | Dry sand falls 1:20 from the road, the waterline is at x 287.5, and the bed drops 1:5 past 0.6 m of water (a step beach). The wet-sand band follows the swell. |
 | **Open sea** | `bay` | east of the city edge x = 344 to x = 1100, z ±516 | −2 | 9 → 30 m | Full wind waves. The **physics border stays at x = 344.5**, so the far sea is drawn but not reachable (see Limits). |
-| **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. |
+| **Canal** | `canal` (river) | x 153 → 247.5, z 164 → 174 (the docks' south row) | −2 | 3 m | It has stone walls and a 0.35 m/s current to the harbour. It passes under **two road bridges** at x = 192 and x = 240 (decks, sidewalks, parapets and beams), and opens into the harbour through a gap in the quay. The decks are 0.45 m thick, so from the canal a span shows daylight over the water. |
 | **Pond** | `pond` (lake) | Mallowmere Park, ellipse at (24, 168) | curb − 0.25 | 1.6 m bowl | It has a heightfield bed (0.5 m cells) with a lawn bank that rises a quarter metre clear of the water, and you can walk out. The water is dark olive, clear only at the edge, so the sky's sheen shows on it, and the lawn runs a hand's depth under the water (a wet-grass margin). |
-| **Lido** | `lido` (pool) | park south row, (−72, 216) ±10 × ±4.5 | 0 | 1.2 → 2.2 m | It has tiled walls, a deck, 6 loungers and 2 umbrellas. Climb out with Space at the edge. |
+| **Lido** | `lido` (pool) | park south row, (−72, 216) ±10 × ±4.5 | 0 | 1.2 → 2.2 m | It has tiled walls, a deck, 6 loungers and 2 umbrellas. The deep end is a bluer cyan than the shallow end. Climb out with Space at the edge. The walls stand 3 cm inside the lawn's cut, so the cut's edge never shows through them (the fourth blind review saw a green strip there). |
 | **Fen** | `fen` (lake, style swamp) | park, (−216, 216) ±14 | 0.05 | 0.15–0.7 m | It has a noise heightfield with hummocks and reed clumps, and a rounded, irregular waterline inside a lawn-coloured bank. Its water is murky and nearly still, with no foam. |
 
 Roads keep their colliders, and no lane, ramp or highway support moved: the highway supports in the bay reach down to the
@@ -99,8 +99,8 @@ The player uses the GameSystems swimmer (`createSwimmer`); `swim-player.js` move
   changes by 0.1. Regions under water soak in about 0.6 s, dry in 180 s, and rain soaks the upper body slowly.
   - C16's wardrobe already listens (`people/player-look.js`, `soakToWetness`): a swim darkens the player's clothes up
     to the waterline, and they dry over time.
-- **Splashes and wake**: entering the water calls `world.disturb`. So does every stroke (each 0.31 s), as a `wake` ring
-  at the feet. This drives the rings on the surface, the wake trail behind a swimmer, and the pooled droplets.
+- **Splashes and wake**: entering the water calls `world.disturb`. So does every stroke (each 0.31 s), as a light `wake`
+  ring at the feet (strength 0.4, 1.8 s). Stronger and longer-lived rings piled into a white patch over the legs. This drives the rings on the surface, the wake trail behind a swimmer, and the pooled droplets.
 - The clips are the procedural `SWIM_CLIPS` fallback. The avatar is lifted so the clip's waterline sits on the moving
   surface where it is drawn.
 - **Input change**: C was already "takedown / look back". On foot it is now also held, so it dives in the water. The
@@ -150,21 +150,35 @@ style's bed colour (`looks`, taken from the layout's beds), so the lido stays cy
   a little on the canal), and whitecaps follow the local wave energy, so the sheltered harbour has far fewer than the sea.
 - **Foam lips.** The quay faces, headland walls, canal walls, the mole and every highway support standing in the bay are
   obstacles (`city.water.obstacles`); the 12 edges nearest the camera get a foam lip, and the walls and supports have a
-  wet band at the waterline.
+  wet band at the waterline. A solid line of foam runs in the last 0.2 m against each face, so a quay wall seen up close
+  (from a ladder) has a white join rather than a hard seam (the fifth blind review).
 - **Lawn banks.** The pond and fen beds turn to the lawn colour just above the waterline per pixel (the bed material's
   `bank`), so the edge of the lawn follows the bed's contour. Blending it in the vertex colours drew a saw-tooth dark rim
   along the 1 m grid (the second blind review).
+  - In the rain a bank darkens with the lawn round it: the game passes the weather's wet-surface level to
+    `beds.setRainWetness` each frame. Before, the bank kept its dry colour and showed as a pale patch round the fen in a
+    storm (the fourth blind review).
 - **Light.** The colour scattered out of the water follows the sun's strength, so under storm cloud or at night the water
   dims with the scene instead of glowing; rain also greys the reflection.
+- **Sheen on small still water.** Each look has a `sheen`: the pond (0.75) and the fen (0.25) mirror more sky than the
+  Fresnel term gives, falling off steeply toward straight down (`sheen × (1 − cos θ)²`). From the park camera that is
+  about 0.18 at the pond's near side, 0.34 in the middle and 0.6 at the far rim. The near side and middle show the olive
+  body and its depth, and the far rim takes the sky. Sea, harbour, canal and pool keep pure Fresnel (sheen 0).
+  - With no sheen or a weak one (0.16), the fourth and fifth blind reviews read the pond as a dark hole or a grey hollow.
+  - With an even one (0.7 everywhere), the sixth read the pond and the fen as pale grey slabs.
 - **Murky water darkens with depth.**
   - Murky water (the pond, the fen and the harbour) fades to its deep colour within a metre or two, so the middle of
     the pond reads darker than its rim.
   - The pond and fen beds take the depth tint over 1.1 m, not 3 m, and draw caustics at 0.3 and 0.1 strength. The
     third blind review read the pond as a sunlit lawn, bright in the middle.
-  - The GameSystems `pond` look is dark and clear only in the first hand's depth (clarity 3.4).
+  - The GameSystems `pond` look is an olive green (shallow `#5f6b2f`, deep `#2f441c`), saturated enough that the sky's
+    sheen leaves it olive rather than grey. It is clear only in the first hand's depth (clarity 3.4).
+  - The `swamp` look (the fen) is a lighter brown-green (`#6f6c43` to `#55553c`), so the hand-deep fen does not read as
+    deep as the pond's middle.
   - Bank colours run 0.14 m under the waterline, so the pond's edge is wet grass, not a ring of bare bed.
-- **Rain rings on any water.** Where a rain ring is drawn, the surface also leans a little toward the sky reflection.
-  This makes the rings show on the dark pond, the fen and the pool, not only in the glossy harbour. Rain streaks are
+- **Rain rings on any water.** Where a rain ring is drawn, the surface also lightens toward a pale grey between the
+  sky's reflection and the foam colour. This makes the rings show on the dark pond, the fen and the bright pool, not
+  only in the glossy harbour. Rain streaks are
   hidden while the camera is under water.
 - **Highway supports** standing in the beach and the bay get two graded concrete wet bands, not a black skirt.
 - **Seen from below**, the surface outside Snell's window (total internal reflection) is the underwater fog colour. Before,
@@ -240,6 +254,14 @@ world is already bound to Jolt (`world.attachPhysics(adapter)`), so `world.buoya
     radius }`, `segment` or `rect`) before `createCityWater` runs.
   - `city.water.inHole(x, z, margin)` and `city.water.bedAt(x, z)` say where the water is. Both are non-enumerable.
   - The old "Brindle Basin" plane east of the docks is gone. It is drawn only in a city without water.
+- **Weather lane (GameSystems `extensions/weather`)**: C15 changed one thing outside `extensions/water` (GameSystems
+  c38fbfb). This is a deviation from "no edits to other lanes' code".
+  - **What changed:** `tintFog` now takes the same cloud shade as `tintSky` (a shared `cloudShade(weather)`). Before,
+    a storm darkened the sky but left the fog at its fair-weather grey.
+  - **What that fixes:** far water and the far bridge were fogged to a grey lighter than the storm sky above them, which
+    drew a hard bright band at the horizon (the fourth blind review's 2).
+  - **What stays the same:** fair weather and night are unchanged. A GameSystems test holds a storm's fog within 0.05 of
+    its sky per channel.
 - **C14 animals**: `terrain.ground` is not water-aware. Animals can path into the cut-outs and stand on the beds. Use
   `city.water.inHole(x, z, 1)` to reject targets, or `water.world.getDepth` at runtime.
 - **T1 transit**: `applyWater` runs just before the T1 transit structures in `expanded.js`. The two do not overlap.
@@ -261,17 +283,18 @@ Everything is in [evidence/c15/](evidence/c15/):
   climb-outs (lido deep end, lido shallow end, quay wall, each mid-pull and out), and a car off the quay (splash,
   floating, sunk).
 - **Key frames** at 960 px: `key-*.jpg`.
-- **Scores and blind review**: [REVIEW.md](evidence/c15/REVIEW.md).
+- **Scores and blind reviews**: [REVIEW.md](evidence/c15/REVIEW.md). Seven separate reviewers scored the sheets in turn; the
+  seventh, on these sheets, passed them with notes (no 2s, twelve 3s).
 - **Frame times**: [bench.md](evidence/c15/bench.md).
 
 Runs (R3 GPU farm, all on the RTX 5090; the full PNGs stay under `test-results/c15/`):
 
 | Run | Job | Result |
 |---|---|---|
-| `--player`, all tiers | `jmxb6xprk786a` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it. The game holds still for the climb frames: the ladder frame 0.7 s up the ladder, the pull frames 0.22 s into the press |
-| `--shots`, all tiers, ten sites | `jmxb5p2yfbd4d` | pass: no program linked while the camera visits every site |
-| `--shots --weather=storm`, LOW and HIGH | `jmxb5p2yfbd4d` | pass |
-| `--bench` A/B, all tiers | `jmxazym710cbc` / `jmxazz5hk28b7`, back to back (master 128921c, GameSystems 38410da) | at most +0.1 ms at p50; at most +0.1 ms at p95 (HIGH drive +0.3); the mean rises 0.02 to 0.12 ms. The same after job ran `--player` on every tier: 32 of 32 |
+| `--player`, all tiers | `jmxbadm1064dd` | 32 of 32 checks pass: wade then swim, dive (the camera clear of the surface, under water), surface, three climb-outs, the car, and no program linked during any of it. The game holds still for the climb frames: the ladder frame 0.7 s up the ladder, the pull frames 0.22 s into the press |
+| `--shots`, all tiers, ten sites | `jmxbatwa94272` | pass: no program linked while the camera visits every site |
+| `--shots --weather=storm`, LOW and HIGH | `jmxbatwa94272` | pass |
+| `--bench` A/B, all tiers | `jmxb7dzje50cd` / `jmxb7eiwe75f2`, back to back on the merged tip (master 20e90de, GameSystems 2238387) | at most +0.1 ms at p50; at most +0.1 ms at p95, except MEDIUM drive +0.3 and HIGH drive +0.2; the mean rises 0.04 to 0.14 ms; 4 to 12 more draw calls. The same after job ran `--player` and `--shots` on every tier: all pass |
 
 Unit tests: 19 in GameSystems (`water-core`, `water-adapters`) and 8 in OpenCity (`water-layout`), all in `npm run ci`.
 
@@ -293,10 +316,34 @@ off the quay.
   - At minimal, the beach water fades into fog.
   - The canal is one depth across: a channel bed profile would no longer match its box colliders.
   - The lido's floor and walls are plain cyan with no tile pattern.
-  - The fen has little sky sheen.
   - In fair weather the open sea has no long swell.
+- **Look items the fourth blind review raised and C15 did not change**:
+  - **Harbour:** it is darker and greener than the sea but not visibly calmer from its camera. The short chop sets the look.
+  - **Minimal and low beach:**
+    - the shallows are grey-beige, not turquoise, because there is no refraction on those tiers;
+    - a thin white diagonal line crosses the water at the frame's right edge.
+  - **Pond and fen shores:** a soft fade into the lawn, with no visible wet margin.
+  - **Splash droplets** at mid and high are round soft discs, with no spray sheet.
+  - **Swim frames:** the swim clip catches an awkward arm on two tiers.
+  - **Quay ladder at minimal:** a pale wedge shows under the climber.
+  - **Canal:** there is no planar reflection, so the bridge is not mirrored in it and the water under the deck is as
+    bright as open water.
+  - **Sun glint:** no frame catches one.
+- **Look items the seventh (final) blind review scored 3** (it passed with notes: no 2s, twelve 3s):
+  - **Pond:** in calm weather it reads as an even grey-green lid rather than a bowl: no darker middle, and the rim
+    reads as a bevelled lip, not a wet bank. In the storm the overcast reflection and the rain rings turn it pale,
+    nearly white. There is no planar reflection; the sheen mirrors the sky colour only.
+  - **Fen:** in calm weather it reads as a mud patch; only the storm's rain rings show it is water.
+  - **Climb-outs** leave the surface undisturbed where the body breaks the water (lido and quay ladder).
+  - **Wake:** no still shows a wake trailing a moving swimmer or car; the stroke and hull rings read as rings.
+  - **Canal bridge:** from the canal camera the headroom under the deck is a thin dark slot.
+  - **Sea and harbour** still share one ripple scale in the stills, and no frame shows sun glint.
+  - **Rain rings** also land on the lido's diving boards and deck (the weather lane's, see below).
+- **Rain rings on the ground**: the weather lane's wet-surface hook draws its ring splashes on every patched material,
+  so they also land on tree crowns, the lawn and the paving (the fifth blind review). That is GameSystems
+  `extensions/weather`; C15 did not change it.
 - **Storm puddles** on the roads are the weather lane's (GameSystems `extensions/weather`). Its own tuning (b9056f8,
-  "puddles cover less and reflect less") is in the vendor lock; C15 did not change the weather system.
+  "puddles cover less and reflect less") is in the vendor lock; C15 did not change the puddles.
 - **Breakwater**: the look target asks for one between the harbour and the swell. Only the mole on the south side is
   built; the harbour is open to the sea on the east, and its calm comes from its shelter zone (0.22), not from a wall.
   The second blind review noted that no breakwater shows from the harbour camera.

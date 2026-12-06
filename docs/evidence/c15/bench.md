@@ -10,62 +10,65 @@ Command: `node scripts/c15-water-smoke.mjs --bench --tiers=minimal,low,medium,hi
 
 ## A/B pair (the numbers to quote)
 
-Before and after ran back to back on the same machine, on the same OpenCity master, 128921c, with the same GameSystems
-38410da synced:
+Before and after ran back to back on the same machine, on the same OpenCity master, 20e90de (with B9-1's buildings), with
+the same GameSystems 2238387 synced:
 
-- **Before**: master without the C15 commits, so there is no water (`water` is not vendored). Job `jmxazym710cbc`.
-- **After**: master plus the C15 commits. Job `jmxazz5hk28b7`. The same job then ran `--player` on every tier: 32 of 32
-  checks pass.
+- **Before**: master without the C15 commits, so there is no water (`water` is not vendored). Job `jmxb7dzje50cd`.
+- **After**: master merged into the C15 branch (2c862fb). Job `jmxb7eiwe75f2`. The same job then ran `--player` (32 of
+  32 checks) and `--shots` (4 of 4) on every tier.
 
 GPU: NVIDIA GeForce RTX 5090 (uncapped: --disable-frame-rate-limit --disable-gpu-vsync)
 
 | Tier | Scene | before p50 / p95 / p99 (ms) | after p50 / p95 / p99 (ms) | Δ p50 | Δ p95 | frames before / after | >33 ms before / after |
 |---|---|---|---|---|---|---|---|
-| minimal | harbourView | 0.50 / 0.60 / 0.70 | 0.50 / 0.70 / 0.80 | +0.00 | +0.10 | 21425 / 19412 | 0 / 0 |
-| minimal | walk | 0.70 / 0.90 / 1.10 | 0.70 / 0.90 / 1.10 | +0.00 | +0.00 | 14740 / 13866 | 0 / 0 |
-| minimal | drive | 0.90 / 1.40 / 1.60 | 1.00 / 1.40 / 1.70 | +0.10 | +0.00 | 9885 / 9690 | 1 / 1 |
-| low | harbourView | 0.50 / 0.70 / 0.80 | 0.60 / 0.70 / 0.90 | +0.10 | +0.00 | 19306 / 17832 | 0 / 0 |
-| low | walk | 0.70 / 1.00 / 1.20 | 0.80 / 1.00 / 1.20 | +0.10 | +0.00 | 13849 / 13039 | 0 / 0 |
-| low | drive | 1.40 / 2.00 / 2.40 | 1.50 / 2.00 / 2.50 | +0.10 | +0.00 | 6830 / 6405 | 0 / 0 |
-| medium | harbourView | 0.60 / 0.80 / 1.00 | 0.70 / 0.90 / 1.00 | +0.10 | +0.10 | 15461 / 14196 | 0 / 0 |
-| medium | walk | 0.80 / 1.10 / 1.30 | 0.90 / 1.10 / 1.30 | +0.10 | +0.00 | 12064 / 11253 | 0 / 0 |
-| medium | drive | 2.20 / 3.10 / 3.70 | 2.20 / 3.10 / 4.00 | +0.00 | +0.00 | 4346 / 4290 | 0 / 0 |
-| high | harbourView | 0.70 / 0.90 / 1.00 | 0.80 / 1.00 / 1.10 | +0.10 | +0.10 | 14187 / 12995 | 0 / 0 |
-| high | walk | 0.90 / 1.20 / 1.50 | 1.00 / 1.20 / 1.50 | +0.10 | +0.00 | 10771 / 10163 | 0 / 0 |
-| high | drive | 3.00 / 3.90 / 4.80 | 3.10 / 4.20 / 5.30 | +0.10 | +0.30 | 3204 / 3089 | 0 / 0 |
+| minimal | harbourView | 0.60 / 0.70 / 0.80 | 0.60 / 0.80 / 0.90 | +0.00 | +0.10 | 17264 / 15344 | 0 / 0 |
+| minimal | walk | 0.80 / 1.00 / 1.20 | 0.80 / 1.10 / 1.30 | +0.00 | +0.10 | 12619 / 11583 | 0 / 0 |
+| minimal | drive | 1.10 / 1.60 / 1.90 | 1.10 / 1.60 / 2.00 | +0.00 | +0.00 | 8560 / 8248 | 1 / 1 |
+| low | harbourView | 0.60 / 0.80 / 0.90 | 0.70 / 0.90 / 1.00 | +0.10 | +0.10 | 15524 / 13980 | 0 / 0 |
+| low | walk | 0.80 / 1.10 / 1.20 | 0.90 / 1.10 / 1.30 | +0.10 | +0.00 | 11952 / 11284 | 0 / 0 |
+| low | drive | 1.50 / 2.20 / 2.60 | 1.60 / 2.20 / 2.70 | +0.10 | +0.00 | 6478 / 6101 | 0 / 0 |
+| medium | harbourView | 0.80 / 1.00 / 1.10 | 0.80 / 1.00 / 1.20 | +0.00 | +0.00 | 12530 / 11930 | 0 / 0 |
+| medium | walk | 1.00 / 1.20 / 1.40 | 1.00 / 1.30 / 1.50 | +0.00 | +0.10 | 10141 / 9736 | 0 / 0 |
+| medium | drive | 2.50 / 3.40 / 4.10 | 2.50 / 3.70 / 4.90 | +0.00 | +0.30 | 3943 / 3730 | 0 / 0 |
+| high | harbourView | 0.80 / 1.00 / 1.20 | 0.90 / 1.10 / 1.30 | +0.10 | +0.10 | 11703 / 10901 | 0 / 0 |
+| high | walk | 1.00 / 1.30 / 1.70 | 1.10 / 1.40 / 1.80 | +0.10 | +0.10 | 9326 / 8605 | 0 / 0 |
+| high | drive | 3.40 / 4.70 / 6.00 | 3.50 / 4.90 / 6.40 | +0.10 | +0.20 | 2790 / 2682 | 0 / 0 |
 
 Harbour view render state (draw calls, triangles, linked programs):
 
 | Tier | before calls / tris / programs | after calls / tris / programs |
 |---|---|---|
-| minimal | 32 / 85343 / 159 | 36 / 114617 / 166 |
-| low | 38 / 115687 / 190 | 46 / 160081 / 198 |
-| medium | 43 / 124203 / 152 | 52 / 196435 / 157 |
-| high | 44 / 126647 / 152 | 56 / 227089 / 157 |
+| minimal | 32 / 84191 / 172 | 36 / 114641 / 180 |
+| low | 38 / 113251 / 203 | 45 / 159541 / 211 |
+| medium | 43 / 121383 / 159 | 52 / 196003 / 165 |
+| high | 44 / 123827 / 159 | 56 / 227041 / 165 |
 
 The water costs at most 0.1 ms at p50 on every tier and scene, which is the bench's resolution. At p95 it costs at most
-0.1 ms, except for the HIGH drive at 0.3 ms. The mean frame time rises by 0.02 to 0.12 ms, and frame counts fall by 1 to
-9 %. No new frame goes over 33 ms: the MINIMAL drive has one in both runs.
+0.1 ms, except for the drive on MEDIUM (+0.3 ms) and HIGH (+0.2 ms). The mean frame time rises by 0.04 to 0.14 ms, and
+frame counts fall by 4 to 11 %. No new frame goes over 33 ms: the MINIMAL drive has one in both runs.
 
 The harbour view adds 4 draw calls on MINIMAL and 12 on HIGH: the water surfaces, the beds and the effects each tier
-turns on. Programs grow by 5 to 8, all of them prewarmed. On every tier, the player smoke checks that swimming, diving,
-climbing out and sinking a car link no program during play. The shots smoke checks the same while the camera visits
-every site.
+turns on. The 22 ladders are batched into the city's structure boxes and add none. Programs grow by 6 to 8, all of them
+prewarmed. On every tier, the player smoke checks that swimming, diving, climbing out and sinking a car link no program
+during play. The shots smoke checks the same while the camera visits every site.
 
 Mean frame times (ms), before → after:
 
 | Tier | harbourView | walk | drive |
 |---|---|---|---|
-| minimal | 0.467 → 0.515 | 0.679 → 0.722 | 1.021 → 1.042 |
-| low | 0.518 → 0.561 | 0.723 → 0.768 | 1.464 → 1.562 |
-| medium | 0.647 → 0.704 | 0.829 → 0.889 | 2.302 → 2.334 |
-| high | 0.705 → 0.770 | 0.929 → 0.985 | 3.129 → 3.249 |
+| minimal | 0.580 → 0.652 | 0.794 → 0.864 | 1.180 → 1.226 |
+| low | 0.645 → 0.716 | 0.837 → 0.887 | 1.548 → 1.639 |
+| medium | 0.798 → 0.839 | 0.987 → 1.027 | 2.565 → 2.680 |
+| high | 0.855 → 0.917 | 1.072 → 1.163 | 3.585 → 3.729 |
 
-Two changes came after this pair and are not in it: GameSystems 7d22570 (the bed's bank colour, one `mix` per bed pixel)
-and the pond's 0.5 m bed grid (3,456 bed triangles instead of 864, one draw call as before).
+Changes after this pair (round-4 fixes, GameSystems c38fbfb): the pond and fen sheen (a multiply-add per water pixel),
+a bank's rain darkening (a multiply per bed pixel), the storm fog colour and the lido walls 3 cm further in. None adds a
+draw call, a program or a texture read.
 
 ## Earlier runs (not quoted)
 
+- **Third A/B pair** (jobs `jmxazym710cbc` and `jmxazz5hk28b7`, master 128921c, GameSystems 38410da, before the third
+  review's fixes). At most +0.1 ms at p50 and +0.3 ms at p95 (HIGH drive), and +0.02 to +0.12 ms on the mean.
 - **Second A/B pair** (jobs `jmxavcp68afb4` and `jmxavdckcd3fe`, master 94240b9, GameSystems 60c8e1f, before the
   second review's polish). The same cost: at most +0.1 ms at p50 and +0.2 ms at p95, and +0.01 to +0.13 ms on the mean.
 - **First A/B pair** (jobs `jmxaoq0qmcf02` and `jmxaori9f326d`, master 3f9e00a, before the blind-review fixes). The water
