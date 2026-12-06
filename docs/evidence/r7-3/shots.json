@@ -1,0 +1,6021 @@
+{
+  "rows": [
+    {
+      "archetype": "gas-station-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "gas-station-real-street-high-day.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "gas-station-real-street-high-night.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "gas-station-real-street-minimal-day.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "gas-station-real-street-minimal-night.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "gas-station-real-detail-high-day.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "gas-station-real-detail-high-night.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "gas-station-real-detail-minimal-day.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "gas-station-real-detail-minimal-night.png",
+      "calls": 18,
+      "triangles": 5522,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "gas-station-real-overview-high-day.png",
+      "calls": 207,
+      "triangles": 485484,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "gas-station-real-overview-high-night.png",
+      "calls": 207,
+      "triangles": 485484,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "gas-station-real-overview-minimal-day.png",
+      "calls": 15,
+      "triangles": 5174,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "gas-station-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "gas-station-real-overview-minimal-night.png",
+      "calls": 15,
+      "triangles": 5174,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 148,
+        "details": 220,
+        "glass": 6,
+        "lit": 45,
+        "name": "Saltmarsh Fuel & Go",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            50,
+            45
+          ],
+          "lotArea": 2250,
+          "building": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "entrance": [
+            -8.5,
+            -6
+          ],
+          "store": {
+            "width": 20,
+            "depth": 14,
+            "area": 280
+          },
+          "canopy": {
+            "width": 24,
+            "depth": 14,
+            "clear": 5
+          },
+          "pumps": 6,
+          "positions": 12
+        },
+        "height": 4.5
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "motel-real-street-high-day.png",
+      "calls": 18,
+      "triangles": 15298,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "motel-real-street-high-night.png",
+      "calls": 18,
+      "triangles": 15298,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "motel-real-street-minimal-day.png",
+      "calls": 18,
+      "triangles": 15298,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "motel-real-street-minimal-night.png",
+      "calls": 18,
+      "triangles": 15298,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "motel-real-detail-high-day.png",
+      "calls": 17,
+      "triangles": 15296,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "motel-real-detail-high-night.png",
+      "calls": 17,
+      "triangles": 15296,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "motel-real-detail-minimal-day.png",
+      "calls": 17,
+      "triangles": 15296,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "motel-real-detail-minimal-night.png",
+      "calls": 17,
+      "triangles": 15296,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "motel-real-overview-high-day.png",
+      "calls": 207,
+      "triangles": 504200,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "motel-real-overview-high-night.png",
+      "calls": 207,
+      "triangles": 504200,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "motel-real-overview-minimal-day.png",
+      "calls": 207,
+      "triangles": 504200,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "motel-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "motel-real-overview-minimal-night.png",
+      "calls": 207,
+      "triangles": 504200,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1131,
+        "details": 14,
+        "glass": 78,
+        "lit": 22,
+        "name": "Saltmarsh Motor Inn",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            60,
+            45
+          ],
+          "lotArea": 2700,
+          "building": {
+            "width": 56,
+            "depth": 8.2,
+            "area": 459.2
+          },
+          "entrance": [
+            -20.8,
+            18.5
+          ],
+          "shape": "L",
+          "rooms": 32,
+          "roomSize": [
+            4,
+            8.2
+          ],
+          "office": [
+            14,
+            9.5
+          ],
+          "wings": {
+            "a": [
+              56,
+              8.2
+            ],
+            "b": [
+              8,
+              20
+            ]
+          },
+          "pool": [
+            11,
+            5.5
+          ]
+        },
+        "height": 6.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "parking-garage-real-street-high-day.png",
+      "calls": 16,
+      "triangles": 13084,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "parking-garage-real-street-high-night.png",
+      "calls": 16,
+      "triangles": 13084,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "parking-garage-real-street-minimal-day.png",
+      "calls": 14,
+      "triangles": 13036,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "parking-garage-real-street-minimal-night.png",
+      "calls": 14,
+      "triangles": 13036,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "parking-garage-real-detail-high-day.png",
+      "calls": 16,
+      "triangles": 13084,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "parking-garage-real-detail-high-night.png",
+      "calls": 16,
+      "triangles": 13084,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "parking-garage-real-detail-minimal-day.png",
+      "calls": 14,
+      "triangles": 13036,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "parking-garage-real-detail-minimal-night.png",
+      "calls": 14,
+      "triangles": 13036,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "parking-garage-real-overview-high-day.png",
+      "calls": 203,
+      "triangles": 500634,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "parking-garage-real-overview-high-night.png",
+      "calls": 203,
+      "triangles": 500634,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "parking-garage-real-overview-minimal-day.png",
+      "calls": 201,
+      "triangles": 500586,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "parking-garage-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "parking-garage-real-overview-minimal-night.png",
+      "calls": 201,
+      "triangles": 500586,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 906,
+        "details": 0,
+        "glass": 3,
+        "lit": 141,
+        "name": "Saltmarsh Self Park",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            42,
+            62
+          ],
+          "lotArea": 2604,
+          "building": {
+            "width": 36.6,
+            "depth": 56.7,
+            "area": 2075.2
+          },
+          "entrance": [
+            -11.4,
+            28.35
+          ],
+          "module": 36.6,
+          "bays": [
+            18.3,
+            18.3
+          ],
+          "columnGrid": [
+            9.15,
+            8.1
+          ],
+          "decks": 4,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "aisle": 7.3,
+          "stalls": 168,
+          "ramp": {
+            "width": 7.3,
+            "length": 21,
+            "grade": 0.152
+          }
+        },
+        "height": 13.2
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "lockup-row-real-street-high-day.png",
+      "calls": 185,
+      "triangles": 395562,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "lockup-row-real-street-high-night.png",
+      "calls": 185,
+      "triangles": 395562,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "lockup-row-real-street-minimal-day.png",
+      "calls": 185,
+      "triangles": 395562,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "lockup-row-real-street-minimal-night.png",
+      "calls": 185,
+      "triangles": 395562,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "lockup-row-real-detail-high-day.png",
+      "calls": 15,
+      "triangles": 2648,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "lockup-row-real-detail-high-night.png",
+      "calls": 15,
+      "triangles": 2648,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "lockup-row-real-detail-minimal-day.png",
+      "calls": 15,
+      "triangles": 2648,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "lockup-row-real-detail-minimal-night.png",
+      "calls": 15,
+      "triangles": 2648,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "lockup-row-real-overview-high-day.png",
+      "calls": 205,
+      "triangles": 479850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "lockup-row-real-overview-high-night.png",
+      "calls": 205,
+      "triangles": 479850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "lockup-row-real-overview-minimal-day.png",
+      "calls": 205,
+      "triangles": 479850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "lockup-row-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "lockup-row-real-overview-minimal-night.png",
+      "calls": 205,
+      "triangles": 479850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 112,
+        "details": 8,
+        "glass": 0,
+        "lit": 56,
+        "name": "Saltmarsh Lock-Ups",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            28,
+            12
+          ],
+          "lotArea": 336,
+          "building": {
+            "width": 26.4,
+            "depth": 6.5,
+            "area": 171.6
+          },
+          "entrance": [
+            -11.549999999999999,
+            0.5999999999999996
+          ],
+          "units": 8,
+          "unit": [
+            3.3,
+            6.5
+          ],
+          "door": [
+            2.9,
+            2.4
+          ]
+        },
+        "height": 2.9
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "warehouse-real-street-high-day.png",
+      "calls": 202,
+      "triangles": 493610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "warehouse-real-street-high-night.png",
+      "calls": 202,
+      "triangles": 493610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "warehouse-real-street-minimal-day.png",
+      "calls": 12,
+      "triangles": 9262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "warehouse-real-street-minimal-night.png",
+      "calls": 12,
+      "triangles": 9262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "warehouse-real-detail-high-day.png",
+      "calls": 15,
+      "triangles": 9610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "warehouse-real-detail-high-night.png",
+      "calls": 15,
+      "triangles": 9610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "warehouse-real-detail-minimal-day.png",
+      "calls": 15,
+      "triangles": 9610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "warehouse-real-detail-minimal-night.png",
+      "calls": 15,
+      "triangles": 9610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "warehouse-real-overview-high-day.png",
+      "calls": 202,
+      "triangles": 493610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "warehouse-real-overview-high-night.png",
+      "calls": 202,
+      "triangles": 493610,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "warehouse-real-overview-minimal-day.png",
+      "calls": 12,
+      "triangles": 9262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "warehouse-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "warehouse-real-overview-minimal-night.png",
+      "calls": 12,
+      "triangles": 9262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 614,
+        "details": 0,
+        "glass": 5,
+        "lit": 135,
+        "name": "Saltmarsh Logistics",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            104,
+            190
+          ],
+          "lotArea": 19760,
+          "building": {
+            "width": 96,
+            "depth": 150,
+            "area": 14400
+          },
+          "entrance": [
+            -42,
+            58
+          ],
+          "clear": 9.75,
+          "docks": 18,
+          "court": 36
+        },
+        "height": 10.5
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "tower-real-street-high-day.png",
+      "calls": 133,
+      "triangles": 328270,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "tower-real-street-high-night.png",
+      "calls": 133,
+      "triangles": 328270,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "tower-real-street-minimal-day.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "tower-real-street-minimal-night.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "tower-real-detail-high-day.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "tower-real-detail-high-night.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "tower-real-detail-minimal-day.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "tower-real-detail-minimal-night.png",
+      "calls": 17,
+      "triangles": 28754,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "tower-real-overview-high-day.png",
+      "calls": 205,
+      "triangles": 512206,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "tower-real-overview-high-night.png",
+      "calls": 205,
+      "triangles": 512206,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "tower-real-overview-minimal-day.png",
+      "calls": 14,
+      "triangles": 28406,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "tower-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "tower-real-overview-minimal-night.png",
+      "calls": 14,
+      "triangles": 28406,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 684,
+        "details": 11,
+        "glass": 1657,
+        "lit": 11,
+        "name": "Saltmarsh Tower",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            64,
+            76
+          ],
+          "lotArea": 4864,
+          "building": {
+            "width": 60,
+            "depth": 56,
+            "area": 3360
+          },
+          "entrance": [
+            -1.9,
+            24
+          ],
+          "podium": [
+            60,
+            56
+          ],
+          "shaft": {
+            "width": 52,
+            "depth": 46,
+            "area": 2392,
+            "storeys": 22
+          },
+          "crown": [
+            36,
+            30
+          ],
+          "lobby": [
+            24,
+            14
+          ],
+          "floors": 27,
+          "storeyHeights": {
+            "lobby": 5.5,
+            "office": 3.9
+          }
+        },
+        "height": 106.9
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "apartment-real-street-high-day.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "apartment-real-street-high-night.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "apartment-real-street-minimal-day.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "apartment-real-street-minimal-night.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "apartment-real-detail-high-day.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "apartment-real-detail-high-night.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "apartment-real-detail-minimal-day.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "apartment-real-detail-minimal-night.png",
+      "calls": 17,
+      "triangles": 24098,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "apartment-real-overview-high-day.png",
+      "calls": 205,
+      "triangles": 520354,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "apartment-real-overview-high-night.png",
+      "calls": 205,
+      "triangles": 520354,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "apartment-real-overview-minimal-day.png",
+      "calls": 141,
+      "triangles": 346850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "apartment-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "apartment-real-overview-minimal-night.png",
+      "calls": 141,
+      "triangles": 346850,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 1764,
+        "details": 4,
+        "glass": 203,
+        "lit": 5,
+        "name": "Saltmarsh Residences",
+        "enterable": "lobby",
+        "plan": {
+          "lot": [
+            56,
+            40
+          ],
+          "lotArea": 2240,
+          "building": {
+            "width": 48,
+            "depth": 20,
+            "area": 960
+          },
+          "entrance": [
+            0,
+            2
+          ],
+          "floors": 6,
+          "floorPlate": 960,
+          "apartmentDepth": 20,
+          "lobby": [
+            12,
+            8
+          ],
+          "units": 40,
+          "stall": [
+            2.7,
+            5.5
+          ]
+        },
+        "height": 20
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "strip-centre-real-street-high-day.png",
+      "calls": 207,
+      "triangles": 504182,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "strip-centre-real-street-high-night.png",
+      "calls": 207,
+      "triangles": 504182,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "strip-centre-real-street-minimal-day.png",
+      "calls": 15,
+      "triangles": 14968,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "strip-centre-real-street-minimal-night.png",
+      "calls": 15,
+      "triangles": 14968,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "strip-centre-real-detail-high-day.png",
+      "calls": 17,
+      "triangles": 15314,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "strip-centre-real-detail-high-night.png",
+      "calls": 17,
+      "triangles": 15314,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "strip-centre-real-detail-minimal-day.png",
+      "calls": 16,
+      "triangles": 15302,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "strip-centre-real-detail-minimal-night.png",
+      "calls": 16,
+      "triangles": 15302,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "strip-centre-real-overview-high-day.png",
+      "calls": 207,
+      "triangles": 504182,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "strip-centre-real-overview-high-night.png",
+      "calls": 207,
+      "triangles": 504182,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "strip-centre-real-overview-minimal-day.png",
+      "calls": 13,
+      "triangles": 14954,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "strip-centre-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "strip-centre-real-overview-minimal-night.png",
+      "calls": 13,
+      "triangles": 14954,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 765,
+        "details": 301,
+        "glass": 64,
+        "lit": 88,
+        "name": "Saltmarsh Plaza",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            150,
+            96
+          ],
+          "lotArea": 14400,
+          "building": {
+            "width": 144,
+            "depth": 58,
+            "area": 8352
+          },
+          "entrance": [
+            -7.1,
+            10
+          ],
+          "anchor": {
+            "width": 60,
+            "depth": 58,
+            "area": 3480
+          },
+          "wing": {
+            "suites": 10,
+            "suite": [
+              8.4,
+              18
+            ],
+            "depth": 18
+          },
+          "enterableSuites": 2,
+          "stall": [
+            2.7,
+            5.5
+          ],
+          "suiteTypes": [
+            "cafe",
+            "pharmacy",
+            "nail-salon",
+            "laundromat",
+            "pizza",
+            "barber",
+            "dry-cleaner",
+            "convenience",
+            "liquor",
+            "phone"
+          ]
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "supermarket-real-street-high-day.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "supermarket-real-street-high-night.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "supermarket-real-street-minimal-day.png",
+      "calls": 14,
+      "triangles": 8114,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "supermarket-real-street-minimal-night.png",
+      "calls": 14,
+      "triangles": 8114,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "supermarket-real-detail-high-day.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "supermarket-real-detail-high-night.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "supermarket-real-detail-minimal-day.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "supermarket-real-detail-minimal-night.png",
+      "calls": 18,
+      "triangles": 8474,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "supermarket-real-overview-high-day.png",
+      "calls": 207,
+      "triangles": 491096,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "supermarket-real-overview-high-night.png",
+      "calls": 207,
+      "triangles": 491096,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "supermarket-real-overview-minimal-day.png",
+      "calls": 14,
+      "triangles": 8114,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "supermarket-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "supermarket-real-overview-minimal-night.png",
+      "calls": 14,
+      "triangles": 8114,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 280,
+        "details": 293,
+        "glass": 22,
+        "lit": 63,
+        "name": "Saltmarsh Grocers",
+        "enterable": "full",
+        "plan": {
+          "lot": [
+            100,
+            110
+          ],
+          "lotArea": 11000,
+          "building": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "entrance": [
+            -2.1799999999999997,
+            10
+          ],
+          "store": {
+            "width": 60,
+            "depth": 60,
+            "area": 3600
+          },
+          "checkouts": 6,
+          "aisles": "gondolas 0.9 m, 2.4 m apart"
+        },
+        "height": 5.5
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "house-real-street-high-day.png",
+      "calls": 142,
+      "triangles": 376078,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "street",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "house-real-street-high-night.png",
+      "calls": 142,
+      "triangles": 376078,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "house-real-street-minimal-day.png",
+      "calls": 142,
+      "triangles": 376078,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "street",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "house-real-street-minimal-night.png",
+      "calls": 142,
+      "triangles": 376078,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "house-real-detail-high-day.png",
+      "calls": 14,
+      "triangles": 3262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "detail",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "house-real-detail-high-night.png",
+      "calls": 14,
+      "triangles": 3262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "house-real-detail-minimal-day.png",
+      "calls": 14,
+      "triangles": 3262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "detail",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "house-real-detail-minimal-night.png",
+      "calls": 14,
+      "triangles": 3262,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 14,
+      "file": "house-real-overview-high-day.png",
+      "calls": 200,
+      "triangles": 480710,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "overview",
+      "tier": "HIGH",
+      "hour": 22,
+      "file": "house-real-overview-high-night.png",
+      "calls": 200,
+      "triangles": 480710,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 14,
+      "file": "house-real-overview-minimal-day.png",
+      "calls": 200,
+      "triangles": 480710,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "archetype": "house-real",
+      "shot": "overview",
+      "tier": "MINIMAL",
+      "hour": 22,
+      "file": "house-real-overview-minimal-night.png",
+      "calls": 200,
+      "triangles": 480710,
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "info": {
+        "boxes": 201,
+        "details": 0,
+        "glass": 35,
+        "lit": 5,
+        "name": "Saltmarsh House",
+        "enterable": "exterior",
+        "plan": {
+          "lot": [
+            21,
+            37.5
+          ],
+          "lotArea": 788,
+          "building": {
+            "width": 17.4,
+            "depth": 12,
+            "area": 208.8
+          },
+          "entrance": [
+            0.9,
+            11
+          ],
+          "garage": [
+            5.8,
+            6
+          ],
+          "pool": [
+            9,
+            4.5
+          ],
+          "living": 173,
+          "roofPitch": "5:12"
+        },
+        "height": 3.2
+      }
+    },
+    {
+      "errors": [
+        "error: Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ]
+    }
+  ]
+}
