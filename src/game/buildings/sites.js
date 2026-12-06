@@ -6,6 +6,7 @@
 // The lots follow W0 ("keep using the legacy lots"): gas station and motel in Alderbank (suburbs), the safehouse garage and
 // the parking garage in Ledger Heights (downtown), the lock-ups and the warehouse garage in Cinderworks (industrial).
 import { createNamer, createShell, generate, hashId, placeDescriptor, seeded } from '../../vendor/extensions/buildings/index.js';
+import { kitSite } from '../../vendor/extensions/facades/kit.js';
 
 const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0;
 
@@ -87,8 +88,15 @@ export function applySites(city, sites = SITES) {
       (block.siteClear ??= []).push(grow(site.bounds, 3.2));
     }
     const tile = findTile(city, site.lot.x, site.lot.z);
-    // `hidden` boxes are colliders only (a stair side behind an open screen): the city batch skips them.
-    for (const box of site.boxes) tile.structures.push(structure(box, box.solid !== false, box.hidden === true));
+    // `hidden` boxes are colliders only (a stair side behind an open screen): the city batch skips them. R7-4: a real-size
+    // descriptor (one with a facade spec) gives its wall and roof boxes the kit's facade params; legacy shells keep the
+    // city's own mapping (city/facades.js structureFacade).
+    const facades = site.facade ? kitSite(site).boxes : null;
+    site.boxes.forEach((box, i) => {
+      const item = structure(box, box.solid !== false, box.hidden === true);
+      if (facades) item.facade = facades[i];
+      tile.structures.push(item);
+    });
     // Solid furniture collides (hidden: the building view draws it in the detail batch with a distance cut).
     for (const detail of site.details) if (detail.solid) tile.structures.push(structure(detail, true, true));
     // Panes collide too, until windows can break (B8 smashables integration).
