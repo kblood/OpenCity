@@ -151,7 +151,7 @@ export function createSwimController({ world, adapter, emit = () => {}, collisio
 
     inspect() {
       return { mode: swimmer.mode, breath: swimmer.breath, headDepth: state.headImmersion, column: state.column, depthAtFeet: state.depthAtFeet,
-        soaked: { ...state.soaked }, climbing: Boolean(climb), climbTry, inWater, surface: lastSurface };
+        soaked: { ...state.soaked }, climbing: Boolean(climb), climbClock: climb ? +climb.clock.toFixed(2) : null, climbTry, inWater, surface: lastSurface };
     },
     reset() { swimmer.reset(); climb = null; climbTry = null; reach = 0; offset = 0; },
     dispose() {},

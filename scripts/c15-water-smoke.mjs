@@ -369,7 +369,24 @@ async function player() {
         // a climb lasts about a second: the debug record of the last attempt says one started even between polls
         if (!climbing && (last.player?.climbing || last.player?.climbTry?.reason === 'climb')) {
           climbing = true;
+          // the pull frame: let the climb clip blend in (0.18 s fade) before the shot, in game time, so it shows the pose
+          for (let i = 0; i < 40 && last.player?.climbing && last.player.climbClock < 0.3; i++) {
+            await sleep(25);
+            last = await water();
+          }
+          // a screenshot takes longer than a lido climb lasts: hold the game still for it, then carry on with W held again
+          await page.evaluate(() => window.__opencityTest.holdStill(true));
+          const at = { clock: (await water()).player?.climbClock ?? null, gait: (await pose()).gait };
           await shot(`${tier}-${label}-pull`);
+          const after = { clock: (await water()).player?.climbClock ?? null, gait: (await pose()).gait };
+          await page.evaluate(() => window.__opencityTest.holdStill(false));
+          // the pause let the pointer go, as Esc does: click back in, then W again
+          await hold('KeyW', false);
+          await page.click('#capture');
+          await wait(() => Boolean(document.pointerLockElement));
+          await hold('KeyW', true);
+          (report.pulls ??= []).push({ shot: `${tier}-${label}-pull`, before: at, after });
+          console.log('pull', JSON.stringify(report.pulls.at(-1)));
         }
         const p = (await pose()).position;
         if (climbing && last.player?.mode === 'dry' && landed(p)) out = p;

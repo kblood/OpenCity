@@ -95,11 +95,13 @@ export function waterLayout(city) {
 
   // ---- Park water.
   const [pondX, pondZ] = center(Math.floor(n / 2), n);
-  const pondLevel = curb - 0.08;
+  // The water sits a quarter metre under the lawn, so the bank rises clear of it on the bowl's smooth slope (with the
+  // water 8 cm under, the wet band ran into the bowl's kink at the rim and traced the grid as a saw-tooth).
+  const pondLevel = curb - 0.25;
   const pondShape = { type: 'ellipse', center: [pondX, pondZ], radius: [11.25, 8.2] };
   const pondHole = rect(pondX - 12, pondZ - 9, pondX + 12, pondZ + 9);
   const pondGrid = bakeGrid(createBed({ type: 'bowl', depth: 1.6, edge: pondLevel - curb }, createShape(pondShape), pondLevel),
-    pondHole.min, 1, 25, 19);
+    pondHole.min, 0.5, 49, 37);
 
   const [lidoX, lidoZ] = center(1, n + 1);
   const lidoLevel = 0;
@@ -138,7 +140,7 @@ export function waterLayout(city) {
       shape: { type: 'rect', ...canal }, bed: { type: 'flat', depth: CANAL_DEPTH },
       flow: { velocity: [0.35, 0], profile: 'channel' } },
     { id: 'pond', kind: 'lake', style: 'pond', level: pondLevel, shape: pondShape,
-      bed: { type: 'grid', origin: pondHole.min, cell: 1, heights: pondGrid }, shoreDepth: 0.6 },
+      bed: { type: 'grid', origin: pondHole.min, cell: 0.5, heights: pondGrid }, shoreDepth: 0.6 },
     { id: 'lido', kind: 'pool', style: 'pool', level: lidoLevel, shape: { type: 'rect', ...lido }, bed: { type: 'plane', ...lidoBed } },
     { id: 'fen', kind: 'lake', style: 'swamp', level: fenLevel, exposure: 0.04, shoreDepth: 0.4, shape: { type: 'rect', ...fen },
       bed: { type: 'grid', origin: fen.min, cell: fenCell, heights: fenGrid } },
@@ -179,8 +181,8 @@ export function waterLayout(city) {
     { body: 'canal', min: canal.min, max: canal.max, step: 6, color: '#5d5a4e',
       colliders: [box(canal.min[0], -12, canal.min[1], canal.max[0], SEA_LEVEL - CANAL_DEPTH, canal.max[1])],
       surface: 'concrete' },
-    { body: 'pond', min: pondHole.min, max: pondHole.max, step: 1, color: '#6c7452', bank: LAWN,
-      colliders: [{ heightfield: pondGrid, origin: pondHole.min, cell: 1 }], surface: 'grass' },
+    { body: 'pond', min: pondHole.min, max: pondHole.max, step: 0.5, color: '#6c7452', bank: LAWN,
+      colliders: [{ heightfield: pondGrid, origin: pondHole.min, cell: 0.5 }], surface: 'grass' },
     { body: 'lido', min: lido.min, max: lido.max, step: 2, color: '#9fd3d6',
       colliders: [tilt(lido.min[0], lido.max[0], lido.min[1], lido.max[1], x => lidoBed.height + lidoBed.slope[0] * (x - lidoBed.origin[0]), -0.05, 0.6)],
       surface: 'tile' },

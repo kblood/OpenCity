@@ -896,6 +896,8 @@ async function start() {
       scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
+      // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment
+      scenarios.api.holdStill = on => pauseGameplay(Boolean(on), false);
       window.__opencityTest.setEnvironment = ({ hour, weather }) => {
         timeWeather.setHour(hour);
         if (weather) timeWeather.setWeather(weather, { immediate: true });
