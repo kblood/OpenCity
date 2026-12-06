@@ -64,7 +64,7 @@ try {
       await delay(600);
       const state = await page.evaluate(() => {
         const { calls, triangles, quality } = window.__opencity.getState();
-        return { calls, triangles, quality, player: window.__opencityTest.player?.()?.position ?? null,
+        return { calls, triangles, quality, player: window.__opencity.player.getPose()?.position ?? null,
           facades: window.__opencityTest.facades?.stats?.() ?? null };
       });
       const file = `${tier.toLowerCase()}-${hour < 18 ? 'day' : 'night'}-${name}.png`;
