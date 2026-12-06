@@ -318,7 +318,7 @@ R7-7a and R7-7b. (5) R7-9. With 3–4 lanes in parallel that is about **2–3 we
 
 | Risk | Mitigation |
 |---|---|
-| The user may want to keep W0's "legacy keeps its coordinates" | Decision point before R7-5. If kept, the real-scale city is built as new S1 districts around the legacy core instead (W0's original plan), and the playtest's complaint stays true in the core |
+| ~~The user may want to keep W0's "legacy keeps its coordinates"~~ | **Decided 2026-12-06: the user chose R7.** The core is rebuilt at real scale under the same names, with a relocation table for old saves. This replaces W0's "legacy keeps its coordinates" rule |
 | The city reads smaller and emptier before R4-1 lands | R7-5 gated on R4-1 for anything player-facing; the flag stays off by default |
 | Boot time and memory grow with area | Cap the core at about 1.5 km² until R4-5; 192 m tiles are sliced into the existing 96 m sub-batches for uploads |
 | Multi-lane traffic is new AI behaviour (lane choice, merges) | Lane choice only at junctions at first; R7-2 runs on the legacy graph first (identical output) before any real-scale use |
