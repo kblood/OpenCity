@@ -391,11 +391,9 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
     if (code !== 'KeyJ') return false;
     const spot = whereAmI();
     if (!spot) return false;
-    if (spot.kind === 'store' && spot.outside) {
-      if (!promptText(spot)) return false;
-      message('This garage is full.');
-      return true;
-    }
+    // Outside a full garage the door prompt already says so: J is taken (nothing else acts on it here) without a second,
+    // identical message stacked on the prompt.
+    if (spot.kind === 'store' && spot.outside) return Boolean(promptText(spot));
     if (spot.kind === 'store' && registry.garage(spot.garage).owned) {
       const id = vehicles.identity()?.id;
       if (registry.byWorld(id)?.status === 'stored') return false;

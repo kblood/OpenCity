@@ -18,7 +18,7 @@ const TIERS = { MINIMAL: 'minimal', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
 const tierRules = name => TIER_RULES[TIERS[name] ?? name] ?? TIER_RULES.mid;
 
 /** Standard material whose emissive comes from the instance colour (or the map) times a per-instance level. */
-function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false } = {}) {
+function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false, glowColor = null } = {}) {
   const material = new THREE.MeshStandardMaterial(options);
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
@@ -27,23 +27,43 @@ function levelMaterial(options, { gain = 2.2, fromMap = false, uvRects = false }
       .replace('#include <uv_vertex>', uvRects ? '#include <uv_vertex>\nvMapUv = aRect.xy + uv * aRect.zw;' : '#include <uv_vertex>');
     // A sign's atlas paints the panel half transparent and the lettering opaque: the alpha is a glow mask, so a lit
     // sign glows mostly in its lettering and keeps its contrast at night (the material is opaque, so nothing shows through).
-    const glow = fromMap ? 'diffuseColor.rgb * (0.3 + 0.7 * diffuseColor.a)' : 'vColor.rgb';
+    // The glow also scales with the colour's brightness (its largest channel), so dark lettering on a light panel stays
+    // dark: the panel glows like a light box under it instead of washing the letters out to grey.
+    // Glass glows in one warm interior colour (`glowColor`), whatever its daytime tint: dark by day, lit rooms by night.
+    const warm = glowColor && new THREE.Color(glowColor);
+    const glow = warm ? `vec3(${warm.r.toFixed(4)}, ${warm.g.toFixed(4)}, ${warm.b.toFixed(4)})`
+      : fromMap ? 'diffuseColor.rgb * mix(0.45, 1.0, clamp(diffuseColor.a * 2.0 - 1.0, 0.0, 1.0))'
+        + ' * smoothstep(0.04, 0.35, max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b))' : 'vColor.rgb';
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vLevel;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance = ${glow} * vLevel * ${gain.toFixed(2)};`);
   };
-  material.customProgramCacheKey = () => `b9-level-${gain}-${fromMap}-${uvRects}`;
+  material.customProgramCacheKey = () => `b9-level-${gain}-${fromMap}-${uvRects}-${glowColor}`;
   return material;
 }
 
-/** Indoor furnishing: direct light (the sun, mostly) scaled by `direct`, so interiors match across shadow tiers. */
+/**
+ * Indoor furnishing: direct light (the sun, mostly) scaled by `direct`, so interiors match across shadow tiers.
+ * Faces that point down (ceilings, soffits, a canopy's underside) take the hemisphere's neutral side light instead of
+ * its ground colour: under a roof that light is bounce off a lit floor, and the city's brown ground tint would turn a
+ * white ceiling into wood.
+ */
 function indoorMaterial(options, direct = 0.22) {
   const material = new THREE.MeshStandardMaterial(options);
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>',
-      `#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= ${direct.toFixed(2)};\nreflectedLight.directSpecular *= ${direct.toFixed(2)};`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+reflectedLight.directDiffuse *= ${direct.toFixed(2)};
+reflectedLight.directSpecular *= ${direct.toFixed(2)};
+#if defined( RE_IndirectDiffuse ) && ( NUM_HEMI_LIGHTS > 0 )
+for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+  if ( dot( geometryNormal, hemisphereLights[ i ].direction ) < -0.1 ) {
+    vec3 side = 0.5 * ( hemisphereLights[ i ].skyColor + hemisphereLights[ i ].groundColor );
+    irradiance += vec3( dot( side, vec3( 0.2126, 0.7152, 0.0722 ) ) ) - getHemisphereLightIrradiance( hemisphereLights[ i ], geometryNormal );
+  }
+}
+#endif`);
   };
-  material.customProgramCacheKey = () => `b9-indoor-${direct}`;
+  material.customProgramCacheKey = () => `b9-indoor-${direct}-soffit`;
   return material;
 }
 
@@ -125,7 +145,7 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
   const materials = {
     detail: indoorMaterial({ roughness: 0.82 }),
     lit: levelMaterial({ roughness: 0.6 }, { gain: 2.4 }),
-    glass: levelMaterial({ roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.42, depthWrite: false }, { gain: 1.1 }),
+    glass: levelMaterial({ roughness: 0.08, metalness: 0.35, transparent: true, opacity: 0.42, depthWrite: false }, { gain: 1.7, glowColor: '#ffd9a8' }),
     sign: levelMaterial({ roughness: 0.55, map: null }, { gain: 1.7, fromMap: true, uvRects: true }),
     door: new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }),
     roller: new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.3, map: slatTexture() }),
@@ -176,8 +196,10 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM' }) {
       rects.set([uv[0], uv[1], uv[2] - uv[0], uv[3] - uv[1]], i * 4);
     });
     const signs = instanced(plane, materials.sign, faces, `${site.id} signs`, { level: true, rects });
-    // Pools: a floor plane per downlight ([2r, 2r] in plane space, laid flat).
-    const discs = (site.pools ?? []).map(pool => ({ ...pool, size: [pool.size[0], pool.size[2], 1], pitch: -Math.PI / 2 }));
+    // Pools: a plane per light ([across, along] in plane space): laid flat facing up on a floor, facing down on a
+    // ceiling, upright on a wall (facing the pool's yaw, `along` running up the wall).
+    const discs = (site.pools ?? []).map(pool => ({ ...pool, size: [pool.size[0], pool.size[2], 1],
+      pitch: pool.surface === 'wall' ? 0 : pool.surface === 'ceiling' ? Math.PI / 2 : -Math.PI / 2 }));
     const pools = instanced(plane, materials.pool, discs, `${site.id} pools`, { level: true });
     if (pools) pools.receiveShadow = false;
     for (const mesh of [detail, lit, glass, signs, pools]) if (mesh) group.add(mesh);

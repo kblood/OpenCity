@@ -22,6 +22,8 @@ const options = parseArgs({ options: {
   label: { type: 'string', default: 'baseline' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
   hours: { type: 'string', default: '14,21.5' }, cameras: { type: 'string' }, query: { type: 'string' },
   'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5747' }, out: { type: 'string' },
+  // Unminified build, so a hang's stack (printed on any timeout) names the functions.
+  readable: { type: 'boolean' },
 } }).values;
 assert.match(options.label, /^[a-z0-9-]+$/);
 // Eye and target per lot (world metres). The lots are provisional until W0's district plan (B9_BUILDINGS_PLAN.md §3).
@@ -50,14 +52,34 @@ const release = await acquireBuildLock(root);
 const started = Date.now();
 let server, browser;
 const rows = [];
+/** Pauses a page whose main thread no longer answers and returns its JS stack (or why there is none). */
+async function hangStack(page) {
+  try {
+    const cdp = await page.createCDPSession();
+    const paused = new Promise(resolve => cdp.once('Debugger.paused', resolve));
+    await Promise.race([cdp.send('Debugger.enable'), delay(10_000)]);
+    await Promise.race([cdp.send('Debugger.pause'), delay(10_000)]);
+    const event = await Promise.race([paused, delay(20_000).then(() => null)]);
+    if (!event) return 'no pause within 20 s: the main thread is blocked outside JS (a GPU or sync call)';
+    const frames = event.callFrames.slice(0, 24).map(f => `${f.functionName || '(anonymous)'} ${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${(f.location.columnNumber ?? 0) + 1}`);
+    cdp.send('Debugger.resume').catch(() => {});
+    return frames;
+  } catch (error) {
+    return 'no stack: ' + error.message;
+  }
+}
 try {
   await mkdir(outDir, { recursive: true });
-  if (!options['existing-dist']) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
+  if (!options['existing-dist']) {
+    await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true, ...(options.readable ? { minify: false } : {}) } });
+  }
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
-  browser = await puppeteer.launch({ executablePath: chrome, headless: true, defaultViewport: { width: 1280, height: 800 },
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true, defaultViewport: { width: 1280, height: 800 }, protocolTimeout: 90_000,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'] });
   for (const tier of tiers) for (const hour of hours) {
     const page = await browser.newPage();
+    let where = 'boot';
+    try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
@@ -78,6 +100,7 @@ try {
     assert.match(adapter, /NVIDIA|AMD|Intel/, 'hardware renderer required, got ' + adapter);
     assert.equal(await page.evaluate(() => window.__opencity.getState().quality), tier);
     for (const name of cameras) {
+      where = name;
       const { eye, target, stand } = CAMERAS[name];
       await page.evaluate(stand => window.__opencity.player.teleport({ position: stand, yaw: 0 }), stand);
       await page.evaluate((eye, target) => window.__opencityTest.lookAt(eye, target), eye, target);
@@ -96,6 +119,10 @@ try {
     if (errors.length) console.warn(tier, hour, 'page errors', errors);
     rows.push({ tier, hour, errors });
     await page.close();
+    } catch (error) {
+      console.error(tier, hour, 'stuck at', where, '; main-thread stack:', JSON.stringify(await hangStack(page), null, 1));
+      throw error;
+    }
   }
 } finally {
   await browser?.close();
