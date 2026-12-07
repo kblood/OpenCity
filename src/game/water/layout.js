@@ -15,22 +15,22 @@
 import { bakeGrid, createBed, createShape } from '../../vendor/extensions/water/bathymetry.js';
 
 export const SEA_LEVEL = -2;
-const HARBOUR_BED = -9;          // dredged harbour: 7 m of water at the quay
-const BEACH_SLOPE = 0.05;        // sand falls 1 m in 20 m from the quay line (waterline 40 m out)
-const DROP_SLOPE = 0.2;          // past waist-deep water the sand drops away (a step beach): deep enough to dive
-const DROP_DEPTH = 0.6;
-const SHELF_SLOPE = 21 / 756;    // the open-sea floor: -9 at the headlands to -30 at the horizon
+export const HARBOUR_BED = -9;          // dredged harbour: 7 m of water at the quay
+export const BEACH_SLOPE = 0.05;        // sand falls 1 m in 20 m from the quay line (waterline 40 m out)
+export const DROP_SLOPE = 0.2;          // past waist-deep water the sand drops away (a step beach): deep enough to dive
+export const DROP_DEPTH = 0.6;
+export const SHELF_SLOPE = 21 / 756;    // the open-sea floor: -9 at the headlands to -30 at the horizon
 const CANAL_DEPTH = 3;
 const FAR = 1100, WIDE = 516;    // the drawn sea reaches the horizon; the physics border stays at the city edge
-const STONE = '#77746b', COPING = '#a29d90', DECK = '#3c434a', PARAPET = '#9d998e';
-const WET_STONE = '#4f4d45';     // the band the tide and the waves keep wet on a wall
-const LAWN = '#718658';          // park lawn (districts.js): a park bed's bank above the water
-const LADDER = '#c8a43a';        // wall ladders: galvanised steel painted yellow, so a swimmer can find one
-const LADDER_STEP = 30;          // m between ladders along a wall, on a grid anchored at 40 (one at Brindle Quay, z = 40)
+export const STONE = '#77746b', COPING = '#a29d90', DECK = '#3c434a', PARAPET = '#9d998e';
+export const WET_STONE = '#4f4d45';     // the band the tide and the waves keep wet on a wall
+export const LAWN = '#718658';          // park lawn (districts.js): a park bed's bank above the water
+export const LADDER = '#c8a43a';        // wall ladders: galvanised steel painted yellow, so a swimmer can find one
+export const LADDER_STEP = 30;          // m between ladders along a wall, on a grid anchored at 40 (one at Brindle Quay, z = 40)
 
-const rect = (x0, z0, x1, z1) => ({ min: [x0, z0], max: [x1, z1] });
+export const rect = (x0, z0, x1, z1) => ({ min: [x0, z0], max: [x1, z1] });
 // A custom bed whose function is not enumerable: the layout stays plain data, so two cities from one seed are deep-equal.
-const customBed = height => Object.defineProperty({ type: 'custom' }, 'height', { value: height });
+export const customBed = height => Object.defineProperty({ type: 'custom' }, 'height', { value: height });
 
 /** Rectangle [x0, z0, x1, z1] minus holes ({ min, max }), as non-overlapping rectangles. */
 export function subtractRects(area, holes) {
@@ -52,7 +52,7 @@ export function subtractRects(area, holes) {
 }
 
 /** Small deterministic value noise (the fen floor). */
-function valueNoise(seed) {
+export function valueNoise(seed) {
   const hash = (i, j) => {
     let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(seed, 2246822519);
     h = Math.imul(h ^ h >>> 13, 1274126177);
@@ -67,7 +67,7 @@ function valueNoise(seed) {
 }
 
 /** A box structure from world extents. */
-function slab([x0, y0, z0], [x1, y1, z1], color, extra = {}) {
+export function slab([x0, y0, z0], [x1, y1, z1], color, extra = {}) {
   return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2, width: x1 - x0, height: y1 - y0, depth: z1 - z0, color, ...extra };
 }
 

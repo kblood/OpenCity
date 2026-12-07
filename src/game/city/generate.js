@@ -105,10 +105,10 @@ export function cityCollisionLayout(city) {
       for (const prop of block.props ?? []) {
         if (prop.solid) buildings.push({ center: [prop.x, prop.y, prop.z], size: [prop.width, prop.height, prop.depth] });
       }
-      for (const { x, z } of block.trees) {
+      for (const { x, z, s = 1 } of block.trees) {
         buildings.push(block.plaza
           ? { center: [x, curb + 0.27, z], size: [2.4, 0.54, 2.4] }
-          : { center: [x, curb + 1.25, z], size: [0.35, 2.5, 0.35] });
+          : { center: [x, curb + 1.25 * s, z], size: [0.35 * s, 2.5 * s, 0.35 * s] });
       }
     }
     for (const prop of structures ?? []) {
