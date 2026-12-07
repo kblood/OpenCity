@@ -557,6 +557,12 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   // point), and on a lane running the player's way within 160 m ahead of a moving player: either would only add to the line a player
   // meets at the next signal.
   function spawnBlocked(lane, s, pose, distance) {
+    // A car dropped within 28 m of a signal moves at 3 to 7 m/s with a physics body that cannot stop in time (the first cars after a
+    // teleport ran the red there: P1 soak, 3 entries in 6 s), so a lane that ends at a signal takes new cars only further back.
+    if (lane.length - s < 28) {
+      const next = network.byId.get(lane.next?.[0]);
+      if (next && network.intersections.get(next.intersection)?.mode === 'signal') return true;
+    }
     for (const car of laneCars.get(lane.id) ?? []) {
       if (car.s > s && car.s - s < 90 && car.speed < 1.5) return true;
     }

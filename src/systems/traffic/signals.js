@@ -6,10 +6,10 @@ const CYCLE = PHASES.reduce((sum, [, seconds]) => sum + seconds, 0);
 
 // R7-7a: real-scale plans. Junctions are 30 m across and blocks 90 to 140 m, so a car needs a longer green to clear a queue than the
 // 96 m grid's 9 s, and the dead 4.5 s tail of the legacy cycle becomes a short pedestrian interval. A junction where an arterial meets
-// a smaller street favours the arterial (21 s to 8 s in a 47 s cycle, down from 34 s to 12 s in 69 s: a car arriving at random waits half as long) so the through road keeps moving; protected lefts follow each through green.
+// a smaller street favours the arterial (21 s to 8 s in a 49 s cycle, down from 34 s to 12 s in 69 s: a car arriving at random waits half as long) so the through road keeps moving; protected lefts follow each through green.
 const makePlan = (x, z) => Object.freeze([
-  ['x', x], [null, 1.3], ['x:1', 2.4], [null, 1], ['x:-1', 2.4], [null, 1],
-  ['z', z], [null, 1.3], ['z:1', 2.4], [null, 1], ['z:-1', 2.4], [null, 3],
+  ['x', x], [null, 1.3], ['x:1', 3.1], [null, 1], ['x:-1', 3.1], [null, 1],
+  ['z', z], [null, 1.3], ['z:1', 3.1], [null, 1], ['z:-1', 3.1], [null, 2.4],
 ]);
 export const REAL_PHASES = makePlan(12, 12);
 const MAJOR = Object.freeze({ x: makePlan(21, 8), z: makePlan(8, 21) });
