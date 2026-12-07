@@ -220,6 +220,9 @@ export function regionContent(macro, world, exclude, { seed = 1704, ground = () 
   for (const road of macro.roads) {
     if (!['highway', 'causeway', 'arterial'].includes(road.class)) continue;
     const bridge = road.class === 'causeway';
+    // A causeway out of the playable city would be the city's to build (with its collision); the far field does not start
+    // one in the game's own water.
+    if (bridge && !outside(...road.line[0])) continue;
     // A causeway crosses the water on an embankment: draw its deck, so its lights stand on something.
     if (bridge) {
       const deck = deckAlong(road.line, {
