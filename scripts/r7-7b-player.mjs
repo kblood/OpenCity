@@ -161,5 +161,4 @@ try {
 await writeFile(resolve(out, 'player.json'), JSON.stringify(report, null, 2) + '\n');
 console.log('wrote', out);
 if (report.runs.some(run => run.errors.length)) process.exitCode = 1;
-await new Promise(done => setTimeout(done, 5_000));
-setTimeout(() => process.exit(), 10_000).unref();
+process.exit(process.exitCode ?? 0);
