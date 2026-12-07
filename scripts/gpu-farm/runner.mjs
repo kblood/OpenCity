@@ -7,16 +7,17 @@
 // GameSystems jobs (Blender scripts) use a second checkout next to the first (`<checkout>-gamesystems`), skip the
 // npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  STEP_CAP_MS, STEP_GRACE_MS, chromeWrapper, descendantPids, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
+import { killStepTree, removeTree, runStep } from './step.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
 
@@ -114,46 +115,7 @@ function chromePath() {
   return wrapper;
 }
 
-// Windows: every process with its start time and parent. Orphans keep their dead parent's pid, so a step's leftovers
-// can still be traced back to it after the step exited.
-function windowsProcesses() {
-  const script = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CreationDate.ToUniversalTime().ToString(\'o\'))" }';
-  const run = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
-  return String(run.stdout ?? '').split(/\r?\n/).map(line => line.trim().split(' ')).filter(parts => parts.length === 3)
-    .map(([pid, ppid, started]) => ({ pid: Number(pid), ppid: Number(ppid), started: Date.parse(started) }));
-}
-
-// Linux: processes still running in the job checkout. A step's leftovers can be in their own process group (Puppeteer
-// starts Chrome detached), and orphans are re-parented, so they are found by working directory instead.
-function linuxLeftovers() {
-  const pids = [];
-  for (const name of readdirSync('/proc')) {
-    const pid = Number(name);
-    if (!pid || pid === process.pid) continue;
-    try {
-      const cwd = readlinkSync(`/proc/${pid}/cwd`);
-      if (cwd === work || cwd.startsWith(`${work}/`)) pids.push(pid);
-    } catch { /* gone, or not ours */ }
-  }
-  return pids;
-}
-
-// Stops a step and everything it started, also after the step's own process has exited (its children may still be
-// running and holding its output pipes). Returns how many leftover processes it found.
-function killTree(child) {
-  if (!child.pid) return 0;
-  const alive = child.exitCode === null && child.signalCode === null;
-  if (windows) {
-    const leftovers = descendantPids(windowsProcesses(), child.pid, child.startedAt);
-    for (const pid of alive ? [child.pid, ...leftovers] : leftovers) spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-    return leftovers.length;
-  }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group is gone */ }
-  if (alive) { try { child.kill('SIGKILL'); } catch { /* already gone */ } }
-  const leftovers = linuxLeftovers();
-  for (const pid of leftovers) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
-  return leftovers.length;
-}
+const killTree = child => killStepTree(child, { windows, dir: work });
 
 // Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
 // steps themselves wrote outside test-results/ comes back as an extra.
@@ -218,6 +180,15 @@ async function runJob(job) {
   };
   const sampler = setInterval(sampleMemory, 1000);
   sampleMemory();
+  // Everything that must stop when this job ends, however it ends (see abandonJob).
+  let expired = false;
+  const deadline = setTimeout(() => {
+    expired = true;
+    note(`job cap ${Math.round(JOB_CAP_MS / 60_000)} min reached, stopping`);
+    stop.abort();
+    if (current) killTree(current);
+  }, JOB_CAP_MS);
+  active = { job, q, timers: [flusher, sampler, deadline], flush: () => flush() };
   const note = message => out(`[farm ${config.machine}] ${message}\n`);
   const repoId = job.repo ?? 'opencity';
   const info = repoInfo(repoId);
@@ -225,41 +196,11 @@ async function runJob(job) {
   work = opencity ? baseWork : `${baseWork}-${repoId}`;
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
-  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => new Promise(done => {
-    note(`$ ${label}`);
-    const nice = !windows && Number(config.nice ?? (config.yield ? 10 : 0));
-    const [command, ...args] = nice ? ['nice', '-n', String(nice), ...argv] : argv;
-    const child = spawn(command, args, { cwd, env, detached: !windows, windowsHide: true, shell: false });
-    child.startedAt = Date.now();
-    current = child;
-    child.stdout.on('data', data => out(data.toString()));
-    child.stderr.on('data', data => out(data.toString()));
-    let grace = null;
-    let finished = false;
-    const finish = (code, signal) => {
-      if (finished) return;
-      finished = true;
-      clearTimeout(timer);
-      clearTimeout(grace);
-      // Nothing a step starts may outlive it: a leftover browser or server would hold the GPU and the next job's port.
-      const leftovers = killTree(child);
-      if (leftovers) note(`stopped ${leftovers} process(es) the step left running`);
-      current = null;
-      done(child.capped ? 124 : child.memoryGuard ? 137 : code ?? (signal ? 1 : 0));
-    };
-    const timer = setTimeout(() => { note(`step cap ${Math.round(cap / 60_000)} min reached, stopping`); child.capped = true; killTree(child); }, cap);
-    child.on('error', error => { note(`spawn failed: ${error.message}`); if (child.pid === undefined) finish(127, null); });
-    // 'close' waits for every process holding the step's stdout/stderr. If the step has exited but something it started
-    // still holds them, stop waiting after STEP_GRACE_MS: stop the leftovers and keep the step's own exit code.
-    child.on('exit', (code, signal) => {
-      grace = setTimeout(() => {
-        note(`the step exited, but processes it started still held its output after ${STEP_GRACE_MS / 1000} s; stopping them`);
-        child.stdout.destroy();
-        child.stderr.destroy();
-        finish(code, signal);
-      }, STEP_GRACE_MS);
-    });
-    child.on('close', (code, signal) => finish(code, signal));
+  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => runStep(argv, {
+    cwd, env, cap, label, windows, dir: work, out, note, kill: killTree,
+    nice: !windows && Number(config.nice ?? (config.yield ? 10 : 0)),
+    onStart: child => { current = child; },
+    onEnd: () => { current = null; },
   });
   const node = process.execPath;
   const npm = windows ? [process.env.ComSpec || 'cmd.exe', '/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['npm', 'ci', '--no-audit', '--no-fund'];
@@ -357,6 +298,7 @@ async function runJob(job) {
     exitCode = 0;
     for (const step of steps) {
       if (lost) throw new Error('claim lost');
+      if (expired) throw new Error(`the job cap of ${Math.round(JOB_CAP_MS / 60_000)} min was reached`);
       if (step.kind === 'blender') {
         const [script, ...args] = step.argv;
         // Blender resolves a plain relative output path against the drive root, not its cwd, so the script, the .blend and
@@ -397,13 +339,15 @@ async function runJob(job) {
     exitCode = exitCode || 1;
   } finally {
     release?.();
-    if (jobTmp) rmSync(jobTmp, { recursive: true, force: true, maxRetries: 3 });
+    if (jobTmp) removeJobTmp(jobTmp, note);
   }
 
   // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
   // other new or changed files, kept apart under <records>/<job>/extra/ so a result can never overwrite a lane's source.
   const files = [];
+  const uploadDeadline = Date.now() + 10 * 60_000;
   const upload = async (file, rel) => {
+    if (Date.now() > uploadDeadline) return; // a broker that stopped answering must not hold the job for hours
     try {
       if (statSync(file).size > 100 * 1024 * 1024) { note(`skipping ${rel}: over 100 MB`); return; }
       await call(config, `/jobs/${job.id}/file${q}&path=${encodeURIComponent(rel)}`, { method: 'PUT', raw: readFileSync(file),
@@ -414,15 +358,19 @@ async function runJob(job) {
   // Builds under test-results/ (c9's test-results/c9/dist) stay on the runner: a lane needs the evidence, not the bundle.
   const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
     ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
-  for (const root of lost ? [] : info.results) {
-    for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
-  }
-  for (const [rel, changed] of lost ? [] : changedFiles()) {
-    if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
-    if (before.get(rel)?.mtime === changed.mtime) continue;
-    await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
-  }
+  try {
+    for (const root of lost ? [] : info.results) {
+      for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
+    }
+    for (const [rel, changed] of lost ? [] : changedFiles()) {
+      if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
+      if (before.get(rel)?.mtime === changed.mtime) continue;
+      await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
+    }
+  } catch (caught) { note(`collecting results failed: ${caught.message}`); error ??= `collecting results failed: ${caught.message}`; }
+  if (Date.now() > uploadDeadline) note('result upload stopped after 10 min; the files uploaded so far are reported');
   clearInterval(sampler);
+  clearTimeout(deadline);
   if (memory.minAvailableMb !== null) {
     note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`
       + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${amd.totalMb} MB` : ''}`);
@@ -430,10 +378,45 @@ async function runJob(job) {
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
   await flush();
-  if (!lost) {
-    try { await call(config, `/jobs/${job.id}/done${q}`, { method: 'POST', body: { exitCode, files, error, durationMs: Date.now() - started, vendor } }); }
-    catch (caught) { say(`could not report ${job.id}: ${caught.message}`); }
+  if (!lost) await reportDone(job.id, q, { exitCode, files, error, durationMs: Date.now() - started, vendor });
+  active = null;
+}
+
+// The job in flight, so that whatever goes wrong inside runJob, the main loop can still stop its timers and tell the
+// broker (abandonJob). A runJob that threw used to leave its log flusher running: it kept heartbeating the claim, the
+// broker never requeued the job, and the client waited for ever.
+let active = null;
+
+async function reportDone(id, q, result) {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try { await call(config, `/jobs/${id}/done${q}`, { method: 'POST', body: result }); return; }
+    catch (caught) {
+      if (caught.status === 409) { say(`${id}: claim gone on the broker; not reporting`); return; }
+      say(`could not report ${id} (attempt ${attempt}): ${caught.message}`);
+      await delay(2000 * attempt);
+    }
   }
+}
+
+async function abandonJob(caught) {
+  const job = active;
+  active = null;
+  if (!job) return;
+  for (const timer of job.timers) { clearInterval(timer); clearTimeout(timer); }
+  say(`${job.job.id}: the runner failed while running it (${caught.message}); reporting it failed`);
+  await job.flush().catch(() => {});
+  await reportDone(job.job.id, job.q, { exitCode: 1, files: [], error: `runner error: ${caught.message}` });
+}
+
+// A job's temp dir that could not be removed (Chrome still shutting down) is retried before the next job.
+const staleTmp = new Set();
+function removeJobTmp(dir, note) {
+  if (removeTree(dir)) return;
+  staleTmp.add(dir);
+  note(`could not remove ${dir} yet (something still holds it); the runner retries later`);
+}
+function sweepStaleTmp() {
+  for (const dir of staleTmp) if (removeTree(dir)) staleTmp.delete(dir);
 }
 
 // ---------------------------------------------------------------- main loop
@@ -474,13 +457,15 @@ for (;;) {
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);
-      await runJob(job);
+      sweepStaleTmp();
+      try { await runJob(job); }
+      catch (caught) { say(`${job.id}: ${caught.stack ?? caught.message}`); await abandonJob(caught); }
       lastState = '';
       continue;
     }
     if (reason) await delay(10_000);
   } catch (error) {
-    if (lastState !== 'broker unreachable') say(`broker unreachable: ${error.message}`);
+    if (lastState !== 'broker unreachable') say(`broker unreachable or claim failed: ${error.message}`);
     lastState = 'broker unreachable';
     await delay(10_000);
   }

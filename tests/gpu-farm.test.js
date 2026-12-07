@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
+import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
 
 const sha = 'a'.repeat(40);
@@ -662,4 +663,88 @@ test('a runner busy with a long job stays live; one silent for 2 min is stale, a
     assert.deepEqual(restarted.staleRunners(), []);
     assert.equal(restarted.liveRunners()[0].busy, undefined);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+// R3-fix, 2026-12-07: the farm steps that hung jobs. A fake job writes its report and then misbehaves.
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const waitDead = async pid => { for (let i = 0; i < 50 && alive(pid); i += 1) await delay(100); return !alive(pid); };
+function fakeJob(tail) {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-step-'));
+  const script = join(dir, 'job.mjs');
+  const pidFile = join(dir, 'grandchild.pid');
+  const lines = [
+    "import { spawn } from 'node:child_process';",
+    "import { writeFileSync } from 'node:fs';",
+    `writeFileSync(${JSON.stringify(join(dir, 'report.json'))}, '{"ok":true}');`,
+    "console.log('wrote report');",
+    // a grandchild that inherits stdout and never ends
+    "const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });",
+    `writeFileSync(${JSON.stringify(pidFile)}, String(kid.pid));`,
+    tail,
+  ];
+  writeFileSync(script, lines.join('\n'));
+  return { dir, script, pidFile };
+}
+
+test('step: a grandchild holding the stdout of a step does not hold the step after it exited, and is stopped', async () => {
+  const job = fakeJob('process.exit(0);');
+  const notes = [];
+  try {
+    const started = Date.now();
+    const code = await runStep([process.execPath, job.script], { cwd: job.dir, graceMs: 1000, cap: 60_000, dir: job.dir, note: text => notes.push(text) });
+    assert.equal(code, 0);
+    assert.ok(Date.now() - started < 20_000, `took ${Date.now() - started} ms`);
+    assert.ok(existsSync(join(job.dir, 'report.json')));
+    assert.equal(await waitDead(Number(readFileSync(job.pidFile, 'utf8'))), true, 'the grandchild is stopped through its recorded parent pid');
+  } finally { rmSync(job.dir, { recursive: true, force: true }); }
+});
+
+test('step: the step cap stops a step that never exits, with its grandchild, and returns 124', async () => {
+  const job = fakeJob('setInterval(() => {}, 1000);'); // the report exists, the process lingers
+  const notes = [];
+  try {
+    const started = Date.now();
+    const code = await runStep([process.execPath, job.script], { cwd: job.dir, cap: 2000, graceMs: 1000, dir: job.dir, note: text => notes.push(text) });
+    assert.equal(code, 124);
+    assert.ok(Date.now() - started < 20_000, `took ${Date.now() - started} ms`);
+    assert.ok(existsSync(join(job.dir, 'report.json')));
+    assert.ok(notes.some(text => /step cap/.test(text)), notes.join(' | '));
+    assert.equal(await waitDead(Number(readFileSync(job.pidFile, 'utf8'))), true);
+  } finally { rmSync(job.dir, { recursive: true, force: true }); }
+});
+
+test('step: a step that cannot start resolves 127; a stop that throws still ends the step', async () => {
+  assert.equal(await runStep(['definitely-not-a-program-r3'], { cwd: tmpdir() }), 127);
+  const job = fakeJob('process.exit(3);');
+  try {
+    const code = await runStep([process.execPath, job.script], { cwd: job.dir, kill: () => { throw new Error('taskkill hung'); } });
+    assert.equal(code, 3);
+  } finally {
+    try { process.kill(Number(readFileSync(job.pidFile, 'utf8'))); } catch { /* gone */ }
+    rmSync(job.dir, { recursive: true, force: true });
+  }
+});
+
+test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-rm-'));
+  try {
+    assert.equal(removeTree(dir, { rm: () => { throw Object.assign(new Error('EPERM: operation not permitted, rmdir'), { code: 'EPERM' }); } }), false);
+    assert.equal(removeTree(dir), true);
+    assert.equal(existsSync(dir), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('queue: a claim whose runner keeps heartbeating but never finishes is failed, so its client returns', () => {
+  let now = 1_000_000;
+  const queue = new JobQueue({ now: () => now });
+  const added = queue.add(job({ id: 'stuck' }));
+  const claimed = queue.claim({ machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090' });
+  const tick = ms => { for (let t = 0; t < ms; t += 20_000) { now += 20_000; queue.touch('stuck'); queue.beat('stuck', claimed.token); queue.reap(); } };
+  tick(JOB_CLAIM_MAX_MS - 60_000);
+  assert.equal(added.status, 'claimed');
+  tick(120_000);
+  assert.equal(added.status, 'failed');
+  assert.match(added.error, /ran over/);
+  assert.equal(queue.finish('stuck', claimed.token, { exitCode: 0 }), null);
 });
