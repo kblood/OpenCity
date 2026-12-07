@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "eff94135930c732b90cf0fe7730425cd1d709058"
+      "commit": "489ae34555abd0f3f0d167197273725e056c86b5"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,15 +263,17 @@
       }
     },
     "vehicle-render": {
-      "commit": "eff94135930c732b90cf0fe7730425cd1d709058",
+      "commit": "e9f6191f6ed38a2341372b5ba6df8f53b5ff2e58",
       "files": {
         "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
+        "bus-fleet.js": "7a4555e7d3f678020685b45ff427962a38cfe7ead89811c1b7981b356afd7ce2",
+        "city-bus.js": "263d20a6d9ac411eabb02c82b0e5ca9d31b6345b93c346a36d328d987e0ce975",
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
         "glass.js": "11a2b78c4fbb16e9650e8217cfbb604a11e17d275f025099a40a21bb4daccc11",
         "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
-        "index.js": "a901e2e34ebb8b0113dbb247553725694d60d7ed160985a406338d2b3cc7d43e",
+        "index.js": "70a60928ae7f028e40bb37eb6353482a85561c55c1743f418ad27be4ccfe5bc0",
         "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
         "renderer.js": "f76a6397de17e5a6bd0d6e5b37065aaf86c3b4599a57d97f08d29bb26ff54779",
@@ -579,10 +581,12 @@
       }
     },
     "lod": {
-      "commit": "50ce8915b7c45ef7778035056dc690358655debc",
+      "commit": "489ae34555abd0f3f0d167197273725e056c86b5",
       "files": {
         "LICENSE-NOTES.md": "91e6b9776be4201fb0dca447c6e0aaf2008dd3f47bd4cfb35f5ce3766ddd1f03",
-        "index.js": "c9bea3e8fc2c0a854cd5df1e104399a3459f19450d95e133a85d8de505add7ff",
+        "hide-bones.js": "e7a55d5d2640a786dec74e8862e844723244b6a3720b5121a7a403e038cd87d2",
+        "index.js": "8fcabe7e5627b16f2a18b75b0e2a956a42aec2f53dc1f8dac6aa431cf0b23364",
+        "matrix-cache.js": "b547551d4f9fe00ad761d67b11150a8ea087af0317a69563ca77e9fee2f6f74f",
         "meshopt_simplifier.module.js": "c1d23d1a1ead1251def1f98fa427b6e61d9e6f53ff32e69aaf7159d502cd77ca",
         "simplify.js": "17e0453b9c6b17ad20c28a62d836412047c81419492d9b25316089f623c2597a"
       }
