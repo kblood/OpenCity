@@ -241,10 +241,11 @@ test('street-parked cars keep their model through the generated LODs, then an im
   const { CAR_LOD, vehicleLOD } = await import('../../src/game/vehicles/parking.js');
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', parked: true, ...extras });
   const { full, lod1, lod2, view } = CAR_LOD.HIGH;
-  assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
+  // A parked car has a body inside 30 m on HIGH (24 m, coming from 'minimal').
+  const tier = distance => (distance < 24 ? 'low' : 'minimal');
   assert.deepEqual(at(full - 2), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at((full + lod1) / 2), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at((lod1 + lod2) / 2), { tier: 'minimal', mesh: 2 });
+  assert.deepEqual(at((full + lod1) / 2), { tier: tier((full + lod1) / 2), mesh: 1 });
+  assert.deepEqual(at((lod1 + lod2) / 2), { tier: tier((lod1 + lod2) / 2), mesh: 2 });
   assert.deepEqual(at((lod2 + view) / 2), { tier: 'minimal', mesh: 'impostor' });
   assert.deepEqual(at(view + 35), { tier: 'minimal', mesh: null });
   assert.deepEqual(vehicleLOD({ distance: 19, quality: 'HIGH', currentTier: 'minimal', parked: true, occupied: true }),

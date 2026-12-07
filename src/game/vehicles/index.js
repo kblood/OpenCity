@@ -2015,9 +2015,10 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
-        // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD1 range waits, drawn by neither
-        // mesh nor impostor. Its LOD2 model would load, and link its programs, in the frames start-up is waiting for.
-        const waits = impostors?.held && !occupied && (mesh === 'impostor' || mesh === 2);
+        // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD0 range waits, drawn by neither
+        // mesh nor impostor. Its LOD1/LOD2 model would load and link every model's programs (the start-up prewarm compiles the
+        // whole scene) while the first frame waits on them; the cars come in a moment after it.
+        const waits = impostors?.held && !occupied && (mesh === 'impostor' || mesh >= 1);
         const level = waits ? null : mesh === 'impostor' ? 2 : mesh;
         if (level === null) {
           car.visual?.dispose();

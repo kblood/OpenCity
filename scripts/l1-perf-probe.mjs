@@ -20,6 +20,7 @@ const options = parseArgs({ options: {
   tier: { type: 'string', default: 'HIGH' }, dist: { type: 'string' }, port: { type: 'string', default: '5797' },
   label: { type: 'string', default: 'probe' }, seconds: { type: 'string', default: '3' }, view: { type: 'string', default: 'street' },
   profile: { type: 'boolean' }, draws: { type: 'boolean' }, callers: { type: 'string' }, boot: { type: 'boolean' },
+  query: { type: 'string' }, uncapped: { type: 'boolean' }, ablate: { type: 'boolean' }, graphcost: { type: 'boolean' },
 } }).values;
 const dist = resolve(root, options.dist ?? 'test-results/l1/dist-probe');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
@@ -31,28 +32,35 @@ try {
   if (!options.dist) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true, minify: !options.profile && !options.boot } });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
-    defaultViewport: { width: 1920, height: 1080 }, args: chromeArgs({ extra: ['--use-angle=d3d11'] }) });
+    defaultViewport: { width: 1920, height: 1080 }, args: chromeArgs({ uncapped: Boolean(options.uncapped || options.ablate), extra: ['--use-angle=d3d11'] }) });
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const url = new URL(server.resolvedUrls.local[0]);
   url.search = new URLSearchParams({ test: '1', debug: '1', perf: '1', seed: '1704', quality: options.tier, hour: '14', daySeconds: '1e15' });
+  // --query a=b&c=d: extra page parameters (an A/B on one build, e.g. lodDetail=full).
+  for (const [key, value] of new URLSearchParams(options.query ?? '')) url.searchParams.set(key, value);
   if (options.boot) {
     url.searchParams.set('trace', '1');
     // --boot: a CPU profile from navigation to the third frame, and the page's own boot measures.
     // Every program link the page waits for, timed and named by its SHADER_NAME (three.js stalls on the first use of a program).
     await page.evaluateOnNewDocument(() => {
       const proto = WebGL2RenderingContext.prototype;
-      const names = new WeakMap(), shaderNames = new WeakMap();
+      const names = new WeakMap(), shaderNames = new WeakMap(), shaderPrints = new WeakMap(), prints = new WeakMap();
       window.__l1links = [];
       const source = proto.shaderSource;
       proto.shaderSource = function (shader, text) {
         shaderNames.set(shader, /#define SHADER_NAME (.*)/.exec(text)?.[1] ?? text.slice(0, 40).replace(/\s+/g, ' '));
+        // A fingerprint for unnamed programs: source length, the feature defines and the first custom uniforms.
+        const defines = [...text.matchAll(/#define (USE_\w+|[A-Z][A-Z_]{3,}\w*)/g)].map(m => m[1]).filter(d => !/^(SHADER_NAME|STANDARD|PHYSICAL|PI|PI2|PI_HALF|RECIPROCAL_PI|RECIPROCAL_PI2|EPSILON|LOG2|saturate|whiteComplement|HIGH_PRECISION|SHADER_TYPE|DITHERING)$/.test(d));
+        const uniforms = [...text.matchAll(/uniform \w+ (\w+)/g)].map(m => m[1]).filter(u => !/^(modelMatrix|modelViewMatrix|projectionMatrix|viewMatrix|normalMatrix|cameraPosition|isOrthographic|diffuse|opacity|emissive|roughness|metalness|toneMappingExposure)$/.test(u));
+        shaderPrints.set(shader, `${text.length} ch; ${[...new Set(defines)].slice(0, 14).join(' ')}; u: ${[...new Set(uniforms)].slice(-8).join(' ')}`);
         return source.call(this, shader, text);
       };
       const attach = proto.attachShader;
       proto.attachShader = function (program, shader) {
         if (this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER) names.set(program, shaderNames.get(shader));
+        if (this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER) prints.set(program, shaderPrints.get(shader));
         return attach.call(this, program, shader);
       };
       // Slow draws (first use: program, morph textures, uploads) by object path and material, from ?trace=1's renderer.
@@ -100,7 +108,8 @@ try {
         const result = parameter.call(this, program, pname);
         if (!readied.has(program) && (pname !== 0x91B1 || result) && submitted.has(program)) {
           readied.add(program);
-          window.__l1ready.push({ name: names.get(program) ?? '?', at: performance.now(), wait: performance.now() - submitted.get(program) });
+          window.__l1ready.push({ name: names.get(program) ?? '?', at: performance.now(), wait: performance.now() - submitted.get(program),
+            print: prints.get(program) });
         }
         return result;
       };
@@ -207,7 +216,9 @@ try {
         sources.set(key, (sources.get(key) ?? 0) + 1);
       }
       return [`LINK ORDER (${(window.__l1submits ?? []).length} submitted)`, [...byName].map(([k, n]) => (n > 1 ? `${k} x${n}` : k)).join(', '),
-        'LINK SOURCES', ...[...sources].map(([k, n]) => `  ${String(n).padStart(3)}  ${k}`), 'READY ORDER', ready.join(', ')];
+        'LINK SOURCES', ...[...sources].map(([k, n]) => `  ${String(n).padStart(3)}  ${k}`), 'READY ORDER', ready.join(', '),
+        'SLOWEST LINKS (fingerprints)', ...(window.__l1ready ?? []).toSorted((a, b) => b.wait - a.wait).slice(0, 12)
+          .map(({ name, wait, print }) => `  ${(wait / 1000).toFixed(1)} s  ${name || '?'}  ${print ?? ''}`)];
     }, t0);
     const draws = await page.evaluate(() => {
       const rows = [...window.__l1draws].sort((a, b) => b[1].ms - a[1].ms);
@@ -239,6 +250,9 @@ try {
     await page.keyboard.press('KeyF');
     await page.waitForFunction(id => { const p = window.__opencityTest.player(); return p.car === id && p.transfer?.kind === 'seated'; },
       { timeout: 40_000, polling: 100 }, car);
+  } else if (options.view === 'bench') {
+    // The GPU bench's walk start (scenarios.js perf-walk), standing.
+    await page.evaluate(() => window.__opencityTest.run('perf-walk'));
   } else {
     await page.evaluate(() => window.__opencity.player.teleport({ position: [-7.6, 0.2, -120], yaw: 0 }));
   }
@@ -349,11 +363,50 @@ try {
     console.log(['SELF', ...out.profile.self, 'INCLUSIVE', ...out.profile.inclusive].join('\n'));
     for (const [name, by] of Object.entries(callers)) console.log([`CALLERS ${name}`, ...top(by, 15)].join('\n'));
   }
+  if (options.graphcost) {
+    // Per top-level root, per frame: nodes whose world matrix was recomputed (updateMatrixWorld with a dirty or forced
+    // matrix), nodes visible (what projectObject visits) and skinned meshes visible.
+    const rows = await page.evaluate(async () => {
+      const scene = window.__opencity.scene;
+      const proto = Object.getPrototypeOf(Object.getPrototypeOf(scene));
+      const original = proto.updateMatrixWorld;
+      const rootOf = o => { let r = o; while (r.parent && r.parent !== scene) r = r.parent; return r === scene ? 'Scene' : (r.name || r.type).replace(/[0-9a-f-]{6,}|\d+/g, '#'); };
+      const dirty = new Map();
+      let active = false;
+      proto.updateMatrixWorld = function (force) {
+        if (active && (this.matrixWorldNeedsUpdate || force || this.matrixAutoUpdate)) {
+          const key = rootOf(this) + (this.matrixWorldNeedsUpdate || force ? ' dirty' : ' auto');
+          dirty.set(key, (dirty.get(key) ?? 0) + 1);
+        }
+        return original.call(this, force);
+      };
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      await frame();
+      active = true;
+      for (let i = 0; i < 20; i++) await frame();
+      active = false;
+      proto.updateMatrixWorld = original;
+      const visible = new Map();
+      for (const child of scene.children) {
+        let n = 0, skinned = 0;
+        child.traverseVisible(o => { n++; if (o.isSkinnedMesh) skinned++; });
+        const key = (child.name || child.type).replace(/[0-9a-f-]{6,}|\d+/g, '#');
+        const row = visible.get(key) ?? [0, 0];
+        row[0] += n; row[1] += skinned;
+        visible.set(key, row);
+      }
+      return {
+        dirty: [...dirty].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `${(v / 20).toFixed(0).padStart(6)}  ${k}`),
+        visible: [...visible].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([k, [n, s]]) => `${String(n).padStart(6)} visible ${String(s).padStart(4)} skinned  ${k}`),
+      };
+    });
+    console.log(['MATRIX UPDATES PER FRAME', ...rows.dirty, 'VISIBLE NODES', ...rows.visible].join('\n'));
+  }
   if (options.draws) {
     // Every draw of ten frames attributed to its pass (camera or shadow map), top-level root, object and material.
     out.draws = await page.evaluate(async () => {
       const { scene } = window.__opencity;
-      const counts = new Map(), roots = new Map(), wrapped = [];
+      const counts = new Map(), roots = new Map(), tris = new Map(), wrapped = [];
       let active = false;
       const clean = text => String(text).replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d+/g, '#');
       scene.traverse(object => {
@@ -370,6 +423,12 @@ try {
             counts.set(key, (counts.get(key) ?? 0) + 1);
             const rk = `${pass} | ${rootName}`;
             roots.set(rk, (roots.get(rk) ?? 0) + 1);
+            // Triangles drawn (the draw range and instance count, as three counts them for renderer.info).
+            if (object.isMesh) {
+              const count = Math.min(geometry.index ? geometry.index.count : geometry.attributes.position?.count ?? 0, geometry.drawRange.count);
+              const instances = object.isInstancedMesh ? object.count : object.isBatchedMesh ? 1 : 1;
+              tris.set(rk, (tris.get(rk) ?? 0) + count / 3 * instances);
+            }
           }
           return original.apply(this, arguments);
         };
@@ -382,7 +441,8 @@ try {
       for (const [object, own] of wrapped) { if (own) object.onBeforeRender = own; else delete object.onBeforeRender; }
       const top = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([key, value]) => `${(value / 10).toFixed(1).padStart(7)}  ${key}`);
       const sum = pass => [...roots].filter(([key]) => key.startsWith(pass)).reduce((n, [, v]) => n + v, 0) / 10;
-      return [`per frame: main ${sum('main')}, shadow ${sum('shadow')}`, 'ROOTS', ...top(roots, 30), 'OBJECTS', ...top(counts, 50)];
+      const triangles = [...tris].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([key, value]) => `${(value / 10 / 1000).toFixed(0).padStart(7)} k  ${key}`);
+      return [`per frame: main ${sum('main')}, shadow ${sum('shadow')}`, 'ROOTS', ...top(roots, 30), 'TRIANGLES', ...triangles, 'OBJECTS', ...top(counts, 50)];
     });
     console.log(out.draws.join('\n'));
   }
@@ -398,6 +458,7 @@ try {
       const all = data.samples.filter(row => row.frameMs != null);
       const rows = all.filter(row => row.frameMs > 0);
       const extraRenders = all.length - rows.length;
+      const mean = values => { const v = values.filter(x => x != null); return v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(2) : null; };
       const pct = (values, p) => { const v = values.filter(x => x != null).sort((a, b) => a - b); return v.length ? +v[Math.min(v.length - 1, Math.floor(p * v.length))].toFixed(2) : null; };
       const cpu = {};
       for (const name of Object.keys(rows[0]?.cpuMs ?? {})) cpu[name] = pct(rows.map(row => row.cpuMs[name]), 0.5);
@@ -410,7 +471,10 @@ try {
         passes: Object.fromEntries(Object.entries(passes).map(([name, values]) => [name, pct(values, 0.5)])),
         cpu: Object.fromEntries(Object.entries(cpu).filter(([, ms]) => ms > 0.05)),
         calls: pct(rows.map(row => row.renderer.calls), 0.5), triangles: pct(rows.map(row => row.renderer.triangles), 0.5),
-        churn: delta, newPrograms: rows.reduce((sum, row) => sum + row.newPrograms.length, 0) };
+        churn: delta, newPrograms: rows.reduce((sum, row) => sum + row.newPrograms.length, 0),
+        // Means (uncapped: the frame's cost; --ablate compares these against the baselines either side).
+        mean: { callback: mean(rows.map(row => row.callbackMs)), submit: mean(rows.map(row => row.cpuMs.renderSubmit)), gpu: mean(rows.map(row => row.gpuMs)),
+          calls: mean(rows.map(row => row.renderer.calls)) } };
     });
     const after = await page.evaluate(() => JSON.stringify(window.__opencityTest.lod?.() ?? null));
     const lod = [JSON.parse(before), JSON.parse(after)];
@@ -423,7 +487,25 @@ try {
   // The switches: everything named like them in the scene goes invisible, and comes back after.
   const hide = test => `(() => { window.__l1hidden = []; window.__opencity.scene.traverse(o => { if ((${test})(o) && o.visible) { o.visible = false; window.__l1hidden.push(o); } }); return window.__l1hidden.length; })()`;
   const show = () => { for (const o of window.__l1hidden ?? []) o.visible = true; window.__l1hidden = []; };
-  if (!options.profile && !options.draws) {
+  if (options.ablate) {
+    // Uncapped, a baseline between every switch: what each part of the frame costs (mean callback, submit and GPU ms).
+    const parts = [
+      ['rigs', 'o => o.isSkinnedMesh'],
+      ['vehicle batches', 'o => o.name === "Vehicle batches"'],
+      ['far cars', 'o => /^Far cars/.test(o.name)'],
+      ['far+seated people', 'o => /Far people|Seated people/.test(o.name)'],
+      ['businesses', 'o => o.name === "Businesses"'],
+      ['transit', 'o => o.name === "Transit"'],
+      ['city', 'o => o.name === "City"'],
+      ['street props', 'o => o.name === "Street props"'],
+      ['player', 'o => o.name === "On-foot player"'],
+    ];
+    await capture('baseline');
+    for (const [name, test] of parts) {
+      await capture(`no ${name}`, new Function(`return ${hide(test)}`), show);
+      await capture('baseline');
+    }
+  } else if (!options.profile && !options.draws && !options.graphcost) {
   await capture('baseline');
   await capture('no far people', new Function(`return ${hide("o => /Far people|Seated people/.test(o.name)")}`), show);
   await capture('no car impostors', new Function(`return ${hide("o => /impostor/i.test(o.name) && !/people/i.test(o.name)")}`), show);

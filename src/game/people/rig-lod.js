@@ -11,6 +11,9 @@ import { geometryLODs, simplifierReady, triangleCount } from '../../vendor/exten
 /** Where a rig draws LOD 1 and LOD 2, as shares of the tier's rig distance (HIGH 30 m: 12 and 22 m); past it, the impostor. */
 export const RIG_LOD_SHARES = Object.freeze([0.4, 0.73]);
 const HOLD = 0.1;
+// Mouth and lash meshes are a draw each and a few pixels at most past LOD 0 (a closed mouth hides the teeth and tongue): the
+// mesh levels leave them out (L1-perf: three draws less per rig, and per bake view of a far-people photograph).
+const NEAR_ONLY = /^(Teeth|Tongue|Eyelashes)(_\d+)?$/;
 
 let ready = false;
 simplifierReady().then(() => { ready = true; }, error => console.warn('Rig LODs unavailable', error));
@@ -58,7 +61,13 @@ export function createRigLODs({ budget = 1, link = null } = {}) {
       const fresh = level > 0 && meshes.some(mesh => !cache.has(mesh.geometry.userData.lodOf ?? mesh.geometry));
       if (fresh && built >= budget) return false;
       if (fresh) built++;
-      const swap = to => { for (const mesh of meshes) { const levels = levelsOf(mesh); mesh.geometry = levels[Math.min(to, levels.length - 1)]; } };
+      const swap = to => {
+        for (const mesh of meshes) {
+          const levels = levelsOf(mesh);
+          mesh.geometry = levels[Math.min(to, levels.length - 1)];
+          if (NEAR_ONLY.test(mesh.name)) mesh.visible = to === 0;
+        }
+      };
       if (level > 0 && link && linked.get(root) !== true) {
         if (linked.get(root) === 'linking') return false;
         // Posed at the level just for the (synchronous) start of the link, then back where it was until it is done.

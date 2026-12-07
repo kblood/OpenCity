@@ -6,9 +6,9 @@
 // Page parameters, for players who want the full look and for A/B benches on one build:
 //   ?lodDetail=full | balanced            every tier
 //   ?lodDetail=HIGH:full,MEDIUM:balanced  per tier
-//   ?lodFull=cars,people                  these parts stay full on a balanced tier (parts: cars, parking, people)
+//   ?lodFull=cars,people                  these parts stay full on a balanced tier (parts: cars, parking, people, facades)
 export const LOD_DETAIL_DEFAULTS = Object.freeze({ HIGH: 'balanced', MEDIUM: 'balanced', LOW: 'balanced', MINIMAL: 'full' });
-export const LOD_PARTS = Object.freeze(['cars', 'parking', 'people']);
+export const LOD_PARTS = Object.freeze(['cars', 'parking', 'people', 'facades']);
 const DETAILS = ['full', 'balanced'];
 
 function pageSearch() {

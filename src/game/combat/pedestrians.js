@@ -31,7 +31,8 @@ const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
 // People are CharacterCreator rigs close up and yaw-ring impostors photographed from those rigs further out
 // (people/far-people.js). Rigs are a pool handed to the nearest people: one per ambient cast plus `SPARE_RIGS` more of
-// the same casts; the reserved slots (police, fares, suspects) keep their own.
+// the same casts; the reserved slots (police, fares, suspects) keep their own. A tier's `spares` (COMBAT_QUALITY, lodDetail
+// balanced: none) overrides it: every spare rig more is drawn as soon as eight people are within the rig distance.
 const SPARE_RIGS = 8;
 // Through start-up's first frames rigs reach only this share of the tier's rig distance (the pre-L1 distances, about).
 const STARTUP_RIG_SHARE = 0.6;
@@ -145,7 +146,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   const sparesReleased = new Promise(resolve => { releaseSpares = resolve; });
   (async () => {
     await sparesReleased;
-    for (let i = AMBIENT_SLOTS + RESERVED_SLOTS; i < AMBIENT_SLOTS + RESERVED_SLOTS + SPARE_RIGS; i++) {
+    for (let i = AMBIENT_SLOTS + RESERVED_SLOTS; i < AMBIENT_SLOTS + RESERVED_SLOTS + (quality?.spares ?? SPARE_RIGS); i++) {
       const character = await createRig(i).catch(() => null);
       if (!character) return;
       if (disposed) { character.dispose(); return; }

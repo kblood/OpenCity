@@ -107,7 +107,7 @@ test('pristine full-detail cars batch opaque parts and restore the shared origin
     }
     parent.add(node);
   }
-  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false });
+  const batches = createVehicleBatches(scene, { sharedPivots: false, sharedLamps: false, multiDraw: false });
   const warmRoot = batches.warm(source, false, true);
   const warmed = [...warmRoot.children];
   const cars = [-1.5, 1.5].map(x => {
@@ -209,7 +209,7 @@ test('one material draw keeps each wheel pivot and each car lamp value independe
   node('TireFR', node('Wheel_FR', source), body);
   node('Lamp_Tail_L', source, lens);
   node('Lamp_Tail_R', source, lens);
-  const batches = createVehicleBatches(scene, { sharedPivots: true, sharedLamps: true });
+  const batches = createVehicleBatches(scene, { sharedPivots: true, sharedLamps: true, multiDraw: false });
   try {
     const stage = batches.warm(source, false);
     const [paint, lamp] = stage.children;

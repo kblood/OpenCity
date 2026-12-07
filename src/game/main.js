@@ -25,7 +25,7 @@ import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { createQualityGovernor, initialTier, pixelRatioFor } from './auto-quality.js';
-import { prepareRoot, warmActivation, warmCityTiles } from './activation.js';
+import { deferFacadePrograms, prepareRoot, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
@@ -187,6 +187,7 @@ async function start() {
   let dirty = true;
   let starting = true;
   let activationReady = Promise.resolve();
+  let facadesLinked = Promise.resolve();
   let raf = 0;
   let idleTimer = 0;
   // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
@@ -871,6 +872,8 @@ async function start() {
     });
     await bootStage('host', () => host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier }));
     await timeWeather.attachHost(host);
+    // The facade program links in the background (plain stand-ins draw meanwhile): it was the first frame's longest wait.
+    facadesLinked = deferFacadePrograms(renderer, scene, camera);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
     await bootStage('water prewarm', () => water?.prewarm());
@@ -1028,7 +1031,7 @@ async function start() {
           programs: () => renderer.info.programs.map(p => p.name) },
         getFrameCount: () => renders,
         getStreaming: streaming,
-        waitForActivation: () => activationReady,
+        waitForActivation: () => Promise.all([activationReady, facadesLinked]),
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,

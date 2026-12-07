@@ -13,9 +13,11 @@ export const CAR_LOD = withLODDetail({
   LOW: { full: 10, lod1: 24, lod2: 42, view: 88 },
   MINIMAL: { full: 6, lod1: 14, lod2: 26, view: 56 },
 }, {
-  HIGH: { full: 14, lod1: 40, lod2: 64 },
-  MEDIUM: { full: 10, lod1: 28, lod2: 50 },
-  LOW: { full: 8, lod1: 18, lod2: 34 },
+  // balanced: the pre-L1 near ranges for the full and middle meshes, then the merged far level (one ~8k-triangle draw per model,
+  // GameSystems vehicle-render mergeFar), then the impostor.
+  HIGH: { full: 7, lod1: 22, lod2: 48 },
+  MEDIUM: { full: 5, lod1: 16, lod2: 36 },
+  LOW: { full: 3.5, lod1: 11, lod2: 24 },
 }, 'cars');
 const HOLD = 0.08;
 const squaredDistance = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
