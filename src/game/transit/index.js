@@ -4,7 +4,7 @@
 //   - a bus near the player becomes a real traffic car (role 'bus', the same IDM/MOBIL/signal rules as every car) that is told where
 //     to stop; far buses are only a timetable position; trains are followed by the core and drawn from their path;
 //   - the player waits at a stop, boards (fare through the wallet), sits, watches, skips to a stop (fast travel) and gets off;
-//   - everything drawn goes through visuals.js, which a real bus or train model replaces.
+//   - everything drawn goes through visuals.js: buses are the GameSystems city bus (vehicle-render), trains still placeholders.
 import { createTransit } from '../../vendor/extensions/transit/index.js';
 import { compileOnRoads } from './roads.js';
 import { createBusLayer } from './buses.js';
@@ -26,10 +26,11 @@ const TIERS = {
 const FARES = { flat: 3, perMode: { metro: 4 }, transferWindow: 2400 };
 const BOARD_REACH = 16; // metres from the player to a dwelling bus (or the platform of a train)
 const TRAIN_REACH = 26; // the platform is along the whole train
-const SEAT = { bus: { right: 0.85, forward: -1.4, up: 0.5 }, train: { right: 0.9, forward: 0.6, up: 0.85 } };
+// the rider's seat: on the city bus, the kerb-side window seat of the second row behind the front wheel (vehicle-render/city-bus.js)
+const SEAT = { bus: { right: 1.0, forward: 1.55, up: 0.42 }, train: { right: 0.9, forward: 0.6, up: 0.85 } };
 
 export function mountTransit({ parent, scene, life, vehicles, player, pedestrians, wallet, host, navigation, timeWeather, input, message = () => {},
-  tier = 'MEDIUM', test = false, data = legacyData }) {
+  tier = 'MEDIUM', test = false, data = legacyData, camera = null, beams = null }) {
   const traffic = life.traffic;
   const { net, maps } = compileOnRoads(traffic.network, data);
   let quality = TIERS[tier] ?? TIERS.MEDIUM;
@@ -38,7 +39,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   const { buses } = layer;
   const core = createTransit(net, { seed: 7, fares: FARES, near: quality.near, maxNear: quality.maxNear, hooks: layer.hooks });
   layer.bind(core);
-  const visuals = createTransitVisuals({ scene, tier });
+  const visuals = createTransitVisuals({ scene, tier, observer: () => camera?.position ?? vehicles.target, beams });
   const passengers = createPassengers({ core, layer, pedestrians, life, cap: quality.people });
   const shifts = createShifts({ core, layer, network: traffic.network, vehicles, wallet, navigation, life, host, input, player, message, stations });
   const items = [];
@@ -59,7 +60,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   const pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   let riding = null; // { run, handle, ticket }
   let seatPose = null;
-  function collect() {
+  function collect(now) {
     items.length = 0;
     for (const run of core.runs) {
       if (run.retired) continue;
@@ -81,7 +82,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
         items.push({ run, line, kind: 'train', poses, state: { doors: run.phase === 'dwell', lampsOn: timeWeather.lampsOn, ridden: riding?.run === run } });
       }
     }
-    visuals.sync(items);
+    visuals.sync(items, { now, lampsOn: timeWeather.lampsOn });
   }
 
   // ---- the player's side ---------------------------------------------------------------------------------------------------
@@ -336,7 +337,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
     core.update(dt, { hour: timeWeather.hour, observers });
     layer.sync();
     shifts.tick(now);
-    collect();
+    collect(now);
     if (riding) {
       const item = items.find(entry => entry.run === riding.run);
       if (item) placeSeat(item);
@@ -445,6 +446,21 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
         return best;
       },
       boardable: () => boardTarget?.id ?? null,
+      /** The bus fleet as drawn (buses per level, draw calls, triangles per level) and the pose of the boardable bus, else the
+       *  nearest one, so a camera can be put beside it. */
+      busView() {
+        const { fleet } = visuals;
+        let id = boardTarget?.id ?? null;
+        if (!id) {
+          let best = Infinity;
+          for (const run of core.runs) {
+            const pose = fleet.pose(run.id);
+            const d = pose ? Math.hypot(pose.x - vehicles.target.x, pose.z - vehicles.target.z) : Infinity;
+            if (d < best) { best = d; id = run.id; }
+          }
+        }
+        return { id, pose: id ? fleet.pose(id) : null, count: fleet.count, levels: fleet.levels, draws: fleet.draws, triangles: fleet.triangles, signRows: fleet.signRows };
+      },
       /** A shot fired on board (what the trouble rule watches for). */
       /** A shot as the combat system reports it (position, no witnesses), so every listener sees a well-formed event. */
       fire: () => host.emit('combat:shot', { weapon: 'pistol', kind: null, id: null, surface: null, blocked: false, end: [0, 0, 0], position: [vehicles.target.x, 1.3, vehicles.target.z], witnesses: [] }),

@@ -39,6 +39,8 @@ import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
 import { mountTransit } from './transit/index.js';
+// A bus passenger's camera rides over the 3.1 m bus (its roof is cut away), not level with the window band.
+const BUS_RIDE_FRAMING = { lift: 1.5 };
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
@@ -387,7 +389,7 @@ async function start() {
       orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
         framing, preferences.fov, preferences.reducedMotion);
     } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
-      dt, null, aiming, null, preferences.fov, preferences.reducedMotion, combat.zoom);
+      dt, null, aiming, transit?.riding?.mode === 'bus' ? BUS_RIDE_FRAMING : null, preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
     animals?.render(dt);
@@ -904,7 +906,7 @@ async function start() {
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);

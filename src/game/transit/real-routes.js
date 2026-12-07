@@ -119,7 +119,7 @@ export function realTransitData(graph, links, profiles = REAL_SCALE.streets) {
     const total = Math.abs(forward.at(-1).edge.path.at(-1)[forward[0].edge.axis] - forward[0].edge.path[0][forward[0].edge.axis]);
     const back = placeStops(backward, { targets: there.map(stop => total - stop.along).reverse() });
     const returning = back.map((stop, i) => stopAt(`${id.toLowerCase()}-b${i}`, names[(there.length - 1 - i) % names.length], stop, stop.edge));
-    lines.push({ id, name, mode: 'bus', color, service: SERVICE, stops: out, return: returning, vehicle: { capacity: 36 } });
+    lines.push({ id, name, mode: 'bus', color, service: SERVICE, stops: out, return: returning, vehicle: { capacity: 36, length: 12 } });
   }
 
   // Downtown circuit: a clockwise loop of the downtown rectangle (arterial south side, east, north and west streets).

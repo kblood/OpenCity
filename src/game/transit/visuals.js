@@ -1,9 +1,23 @@
-// Placeholder bus and train visuals: procedural boxes with a window band, wheels, lights and a destination sign, in four detail
-// tiers. Everything the transit layer draws goes through createVehicleVisual(kind, line, tier), so a real model (V-lane's heavy
-// bus, rail vehicles) replaces this file's meshes without touching the runtime: honour { root, set(pose, state), dispose() }.
+// Transit visuals. Buses are the GameSystems city bus (vehicle-render/city-bus.js and bus-fleet.js): a 12 m low-floor bus at real
+// size, drawn as instances with four levels of detail, doors that open at stops, turning wheels, lamps and a destination display
+// that shows the line and the end of the leg. Trains are still procedural boxes with a window band, wheels, lights and a sign.
+// A game with its own models hands them in: models.bus(line, tier) / models.train(line, tier) -> { root, set(pose, state), dispose() }.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skipHidden } from '../../vendor/extensions/lod/matrix-cache.js';
+import { createBusFleet } from '../../vendor/extensions/vehicle-render/index.js';
+import { visualLOD } from '../vehicles/parking.js';
+import { QUALITY } from '../quality.js';
+
+// A bus is about 2.6 times a car's length: it keeps each mesh level this much farther than a car does (vehicles/parking.js CAR_LOD,
+// which L1-perf tunes per tier), and past the car's LOD2 range it draws its far level instead of an impostor.
+export const BUS_LOD_SCALE = 1.6;
+export const busLevel = (distance, tier, current) => {
+  const level = visualLOD(distance / BUS_LOD_SCALE, tier, { currentLOD: current === 3 ? 'impostor' : current, limit: Infinity });
+  return level === 'impostor' || level === null ? 3 : level;
+};
+/** The display text of a bus run: the line and the last stop of the leg it is on. */
+export const busSign = (line, leg = 0) => ({ route: line.id, destination: line.legs?.[leg]?.stops?.at(-1)?.name ?? line.headsign ?? line.name });
 
 const materials = new Map();
 const material = (color, options = {}) => {
@@ -135,35 +149,6 @@ function cabin({ length, width, floor, color, benches }) {
   return group;
 }
 
-export function createBusVisual(line, tier = 'MEDIUM') {
-  const { length = 11 } = line.vehicle;
-  const root = new THREE.Group();
-  root.name = `bus:${line.id}`;
-  root.rotation.order = 'YXZ';
-  const inner = new THREE.Group();
-  root.add(inner);
-  const lights = body(inner, { length, width: 2.55, height: 3.0, floor: 0.45, color: line.color, tier });
-  wheels(inner, { length, width: 2.55, radius: 0.5, tier, count: 3 });
-  sign(inner, line, 0, 3.0, length / 2 - 0.02, 1.9, tier);
-  sign(inner, line, 0, 3.0, -length / 2 + 0.02, 1.9, tier, -1);
-  mergeParts(inner, `bus:${line.id}:${length}:${tier}`);
-  const inside = cabin({ length, width: 2.55, floor: 0.45, color: line.color, benches: true });
-  root.add(inside);
-  return {
-    root, kind: 'bus', tier,
-    set({ x, y = 0, z, yaw, pitch = 0 }, { doors = false, braking = false, lampsOn = false, ridden = false } = {}) {
-      inner.visible = !ridden;
-      inside.visible = ridden;
-      root.position.set(x, y, z);
-      root.rotation.set(pitch, yaw, 0);
-      if (lights?.doors) for (const door of lights.doors) door.material.emissiveIntensity = doors ? 1 : 0;
-      if (lights?.head) for (const lamp of lights.head) lamp.material.emissiveIntensity = lampsOn ? 1.6 : 0.15;
-      if (lights?.tail) for (const lamp of lights.tail) lamp.material.emissiveIntensity = braking ? 1.8 : lampsOn ? 0.7 : 0.25;
-    },
-    dispose() { root.removeFromParent(); },
-  };
-}
-
 /** A train of `cars` bodies; set() takes the car poses front car first. */
 export function createTrainVisual(line, tier = 'MEDIUM') {
   const cars = line.vehicle.cars ?? 3;
@@ -211,43 +196,75 @@ export function createTrainVisual(line, tier = 'MEDIUM') {
 
 export function createVehicleVisual(kind, line, tier, models) {
   // a game with real models hands them in: models.bus(line, tier) / models.train(line, tier) -> { root, set, dispose }
-  const custom = models?.[kind]?.(line, tier);
-  if (custom) return custom;
-  return kind === 'train' ? createTrainVisual(line, tier) : createBusVisual(line, tier);
+  return models?.[kind]?.(line, tier) ?? (kind === 'train' ? createTrainVisual(line, tier) : null);
 }
 
-/** Pooled drawing of runs: creates a visual when a run is first drawn, disposes it when the run stops being drawn. */
-export function createTransitVisuals({ scene, tier = 'MEDIUM', models }) {
+/**
+ * Pooled drawing of runs: buses join the bus fleet when a run is first drawn and leave it when it stops being drawn; trains get a
+ * visual each. `observer()` is where levels of detail are measured from (the camera); `beams` the headlight pools and spots.
+ */
+export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer, beams }) {
   const root = new THREE.Group();
   root.name = 'Transit';
   // L1-perf2: the hidden cabins and shells (what a rider does not see) are not walked by the scene update until shown.
   skipHidden(root);
   scene.add(root);
   const live = new Map();
-  let quality = tier;
+  const fleet = createBusFleet({ parent: root, shadows: QUALITY[tier]?.shadows ?? false });
+  const levels = new Map(); // run id -> the bus's level of detail
+  const point = new THREE.Vector3(), forward = new THREE.Vector3();
+  const [, lampY, lampZ] = fleet.spec.headlamp;
+  let quality = tier, last = null;
   return {
-    root, get count() { return live.size; },
+    root, fleet,
+    get count() { return live.size + fleet.count; },
     setQuality(next) {
       if (next === quality) return;
       quality = next;
+      fleet.setShadows(QUALITY[next]?.shadows ?? false);
       for (const item of live.values()) item.dispose();
       live.clear();
     },
-    /** `items`: [{ run, line, kind, pose|poses, state }] to draw this frame. */
-    sync(items) {
+    /** `items`: [{ run, line, kind, pose|poses, state }] to draw this frame; `now` in seconds; `lampsOn` night lighting. */
+    sync(items, { now, lampsOn = items[0]?.state.lampsOn ?? false } = {}) {
       const seen = new Set();
+      const eye = observer?.();
+      const dt = last === null || now === undefined ? 0 : Math.min(0.25, Math.max(0, now - last));
+      if (now !== undefined) last = now;
+      fleet.setLights({ night: lampsOn });
       for (const item of items) {
-        seen.add(item.run.id);
-        let visual = live.get(item.run.id);
+        const id = item.run.id;
+        seen.add(id);
+        const custom = item.kind === 'bus' && models?.bus;
+        if (item.kind === 'bus' && !custom) {
+          const { pose, state, line } = item;
+          const sign = busSign(line, item.run.leg);
+          if (!fleet.has(id)) fleet.add(id, { accent: line.color, ...sign });
+          else fleet.sign(id, sign.route, sign.destination);
+          const distance = eye ? Math.hypot(pose.x - eye.x, (pose.y ?? 0) - eye.y, pose.z - eye.z) : 0;
+          const lod = state.ridden ? 0 : busLevel(distance, quality, levels.get(id));
+          levels.set(id, lod);
+          fleet.set(id, { x: pose.x, y: pose.y ?? 0, z: pose.z, yaw: pose.yaw, pitch: pose.pitch ?? 0, lod, doors: state.doors, braking: state.braking, cutaway: state.ridden });
+          if (beams && lampsOn && lod < 3) {
+            const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw);
+            forward.set(sin, 0, cos);
+            point.set(pose.x + sin * lampZ, (pose.y ?? 0) + lampY, pose.z + cos * lampZ);
+            beams.collectAt?.(`bus:${id}`, point, forward, eye ?? point);
+          }
+          continue;
+        }
+        let visual = live.get(id);
         if (!visual) {
           visual = createVehicleVisual(item.kind, item.line, quality, models);
           root.add(visual.root);
-          live.set(item.run.id, visual);
+          live.set(id, visual);
         }
         visual.set(item.kind === 'train' ? item.poses : item.pose, item.state);
       }
       for (const [id, visual] of live) if (!seen.has(id)) { visual.dispose(); live.delete(id); }
+      for (const id of [...levels.keys()]) if (!seen.has(id)) { fleet.remove(id); levels.delete(id); }
+      fleet.update(dt);
     },
-    dispose() { for (const visual of live.values()) visual.dispose(); live.clear(); root.removeFromParent(); },
+    dispose() { for (const visual of live.values()) visual.dispose(); live.clear(); fleet.dispose(); root.removeFromParent(); },
   };
 }
