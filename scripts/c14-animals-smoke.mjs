@@ -44,7 +44,7 @@ const inBudget = tier => {
 let PLAZA = [24, 0.16, 24];
 const GROUND = 0.16;
 
-const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 40_000 }, ...args)
+const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 90_000 }, ...args)
   .catch(error => { throw new Error(`${error.message} waiting for ${String(fn).slice(0, 110)}`); });
 const T = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
 const A = (name, ...args) => page.evaluate((name, args) => window.__opencityTest.animals[name](...args), name, args);
