@@ -51,7 +51,7 @@ const backOf = site => {
   const p = world(site.lot, [0, -14]);
   return { position: p, yaw: faceTo(p, [site.lot.x, 0, site.lot.z]) };
 };
-const siteSpots = ['heron-fuel', 'sawgrass-motel', 'ledger-parking', 'cinder-lockups', 'high-street'].map(id => [id, siteById(id)]).filter(([, s]) => s);
+const siteSpots = ['heron-fuel', 'sawgrass-motel', 'ledger-parking', 'cinder-lockups', 'high-street', 'service-row', 'wren-garage', 'cinder-warehouse'].map(id => [id, siteById(id)]).filter(([, s]) => s);
 const lanai = city.sites.find(s => s.site.archetype === 'house-real' && s.site.district === 'suburb');
 const report = { query: 'world=real', runs: [] };
 let server, browser;
@@ -152,6 +152,15 @@ try {
     await place({ position: [origins.store[0], 0.16, origins.store[2] - 22], yaw: 0 });
     await snap('plaza');
     for (const [id, site] of siteSpots) { await place(frontOf(site)); await snap(id); }
+    // R7-6b: the economy's anchors that moved to real units: the Wren Flat desk and bay, the respray bay and the police station
+    run.anchors = {};
+    for (const [id, o, yaw] of [['wren-desk', origins.homeDesk, 0], ['wren-bay', origins.homeBay, 0], ['respray', origins.respray, faceTo(origins.respray, [origins.respray[0], 0, origins.respray[2] + (city.economy.locations.station.yaw ? -1 : 1)])],
+      ['station', origins.station.position, origins.station.yaw + Math.PI]]) {
+      await place({ position: [o[0], 0.16, o[2]], yaw });
+      await delay(400);
+      run.anchors[id] = await page.$eval('.wallet-prompt', n => n.textContent).catch(() => '');
+      await snap(id);
+    }
     if (lanai) { await place(backOf(lanai)); await snap('suburb-lanai'); }
     if (run.errors.length) console.warn(tier, hour, run.errors.slice(0, 6));
     report.runs.push(run);
