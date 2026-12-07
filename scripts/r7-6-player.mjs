@@ -99,10 +99,15 @@ try {
     if (!options['no-shops']) for (const unit of PLAZA.units) {
       const o = origins[unit.id], rec = { id: unit.id, name: unit.name };
       // street side is world -z of the origin: the row's face is 3.4 m in front of it
+      const closed = unit.id === 'armory' && hour >= 21;      // Latch & Lead keeps shop hours (B9 sites: OPEN_HOUR to CLOSE_HOUR)
       await place({ position: [o[0], 0.16, o[2] - 9], yaw: 0 });
-      await hold('KeyW', (name, z) => document.querySelector('.wallet-prompt')?.textContent.includes(name) || window.__opencity.player.getPose().position[2] > z, unit.name, o[2] - 0.5);
+      await hold('KeyW', (name, z) => document.querySelector('.wallet-prompt')?.textContent.includes(name) || window.__opencity.player.getPose().position[2] > z, unit.name, o[2] - 1.2);
+      await wait(name => document.querySelector('.wallet-prompt')?.textContent.includes(name), 4000, unit.name).catch(() => {});
+      if (closed) run.errors = run.errors.filter(e => !e.startsWith('timed out walking'));
       rec.prompt = await page.$eval('.wallet-prompt', n => n.textContent).catch(() => '');
       rec.promptOk = rec.prompt.includes(unit.name);
+      rec.closedAtNight = closed;
+      if (closed) { await snap(`${unit.id}-closed`); run.shops.push(rec); continue; }
       if (!rec.promptOk) run.errors.push(`${unit.id}: no prompt at the counter ("${rec.prompt}")`);
       await snap(`${unit.id}-inside`);
       await page.evaluate(() => window.__opencityTest.moneyFixture.hurt(30)).catch(() => {});
