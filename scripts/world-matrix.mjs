@@ -4,6 +4,7 @@
 //   --worlds=legacy,real  default both
 //   --timeout=420         seconds a single run may take before its own process is killed
 //   --out=test-results/world-matrix
+//   --soft                report only: exit 0 even when a run failed (chain several of these in one farm job)
 // Each run is `node scripts/<name>.mjs --world=<world>` (the world also goes in OPENCITY_WORLD and OPENCITY_B10_WORLD), its output kept in <out>/<name>.<world>.log.
 // Only the child this script started is ever killed, by its recorded pid. Exit 1 if any run failed.
 import { spawn } from 'node:child_process';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const { values } = parseArgs({ options: { scripts: { type: 'string' }, worlds: { type: 'string', default: 'legacy,real' }, timeout: { type: 'string', default: '420' }, out: { type: 'string', default: 'test-results/world-matrix' } } });
+const { values } = parseArgs({ options: { scripts: { type: 'string' }, worlds: { type: 'string', default: 'legacy,real' }, timeout: { type: 'string', default: '420' }, out: { type: 'string', default: 'test-results/world-matrix' }, soft: { type: 'boolean' } } });
 if (!values.scripts) { console.error('--scripts=a,b,c is required'); process.exit(2); }
 const scripts = values.scripts.split(','), worlds = values.worlds.split(',');
 const out = resolve(root, values.out);
@@ -38,8 +39,9 @@ for (const name of scripts) {
     console.log(`${name} ${world}: ${code === 0 ? 'PASS' : timedOut ? 'TIMEOUT' : 'FAIL ' + code} (${row[world].seconds} s)`);
   }
   rows.push(row);
+  await writeFile(resolve(out, 'matrix.json'), JSON.stringify({ worlds, rows }, null, 1));
 }
 await writeFile(resolve(out, 'matrix.json'), JSON.stringify({ worlds, rows }, null, 1));
 console.log('\nsmoke'.padEnd(34) + worlds.map(w => w.padEnd(10)).join(''));
 for (const row of rows) console.log(row.script.padEnd(33) + worlds.map(w => (row[w].ok ? 'pass' : row[w].timedOut ? 'timeout' : 'FAIL').padEnd(10)).join(''));
-process.exit(rows.every(row => worlds.every(w => row[w].ok)) ? 0 : 1);
+process.exit(values.soft || rows.every(row => worlds.every(w => row[w].ok)) ? 0 : 1);

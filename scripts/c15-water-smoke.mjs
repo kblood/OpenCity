@@ -55,7 +55,10 @@ const SITES = {
   // over the harbour looking at the quay wall and a highway support: wet bands and foam lips (no baseline either)
   quay: { player: [243.5, 0.05, 40], eye: [275, 4, 40], target: [272, -2, 80] },
 };
-const sites = arg('sites', Object.keys(SITES).join(',')).split(',');
+// R7-8b: each site is written from a legacy water edge; in the real world it is shifted by the distance between that edge's anchor in the two worlds
+// (quay, beach, lake). The sea, canal, bridge, lido and fen are legacy-only water bodies: the real world has none of them, so they are skipped there.
+const BASE = { harbour: ['quay', [243.5, 40]], under: ['quay', [243.5, 40]], quay: ['quay', [243.5, 40]], beach: ['beach', [243.5, -232]], pond: ['lake', [8, 168]] };
+const sites = arg('sites', Object.keys(SITES).filter(site => WORLD === 'legacy' || BASE[site]).join(',')).split(',');
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 40_000 }, ...args)
   .catch(error => { throw new Error(`${error.message} waiting for ${String(fn).slice(0, 110)}`); });
@@ -184,7 +187,14 @@ async function frameStats(seconds, during = async () => sleep(seconds * 1000)) {
 }
 
 async function placeAt(site) {
-  const { player, eye, target } = SITES[site];
+  let { player, eye, target } = SITES[site];
+  if (WORLD !== 'legacy') {
+    const [name, base] = BASE[site];
+    const found = await T('anchor', name);
+    const shift = [found.position[0] - base[0], 0, found.position[2] - base[1]];
+    const moved = point => [point[0] + shift[0], point[1], point[2] + shift[2]];
+    [player, eye, target] = [moved(player), moved(eye), moved(target)];
+  }
   await page.evaluate(position => window.__opencity.player.teleport({ position, yaw: 0 }), player);
   await T('lookAt', eye, target);
   await frames(30);
@@ -229,7 +239,7 @@ async function bench() {
     row.harbourView.state = await probe();
     await T('clearLookAt');
     // 2. Walk (run) north along the quay road, the harbour on the right, with real keys.
-    await page.evaluate(() => window.__opencity.player.teleport({ position: [243.5, 0.05, -120], yaw: 0 }));
+    await page.evaluate(() => window.__opencityTest.goto('quay', { dz: -160, yaw: 0 }));   // R7-8b: well away from the water (legacy: [243.5, -120])
     await frames(30);
     await sleep(1000);
     row.walk = await frameStats(seconds, async () => {
@@ -279,7 +289,7 @@ async function player() {
     const base = await probe();
     if (parts.includes('swim')) {
       // 1. Walk down the beach into the sea (east), wade, then swim.
-      await page.evaluate(() => window.__opencity.player.teleport({ position: [280, 0.6, -262], yaw: Math.PI / 2 }));
+      await page.evaluate(() => window.__opencityTest.goto('beach', { dx: -6, yaw: Math.PI / 2 }));   // R7-8b: the beach anchor, facing the sea (east)
       await frames(20);
       await sleep(600);
       // Program baselines are taken where each part starts: arriving streams in that part of the city, with its programs.

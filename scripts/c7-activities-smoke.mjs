@@ -77,8 +77,10 @@ try {
     await stop();
   }
   const click = label => page.locator(`::-p-xpath(//dialog[@open]//button[contains(.,'${label}')])`).click();
-  async function enter(position, yaw) {
-    const car = await fixture('spawnCar', position, { yaw });
+  // R7-8b: `enter('drive-downtown')` sets the car on a lane anchor (the same name in both worlds); a position still works.
+  async function enter(place, yaw) {
+    const anchor = typeof place === 'string' ? await fixture('anchor', place) : null;
+    const car = await fixture('spawnCar', anchor ? anchor.position : place, { yaw: anchor ? anchor.yaw : yaw });
     await fixture('approachSeat', car, 'driver');
     await press('f');
     await page.waitForFunction(id => window.__opencityTest.player().car === id, {}, car);
@@ -122,7 +124,7 @@ try {
   const { courses } = await inspect();
 
   if (run('taxi')) {
-    const car = await enter([-4.1, .05, 14], 0);
+    const car = await enter('drive-downtown');
     const riders = new Set();
     await taxiToggle();
     for (let fare = 1; fare <= 2; fare++) {
