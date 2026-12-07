@@ -155,8 +155,10 @@ try {
     await context.close();
   }
 } finally {
-  await browser?.close();
-  await server?.close();
+  const chromePid = browser?.process()?.pid;
+  await Promise.race([browser?.close(), delay(8000)]).catch(() => {});
+  if (chromePid) try { process.kill(chromePid, 'SIGKILL'); } catch { /* already gone */ }   // our own Chrome, by its recorded pid
+  await Promise.race([server?.close(), delay(3000)]).catch(() => {});
 }
 await writeFile(resolve(out, 'player.json'), JSON.stringify(report, null, 2) + '\n');
 console.log('wrote', out);
