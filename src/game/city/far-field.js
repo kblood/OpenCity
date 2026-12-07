@@ -13,8 +13,8 @@
 // `?farField=off` is the A/B baseline (the fog wall at the near distance).
 import * as THREE from 'three';
 import {
-  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, lightsAlong, mass, polylineDistance,
-  ringGrid, shadeRing,
+  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, lightsAlong, mass,
+  polygonBounds, polylineDistance, ringGrid, shadeRing, shoreline,
 } from '../../vendor/extensions/far-field/index.js';
 import { streetProps } from '../props/layout.js';
 import { downtownFacade, gableFacade, houseFacade, shedFacade } from './facades.js';
@@ -143,23 +143,39 @@ export function macroWorld(macro, city = null) {
     const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0) / 4294967296);
     for (let i = 0; i < count; i++) islets.push([cx + (rnd() - 0.5) * 2 * sx, cz + (rnd() - 0.5) * 2 * sz, s0 + (s1 - s0) * rnd(), s0 + (s1 - s0) * rnd(), rnd() * 180]);
   }
-  const onLand = (x, z) => macro.land.some(l => (l.poly && insidePolygon(l.poly, x, z)) || (l.ellipse && ellipseInside(l.ellipse, x, z)))
-    || islets.some(e => ellipseInside(e, x, z));
-  const inWater = (x, z) => macro.water.some(w => {
-    if (w.kind === 'ocean') return false;
-    if (w.poly) return insidePolygon(w.poly, x, z);
-    if (w.ellipse) return ellipseInside(w.ellipse, x, z);
+  // Each shape with its bounds, so a lookup only tests the few shapes round the point (the shore pass makes many).
+  const ellipseBox = ([cx, cz, rx, rz]) => { const r = Math.max(rx, rz); return [cx - r, cz - r, cx + r, cz + r]; };
+  const grow = ([x0, z0, x1, z1], m) => [x0 - m, z0 - m, x1 + m, z1 + m];
+  const inBox = (b, x, z) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3];
+  const lands = [];
+  for (const l of macro.land) {
+    if (l.poly) lands.push({ box: polygonBounds(l.poly), test: (x, z) => insidePolygon(l.poly, x, z) });
+    else if (l.ellipse) lands.push({ box: ellipseBox(l.ellipse), test: (x, z) => ellipseInside(l.ellipse, x, z) });
+  }
+  for (const e of islets) lands.push({ box: ellipseBox(e), test: (x, z) => ellipseInside(e, x, z) });
+  const waters = [];
+  for (const w of macro.water) {
+    if (w.kind === 'ocean') continue;
+    if (w.poly) { waters.push({ box: polygonBounds(w.poly), test: (x, z) => insidePolygon(w.poly, x, z) }); continue; }
+    if (w.ellipse) { waters.push({ box: ellipseBox(w.ellipse), test: (x, z) => ellipseInside(w.ellipse, x, z) }); continue; }
     const lines = w.lines ?? (w.line ? [w.line] : []);
     const width = w.width ?? Math.max(...(w.widths ?? [40]));
-    return lines.some(line => polylineDistance(line, x, z) < width / 2);
-  });
+    for (const line of lines) waters.push({ box: grow(polygonBounds(line), width / 2), test: (x, z) => polylineDistance(line, x, z) < width / 2 });
+  }
+  const onLand = (x, z) => lands.some(l => inBox(l.box, x, z) && l.test(x, z));
+  const inWater = (x, z) => waters.some(w => inBox(w.box, x, z) && w.test(x, z));
   const half = city ? groundHalf(city) : 0;
   const seas = (city?.water?.holes ?? []).filter(h => h.id === 'bay' || h.id === 'sea');
   const citySea = (x, z) => seas.some(({ min, max }) => x >= min[0] && x <= max[0] && z >= min[1] && z <= max[1]);
+  const macroWet = (x, z) => !onLand(x, z) || inWater(x, z);
+  // A sliver of land between the city's sea and the macro water (the two were drawn apart) is water: no sand bars.
+  const GAP = 140;
+  const sliver = (x, z) => [[GAP, 0], [-GAP, 0], [0, GAP], [0, -GAP]].some(([dx, dz]) => citySea(x + dx, z + dz) && macroWet(x - dx, z - dz)
+    && (Math.abs(x - dx) >= half || Math.abs(z - dz) >= half));
   const wet = (x, z) => {
     if (citySea(x, z)) return true;
     if (Math.abs(x) < half && Math.abs(z) < half) return false;
-    return !onLand(x, z) || inWater(x, z);
+    return macroWet(x, z) || (seas.length > 0 && sliver(x, z));
   };
   const districtAt = (x, z) => macro.districts.find(d => insidePolygon(d.poly, x, z)) ?? null;
   const bigRoads = macro.roads.filter(r => r.class === 'highway' || r.class === 'causeway');
@@ -169,10 +185,12 @@ export function macroWorld(macro, city = null) {
 /** Natural ground height of the horizon (metres; under 0 is sea floor): gentle relief plus the W0 hills. */
 export function groundHeight(world) {
   const hills = hillField(world.hills);
-  return (x, z) => {
+  const natural = (x, z) => {
     if (world.wet(x, z)) return world.inWater(x, z) && world.onLand(x, z) ? -3 : -9;
     return 1.2 + 3.2 * fbm(x / 900, z / 900, 3) + hills(x, z);
   };
+  // Shores meet the sea surface where the water really ends, not on the ring grid's steps.
+  return shoreline(world.wet, natural, { level: SEA_LEVEL });
 }
 
 /**
@@ -228,6 +246,15 @@ export function horizonTerrain(world, ground, { inner, outer = 16000, edgeColor 
   return shadeRing(grid, { height: ground, cover, edgeHeight: 0.1, edgeColor, blend: 420 });
 }
 
+/** The rectangle the game's own sea covers (the bay body's bounds), where the far sea fades in over its last 300 m. */
+export function nearSeaOf(city, band = 300) {
+  const bay = city.water?.bodies?.find(b => b.id === 'bay');
+  const points = bay?.shape?.points;
+  if (!points?.length) return null;
+  const [x0, z0, x1, z1] = polygonBounds(points);
+  return { rect: [x0, z0, x1, z1], band };
+}
+
 // --- the game's far field ----------------------------------------------------------------------------------------------
 
 /**
@@ -236,7 +263,7 @@ export function horizonTerrain(world, ground, { inner, outer = 16000, edgeColor 
  */
 export function createCityFarField({ scene, city, facades, tier = 'HIGH', search, loadMacro } = {}) {
   if (!farFieldEnabled(search)) return null;
-  const far = createFarField({ THREE, parent: scene, facades, tier, seaLevel: SEA_LEVEL });
+  const far = createFarField({ THREE, parent: scene, facades, tier, seaLevel: SEA_LEVEL, nearSea: nearSeaOf(city) });
   const edge = city.cityEdge ?? 600;
   const ready = (async () => {
     // Let the first frames through before the fill (a few hundred ms of CPU on the real city).

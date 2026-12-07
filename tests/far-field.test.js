@@ -8,7 +8,7 @@ import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { applySites } from '../src/game/buildings/sites.js';
 import {
-  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight,
+  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
   horizonTerrain, macroWorld, regionContent,
 } from '../src/game/city/far-field.js';
 import { FAR_TIERS, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
@@ -85,12 +85,18 @@ test('the horizon agrees with the near city: its sea is water, its ground plane 
     const half = groundHalf(city);
     assert.equal(world.wet(city.cityEdge + 200, 0), true, `${name}: the bay east of the city`);
     assert.equal(world.wet(-half + 20, 0), false, `${name}: the ground plane west of the city`);
-    // Land meets the ground plane (0.1 m over it) at the inner edge; the sea floor is under the sea level.
+    // The far sea fades in over the last 300 m of the game's own sea, which covers the bay east of the city.
+    const { rect: [x0, z0, x1, z1], band } = nearSeaOf(city);
+    assert.ok(band === 300 && x0 < city.cityEdge && x1 > city.cityEdge + 400 && z0 < -city.cityEdge && z1 > city.cityEdge, `${name}: near sea`);
+    // Land meets the ground plane (0.1 m over it) at the inner edge; the sea floor is under the sea level, bar the beach
+    // ramp that takes a shore down through the sea surface where the water really ends (terrain.js shoreline).
     const p = terrain.positions;
+    let dry = 0, wet = 0;
     for (let i = 0; i < terrain.water.length; i++) {
-      if (terrain.water[i]) assert.ok(p[i * 3 + 1] < SEA_LEVEL, 'sea floor under the sea');
-      else assert.ok(p[i * 3 + 1] >= 0.09, 'land over the ground plane');
+      if (terrain.water[i]) { assert.ok(p[i * 3 + 1] < 0, 'sea floor and beach under the ground plane'); wet++; dry += p[i * 3 + 1] >= SEA_LEVEL ? 1 : 0; }
+      else assert.ok(p[i * 3 + 1] >= 0, 'land over the ground plane');
     }
+    assert.ok(dry < wet * 0.1, `${name}: beaches are a thin ramp (${dry} of ${wet})`);
     const peak = Math.max(...Array.from({ length: p.length / 3 }, (_, i) => p[i * 3 + 1]));
     assert.ok(peak > 250, `${name}: the Thornback range stands on the horizon (${peak.toFixed(0)} m)`);
   }
