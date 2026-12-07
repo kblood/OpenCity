@@ -1,0 +1,2076 @@
+{
+  "runs": [
+    {
+      "tier": "HIGH",
+      "hour": 14,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "high-day-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 2.2,
+          "around": [],
+          "mean": 2.2,
+          "p50": 0,
+          "max": 11.4,
+          "slow": 0.71,
+          "metres": 93
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              8.583068844547626e-8,
+              317.6969909667969
+            ]
+          },
+          "shot": "high-day-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 6.5,
+          "around": [
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#18:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 2.92,
+              "cm": null,
+              "dx": 18,
+              "dz": 33
+            },
+            {
+              "id": "traffic-42",
+              "k": "lane",
+              "sp": 5.1,
+              "e": "lane:arterial.ns#16:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 16.52,
+              "cm": null,
+              "dx": 3,
+              "dz": -43
+            },
+            {
+              "id": "traffic-49",
+              "k": "lane",
+              "sp": 15.7,
+              "e": "lane:arterial.ns#17:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 21.49,
+              "cm": null,
+              "dx": 3,
+              "dz": -7
+            }
+          ],
+          "mean": 9.4,
+          "p50": 11,
+          "max": 16.7,
+          "slow": 0.14,
+          "metres": 407
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              8.583068844547626e-8,
+              -304.7300109863281
+            ]
+          },
+          "shot": "high-day-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 2.3,
+          "around": [
+            {
+              "id": "traffic-86",
+              "k": "lane",
+              "sp": 14.7,
+              "e": "lane:arterial.ns#2:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 75.19,
+              "cm": null,
+              "dx": -2,
+              "dz": 29
+            },
+            {
+              "id": "traffic-87",
+              "k": "lane",
+              "sp": 5.6,
+              "e": "lane:arterial.ns#2:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 12.24,
+              "cm": null,
+              "dx": -14,
+              "dz": 23
+            },
+            {
+              "id": "traffic-93",
+              "k": "lane",
+              "sp": 5.4,
+              "e": "lane:suburb.u1.0#0:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 250.02,
+              "cm": null,
+              "dx": 10,
+              "dz": 41
+            }
+          ],
+          "mean": 9.9,
+          "p50": 10.7,
+          "max": 16.3,
+          "slow": 0.08,
+          "metres": 423
+        }
+      ],
+      "bus": {
+        "stop": "d1-2",
+        "eta": 0,
+        "where": {
+          "name": "Key Lime Row",
+          "at": [
+            295.6,
+            475.95
+          ],
+          "player": [
+            295.6,
+            471
+          ],
+          "away": 5
+        },
+        "atStop": "high-day-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "high-day-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "high-day-bus-3-riding.png",
+        "moved": 7,
+        "ride2": "high-day-bus-4-ride.png",
+        "skipped": "high-day-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 13,
+          "retired": 2,
+          "promoted": 7,
+          "demoted": 5,
+          "boarded": 15,
+          "alighted": 26,
+          "runs": 11,
+          "near": 2,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 2
+          },
+          "buses": 2,
+          "stuck": 1,
+          "drawn": 2,
+          "people": 0,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.122,
+          "tickMaxMs": 0.249
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 24,
+        "maxSimultaneous": 28
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "HIGH",
+      "hour": 21.5,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "high-night-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 3,
+          "around": [
+            {
+              "id": "traffic-12",
+              "k": "connector",
+              "sp": 2.5,
+              "e": "turn:lane:downtown.v2.0#3:f0:lane:downtown.u4.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": "z:1",
+              "sg": null,
+              "te": 3.2,
+              "cm": null,
+              "dx": 16,
+              "dz": 6
+            },
+            {
+              "id": "traffic-14",
+              "k": "lane",
+              "sp": 0.5,
+              "e": "lane:downtown.v2.0#3:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.19,
+              "cm": null,
+              "dx": 10,
+              "dz": -8
+            },
+            {
+              "id": "traffic-18",
+              "k": "lane",
+              "sp": 5.5,
+              "e": "lane:downtown.v2.0#3:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 21.13,
+              "cm": null,
+              "dx": 10,
+              "dz": -24
+            }
+          ],
+          "mean": 5.1,
+          "p50": 1.4,
+          "max": 11.5,
+          "slow": 0.49,
+          "metres": 212
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              8.583068844547626e-8,
+              317.6969909667969
+            ]
+          },
+          "shot": "high-night-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 4.6,
+          "around": [
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.43,
+              "cm": null,
+              "dx": 7,
+              "dz": -10
+            },
+            {
+              "id": "traffic-36",
+              "k": "lane",
+              "sp": 4.2,
+              "e": "lane:midrise.u4.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 11.06,
+              "cm": null,
+              "dx": -24,
+              "dz": 16
+            }
+          ],
+          "mean": 10.2,
+          "p50": 11,
+          "max": 16.4,
+          "slow": 0.07,
+          "metres": 413
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              8.583068844547626e-8,
+              -304.7300109863281
+            ]
+          },
+          "shot": "high-night-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1.8,
+          "around": [
+            {
+              "id": "traffic-10",
+              "k": "connector",
+              "sp": 5.1,
+              "e": "turn:lane:suburb.u2.0#0:b0:lane:arterial.ns#5:f1@0:1",
+              "sig": false,
+              "g": null,
+              "grp": "x:-1",
+              "sg": null,
+              "te": 11.69,
+              "cm": null,
+              "dx": -2,
+              "dz": -42
+            },
+            {
+              "id": "traffic-13",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#5:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.08,
+              "cm": null,
+              "dx": 5,
+              "dz": -30
+            },
+            {
+              "id": "traffic-18",
+              "k": "lane",
+              "sp": 1.7,
+              "e": "lane:arterial.ns#5:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 64.56,
+              "cm": null,
+              "dx": -7,
+              "dz": -13
+            },
+            {
+              "id": "traffic-28",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#5:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 56.11,
+              "cm": null,
+              "dx": -7,
+              "dz": -5
+            },
+            {
+              "id": "traffic-33",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#5:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.1,
+              "cm": null,
+              "dx": 2,
+              "dz": -30
+            }
+          ],
+          "mean": 5.8,
+          "p50": 5.1,
+          "max": 14.5,
+          "slow": 0.33,
+          "metres": 244
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": -1,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "high-night-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "high-night-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "high-night-bus-3-riding.png",
+        "moved": 37,
+        "ride2": "high-night-bus-4-ride.png",
+        "skipped": "high-night-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 9,
+          "demoted": 7,
+          "boarded": 0,
+          "alighted": 21,
+          "runs": 10,
+          "near": 2,
+          "byLevel": {
+            "schedule": 8,
+            "sim": 0,
+            "external": 2
+          },
+          "buses": 2,
+          "stuck": 0,
+          "drawn": 2,
+          "people": 0,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.091,
+          "tickMaxMs": 0.192
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 19,
+        "maxSimultaneous": 18
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 14,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "medium-day-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1.1,
+          "around": [],
+          "mean": 9.5,
+          "p50": 10.9,
+          "max": 11.4,
+          "slow": 0.07,
+          "metres": 379
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              1.4543533322086688e-7,
+              317.6969909667969
+            ]
+          },
+          "shot": "medium-day-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.9,
+          "around": [
+            {
+              "id": "traffic-26",
+              "k": "lane",
+              "sp": 1.1,
+              "e": "lane:midrise.u4.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 4.34,
+              "cm": "turn:lane:midrise.u4.0#2:f0:lane:arterial.ns#17:b0",
+              "dx": -13,
+              "dz": 33
+            },
+            {
+              "id": "traffic-28",
+              "k": "lane",
+              "sp": 0.1,
+              "e": "lane:midrise.u4.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 11.1,
+              "cm": null,
+              "dx": -19,
+              "dz": 33
+            },
+            {
+              "id": "traffic-31",
+              "k": "lane",
+              "sp": 0.7,
+              "e": "lane:midrise.u4.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 17.98,
+              "cm": null,
+              "dx": -26,
+              "dz": 33
+            },
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.42,
+              "cm": null,
+              "dx": 12,
+              "dz": 7
+            },
+            {
+              "id": "traffic-46",
+              "k": "lane",
+              "sp": 8,
+              "e": "lane:arterial.ns#16:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 27.12,
+              "cm": null,
+              "dx": 8,
+              "dz": -38
+            },
+            {
+              "id": "traffic-47",
+              "k": "lane",
+              "sp": 6,
+              "e": "lane:arterial.ns#16:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 26.29,
+              "cm": null,
+              "dx": 0,
+              "dz": -43
+            }
+          ],
+          "mean": 10.1,
+          "p50": 10.9,
+          "max": 16.5,
+          "slow": 0.07,
+          "metres": 396
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              188.26684585349068,
+              -9.296848213491415e-8,
+              -304.72589552525926
+            ]
+          },
+          "shot": "medium-day-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.8,
+          "around": [
+            {
+              "id": "traffic-5",
+              "k": "lane",
+              "sp": 0.4,
+              "e": "lane:arterial.ns#5:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 39.91,
+              "cm": null,
+              "dx": 1,
+              "dz": 14
+            },
+            {
+              "id": "traffic-14",
+              "k": "lane",
+              "sp": 10.4,
+              "e": "lane:arterial.ns#5:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 55.2,
+              "cm": null,
+              "dx": -11,
+              "dz": 5
+            },
+            {
+              "id": "traffic-39",
+              "k": "lane",
+              "sp": 0.9,
+              "e": "lane:arterial.ns#5:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.29,
+              "cm": null,
+              "dx": 4,
+              "dz": -21
+            },
+            {
+              "id": "traffic-47",
+              "k": "lane",
+              "sp": 0.3,
+              "e": "lane:arterial.ns#5:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 32.75,
+              "cm": null,
+              "dx": 1,
+              "dz": 7
+            }
+          ],
+          "mean": 6.1,
+          "p50": 7.8,
+          "max": 15.2,
+          "slow": 0.36,
+          "metres": 241
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 2,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "medium-day-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "medium-day-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "medium-day-bus-3-riding.png",
+        "moved": 24,
+        "ride2": "medium-day-bus-4-ride.png",
+        "skipped": "medium-day-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 5,
+          "demoted": 4,
+          "boarded": 0,
+          "alighted": 25,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 1,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.101,
+          "tickMaxMs": 0.275
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 13,
+        "maxSimultaneous": 20
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 21.5,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "medium-night-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.8,
+          "around": [
+            {
+              "id": "aster-195",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:downtown.v2.0#3:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 44.01,
+              "cm": null,
+              "dx": -1,
+              "dz": 5
+            }
+          ],
+          "mean": 3.7,
+          "p50": 0,
+          "max": 11.4,
+          "slow": 0.62,
+          "metres": 156
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              8.583068844547626e-8,
+              317.6969909667969
+            ]
+          },
+          "shot": "medium-night-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.5,
+          "around": [
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.44,
+              "cm": null,
+              "dx": 11,
+              "dz": 12
+            }
+          ],
+          "mean": 10,
+          "p50": 10.9,
+          "max": 16.5,
+          "slow": 0.07,
+          "metres": 391
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": false,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              168.82250703925104,
+              0.5393231538737784,
+              -304.8184973478899
+            ]
+          },
+          "shot": "medium-night-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.5,
+          "around": [
+            {
+              "id": "traffic-7",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:suburb.u3.0#0:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 86.72,
+              "cm": null,
+              "dx": 13,
+              "dz": 0
+            },
+            {
+              "id": "traffic-10",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:suburb.u3.0#0:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 79.9,
+              "cm": null,
+              "dx": 6,
+              "dz": 0
+            }
+          ],
+          "mean": 2.2,
+          "p50": 0,
+          "max": 9.8,
+          "slow": 0.76,
+          "metres": 82
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 2,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "medium-night-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "medium-night-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "medium-night-bus-3-riding.png",
+        "moved": 25,
+        "ride2": "medium-night-bus-4-ride.png",
+        "skipped": "medium-night-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 5,
+          "demoted": 4,
+          "boarded": 0,
+          "alighted": 25,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 0,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.108,
+          "tickMaxMs": 0.242
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 15,
+        "maxSimultaneous": 13
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "LOW",
+      "hour": 14,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "low-day-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 2.7,
+          "around": [],
+          "mean": 5.5,
+          "p50": 5.6,
+          "max": 11.4,
+          "slow": 0.45,
+          "metres": 212
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              1.4543533322086688e-7,
+              317.6969909667969
+            ]
+          },
+          "shot": "low-day-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.1,
+          "around": [
+            {
+              "id": "bus:R2#5",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.45,
+              "cm": null,
+              "dx": -3,
+              "dz": 44
+            },
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 0,
+              "cm": null,
+              "dx": 12,
+              "dz": 27
+            }
+          ],
+          "mean": 9.7,
+          "p50": 10.9,
+          "max": 15.8,
+          "slow": 0.08,
+          "metres": 367
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              1.4543533322086688e-7,
+              -304.7300109863281
+            ]
+          },
+          "shot": "low-day-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1.2,
+          "around": [
+            {
+              "id": "traffic-35",
+              "k": "lane",
+              "sp": 7.7,
+              "e": "lane:arterial.ns#3:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 15.55,
+              "cm": null,
+              "dx": 1,
+              "dz": 29
+            },
+            {
+              "id": "traffic-36",
+              "k": "lane",
+              "sp": 8.1,
+              "e": "lane:arterial.ns#3:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 23.55,
+              "cm": null,
+              "dx": 4,
+              "dz": 37
+            }
+          ],
+          "mean": 10.2,
+          "p50": 10.8,
+          "max": 16.6,
+          "slow": 0.07,
+          "metres": 380
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 2,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "low-day-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "low-day-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "low-day-bus-3-riding.png",
+        "moved": 15,
+        "ride2": "low-day-bus-4-ride.png",
+        "skipped": "low-day-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 4,
+          "demoted": 3,
+          "boarded": 0,
+          "alighted": 26,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 1,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.097,
+          "tickMaxMs": 0.204
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 7,
+        "maxSimultaneous": 12
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "LOW",
+      "hour": 21.5,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              8.583068844547626e-8,
+              293.8489990234375
+            ]
+          },
+          "shot": "low-night-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 2.8,
+          "around": [],
+          "mean": 5.5,
+          "p50": 4.9,
+          "max": 11.3,
+          "slow": 0.46,
+          "metres": 211
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              1.4543533322086688e-7,
+              317.6969909667969
+            ]
+          },
+          "shot": "low-night-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.7,
+          "around": [
+            {
+              "id": "bus:R2#5",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.45,
+              "cm": null,
+              "dx": -4,
+              "dz": 33
+            },
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 0,
+              "cm": null,
+              "dx": 11,
+              "dz": 17
+            }
+          ],
+          "mean": 10.1,
+          "p50": 10.9,
+          "max": 16.4,
+          "slow": 0.07,
+          "metres": 378
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              8.583068844547626e-8,
+              -304.7300109863281
+            ]
+          },
+          "shot": "low-night-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.1,
+          "around": [
+            {
+              "id": "traffic-8",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#4:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.43,
+              "cm": null,
+              "dx": 0,
+              "dz": -6
+            },
+            {
+              "id": "traffic-18",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#4:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 18.61,
+              "cm": null,
+              "dx": 0,
+              "dz": 7
+            },
+            {
+              "id": "traffic-21",
+              "k": "lane",
+              "sp": 0.8,
+              "e": "lane:arterial.ns#5:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 7.61,
+              "cm": null,
+              "dx": 0,
+              "dz": 37
+            },
+            {
+              "id": "traffic-22",
+              "k": "connector",
+              "sp": 3.5,
+              "e": "turn:lane:suburb.u2.0#0:b0:lane:arterial.ns#5:f1@0:1",
+              "sig": false,
+              "g": null,
+              "grp": "x:-1",
+              "sg": null,
+              "te": 20.5,
+              "cm": null,
+              "dx": 5,
+              "dz": 21
+            }
+          ],
+          "mean": 7.9,
+          "p50": 10.7,
+          "max": 16.7,
+          "slow": 0.31,
+          "metres": 297
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 2,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "low-night-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "low-night-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "low-night-bus-3-riding.png",
+        "moved": 18,
+        "ride2": "low-night-bus-4-ride.png",
+        "skipped": "low-night-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 4,
+          "demoted": 3,
+          "boarded": 0,
+          "alighted": 26,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 1,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.138,
+          "tickMaxMs": 0.45
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 7,
+        "maxSimultaneous": 8
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 14,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              -2.1219253543147687e-7,
+              293.8489990234375
+            ]
+          },
+          "shot": "minimal-day-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.9,
+          "around": [
+            {
+              "id": "traffic-4",
+              "k": "lane",
+              "sp": 4.4,
+              "e": "lane:downtown.u3.0#1:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 134.12,
+              "cm": null,
+              "dx": -7,
+              "dz": -7
+            },
+            {
+              "id": "traffic-8",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:downtown.u3.0#2:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 7,
+              "cm": null,
+              "dx": 16,
+              "dz": -7
+            },
+            {
+              "id": "traffic-11",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:downtown.u3.0#2:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 15,
+              "cm": null,
+              "dx": 24,
+              "dz": -7
+            },
+            {
+              "id": "traffic-13",
+              "k": "lane",
+              "sp": 0.7,
+              "e": "lane:downtown.u3.0#1:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 5.15,
+              "cm": null,
+              "dx": -11,
+              "dz": -3
+            }
+          ],
+          "mean": 2.5,
+          "p50": 0,
+          "max": 11.2,
+          "slow": 0.63,
+          "metres": 91
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              -1.5258789065608624e-7,
+              317.6969909667969
+            ]
+          },
+          "shot": "minimal-day-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1,
+          "around": [
+            {
+              "id": "traffic-11",
+              "k": "lane",
+              "sp": 10.5,
+              "e": "lane:midrise.u3.0#2:f0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 17.38,
+              "cm": null,
+              "dx": -25,
+              "dz": -34
+            },
+            {
+              "id": "bus:R2#5",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#15:f1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 0,
+              "cm": null,
+              "dx": -3,
+              "dz": -43
+            }
+          ],
+          "mean": 9.7,
+          "p50": 10.9,
+          "max": 14.5,
+          "slow": 0.08,
+          "metres": 359
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              -3.9100646975764874e-7,
+              -304.7300109863281
+            ]
+          },
+          "shot": "minimal-day-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1.2,
+          "around": [
+            {
+              "id": "traffic-8",
+              "k": "lane",
+              "sp": 1.1,
+              "e": "lane:suburb.u3.0#0:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 67.84,
+              "cm": null,
+              "dx": 21,
+              "dz": 1
+            },
+            {
+              "id": "traffic-9",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:suburb.u3.0#0:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 53.47,
+              "cm": null,
+              "dx": 6,
+              "dz": 1
+            }
+          ],
+          "mean": 3.3,
+          "p50": 0,
+          "max": 11.3,
+          "slow": 0.67,
+          "metres": 131
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 13,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "minimal-day-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "minimal-day-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "minimal-day-bus-3-riding.png",
+        "moved": 10,
+        "ride2": "minimal-day-bus-4-ride.png",
+        "skipped": "minimal-day-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 4,
+          "demoted": 3,
+          "boarded": 6,
+          "alighted": 28,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 0,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.127,
+          "tickMaxMs": 1.527
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 2,
+        "maxSimultaneous": 7
+      },
+      "park": null,
+      "errors": []
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 21.5,
+      "drives": [
+        {
+          "spot": "downtown",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:downtown.v2.0#2:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              301.523,
+              293.849
+            ],
+            "r0": [
+              301.523,
+              260.429
+            ],
+            "car": [
+              301.52301025390625,
+              -3.314018249822581e-7,
+              293.8489990234375
+            ]
+          },
+          "shot": "minimal-night-downtown-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 1,
+          "around": [
+            {
+              "id": "traffic-4",
+              "k": "lane",
+              "sp": 4.6,
+              "e": "lane:downtown.u3.0#1:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 133.55,
+              "cm": null,
+              "dx": -8,
+              "dz": -10
+            },
+            {
+              "id": "traffic-7",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:downtown.u3.0#2:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 4.68,
+              "cm": null,
+              "dx": 14,
+              "dz": -10
+            },
+            {
+              "id": "traffic-8",
+              "k": "lane",
+              "sp": 1.5,
+              "e": "lane:downtown.u3.0#2:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 15.13,
+              "cm": null,
+              "dx": 24,
+              "dz": -10
+            }
+          ],
+          "mean": 2.6,
+          "p50": 0,
+          "max": 11.1,
+          "slow": 0.63,
+          "metres": 95
+        },
+        {
+          "spot": "midrise",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:midrise.u3.0#1:f0",
+          "class": "downtown",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              -338.0757,
+              317.697
+            ],
+            "r0": [
+              -391.431,
+              317.697
+            ],
+            "car": [
+              -338.0757141113281,
+              -1.5258789065608624e-7,
+              317.6969909667969
+            ]
+          },
+          "shot": "minimal-night-midrise-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.5,
+          "around": [
+            {
+              "id": "bus:R2#4",
+              "k": "lane",
+              "sp": 0,
+              "e": "lane:arterial.ns#17:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 8.44,
+              "cm": null,
+              "dx": 12,
+              "dz": 22
+            }
+          ],
+          "mean": 10.2,
+          "p50": 10.9,
+          "max": 16.6,
+          "slow": 0.06,
+          "metres": 382
+        },
+        {
+          "spot": "suburb",
+          "car": "traffic-1000001",
+          "carDistance": null,
+          "lane": "lane:suburb.u3.0#0:b0",
+          "class": "local",
+          "entered": true,
+          "dbg": {
+            "lane": [
+              190.31,
+              -304.73
+            ],
+            "r0": [
+              266.45,
+              -304.73
+            ],
+            "car": [
+              190.30999755859375,
+              -1.5258789065608624e-7,
+              -304.7300109863281
+            ]
+          },
+          "shot": "minimal-night-suburb-drive.png",
+          "onRouteSeconds": 45,
+          "leftRoute": false,
+          "offRoute": 0.7,
+          "around": [
+            {
+              "id": "traffic-10",
+              "k": "lane",
+              "sp": 12.5,
+              "e": "lane:arterial.ns#5:b1",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 48.48,
+              "cm": null,
+              "dx": 4,
+              "dz": 22
+            },
+            {
+              "id": "traffic-12",
+              "k": "lane",
+              "sp": 0.3,
+              "e": "lane:arterial.ns#5:b0",
+              "sig": false,
+              "g": null,
+              "grp": null,
+              "sg": null,
+              "te": 33.1,
+              "cm": null,
+              "dx": 1,
+              "dz": 7
+            }
+          ],
+          "mean": 6.4,
+          "p50": 8.6,
+          "max": 16.4,
+          "slow": 0.35,
+          "metres": 241
+        }
+      ],
+      "bus": {
+        "stop": "r2-b2",
+        "eta": 13,
+        "where": {
+          "name": "Pinecrest",
+          "at": [
+            13.65,
+            -34.65
+          ],
+          "player": [
+            13.6,
+            -29.6
+          ],
+          "away": 5
+        },
+        "atStop": "minimal-night-bus-1-stop.png",
+        "waited": true,
+        "busAtStop": "minimal-night-bus-2-bus-at-stop.png",
+        "riding": true,
+        "ride": "minimal-night-bus-3-riding.png",
+        "moved": 12,
+        "ride2": "minimal-night-bus-4-ride.png",
+        "skipped": "minimal-night-bus-5-next-stop.png",
+        "alighted": true,
+        "stats": {
+          "spawned": 10,
+          "retired": 0,
+          "promoted": 4,
+          "demoted": 3,
+          "boarded": 4,
+          "alighted": 28,
+          "runs": 10,
+          "near": 1,
+          "byLevel": {
+            "schedule": 9,
+            "sim": 0,
+            "external": 1
+          },
+          "buses": 1,
+          "stuck": 0,
+          "drawn": 1,
+          "people": 0,
+          "riding": null,
+          "shift": false,
+          "tickMs": 0.084,
+          "tickMaxMs": 0.209
+        }
+      },
+      "soak": {
+        "seconds": 120,
+        "redLight": [],
+        "stuck": [],
+        "entries": 0,
+        "maxSimultaneous": 5
+      },
+      "park": null,
+      "errors": []
+    }
+  ]
+}

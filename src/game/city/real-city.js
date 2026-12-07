@@ -18,6 +18,7 @@ import { kitSite } from '../../vendor/extensions/facades/kit.js';
 import { lotTransform } from '../../vendor/extensions/buildings/index.js';
 import { plazaRowUnits } from '../buildings/sites.js';
 import { atmUnits } from '../business/plaza.js';
+import { buildAnchors } from './anchors.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
 import { realTransitData } from '../transit/real-routes.js';
 import { transitStructures } from '../transit/structures.js';
@@ -609,6 +610,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     const quay = city.water ? city.water.quay : undefined;
     city.zones = realZones({ districts: city.districts, lake: city.water?.lake, quay, edge: city.cityEdge, alleys });
   }
+  if (buildings) city.anchors = buildAnchors(city);   // R7-8: the named points the smokes and the city loop use, the same names as the legacy world
   return city;
 }
 

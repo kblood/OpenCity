@@ -17,6 +17,8 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const tierOnly = process.env.B10_TIER; // MEDIUM|LOW|MINIMAL|HIGH: run every scenario on that tier, evidence under test-results/b10-business/<tier>/
 const out = tierOnly ? `test-results/b10-business/${tierOnly.toLowerCase()}` : 'test-results/b10-business';
+// R7-8: OPENCITY_B10_WORLD=legacy|real. Slot ids differ per world; the shop anchors (shop-<lot>-door) carry the slot id as their ref.
+const world = process.env.OPENCITY_B10_WORLD ?? 'legacy';
 const only = process.env.B10_ONLY?.split(',');
 const wants = name => !only || only.includes(name);
 const release = await acquireBuildLock(process.cwd());
@@ -32,7 +34,7 @@ try {
   page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push('console: ' + message.text()); });
-  const url = new URL('?debug=1&test=1&ambient=off', server.resolvedUrls.local[0]);
+  const url = new URL(`?debug=1&test=1&ambient=off&world=${world}`, server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 16_000, polling: 30 }, ...args);
   const ready = () => page.waitForFunction(() => window.__opencityTest && window.__opencityBusiness && window.__opencity?.getFrameCount() > 2, { timeout: 60_000, polling: 100 });
   const locked = () => wait(() => document.pointerLockElement?.tagName === 'CANVAS');
@@ -62,7 +64,13 @@ try {
     try { await wait(check, ...args); } finally { await page.keyboard.up(key); }
   }
   const ahead = ([x, y, z], yaw, d) => [x + Math.sin(yaw) * d, y, z + Math.cos(yaw) * d];
-  const named = async id => (await list()).find(b => b.id === id);
+  let anchorRefs = null;
+  const named = async id => {
+    if (world === 'legacy') return (await list()).find(b => b.id === id);
+    anchorRefs ??= await fixture('anchors');
+    const ref = anchorRefs[`shop-${id.split(':')[0]}-door`]?.ref;
+    return (await list()).find(b => b.id === ref);
+  };
   const outside = (b, d) => ahead(b.door, b.doorYaw, d);
   const facing = b => b.doorYaw + Math.PI;
   const setAmount = async value => {
@@ -202,7 +210,7 @@ try {
     await snap('pump-ready');
     const cashBefore = (await funds()).cash;
     await act('j');
-    await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('Fuelling'));
+    await wait(() => document.querySelector('.biz-prompt')?.textContent.toLowerCase().includes('fuelling'));
     await delay(2500);
     await snap('pump-fuelling');
     await act('j');
@@ -369,7 +377,9 @@ try {
     assert.equal(await page.$(dialog), null, 'no shop dialog on a closed store');
     // the 24h convenience store is open at night
     const c = await named('corner-1:main');
-    assert.equal(c.status.open, true);
+    // the stick-up earlier in this run can leave the till 'robbed' (shut) for a while; the hours are what this checks
+    assert.equal(c.status.hours, 'Open 24 hours');
+    assert.ok(c.status.open || c.status.state === 'robbed', `corner store state ${c.status.state}`);
     await onFoot(outside(c, 4.5), facing(c));
     await delay(400);
     await snap('night-open-store');

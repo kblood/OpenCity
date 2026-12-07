@@ -200,6 +200,7 @@ try {
       if (soon) {
         await page.evaluate(id => window.__opencityTest.transit.goToStop(id), soon.id);
         await delay(2500);
+        bus.where = await page.evaluate(id => { const t = window.__opencityTest.transit, stop = t.core.stop(id), p = window.__opencity.player.getPose().position; return { name: stop.name, at: stop.at, player: [Math.round(p[0] * 10) / 10, Math.round(p[2] * 10) / 10], away: Math.round(Math.hypot(p[0] - stop.at[0], p[2] - stop.at[1])) }; }, soon.id);
         bus.atStop = await snap('bus-1-stop');
         let boardable = false;
         for (let i = 0; i < 160 && !boardable; i++) { boardable = Boolean(await page.evaluate(() => window.__opencityTest.transit.boardable())); if (!boardable) await delay(1000); if (i % 20 === 5) console.log('  bus wait', i, JSON.stringify(await page.evaluate(() => { const t = window.__opencityTest.transit; const p = window.__opencity.player.getPose().position; return { s: t.stats().near, runs: t.debug().runs.filter(r => Math.hypot(r.x - p[0], r.z - p[2]) < 200).map(r => ({ id: r.id, lv: r.level, ph: r.phase, d: Math.round(Math.hypot(r.x - p[0], r.z - p[2])), sp: r.speed, st: r.stopAt?.id ?? r.next })) }; })).slice(0, 700)); }

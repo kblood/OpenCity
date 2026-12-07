@@ -44,7 +44,8 @@ const inBudget = tier => {
 };
 
 // The downtown plaza (seed 1704) is the block round (24, 24); its pigeon flocks forage north and south of the centre.
-const PLAZA = [24, 0.16, 24];
+// R7-8: the fixture yard anchor (legacy: the plaza block centre); read from the page at boot, not typed in.
+let PLAZA = [24, 0.16, 24];
 const GROUND = 0.16;
 
 const wait = (fn, timeout = 40_000, ...args) => page.waitForFunction(fn, { polling: 80, timeout }, ...args)
@@ -117,9 +118,10 @@ async function boot(quality, query = '') {
   page = await freshPage(browser, page);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14${query}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=legacy${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
+  PLAZA = await page.evaluate(() => window.__opencityTest.anchor('fixture-yard').position);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
 }

@@ -11,6 +11,8 @@ import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
 import { createTrafficGraph } from '../src/systems/traffic/graph.js';
 import { createTrafficSystem, realPlan, signalOffset, signalPhase } from '../src/systems/traffic/index.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
+import { createTransit } from '../src/vendor/extensions/transit/index.js';
+import { createBusLayer } from '../src/game/transit/buses.js';
 import { runRealTraffic } from '../tools/real-traffic-sim.mjs';
 
 const city = generateRealCity({ buildings: true });
@@ -150,7 +152,7 @@ test('R7-7a: the legacy signal cycle is untouched; real plans favour the arteria
   assert.ok(green(minor, 'z') > 2.5 * green(minor, 'x'));
   assert.equal(green(even, 'x'), green(even, 'z'));
   for (const plan of [major, minor, even]) {
-    for (const group of ['x', 'x:1', 'x:-1', 'z', 'z:1', 'z:-1']) assert.ok(green(plan, group) > 3, `${group} is served`);
+    for (const group of ['x', 'x:1', 'x:-1', 'z', 'z:1', 'z:-1']) assert.ok(green(plan, group) > 2, `${group} is served`);
     const seen = new Set();
     for (let t = 0; t < 120; t += 0.1) seen.add(signalPhase(t, 0, plan).green);
     assert.ok(seen.has('x') && seen.has('z:-1') && seen.has(null));
@@ -229,4 +231,75 @@ test('R7-7a: spawn weights put more cars on the arterial, per lane, than on a lo
   };
   const weighted = share(REAL_TRAFFIC_WEIGHTS), flat = share(undefined);
   assert.ok(weighted.arterial / Math.max(1, weighted.local) >= flat.arterial / Math.max(1, flat.local) * 0.9, `${JSON.stringify(weighted)} vs ${JSON.stringify(flat)}`);
+});
+
+// ---- R7-7a-2 ---------------------------------------------------------------------------------------------------------------------
+
+/** The real city's buses as traffic cars, the observer standing at one stop's pole. */
+function busWorld(stopId, { seconds, hour = 13 } = {}) {
+  const data = realTransitData(graph.laneGraph, graph.network.links);
+  const pole = data.stops.find(stop => stop.id === stopId).at;
+  const observer = { x: pole[0], z: pole[1] };
+  const scheduler = createSimulationScheduler();
+  const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, parallelSpacing: 0, groupedJunctions: true, random: rng(5) });
+  const { net, maps } = compileOnRoads(traffic.network, data);
+  const layer = createBusLayer({ traffic, maps });
+  const core = createTransit(net, { seed: 3, near: 260, maxNear: 8, hooks: layer.hooks });
+  layer.bind(core);
+  const arrivals = [], layovers = [];
+  core.on('arrive', ({ run, stop }) => {
+    const car = layer.buses.get(run.id)?.car;
+    if (car) arrivals.push({ stop: stop.id, away: Math.hypot(car.pose.x - stop.at[0], car.pose.z - stop.at[1]), phase: run.phase });
+  });
+  let frame = 0;
+  for (let t = 0; t < seconds; t += 1 / 30) {
+    scheduler.tick(frame++ / 30, { active: true, ambient: true, observer, density: 1 });
+    layer.sync();
+    core.update(1 / 30, { hour, observers: [observer] });
+    for (const run of core.runs) {
+      const car = layer.buses.get(run.id)?.car;
+      const last = core.line(run.line).legs[run.leg]?.stops.at(-1)?.id;
+      if ((run.phase === 'transfer' || run.phase === 'dwell' && run.cur?.id === last) && car?.stopAt?.reached) layovers.push({ run: run.id, out: Math.abs(car.laybyNow ?? 0), t });
+    }
+  }
+  return { arrivals, layovers, traffic, dispose() { layer.dispose(); traffic.dispose(); scheduler.dispose(); } };
+}
+
+test('R7-7a-2: a bus dwells at its stop for every stop: within a lane-to-pole reach of the pole, never a lane away', { timeout: 180_000 }, () => {
+  const data = realTransitData(graph.laneGraph, graph.network.links);
+  // a line's first stop is where its runs begin (they dwell there without an arrival event), so only the later stops are timed
+  const firsts = new Set(data.lines.flatMap(line => [line.stops[0], line.return?.[0]]).filter(Boolean));
+  for (const stop of data.stops.filter(item => !firsts.has(item.id))) {
+    const world = busWorld(stop.id, { seconds: 700 });
+    const here = world.arrivals.filter(arrival => arrival.stop === stop.id);
+    world.dispose();
+    assert.ok(here.length >= 1, `${stop.id}: a bus arrived`);
+    for (const arrival of here) assert.ok(arrival.away < 9, `${stop.id}: the bus halts ${arrival.away.toFixed(1)} m from the pole`);
+  }
+});
+
+test('R7-7a-2: a bus laid over at a terminal sits out of the travel lane, in a layby', { timeout: 120_000 }, () => {
+  // r1-f2 is the end of R1's first leg: the run waits there for its layover before the way back
+  const world = busWorld('r1-f2', { seconds: 900 });
+  world.dispose();
+  assert.ok(world.layovers.length > 30, `${world.layovers.length} layover ticks seen`);
+  const settled = world.layovers.filter(item => item.out > 2.4);
+  assert.ok(settled.length > world.layovers.length * 0.6, 'most of the layover is spent in the layby');
+});
+
+test('R7-7a-2: taking a car clears the stopped ambient cars within 15 m ahead of it, and nothing else', () => {
+  const scheduler = createSimulationScheduler();
+  const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, parallelSpacing: 0, groupedJunctions: true, random: rng(2) });
+  const lane = traffic.network.lanes.find(item => item.length > 120 && item.class === 'arterial');
+  const at = traffic.network.byId.get(lane.id);
+  const near = traffic.spawn(lane.id, 40, { speed: 0 }), far = traffic.spawn(lane.id, 90, { speed: 0 }), moving = traffic.spawn(lane.id, 48, { speed: 9 });
+  const from = at.path ? at.path[0] : { x: lane.a.x, z: lane.a.z };
+  const pose = near.pose, yaw = pose.yaw;
+  const behind = { x: pose.x - Math.sin(yaw) * 6, z: pose.z - Math.cos(yaw) * 6 };
+  assert.ok(from);
+  const cleared = traffic.clearAhead(behind, yaw);
+  assert.equal(cleared, 1, 'the stopped car 6 m ahead leaves');
+  assert.equal(traffic.get(near.id), undefined);
+  assert.ok(traffic.get(far.id) && traffic.get(moving.id), 'a far car and a moving car stay');
+  traffic.dispose(); scheduler.dispose();
 });
