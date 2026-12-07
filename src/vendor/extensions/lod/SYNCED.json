@@ -1,0 +1,11 @@
+{
+  "source": "GameSystems/extensions/lod",
+  "gameSystemsCommit": "db962409b6aaf138ab30c3b0139536d4f4b72c4a",
+  "extensionCommit": "50ce8915b7c45ef7778035056dc690358655debc",
+  "files": {
+    "LICENSE-NOTES.md": "91e6b9776be4201fb0dca447c6e0aaf2008dd3f47bd4cfb35f5ce3766ddd1f03",
+    "index.js": "c9bea3e8fc2c0a854cd5df1e104399a3459f19450d95e133a85d8de505add7ff",
+    "meshopt_simplifier.module.js": "c1d23d1a1ead1251def1f98fa427b6e61d9e6f53ff32e69aaf7159d502cd77ca",
+    "simplify.js": "17e0453b9c6b17ad20c28a62d836412047c81419492d9b25316089f623c2597a"
+  }
+}
