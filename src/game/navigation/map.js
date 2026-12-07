@@ -1,4 +1,5 @@
 import { DISTRICTS } from '../city/districts.js';
+import { drawRealBase, realLabels } from './real-map.js';
 
 const markerIcons = {
   'race-start': ['⚑', '#a8e8ff'],
@@ -24,7 +25,7 @@ const markerIcons = {
 };
 
 export function createMapView(city, navigation, settings) {
-  const size = city.expanded ? 1024 : 768, edge = city.cityEdge;
+  const size = city.real ? 2048 : city.expanded ? 1024 : 768, edge = city.cityEdge;
   const base = document.createElement('canvas');
   base.width = base.height = size;
   const context = base.getContext('2d');
@@ -33,7 +34,7 @@ export function createMapView(city, navigation, settings) {
   context.fillStyle = '#172328';
   context.fillRect(-edge, -edge, 2 * edge, 2 * edge);
   const districts = new Map();
-  for (const block of [...city.blocks, ...(city.districtBlocks ?? [])]) {
+  for (const block of city.real ? [] : [...city.blocks, ...(city.districtBlocks ?? [])]) {
     const half = (city.grid.pitch - city.grid.roadWidth) / 2;
     const district = DISTRICTS[block.district];
     context.fillStyle = block.plaza ? '#38534c' : district?.color ?? '#293a41';
@@ -51,12 +52,13 @@ export function createMapView(city, navigation, settings) {
       districts.get(district).push(block);
     }
   }
+  if (city.real) drawRealBase(context, city);
   const nodes = new Map(city.laneGraph.nodes.map(node => [node.id, node]));
   context.lineWidth = 3.8;
   context.strokeStyle = '#58717a';
   context.lineCap = 'round';
   context.beginPath();
-  for (const lane of city.laneGraph.edges) {
+  for (const lane of city.real ? [] : city.laneGraph.edges) {
     if (lane.type === 'mainline' || lane.type === 'ramp' || lane.type === 'weave') continue;
     const a = nodes.get(lane.from), b = nodes.get(lane.to);
     context.moveTo(a.x, a.z);
@@ -81,7 +83,7 @@ export function createMapView(city, navigation, settings) {
     path(city.highway.stations, DISTRICTS.highway.color, 14, true);
     path(city.highway.stations, '#5d544c', 1.4, true);
   }
-  const labels = [...districts].map(([district, blocks]) => {
+  const labels = city.real ? realLabels(city) : [...districts].map(([district, blocks]) => {
     const average = key => blocks.reduce((sum, block) => sum + block[key], 0) / blocks.length;
     const [dx, dz] = district === DISTRICTS.downtown ? [-24, -77] : district === DISTRICTS.industrial ? [-45, 18] : [0, 0];
     return { name: district.name, x: average('x') + dx, z: average('z') + dz };

@@ -8,7 +8,7 @@
 //   realZones     habitat and sound zones from the real blocks (read by animals/real-sites.js and sound/city.js)
 //
 // Pure and deterministic. Nothing here runs for the legacy city.
-import { analyseSection, hashParts, mulberry32 } from '../../vendor/extensions/world-layout/index.js';
+import { hashParts, mulberry32 } from '../../vendor/extensions/world-layout/index.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
 import { CURB } from './real-tiles.js';
 
@@ -167,7 +167,7 @@ export const STATION_PLAN = Object.freeze([
  * a mast, an entrance canopy, glazing, vehicle bays on the back, and an apron. World coordinates; `solid` boxes collide.
  * Returns `{ boxes, apron, door, bay, bounds, yaw }`: `door` is the entrance on the sidewalk side, `bay` the vehicle exit.
  */
-export function stationBoxes(face, side, kind, inset) {
+export function stationBoxes(face, side, kind) {
   const style = KINDS[kind], [x0, z0, x1, z1] = face, vertical = side === 'W' || side === 'E';
   const long = vertical ? z1 - z0 : x1 - x0, deep = vertical ? x1 - x0 : z1 - z0;
   const W = Math.min(52, long - 12), D = Math.min(24, deep - 40), H = 10.8;
@@ -175,7 +175,6 @@ export function stationBoxes(face, side, kind, inset) {
   const frontLine = vertical ? (sign > 0 ? x1 : x0) : (sign > 0 ? z1 : z0);
   const centreAlong = vertical ? (z0 + z1) / 2 : (x0 + x1) / 2;
   const setback = 4;
-  const bodyDepthCentre = frontLine - sign * (setback + D / 2);
   // local (u along the street, v out from the front toward the street, y up) to world
   const at = (u, v, y, w, h, d) => {
     const cv = frontLine - sign * (setback + D / 2) + sign * v;
@@ -203,7 +202,6 @@ export function stationBoxes(face, side, kind, inset) {
   add(-W / 2 + 6, 0, g + H + 0.5, g + H + 2.2, 4, 3, '#8c9298', {});                             // plant on the roof
   add(0, D / 2 + 2.5, g + 3.8, g + 5.6, 3.6, 0.2, style.band, {});                               // sign board over the canopy
   add(0, D / 2 + 2.6, g + 4.1, g + 4.4, 3.0, 0.1, style.trim, {});
-  void bodyDepthCentre;
   // apron paving in front and behind (paint at kerb height)
   const apronDepth = deep - D - setback - 2;
   const apron = { side, rect: vertical
@@ -213,12 +211,11 @@ export function stationBoxes(face, side, kind, inset) {
   const bay = at(0, -D / 2 - 6, g, 1, 1, 1).at;
   const bounds = [Math.min(...boxes.map(b => b.at[0] - b.size[0] / 2)), Math.min(...boxes.map(b => b.at[2] - b.size[2] / 2)),
     Math.max(...boxes.map(b => b.at[0] + b.size[0] / 2)), Math.max(...boxes.map(b => b.at[2] + b.size[2] / 2))];
-  void inset;
   return { boxes, apron, door: [front[0], front[2]], bay: [bay[0], bay[2]], bounds, name: style.name, kind };
 }
 
 /** Habitat, sound and prop zones of the real blocks. Rectangles `[x0, z0, x1, z1]`, tagged. */
-export function realZones({ blocks, districts, lake, quay, edge, alleys }) {
+export function realZones({ districts, lake, quay, edge, alleys }) {
   const zones = [];
   for (const d of districts) zones.push({ id: `district:${d.id}`, kind: d.id, rect: [d.polygon[0][0], d.polygon[0][1], d.polygon[2][0], d.polygon[2][1]] });
   if (lake) {
@@ -230,6 +227,5 @@ export function realZones({ blocks, districts, lake, quay, edge, alleys }) {
     zones.push({ id: 'shore:beach', kind: 'beach', rect: [quay, -edge, quay + 44, -150] });
   }
   for (const alley of alleys) zones.push({ id: `alley:${alley.id}`, kind: 'alley', rect: alley.rect });
-  void blocks;
   return zones;
 }

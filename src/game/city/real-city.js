@@ -298,11 +298,11 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
       const entry = stationBlocks.get(block);
       if (entry) {
         const side = cz > 0 ? 'N' : 'S';
-        const st = stationBoxes(block.uv, side, entry.kind, ins[side]);
+        const st = stationBoxes(block.uv, side, entry.kind);
         for (const box of st.boxes) target.structures.push(structureOf(box, box.solid === true, false));
         record.station = true;
         stations.push({ id: entry.id, kind: entry.kind, name: st.name, district: district.id, x: cx, z: cz, door: st.door, bay: st.bay, bounds: st.bounds, side, block: record.id,
-          apron: st.apron.rect });
+          apron: st.apron.rect, road: [st.door[0], st.door[1] + (side === 'N' ? -1 : 1) * (ins[side] + 2.4)], yaw: side === 'N' ? Math.PI / 2 : -Math.PI / 2 });
         continue;
       }
       const random = mulberry32(hashParts(seed, 'plan', district.id, block.i, block.j));
@@ -485,7 +485,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
   }
   if (world) {
     const quay = city.water ? city.water.quay : undefined;
-    city.zones = realZones({ blocks, districts: city.districts, lake: city.water?.lake, quay, edge: city.cityEdge, alleys });
+    city.zones = realZones({ districts: city.districts, lake: city.water?.lake, quay, edge: city.cityEdge, alleys });
   }
   return city;
 }

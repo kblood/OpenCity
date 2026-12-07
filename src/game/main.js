@@ -773,7 +773,7 @@ async function start() {
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
     // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
-    if (!real && params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+    if (params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
       parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
       aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
       hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',

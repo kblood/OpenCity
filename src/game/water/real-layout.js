@@ -11,7 +11,7 @@
 // not re-placed (W0 has no body for them).
 import { bakeGrid, createBed, createShape } from '../../vendor/extensions/water/bathymetry.js';
 import {
-  BEACH_SLOPE, COPING, DROP_DEPTH, DROP_SLOPE, LADDER, LADDER_STEP, LAWN, PARAPET, SEA_LEVEL, STONE, WET_STONE, customBed, rect, slab,
+  BEACH_SLOPE, COPING, DROP_DEPTH, DROP_SLOPE, LADDER, LADDER_STEP, LAWN, SEA_LEVEL, STONE, WET_STONE, customBed, rect, slab,
   subtractRects,
 } from './layout.js';
 import { W0_BODIES } from './w0-bodies.js';
@@ -138,7 +138,6 @@ export function realWaterLayout(city, { groundY = 0 } = {}) {
     }
   }
   // A low parapet along the quay's top edge between the ladders is left off: the quay is a walkable promenade (R7 water gap).
-  void PARAPET;
 
   const water = {
     seaLevel: SEA_LEVEL, quay, north, edge, border, mole: { z: moleZ, x1: moleX1 }, real: true,
