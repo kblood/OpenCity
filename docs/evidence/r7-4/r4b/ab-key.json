@@ -1,0 +1,156 @@
+{
+ "newIs": {
+  "1": "y",
+  "2": "y",
+  "3": "x",
+  "4": "y",
+  "5": "y",
+  "6": "y",
+  "7": "x",
+  "8": "y",
+  "9": "y",
+  "10": "y",
+  "11": "x",
+  "12": "x",
+  "13": "x",
+  "14": "y",
+  "15": "x",
+  "16": "y",
+  "17": "x",
+  "18": "x",
+  "19": "y",
+  "20": "x",
+  "21": "x",
+  "22": "y",
+  "23": "x",
+  "24": "x",
+  "25": "x"
+ },
+ "pairs": [
+  {
+   "pair": 1,
+   "shows": "street level: shop signs, brick walls, windows",
+   "source": "downtown-street-high-day.png"
+  },
+  {
+   "pair": 2,
+   "shows": "zoom: the shop signs on the left",
+   "source": "downtown-street-high-day.png crop"
+  },
+  {
+   "pair": 3,
+   "shows": "night: lit windows, signs",
+   "source": "downtown-street-high-night.png"
+  },
+  {
+   "pair": 4,
+   "shows": "zoom: lit brick windows at night",
+   "source": "downtown-street-high-night.png crop"
+  },
+  {
+   "pair": 5,
+   "shows": "across a junction: mid-rise walls 30-120 m away, towers",
+   "source": "downtown-corner-high-day.png"
+  },
+  {
+   "pair": 6,
+   "shows": "zoom: a brick mid-rise about 40 m away",
+   "source": "downtown-corner-high-day.png crop"
+  },
+  {
+   "pair": 7,
+   "shows": "night: towers and mid-rises",
+   "source": "downtown-corner-high-night.png"
+  },
+  {
+   "pair": 8,
+   "shows": "overview: tower variety",
+   "source": "downtown-overview-high-day.png"
+  },
+  {
+   "pair": 9,
+   "shows": "overview at night",
+   "source": "downtown-overview-high-night.png"
+  },
+  {
+   "pair": 10,
+   "shows": "industrial sheds: wall bases",
+   "source": "industrial-high-day.png"
+  },
+  {
+   "pair": 11,
+   "shows": "zoom: the foot of a shed wall",
+   "source": "industrial-high-day.png crop"
+  },
+  {
+   "pair": 12,
+   "shows": "suburb houses",
+   "source": "suburb-street-high-day.png"
+  },
+  {
+   "pair": 13,
+   "shows": "motel",
+   "source": "motel-high-day.png"
+  },
+  {
+   "pair": 14,
+   "shows": "parking garage at night",
+   "source": "parking-garage-high-night.png"
+  },
+  {
+   "pair": 15,
+   "shows": "MEDIUM tier",
+   "source": "downtown-street-medium-day.png"
+  },
+  {
+   "pair": 16,
+   "shows": "LOW tier at night",
+   "source": "downtown-street-low-night.png"
+  },
+  {
+   "pair": 17,
+   "shows": "MINIMAL tier",
+   "source": "downtown-corner-minimal-day.png"
+  },
+  {
+   "pair": 18,
+   "shows": "office tower",
+   "source": "tower-real-street-high-day.png"
+  },
+  {
+   "pair": 19,
+   "shows": "apartment block, mid distance",
+   "source": "apartment-real-street-high-day.png"
+  },
+  {
+   "pair": 20,
+   "shows": "strip centre at night",
+   "source": "strip-centre-real-street-high-night.png"
+  },
+  {
+   "pair": 21,
+   "shows": "warehouse",
+   "source": "warehouse-real-street-high-day.png"
+  },
+  {
+   "pair": 22,
+   "shows": "zoom: towers seen from the side (their side faces)",
+   "source": "downtown-detail-high-day.png crop"
+  },
+  {
+   "pair": 23,
+   "shows": "zoom: a glass tower and its side face",
+   "source": "downtown-corner-high-day.png crop"
+  },
+  {
+   "pair": 24,
+   "shows": "zoom: an office tower at night",
+   "source": "downtown-street-high-night.png crop"
+  },
+  {
+   "pair": 25,
+   "shows": "zoom: an office tower by day",
+   "source": "downtown-street-high-day.png crop"
+  }
+ ]
+}
