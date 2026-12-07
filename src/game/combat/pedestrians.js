@@ -1274,6 +1274,18 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   }
 
   return {
+    /**
+     * R7-7b-2: the chase camera must not sit inside a pedestrian. Called once a frame after the camera moves, it hides the rig
+     * (and cap) of anyone whose body the camera stands in, and shows them again when it leaves. Cheap: near rigs only.
+     */
+    keepCameraClear(point, radius = 0.95) {
+      for (const actor of visible) {
+        if (!actor.character) continue;
+        const at = actor.root.position;
+        const inside = actor.near && Math.hypot(at.x - point.x, at.z - point.z) < radius && point.y > at.y - 0.1 && point.y < at.y + 2.2;
+        if (inside) { actor.character.root.visible = false; if (actor.cap) actor.cap.visible = false; }
+      }
+    },
     replayPeople(visit) {
       for (const actor of visible) {
         if (!actor.expired && actor.root.visible) visit(actor.id, actor.generation, actor.root, actor.color, actor.skin,

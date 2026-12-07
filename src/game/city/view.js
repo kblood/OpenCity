@@ -194,7 +194,8 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, fa
       } else masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop, district) });
     }
     if (!block.plaza) {
-      for (const { x: tx, z: tz, s = 1, crown = '#4d724d' } of block.trees) {
+      for (const { x: tx, z: tz, s = 1, crown = '#4d724d', kit } of block.trees) {
+        if (kit && city.assetTrees) continue;   // R7-7b-2: drawn as real tree models by game/city/street-trees.js
         // R7-7b: a street tree carries its scale and crown colour (`s` is 1 for the legacy trees, so they draw as before).
         masses.push(box(tx, curb + 1.32 * s, tz, 0.29 * s, 2.64 * s, 0.29 * s, '#6d5943'));
         crowns.push(box(tx, curb + 3.2 * s, tz, 3.5 * s, 3.4 * s, 3.3 * s, crown));
@@ -333,19 +334,20 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   // single-draw batches, hidden by id when the post snaps, so a smashed lamp leaves its batches cleanly and its light goes out.
   const poles = [], heads = [], bulbs = [], pools = [];
   const lampBulbs = new Map();
-  for (const { id, x, z, axis, bulb } of streetProps(city).lamps) {
+  for (const { id, x, z, axis, flip: f = 1 } of streetProps(city).lamps) {
     const along = axis === 'x';
     poles.push({ id, ...box(x, 2.75, z, 0.15, 5.5, 0.15, '#ffffff') });
-    heads.push({ id, ...(along ? box(x - 0.52, 5.45, z, 1.18, 0.15, 0.32, '#ffffff') : box(x, 5.45, z - 0.52, 0.32, 0.15, 1.18, '#ffffff')) });
-    const lamp = { id, ...(along ? box(x - 1, 5.34, z, 0.43, 0.08, 0.26, '#ffffff') : box(x, 5.34, z - 1, 0.26, 0.08, 0.43, '#ffffff')) };
+    heads.push({ id, ...(along ? box(x - f * 0.52, 5.45, z, 1.18, 0.15, 0.32, '#ffffff') : box(x, 5.45, z - f * 0.52, 0.32, 0.15, 1.18, '#ffffff')) });
+    const lamp = { id, ...(along ? box(x - f, 5.34, z, 0.43, 0.08, 0.26, '#ffffff') : box(x, 5.34, z - f, 0.26, 0.08, 0.43, '#ffffff')) };
     bulbs.push(lamp);
     lampBulbs.set(id, lamp);
     if (city.real) {
-      // R7-7b: the real lamp stands on the sidewalk with its arm over the road. One pool lies on the asphalt under the arm, a second
-      // (the same decal, id `~s`) on the sidewalk at kerb height, so the light reads on both on every tier without a dynamic light.
-      const [rw, rd] = [15, 17], dx = along ? -3 : 0, dz = along ? 0 : -3;
+      // R7-7b: the real lamp stands on the sidewalk with its arm over the road (`f` -1 on the far kerb: the arm and pools mirror).
+      // One pool lies on the asphalt under the arm, a second (the same decal, id `~s`) along the sidewalk at kerb height, a long
+      // strip so the pools of poles 30 m apart meet and the pavement reads lit; no dynamic light on the cheap tiers.
+      const [rw, rd] = [15, 17], dx = along ? -3 * f : 0, dz = along ? 0 : -3 * f;
       pools.push({ id, ...(along ? plane(x + dx, 0.011, z, rw, rd, '#ffffff') : plane(x, 0.011, z + dz, rd, rw, '#ffffff')) });
-      pools.push({ id: `${id}~s`, ...(along ? plane(x - 0.6, city.grid.curb + 0.012, z, 9, 14, '#ffffff') : plane(x, city.grid.curb + 0.012, z - 0.6, 14, 9, '#ffffff')) });
+      pools.push({ id: `${id}~s`, ...(along ? plane(x - 0.6 * f, city.grid.curb + 0.012, z, 9, 26, '#ffffff') : plane(x, city.grid.curb + 0.012, z - 0.6 * f, 26, 9, '#ffffff')) });
     } else pools.push({ id, ...(along ? plane(x - 2.5, 0.011, z, 10, 13, '#ffffff') : plane(x, 0.011, z - 2.5, 13, 10, '#ffffff')) });
   }
   const glow = new Uint8Array(32 * 32 * 4);

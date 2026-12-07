@@ -5,6 +5,7 @@ import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
+import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
@@ -148,7 +149,13 @@ async function start() {
   scene.add(sun, sun.target);
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
+  // R7-7b-2: the real city's street trees are tree models (game/city/street-trees.js); ?trees=blocks keeps the old box crowns.
+  city.assetTrees = real && realWorld && params.get('trees') !== 'blocks';
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  const streetTrees = city.assetTrees
+    ? await createStreetTrees({ scene, city, renderer, tier: QUALITY_NAMES[startLevel], url: new URL('tree-assets/', document.baseURI).href, signal: events.signal })
+    : null;
+  if (streetTrees) streetTrees.setQuality(QUALITY_NAMES[startLevel], QUALITY[QUALITY_NAMES[startLevel]]);
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -259,6 +266,7 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
+    streetTrees?.setQuality(tier, settings, x, z);
     camera.far = settings.distance + 9;
     scene.fog.near = settings.distance * 0.46;
     scene.fog.far = settings.distance;
@@ -426,6 +434,9 @@ async function start() {
     timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
     cityView.setWeather(timeWeather);
+    streetTrees?.setWeather(timeWeather);
+    streetTrees?.update(position.x, position.z);
+    combat.pedestrians.keepCameraClear(camera.position);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
@@ -666,6 +677,7 @@ async function start() {
   }
 
   function dispose() {
+    streetTrees?.dispose();
     stopClock();
     captureViewer?.dispose();
     for (const unsubscribe of captureSubscriptions) unsubscribe();

@@ -76,14 +76,15 @@ try {
     };
     const snap = async (spotName, name) => {
       await delay(600);
+      const fps = await page.evaluate(() => new Promise(done => { let n = 0; const t0 = performance.now(); const tick = () => { n++; const t = performance.now() - t0; if (t > 1000) done(+(n / (t / 1000)).toFixed(1)); else requestAnimationFrame(tick); }; requestAnimationFrame(tick); }));
       const state = await page.evaluate(() => {
         const { calls, triangles, quality } = window.__opencity.getState();
         return { calls, triangles, quality, player: window.__opencity.player.getPose()?.position ?? null };
       });
       const file = `${tier.toLowerCase()}-${night ? 'night' : 'day'}-${spotName}-${name}.png`;
       await page.screenshot({ path: resolve(out, file) });
-      run.shots.push({ spot: spotName, name, file, ...state });
-      console.log(tier, hour, spotName, name, JSON.stringify({ calls: state.calls, at: state.player?.map(v => +v.toFixed(1)) }));
+      run.shots.push({ spot: spotName, name, file, fps, ...state });
+      console.log(tier, hour, spotName, name, JSON.stringify({ fps, calls: state.calls, at: state.player?.map(v => +v.toFixed(1)) }));
     };
     await go(spots.downtown);
     await page.click('#capture');
@@ -102,9 +103,6 @@ try {
     await snap('downtown', 'walk');
     // the minimap: the HUD map, then the full map
     await snap('downtown', 'hud-map');
-    await page.keyboard.press('KeyM'); await delay(1200);
-    await snap('downtown', 'map-open');
-    await page.keyboard.press('KeyM'); await delay(600);
     if (!night) {
       // the quay, the sea: walk off the quay edge into the water
       await go(spots.quay);
@@ -126,17 +124,17 @@ try {
       await snap('animals', 'suburb');
       run.notes.animals = await page.evaluate(() => JSON.parse(JSON.stringify(window.__opencity.animals?.() ?? null))).catch(() => null);
     } else {
-      await go(spots.suburb);
-      await snap('suburb', 'start');
-      await hold(['KeyW'], 3500);
-      await snap('suburb', 'walk');
-      await go(spots.midrise);
-      await snap('midrise', 'start');
-      await hold(['KeyW'], 3000);
-      await snap('midrise', 'walk');
       await go(spots.quay);
       await snap('quay', 'night');
     }
+    await go(spots.suburb);
+    await snap('suburb', 'start');
+    await hold(['KeyW'], 3500);
+    await snap('suburb', 'walk');
+    await go(spots.midrise);
+    await snap('midrise', 'start');
+    await hold(['KeyW'], 3000);
+    await snap('midrise', 'walk');
     // wanted and chased: commit a crime, run on real keys while the patrols come
     await go(spots.downtown);
     await page.evaluate(() => window.__opencityTest.moneyFixture.wanted(2));
@@ -147,6 +145,12 @@ try {
     await hold(['ShiftLeft', 'KeyW'], 4000);
     await snap('downtown', 'chase-units');
     run.notes.wanted = await page.evaluate(() => window.__opencityTest.wanted());
+    // the full-screen map: Escape opens the pause menu, which holds the map
+    await page.evaluate(() => window.__opencityTest.moneyFixture.wanted(0));
+    await go(spots.downtown);
+    await page.keyboard.press('Escape'); await delay(1500);
+    run.notes.mapOpen = await page.evaluate(() => Boolean(document.querySelector('dialog[open]')));
+    await snap('downtown', 'map-open');
     await page.evaluate(() => window.__opencityTest.moneyFixture.wanted(0));
     if (run.errors.length) console.warn(tier, hour, run.errors.slice(0, 5));
     report.runs.push(run);
