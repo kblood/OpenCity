@@ -222,11 +222,13 @@ export function regionContent(macro, world, exclude, { seed = 1704, ground = () 
     const bridge = road.class === 'causeway';
     // A causeway crosses the water on an embankment: draw its deck, so its lights stand on something.
     if (bridge) {
-      const deck = deckAlong(road.line, { y0: SEA_LEVEL - 1.5, y1: SEA_LEVEL + 4, keep: (x, z) => outside(x, z) && world.wet(x, z), seed });
+      const deck = deckAlong(road.line, {
+        y0: SEA_LEVEL - 1.5, y1: SEA_LEVEL + 3, width: 22, color: '#77736a', keep: (x, z) => outside(x, z) && world.wet(x, z), seed,
+      });
       masses.push(...deck.filter(m => outside(m.x, m.z)));
     }
     lightsAlong(road.line, { spacing: road.class === 'arterial' ? 38 : 48, offset: road.class === 'arterial' ? 11 : 15, height: 9,
-      blocked: (x, z) => !outside(x, z) || (!bridge && world.wet(x, z)), ground: (x, z) => Math.max(SEA_LEVEL + 4, ground(x, z)), out: lights });
+      blocked: (x, z) => !outside(x, z) || (!bridge && world.wet(x, z)), ground: (x, z) => Math.max(SEA_LEVEL + 3, ground(x, z)), out: lights });
   }
   return { masses, lights };
 }
@@ -258,6 +260,16 @@ export function nearSeaOf(city, band = 300) {
   return { rect: [x0, z0, x1, z1], band };
 }
 
+/**
+ * The ring's floor under the game's own sea: deep, so the water shader (which reads the depth behind it) draws open sea
+ * there, as it did over nothing before the far field; the far sea fades in over its last band (runtime nearSea).
+ */
+export function deepUnderNearSea(ground, world, nearSea, depth = -40) {
+  if (!nearSea) return ground;
+  const [x0, z0, x1, z1] = nearSea.rect;
+  return (x, z) => (x >= x0 && x <= x1 && z >= z0 && z <= z1 && world.wet(x, z) ? depth : ground(x, z));
+}
+
 // --- the game's far field ----------------------------------------------------------------------------------------------
 
 /**
@@ -282,7 +294,7 @@ export function createCityFarField({ scene, city, facades, tier = 'HIGH', search
       const region = regionContent(macro, world, [-edge - 40, -edge - 40, edge + 40, edge + 40], { ground: drawnGround(ground, inner) });
       masses.push(...region.masses);
       lights.push(...region.lights);
-      terrain = horizonTerrain(world, ground, { inner });
+      terrain = horizonTerrain(world, deepUnderNearSea(ground, world, nearSeaOf(city)), { inner });
     } catch (error) {
       console.warn('far field: macro layout unavailable, city masses only', error);
     }
