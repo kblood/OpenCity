@@ -88,25 +88,32 @@ try {
     await wait(() => document.pointerLockElement, 10_000);
     await page.mouse.move(width / 2, height / 2);
 
-    const soon = await page.evaluate(ids => { const t = window.__opencityTest.transit; let best = null; for (const id of ids) { const n = t.core.arrivals(id, 1)[0]; if (n && (!best || n.eta < best.eta)) best = { id, eta: n.eta }; } return best; }, midStops);
-    run.stop = soon?.id ?? null;
-    if (!soon) { run.errors.push('no bus stop with a bus due'); report.runs.push(run); await context.close(); continue; }
-    await page.evaluate(id => window.__opencityTest.transit.goToStop(id), soon.id);
-    let arriving = false, boardable = false;
-    for (let i = 0; i < 200 && !boardable; i++) {
-      boardable = Boolean(await page.evaluate(() => window.__opencityTest.transit.boardable()));
-      if (boardable) break;
-      // the chase camera as the bus comes in (once, when it is 25-60 m off)
-      if (!arriving) {
-        const v = await view();
-        const p = await page.evaluate(() => window.__opencity.player.getPose().position);
-        const d = v.pose ? Math.hypot(v.pose.x - p[0], v.pose.z - p[2]) : Infinity;
-        if (d < 60 && d > 25) { arriving = true; await snap('0-arriving', 0); continue; }
+    // the stop whose bus is due soonest; a bus held up in traffic for 150 s sends the player to the next soonest stop
+    run.tried = [];
+    let soon = null, arriving = false, boardable = false;
+    for (let attempt = 0; attempt < 3 && !boardable; attempt++) {
+      soon = await page.evaluate((ids, skip) => { const t = window.__opencityTest.transit; let best = null; for (const id of ids) { if (skip.includes(id)) continue; const n = t.core.arrivals(id, 1)[0]; if (n && (!best || n.eta < best.eta)) best = { id, eta: n.eta }; } return best; }, midStops, run.tried.map(x => x.id));
+      if (!soon) break;
+      run.tried.push({ id: soon.id, eta: Math.round(soon.eta) });
+      await page.evaluate(id => window.__opencityTest.transit.goToStop(id), soon.id);
+      for (let i = 0; i < 150 && !boardable; i++) {
+        boardable = Boolean(await page.evaluate(() => window.__opencityTest.transit.boardable()));
+        if (boardable) break;
+        // the chase camera as the bus comes in (once, when it is 25-60 m off)
+        if (!arriving) {
+          const v = await view();
+          const p = await page.evaluate(() => window.__opencity.player.getPose().position);
+          const d = v.pose ? Math.hypot(v.pose.x - p[0], v.pose.z - p[2]) : Infinity;
+          if (d < 60 && d > 25) { arriving = true; await snap('0-arriving', 0); continue; }
+        }
+        await delay(1000);
       }
-      await delay(1000);
+      if (!boardable) arriving = false;
     }
+    run.stop = soon?.id ?? null;
+    if (!soon && !run.tried.length) { run.errors.push('no bus stop with a bus due'); report.runs.push(run); await context.close(); continue; }
     run.boardable = boardable;
-    if (!boardable) { run.errors.push(`no bus came to ${soon.id}`); report.runs.push(run); await context.close(); continue; }
+    if (!boardable) { run.errors.push(`no bus came to ${run.tried.map(x => x.id).join(', ')}`); report.runs.push(run); await context.close(); continue; }
     await delay(1200); // the doors finish opening
     const first = await snap('1-stop-chase');
     run.fleet = { triangles: first.triangles, signRows: first.signRows, sign: first.pose?.sign ?? null };
