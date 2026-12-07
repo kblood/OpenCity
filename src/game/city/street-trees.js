@@ -18,8 +18,8 @@ export const TREE_MODELS = Object.freeze({
 export const TREE_TIERS = Object.freeze({
   HIGH: { near: 64, shadows: true, atlas: { sprites: 12, spriteSize: 64 } },
   MEDIUM: { near: 44, shadows: true, atlas: { sprites: 10, spriteSize: 56 } },
-  LOW: { near: 28, shadows: false, atlas: { sprites: 8, spriteSize: 48 } },
-  MINIMAL: { near: 14, shadows: false, atlas: { sprites: 8, spriteSize: 40 } },
+  LOW: { near: 28, shadows: false, fat: 2, atlas: { sprites: 8, spriteSize: 56 } },
+  MINIMAL: { near: 14, shadows: false, fat: 2.3, atlas: { sprites: 8, spriteSize: 56 } },
 });
 const NIGHT_LIFT = 0.16;
 
@@ -30,6 +30,19 @@ const NIGHT_LIFT = 0.16;
 export function pruneTree(geometry, { cut, foliage }) {
   const position = geometry.attributes.position, source = geometry.index.array, kept = [];
   const y = i => position.getY(i);
+  if (foliage) {
+    // Leaves are quads of two consecutive triangles: keep or drop both together so the pairing survives (the impostor bake relies on it).
+    for (let i = 0; i + 5 < source.length; i += 6) {
+      let cy = 0;
+      for (let k = 0; k < 6; k++) cy += y(source[i + k]);
+      if (cy / 6 >= cut) for (let k = 0; k < 6; k++) kept.push(source[i + k]);
+    }
+    const out = geometry.clone();
+    out.setIndex(kept);
+    out.computeBoundingBox();
+    out.computeBoundingSphere();
+    return out;
+  }
   for (let i = 0; i < source.length; i += 3) {
     const [a, b, c] = [source[i], source[i + 1], source[i + 2]];
     const cy = (y(a) + y(b) + y(c)) / 3;
@@ -45,6 +58,25 @@ export function pruneTree(geometry, { cut, foliage }) {
   out.computeBoundingBox();
   out.computeBoundingSphere();
   return out;
+}
+
+/**
+ * A denser foliage card set for the impostor bake: every leaf quad (two consecutive triangles) is scaled about its own centre, so the
+ * crown is photographed with more coverage. One orthographic view of a real crown sees gaps that the many layers of the near mesh hide, and
+ * a far tree whose coverage averages below the alpha clamp reads as bare twigs.
+ */
+export function fattenFoliage(geometry, factor = 1.8) {
+  const flat = geometry.toNonIndexed(), position = flat.attributes.position;
+  for (let t = 0; t + 5 < position.count; t += 6) {
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < 6; i++) { cx += position.getX(t + i); cy += position.getY(t + i); cz += position.getZ(t + i); }
+    cx /= 6; cy /= 6; cz /= 6;
+    for (let i = 0; i < 6; i++) position.setXYZ(t + i, cx + (position.getX(t + i) - cx) * factor, cy + (position.getY(t + i) - cy) * factor, cz + (position.getZ(t + i) - cz) * factor);
+  }
+  position.needsUpdate = true;
+  flat.computeBoundingBox();
+  flat.computeBoundingSphere();
+  return flat;
 }
 
 /** The trees of the city that this system draws: those a block marks `kit`, with their model, size and tint. */
@@ -87,12 +119,12 @@ export async function createStreetTrees({ scene, city, renderer, tier = 'MEDIUM'
   const bakeAll = () => {
     for (const [species, parts] of models) {
       const root = new THREE.Group(), holder = new THREE.Group();
-      for (const { geometry, material } of parts) root.add(new THREE.Mesh(geometry, material));
+      for (const { foliage, geometry, material } of parts) root.add(new THREE.Mesh(foliage ? fattenFoliage(geometry, settings.fat ?? 1.8) : geometry, material));
       root.scale.setScalar(meanScale);
       holder.add(root);
       const bake = bakeOctahedral(renderer, holder, { ...settings.atlas, name: `street ${species}`,
         classify: material => (material.alphaTest > 0 ? PART.LAMP : PART.PLAIN) });
-      impostors.set(species, { bake, batch: createOctahedralImpostors({ scene: group, bake, capacity: trees.length + 8, name: `Far street ${species}` }) });
+      impostors.set(species, { bake, batch: createOctahedralImpostors({ scene: group, bake, capacity: trees.length + 8, name: `Far street ${species}`, material: { alphaClamp: 0.25 } }) });
     }
   };
   bakeAll();

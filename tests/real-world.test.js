@@ -170,8 +170,8 @@ test('street-tree pruning: foliage and side branches below the crown base go, th
     return g;
   };
   const tri = (x, y, z) => [[x, y, z], [x + 0.1, y, z], [x, y + 0.1, z]];
-  const foliage = pruneTree(make([tri(0, 3, 0), tri(0, 7, 0)]), { cut: 5.9, foliage: true });
-  assert.equal(foliage.index.count / 3, 1, 'only the foliage above the cut stays');
+  const foliage = pruneTree(make([tri(0, 3, 0), tri(0.2, 3, 0), tri(0, 7, 0), tri(0.2, 7, 0)]), { cut: 5.9, foliage: true });
+  assert.equal(foliage.index.count / 3, 2, 'only the leaf quads above the cut stay');
   const bark = pruneTree(make([tri(0.1, 1, 0), tri(3, 4, 0), tri(0.2, 4, 0), tri(3, 8, 0)]), { cut: 5.9, foliage: false });
   assert.equal(bark.index.count / 3, 3, 'a side branch below the cut goes, the trunk and the upper branches stay');
 });
