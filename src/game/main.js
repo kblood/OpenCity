@@ -6,6 +6,7 @@ import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
 import { applyFarFog, createCityFarField, createNearCull } from './city/far-field.js';
+import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
@@ -150,7 +151,13 @@ async function start() {
   scene.add(sun, sun.target);
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
+  // R7-7b-2: the real city's street trees are tree models (game/city/street-trees.js); ?trees=blocks keeps the old box crowns.
+  city.assetTrees = real && realWorld && params.get('trees') !== 'blocks';
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  const streetTrees = city.assetTrees
+    ? await createStreetTrees({ scene, city, renderer, tier: QUALITY_NAMES[startLevel], url: new URL('tree-assets/', document.baseURI).href, signal: events.signal })
+    : null;
+  if (streetTrees) streetTrees.setQuality(QUALITY_NAMES[startLevel], QUALITY[QUALITY_NAMES[startLevel]]);
   // R4-1: the skyline to the horizon (null with ?farField=off); it fills in the background and is warmed with the city.
   const farField = createCityFarField({ scene, city, facades: cityView.facades, tier: QUALITY_NAMES[startLevel] });
   // Business, economy and activity markers relied on the old far plane (the near distance + 9 m) to cull them; they join
@@ -268,6 +275,7 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
+    streetTrees?.setQuality(tier, settings, x, z);
     if (farField) {
       farField.setTier(tier);
       camera.far = farField.settings.far;
@@ -444,6 +452,9 @@ async function start() {
     else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
     cityView.setWeather(timeWeather);
+    streetTrees?.setWeather(timeWeather);
+    streetTrees?.update(position.x, position.z);
+    combat.pedestrians.keepCameraClear(camera.position);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
     if (farField) {
       if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
@@ -691,6 +702,7 @@ async function start() {
   }
 
   function dispose() {
+    streetTrees?.dispose();
     stopClock();
     captureViewer?.dispose();
     for (const unsubscribe of captureSubscriptions) unsubscribe();

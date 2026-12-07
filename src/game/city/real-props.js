@@ -32,13 +32,19 @@ export function realStreetProps(city) {
     if (length < 30) continue;
     const info = analyseSection(link.class), kerb = info.kerbToKerb / 2;
     const from = link.standStart + 8, to = length - link.standEnd - 8;
-    const spacing = link.class === 'arterial' ? 34 : 42;
+    // R7-7b-2: real street-light spacing is 25 to 35 m: both kerbs of an arterial or a downtown street, staggered half a step, and
+    // one kerb (alternating by street) of the quieter ones. A pole on the far kerb faces the other way (`flip`).
+    const spacing = link.class === 'arterial' ? 32 : link.class === 'downtown' ? 28 : 33;
+    const both = link.class === 'arterial' || link.class === 'downtown';
     const point = (d, offset) => [a[0] + dir[0] * d + (alongX ? 0 : offset), a[1] + dir[1] * d + (alongX ? offset : 0)];
-    // Street lights: on the south kerb of an east-west street and the east kerb of a north-south one, the arm reaching over the road.
-    for (let d = from; d <= to; d += spacing) {
-      const [x, z] = point(d, kerb + 0.6);
-      const prop = push('lamp', x, z, alongX ? Math.PI : -Math.PI / 2);
-      lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', bulb: alongX ? [x, 5.34, z - 1] : [x - 1, 5.34, z] });
+    const sides = both ? [1, -1] : [hash(a[0], a[1], link.id.length) % 2 ? 1 : -1];
+    for (const side of sides) {
+      for (let d = from + (side < 0 ? spacing / 2 : 0); d <= to; d += spacing) {
+        const [x, z] = point(d, side * (kerb + 0.6));
+        const flip = side > 0 ? 1 : -1;   // +1: the arm reaches toward -x / -z (the original), -1 toward +x / +z
+        const prop = push('lamp', x, z, (alongX ? Math.PI : -Math.PI / 2) + (flip < 0 ? Math.PI : 0));
+        lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
+      }
     }
     // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks.
     const facing = alongX ? 0 : Math.PI / 2;

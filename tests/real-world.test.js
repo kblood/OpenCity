@@ -81,12 +81,21 @@ test('street trees: real spacing, only on slab, clear of lamps and buildings', (
   const slabs = city.blocks.flatMap(b => b.islandPieces ?? []);
   const lamps = city.blocks.length && trees.slice(0, 400);
   for (const t of lamps) assert.ok(slabs.some(r => inside(r, t.x, t.z)), 'tree on slab');
-  for (const t of trees) assert.ok(t.s >= 1.9 && t.s <= 2.6 && /^#/.test(t.crown));
+  for (const t of trees) assert.ok(t.s >= 1.87 && t.s <= 2.4 && /^#/.test(t.crown));
+  const kit = trees.filter(t => t.kit);
+  assert.ok(kit.length > 1500, 'the street trees are model trees');
+  assert.ok(kit.every(t => ['oak', 'conifer'].includes(t.species) && t.trunk >= 0.2 && t.trunk <= 0.35 && t.trunkH >= 3 && t.s * 4.5 >= 8.4), 'limbed up: 3 m clear, a 20 to 35 cm trunk, 8.4 m or taller');
+  assert.ok(kit.filter(t => t.species === 'conifer').length > 20 && kit.filter(t => t.species === 'oak').length > kit.length / 2, 'species variety');
+  // real spacing: along a street a tree stands 8 to 12 m (a little over, for a skipped spot) from the next one
+  const ordered = kit.slice().sort((a, b) => a.x - b.x || a.z - b.z);
+  let near = 0;
+  for (const t of ordered) { let best = Infinity; for (const u of ordered) if (u !== t && Math.abs(u.x - t.x) < 14 && Math.abs(u.z - t.z) < 14) best = Math.min(best, Math.hypot(u.x - t.x, u.z - t.z)); if (best < 7) near++; }
+  assert.ok(near / kit.length < 0.03, `${near} trees closer than 7 m to a neighbour`);
   const cell = new Map();
   for (const t of trees) { const k = `${Math.floor(t.x / 6)},${Math.floor(t.z / 6)}`; cell.set(k, (cell.get(k) ?? 0) + 1); }
   assert.ok(Math.max(...cell.values()) <= 6, 'no clump of trees');
   const layout = cityCollisionLayout(city);
-  assert.ok(layout.chunks.some(c => c.buildings.some(b => b.size[1] > 4 && b.size[0] < 1)), 'trunk colliders scale with the tree');
+  assert.ok(layout.chunks.some(c => c.buildings.some(b => b.size[1] >= 3 && b.size[0] <= 0.35)), 'trunk colliders scale with the tree');
 });
 
 test('police: three stations and two rescue depots, built, fronting a street, with a road point', () => {
@@ -148,4 +157,21 @@ test('?realWorld=off keeps the R7-5 real city bootable: no stations, and the eme
   const city = generateRealCity({ world: false });
   assert.equal(city.policeStations, undefined);
   assert.doesNotThrow(() => emergencySites(city));
+});
+
+test('street-tree pruning: foliage and side branches below the crown base go, the trunk and the crown stay', async () => {
+  const THREE = await import('three');
+  const { pruneTree } = await import('../src/game/city/street-trees.js');
+  const make = triangles => {
+    const g = new THREE.BufferGeometry(), p = [], i = [];
+    triangles.forEach((t, n) => { p.push(...t.flat()); i.push(n * 3, n * 3 + 1, n * 3 + 2); });
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setIndex(i);
+    return g;
+  };
+  const tri = (x, y, z) => [[x, y, z], [x + 0.1, y, z], [x, y + 0.1, z]];
+  const foliage = pruneTree(make([tri(0, 3, 0), tri(0, 7, 0)]), { cut: 5.9, foliage: true });
+  assert.equal(foliage.index.count / 3, 1, 'only the foliage above the cut stays');
+  const bark = pruneTree(make([tri(0.1, 1, 0), tri(3, 4, 0), tri(0.2, 4, 0), tri(3, 8, 0)]), { cut: 5.9, foliage: false });
+  assert.equal(bark.index.count / 3, 3, 'a side branch below the cut goes, the trunk and the upper branches stay');
 });
