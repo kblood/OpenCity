@@ -923,7 +923,13 @@ async function start() {
     await bootStage('host', () => host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier }));
     await timeWeather.attachHost(host);
     // The facade program links in the background (plain stand-ins draw meanwhile): it was the first frame's longest wait.
-    facadesLinked = deferFacadePrograms(renderer, scene, camera);
+    // `?facadeLink=early|late|off` (test pages) picks when it starts, for boot A/B runs; `off` links it with the scene.
+    // `late` (the default) swaps the stand-ins in now and starts the link after the first frames: started here, the link
+    // filled the driver's compile threads and the warm-ups below waited behind it.
+    const facadeLink = test ? params.get('facadeLink') ?? 'late' : 'late';
+    let startFacadeLink;
+    const facadeStart = facadeLink === 'late' ? new Promise(resolve => { startFacadeLink = resolve; }) : undefined;
+    if (facadeLink !== 'off') facadesLinked = deferFacadePrograms(renderer, scene, camera, facadeStart);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
     await bootStage('water prewarm', () => water?.prewarm());
@@ -1130,6 +1136,7 @@ async function start() {
       const check = () => (events.signal.aborted || renders > 2 || performance.now() - since > 5000 ? resolve() : requestAnimationFrame(check));
       requestAnimationFrame(check);
     }).then(() => {
+      startFacadeLink?.();
       if (events.signal.aborted) return;
       vehicles.releaseBakes?.();
       combat.pedestrians.releaseBakes?.();

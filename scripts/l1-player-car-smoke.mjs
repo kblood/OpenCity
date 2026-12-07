@@ -32,7 +32,7 @@ let server, browser, page;
 const wait = (fn, timeout = 15000, ...args) => page.waitForFunction(fn, { timeout, polling: 50 }, ...args);
 
 async function start(tier) {
-  const params = new URLSearchParams({ test: '1', seed: '1704', quality: tier });
+  const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704', quality: tier });
   if (arg('world')) params.set('world', arg('world'));
   page = await freshPage(browser, page);
   page.on('pageerror', error => report.errors.push(`${tier} pageerror ${error.stack || error.message}`));
