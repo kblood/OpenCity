@@ -2,6 +2,47 @@
 
 Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
 
+## iter14 (GameSystems 56c39b8)
+
+The body-side and rear points from blind review 13. The front end and the headlamps come next, in iter15.
+- C pillar: the roof fillet now fades evenly down the pillar. It used to end within 25 cm at the pillar top, a
+  saddle that showed as a highlight loop at the upper corner of the backlight.
+- Deck corners: the deck edge rolls over 4 mm, like the hood, where it used to roll over 2 cm. The bullseyes over the
+  tail lamps are down to a few faint rings at the corner.
+- Shoulder: a crisp 2.5 mm step, blended over 9 cm, on the shoulder line from behind the headlamp to ahead of the
+  tail lamp.
+- Lower crease: it rises 17 cm along the doors, from 34.5 to 51.5 cm, with a 1.6 cm step.
+- Side glass: the quarter glass is a long dart. Its lower edge runs in one straight line to a point under the roof
+  rail, 20 cm further back. The rounded quarter glass under the arched roof echoed the 2001-05 Audi A4 sedan.
+- Rear face: 9.5 cm of plan crown (it was 7.5 cm). The bumper's lower break runs level across the face (it was a V
+  crease), and the lower bumper tucks in 4-5 cm under it.
+
+Rendered and sized as iter10, plus a C-pillar close-up and its zebra.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter14/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter14/p1_sedan_front34.jpg), [`rear34`](iter14/p1_sedan_rear34.jpg), [`low34`](iter14/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter14/p1_sedan_side.jpg), [`front`](iter14/p1_sedan_front.jpg), [`rear`](iter14/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter14/p1_sedan_nose.jpg), [`tail`](iter14/p1_sedan_tail.jpg), [`cpillar`](iter14/p1_sedan_cpillar.jpg), [`headlamp`](iter14/p1_sedan_headlamp.jpg), [`taillamp`](iter14/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter14/p1_sedan_open34_open.jpg), [`openrear_open`](iter14/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter14/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter14/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter14/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter14/p1_sedan_zebra_tail.jpg), [`zebra_cpillar`](iter14/p1_sedan_zebra_cpillar.jpg) |
+
+Runtime export: second UV set (UV1) against M1-E's contract (overlap under 2%, coverage at least 0.30).
+
+| LOD | Triangles | UV1 overlap | UV1 coverage |
+|---|---|---|---|
+| 0 | 207,336 | 0.09% | 0.375 |
+| 1 | 58,193 | 0.06% | 0.38 |
+| 2 | 8,881 | 0.01% | 0.515 |
+
+Still open, for the next round:
+- the front end (iter15): a new face, a leaning fascia with swept corners, and the headlamp build;
+- a few faint rings at the deck corners, and diagonal creases running down to the rear bumper's lower corners;
+- the pinch at the A-pillar base;
+- the small kink where the tail lamp bars meet at the lid shut line;
+- the faceted greenhouse.
+
 ## iter13 (GameSystems 6763429)
 
 Four of the five points left open after iter12:
@@ -108,19 +149,22 @@ and the three failure references (boxy, pillowy, cab-on-body). Scores are chase 
 | 9 | 6 / 4 | believable modern sedan at distance; blunt nose, outlined headlamps, flat rear face |
 | 10 (iter10) | 5 / 3 | greenhouse and rear lamps work; bulbous nose, decal headlamps, slab door sides |
 | 11 (iter11) | 6 / 4 | a believable 2000s sedan at chase distance; blunt vertical nose, slab doors, faceted greenhouse, toy lamps |
+| 13 (iter13) | 6 / 4 | a clean silhouette with an early-2000s face and soft flanks without feature lines |
 
-The scores have held at 5-6 / 3-4 since round 1, while the named problems moved from the whole car to the ends. In
-round 11 the reviewer found no cab-on-body (failure C: no; the A-pillar flows into the fender and the sail into the
-deck), the proportions on target (wheelbase 0.58 of the length, overhangs about 0.95 and 1.0 m), no part copying a
-specific car, and the boxy and pillowy failures partly present. The open problems, most damaging first:
+iter12 had no blind review; round 13 reviewed iter13. The scores have held at 5-6 / 3-4 since round 1, while the named
+problems moved from the whole car to the ends. In round 13 the reviewer found no cab-on-body (failure C: no; the
+C-pillar sail flows into the quarter and the deck), the length, wheelbase, overhangs and greenhouse-to-body ratio in
+class, and the boxy and pillowy failures partly present. No part copied a specific car, but the side glass, roof and
+deck echoed the 2001-05 Audi A4 sedan. The open problems, most damaging first:
 
-1. The front end: blunt, tall and near vertical, with about 35 cm of painted bumper between the lamps and the intake.
-2. The body side: single-curvature doors, no crisp shoulder in the renders, a flat dark band on the lower doors.
-3. The rear face: a tall flat panel over a bulbous bumper.
-4. The headlamps: a flat black back plate with no reflector bowls or bezel layers, a DRL that crosses a reflection
-   as a "+", streaks suggesting a fold at the top of the lens, and grille stubs showing inside the inner end.
-5. Inflated front bumper corners with black blobs below them.
-6. Faceting on the pillars and roof rail, and a pinch where the fender meets the A-pillar base.
+1. The front end: a flat vertical fascia with pill-shaped lamps under the hood lip, and a slatted rectangular intake.
+2. The headlamps: no outer lens with thickness, an unstepped black bezel, and DRL and indicator strips like stickers.
+3. No feature lines on the sides: no shoulder line and no real lower crease.
+4. Surface quality: bullseyes at the deck corners, visible even in the paint, and an S-curl in the C-pillar sail.
+5. The cab sits far back behind a long hood, with a beak-like nose.
+6. The rear face: flat in plan, with a V crease across the bumper and a flat black valance.
+
+iter14 answers 3, 4 and 6; iter15 takes on 1 and 2.
 
 ## Human look check
 

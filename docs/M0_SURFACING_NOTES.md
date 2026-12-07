@@ -167,8 +167,8 @@ export (9780d4e) with their own `analyseUV1` and the crash classes unchanged.
 
 | Gate | State |
 |---|---|
-| Zebra continuity renders | every round, on the farm; current set in [`evidence/m0/iter13/`](evidence/m0/README.md) |
-| Blind review by a fresh agent (class knowledge; the three failure references: boxy, pillowy, cab-on-body) | 11 rounds; see the evidence README for the latest scores and open problems |
+| Zebra continuity renders | every round, on the farm; current set in [`evidence/m0/iter14/`](evidence/m0/README.md) |
+| Blind review by a fresh agent (class knowledge; the three failure references: boxy, pillowy, cab-on-body) | 12 rounds, the latest on iter13; see the evidence README for the latest scores and open problems |
 | Human look check | **waiting for the user** |
 
 The user's answer decides the body method. If approved: merge carkit to GameSystems `main`, OpenCity vendors the
