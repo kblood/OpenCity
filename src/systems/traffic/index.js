@@ -47,11 +47,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   let pullOutAt = 65;
   let spawned = 0, despawned = 0, entries = 0, completed = 0, recoveries = 0, changes = 0;
   let observer = { x: 0, z: 0 };
+  // R7-7a-2: where the observer is heading (smoothed from its own movement), so a real-profile spawn can leave the road ahead of a moving
+  // player free of fresh cars that would only form a queue in front of them.
+  let heading = null, watchedAt = null;
   const nearby = [];
 
   function updatePose(car) {
     car.pose = sampleArc(network.byId.get(car.edge), car.s);
-    const lateral = car.lateral + (car.avoid ?? 0);
+    const lateral = car.lateral + (car.avoid ?? 0) + (car.laybyNow ?? 0);
     if (lateral) {
       car.pose.x -= Math.cos(car.pose.yaw) * lateral;
       car.pose.z += Math.sin(car.pose.yaw) * lateral;
@@ -199,9 +202,11 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     crossers.clear();
     waits.clear();
     for (const car of cars.values()) {
+      const edge = network.byId.get(car.edge);
+      // R7-7a-2: a bus laid over in its layby has left the travel lane: nothing queues behind it and it blocks no one
+      if (Math.abs(car.laybyNow ?? 0) > 1.8 && edge.kind === 'lane') continue;
       if (!laneCars.has(car.edge)) laneCars.set(car.edge, []);
       laneCars.get(car.edge).push(car);
-      const edge = network.byId.get(car.edge);
       if (edge.kind === 'connector') { crossing.set(edge.intersection, car); addCrosser(edge.intersection, car); }
       if (car.waited !== null && car.gate) {
         const first = waits.get(car.gate);
@@ -526,6 +531,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.s += Math.max(0, Math.min(car.speed * dt, gap.gap - 0.3));
       if (permit && car.s >= edge.length) advance(car, edge, next);
       car.lateral *= Math.exp(-3.2 * dt);
+      if (car.layby !== undefined || car.laybyNow) {
+        car.laybyNow = (car.laybyNow ?? 0) + ((car.layby ?? 0) - (car.laybyNow ?? 0)) * Math.min(1, dt * 1.6);
+        if (Math.abs(car.laybyNow) < 0.02 && !car.layby) car.laybyNow = 0;
+      }
       updatePose(car);
     }
     index(car);
@@ -542,6 +551,22 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         remove(car, 'gridlock');
       }
     }
+  }
+
+  // R7-7a-2: a real-profile spawn is skipped on a lane that already has a queue (a stopped car within 90 m downstream of the spawn
+  // point), and on a lane running the player's way within 160 m ahead of a moving player: either would only add to the line a player
+  // meets at the next signal.
+  function spawnBlocked(lane, s, pose, distance) {
+    for (const car of laneCars.get(lane.id) ?? []) {
+      if (car.s > s && car.s - s < 90 && car.speed < 1.5) return true;
+    }
+    if (heading && distance < 160) {
+      const ahead = sampleArc(lane, Math.min(lane.length, s + 4));
+      const dx = ahead.x - pose.x, dz = ahead.z - pose.z, run = Math.hypot(dx, dz) || 1;
+      const toX = pose.x - observer.x, toZ = pose.z - observer.z;
+      if ((dx * heading.x + dz * heading.z) / run > 0.6 && (toX * heading.x + toZ * heading.z) / (distance || 1) > 0.7) return true;
+    }
+    return false;
   }
 
   function populate(config, density = 1) {
@@ -585,6 +610,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const pose = sampleArc(lane, s);
       const distance = dist(pose, observer);
       if (distance < config.inner || distance > config.outer) continue;
+      if (groupedJunctions && spawnBlocked(lane, s, pose, distance)) continue;
       if (adapter.loaded?.(pose) === false) continue;
       const visible = Boolean(adapter.visible?.(pose));
       const neighbors = scheduler.spatial.query(pose.x, pose.z, 9, item => ordinary(item) || item.obstacle);
@@ -658,6 +684,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     rate: context => context.active ? TRAFFIC_QUALITY[quality].hz[0] : 0,
     update(dt, time, context) {
       now = time;
+      if (groupedJunctions && watchedAt !== null && time > watchedAt) {
+        const dx = context.observer.x - observer.x, dz = context.observer.z - observer.z, step = Math.hypot(dx, dz), rate = step / (time - watchedAt);
+        if (rate > 3 && rate < 60) {
+          const mix = heading ? 0.25 : 1, hx = (heading?.x ?? 0) * (1 - mix) + dx / step * mix, hz = (heading?.z ?? 0) * (1 - mix) + dz / step * mix, norm = Math.hypot(hx, hz) || 1;
+          heading = { x: hx / norm, z: hz / norm };
+        } else if (rate < 1) heading = null;
+      }
+      watchedAt = time;
       observer = context.observer;
       const config = TRAFFIC_QUALITY[quality];
       if (context.ambient !== false && now >= spawnAt) {
@@ -804,6 +838,27 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         scheduler.paths.cancel(car.id);
         requestRoute(car);
       }
+      return true;
+    },
+    /**
+     * R7-7a-2: the player has just taken a car. An ambient car standing still within `radius` metres in front of it (a queue, or a car
+     * held at a red) would block the first seconds of the drive, so those leave; a moving car, a bus, or one a pursuit holds stays.
+     */
+    clearAhead(position, yaw, radius = 15) {
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let cleared = 0;
+      for (const car of [...cars.values()]) {
+        if (car.role !== 'civilian' || car.speed > 1.2 || car.physics || car.stationary || car.priority || now < car.heldUntil) continue;
+        const dx = car.pose.x - position.x, dz = car.pose.z - position.z, along = dx * fx + dz * fz;
+        if (along > -3 && along < radius && Math.abs(dx * fz - dz * fx) < 6) { remove(car, 'cleared'); cleared++; }
+      }
+      return cleared;
+    },
+    /** R7-7a-2: move a halted car sideways by `offset` metres (positive: the way a lane change's `lateral` runs) out of its lane, 0 returns it. */
+    layby(id, offset = 0) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.layby = offset;
       return true;
     },
     stopDamaged(id) {

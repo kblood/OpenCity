@@ -56,6 +56,9 @@ export function createRoadResolver(network) {
       if (!route) throw new Error(`transit: no route from ${stops[i].id} to ${stops[(i + 1) % stops.length].id}`);
       route.forEach((id, k) => walk(network.byId.get(id), k === 0 ? a.s : 0, k === route.length - 1 ? b.s : network.byId.get(id).length, points, map));
     }
+    // R7-7a-2: the lane and distance each stop was placed at, kept with the edge map so a bus halts at the stop itself and not at the
+    // point a path distance maps to (the compiled path is resampled, so a long line drifts by tens of metres towards its end).
+    map.places = new Map(stops.map((stop, i) => [stop.id, { edge: placed[i].lane.id, s: placed[i].s }]));
     return { points, map, placed };
   }
 

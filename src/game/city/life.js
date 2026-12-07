@@ -322,6 +322,12 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
     }),
     host.on('combat:fuel-leak', ({ id }) => traffic.collision(id, time + 7)),
     // A shot-out or burning ambient suspect car stops and its driver bails: the incident turns into a foot chase.
+    host.on('vehicle:seated', detail => {
+      const drive = vehicles.current;
+      if (!city.real || !drive || drive.id !== detail.vehicleId) return;
+      const at = drive.position, x = at?.x ?? at?.[0], z = at?.z ?? at?.[2];
+      if (Number.isFinite(x) && Number.isFinite(z)) traffic.clearAhead({ x, z }, vehicles.heading);
+    }),
     host.on('vehicle:engine-fire', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
     host.on('vehicle:destroyed', detail => traffic.stopDamaged(detail.id)),
     host.on('vehicle:tire-punctured', detail => crimeWorld.disable(detail.id) || traffic.stopDamaged(detail.id)),
