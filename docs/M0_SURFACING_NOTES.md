@@ -152,13 +152,13 @@ The node contract matches the shipped generator (v2), so the existing loader can
 Each LOD is a fresh build at its own surface density (LOD0 260 stations, LOD1 80, LOD2 40), never a decimated LOD0. LOD2
 also drops the cabin, the engine bay and the lamp internals. Every mesh that takes paint or trim wear carries an authored
 UV1: one atlas per LOD, charts split at the panel gaps, one texel density, packed with a .002 margin. At GameSystems
-3797f90 the check gives:
+6763429 the check gives:
 
 | LOD | coverage | overlap | density CV | triangles (UV1 meshes) |
 |---|---|---|---|---|
-| 0 | .384 | .0010 | .037 | 65,690 |
-| 1 | .377 | .0009 | .035 | 22,036 |
-| 2 | .503 | .0 | .031 | 2,824 |
+| 0 | .386 | .0007 | .032 | 63,140 |
+| 1 | .380 | .0005 | .027 | 20,986 |
+| 2 | .501 | .0 | .029 | 2,756 |
 
 M1-E's contract is overlap under 2 %, density CV at most .35 and coverage at least 30 %. M1-E confirmed an earlier
 export (9780d4e) with their own `analyseUV1` and the crash classes unchanged.
@@ -167,8 +167,8 @@ export (9780d4e) with their own `analyseUV1` and the crash classes unchanged.
 
 | Gate | State |
 |---|---|
-| Zebra continuity renders | every round, on the farm; current set in [`evidence/m0/iter10/`](evidence/m0/README.md) |
-| Blind review by a fresh agent (class knowledge; the three failure references: boxy, pillowy, cab-on-body) | 10 rounds; see the evidence README for the latest scores and open problems |
+| Zebra continuity renders | every round, on the farm; current set in [`evidence/m0/iter13/`](evidence/m0/README.md) |
+| Blind review by a fresh agent (class knowledge; the three failure references: boxy, pillowy, cab-on-body) | 11 rounds; see the evidence README for the latest scores and open problems |
 | Human look check | **waiting for the user** |
 
 The user's answer decides the body method. If approved: merge carkit to GameSystems `main`, OpenCity vendors the

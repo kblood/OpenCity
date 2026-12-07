@@ -9,6 +9,10 @@ export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min p
 // After a step's own process exits, how long processes it started may keep its stdout/stderr open before the runner
 // stops them and moves on (a Chrome, crashpad or server that inherited the pipes would otherwise hang the job).
 export const STEP_GRACE_MS = 15_000;
+// Everything a runner does for one job (steps, npm, vendor, results) stops at this age, whatever it is waiting for: the
+// job ends failed instead of holding its claim. The broker fails a claim older than JOB_CLAIM_MAX_MS even when the runner never answers.
+export const JOB_CAP_MS = 2 * 3600_000;
+export const JOB_CLAIM_MAX_MS = JOB_CAP_MS + 30 * 60_000;
 
 /**
  * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
@@ -554,6 +558,14 @@ export class JobQueue {
     for (const job of this.jobs.values()) {
       if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
         this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });
+        changed = true;
+        continue;
+      }
+      // A runner that heartbeats a claim for ever (its job code failed and left a log flusher running) must not hold it
+      // for ever: the client gets a failed job and its log instead of waiting.
+      if (job.status === 'claimed' && this.now() - (job.claimedAt ?? this.now()) > JOB_CLAIM_MAX_MS) {
+        Object.assign(job, { status: 'failed', token: null, error: `the claim on ${job.claimedBy} ran over ${Math.round(JOB_CLAIM_MAX_MS / 60_000)} min`,
+          exitCode: 124, finished: this.now() });
         changed = true;
         continue;
       }

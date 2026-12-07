@@ -2,6 +2,80 @@
 
 Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
 
+## iter13 (GameSystems 6763429)
+
+Four of the five points left open after iter12:
+- The bumper ends now run down as a near-flat face to a set lower corner, 3.5 cm inside the widest point and 6 cm
+  above the floor, and turn under there. Before, they were one soft curve (a soap-bar cheek) with a black blob
+  under it.
+- The rear valance leans back 10 degrees and turns under in 3 cm. The black diffuser insert stays, about 13 cm tall.
+- The headlamp has a chrome high-beam reflector bowl with a bulb shield inboard of the projector, where there was
+  13 cm of flat black bezel. The amber indicator no longer hooks down into the hood corner.
+- The tail lamp's clear section is now a band along its foot. Amber is outboard and reverse inboard, side by side
+  over a dished chrome reflector. It replaces a clear box stacked into the red.
+
+Rendered and sized as iter10.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter13/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter13/p1_sedan_front34.jpg), [`rear34`](iter13/p1_sedan_rear34.jpg), [`low34`](iter13/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter13/p1_sedan_side.jpg), [`front`](iter13/p1_sedan_front.jpg), [`rear`](iter13/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter13/p1_sedan_nose.jpg), [`tail`](iter13/p1_sedan_tail.jpg), [`headlamp`](iter13/p1_sedan_headlamp.jpg), [`taillamp`](iter13/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter13/p1_sedan_open34_open.jpg), [`openrear_open`](iter13/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter13/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter13/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter13/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter13/p1_sedan_zebra_tail.jpg) |
+
+Still open, for the next round:
+- the faceted greenhouse, and a highlight loop at the top corner of the backlight;
+- a pinch at the A-pillar base;
+- the tail lamp light bars meet at the lid shut line with a small kink.
+
+## iter12 (GameSystems 42f17d7)
+
+The coordinator's four iter11 points:
+- 225/40 R19 wheels on the same rolling radius, with the body 1.5 cm lower and the arches 1.8 cm over the tyres.
+- The hood is crowned out to its shut lines, about 3.4 cm, with two shallow creases from the cowl to the lamps.
+- The lower door stands near vertical down to a rocker that turns under in a 6 cm band.
+- 1 cm plate pockets front and rear.
+
+A groove at the hood corner was bending the headlamp lens and indicator; that is fixed. The grille bars now stop
+clear of the lamp's inner end. Rendered and sized as iter10.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter12/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter12/p1_sedan_front34.jpg), [`rear34`](iter12/p1_sedan_rear34.jpg), [`low34`](iter12/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter12/p1_sedan_side.jpg), [`front`](iter12/p1_sedan_front.jpg), [`rear`](iter12/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter12/p1_sedan_nose.jpg), [`tail`](iter12/p1_sedan_tail.jpg), [`headlamp`](iter12/p1_sedan_headlamp.jpg), [`taillamp`](iter12/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter12/p1_sedan_open34_open.jpg), [`openrear_open`](iter12/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter12/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter12/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter12/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter12/p1_sedan_zebra_tail.jpg) |
+
+Still open, for the next round:
+- the soft front bumper corners, with black blobs under them;
+- the big black lower panel on the rear bumper;
+- the headlamp interiors;
+- the tail lamp block;
+- the faceted greenhouse.
+
+## iter11 (GameSystems f190cc6)
+
+The front rebuild: a tapered nose on 35-45 cm plan corners, a new face (a slim gloss bar from lamp to lamp, the plate
+on the painted bumper, a wide low intake), deeper headlamps with a 6 mm lens edge, and a shoulder break plus a lower
+body line on the sides. Rendered and sized as iter10.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter11/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter11/p1_sedan_front34.jpg), [`rear34`](iter11/p1_sedan_rear34.jpg), [`low34`](iter11/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter11/p1_sedan_side.jpg), [`front`](iter11/p1_sedan_front.jpg), [`rear`](iter11/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter11/p1_sedan_nose.jpg), [`tail`](iter11/p1_sedan_tail.jpg), [`headlamp`](iter11/p1_sedan_headlamp.jpg), [`taillamp`](iter11/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter11/p1_sedan_open34_open.jpg), [`openrear_open`](iter11/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter11/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter11/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter11/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter11/p1_sedan_zebra_tail.jpg) |
+
+The coordinator's read of iter11: a clear step up, a plausible mid-2000s sedan rather than a blob, with a good
+brand-neutral face. Still to fix: the wheels look small for the body, the bonnet reads flat and wide over a long
+front overhang, the lower door and sill are one soft dark band, and the plate sits proud on a flat field.
+
 ## iter10 (GameSystems 3797f90)
 
 Blender Cycles, 64 samples, rendered on the GPU farm, resized to 1280 × 800. The build is the one the LOD0 export comes
@@ -33,19 +107,20 @@ and the three failure references (boxy, pillowy, cab-on-body). Scores are chase 
 | 8 | 5 / 3 | plausible at chase distance; fish-face nose, tall slab rear, toy mirrors |
 | 9 | 6 / 4 | believable modern sedan at distance; blunt nose, outlined headlamps, flat rear face |
 | 10 (iter10) | 5 / 3 | greenhouse and rear lamps work; bulbous nose, decal headlamps, slab door sides |
+| 11 (iter11) | 6 / 4 | a believable 2000s sedan at chase distance; blunt vertical nose, slab doors, faceted greenhouse, toy lamps |
 
 The scores have held at 5-6 / 3-4 since round 1, while the named problems moved from the whole car to the ends. In
-round 10 the reviewer found the greenhouse integrated (failure C: no), the tail lamps the best part of the car, and the
-boxy and pillowy failures partly present: the nose and front cheeks (inflated, no crisp edges), the slab door sides and
-the tall rectangular tail face. The open problems, most damaging first:
+round 11 the reviewer found no cab-on-body (failure C: no; the A-pillar flows into the fender and the sail into the
+deck), the proportions on target (wheelbase 0.58 of the length, overhangs about 0.95 and 1.0 m), no part copying a
+specific car, and the boxy and pillowy failures partly present. The open problems, most damaging first:
 
-1. The nose: the fascia and cheeks bulge past the fender plan and the bonnet edge forms brows over the lamps; the plan
-   corner is tight (about 15 cm radius) where the class runs 35-45 cm.
-2. The headlamps read as decals: no visible lens thickness, flat interior, a proud projector ring.
-3. The door sides read as a slab: the 1 cm lower feature line and the shoulder do not register.
-4. The grille: a large trapezoid echoing a 2013-2020 Lexus spindle.
-5. The tail face: tall and upright; the black lower panel about 35 cm tall.
-6. Local zebra defects: ball-corner bullseyes at the deck corners, faceting on the tail panel and C-pillar sail.
+1. The front end: blunt, tall and near vertical, with about 35 cm of painted bumper between the lamps and the intake.
+2. The body side: single-curvature doors, no crisp shoulder in the renders, a flat dark band on the lower doors.
+3. The rear face: a tall flat panel over a bulbous bumper.
+4. The headlamps: a flat black back plate with no reflector bowls or bezel layers, a DRL that crosses a reflection
+   as a "+", streaks suggesting a fold at the top of the lens, and grille stubs showing inside the inner end.
+5. Inflated front bumper corners with black blobs below them.
+6. Faceting on the pillars and roof rail, and a pinch where the fender meets the A-pillar base.
 
 ## Human look check
 
