@@ -309,6 +309,7 @@ try {
       await delay(450);
       report.pumpShots.push({ pitch, state: await pumpState(), end: await page.evaluate(() => window.__opencity.combat.getState().lastShot?.end), pump: target.position, stand });
     }
+    report.shotLog = await page.evaluate(() => window.__opencityShotLog);
     assert.notEqual(await pumpState(), 'ok', 'a shot damaged the pump');
     await snap('pump-shot-leak');
     for (let more = 0; more < 6 && (await pumpState()) === 'leaking'; more++) { await page.mouse.click(640, 400); await delay(450); }
