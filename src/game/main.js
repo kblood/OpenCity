@@ -2,6 +2,7 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
+import { installMatrixCache } from '../vendor/extensions/lod/matrix-cache.js';
 import { DEFAULT_SEED } from './city/generate.js';
 import { generateLegacyWorld } from './city/legacy-world.js';
 import { generateRealCity } from './city/real-city.js';
@@ -97,6 +98,9 @@ async function start() {
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
+  // L1-perf2: the scene graph composes and multiplies only what moved, and a marked rig whose pose stands still keeps its
+  // bones and bone texture (lod matrix cache); ?matrixCache=off for A/B runs.
+  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
