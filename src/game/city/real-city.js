@@ -19,6 +19,8 @@ import { lotTransform } from '../../vendor/extensions/buildings/index.js';
 import { plazaRowUnits } from '../buildings/sites.js';
 import { atmUnits } from '../business/plaza.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
+import { realTransitData } from '../transit/real-routes.js';
+import { transitStructures } from '../transit/structures.js';
 import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SERVICE_ROW, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
 import { realStreetProps } from './real-props.js';
@@ -558,6 +560,10 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     : id === 'midrise' ? s.position[0] < 0 && s.position[2] > 0 : s.position[0] < 0 && s.position[2] < 0));
   const hospitals = ['downtown', 'midrise', 'corridor', 'suburb'].map(pick).filter(Boolean).map((s, i) => ({ ...s, id: `hospital-${i + 1}` }));
 
+  // T1 transit (R7-7a): bus routes and stops generated from the lane graph, and the stop furniture on the pavements.
+  const transitData = realTransitData(laneGraph, network.links);
+  for (const item of transitStructures(transitData)) tileAt(item.x, item.z).structures.push({ ...item, y: item.y + CURB });
+
   let edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
   const tileList = [...tiles.values()].filter(t => t.blocks.length || t.structures.length);
   const city = {
@@ -571,7 +577,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     laneGraph, spawns: { player, sidewalks: sidewalkSpawns, vehicles: network.spawns, hospitals },
     districtVehicleSpawns: [],
     streets, districts: districts.map(({ layout, ...d }) => ({ ...d, stats: layout.stats })), network, parkingRuns: network.parking,
-    sites, buildingSites: sites, roadSurfaces,
+    sites, buildingSites: sites, roadSurfaces, transitData,
     requests, economy, plaza: plaza.locations ? plaza : null,
     ...(economy ? { replacedKiosks: economy.replaced, plazaUnits: { units: economy.atmUnits, replaced: economy.replaced } } : {}),
     businessLots: buildings ? { lots: [], slots: registrableSlots(sites), requests: requests.businesses } : null,

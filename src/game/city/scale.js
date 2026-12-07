@@ -103,6 +103,9 @@ export const REAL_SCALE = freezeDeep({
   tile: 192,
 });
 
+// R7-7a: the share of ambient traffic spawns each road class draws on the real profile (arterial 1: the through roads carry the flow).
+export const REAL_TRAFFIC_WEIGHTS = Object.freeze({ arterial: 1, downtown: 0.75, collector: 0.6, local: 0.3 });
+
 export const CITY_SCALE = Object.freeze({ legacy: LEGACY_SCALE, real: REAL_SCALE });
 
 /** Right-of-way of a street class: the sum of its strips. */
