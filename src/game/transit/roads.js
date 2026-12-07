@@ -12,6 +12,12 @@ export function createRoadResolver(network) {
   /** The lane a stop at `stop.at` (on the pavement) belongs to: the nearest lane running the way the bus does. */
   function laneFor(stop) {
     const point = { x: stop.at[0], z: stop.at[1] };
+    // R7-7a: generated stops name their lane (a real arterial's pavement lies within a few metres of the next street's lanes)
+    const named = stop.lane && network.byId.get(stop.lane);
+    if (named) {
+      const hit = projectArc(named, stop.s === undefined ? point : sampleArc(named, stop.s));
+      return { lane: named, s: Math.min(named.length - 3, Math.max(3, stop.s ?? hit.s)), distance: hit.distance };
+    }
     let best = null;
     for (const lane of lanes) {
       if (stop.dir && lane.direction && lane.direction[0] * stop.dir[0] + lane.direction[1] * stop.dir[1] < 0.9) continue;

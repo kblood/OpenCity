@@ -4,17 +4,40 @@ const PHASES = Object.freeze([
 ]);
 const CYCLE = PHASES.reduce((sum, [, seconds]) => sum + seconds, 0);
 
-export function signalPhase(now, offset = 0) {
-  let time = ((now + offset) % CYCLE + CYCLE) % CYCLE;
-  for (const [green, duration] of PHASES) {
+// R7-7a: real-scale plans. Junctions are 30 m across and blocks 90 to 140 m, so a car needs a longer green to clear a queue than the
+// 96 m grid's 9 s, and the dead 4.5 s tail of the legacy cycle becomes a short pedestrian interval. A junction where an arterial meets
+// a smaller street favours the arterial (34 s to 12 s) so the through road keeps moving; protected lefts follow each through green.
+const makePlan = (x, z) => Object.freeze([
+  ['x', x], [null, 1.3], ['x:1', 3.2], [null, 1], ['x:-1', 3.2], [null, 1],
+  ['z', z], [null, 1.3], ['z:1', 3.2], [null, 1], ['z:-1', 3.2], [null, 4.2],
+]);
+export const REAL_PHASES = makePlan(19, 19);
+const MAJOR = Object.freeze({ x: makePlan(34, 12), z: makePlan(12, 34) });
+/** The plan of a real junction whose through street runs along `major` ('x' or 'z'); an even plan when neither street outranks. */
+export const realPlan = major => MAJOR[major] ?? REAL_PHASES;
+// On a major street the junctions' greens are staggered by the time a platoon needs to drive between them (GREEN_WAVE m/s), so a
+// car holding the speed limit keeps meeting green along the arterial; a plan without an axis keeps the legacy position hash.
+const GREEN_WAVE = 16;
+const planAxis = new Map([[MAJOR.x, 'x'], [MAJOR.z, 'z']]);
+const planCycle = new Map([[PHASES, CYCLE], ...[REAL_PHASES, MAJOR.x, MAJOR.z].map(plan => [plan, plan.reduce((sum, [, seconds]) => sum + seconds, 0)])]);
+
+export function signalPhase(now, offset = 0, plan = PHASES) {
+  const cycle = planCycle.get(plan) ?? CYCLE;
+  let time = ((now + offset) % cycle + cycle) % cycle;
+  for (const [green, duration] of plan) {
     if (time < duration) return { green, pedestrian: !green && duration > 4, remaining: duration - time };
     time -= duration;
   }
   return { green: null, pedestrian: true, remaining: 0 };
 }
 
-export function signalOffset(intersection) {
-  return Math.abs(intersection.x * 0.073 + intersection.z * 0.047) % CYCLE;
+export function signalOffset(intersection, plan = PHASES) {
+  const axis = planAxis.get(plan);
+  if (axis) {
+    const cycle = planCycle.get(plan);
+    return ((-intersection[axis] / GREEN_WAVE) % cycle + cycle) % cycle;
+  }
+  return Math.abs(intersection.x * 0.073 + intersection.z * 0.047) % (planCycle.get(plan) ?? CYCLE);
 }
 
 export function gapAccepted({ turn, occupied, first = true, stoppedFor = Infinity, approaching = Infinity, stop = false }) {

@@ -29,3 +29,10 @@ HIGH p95 is 33 ms for all three variants, so trees and lights are not the cause.
 - `keepCameraClear` has no unit test. Canopies are not swept by the camera (crowns start above 3 m).
 - Not every one of the 112 shots was inspected one by one: about 15 spanning all four tiers were viewed; fps for all is in `player.json`.
 - The farm runner hangs after its report, so jobs ran with `--local`.
+
+## Far-tree impostor fix (follow-up)
+The first build drew 30-120 m trees as bare twigs: a single orthographic bake of a leafy crown has sub-texel leaf coverage, which fell under the
+impostor alpha clamp. Fix: the bake geometry gets denser leaf cards (`fattenFoliage`, each leaf quad scaled 1.8x on HIGH/MEDIUM, 2.0x LOW, 2.3x MINIMAL),
+the clamp is 0.25, and LOW/MINIMAL bake at 56 px per sprite. Near meshes are untouched. `sweep/` holds 96 shots (4 tiers, day and night,
+suburb and midrise, looking along and across the street from 0 and 60 m away). MINIMAL far crowns are slightly blocky, by design of the 56 px atlas.
+The earlier "impostor hand-off can look sparse" gap is closed.

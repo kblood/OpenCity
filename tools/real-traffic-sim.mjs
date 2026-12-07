@@ -12,7 +12,7 @@ function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 166452
 
 export function runRealTraffic({ seconds = 240, seed = 7, observer = { x: 0, z: 0 }, city = createRealLaneGraph() } = {}) {
   const scheduler = createSimulationScheduler();
-  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
+  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
   const byId = traffic.network.byId;
   const report = { seconds, entries: { signal: 0, stop: 0, yield: 0 }, redLight: 0, rolledStop: 0, turnLane: { ok: 0, bad: 0 }, lanesUsed: {}, carsSeen: new Set(),
     stoppedAtStop: 0, minSpeedBeforeStop: [], maxCars: 0 };
@@ -38,10 +38,10 @@ export function runRealTraffic({ seconds = 240, seed = 7, observer = { x: 0, z: 
         const inter = traffic.network.intersections.get(edge.intersection);
         report.entries[inter.mode]++;
         if (inter.mode === 'signal') {
-          const phase = signalPhase(now, signalOffset(inter));
+          const phase = signalPhase(now, signalOffset(inter, traffic.planOf(inter)), traffic.planOf(inter));
           // A car that was committed on green may clear the junction through the all-red interval: only an entry on a group that was not
           // green in the two seconds before counts as running the light.
-          const was = [0.8, 1.6, 2.4].some(back => signalPhase(now - back, signalOffset(inter)).green === edge.group);
+          const was = [0.8, 1.6, 2.4].some(back => signalPhase(now - back, signalOffset(inter, traffic.planOf(inter)), traffic.planOf(inter)).green === edge.group);
           if (phase.green !== edge.group && !was && car.role === 'civilian') report.redLight++;
         } else if (inter.mode === 'stop') {
           const slow = approachSpeed.get(car.id) ?? 99;

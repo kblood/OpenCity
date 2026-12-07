@@ -12,7 +12,7 @@ import { createPassengers } from './passengers.js';
 import { createShifts } from './shifts.js';
 import { createStations } from './stations.js';
 import { createTransitVisuals } from './visuals.js';
-import data from './data/opencity.transit.json' with { type: 'json' };
+import legacyData from './data/opencity.transit.json' with { type: 'json' };
 import './style.css';
 
 // Per quality tier: the radius inside which a vehicle is fully simulated, the cap on such vehicles, and how far buses and
@@ -29,7 +29,7 @@ const TRAIN_REACH = 26; // the platform is along the whole train
 const SEAT = { bus: { right: 0.85, forward: -1.4, up: 0.5 }, train: { right: 0.9, forward: 0.6, up: 0.85 } };
 
 export function mountTransit({ parent, scene, life, vehicles, player, pedestrians, wallet, host, navigation, timeWeather, input, message = () => {},
-  tier = 'MEDIUM', test = false }) {
+  tier = 'MEDIUM', test = false, data = legacyData }) {
   const traffic = life.traffic;
   const { net, maps } = compileOnRoads(traffic.network, data);
   let quality = TIERS[tier] ?? TIERS.MEDIUM;

@@ -19,7 +19,7 @@ import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,22' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5777' }, query: { type: 'string' },
+  'existing-dist': { type: 'boolean' }, sweep: { type: 'boolean' }, port: { type: 'string', default: '5777' }, query: { type: 'string' },
   out: { type: 'string', default: 'test-results/r7-7b/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');
@@ -86,6 +86,19 @@ try {
       run.shots.push({ spot: spotName, name, file, fps, ...state });
       console.log(tier, hour, spotName, name, JSON.stringify({ fps, calls: state.calls, at: state.player?.map(v => +v.toFixed(1)) }));
     };
+    if (options.sweep) {
+      // far-tree sweep: from the suburb and midrise spots look along and across the street, with the player moved 0 and 60 m along it,
+      // so trees sit between 30 and 120 m away
+      for (const name of ['suburb', 'midrise']) for (const [label, turn] of [['along', 0], ['left', Math.PI / 2], ['right', -Math.PI / 2]]) for (const shift of [0, 60]) {
+        const spot = spots[name], yaw = spot.yaw + turn;
+        const position = [spot.position[0] - Math.sin(spot.yaw) * shift, spot.position[1], spot.position[2] - Math.cos(spot.yaw) * shift];
+        await go({ position, yaw });
+        await snap(name, `sweep-${label}-${shift}`);
+      }
+      report.runs.push(run);
+      await context.close();
+      continue;
+    }
     await go(spots.downtown);
     await page.click('#capture');
     await wait(() => document.pointerLockElement, 10_000);

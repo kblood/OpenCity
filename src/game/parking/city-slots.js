@@ -3,6 +3,7 @@
 import { districtAt } from '../city/districts.js';
 import { streetProps } from '../props/layout.js';
 import { bayRow, curbRun } from '../../vendor/extensions/parking/index.js';
+import { realLotSlots } from './real-slots.js';
 
 export const CAR_SIZE = Object.freeze([1.9, 4.8]);
 // Centre of a parked car, measured from the lane centre line towards the kerb: the lane is 3 m off the road axis, the
@@ -68,6 +69,8 @@ export function kerbSlots(city, exclusions = []) {
 
 /** Aprons (industrial sheds) and driveways (suburban houses): off-street slots that exist wherever the block plan has them. */
 export function lotSlots(city) {
+  // R7-7a: the real profile reads its sites (house driveways, garage stalls, lot fields), not a block plan
+  if (city.real) return realLotSlots(city).map(slot => ({ ...slot, size: CAR_SIZE }));
   const slots = [];
   for (const [index, block] of (city.blocks ?? []).entries()) {
     const district = block.district ?? districtAt(city, block);
