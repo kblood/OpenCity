@@ -29,6 +29,8 @@ export const farFieldEnabled = (search = globalThis.location?.search) => new URL
 const INSET = 0.3;
 /** The city's sea level (water/layout.js SEA_LEVEL): the far sea meets the near bay at the quay. */
 export const SEA_LEVEL = -2;
+/** The water kit's sea look (three-surface.js LOOKS.sea.shallow): the far sea's shelf colour. */
+const WATER_SHALLOW = '#3fb7a6';
 
 // The scene fog's far-field mode (exponential haze, see extensions/far-field/fog.js). Installed at import, before any program
 // compiles: a fog with near >= 0 (?farField=off, the underwater fog) is still three's plain linear fog.
@@ -275,6 +277,8 @@ export const LANDMARKS = Object.freeze({
   'sedge-tower': { kind: 'water', height: 42 },
 });
 
+const TREE_CLEAR = 500;
+
 /** Region masses, street lights and aviation lights from the macro districts, outside `exclude` ([x0, z0, x1, z1]). */
 export function regionContent(macro, world, exclude, { seed = 1704, ground = () => 0 } = {}) {
   const [ex0, ez0, ex1, ez1] = exclude;
@@ -284,7 +288,10 @@ export function regionContent(macro, world, exclude, { seed = 1704, ground = () 
   // A beachfront lot: water within ~180 m on some side (the resort profile lines it with condo slabs and hotels).
   const shore = (x, z) => [[180, 0], [-180, 0], [0, 180], [0, -180], [120, 120], [-120, 120], [120, -120], [-120, -120]]
     .some(([dx, dz]) => world.wet(x + dx, z + dz));
-  const { masses, lights, beacons } = fillRegion(zones, { seed, blocked, ground, nodes: regionNodes(macro, world), shore });
+  // Far tree clumps start TREE_CLEAR metres past the playable edge: nearer, seen down a street, a clump is big enough to
+  // read as a green box (the near city's own street trees carry the green there).
+  const treeBlocked = (x, z) => blocked(x, z) || (x > ex0 - TREE_CLEAR && x < ex1 + TREE_CLEAR && z > ez0 - TREE_CLEAR && z < ez1 + TREE_CLEAR);
+  const { masses, lights, beacons } = fillRegion(zones, { seed, blocked, treeBlocked, ground, nodes: regionNodes(macro, world), shore });
   for (const poi of macro.pois ?? []) {
     const spec = LANDMARKS[poi.id];
     if (!spec || !poi.at || !outside(...poi.at)) continue;
@@ -346,6 +353,22 @@ export function nearSeaOf(city, band = 500) {
   if (!points?.length) return null;
   const [x0, z0, x1, z1] = polygonBounds(points);
   return { rect: [x0, z0, x1, z1], band };
+}
+
+/**
+ * The far sea's shelf colour from the game's bay: the water kit's shallow-to-deep mix (exp(-0.28 depth)) averaged over the
+ * first 200 m off the quay, so the far sea starts with the near water's body colour and turns deep 1.5 km out.
+ */
+export function shelfShareOf(city) {
+  const bay = city.water?.bodies?.find(b => b.id === 'bay');
+  if (!bay?.bed?.height || !bay.shape?.points?.length) return 0;
+  const [x0, z0, , z1] = polygonBounds(bay.shape.points);
+  let sum = 0, n = 0;
+  for (let d = 10; d <= 200; d += 10) {
+    const depth = Math.max(0, bay.level - bay.bed.height(x0 + d, (z0 + z1) / 2));
+    sum += Math.exp(-0.28 * depth); n++;
+  }
+  return sum / n;
 }
 
 /**
@@ -414,6 +437,7 @@ export function createNearCull(roots, { step = 8, rescan = 8 } = {}) {
 export function createCityFarField({ scene, city, facades, tier = 'HIGH', search, loadMacro } = {}) {
   if (!farFieldEnabled(search)) return null;
   const far = createFarField({ THREE, parent: scene, facades, tier, seaLevel: SEA_LEVEL, nearSea: nearSeaOf(city) });
+  far.setSeaLighting({ shallow: WATER_SHALLOW, shallowShare: shelfShareOf(city) });
   const edge = city.cityEdge ?? 600;
   const ready = (async () => {
     // Let the first frames through before the fill (a few hundred ms of CPU on the real city).
