@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "cf92526016c5a405201fdb4139ca4ce2ba657ef1"
+      "commit": "db962409b6aaf138ab30c3b0139536d4f4b72c4a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -566,7 +566,7 @@
       }
     },
     "facades": {
-      "commit": "30b5b162ebf694046bb8ba534122f969522702e0",
+      "commit": "01bab8497ef8cfb5d61ea0b63803f281c1fb5295",
       "files": {
         "README.md": "37e673a656a0a3d0f5d47f0812da4e0d05bad3a44d313cb02c37496f7a8af65b",
         "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
@@ -575,7 +575,7 @@
         "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
         "params.js": "5d92e3c9893e694d8914572404bc033b639fc631b35f5ded7c3ad246492fe648",
         "runtime.js": "24523ca87c65bae9731931e52df89f18b52532aa9b4d26b066cfa587d663da99",
-        "shader.js": "aa981114632f09ed35fc7053cd074ad2905cfeed557cd502b7ca0f7e7ea522b7"
+        "shader.js": "eb7a51d9e84150f048c154bfabc4b8d23082e47fe3ba95dc91788559d3fad1b3"
       }
     },
     "lod": {
@@ -599,13 +599,14 @@
       }
     },
     "far-field": {
-      "commit": "cf92526016c5a405201fdb4139ca4ce2ba657ef1",
+      "commit": "db962409b6aaf138ab30c3b0139536d4f4b72c4a",
       "files": {
-        "README.md": "2ef5ec052d289255ddf9b6522caebc6ab960c662029c3fbcad470d2e6ed64fc4",
-        "index.js": "4fbcad8e7ba176ae36dd09891f3d838635a87e54685d39fe7772c41150b62eda",
+        "README.md": "b2aa613e82245fe36929163fd916c4bd4aa3400ee28dc43766e75cd222d371bb",
+        "fog.js": "bfa12c5d529f92f8e2de2e67cffbc7fb875a894998f84c7b41041aa919616d3b",
+        "index.js": "d3c6e199de540f3bb9ae9e311442a642ac6364a36271896b797117a39ecce72e",
         "massing.js": "a1b5bc6052a4eed4cdc9066846b67941053be63d68ddfda46bb18d70e519cede",
         "region.js": "33ba4b32db702b3dd991760c20aedd457461840a444e11a1317139262b1ac3b8",
-        "runtime.js": "f2afe31b8072e28785712f8ab2fd152acb777d1529179186916094db54c49ac2",
+        "runtime.js": "5a25f732c33ab09392b209ca56f14b74fe97e2ab9dbc69f63e2a34641c36f440",
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
     }
