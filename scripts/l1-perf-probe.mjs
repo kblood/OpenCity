@@ -21,6 +21,7 @@ const options = parseArgs({ options: {
   label: { type: 'string', default: 'probe' }, seconds: { type: 'string', default: '3' }, view: { type: 'string', default: 'street' },
   profile: { type: 'boolean' }, draws: { type: 'boolean' }, callers: { type: 'string' }, boot: { type: 'boolean' },
   query: { type: 'string' }, uncapped: { type: 'boolean' }, ablate: { type: 'boolean' }, graphcost: { type: 'boolean' },
+  programs: { type: 'boolean' },
 } }).values;
 const dist = resolve(root, options.dist ?? 'test-results/l1/dist-probe');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
@@ -405,6 +406,73 @@ try {
     });
     console.log(['MATRIX UPDATES PER FRAME', ...rows.dirty, 'VISIBLE NODES', ...rows.visible].join('\n'));
   }
+  if (options.programs) {
+    // L1-perf2: materials whose program is looked up again while drawing (three calls customProgramCacheKey from getProgram,
+    // which runs when a material's program has to change: a new version, or users that differ in skinning, instancing,
+    // batching, morphs or vertex colours), per frame over 20 frames, with the kinds of objects that use the material.
+    out.programs = await page.evaluate(async () => {
+      const { scene } = window.__opencity;
+      const users = new Map(), calls = new Map(), wrapped = [];
+      const clean = text => String(text).replace(/[0-9a-f]{8}-[0-9a-f-]{27,}|\d+/g, '#');
+      const kind = o => [o.isSkinnedMesh && 'skinned', o.isInstancedMesh && 'instanced', o.isBatchedMesh && 'batched',
+        o.morphTargetInfluences?.length && 'morph', o.geometry?.attributes?.color && 'colors', o.geometry?.attributes?.tangent && 'tangents']
+        .filter(Boolean).join('+') || 'mesh';
+      scene.traverse(object => {
+        for (const material of [object.material].flat().filter(Boolean)) {
+          let row = users.get(material);
+          if (!row) {
+            row = { kinds: new Map(), roots: new Set() };
+            users.set(material, row);
+            const own = Object.prototype.hasOwnProperty.call(material, 'customProgramCacheKey') ? material.customProgramCacheKey : null;
+            const original = material.customProgramCacheKey;
+            wrapped.push([material, own]);
+            material.customProgramCacheKey = function () { calls.set(material, (calls.get(material) ?? 0) + 1); return original.call(this); };
+          }
+          const k = kind(object);
+          row.kinds.set(k, (row.kinds.get(k) ?? 0) + 1);
+          let root = object;
+          while (root.parent && root.parent !== scene) root = root.parent;
+          row.roots.add(clean(root.name || root.type));
+        }
+      });
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      await frame();
+      calls.clear();
+      for (let i = 0; i < 20; i++) await frame();
+      for (const [material, own] of wrapped) { if (own) material.customProgramCacheKey = own; else delete material.customProgramCacheKey; }
+      const rows = [...calls].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([material, n]) => {
+        const row = users.get(material);
+        return `${(n / 20).toFixed(1).padStart(6)}  ${clean(material.name || '(unnamed)')} ${material.type} v${material.version} | ${[...row.kinds].map(([k, c]) => `${k}x${c}`).join(' ')} | ${[...row.roots].slice(0, 4).join(', ')}`;
+      });
+      // The most looked-up material: what the renderer has stored for it at each of its draws over three frames (which of
+      // three's program inputs changed between draws).
+      const [hot] = [...calls].sort((a, b) => b[1] - a[1])[0] ?? [];
+      const trace = [];
+      if (hot) {
+        const owners = [];
+        scene.traverse(object => { if ([object.material].flat().includes(hot)) owners.push(object); });
+        let frameNo = 0;
+        const hooks = owners.map(object => {
+          const own = Object.prototype.hasOwnProperty.call(object, 'onBeforeRender') ? object.onBeforeRender : null;
+          const original = object.onBeforeRender;
+          object.onBeforeRender = function (renderer, s, camera) {
+            const p = renderer.properties.get(hot);
+            const target = renderer.getRenderTarget();
+            trace.push(`frame ${frameNo} ${object.type} cam=${camera.type} target=${target ? `${target.width}x${target.height}/${target.texture?.colorSpace || 'none'}` : 'canvas'} ` +
+              `tone=${renderer.toneMapping} | stored: lights=${p.lightsStateVersion} out=${p.outputColorSpace} tone=${p.toneMapping} ` +
+              `env=${p.envMap?.uuid?.slice(0, 6) ?? null} fog=${p.fog?.uuid?.slice(0, 6) ?? p.fog ?? null} batching=${p.batching} clip=${p.numClippingPlanes} v=${p.__version} prog=${p.currentProgram?.id}`);
+            return original.apply(this, arguments);
+          };
+          return [object, own];
+        });
+        for (let i = 0; i < 3; i++) { await frame(); frameNo++; }
+        for (const [object, own] of hooks) { if (own) object.onBeforeRender = own; else delete object.onBeforeRender; }
+      }
+      return [`program lookups per frame: ${([...calls.values()].reduce((a, b) => a + b, 0) / 20).toFixed(1)}`, ...rows,
+        `DRAWS OF ${hot?.name ?? '-'}`, ...trace.slice(0, 12)];
+    });
+    console.log(['PROGRAM LOOKUPS', ...out.programs].join('\n'));
+  }
   if (options.draws) {
     // Every draw of ten frames attributed to its pass (camera or shadow map), top-level root, object and material.
     out.draws = await page.evaluate(async () => {
@@ -508,7 +576,7 @@ try {
       await capture(`no ${name}`, new Function(`return ${hide(test)}`), show);
       await capture('baseline');
     }
-  } else if (!options.profile && !options.draws && !options.graphcost) {
+  } else if (!options.profile && !options.draws && !options.graphcost && !options.programs) {
   await capture('baseline');
   await capture('no far people', new Function(`return ${hide("o => /Far people|Seated people/.test(o.name)")}`), show);
   await capture('no car impostors', new Function(`return ${hide("o => /impostor/i.test(o.name) && !/people/i.test(o.name)")}`), show);
