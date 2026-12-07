@@ -28,7 +28,7 @@ function realEmergencySites(city) {
 }
 
 export function emergencySites(city) {
-  if (city.real) return realEmergencySites(city);
+  if (city.real && city.policeStations) return realEmergencySites(city);
   const [x, y, z] = city.spawns.hospitals[0].position;
   const road = x - city.grid.sidewalk / 2 - 1.65;
   const depot = { x, y, z: z + 15 };

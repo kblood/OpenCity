@@ -143,3 +143,9 @@ test('animals: real zones, terrain, bird sites, floor and cat perches', () => {
   assert.ok(cityFloor(city)(tower.lot.x, tower.lot.z) > 10, 'birds fly over the tallest building');
   assert.ok(catPerches(city).length > 100);
 });
+
+test('?realWorld=off keeps the R7-5 real city bootable: no stations, and the emergency sites still resolve', () => {
+  const city = generateRealCity({ world: false });
+  assert.equal(city.policeStations, undefined);
+  assert.doesNotThrow(() => emergencySites(city));
+});
