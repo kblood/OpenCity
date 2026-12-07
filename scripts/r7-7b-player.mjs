@@ -15,7 +15,6 @@ import { build, preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import './lib/polling-floor.mjs';
 import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
-import { catPerches } from '../src/game/animals/sites.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -39,7 +38,6 @@ const near = (id) => {
   return city.spawns.sidewalks.reduce((a, b) => Math.hypot(a.position[0] - cx, a.position[2] - cz) < Math.hypot(b.position[0] - cx, b.position[2] - cz) ? a : b);
 };
 const { quay } = city.water, [lakeX, lakeZ] = city.water.lake.centre, [, lakeRz] = city.water.lake.radius;
-const cat = catPerches(city).find(s => s.position[0] > 0 && s.position[2] < 0) ?? catPerches(city)[0];
 const spots = {
   downtown: { position: near('downtown').position, yaw: near('downtown').yaw },
   suburb: { position: near('suburb').position, yaw: near('suburb').yaw },
@@ -47,7 +45,7 @@ const spots = {
   quay: { position: [quay - 5, 0.16, 120], yaw: Math.PI / 2 },
   beach: { position: [quay + 3, 0, -320], yaw: Math.PI / 2 },
   lake: { position: [lakeX, 0.16, lakeZ - lakeRz - 8], yaw: 0 },
-  animals: { position: [cat.position[0] - Math.sin(cat.heading) * 5, 0.16, cat.position[2] - Math.cos(cat.heading) * 5], yaw: cat.heading },
+  animals: { position: near('suburb').position, yaw: near('suburb').yaw },
 };
 const report = { world: 'real', runs: [] };
 let server, browser;
@@ -113,7 +111,7 @@ try {
       await snap('quay', 'start');
       await hold(['KeyW'], 2200);
       await snap('quay', 'edge');
-      await hold(['KeyW'], 2500);
+      await hold(['KeyW'], 7000);
       await snap('quay', 'swim');
       run.notes.water = await page.evaluate(() => { const w = window.__opencity.water; return w ? JSON.parse(JSON.stringify(w.inspect())) : null; }).catch(() => null);
       await go(spots.beach);

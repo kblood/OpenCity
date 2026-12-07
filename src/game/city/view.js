@@ -345,7 +345,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
       // (the same decal, id `~s`) on the sidewalk at kerb height, so the light reads on both on every tier without a dynamic light.
       const [rw, rd] = [15, 17], dx = along ? -3 : 0, dz = along ? 0 : -3;
       pools.push({ id, ...(along ? plane(x + dx, 0.011, z, rw, rd, '#ffffff') : plane(x, 0.011, z + dz, rd, rw, '#ffffff')) });
-      pools.push({ id: `${id}~s`, ...(along ? plane(x - 0.6, city.grid.curb + 0.012, z, 6, 9, '#ffffff') : plane(x, city.grid.curb + 0.012, z - 0.6, 9, 6, '#ffffff')) });
+      pools.push({ id: `${id}~s`, ...(along ? plane(x - 0.6, city.grid.curb + 0.012, z, 9, 14, '#ffffff') : plane(x, city.grid.curb + 0.012, z - 0.6, 14, 9, '#ffffff')) });
     } else pools.push({ id, ...(along ? plane(x - 2.5, 0.011, z, 10, 13, '#ffffff') : plane(x, 0.011, z - 2.5, 13, 10, '#ffffff')) });
   }
   const glow = new Uint8Array(32 * 32 * 4);
@@ -482,7 +482,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
       if (facades && scene.background?.isColor) facades.setLighting(facadeLighting(dark, scene.background, scene.fog?.color ?? scene.background, facadeLight));
       materials.bulb.emissiveIntensity = dark * 3;
       // R7-7b: the real streets are wide and the cheap tiers have no dynamic light, so their baked pools are stronger.
-      materials.pool.opacity = dark * (0.25 + rain * 0.22) * (city.real && !settings.shadows ? 1.9 : 1);
+      materials.pool.opacity = dark * (0.25 + rain * 0.22) * (city.real ? (settings.shadows ? 1.7 : 3) : 1);
       lightPools.visible = dark > 0.01;
       if (!wet) {
         materials.asphalt.roughness = 0.93 - rain * 0.68;
