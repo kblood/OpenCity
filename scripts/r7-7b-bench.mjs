@@ -17,7 +17,7 @@ import './lib/polling-floor.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, seconds: { type: 'string', default: '12' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5778' }, out: { type: 'string', default: 'test-results/r7-7b/bench' },
+  'existing-dist': { type: 'boolean' }, hour: { type: 'string', default: '14' }, port: { type: 'string', default: '5778' }, out: { type: 'string', default: 'test-results/r7-7b/bench' },
 } }).values;
 const out = resolve(root, options.out);
 const dist = resolve(root, 'node_modules/.cache/r7-7b-dist');
@@ -32,7 +32,7 @@ try {
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 300_000,
     defaultViewport: { width: 1600, height: 900 }, args: chromeArgs({ extra: ['--enable-precise-memory-info'] }) });
-  for (const tier of options.tiers.toUpperCase().split(',')) for (const world of ['real-old', 'real-new']) {
+  for (const tier of options.tiers.toUpperCase().split(',')) for (const world of ['real-old', 'real-blocks', 'real-new']) {
     const context = await browser.createBrowserContext();
     const page = await context.newPage();
     const errors = [];
@@ -40,7 +40,7 @@ try {
     page.on('console', message => { if (message.type() === 'error') console.log('  [console.error]', message.text().slice(0, 300)); });
     page.on('response', response => { if (/.(json|glb)$/.test(response.url()) && /html/.test(response.headers()['content-type'] ?? '')) console.log('  [html for]', response.url()); });
     const url = new URL(server.resolvedUrls.local[0]);
-    url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', ...(world === 'real-old' ? { realWorld: 'off' } : {}), quality: tier, hour: '14', daySeconds: '1e15', tips: 'off', seed: '1704' });
+    url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', ...(world === 'real-old' ? { realWorld: 'off' } : world === 'real-blocks' ? { trees: 'blocks' } : {}), quality: tier, hour: options.hour, daySeconds: '1e15', tips: 'off', seed: '1704' });
     const t0 = Date.now();
     await page.goto(url.href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled,

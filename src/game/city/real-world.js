@@ -94,8 +94,9 @@ export function siteKeepouts(sites, margin = 1.1) {
   return (x, z) => (grid.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []).some(r => covers(r, x, z));
 }
 
-const TREE_SPACING = { arterial: 15, downtown: 11, collector: 16, local: 12 };
-const CROWNS = ['#4d724d', '#55794f', '#5b7f4a', '#486b46', '#62804f'];
+const TREE_SPACING = { arterial: 12, downtown: 10, collector: 12, local: 11 };   // real street-tree spacing is 8 to 12 m
+const TINTS = ['#ffffff', '#f4f7e6', '#eaf1d8', '#f7f1de', '#e0eacf'];
+const CROWNS = ['#4d724d', '#55794f', '#5b7f4a', '#486b46', '#62804f'];   // the box-and-icosphere fallback crowns
 
 /**
  * Street trees, grass verges and tree pits along every link. Returns `{ trees: [{ x, z, s, crown }], verges: [rect], pits: [rect] }`;
@@ -136,9 +137,12 @@ export function streetTrees({ network, props, blocked, onSlab, seed }) {
       let d = from + 4 + random() * spacing * 0.5;
       for (; d <= to; d += spacing * (0.88 + random() * 0.24)) {
         const [x, z] = point(d, offset);
-        const s = 1.9 + random() * 0.7;
+        // A limbed-up street tree: 8.4 to 10.7 m tall (4.5 m per unit of `s`), crown from 3 m, a 0.34 m trunk; an oak, with the odd conifer on local streets.
+        const s = 1.87 + random() * 0.5;
+        const species = link.class === 'local' && random() < 0.16 ? 'conifer' : 'oak';
         if (!onSlab(x, z) || blocked(x, z) || nearProp(x, z, 2.1)) continue;
-        trees.push({ x, z, s, crown: CROWNS[Math.floor(random() * CROWNS.length)] });
+        trees.push({ x, z, s, crown: CROWNS[Math.floor(random() * CROWNS.length)], kit: true, species, yaw: random() * Math.PI * 2, wide: 0.85 + random() * 0.3,
+          tint: TINTS[Math.floor(random() * TINTS.length)], trunk: 0.34, trunkH: 3.2 });
         if (!(verge > 0)) pits.push([x - 0.6, z - 0.6, x + 0.6, z + 0.6]);
       }
     }
