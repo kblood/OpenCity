@@ -153,7 +153,8 @@ async function start() {
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
   // R4-1: the skyline to the horizon (null with ?farField=off); it fills in the background and is warmed with the city.
   const farField = createCityFarField({ scene, city, facades: cityView.facades, tier: QUALITY_NAMES[startLevel] });
-  // Business and economy objects relied on the old far plane (the near distance + 9 m) to cull them; they join on load.
+  // Business, economy and activity markers relied on the old far plane (the near distance + 9 m) to cull them; they join
+  // on load. Transit and the bay's water tiles stay drawn: they are real content a clear day shows (docs/evidence/r4-1).
   const nearRoots = [];
   const nearCull = farField && createNearCull(() => nearRoots);
   let farTiles = -1;
@@ -882,6 +883,8 @@ async function start() {
     });
     if (!real) transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
       message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
+    const activityMarks = scene.getObjectByName('City activities');
+    if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,

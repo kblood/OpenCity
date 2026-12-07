@@ -280,11 +280,15 @@ export function deepUnderNearSea(ground, world, nearSea, depth = -40) {
  * whose bounding sphere lies wholly past `distance` leaves layer 0, which the camera draws. Its own `visible`, which those
  * systems drive, is left alone. `roots()` returns an array; the systems join it as they load.
  */
-export function createNearCull(roots) {
+export function createNearCull(roots, { step = 8, rescan = 8 } = {}) {
   const sphere = new THREE.Sphere(), at = new THREE.Vector3(), last = new THREE.Vector3(Infinity, 0, 0);
-  let lastDistance = -1, lastCount = 0;
+  let lastDistance = -1, lastCount = 0, updates = 0, meshes = [];
+  const drawn = object => (object.isMesh || object.isPoints || object.isLine || object.isSprite) && object.frustumCulled !== false;
+  const scan = list => {
+    meshes = [];
+    for (const root of list) root.traverse(object => { if (drawn(object)) meshes.push(object); });
+  };
   const cull = (object, position, distance) => {
-    if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite) || object.frustumCulled === false) return;
     let bounds;
     if (object.isInstancedMesh) bounds = object.boundingSphere ?? (object.computeBoundingSphere(), object.boundingSphere);
     else if (object.geometry) bounds = object.geometry.boundingSphere ?? (object.geometry.computeBoundingSphere(), object.geometry.boundingSphere);
@@ -294,12 +298,16 @@ export function createNearCull(roots) {
     else object.layers.enable(0);
   };
   return {
-    /** Re-culls when the camera moved 2 m, the distance changed or a root joined (a few hundred bounding spheres). */
+    /**
+     * Re-culls when the camera moved `step` metres, the distance changed or a root joined; the mesh list is re-read
+     * every `rescan` culls (systems add meshes as they go).
+     */
     update(camera, distance) {
       const position = camera.getWorldPosition(at), list = roots();
-      if (distance === lastDistance && list.length === lastCount && last.distanceToSquared(position) < 4) return;
+      if (distance === lastDistance && list.length === lastCount && last.distanceToSquared(position) < step * step) return;
+      if (list.length !== lastCount || updates++ % rescan === 0) scan(list);
       last.copy(position); lastDistance = distance; lastCount = list.length;
-      for (const root of list) root.traverse(object => cull(object, position, distance));
+      for (const object of meshes) cull(object, position, distance);
     },
     /** Every object back on layer 0 (the far field off). */
     reset() {
