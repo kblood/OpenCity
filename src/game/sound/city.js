@@ -219,7 +219,7 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
     const nearby = cap ? [...traffic].sort((a, b) =>
       distance(a[1].position, listener) - distance(b[1].position, listener)).slice(0, cap) : [];
     for (const [id, car] of nearby) {
-      audio.loop(id, car.modelId === 'tolvan_box' ? 'truck' : 'engine', { position: car.position,
+      audio.loop(id, car.modelId === 'tolvan_box' || car.modelId === 'city_bus' ? 'truck' : 'engine', { position: car.position,
         rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .52 });
     }
     if (siren && wallTime - siren.time < 1.65) {

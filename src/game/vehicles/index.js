@@ -9,6 +9,7 @@ import { CAR_LOD, PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, RE
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
+import { PROCEDURAL } from './procedural.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
@@ -1198,6 +1199,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   // `impostorBlock` names why a car may not be its impostor (null when it may).
   function impostorBlock(car) {
     if (!impostors) return 'no renderer';
+    if (PROCEDURAL.has(car.modelId)) return 'procedural'; // drawn by the bus fleet, which has its own far levels
     if (car.brokenIn) return 'broken in';
     if (car.impacts?.size > 0 || car.replayDamage) return 'dented';
     if (movingPanels.has(car.id)) return 'panel moving';

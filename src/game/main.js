@@ -38,8 +38,11 @@ import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
 import { mountTransit } from './transit/index.js';
-// A bus passenger's camera rides over the 3.1 m bus (its roof is cut away), not level with the window band.
-const BUS_RIDE_FRAMING = { lift: 1.5 };
+import { cityBusCabEye } from '../vendor/extensions/vehicle-render/index.js';
+// BUS-2: the city bus driver can look from the driver's seat (B while driving it): the eye in the bus frame, and how far below level
+// the view looks down the road.
+const CAB_EYE = new THREE.Vector3(...cityBusCabEye());
+const CAB_DIP = 0.06;
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
@@ -210,6 +213,8 @@ async function start() {
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
+  let cabView = false;
+  const cabTurn = new THREE.Quaternion(), cabLook = new THREE.Vector3(), cabAt = new THREE.Vector3();
   let starting = true;
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
@@ -364,6 +369,13 @@ async function start() {
     governor.pause(gameTime());
   }
 
+  // A bus or train passenger (or the metro driver) keeps the camera inside the vehicle: no roof is cut away, so it must never rise
+  // over it. transit.cabin is the box to stay in.
+  const rideFraming = () => {
+    const cabin = transit?.cabin;
+    return cabin ? { cabin } : null;
+  };
+
   function animatePlayerIdle() {
     return settings.idleHz > 0 && (legacyRender || input.locked || gamepad?.using) && !vehicles.driving;
   }
@@ -375,16 +387,29 @@ async function start() {
     props?.sync();
     vehicles.setWeatherLighting(timeWeather.lampsOn);
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
+    transit?.render(now / 1000);
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) {
+    const inCab = cabView && Boolean(drive) && vehicles.driver && drive.modelId === 'city_bus';
+    if (cabView && !inCab) {
+      cabView = false;
+      orbit.reset();
+    }
+    if (inCab) {
+      // the driver's eye, turned with the bus; the orbit's yaw (look back, the right stick) turns the head
+      cabTurn.fromArray(drive.quaternion);
+      camera.position.copy(CAB_EYE).applyQuaternion(cabTurn).add(cabAt.fromArray(drive.position));
+      cabLook.set(Math.sin(vehicleOrbit.yaw), -CAB_DIP, Math.cos(vehicleOrbit.yaw)).applyQuaternion(cabTurn).add(camera.position);
+      if (camera.fov !== preferences.fov) { camera.fov = preferences.fov; camera.updateProjectionMatrix(); }
+      camera.lookAt(cabLook);
+    } else if (drive) {
       const chase = vehicleModel(drive.modelId).chase;
       const cue = !preferences.reducedMotion && activities?.cue(now, level);
       const framing = cue ? { boom: chase.boom * cue.boom, lift: chase.lift + cue.lift } : chase;
       orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
         framing, preferences.fov, preferences.reducedMotion);
     } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
-      dt, null, aiming, transit?.riding?.mode === 'bus' ? BUS_RIDE_FRAMING : null, preferences.fov, preferences.reducedMotion, combat.zoom);
+      dt, null, aiming, rideFraming(), preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
     animals?.render(dt);
@@ -667,6 +692,13 @@ async function start() {
     }
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
+    if (code === 'KeyB' && vehicles.driver && vehicles.current?.modelId === 'city_bus') {
+      cabView = !cabView;
+      orbit.reset();
+      dirty = true;
+      wake();
+      return;
+    }
     try {
       if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
@@ -901,7 +933,7 @@ async function start() {
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16 });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);

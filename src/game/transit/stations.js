@@ -2,9 +2,9 @@
 // and the spot just outside the gate. Derived from the line data and the same entranceOf() the structures use, so a changed
 // layout (W0's) moves the kiosk, the platforms and the lift together. Engine-free.
 import { createPath } from '../../vendor/extensions/transit/index.js';
-import { entranceOf } from './structures.js';
+import { entranceOf, platformCentre, RAIL } from './structures.js';
 
-const PLATFORM_TOP = 0.8; // above the rail level, as drawn by structures.js
+const PLATFORM_TOP = RAIL.platformTop; // above the rail level, as drawn by structures.js
 
 export function createStations(net) {
   const stations = new Map();
@@ -20,7 +20,7 @@ export function createStations(net) {
       const gate = entranceOf(stop, at, right, line.raw);
       // leg 0 runs on the right-hand track of the centreline, the return leg on the left-hand one
       const platform = [1, -1].map(side => {
-        const offset = side * (track + 2.75);
+        const offset = side * platformCentre(track);
         const toTrack = [-side * right[0], -side * right[1]];
         return { x: at.x + right[0] * offset, y: at.y + PLATFORM_TOP, z: at.z + right[1] * offset, yaw: Math.atan2(toTrack[0], toTrack[1]) };
       });

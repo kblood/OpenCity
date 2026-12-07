@@ -45,6 +45,7 @@ export function controlSections(bindings) {
       { keys: [k('Comma'), k('Period')], action: 'Radio: previous / next station' },
       { keys: [k('KeyH')], action: 'Horn' },
       { keys: [k('KeyC')], action: 'Look back' },
+      { keys: [k('KeyB')], action: 'City bus: view from the driver seat' },
       { keys: [k('KeyF')], action: 'Get out (hold at speed to jump out)' },
     ] },
     { title: 'Fighting', rows: [

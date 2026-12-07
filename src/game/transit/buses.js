@@ -23,7 +23,7 @@ export function createBusLayer({ traffic, maps }) {
   }
 
   function create(run, at, speed) {
-    const car = traffic.spawn(at.edge, at.s, { role: 'bus', id: `bus:${run.id}`, modelId: 'tolvan_box', speed: Math.max(0, speed), goal: at.edge });
+    const car = traffic.spawn(at.edge, at.s, { role: 'bus', id: `bus:${run.id}`, modelId: 'city_bus', speed: Math.max(0, speed), goal: at.edge });
     if (!car) return false;
     car.proxyBox = PROXY;
     buses.set(run.id, { run, car, key: null, lastSpeed: 0, braking: false });
