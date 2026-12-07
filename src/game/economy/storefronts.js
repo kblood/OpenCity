@@ -66,19 +66,25 @@ export function buildStorefronts({ box, sign, locations, replaced = new Set(), h
     sign('QUAY CREDIT ATM', place(origin, [0, 1.78, 0]), 1.46, .42, '#244743');
     decorate(origin, [0, 1.14, -.39], [.32, .032, .077], 0x97aaa1, 'LOW');
   }
-  parts(respray, repairBayParts);
-  box(place(respray, [0, -.006, -6.5]), [4.1, .02, 7.7], 0x535f5b);
-  sign('SLANT MOTOR WORKS', place(respray, [0, 3.18, -3.27]), 4.8, .54);
-  sign('REPAIR / RESPRAY', place(respray, [0, 3.18, 3.27]), 4.8, .54);
+  // R7-6b: in the real city the respray bay is a unit of the service row (replaced.has('respray')): no fixture, only its lane stripes.
+  if (!replaced.has('respray')) {
+    parts(respray, repairBayParts);
+    box(place(respray, [0, -.006, -6.5]), [4.1, .02, 7.7], 0x535f5b);
+    sign('SLANT MOTOR WORKS', place(respray, [0, 3.18, -3.27]), 4.8, .54);
+    sign('REPAIR / RESPRAY', place(respray, [0, 3.18, 3.27]), 4.8, .54);
+  }
 
-  box(place(homeBay, [.4, 2.94, 0]), [3.9, .17, 5.9], 0x51606b);
-  for (const z of [-2.8, 2.8]) box(place(homeBay, [2.25, 1.42, z]), [.18, 2.84, .18], 0x51606b);
-  sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, -2.97]), 3.9, .43, '#283d48');
-  // B9: with the Wren Flat shell standing behind the carport, the back sign would cross the flat's facade.
-  if (!homeShell) sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, 2.97]), 3.9, .43, '#283d48');
+  // R7-6b: in the real city the home bay is the Wren Flat shell's own garage (replaced.has('home')): its door is the cover, so no carport.
+  if (!replaced.has('home')) {
+    box(place(homeBay, [.4, 2.94, 0]), [3.9, .17, 5.9], 0x51606b);
+    for (const z of [-2.8, 2.8]) box(place(homeBay, [2.25, 1.42, z]), [.18, 2.84, .18], 0x51606b);
+    sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, -2.97]), 3.9, .43, '#283d48');
+    // B9: with the Wren Flat shell standing behind the carport, the back sign would cross the flat's facade.
+    if (!homeShell) sign('WREN FLAT GARAGE', place(homeBay, [.4, 2.7, 2.97]), 3.9, .43, '#283d48');
+  }
   box(place(homeDesk, [.63, .59, 0]), [.54, 1.16, .44], 0x304550);
   sign('CAR SALES', place(homeDesk, [.62, 1.49, 0]), 1.31, .34, '#283d48');
-  for (const [origin, color, width] of [[respray, 0xc3a163, 1.6], [homeBay, 0x80b9c9, 1.3]]) {
+  for (const [origin, color, width] of [[respray, 0xc3a163, 1.6], [homeBay, 0x80b9c9, 1.3]].filter(([origin]) => origin !== respray || !replaced.has('respray'))) {
     const y = origin === homeBay ? -.144 : .035;
     for (const x of [-width, width]) box(place(origin, [x, y, 0]), [.072, .023, 5.08], color);
     if (origin === homeBay) box(place(origin, [width, .018, 0]), [.072, .023, 5.08], color);

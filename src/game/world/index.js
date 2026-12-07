@@ -11,7 +11,10 @@
 import { compileLayout, createFloatingOrigin, migrate, tileSeed } from '../../vendor/extensions/world-layout/index.js';
 
 export const WORLD_GRID = Object.freeze({ tile: 96, cell: 768, tileAnchor: Object.freeze([-48, -48]), cellAnchor: Object.freeze([-432, -432]) });
-export const WORLDS = Object.freeze(['legacy', 'solvarra']);
+// R7-5: the real-scale world keeps the cell grid (768 m, anchor -432) and grows the tile to 192 m, four to a cell side. The tile
+// anchor stays -48, a cell corner shifted by two tiles ((-432 + 48) / 192 = -2), so legacy tile corners stay tile corners.
+export const REAL_GRID = Object.freeze({ tile: 192, cell: 768, tileAnchor: Object.freeze([-48, -48]), cellAnchor: Object.freeze([-432, -432]) });
+export const WORLDS = Object.freeze(['legacy', 'solvarra', 'real']);
 export const METRO_CORE = 'S1';
 const TILE_STAGE = 0; // stage 0: the base city pass. Later passes (props, traffic, ...) take their own stage numbers.
 
@@ -29,14 +32,15 @@ export function cityTileBounds(city, tile) {
 }
 
 /** Half-width of the square that holds every tile of the city, rounded out to whole kit tiles. */
-export function cityExtent(city) {
+export function cityExtent(city, grid = WORLD_GRID) {
   let e = 0;
   for (const tile of city.tiles ?? city.chunks) {
     const b = cityTileBounds(city, tile);
     e = Math.max(e, -b.minX, b.maxX, -b.minZ, b.maxZ);
   }
-  const half = WORLD_GRID.tile / 2;
-  return Math.ceil((e - half) / WORLD_GRID.tile) * WORLD_GRID.tile + half;
+  // Tile corners sit at anchor + k * tile; round the extent out to the next corner (legacy: anchor -48, tile 96 gives the old half-tile rule).
+  const anchor = grid.tileAnchor[0];
+  return Math.ceil((e - anchor) / grid.tile) * grid.tile + anchor;
 }
 
 /** The legacy layout: one section (the metro core) whose single district is the square today's city occupies. */
@@ -51,6 +55,25 @@ export function legacyLayoutDoc(city) {
   }, { grid: WORLD_GRID, seed: city.seed });
 }
 
+/**
+ * R7-5: the real-scale layout. One section (the metro core) whose one district is the rectangle of whole 192 m tiles that
+ * holds the real city. Bounds are tile corners (anchor + k * 192), so every city tile is exactly one kit tile.
+ */
+export function realLayoutDoc(city) {
+  const [anchor] = REAL_GRID.tileAnchor, { tile } = REAL_GRID;
+  const lo = v => Math.floor((v - anchor) / tile) * tile + anchor, hi = v => Math.ceil((v - anchor) / tile) * tile + anchor;
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  for (const t of city.tiles) { minX = Math.min(minX, t.minX); minZ = Math.min(minZ, t.minZ); maxX = Math.max(maxX, t.maxX); maxZ = Math.max(maxZ, t.maxZ); }
+  const [x0, z0, x1, z1] = [lo(minX), lo(minZ), hi(maxX), hi(maxZ)], square = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+  return migrate({
+    note: 'Generated from the real-scale core (R7-5): one section, one district, 192 m tiles.',
+    bounds: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 },
+    land: [{ id: 'real-land', kind: 'mainland', poly: square }],
+    sections: [{ id: METRO_CORE, name: 'Metro Core', order: 1 }],
+    districts: [{ id: 'real-core', name: 'Real-scale core', section: METRO_CORE, poly: square }],
+  }, { grid: REAL_GRID, seed: city.seed });
+}
+
 /** A macro document (unversioned v1, or world-layout/1) brought into the game's grid and seed. */
 export function solvarraLayoutDoc(json, city) {
   return migrate(json, { grid: WORLD_GRID, seed: city.seed });
@@ -61,7 +84,7 @@ export function solvarraLayoutDoc(json, city) {
  * which seed later passes use for it. `origin` is the floating origin; today's city lies inside one rebase threshold
  * of (0, 0), so it never shifts (asserted here, so a larger city cannot slip past without rebase consumers).
  */
-export function createWorld(city, doc, { name = doc.source ? 'solvarra' : 'legacy' } = {}) {
+export function createWorld(city, doc, { name = doc.source ? 'solvarra' : 'legacy', gridSpec = WORLD_GRID } = {}) {
   const layout = compileLayout(doc);
   const { grid } = layout;
   const byTile = new Map(), byKey = new Map(), sections = {};
@@ -81,7 +104,7 @@ export function createWorld(city, doc, { name = doc.source ? 'solvarra' : 'legac
     sections[section] = (sections[section] ?? 0) + 1;
   }
   const origin = createFloatingOrigin({ step: WORLD_GRID.cell, threshold: 2 * WORLD_GRID.cell });
-  const reach = cityExtent(city);
+  const reach = cityExtent(city, gridSpec);
   if (reach >= origin.threshold) throw new Error(`world: the city reaches ${reach} m, past the ${origin.threshold} m rebase threshold`);
   return {
     name, layout, origin, grid,

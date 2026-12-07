@@ -38,10 +38,14 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
   let listener = [0, 0, 0], stepAt = null, stride = 0, previousGear, shiftUntil = 0;
   let previousCar, siren, emergency, tier = 'MEDIUM', nextMix = -Infinity;
   const plaza = city.blocks.find(block => block.plaza);
+  // R7-7b: the real city's sound zones (`city.zones`: park, shore, beach, alley). The legacy city has none and is unchanged.
+  const AMBIENCE = { park: [.3, .5], shore: [.28, .6], beach: [.34, .42], alley: [.18, 1.15] };
+  const zoneAt = (x, z) => city.zones?.find(zone => AMBIENCE[zone.kind] && x >= zone.rect[0] && x <= zone.rect[2] && z >= zone.rect[1] && z <= zone.rect[3]);
 
   function stepCue(position, gain, sourceId) {
     const onSoil = position[1] > city.grid.curb + .5 && plaza?.trees.some(tree =>
-      Math.abs(position[0] - tree.x) < 1.08 && Math.abs(position[2] - tree.z) < 1.08);
+      Math.abs(position[0] - tree.x) < 1.08 && Math.abs(position[2] - tree.z) < 1.08)
+      || (city.real && ['park', 'beach'].includes(zoneAt(position[0], position[2])?.kind) && position[1] < city.grid.curb + .6);
     const onRoad = position[1] < city.grid.curb / 2;
     audio.play(onSoil ? 'footstep_grass' : onRoad ? 'footstep' : 'footstep_concrete',
       { position: sourceId === 'player' ? undefined : [position[0], position[1] + .2, position[2]],
@@ -249,8 +253,9 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
     }
     if (traffic.size || drive || poseMoving(player)) {
       const inPlaza = plaza && distance(listener, [plaza.x, 0, plaza.z]) < city.grid.pitch * .48;
-      audio.loop('wind', 'wind', { gain: inPlaza ? .42 : .22, bus: 'ambience', priority: 0, ttl: .56 });
-      audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : 1) * (.13 + Math.min(.38, traffic.size * .045)),
+      const zone = city.zones ? zoneAt(listener[0], listener[2]) : undefined, mix = zone ? AMBIENCE[zone.kind] : null;
+      audio.loop('wind', 'wind', { gain: inPlaza ? .42 : mix ? mix[0] : .22, bus: 'ambience', priority: 0, ttl: .56 });
+      audio.loop('city', 'rumble', { gain: (inPlaza ? .6 : mix ? mix[1] : 1) * (.13 + Math.min(.38, traffic.size * .045)),
         bus: 'ambience', priority: 0, ttl: .56 });
     }
     if (rain > 0.01) audio.loop('rain', 'rain', { gain: rain * .65, bus: 'ambience', priority: 1, ttl: .6 });

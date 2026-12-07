@@ -1,4 +1,5 @@
 export function economyLocations(city) {
+  if (city.economy) return city.economy.locations;   // R7-6: the real city places the shops, then names where they stand (by unit id)
   const { x, z } = city.blocks.find(block => block.plaza);
   const homeStreet = city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
   return {
@@ -87,5 +88,5 @@ export function shopCollisionLayout(city) {
       ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...(gone.has('outfitter') ? [] : boxes(outfitter, outfitterParts)),
       ...(gone.has('barber') ? [] : boxes(barber, barberParts))] },
     { origin: respray, boxes: boxes(respray, repairBayParts) },
-  ];
+  ].filter(entry => !(entry.origin === respray && gone.has('respray')));   // R7-6b: the real city's respray bay is a building unit, not a fixture (a compound needs a shape)
 }

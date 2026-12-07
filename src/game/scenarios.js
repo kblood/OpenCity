@@ -10,7 +10,8 @@ const length = (value, min, max) => {
 };
 
 export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
-  const { x, z } = city.blocks.find(block => block.plaza);
+  // R7-5: the real city has no plaza; fixtures are placed round the player's start.
+  const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
   const ground = city.grid.curb;
   const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
   const fixtureIds = new Set();
@@ -376,8 +377,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     return wheelHub(car, index);
   }
 
-  return {
-    api: {
+  const api = {
       run(name, options = {}) {
         if (!Object.hasOwn(setups, name)) throw new RangeError(`Unknown scenario ${name}`);
         reset();
@@ -439,6 +439,28 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       cruise(id, mps) { hooks.vehicles.cruise(id, mps); wake(); },
       jackReaction: kind => hooks.vehicles.jackReaction(kind),
       plaza: () => at(),
+      // R7-8: named anchors (city/anchors.js), the same names in ?world=legacy and ?world=real. A smoke asks for a place by name and never types a
+      // coordinate. `anchor` reads one (with an optional offset in metres), `goto` puts the player there, `carAt` sets a car down on it.
+      world: city.real ? 'real' : 'legacy',
+      anchors: () => JSON.parse(JSON.stringify(city.anchors ?? {})),
+      anchor(name, { dx = 0, dz = 0 } = {}) {
+        const found = city.anchors?.[name];
+        if (!found) throw new RangeError(`Unknown anchor ${name}`);
+        const [ax, ay, az] = found.position;
+        return { name, kind: found.kind, yaw: found.yaw, ref: found.ref ?? null, look: found.look ? [...found.look] : null, position: [ax + dx, ay, az + dz] };
+      },
+      goto(name, { dx = 0, dz = 0, yaw } = {}) {
+        const found = api.anchor(name, { dx, dz });
+        player.teleport({ position: found.position, yaw: yaw ?? found.yaw });
+        wake();
+        return found;
+      },
+      carAt(name, options = {}) {
+        const found = api.anchor(name);
+        const id = spawn(found.position, { yaw: found.yaw, ...options });
+        wake();
+        return id;
+      },
       launchCar(id, speed) {
         const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);
         const forward = new Vector3(0, 0, speed).applyQuaternion(new Quaternion(qx, qy, qz, qw));
@@ -556,7 +578,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         combat.aimAt(wheelPoint(id, wheel));
         tracking = { id, wheel };
       },
-    },
+  };
+
+  return {
+    api,
     get benchmarkRendersContinuously() { return Boolean(benchmark?.lineup || benchmark?.continuous); },
     updateBenchmarkCamera(camera) {
       if (view?.follow) {

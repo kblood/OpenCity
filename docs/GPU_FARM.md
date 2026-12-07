@@ -317,6 +317,19 @@ it (`--machine=Mint2026`).
   On Windows these are the step's descendants, found through their parent pid even when the parent has exited. On
   Linux they are processes still running in the job checkout. The log line is `stopped N process(es) the step left
   running`.
+- **A job always ends (2026-12-07).** Seven jobs on the 5090 wrote their reports, then never returned (`jmxcee5poc00d`
+  and six more). The runner log had `EPERM ... rmdir ...\job-tmp\<job>` for each: a Chrome still shutting down held the
+  job's temp dir, `rmSync` threw from the runner's `finally`, and that skipped the upload and the `done` call. The
+  job's log flusher was never stopped, so it went on heartbeating the claim for ever: no requeue, no step cap (the
+  step was long over), and the client polled until its lane gave up. Now:
+  - the temp dir is removed by `removeTree`, which never throws; a dir that is still held is retried before the next job;
+  - any error that escapes `runJob` stops its timers and reports the job failed (`runner error: ...`);
+  - result uploads stop after 10 min, `done` is retried, and a job older than 2 h (`JOB_CAP_MS`) is stopped;
+  - the broker fails a claim older than 2.5 h (`JOB_CLAIM_MAX_MS`) even if its runner still heartbeats;
+  - every blocking call that stops a step's tree (`taskkill`, the process list) has a timeout;
+  - the step code is in `scripts/gpu-farm/step.mjs` (`runStep`, `killStepTree`, `removeTree`) and tested in
+    `tests/gpu-farm.test.js`. `scripts/r3-farm-probe.mjs` is a read-only smoke that prints a runner's log tail and
+    processes, for diagnosing a runner that looks stuck.
 
 The smokes hard-code their Chrome args, so Linux GPU selection works through the config instead. Mint's config sets
 `chromeArgs`; the runner writes `~/.opencity/gpu-farm/chrome-gpu.sh` and points `CHROME_PATH` at it. No smoke had to

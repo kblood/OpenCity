@@ -1,0 +1,2122 @@
+{
+  "world": "real",
+  "runs": [
+    {
+      "tier": "HIGH",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "high-day-downtown-start.png",
+          "calls": 368,
+          "triangles": 2553442,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "high-day-downtown-walk.png",
+          "calls": 353,
+          "triangles": 2518742,
+          "quality": "HIGH",
+          "player": [
+            296.8601379394531,
+            0.1600007963180542,
+            283.6572570800781
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "high-day-downtown-hud-map.png",
+          "calls": 365,
+          "triangles": 2524943,
+          "quality": "HIGH",
+          "player": [
+            296.8601379394531,
+            0.1600007963180542,
+            283.6572570800781
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "high-day-downtown-map-open.png",
+          "calls": 365,
+          "triangles": 2495060,
+          "quality": "HIGH",
+          "player": [
+            296.8601379394531,
+            0.1600007963180542,
+            283.6572570800781
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "start",
+          "file": "high-day-quay-start.png",
+          "calls": 60,
+          "triangles": 459853,
+          "quality": "HIGH",
+          "player": [
+            607,
+            0.15999996185302734,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "edge",
+          "file": "high-day-quay-edge.png",
+          "calls": 60,
+          "triangles": 459871,
+          "quality": "HIGH",
+          "player": [
+            611.2698974609375,
+            -1.8358230591264402e-7,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "swim",
+          "file": "high-day-quay-swim.png",
+          "calls": 59,
+          "triangles": 459325,
+          "quality": "HIGH",
+          "player": [
+            620.8508911132812,
+            -3.30434287071228,
+            120
+          ]
+        },
+        {
+          "spot": "beach",
+          "name": "start",
+          "file": "high-day-beach-start.png",
+          "calls": 51,
+          "triangles": 255559,
+          "quality": "HIGH",
+          "player": [
+            615,
+            -0.14536870002746582,
+            -320
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "start",
+          "file": "high-day-lake-start.png",
+          "calls": 45,
+          "triangles": 602381,
+          "quality": "HIGH",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            561
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "bank",
+          "file": "high-day-lake-bank.png",
+          "calls": 46,
+          "triangles": 602561,
+          "quality": "HIGH",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            564.18212890625
+          ]
+        },
+        {
+          "spot": "animals",
+          "name": "suburb",
+          "file": "high-day-animals-suburb.png",
+          "calls": 243,
+          "triangles": 1186002,
+          "quality": "HIGH",
+          "player": [
+            265.8999938964844,
+            0.15999996185302734,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "high-day-downtown-chase-run.png",
+          "calls": 303,
+          "triangles": 2522024,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "high-day-downtown-chase-units.png",
+          "calls": 303,
+          "triangles": 2520046,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "water": {
+          "tier": "high",
+          "time": 53.19919999999872,
+          "bodies": [
+            "bay",
+            "lake"
+          ],
+          "seaState": {
+            "hs": 0.17006947772175002,
+            "wind": [
+              -2.973766256900671,
+              -1.0784388744113889
+            ],
+            "rain": 0
+          },
+          "camera": {
+            "underwater": false,
+            "depth": -0.30000000000000004,
+            "body": "bay"
+          },
+          "player": {
+            "mode": "swimming",
+            "breath": 1,
+            "headDepth": -0.33604448571287504,
+            "column": 4.4940537301532135,
+            "depthAtFeet": 1.300755514287125,
+            "soaked": {
+              "feet": 1,
+              "legs": 1,
+              "torso": 1,
+              "arms": 1,
+              "head": 0.5355555555555772
+            },
+            "climbing": false,
+            "climbClock": null,
+            "climbPhase": null,
+            "phaseClock": null,
+            "climbTry": null,
+            "inWater": true,
+            "surface": -2.005946269846786
+          },
+          "vehicles": {},
+          "surface": {
+            "tiles": 174,
+            "builds": 8,
+            "vertices": 109021
+          },
+          "disturbances": 3
+        },
+        "animals": {
+          "tier": "HIGH",
+          "fauna": "high",
+          "ready": true,
+          "pets": 12,
+          "leashes": 0,
+          "failed": null,
+          "planned": 14,
+          "loading": 0,
+          "models": 14,
+          "kneeling": false,
+          "visible": 0,
+          "hint": null,
+          "keyShown": false,
+          "target": null,
+          "animals": [
+            {
+              "id": "cat-19",
+              "key": "perch:cat:suburb:b0_3.9",
+              "model": "cat-tuxedo-5",
+              "species": "cat",
+              "position": [
+                254.261,
+                0.16,
+                -289.35499999999996
+              ],
+              "heading": -2.1510054562852154,
+              "state": "rest",
+              "gait": "idle",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            },
+            {
+              "id": "cat-20",
+              "key": "perch:cat:suburb:b0_3.8",
+              "model": "cat-brown-tabby-1",
+              "species": "cat",
+              "position": [
+                232.475,
+                0.16,
+                -289.35499999999996
+              ],
+              "heading": 2.919843040528246,
+              "state": "rest",
+              "gait": "lie",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            },
+            {
+              "id": "cat-21",
+              "key": "perch:cat:suburb:b0_2.20",
+              "model": "cat-tuxedo-5",
+              "species": "cat",
+              "position": [
+                251.34949197376244,
+                0.16,
+                -314.92537104846696
+              ],
+              "heading": 1.6372094755577822,
+              "state": "rest",
+              "gait": "idle",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            }
+          ]
+        },
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 1,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 297.19573974609375
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "HIGH",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "high-night-downtown-start.png",
+          "calls": 358,
+          "triangles": 2571240,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "high-night-downtown-walk.png",
+          "calls": 391,
+          "triangles": 2430074,
+          "quality": "HIGH",
+          "player": [
+            297.0414123535156,
+            0.1600007963180542,
+            284.5158386230469
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "high-night-downtown-hud-map.png",
+          "calls": 391,
+          "triangles": 2430080,
+          "quality": "HIGH",
+          "player": [
+            297.0414123535156,
+            0.1600007963180542,
+            284.5158386230469
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "high-night-downtown-map-open.png",
+          "calls": 391,
+          "triangles": 2413262,
+          "quality": "HIGH",
+          "player": [
+            297.0414123535156,
+            0.1600007963180542,
+            284.5158386230469
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "start",
+          "file": "high-night-suburb-start.png",
+          "calls": 221,
+          "triangles": 1136291,
+          "quality": "HIGH",
+          "player": [
+            265.8999938964844,
+            0.15999996185302734,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "walk",
+          "file": "high-night-suburb-walk.png",
+          "calls": 192,
+          "triangles": 956693,
+          "quality": "HIGH",
+          "player": [
+            265.8999938964844,
+            0.15999996185302734,
+            -270.3359680175781
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "start",
+          "file": "high-night-midrise-start.png",
+          "calls": 289,
+          "triangles": 2639300,
+          "quality": "HIGH",
+          "player": [
+            -304.1809997558594,
+            0.1599998426437378,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "walk",
+          "file": "high-night-midrise-walk.png",
+          "calls": 311,
+          "triangles": 2813834,
+          "quality": "HIGH",
+          "player": [
+            -298.2873840332031,
+            0.15999972343444824,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "night",
+          "file": "high-night-quay-night.png",
+          "calls": 62,
+          "triangles": 461569,
+          "quality": "HIGH",
+          "player": [
+            607,
+            0.15999996185302734,
+            120
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "high-night-downtown-chase-run.png",
+          "calls": 309,
+          "triangles": 2725388,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "high-night-downtown-chase-units.png",
+          "calls": 309,
+          "triangles": 2725410,
+          "quality": "HIGH",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 1,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 297.19573974609375
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "medium-day-downtown-start.png",
+          "calls": 279,
+          "triangles": 1385874,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "medium-day-downtown-walk.png",
+          "calls": 297,
+          "triangles": 1335702,
+          "quality": "MEDIUM",
+          "player": [
+            296.9474182128906,
+            0.1600007963180542,
+            284.0706481933594
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "medium-day-downtown-hud-map.png",
+          "calls": 297,
+          "triangles": 1305809,
+          "quality": "MEDIUM",
+          "player": [
+            296.9474182128906,
+            0.1600007963180542,
+            284.0706481933594
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "medium-day-downtown-map-open.png",
+          "calls": 297,
+          "triangles": 1305821,
+          "quality": "MEDIUM",
+          "player": [
+            296.9474182128906,
+            0.1600007963180542,
+            284.0706481933594
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "start",
+          "file": "medium-day-quay-start.png",
+          "calls": 50,
+          "triangles": 417611,
+          "quality": "MEDIUM",
+          "player": [
+            607,
+            0.15999996185302734,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "edge",
+          "file": "medium-day-quay-edge.png",
+          "calls": 50,
+          "triangles": 417621,
+          "quality": "MEDIUM",
+          "player": [
+            611.318603515625,
+            -1.8358230591264402e-7,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "swim",
+          "file": "medium-day-quay-swim.png",
+          "calls": 50,
+          "triangles": 417645,
+          "quality": "MEDIUM",
+          "player": [
+            621.0392456054688,
+            -3.337221746444702,
+            120
+          ]
+        },
+        {
+          "spot": "beach",
+          "name": "start",
+          "file": "medium-day-beach-start.png",
+          "calls": 44,
+          "triangles": 221789,
+          "quality": "MEDIUM",
+          "player": [
+            615,
+            -0.13106245279312134,
+            -320
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "start",
+          "file": "medium-day-lake-start.png",
+          "calls": 45,
+          "triangles": 587387,
+          "quality": "MEDIUM",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            561
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "bank",
+          "file": "medium-day-lake-bank.png",
+          "calls": 45,
+          "triangles": 587401,
+          "quality": "MEDIUM",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            564.149658203125
+          ]
+        },
+        {
+          "spot": "animals",
+          "name": "suburb",
+          "file": "medium-day-animals-suburb.png",
+          "calls": 176,
+          "triangles": 804353,
+          "quality": "MEDIUM",
+          "player": [
+            265.8999938964844,
+            -6.437301636186277e-8,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "medium-day-downtown-chase-run.png",
+          "calls": 246,
+          "triangles": 1004442,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "medium-day-downtown-chase-units.png",
+          "calls": 246,
+          "triangles": 1002450,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "water": {
+          "tier": "mid",
+          "time": 52.27917066666491,
+          "bodies": [
+            "bay",
+            "lake"
+          ],
+          "seaState": {
+            "hs": 0.12299398577895283,
+            "wind": [
+              -2.27578269176479,
+              -0.739958863565139
+            ],
+            "rain": 0
+          },
+          "camera": {
+            "underwater": false,
+            "depth": -0.30000000000000004,
+            "body": "bay"
+          },
+          "player": {
+            "mode": "swimming",
+            "breath": 1,
+            "headDepth": -0.2933248479011339,
+            "column": 4.512311144911976,
+            "depthAtFeet": 1.3434751520988661,
+            "soaked": {
+              "feet": 1,
+              "legs": 1,
+              "torso": 1,
+              "arms": 1,
+              "head": 0.5770370370370587
+            },
+            "climbing": false,
+            "climbClock": null,
+            "climbPhase": null,
+            "phaseClock": null,
+            "climbTry": null,
+            "inWater": true,
+            "surface": -1.9876888550880234
+          },
+          "vehicles": {},
+          "surface": {
+            "tiles": 174,
+            "builds": 8,
+            "vertices": 73152
+          },
+          "disturbances": 3
+        },
+        "animals": {
+          "tier": "MEDIUM",
+          "fauna": "mid",
+          "ready": true,
+          "pets": 8,
+          "leashes": 0,
+          "failed": null,
+          "planned": 8,
+          "loading": 0,
+          "models": 8,
+          "kneeling": false,
+          "visible": 0,
+          "hint": null,
+          "keyShown": false,
+          "target": null,
+          "animals": [
+            {
+              "id": "cat-15",
+              "key": "perch:cat:suburb:b0_3.9",
+              "model": "cat-black-4",
+              "species": "cat",
+              "position": [
+                254.261,
+                0.16,
+                -289.35499999999996
+              ],
+              "heading": 4.33197985089431,
+              "state": "rest",
+              "gait": "lie",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            },
+            {
+              "id": "cat-16",
+              "key": "perch:cat:suburb:b0_3.8",
+              "model": "cat-ginger-3",
+              "species": "cat",
+              "position": [
+                232.475,
+                0.16,
+                -289.35499999999996
+              ],
+              "heading": 2.571985668850797,
+              "state": "rest",
+              "gait": "idle",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0.2161488015820413,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            }
+          ]
+        },
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 1,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 297.19573974609375
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "medium-night-downtown-start.png",
+          "calls": 281,
+          "triangles": 1438999,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "medium-night-downtown-walk.png",
+          "calls": 336,
+          "triangles": 1563587,
+          "quality": "MEDIUM",
+          "player": [
+            296.8467102050781,
+            0.1600007963180542,
+            283.5936584472656
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "medium-night-downtown-hud-map.png",
+          "calls": 336,
+          "triangles": 1563595,
+          "quality": "MEDIUM",
+          "player": [
+            296.8467102050781,
+            0.1600007963180542,
+            283.5936584472656
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "medium-night-downtown-map-open.png",
+          "calls": 336,
+          "triangles": 1563597,
+          "quality": "MEDIUM",
+          "player": [
+            296.8467102050781,
+            0.1600007963180542,
+            283.5936584472656
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "start",
+          "file": "medium-night-suburb-start.png",
+          "calls": 178,
+          "triangles": 806037,
+          "quality": "MEDIUM",
+          "player": [
+            265.8999938964844,
+            -6.437301636186277e-8,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "walk",
+          "file": "medium-night-suburb-walk.png",
+          "calls": 150,
+          "triangles": 664723,
+          "quality": "MEDIUM",
+          "player": [
+            265.8999938964844,
+            -1.8358230591264402e-7,
+            -270.3034973144531
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "start",
+          "file": "medium-night-midrise-start.png",
+          "calls": 265,
+          "triangles": 1855070,
+          "quality": "MEDIUM",
+          "player": [
+            -304.1809997558594,
+            0.1699563217163086,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "walk",
+          "file": "medium-night-midrise-walk.png",
+          "calls": 262,
+          "triangles": 1714347,
+          "quality": "MEDIUM",
+          "player": [
+            -298.3198547363281,
+            0.15999972343444824,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "night",
+          "file": "medium-night-quay-night.png",
+          "calls": 51,
+          "triangles": 419303,
+          "quality": "MEDIUM",
+          "player": [
+            607,
+            0.17131876468658447,
+            120
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "medium-night-downtown-chase-run.png",
+          "calls": 263,
+          "triangles": 1176223,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "medium-night-downtown-chase-units.png",
+          "calls": 250,
+          "triangles": 1103749,
+          "quality": "MEDIUM",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            297.19573974609375
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 0,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 297.19573974609375
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "low-day-downtown-start.png",
+          "calls": 274,
+          "triangles": 981201,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "low-day-downtown-walk.png",
+          "calls": 205,
+          "triangles": 779060,
+          "quality": "LOW",
+          "player": [
+            296.9809875488281,
+            0.1600007963180542,
+            284.2296447753906
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "low-day-downtown-hud-map.png",
+          "calls": 205,
+          "triangles": 779060,
+          "quality": "LOW",
+          "player": [
+            296.9809875488281,
+            0.1600007963180542,
+            284.2296447753906
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "low-day-downtown-map-open.png",
+          "calls": 205,
+          "triangles": 779060,
+          "quality": "LOW",
+          "player": [
+            296.9809875488281,
+            0.1600007963180542,
+            284.2296447753906
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "start",
+          "file": "low-day-quay-start.png",
+          "calls": 46,
+          "triangles": 372327,
+          "quality": "LOW",
+          "player": [
+            607,
+            0.15999996185302734,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "edge",
+          "file": "low-day-quay-edge.png",
+          "calls": 48,
+          "triangles": 372531,
+          "quality": "LOW",
+          "player": [
+            611.3023681640625,
+            -1.8358230591264402e-7,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "swim",
+          "file": "low-day-quay-swim.png",
+          "calls": 47,
+          "triangles": 372353,
+          "quality": "LOW",
+          "player": [
+            621.1138305664062,
+            -3.311563138961792,
+            120
+          ]
+        },
+        {
+          "spot": "beach",
+          "name": "start",
+          "file": "low-day-beach-start.png",
+          "calls": 37,
+          "triangles": 191329,
+          "quality": "LOW",
+          "player": [
+            615,
+            -0.13106245279312134,
+            -320
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "start",
+          "file": "low-day-lake-start.png",
+          "calls": 42,
+          "triangles": 564543,
+          "quality": "LOW",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            561
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "bank",
+          "file": "low-day-lake-bank.png",
+          "calls": 43,
+          "triangles": 565555,
+          "quality": "LOW",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            564.1171875
+          ]
+        },
+        {
+          "spot": "animals",
+          "name": "suburb",
+          "file": "low-day-animals-suburb.png",
+          "calls": 99,
+          "triangles": 544543,
+          "quality": "LOW",
+          "player": [
+            265.8999938964844,
+            -6.437301636186277e-8,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "low-day-downtown-chase-run.png",
+          "calls": 175,
+          "triangles": 746933,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            300.4967346191406
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "low-day-downtown-chase-units.png",
+          "calls": 192,
+          "triangles": 895754,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            318.7282409667969
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "water": {
+          "tier": "low",
+          "time": 42.639503333332065,
+          "bodies": [
+            "bay",
+            "lake"
+          ],
+          "seaState": {
+            "hs": 0.15827320443229298,
+            "wind": [
+              -2.903096714088619,
+              -0.7113066457659906
+            ],
+            "rain": 0
+          },
+          "camera": {
+            "underwater": false,
+            "depth": -0.30000000000000004,
+            "body": "bay"
+          },
+          "player": {
+            "mode": "swimming",
+            "breath": 1,
+            "headDepth": -0.30170563892160374,
+            "column": 4.530166172754422,
+            "depthAtFeet": 1.3350943610783963,
+            "soaked": {
+              "feet": 1,
+              "legs": 1,
+              "torso": 1,
+              "arms": 1,
+              "head": 0.5768518518518736
+            },
+            "climbing": false,
+            "climbClock": null,
+            "climbPhase": null,
+            "phaseClock": null,
+            "climbTry": null,
+            "inWater": true,
+            "surface": -1.9698338272455782
+          },
+          "vehicles": {},
+          "surface": {
+            "tiles": 174,
+            "builds": 8,
+            "vertices": 36270
+          },
+          "disturbances": 4
+        },
+        "animals": {
+          "tier": "LOW",
+          "fauna": "low",
+          "ready": true,
+          "pets": 4,
+          "leashes": 0,
+          "failed": null,
+          "planned": 4,
+          "loading": 0,
+          "models": 4,
+          "kneeling": false,
+          "visible": 0,
+          "hint": null,
+          "keyShown": false,
+          "target": null,
+          "animals": [
+            {
+              "id": "cat-9",
+              "key": "perch:cat:suburb:b0_3.9",
+              "model": "cat-tuxedo-5",
+              "species": "cat",
+              "position": [
+                254.261,
+                0.16,
+                -289.35499999999996
+              ],
+              "heading": 4.33197985089431,
+              "state": "rest",
+              "gait": "sit",
+              "rate": 1,
+              "cue": "relaxed",
+              "fear": 0.046154817507954214,
+              "trust": 0,
+              "follow": false,
+              "clip": "idle",
+              "lod": -1,
+              "visible": false,
+              "walker": null,
+              "walkerAt": null,
+              "released": false,
+              "perch": "doorstep",
+              "perched": true
+            }
+          ]
+        },
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.59799194335943,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 0,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 318.7282409667969
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "low-night-downtown-start.png",
+          "calls": 276,
+          "triangles": 982917,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "low-night-downtown-walk.png",
+          "calls": 207,
+          "triangles": 780770,
+          "quality": "LOW",
+          "player": [
+            297.0145568847656,
+            0.1600007963180542,
+            284.3886413574219
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "low-night-downtown-hud-map.png",
+          "calls": 207,
+          "triangles": 780776,
+          "quality": "LOW",
+          "player": [
+            297.0145568847656,
+            0.1600007963180542,
+            284.3886413574219
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "low-night-downtown-map-open.png",
+          "calls": 207,
+          "triangles": 780772,
+          "quality": "LOW",
+          "player": [
+            297.0145568847656,
+            0.1600007963180542,
+            284.3886413574219
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "start",
+          "file": "low-night-suburb-start.png",
+          "calls": 101,
+          "triangles": 546243,
+          "quality": "LOW",
+          "player": [
+            265.8999938964844,
+            -6.437301636186277e-8,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "walk",
+          "file": "low-night-suburb-walk.png",
+          "calls": 71,
+          "triangles": 403921,
+          "quality": "LOW",
+          "player": [
+            265.8999938964844,
+            -1.8358230591264402e-7,
+            -270.2060852050781
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "start",
+          "file": "low-night-midrise-start.png",
+          "calls": 154,
+          "triangles": 1122320,
+          "quality": "LOW",
+          "player": [
+            -304.1809997558594,
+            0.1599998426437378,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "walk",
+          "file": "low-night-midrise-walk.png",
+          "calls": 189,
+          "triangles": 1142375,
+          "quality": "LOW",
+          "player": [
+            -298.2386779785156,
+            0.15999972343444824,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "night",
+          "file": "low-night-quay-night.png",
+          "calls": 48,
+          "triangles": 374025,
+          "quality": "LOW",
+          "player": [
+            607,
+            0.15999996185302734,
+            120
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "low-night-downtown-chase-run.png",
+          "calls": 178,
+          "triangles": 748659,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            300.4967346191406
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "low-night-downtown-chase-units.png",
+          "calls": 194,
+          "triangles": 897482,
+          "quality": "LOW",
+          "player": [
+            295.5979919433594,
+            0.1600007963180542,
+            318.8040466308594
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 0,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.1600007963180542,
+            "z": 318.8040466308594
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "minimal-day-downtown-start.png",
+          "calls": 178,
+          "triangles": 572892,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.17131876468658447,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "minimal-day-downtown-walk.png",
+          "calls": 148,
+          "triangles": 601376,
+          "quality": "MINIMAL",
+          "player": [
+            296.9574890136719,
+            0.1600007963180542,
+            284.11834716796875
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "minimal-day-downtown-hud-map.png",
+          "calls": 148,
+          "triangles": 601372,
+          "quality": "MINIMAL",
+          "player": [
+            296.9574890136719,
+            0.1600007963180542,
+            284.11834716796875
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "minimal-day-downtown-map-open.png",
+          "calls": 148,
+          "triangles": 601372,
+          "quality": "MINIMAL",
+          "player": [
+            296.9574890136719,
+            0.1600007963180542,
+            284.11834716796875
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "start",
+          "file": "minimal-day-quay-start.png",
+          "calls": 36,
+          "triangles": 244823,
+          "quality": "MINIMAL",
+          "player": [
+            607,
+            0.17131876468658447,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "edge",
+          "file": "minimal-day-quay-edge.png",
+          "calls": 38,
+          "triangles": 244949,
+          "quality": "MINIMAL",
+          "player": [
+            611.2698974609375,
+            -1.8358230591264402e-7,
+            120
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "swim",
+          "file": "minimal-day-quay-swim.png",
+          "calls": 39,
+          "triangles": 245905,
+          "quality": "MINIMAL",
+          "player": [
+            621.0046997070312,
+            -3.303158884048462,
+            120
+          ]
+        },
+        {
+          "spot": "beach",
+          "name": "start",
+          "file": "minimal-day-beach-start.png",
+          "calls": 25,
+          "triangles": 90263,
+          "quality": "MINIMAL",
+          "player": [
+            615,
+            -0.13106245279312134,
+            -320
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "start",
+          "file": "minimal-day-lake-start.png",
+          "calls": 37,
+          "triangles": 528387,
+          "quality": "MINIMAL",
+          "player": [
+            -190,
+            0.014631326198577876,
+            561
+          ]
+        },
+        {
+          "spot": "lake",
+          "name": "bank",
+          "file": "minimal-day-lake-bank.png",
+          "calls": 38,
+          "triangles": 528383,
+          "quality": "MINIMAL",
+          "player": [
+            -190,
+            -3.623962402388159e-7,
+            564.1334228515625
+          ]
+        },
+        {
+          "spot": "animals",
+          "name": "suburb",
+          "file": "minimal-day-animals-suburb.png",
+          "calls": 64,
+          "triangles": 417455,
+          "quality": "MINIMAL",
+          "player": [
+            265.8999938964844,
+            0.014631326198577876,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "minimal-day-downtown-chase-run.png",
+          "calls": 133,
+          "triangles": 501170,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.16000091552734375,
+            300.3830261230469
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "minimal-day-downtown-chase-units.png",
+          "calls": 120,
+          "triangles": 687632,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.16000091552734375,
+            318.6145324707031
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "water": {
+          "tier": "minimal",
+          "time": 25.507916666666258,
+          "bodies": [
+            "bay",
+            "lake"
+          ],
+          "seaState": {
+            "hs": 0.12891612022101256,
+            "wind": [
+              -2.438111593462588,
+              -0.5663158977966186
+            ],
+            "rain": 0
+          },
+          "camera": {
+            "underwater": false,
+            "depth": -0.30000000000000004,
+            "body": "bay"
+          },
+          "player": {
+            "mode": "swimming",
+            "breath": 1,
+            "headDepth": -0.3327396315522342,
+            "column": 4.499571585565075,
+            "depthAtFeet": 1.3040603684477658,
+            "soaked": {
+              "feet": 1,
+              "legs": 1,
+              "torso": 1,
+              "arms": 1,
+              "head": 0.5494907407407623
+            },
+            "climbing": false,
+            "climbClock": null,
+            "climbPhase": null,
+            "phaseClock": null,
+            "climbTry": null,
+            "inWater": true,
+            "surface": -2.0004284144349245
+          },
+          "vehicles": {},
+          "surface": {
+            "tiles": 174,
+            "builds": 8,
+            "vertices": 22719
+          },
+          "disturbances": 3
+        },
+        "animals": {
+          "tier": "MINIMAL",
+          "fauna": "minimal",
+          "ready": false,
+          "pets": 0,
+          "leashes": 0,
+          "failed": null,
+          "planned": 0,
+          "loading": 0,
+          "models": 0,
+          "kneeling": false,
+          "visible": 0,
+          "hint": null,
+          "keyShown": false,
+          "target": null,
+          "animals": []
+        },
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.17131876468658447,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 0,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.16000091552734375,
+            "z": 318.6145324707031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "name": "start",
+          "file": "minimal-night-downtown-start.png",
+          "calls": 180,
+          "triangles": 574592,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.17131876468658447,
+            277.6789855957031
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "walk",
+          "file": "minimal-night-downtown-walk.png",
+          "calls": 150,
+          "triangles": 603074,
+          "quality": "MINIMAL",
+          "player": [
+            296.9977722167969,
+            0.1600007963180542,
+            284.30914306640625
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "hud-map",
+          "file": "minimal-night-downtown-hud-map.png",
+          "calls": 150,
+          "triangles": 603072,
+          "quality": "MINIMAL",
+          "player": [
+            296.9977722167969,
+            0.1600007963180542,
+            284.30914306640625
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "map-open",
+          "file": "minimal-night-downtown-map-open.png",
+          "calls": 150,
+          "triangles": 603072,
+          "quality": "MINIMAL",
+          "player": [
+            296.9977722167969,
+            0.1600007963180542,
+            284.30914306640625
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "start",
+          "file": "minimal-night-suburb-start.png",
+          "calls": 67,
+          "triangles": 419153,
+          "quality": "MINIMAL",
+          "player": [
+            265.8999938964844,
+            0.014631326198577876,
+            -277.1549987792969
+          ]
+        },
+        {
+          "spot": "suburb",
+          "name": "walk",
+          "file": "minimal-night-suburb-walk.png",
+          "calls": 68,
+          "triangles": 375825,
+          "quality": "MINIMAL",
+          "player": [
+            265.8999938964844,
+            -1.8358230591264402e-7,
+            -270.3197326660156
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "start",
+          "file": "minimal-night-midrise-start.png",
+          "calls": 141,
+          "triangles": 645813,
+          "quality": "MINIMAL",
+          "player": [
+            -304.1809997558594,
+            0.17131876468658447,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "midrise",
+          "name": "walk",
+          "file": "minimal-night-midrise-walk.png",
+          "calls": 140,
+          "triangles": 537250,
+          "quality": "MINIMAL",
+          "player": [
+            -298.3523254394531,
+            0.15999972343444824,
+            308.4219970703125
+          ]
+        },
+        {
+          "spot": "quay",
+          "name": "night",
+          "file": "minimal-night-quay-night.png",
+          "calls": 36,
+          "triangles": 175785,
+          "quality": "MINIMAL",
+          "player": [
+            607,
+            0.17131876468658447,
+            120
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-run",
+          "file": "minimal-night-downtown-chase-run.png",
+          "calls": 135,
+          "triangles": 502880,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.16000091552734375,
+            300.4588317871094
+          ]
+        },
+        {
+          "spot": "downtown",
+          "name": "chase-units",
+          "file": "minimal-night-downtown-chase-units.png",
+          "calls": 122,
+          "triangles": 689344,
+          "quality": "MINIMAL",
+          "player": [
+            295.5979919433594,
+            0.16000091552734375,
+            318.6145324707031
+          ]
+        }
+      ],
+      "errors": [],
+      "notes": {
+        "wantedStart": {
+          "heat": 53,
+          "stars": 2,
+          "state": "pursuit",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.17131876468658447,
+            "z": 277.6789855957031
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 0,
+          "units": 0,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        },
+        "wanted": {
+          "heat": 53,
+          "stars": 2,
+          "state": "search",
+          "reported": 1,
+          "escaped": 0,
+          "pending": 0,
+          "lastSeen": {
+            "x": 295.5979919433594,
+            "y": 0.16000091552734375,
+            "z": 316.8053930664062
+          },
+          "description": null,
+          "changedDescription": false,
+          "searchRadius": 123.20000000000002,
+          "units": 2,
+          "roadblocks": 0,
+          "arrived": 0,
+          "officers": 0,
+          "strip": null,
+          "roadblockCars": [],
+          "air": null
+        }
+      }
+    }
+  ]
+}

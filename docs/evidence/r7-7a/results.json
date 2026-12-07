@@ -1,0 +1,861 @@
+{
+ "drives": [
+  {
+   "tier": "HIGH",
+   "hour": 14,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "high-day-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1,
+     "mean": 5.2,
+     "p50": 3.6,
+     "max": 11.6,
+     "slow": 0.42,
+     "metres": 213
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "high-day-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1.2,
+     "mean": 10.3,
+     "p50": 11,
+     "max": 16.6,
+     "slow": 0.07,
+     "metres": 417
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "high-day-suburb-drive.png",
+     "onRouteSeconds": 41,
+     "leftRoute": true,
+     "offRoute": 7.3,
+     "mean": 10.3,
+     "p50": 10.9,
+     "max": 16.4,
+     "slow": 0.08,
+     "metres": 379
+    }
+   ]
+  },
+  {
+   "tier": "HIGH",
+   "hour": 21.5,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "high-night-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.8,
+     "mean": 5.1,
+     "p50": 1.4,
+     "max": 11.5,
+     "slow": 0.5,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "high-night-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 3.4,
+     "mean": 10.1,
+     "p50": 11,
+     "max": 16.3,
+     "slow": 0.07,
+     "metres": 404
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "high-night-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1.5,
+     "mean": 7.5,
+     "p50": 10.6,
+     "max": 15.6,
+     "slow": 0.32,
+     "metres": 302
+    }
+   ]
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 14,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "medium-day-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.7,
+     "mean": 5.3,
+     "p50": 2.9,
+     "max": 11.4,
+     "slow": 0.48,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "medium-day-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1,
+     "mean": 9.7,
+     "p50": 10.9,
+     "max": 14.5,
+     "slow": 0.07,
+     "metres": 363
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "medium-day-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.9,
+     "mean": 9.6,
+     "p50": 10.8,
+     "max": 16.3,
+     "slow": 0.08,
+     "metres": 357
+    }
+   ]
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 21.5,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "medium-night-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 3.2,
+     "mean": 5.3,
+     "p50": 3.5,
+     "max": 11.4,
+     "slow": 0.48,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "medium-night-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 3.2,
+     "mean": 8.6,
+     "p50": 10.7,
+     "max": 11.4,
+     "slow": 0.07,
+     "metres": 333
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "medium-night-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1,
+     "mean": 6.2,
+     "p50": 7.8,
+     "max": 16.4,
+     "slow": 0.36,
+     "metres": 243
+    }
+   ]
+  },
+  {
+   "tier": "LOW",
+   "hour": 14,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "low-day-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.9,
+     "mean": 5.6,
+     "p50": 5.9,
+     "max": 11.4,
+     "slow": 0.45,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "low-day-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.7,
+     "mean": 8.4,
+     "p50": 10.8,
+     "max": 11.4,
+     "slow": 0.21,
+     "metres": 316
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": false,
+     "shot": "low-day-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.6,
+     "mean": 0,
+     "p50": 0,
+     "max": 0.2,
+     "slow": 1,
+     "metres": 1
+    }
+   ]
+  },
+  {
+   "tier": "LOW",
+   "hour": 21.5,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "low-night-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.6,
+     "mean": 5.6,
+     "p50": 6.9,
+     "max": 11.3,
+     "slow": 0.44,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "low-night-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.8,
+     "mean": 5.5,
+     "p50": 4.8,
+     "max": 11.6,
+     "slow": 0.39,
+     "metres": 207
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "low-night-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.9,
+     "mean": 0,
+     "p50": 0,
+     "max": 0.2,
+     "slow": 1,
+     "metres": 0
+    }
+   ]
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 14,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "minimal-day-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.8,
+     "mean": 5.4,
+     "p50": 4.2,
+     "max": 11.4,
+     "slow": 0.46,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "minimal-day-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.8,
+     "mean": 9.7,
+     "p50": 10.9,
+     "max": 16.4,
+     "slow": 0.08,
+     "metres": 367
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "minimal-day-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 1.2,
+     "mean": 8.1,
+     "p50": 10.6,
+     "max": 16.4,
+     "slow": 0.17,
+     "metres": 296
+    }
+   ]
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 21.5,
+   "drives": [
+    {
+     "spot": "downtown",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:downtown.v2.0#2:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "minimal-night-downtown-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 2.6,
+     "mean": 5.7,
+     "p50": 6.8,
+     "max": 11.3,
+     "slow": 0.44,
+     "metres": 212
+    },
+    {
+     "spot": "midrise",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:midrise.u3.0#1:f0",
+     "class": "downtown",
+     "entered": true,
+     "shot": "minimal-night-midrise-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.7,
+     "mean": 9.6,
+     "p50": 10.9,
+     "max": 13.4,
+     "slow": 0.08,
+     "metres": 355
+    },
+    {
+     "spot": "suburb",
+     "car": "traffic-1000001",
+     "carDistance": null,
+     "lane": "lane:suburb.u3.0#0:b0",
+     "class": "local",
+     "entered": true,
+     "shot": "minimal-night-suburb-drive.png",
+     "onRouteSeconds": 45,
+     "leftRoute": false,
+     "offRoute": 0.5,
+     "mean": 6.6,
+     "p50": 8.8,
+     "max": 16.3,
+     "slow": 0.29,
+     "metres": 244
+    }
+   ]
+  }
+ ],
+ "bus": [
+  {
+   "tier": "HIGH",
+   "hour": 14,
+   "bus": {
+    "stop": "r2-f2",
+    "eta": 4,
+    "atStop": "high-day-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "high-day-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "high-day-bus-3-riding.png",
+    "moved": 8,
+    "ride2": "high-day-bus-4-ride.png",
+    "skipped": "high-day-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 10,
+     "demoted": 8,
+     "boarded": 2,
+     "alighted": 25,
+     "runs": 10,
+     "near": 2,
+     "byLevel": {
+      "schedule": 8,
+      "sim": 0,
+      "external": 2
+     },
+     "buses": 2,
+     "stuck": 0,
+     "drawn": 2,
+     "people": 2,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.114,
+     "tickMaxMs": 0.294
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "HIGH",
+   "hour": 21.5,
+   "bus": {
+    "stop": "r1-b1",
+    "eta": -1,
+    "atStop": "high-night-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "high-night-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "high-night-bus-3-riding.png",
+    "moved": 33,
+    "ride2": "high-night-bus-4-ride.png",
+    "skipped": "high-night-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 9,
+     "demoted": 7,
+     "boarded": 0,
+     "alighted": 21,
+     "runs": 10,
+     "near": 2,
+     "byLevel": {
+      "schedule": 8,
+      "sim": 0,
+      "external": 2
+     },
+     "buses": 2,
+     "stuck": 0,
+     "drawn": 2,
+     "people": 0,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.112,
+     "tickMaxMs": 0.233
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 14,
+   "bus": {
+    "stop": "d1-4",
+    "eta": 11,
+    "atStop": "medium-day-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "medium-day-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "medium-day-bus-3-riding.png",
+    "moved": 9,
+    "ride2": "medium-day-bus-4-ride.png",
+    "skipped": "medium-day-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 13,
+     "retired": 2,
+     "promoted": 4,
+     "demoted": 1,
+     "boarded": 12,
+     "alighted": 30,
+     "runs": 11,
+     "near": 3,
+     "byLevel": {
+      "schedule": 8,
+      "sim": 0,
+      "external": 3
+     },
+     "buses": 3,
+     "stuck": 0,
+     "drawn": 4,
+     "people": 6,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.133,
+     "tickMaxMs": 0.2
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 21.5,
+   "bus": {
+    "stop": "r2-b2",
+    "eta": 1,
+    "atStop": "medium-night-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "medium-night-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "medium-night-bus-3-riding.png",
+    "moved": 24,
+    "ride2": "medium-night-bus-4-ride.png",
+    "skipped": "medium-night-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 5,
+     "demoted": 3,
+     "boarded": 0,
+     "alighted": 26,
+     "runs": 10,
+     "near": 2,
+     "byLevel": {
+      "schedule": 8,
+      "sim": 0,
+      "external": 2
+     },
+     "buses": 2,
+     "stuck": 0,
+     "drawn": 2,
+     "people": 1,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.071,
+     "tickMaxMs": 0.195
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "LOW",
+   "hour": 14,
+   "bus": {
+    "stop": "d1-4",
+    "eta": 11,
+    "atStop": "low-day-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "low-day-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "low-day-bus-3-riding.png",
+    "moved": 10,
+    "ride2": "low-day-bus-4-ride.png",
+    "skipped": "low-day-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 13,
+     "retired": 4,
+     "promoted": 8,
+     "demoted": 5,
+     "boarded": 25,
+     "alighted": 40,
+     "runs": 9,
+     "near": 3,
+     "byLevel": {
+      "schedule": 6,
+      "sim": 0,
+      "external": 3
+     },
+     "buses": 3,
+     "stuck": 2,
+     "drawn": 3,
+     "people": 4,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.073,
+     "tickMaxMs": 0.261
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "LOW",
+   "hour": 21.5,
+   "bus": {
+    "stop": "r2-b2",
+    "eta": 1,
+    "atStop": "low-night-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "low-night-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "low-night-bus-3-riding.png",
+    "moved": 24,
+    "ride2": "low-night-bus-4-ride.png",
+    "skipped": "low-night-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 4,
+     "demoted": 2,
+     "boarded": 0,
+     "alighted": 25,
+     "runs": 10,
+     "near": 2,
+     "byLevel": {
+      "schedule": 8,
+      "sim": 0,
+      "external": 2
+     },
+     "buses": 2,
+     "stuck": 0,
+     "drawn": 2,
+     "people": 0,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.056,
+     "tickMaxMs": 0.162
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 14,
+   "bus": {
+    "stop": "r2-b2",
+    "eta": 10,
+    "atStop": "minimal-day-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "minimal-day-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "minimal-day-bus-3-riding.png",
+    "moved": 10,
+    "ride2": "minimal-day-bus-4-ride.png",
+    "skipped": "minimal-day-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 3,
+     "demoted": 2,
+     "boarded": 0,
+     "alighted": 28,
+     "runs": 10,
+     "near": 1,
+     "byLevel": {
+      "schedule": 9,
+      "sim": 0,
+      "external": 1
+     },
+     "buses": 1,
+     "stuck": 0,
+     "drawn": 1,
+     "people": 0,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.079,
+     "tickMaxMs": 0.199
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 21.5,
+   "bus": {
+    "stop": "r2-b2",
+    "eta": 11,
+    "atStop": "minimal-night-bus-1-stop.png",
+    "waited": true,
+    "busAtStop": "minimal-night-bus-2-bus-at-stop.png",
+    "riding": true,
+    "ride": "minimal-night-bus-3-riding.png",
+    "moved": 12,
+    "ride2": "minimal-night-bus-4-ride.png",
+    "skipped": "minimal-night-bus-5-next-stop.png",
+    "alighted": true,
+    "stats": {
+     "spawned": 10,
+     "retired": 0,
+     "promoted": 3,
+     "demoted": 2,
+     "boarded": 0,
+     "alighted": 28,
+     "runs": 10,
+     "near": 1,
+     "byLevel": {
+      "schedule": 9,
+      "sim": 0,
+      "external": 1
+     },
+     "buses": 1,
+     "stuck": 0,
+     "drawn": 1,
+     "people": 0,
+     "riding": null,
+     "shift": false,
+     "tickMs": 0.082,
+     "tickMaxMs": 0.193
+    }
+   },
+   "errors": []
+  }
+ ],
+ "soak": [
+  {
+   "tier": "HIGH",
+   "hour": 14,
+   "seconds": 300,
+   "redLight": [
+    {
+     "id": "traffic-6",
+     "at": "j:303.198:252.679",
+     "green": "x:1",
+     "group": "x:-1",
+     "sinceGreen": 55.7,
+     "t": 9
+    }
+   ],
+   "stuck": [],
+   "entries": 63,
+   "maxSimultaneous": 29
+  },
+  {
+   "tier": "HIGH",
+   "hour": 21.5,
+   "seconds": 300,
+   "redLight": [],
+   "stuck": [],
+   "entries": 61,
+   "maxSimultaneous": 20
+  }
+ ],
+ "park": [
+  {
+   "tier": "HIGH",
+   "hour": 14,
+   "cars": 153
+  },
+  {
+   "tier": "HIGH",
+   "hour": 21.5,
+   "cars": 152
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 14,
+   "cars": 103
+  },
+  {
+   "tier": "MEDIUM",
+   "hour": 21.5,
+   "cars": 104
+  },
+  {
+   "tier": "LOW",
+   "hour": 14,
+   "cars": 61
+  },
+  {
+   "tier": "LOW",
+   "hour": 21.5,
+   "cars": 61
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 14,
+   "cars": 30
+  },
+  {
+   "tier": "MINIMAL",
+   "hour": 21.5,
+   "cars": 30
+  }
+ ]
+}

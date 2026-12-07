@@ -6,6 +6,8 @@
 //                         the park pond)
 //   cityFloor(city)       floor(x, z): the top of whatever stands there (roof, container, tree crown), so birds fly over
 //   catPerches(city)      Alderbank doorsteps and garden-wall tops a cat can sit on
+import { realBirdSites, realCatPerches, realFloor } from './real-sites.js';
+
 const LAWN_COLOR = '#74885d';
 const WALL_COLOR = '#e1d8bc';
 
@@ -34,6 +36,7 @@ const rect = (x0, z0, x1, z1) => ({ min: [x0, z0], max: [x1, z1] });
  * the host trims flocks to the tier's bird budget, nearest sites first.
  */
 export function cityBirdSites(city) {
+  if (city.real) return realBirdSites(city);
   const { pitch, roadWidth, sidewalk, curb } = city.grid;
   const h = (pitch - roadWidth) / 2;
   const inner = h - sidewalk;
@@ -52,7 +55,11 @@ export function cityBirdSites(city) {
       if (block.plaza) {
         // the open square between the benches and the four trees: the classic pigeon spot
         add({ key: `pigeon:plaza:${id}:n`, kind: 'plaza', species: 'pigeon', count: 10, area: rect(x - 8, z - 8, x + 8, z - 1.2) });
-        add({ key: `pigeon:plaza:${id}:s`, kind: 'plaza', species: 'pigeon', count: 8, area: rect(x - 8, z + 1.2, x + 8, z + 8) });
+        // B9-2's storefront row stands on the square's south half: the south flock then takes the paving strip behind it.
+        const south = [rect(x - 8, z + 1.2, x + 8, z + 8), rect(x - 8, z + 13.2, x + 8, z + 17)]
+          .find(area => !(city.buildingSites ?? []).some(({ bounds: b }) => b && area.min[0] < b.max[0] + 0.5 && area.max[0] > b.min[0] - 0.5
+            && area.min[1] < b.max[1] + 0.5 && area.max[1] > b.min[1] - 0.5));
+        if (south) add({ key: `pigeon:plaza:${id}:s`, kind: 'plaza', species: 'pigeon', count: 8, area: south });
       }
       // a few sidewalks: a strip along one side of the block, off the corners
       for (const [side, strip] of [
@@ -105,6 +112,7 @@ export function cityBirdSites(city) {
  * first time a bird flies over it, so a query is one array read (birds ask several times a frame each).
  */
 export function cityFloor(city, { cell: step = 0.5 } = {}) {
+  if (city.real) return realFloor(city);
   const { pitch, roadWidth, curb } = city.grid;
   const h = (pitch - roadWidth) / 2;
   const origin = city.coordinates[0];
@@ -154,6 +162,7 @@ export function cityFloor(city, { cell: step = 0.5 } = {}) {
  * 'wall' | 'doorstep', position: [x, y, z], heading }]; y is the perch height (the wall top, or the ground at a door).
  */
 export function catPerches(city) {
+  if (city.real) return realCatPerches(city);
   const { curb } = city.grid;
   const spots = [];
   for (const block of allBlocks(city)) {

@@ -114,9 +114,11 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
   buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks,
     homeShell: Boolean(city.buildingSites?.some(site => site.id === 'wren-garage')) });
-  sign('POLICE STATION', stationSign, 2.7, 0.45);
-  fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
-  fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
+  if (!city.replacedKiosks?.has('station')) {      // R7-6b: the real city's police station is a unit of the service row
+    sign('POLICE STATION', stationSign, 2.7, 0.45);
+    fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
+  }
+  if (!city.replacedKiosks?.has('respray')) fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
@@ -128,7 +130,12 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   fixedBoxes.length = 0;
   const arms = [-0.28, 0.28].map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
     [0.14, 0.49, 0.15], 0xb47c5e));
-  const beacon = box(store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
+  // B9-2: when a storefront unit has taken the market over, the beacon hangs where that unit's alarm is (robbery.alarm, on
+  // its wall), not where the old kiosk's back panel stood (inside the new shop).
+  const marketAlarm = city.replacedKiosks?.has('store')
+    ? (city.buildingSites ?? []).flatMap(site => site.businesses ?? []).find(slot => slot.kiosk === 'store')?.robbery?.alarm : null;
+  const beacon = box(marketAlarm ? new THREE.Vector3(...marketAlarm)
+    : store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
   beacon.material.emissive.setHex(0xf13b20);
   beacon.material.emissiveIntensity = 0;
   const bag = box(store.clone().add(new THREE.Vector3(0.65, 1.15, 0)), [0.38, 0.23, 0.27], 0x926f45);

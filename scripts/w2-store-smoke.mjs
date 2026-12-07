@@ -17,7 +17,8 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
 const out = 'test-results/w2-store';
-const evidence = 'docs/evidence/w2';
+// R7-8: the run no longer rewrites the committed docs/evidence/w2; set OPENCITY_W2_EVIDENCE=docs/evidence/w2 to refresh it on purpose.
+const evidence = process.env.OPENCITY_W2_EVIDENCE ?? `${out}/evidence`;
 const city = generateCity();
 const { armory } = economyLocations(city);
 const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());

@@ -2,13 +2,15 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
-import { DEFAULT_SEED, generateCity } from './city/generate.js';
+import { DEFAULT_SEED } from './city/generate.js';
+import { generateLegacyWorld } from './city/legacy-world.js';
+import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
+import { applyFarFog, createCityFarField, createNearCull } from './city/far-field.js';
+import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
-import { reserveBusinessLots } from './business/lots.js';
-import { reservePlazaUnits } from './business/plaza.js';
 import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
@@ -43,7 +45,7 @@ import { createProps } from './props/index.js';
 import { createAnimals } from './animals/index.js';
 import { mountBuildLabel } from './build-info.js';
 import { createCityWater } from './water/index.js';
-import { applySites, createCityBuildings } from './buildings/index.js';
+import { createCityBuildings } from './buildings/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
@@ -81,11 +83,17 @@ async function start() {
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
-  const city = generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+  // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, transit, missions, activities and
+  // the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7a port them. R7-7b turned water, animals,
+  // police, the map and the sound zones back on.
+  const real = params.get('world') === 'real';
+  // R7-7b: the real world systems (water, stations, trees, alleys, zones) are on; ?realWorld=off is the R7-5 city, for A/B runs.
+  const realWorld = real && params.get('realWorld') !== 'off';
+  const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off', world: realWorld })
+    // R7-8: the legacy world (B9 sites, B10 shop lots, plaza storefronts) is built in one place, with its anchors, for the game and the tests.
+    : generateLegacyWorld({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap, buildings: params.get('buildings') !== 'off' });
+  // R7-6: the real city places its own sites and shops (real-city.js, from the slot requests in real-slots.js), so buildings are on there too.
   const buildingsOn = params.get('buildings') !== 'off';
-  if (buildingsOn) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
-  reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
-  reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
@@ -124,6 +132,7 @@ async function start() {
   if (params.get('trace') === '1') window.__opencityTrace = { scene, renderer, BufferGeometry: THREE.BufferGeometry, Texture: THREE.Texture, Material: THREE.Material, Object3D: THREE.Object3D };
 
   const camera = new THREE.PerspectiveCamera(59, 1, 0.11, 140);
+  if (window.__opencityTrace) window.__opencityTrace.camera = camera;
   const hemisphere = new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15);
   scene.add(hemisphere);
   const sun = new THREE.DirectionalLight('#fff0d6', 2.5);
@@ -137,7 +146,21 @@ async function start() {
   scene.add(sun, sun.target);
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
+  // R7-7b-2: the real city's street trees are tree models (game/city/street-trees.js); ?trees=blocks keeps the old box crowns.
+  city.assetTrees = real && realWorld && params.get('trees') !== 'blocks';
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  const streetTrees = city.assetTrees
+    ? await createStreetTrees({ scene, city, renderer, tier: QUALITY_NAMES[startLevel], url: new URL('tree-assets/', document.baseURI).href, signal: events.signal })
+    : null;
+  if (streetTrees) streetTrees.setQuality(QUALITY_NAMES[startLevel], QUALITY[QUALITY_NAMES[startLevel]]);
+  // R4-1: the skyline to the horizon (null with ?farField=off); it fills in the background and is warmed with the city.
+  const farField = createCityFarField({ scene, city, facades: cityView.facades, tier: QUALITY_NAMES[startLevel] });
+  // Business, economy and activity markers relied on the old far plane (the near distance + 9 m) to cull them; they join
+  // on load. Transit and the bay's water tiles stay drawn: they are real content a clear day shows (docs/evidence/r4-1).
+  const nearRoots = [];
+  const nearCull = farField && createNearCull(() => nearRoots);
+  const farHaze = { far: 0, clearFar: 0 }, farSunColor = new THREE.Color();
+  let farTiles = -1;
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -249,9 +272,17 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
-    camera.far = settings.distance + 9;
-    scene.fog.near = settings.distance * 0.46;
-    scene.fog.far = settings.distance;
+    streetTrees?.setQuality(tier, settings, x, z);
+    if (farField) {
+      farField.setTier(tier);
+      camera.far = farField.settings.far;
+      cityView.setAerial(farField.settings.aerial);
+      applyFarFog(scene.fog, timeWeather, tier, settings.distance);
+    } else {
+      camera.far = settings.distance + 9;
+      scene.fog.near = settings.distance * 0.46;
+      scene.fog.far = settings.distance;
+    }
     sun.castShadow = renderer.shadowMap.enabled = settings.shadows;
     shadowFocus.set(Infinity, Infinity);
     shadowDraw = null;
@@ -413,10 +444,25 @@ async function start() {
     }
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
-    timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
+    if (farField) applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance, farHaze);
+    else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
     cityView.setWeather(timeWeather);
+    streetTrees?.setWeather(timeWeather);
+    streetTrees?.update(position.x, position.z);
+    combat.pedestrians.keepCameraClear(camera.position);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
+    if (farField) {
+      if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
+      farField.setFocus(position.x, position.z, settings.distance);
+      // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
+      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark });
+      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
+      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
+        sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });
+      nearCull.update(camera, settings.distance + 9);
+      cityView.setAerial(farField.uniforms.farAerial.value.x);
+    }
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     renderer.render(scene, camera);
@@ -656,6 +702,7 @@ async function start() {
   }
 
   function dispose() {
+    streetTrees?.dispose();
     stopClock();
     captureViewer?.dispose();
     for (const unsubscribe of captureSubscriptions) unsubscribe();
@@ -772,7 +819,7 @@ async function start() {
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
     // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
-    if (params.get('animals') !== 'off') animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+    if (params.get('animals') !== 'off' && (!real || realWorld)) animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
       parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
       aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
       hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
@@ -796,7 +843,7 @@ async function start() {
     );
     moneyHUD = createMoneyHUD(elements.game);
     const sceneCount = scene.children.length;
-    economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
+    if (!real || city.economy) economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook, clock: timeWeather });
     // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
@@ -806,10 +853,11 @@ async function start() {
         facades: cityView.facades });
       buildings.setQuality(QUALITY_NAMES[level], settings.distance);
     }
-    businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+    if (!real || city.businessLots) businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
+    nearRoots.push(...scene.children.slice(sceneCount).filter(root => root.name === 'Businesses' || root.name === 'City economy'));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause: pauseGameplay,
@@ -837,7 +885,7 @@ async function start() {
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
-    missions = mountMissions({
+    if (!real) missions = mountMissions({
       parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
@@ -845,13 +893,15 @@ async function start() {
       sideJobActive: () => activities?.active,
       appearance: playerLook,
     });
-    activities = mountActivities({
+    if (!real) activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
-    transit = mountTransit({ parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
+    transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
       message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test) });
+    const activityMarks = scene.getObjectByName('City activities');
+    if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);
     gamepad = createGamepad({
       signal: events.signal,
@@ -877,10 +927,12 @@ async function start() {
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
     await bootStage('water prewarm', () => water?.prewarm());
-    await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal));
-    economy.publishLocations();
+    if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
+    await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
+      [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
+    economy?.publishLocations();
     buildings?.publishLocations();
-    businesses.publishLocations();
+    businesses?.publishLocations();
     window.addEventListener('resize', resize, { signal: events.signal });
     // The activation warm-up (shader links and buffer uploads, each a main-thread stall of 50-150 ms) runs behind the loading
     // screen: the entry button waits for it. A test page keeps its immediate button unless ?activationGate=on.
@@ -920,11 +972,14 @@ async function start() {
         place: options => animals.place(options), clear: options => animals.clear(options),
         birds: () => animals?.birdsDebug(), placeFlock: options => animals.placeFlock(options), birdSites: () => animals?.birds.sites(), catSpots: () => animals?.catSpots() ?? [], perchCat: key => animals.perchCat(key),
         floorAt: (x, z) => animals?.birds.floor(x, z) ?? 0, cars: () => (animals?.cars ?? []).map(car => car.position) };
-      scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
+      if (transit) scenarios.api.transit = { ...transit.test, debug: transit.debug, stats: transit.stats, core: transit.core, action: code => transit.action(code, false) };
       scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
       // R7-4: facade atlas and tier state (null with ?facades=off)
       scenarios.api.facades = cityView.facades && { stats: () => cityView.facades.stats(), ready: () => cityView.facadesReady };
-      scenarios.api.activities = () => ({ ...activities.inspect(), courses,
+      // R4-1: far-field state (null with ?farField=off)
+      scenarios.api.farField = farField && { stats: () => ({ ...farField.stats(), aerial: farField.uniforms.farAerial.value.x,
+        fog: [scene.fog.near, scene.fog.far], cameraFar: camera.far, nearTiles: cityView.shownTiles.size }), ready: () => farField.ready };
+      if (activities) scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment
       scenarios.api.holdStill = on => pauseGameplay(Boolean(on), false);
@@ -1021,10 +1076,10 @@ async function start() {
         on: host.on,
         world: world.inspect,
         life: { getState: life.debug, spawnStopped: life.spawnStopped, trafficProbe: life.trafficProbe },
-        economy: { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
+        economy: economy && { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
-        missions: missions.inspect,
+        missions: missions?.inspect,
         animals: () => animals?.debug(),
         // C15: the water debug API; `programs` names every linked program (the smoke reports any that link in play)
         water: water && { inspect: water.inspect, world: water.world,

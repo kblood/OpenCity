@@ -172,7 +172,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   }
 
   // --- host events: gunfire reaches staff and pumps, fires and blasts reach pumps ---
-  const near = (point, radius) => biz.list().filter(b => flat(point, b.slot.entrances?.[0]?.position ?? b.slot.interior.center) < radius);
+  const near = (point, radius) => biz.list().filter(b => flat(point, b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position) < radius);
   const subscriptions = [
     host.on('combat:shot', shot => {
       for (const b of near(shot.position, 28)) biz.threat(b.id, shot.position);
@@ -384,9 +384,9 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     get located() { return located; },
     setQuality(next) { tier = next; biz.setQuality(next); decor.setTier(next); },
     publishLocations() {
-      for (const b of biz.list()) host.emit('map:marker', { id: 'biz-' + b.id, position: b.slot.entrances?.[0]?.position ?? b.slot.interior.center, kind: b.type === 'bank' ? 'atm' : 'store' });
+      for (const b of biz.list()) host.emit('map:marker', { id: 'biz-' + b.id, position: b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position, kind: b.type === 'bank' ? 'atm' : 'store' });
     },
-    getBlips() { return biz.list().map(b => { const p = b.slot.entrances?.[0]?.position ?? b.slot.interior.center; return { id: 'biz-' + b.id, kind: 'store', x: p[0], z: p[2] }; }); },
+    getBlips() { return biz.list().map(b => { const p = b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position; return { id: 'biz-' + b.id, kind: 'store', x: p[0], z: p[2] }; }); },
     /** J (the shop key), H (eat). Returns true when it consumed the key. */
     action(code) {
       if (code === 'KeyH' && !vehicles.driving) {
@@ -416,7 +416,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
         const from = vehicles.target.toArray();
         active.clear();
         for (const b of biz.list()) {
-          const p = b.slot.entrances?.[0]?.position ?? b.slot.interior.center;
+          const p = b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position;
           const isActive = flat(from, p) < ACTIVE_RADIUS;
           if (isActive) active.add(b.id);
           for (const fig of figures.get(b.id) ?? []) fig.group.visible = isActive && !fig.gone;

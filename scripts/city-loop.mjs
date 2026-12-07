@@ -16,6 +16,7 @@ const { values } = parseArgs({ options: {
   tier: { type: 'string', default: 'MEDIUM' }, seconds: { type: 'string', default: '300' },
   seed: { type: 'string', default: String(DEFAULT_SEED) },
   'soft-screenshots': { type: 'string', default: '6' },
+  world: { type: 'string', default: 'legacy' }, // R7-8: legacy (the frozen fixture) or real; the run starts from the `spawn` anchor in either
 } });
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_CITY_LOOP_BUILD ?? 'dist';
@@ -80,6 +81,7 @@ async function run() {
     if (message.type() === 'error') errors.push(message.text());
   });
   const query = new URLSearchParams({ test: '1', telemetry: '1', seed: String(seed), quality: tier });
+  if (values.world !== 'legacy') query.set('world', values.world);
   if (process.env.OPENCITY_PHYSICS) query.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(`${server.resolvedUrls.local[0]}?${query}`, { timeout: 30_000 });
   const readyBy = Date.now() + 55_000;
@@ -100,7 +102,7 @@ async function run() {
     const info = context.getExtension('WEBGL_debug_renderer_info');
     return context.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : context.RENDERER);
   });
-  await page.evaluate(() => window.__opencityTest.cityLoop.start());
+  await page.evaluate(() => { window.__opencityTest.goto('spawn'); window.__opencityTest.cityLoop.start(); });
   const end = performance.now() + seconds * 1000;
   do {
     const batch = await page.evaluate(() => {

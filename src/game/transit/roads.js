@@ -12,6 +12,12 @@ export function createRoadResolver(network) {
   /** The lane a stop at `stop.at` (on the pavement) belongs to: the nearest lane running the way the bus does. */
   function laneFor(stop) {
     const point = { x: stop.at[0], z: stop.at[1] };
+    // R7-7a: generated stops name their lane (a real arterial's pavement lies within a few metres of the next street's lanes)
+    const named = stop.lane && network.byId.get(stop.lane);
+    if (named) {
+      const hit = projectArc(named, stop.s === undefined ? point : sampleArc(named, stop.s));
+      return { lane: named, s: Math.min(named.length - 3, Math.max(3, stop.s ?? hit.s)), distance: hit.distance };
+    }
     let best = null;
     for (const lane of lanes) {
       if (stop.dir && lane.direction && lane.direction[0] * stop.dir[0] + lane.direction[1] * stop.dir[1] < 0.9) continue;
@@ -50,6 +56,9 @@ export function createRoadResolver(network) {
       if (!route) throw new Error(`transit: no route from ${stops[i].id} to ${stops[(i + 1) % stops.length].id}`);
       route.forEach((id, k) => walk(network.byId.get(id), k === 0 ? a.s : 0, k === route.length - 1 ? b.s : network.byId.get(id).length, points, map));
     }
+    // R7-7a-2: the lane and distance each stop was placed at, kept with the edge map so a bus halts at the stop itself and not at the
+    // point a path distance maps to (the compiled path is resampled, so a long line drifts by tens of metres towards its end).
+    map.places = new Map(stops.map((stop, i) => [stop.id, { edge: placed[i].lane.id, s: placed[i].s }]));
     return { points, map, placed };
   }
 

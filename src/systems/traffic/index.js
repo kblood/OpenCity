@@ -2,7 +2,7 @@ import { SIMULATION_TIERS, simulationBand } from '../scheduler/index.js';
 import { createTrafficGraph, projectArc, sampleArc } from './graph.js';
 import { DEFAULT_TRAFFIC_PROFILE, PROXY_RANGE, canSpawnTraffic, idmAcceleration, mobilLaneChange, pursuitSteering, trafficPhysicsTier,
   trafficSpan as span } from './model.js';
-import { gapAccepted, signalOffset, signalPhase } from './signals.js';
+import { gapAccepted, realPlan, signalOffset, signalPhase } from './signals.js';
 import { interceptControls } from './intercept.js';
 
 export * from './graph.js';
@@ -30,22 +30,31 @@ const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
-  emit = () => {}, adapter = {}, onRoute, telemetry }) {
+  emit = () => {}, adapter = {}, onRoute, telemetry, dispatch: dispatchWindows, groupedJunctions = false, classWeights }) {
+  // R7-7b: the dispatch windows (metres from the target) were tuned for 48 m blocks. A real city passes its own; the legacy numbers stay the default.
+  const window = { min: 32, max: 96, ideal: 41, roadblock: 51, response: { near: 22, nearGoal: 14, far: 72 }, ...dispatchWindows,
+    response: { near: 22, nearGoal: 14, far: 72, ...dispatchWindows?.response } };
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
   const intersections = new Map(graph.nodes.map(node => [node.id, node.intersection]));
   const corridors = new Map(network.lanes.map(lane =>
     [lane.id, [intersections.get(lane.from), intersections.get(lane.to)].sort().join('/')]));
   const cars = new Map(), laneCars = new Map(), crossing = new Map(), waits = new Map();
+  // R7-7a: a real-scale junction is 30 m across and passes a green group of cars together (straights and rights of both directions
+  // do not cross); `crossers` lists every car inside a junction so a signal admits cars of its own group instead of one at a time.
+  const crossers = new Map();
   const throughput = new Map();
   let quality = 'MEDIUM', sequence = 0, now = 0, spawnAt = 0, bootstrapped = false;
   let pullOutAt = 65;
   let spawned = 0, despawned = 0, entries = 0, completed = 0, recoveries = 0, changes = 0;
   let observer = { x: 0, z: 0 };
+  // R7-7a-2: where the observer is heading (smoothed from its own movement), so a real-profile spawn can leave the road ahead of a moving
+  // player free of fresh cars that would only form a queue in front of them.
+  let heading = null, watchedAt = null;
   const nearby = [];
 
   function updatePose(car) {
     car.pose = sampleArc(network.byId.get(car.edge), car.s);
-    const lateral = car.lateral + (car.avoid ?? 0);
+    const lateral = car.lateral + (car.avoid ?? 0) + (car.laybyNow ?? 0);
     if (lateral) {
       car.pose.x -= Math.cos(car.pose.yaw) * lateral;
       car.pose.z += Math.sin(car.pose.yaw) * lateral;
@@ -135,15 +144,70 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     return null;
   }
 
+  /** The signal plan of an intersection: legacy's one plan, or on the real profile the plan that favours the arterial through it. */
+  function planOf(intersection) {
+    if (!groupedJunctions) return undefined;
+    if (intersection.plan === undefined) {
+      const axes = new Set(intersection.incoming.map(id => network.byId.get(id)).filter(edge => edge?.class === 'arterial').map(edge => edge.axis));
+      intersection.plan = realPlan(axes.size === 1 ? [...axes][0] : null);
+    }
+    return intersection.plan;
+  }
+
+  const crossCache = new Map();
+  function pathsCross(a, b) {
+    const key = `${a.id}|${b.id}`;
+    let hit = crossCache.get(key);
+    if (hit === undefined) {
+      hit = a.segments.some(p => b.segments.some(q => {
+        const d = (p.b.x - p.a.x) * (q.b.z - q.a.z) - (p.b.z - p.a.z) * (q.b.x - q.a.x);
+        if (Math.abs(d) < 1e-9) return false;
+        const t = ((q.a.x - p.a.x) * (q.b.z - q.a.z) - (q.a.z - p.a.z) * (q.b.x - q.a.x)) / d;
+        const u = ((q.a.x - p.a.x) * (p.b.z - p.a.z) - (q.a.z - p.a.z) * (p.b.x - p.a.x)) / d;
+        return t >= 0 && t <= 1 && u >= 0 && u <= 1;
+      }));
+      crossCache.set(key, hit);
+    }
+    return hit;
+  }
+
+  function addCrosser(id, car) {
+    const list = crossers.get(id);
+    if (!list) crossers.set(id, [car]); else if (!list.includes(car)) list.push(car);
+  }
+
+  function dropCrosser(id, car) {
+    const list = crossers.get(id);
+    const at = list ? list.indexOf(car) : -1;
+    if (at >= 0) list.splice(at, 1);
+  }
+
+  /** Is another car in the junction in a way that stops `car` entering by `next`? One car at a time, except a grouped signal. */
+  function junctionBusy(intersection, car, next) {
+    if (groupedJunctions && intersection.mode === 'signal') {
+      return Boolean(crossers.get(intersection.id)?.some(other => {
+        if (other === car) return false;
+        const edge = network.byId.get(other.edge);
+        if (edge.outgoing === next.outgoing) return true;
+        // a car left over from the previous phase (a left turn takes 5 s across 30 m) only holds back those whose paths cross its own
+        return edge.group !== next.group && pathsCross(edge, next);
+      }));
+    }
+    return crossing.has(intersection.id) && crossing.get(intersection.id) !== car;
+  }
+
   function rebuildLanes() {
     laneCars.clear();
     crossing.clear();
+    crossers.clear();
     waits.clear();
     for (const car of cars.values()) {
+      const edge = network.byId.get(car.edge);
+      // R7-7a-2: a bus laid over in its layby has left the travel lane: nothing queues behind it and it blocks no one
+      if (Math.abs(car.laybyNow ?? 0) > 1.8 && edge.kind === 'lane') continue;
       if (!laneCars.has(car.edge)) laneCars.set(car.edge, []);
       laneCars.get(car.edge).push(car);
-      const edge = network.byId.get(car.edge);
-      if (edge.kind === 'connector') crossing.set(edge.intersection, car);
+      if (edge.kind === 'connector') { crossing.set(edge.intersection, car); addCrosser(edge.intersection, car); }
       if (car.waited !== null && car.gate) {
         const first = waits.get(car.gate);
         if (!first || car.waited < first.waited ||
@@ -177,13 +241,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (edge.kind !== 'lane' || next.kind === 'lane') return true;
     const intersection = network.intersections.get(next.intersection);
     if (remaining > 21) return true;
-    if (crossing.has(intersection.id) && crossing.get(intersection.id) !== car) return false;
+    if (junctionBusy(intersection, car, next)) return false;
     const outgoing = next.next[0];
     const first = laneCars.get(outgoing)?.[0];
     if (network.isClosed(outgoing) || (first ? first.s - span(car, first) : Infinity) < 2.5) return false;
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
-      const phase = signalPhase(now, signalOffset(intersection));
+      const plan = planOf(intersection);
+      const phase = signalPhase(now, signalOffset(intersection, plan), plan);
       // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
       // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
       if (phase.green === next.group) car.greenAt = now;
@@ -209,8 +274,13 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         }
       }
     }
-    return gapAccepted({ turn: next.turn, occupied: false, first: !firstWaiting || firstWaiting === car,
+    // R7-7a: a car that has been waved on keeps its turn until it is through. Without the latch it crept off the line, its
+    // `stoppedAt` cleared above 0.48 m/s, the stop rule (stopped for 0.85 s) failed again and it braked: 25 s for the last 3 m.
+    if (groupedJunctions && car.granted === intersection.id) return true;
+    const accepted = gapAccepted({ turn: next.turn, occupied: false, first: !firstWaiting || firstWaiting === car,
       stop: intersection.mode === 'stop', stoppedFor: car.stoppedAt == null ? 0 : now - car.stoppedAt, approaching });
+    if (accepted && groupedJunctions) car.granted = intersection.id;
+    return accepted;
   }
 
   function advance(car, edge, next) {
@@ -224,15 +294,18 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     car.waited = null;
     car.stoppedAt = null;
     car.committed = null;
+    car.granted = null;
     car.gate = null;
     if (next.kind === 'connector') {
       entries++;
       crossing.set(next.intersection, car);
+      addCrosser(next.intersection, car);
     }
     if (edge.kind === 'connector') {
       completed++;
       throughput.set(edge.intersection, (throughput.get(edge.intersection) ?? 0) + 1);
       if (crossing.get(edge.intersection) === car) crossing.delete(edge.intersection);
+      dropCrosser(edge.intersection, car);
     }
   }
 
@@ -458,6 +531,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       car.s += Math.max(0, Math.min(car.speed * dt, gap.gap - 0.3));
       if (permit && car.s >= edge.length) advance(car, edge, next);
       car.lateral *= Math.exp(-3.2 * dt);
+      if (car.layby !== undefined || car.laybyNow) {
+        car.laybyNow = (car.laybyNow ?? 0) + ((car.layby ?? 0) - (car.laybyNow ?? 0)) * Math.min(1, dt * 1.6);
+        if (Math.abs(car.laybyNow) < 0.02 && !car.layby) car.laybyNow = 0;
+      }
       updatePose(car);
     }
     index(car);
@@ -474,6 +551,28 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         remove(car, 'gridlock');
       }
     }
+  }
+
+  // R7-7a-2: a real-profile spawn is skipped on a lane that already has a queue (a stopped car within 90 m downstream of the spawn
+  // point), and on a lane running the player's way within 160 m ahead of a moving player: either would only add to the line a player
+  // meets at the next signal.
+  function spawnBlocked(lane, s, pose, distance) {
+    // A car dropped within 28 m of a signal moves at 3 to 7 m/s with a physics body that cannot stop in time (the first cars after a
+    // teleport ran the red there: P1 soak, 3 entries in 6 s), so a lane that ends at a signal takes new cars only further back.
+    if (lane.length - s < 28) {
+      const next = network.byId.get(lane.next?.[0]);
+      if (next && network.intersections.get(next.intersection)?.mode === 'signal') return true;
+    }
+    for (const car of laneCars.get(lane.id) ?? []) {
+      if (car.s > s && car.s - s < 90 && car.speed < 1.5) return true;
+    }
+    if (heading && distance < 160) {
+      const ahead = sampleArc(lane, Math.min(lane.length, s + 4));
+      const dx = ahead.x - pose.x, dz = ahead.z - pose.z, run = Math.hypot(dx, dz) || 1;
+      const toX = pose.x - observer.x, toZ = pose.z - observer.z;
+      if ((dx * heading.x + dz * heading.z) / run > 0.6 && (toX * heading.x + toZ * heading.z) / (distance || 1) > 0.7) return true;
+    }
+    return false;
   }
 
   function populate(config, density = 1) {
@@ -517,13 +616,17 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       const pose = sampleArc(lane, s);
       const distance = dist(pose, observer);
       if (distance < config.inner || distance > config.outer) continue;
+      if (groupedJunctions && spawnBlocked(lane, s, pose, distance)) continue;
       if (adapter.loaded?.(pose) === false) continue;
       const visible = Boolean(adapter.visible?.(pose));
       const neighbors = scheduler.spatial.query(pose.x, pose.z, 9, item => ordinary(item) || item.obstacle);
       const gap = neighbors.reduce((min, item) => Math.min(min, dist(pose, item.pose)), Infinity);
       if (!canSpawnTraffic({ distance, visible, gap, bootstrap: !bootstrapped, inner: config.inner, outer: config.outer })) continue;
+      // R7-7a: `classWeights` ({ arterial: 1, collector: 0.6, local: 0.3 }) is the share of spawns a road class draws; a lane of a lighter
+      // class starts further down the queue of options, so busy streets fill first without any street staying empty.
+      const classPenalty = classWeights ? (1 - (classWeights[lane.class] ?? 1)) * 1.2 : 0;
       options.push({ lane, s, pose, key: corridors.get(lane.id),
-        order: random() * 0.22 + distance / config.draw + (distance > config.draw ? 1 : 0) });
+        order: random() * 0.22 + distance / config.draw + (distance > config.draw ? 1 : 0) + classPenalty });
     }
 
     const add = Math.min(cap - live, bootstrapped ? 3 : cap);
@@ -587,6 +690,14 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     rate: context => context.active ? TRAFFIC_QUALITY[quality].hz[0] : 0,
     update(dt, time, context) {
       now = time;
+      if (groupedJunctions && watchedAt !== null && time > watchedAt) {
+        const dx = context.observer.x - observer.x, dz = context.observer.z - observer.z, step = Math.hypot(dx, dz), rate = step / (time - watchedAt);
+        if (rate > 3 && rate < 60) {
+          const mix = heading ? 0.25 : 1, hx = (heading?.x ?? 0) * (1 - mix) + dx / step * mix, hz = (heading?.z ?? 0) * (1 - mix) + dz / step * mix, norm = Math.hypot(hx, hz) || 1;
+          heading = { x: hx / norm, z: hz / norm };
+        } else if (rate < 1) heading = null;
+      }
+      watchedAt = time;
       observer = context.observer;
       const config = TRAFFIC_QUALITY[quality];
       if (context.ambient !== false && now >= spawnAt) {
@@ -621,19 +732,22 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     },
     dispatch(position, target, role = 'police', { avoid, modelId } = {}) {
       const goal = target && this.nearestLane(target);
+      const origin = window.station?.(position);
       const candidates = network.lanes.filter(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const distance = dist(at, position);
-        return distance > 32 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
+        const reach = origin && dist(at, origin) < 45 && distance < window.max * 2.4;     // a lane at the nearest station is always a candidate
+        return distance > window.min && (distance < window.max || reach) && (!target || dist(lane.b, target) <= distance + 10) &&
           !network.isClosed(lane.id) && adapter.loaded?.(at) !== false &&
           !scheduler.spatial.query(at.x, at.z, 8, ordinary).length && !avoid?.(at);
       }).map(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const radial = dist(at, position);
-        if (role === 'roadblock') return { lane, score: Math.abs(radial - 51) +
+        if (role === 'roadblock') return { lane, score: Math.abs(radial - window.roadblock) +
           (target ? dist(at, target) * 0.65 + Math.abs((at.y ?? 0) - (target.y ?? 0)) * 4 : 0) };
         const direct = goal && lane.next.some(id => network.byId.get(id).outgoing === goal.id);
-        return { lane, score: Math.abs(radial - 41) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) };
+        const fromStation = origin && dist(at, origin) < 45 ? 30 : 0;
+        return { lane, score: Math.abs(radial - window.ideal) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) - fromStation };
       }).sort((a, b) => a.score - b.score);
       const lane = candidates[0]?.lane;
       if (!lane) return null;
@@ -657,7 +771,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         const distance = dist(at, point);
         // A clear approach on the scene's own street can avoid the queue
         // coming through a junction, especially when police are arriving too.
-        return distance >= (goalEdges.has(edge.id) ? 14 : 22) && distance <= 72 && adapter.loaded?.(at) !== false &&
+        return distance >= (goalEdges.has(edge.id) ? window.response.nearGoal : window.response.near) && distance <= window.response.far && adapter.loaded?.(at) !== false &&
           !scheduler.spatial.query(at.x, at.z, 7, item => item.kind === 'traffic' || item.obstacle).length ?
           [{ edge, at, s, distance, visible: adapter.visible?.(at) }] : [];
       }).sort((a, b) => a.distance - b.distance).slice(0, 14);
@@ -730,6 +844,27 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         scheduler.paths.cancel(car.id);
         requestRoute(car);
       }
+      return true;
+    },
+    /**
+     * R7-7a-2: the player has just taken a car. An ambient car standing still within `radius` metres in front of it (a queue, or a car
+     * held at a red) would block the first seconds of the drive, so those leave; a moving car, a bus, or one a pursuit holds stays.
+     */
+    clearAhead(position, yaw, radius = 15) {
+      const fx = Math.sin(yaw), fz = Math.cos(yaw);
+      let cleared = 0;
+      for (const car of [...cars.values()]) {
+        if (car.role !== 'civilian' || car.speed > 1.2 || car.physics || car.stationary || car.priority || now < car.heldUntil) continue;
+        const dx = car.pose.x - position.x, dz = car.pose.z - position.z, along = dx * fx + dz * fz;
+        if (along > -3 && along < radius && Math.abs(dx * fz - dz * fx) < 6) { remove(car, 'cleared'); cleared++; }
+      }
+      return cleared;
+    },
+    /** R7-7a-2: move a halted car sideways by `offset` metres (positive: the way a lane change's `lateral` runs) out of its lane, 0 returns it. */
+    layby(id, offset = 0) {
+      const car = cars.get(id);
+      if (!car) return false;
+      car.layby = offset;
       return true;
     },
     stopDamaged(id) {
@@ -814,9 +949,10 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       remove(car, reason);
       return true;
     },
+    planOf,
     phase(intersectionId) {
       const intersection = network.intersections.get(intersectionId);
-      return intersection?.mode === 'signal' ? signalPhase(now, signalOffset(intersection)) : null;
+      return intersection?.mode === 'signal' ? signalPhase(now, signalOffset(intersection, planOf(intersection)), planOf(intersection)) : null;
     },
     stats() {
       return { active: cars.size, physical: [...cars.values()].filter(car => car.physics).length,

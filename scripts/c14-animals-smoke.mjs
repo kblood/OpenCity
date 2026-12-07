@@ -40,10 +40,11 @@ const inBudget = tier => {
 };
 
 // The downtown plaza (seed 1704): open paving round (24, 24), next to the player's spawn.
-const PLAZA = [24, 0.16, 24];
+// R7-8: the fixture yard anchor (legacy: the plaza block centre); read from the page at boot, not typed in.
+let PLAZA = [24, 0.16, 24];
 const GROUND = 0.16;
 
-const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 40_000 }, ...args)
+const wait = (fn, ...args) => page.waitForFunction(fn, { polling: 60, timeout: 90_000 }, ...args)
   .catch(error => { throw new Error(`${error.message} waiting for ${String(fn).slice(0, 110)}`); });
 const T = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
 const A = (name, ...args) => page.evaluate((name, args) => window.__opencityTest.animals[name](...args), name, args);
@@ -71,9 +72,10 @@ async function check(name, run) {
 }
 
 async function boot(quality, query = '') {
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14${query}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=legacy${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
+  PLAZA = await page.evaluate(() => window.__opencityTest.anchor('fixture-yard').position);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
 }

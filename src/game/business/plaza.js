@@ -11,16 +11,9 @@ import { box, shell, toWorld, dressLot, LOT_FLOOR as FLOOR } from './lots.js';
 import { makeLocal } from './decor.js';
 
 /** Local frame of every unit: +z to the plaza (street) side, x to the right of a visitor walking in. yaw PI because the plaza shops face -z. */
-const UNITS = [
-  { id: 'store', type: 'convenience', name: 'Wren Corner Market', color: '#3f7a6c', at: 'store', dz: 0, width: 6, back: -3.9, front: 2.4, counterZ: -1.0, counterX: 0,
-    counterW: 4.4, anchor: -1.0, windows: [[-2.75, -1.45], [1.45, 2.75]], sign: 4.4 },
-  { id: 'armory', type: 'gun-store', name: 'Latch & Lead', color: '#5b3e31', at: 'armory', dz: 1.03, width: 7.2, back: -4.4, front: 2.6, counterZ: -1.0, counterX: 0,
-    counterW: 4.8, anchor: -1.0, windows: [[-3.3, -1.55], [1.55, 3.3]], sign: 5.2 },
-  { id: 'outfitter', type: 'clothing', name: 'Thread & Tack', color: '#5a4a6a', at: 'outfitter', dz: 0, width: 6, back: -3.6, front: 3.4, counterZ: 1.8, counterX: 1.25,
-    counterW: 1.8, anchor: 0, windows: [[-2.75, -1.45], [1.45, 2.75]], sign: 4.4 },
-  { id: 'barber', type: 'barber', name: 'Brass Comb Barbers', color: '#2f5a6e', at: 'barber', dz: 0, width: 4.8, back: -3.6, front: 3.4, counterZ: 1.8, counterX: 0.95,
-    counterW: 1.6, anchor: 0, windows: [[-2.2, -1.3], [1.3, 2.2]], sign: 3.8 },
-];
+// B9-2's storefront row (buildings/sites.js, `plaza-row`) took over all four kiosks with walk-in shells of its own, so no
+// interim unit is left here. An entry added back draws only while its kiosk id is not already in `city.replacedKiosks`.
+const UNITS = [];
 
 function plazaTile(city) {
   const block = city.blocks.find(b => b.plaza);
@@ -30,7 +23,7 @@ function plazaTile(city) {
   return city.tiles?.get ? city.tiles.get(tileId) : city.tiles?.find?.(candidate => candidate.id === tileId);
 }
 
-function atmBooth(origin) {
+export function atmBooth(origin) {
   const frame = { cx: origin[0], cz: origin[2], yaw: Math.PI, width: 2.4 };
   const structures = [];
   const wall = '#2f3d3b', trim = '#d9d4c7';
@@ -49,6 +42,18 @@ function atmBooth(origin) {
   return { structures, decor, frame };
 }
 
+/** The ATM booths (structures and their decor units) round the given machine origins. R7-6: the real plaza builds its own. */
+export function atmUnits(origins) {
+  const structures = [], units = [];
+  origins.forEach((origin, i) => {
+    const booth = atmBooth(origin);
+    structures.push(...booth.structures);
+    const decor = { id: `atm-${i}`, local: makeLocal({ cx: booth.frame.cx, cz: booth.frame.cz, yaw: booth.frame.yaw, y: FLOOR }), boxes: booth.decor };
+    units.push({ id: `atm-${i}`, type: 'atm', frame: booth.frame, structures: booth.structures, decor, signs: [], center: [origin[0], FLOOR, origin[2]] });
+  });
+  return { structures, units };
+}
+
 export function reservePlazaUnits(city) {
   if (city.plazaUnits) return city.plazaUnits;
   const tile = plazaTile(city);
@@ -57,7 +62,7 @@ export function reservePlazaUnits(city) {
   const units = [], replaced = new Set();
   for (const spec of UNITS) {
     const origin = locations[spec.at];
-    if (!origin) continue;
+    if (!origin || city.replacedKiosks?.has(spec.id)) continue;
     const frame = { cx: origin[0], cz: origin[2] + spec.dz + spec.anchor, yaw: Math.PI, width: spec.width };
     const structures = [];
     const x0 = -spec.width / 2, x1 = spec.width / 2;
@@ -71,13 +76,11 @@ export function reservePlazaUnits(city) {
     units.push({ id: spec.id, type: spec.type, frame, structures, decor, signs, center: toWorld(frame, [0, FLOOR, (spec.back + spec.front) / 2]) });
     replaced.add(spec.id);
   }
-  locations.atms.forEach((origin, i) => {
-    const booth = atmBooth(origin);
-    tile.structures.push(...booth.structures);
-    const decor = { id: `atm-${i}`, local: makeLocal({ cx: booth.frame.cx, cz: booth.frame.cz, yaw: booth.frame.yaw, y: FLOOR }), boxes: booth.decor };
-    units.push({ id: `atm-${i}`, type: 'atm', frame: booth.frame, structures: booth.structures, decor, signs: [], center: [origin[0], FLOOR, origin[2]] });
-  });
-  city.replacedKiosks = replaced;
+  const booths = atmUnits(locations.atms);
+  tile.structures.push(...booths.structures);
+  units.push(...booths.units);
+  // Merge: B9's sites (applySites, earlier) may already have replaced kiosks with shells of their own.
+  for (const id of replaced) (city.replacedKiosks ??= new Set()).add(id);
   city.plazaUnits = { units, replaced };
   return city.plazaUnits;
 }
