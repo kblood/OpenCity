@@ -21,6 +21,10 @@ export const SITE_REQUESTS = Object.freeze([
   { id: 'sawgrass-motel', archetype: 'motel-real', district: 'corridor', reference: [-90, -190] },
   { id: 'ledger-parking', archetype: 'parking-garage-real', district: 'downtown', reference: [250, 330] },
   { id: 'cinder-lockups', archetype: 'lockup-row-real', district: 'corridor', reference: [-90, -190] },
+  // R7-6b: the sites the plaza fixtures stood in for, and the garage B9 lays in the industrial district.
+  { id: 'service-row', archetype: 'storefront-row', district: 'downtown', role: 'service' },
+  { id: 'wren-garage', archetype: 'safehouse-garage', district: 'downtown', reference: [250, 330] },
+  { id: 'cinder-warehouse', archetype: 'garage-warehouse', district: 'corridor', reference: [-90, -190] },
 ]);
 
 /**
@@ -50,17 +54,30 @@ export function rowLines(widths) {
 }
 
 /** LOT_PLAN entries that no real family builds a unit for; they become units of the high-street row. */
-const HIGH_STREET_TYPES = new Set(['diner', 'bank', 'liquor', 'pawn', 'electronics', 'pizza']);
+const HIGH_STREET_TYPES = new Set(['diner', 'bank', 'liquor', 'pawn', 'electronics', 'pizza', 'fast-food']);
 export const HIGH_STREET = Object.freeze({
   depth: 16, canopy: 1.5, unitWidth: 11,
   units: Object.freeze(LOT_PLAN.filter(entry => HIGH_STREET_TYPES.has(entry.type))
     .map(entry => Object.freeze({ id: entry.id, type: entry.type, name: entry.name, accent: entry.color, request: entry.id }))),
 });
 
+/**
+ * R7-6b: the service row. The respray bay and the police station were fixtures on the plaza paving; here each is a unit of a
+ * storefront row (`type` is not a shop type, so B10 leaves them to the economy). The economy's origin for each is on the street
+ * side of its unit, `OUT` metres past the face.
+ */
+export const SERVICE_ROW = Object.freeze({
+  depth: 16, canopy: 1.5, unitWidth: 14, out: 2.2,
+  units: Object.freeze([
+    { id: 'respray', type: 'auto-service', name: 'Slant Motor Works', accent: '#346052' },
+    { id: 'station', type: 'police', name: 'Wren Police Station', accent: '#325650' },
+  ]),
+});
+
 /** The B10 LOT_PLAN as requests: what business, how it is served, and the real family that is asked for it. */
 export const BUSINESS_REQUESTS = Object.freeze(LOT_PLAN.map(entry => Object.freeze({
   id: entry.id, type: entry.type, name: entry.name, district: 'any',
-  from: HIGH_STREET_TYPES.has(entry.type) ? 'high-street' : entry.archetype === 'drive-thru' ? 'drive-thru' : 'family',
+  from: HIGH_STREET_TYPES.has(entry.type) ? 'high-street' : 'family',
 })));
 
 const sq = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2;
@@ -98,7 +115,7 @@ export function resolveBusinessRequests(sites, requests = BUSINESS_REQUESTS) {
   const slots = registrableSlots(sites), taken = new Set(), resolved = {}, unresolved = [];
   for (const request of requests) {
     const slot = slots.find(s => s.type === request.type && !taken.has(s.id));
-    if (!slot) { unresolved.push({ id: request.id, why: request.from === 'drive-thru' ? 'no real family builds a drive-thru lane yet' : `no ${request.type} slot` }); continue; }
+    if (!slot) { unresolved.push({ id: request.id, why: `no ${request.type} slot` }); continue; }
     taken.add(slot.id);
     resolved[request.id] = slot.id;
   }

@@ -19,7 +19,7 @@ import { lotTransform } from '../../vendor/extensions/buildings/index.js';
 import { plazaRowUnits } from '../buildings/sites.js';
 import { atmUnits } from '../business/plaza.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
-import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
+import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SERVICE_ROW, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
 
 export const REAL_SEED = 1704;
@@ -110,7 +110,7 @@ const fits = (region, side, [lotW, lotD]) => {
   return (vertical ? z1 - z0 : x1 - x0) >= lotW - 1e-6 && (vertical ? x1 - x0 : z1 - z0) >= lotD - 1e-6;
 };
 
-const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5], lockup: [28, 12] };
+const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5], lockup: [28, 12], warehouse: [16, 15], flat: [14, 14] };
 
 /** What stands on a block: placements `{ archetype, lot }` chosen per district profile from the block's regions (R7 §3.3). */
 function planBlock(block, district, random, insets, role = null) {
@@ -122,7 +122,10 @@ function planBlock(block, district, random, insets, role = null) {
     plans.push({ archetype, lot: lotInRegion(region, side, size, insets[side], along) });
     return true;
   };
-  if (role) return plans;                                  // a plaza or high-street block is laid out by planRow, not by the profile
+  // A row block is laid out by planRow, not by the profile. The service block also holds the Wren Flat shell (R7-6b), on the
+  // north face with its garage door to world -z, the axis the economy's home bay runs along.
+  if (role === 'service' && put('safehouse-garage', [x0, z0, x1, z1], 'N', 'flat', 0.5)) Object.assign(plans.at(-1), { name: 'Wren Flat Garage', options: { label: 'Wren Flat' } });
+  if (role) return plans;
   if (district.id === 'downtown') {
     // Two cells along the long side; a tower where 64 x 76 fits, otherwise a pair of apartment blocks or a parking structure.
     const cells = 2, w = width / cells;
@@ -152,7 +155,11 @@ function planBlock(block, district, random, insets, role = null) {
     put('gas-station-real', rest, 'N', 'gas', random());
     if (random() < 0.5) put('motel-real', rest, 'S', 'motel', random()); else put('gas-station-real', rest, 'S', 'gas', random());
     // A lock-up yard on the block's far end, in the band the gas station and the motel leave between them (R7-6: B9's lock-ups).
-    if (block.i % 2 === 0) put('lockup-row-real', [rest[0], z0 + LOT.gas[1], rest[2], z1 - LOT.motel[1]], left ? 'E' : 'W', 'lockup', 0.5);
+    if (block.i % 2 === 0) {
+      const band = [rest[0], z0 + LOT.gas[1], rest[2], z1 - LOT.motel[1]];
+      put('lockup-row-real', band, left ? 'E' : 'W', 'lockup', 0.5);
+      put('garage-warehouse', band, left ? 'W' : 'E', 'warehouse', 0.5);     // R7-6b: B9's warehouse garage, at the yard's other end
+    }
   } else {
     for (const lot of block.lots) {
       const side = lot.front.facing.z < 0 ? 'N' : 'S';
@@ -171,7 +178,7 @@ function blockRoles(districts) {
   const downtown = districts.find(d => d.id === 'downtown');
   const away = b => Math.hypot(b.centre[0] - downtown.near.x, b.centre[1] - downtown.near.z);
   const ordered = [...downtown.layout.blocks].sort((a, b) => away(a) - away(b) || (a.id < b.id ? -1 : 1));
-  return new Map([[`downtown.${ordered[0].id}`, 'plaza'], [`downtown.${ordered[1].id}`, 'high-street']]);
+  return new Map([[`downtown.${ordered[0].id}`, 'plaza'], [`downtown.${ordered[1].id}`, 'high-street'], [`downtown.${ordered[2].id}`, 'service']]);
 }
 
 /**
@@ -195,12 +202,23 @@ function planRow(role, block, insets, plaza) {
     return { archetype: 'storefront-row', lot, name: 'Wren Plaza Row',
       options: { units: plazaRowUnits(null, lot, { locations, lines }), depth: PLAZA.depth, canopy: PLAZA.canopy } };
   }
-  const units = HIGH_STREET.units, lines = rowLines(units.map(() => HIGH_STREET.unitWidth));
-  const width = lines.at(-1) - lines[0] + 0.6, depth = HIGH_STREET.depth + HIGH_STREET.canopy + 0.3;
-  const placed = lotInRegion([x0, z0, x1, z1], 'N', [width, depth], insets.N);
-  return { archetype: 'storefront-row', lot: placed, name: 'Ledger High Street',
+  const service = role === 'service', spec = service ? SERVICE_ROW : HIGH_STREET;
+  const units = spec.units, lines = rowLines(units.map(() => spec.unitWidth));
+  const width = lines.at(-1) - lines[0] + 0.6, depth = spec.depth + spec.canopy + 0.3;
+  const side = service ? 'S' : 'N';
+  const placed = lotInRegion([x0, z0, x1, z1], side, [width, depth], insets[side]);
+  if (service) {
+    // The economy's origins for the respray bay and the police station: on the street side of their units, outside the canopy.
+    const t = lotTransform({ x: placed.x, y: CURB, z: placed.z, yaw: placed.yaw }), zf = (spec.depth - spec.canopy) / 2, locations = {};
+    units.forEach((u, i) => {
+      const [wx, , wz] = t.point([(lines[i] + lines[i + 1]) / 2, 0, zf + spec.canopy + spec.out]);
+      locations[u.id] = { position: [wx, CURB, wz], yaw: placed.yaw };
+    });
+    Object.assign(plaza, { service: locations });
+  }
+  return { archetype: 'storefront-row', lot: placed, name: service ? 'Wren Service Row' : 'Ledger High Street',
     options: { units: units.map((u, i) => ({ id: u.id, type: u.type, name: u.name, accent: u.accent, from: lines[i], to: lines[i + 1] })),
-      depth: HIGH_STREET.depth, canopy: HIGH_STREET.canopy } };
+      depth: spec.depth, canopy: spec.canopy } };
 }
 
 /** The site and business requests, answered. Marks each claimed site `site.request`. */
@@ -222,17 +240,26 @@ function resolveRequests(sites, plaza) {
  * The economy's world (C8, C16): the shop origins by unit id, from the plaza row; the ATM booths, the respray bay, the Wren Flat
  * car-sales bay and desk and the police station on the plaza's east and west sides. Replaces legacy `economyLocations`.
  */
-function economyOf(plaza, tileAt, requests) {
+function economyOf(plaza, tileAt, requests, sites) {
   const [x0, z0, x1, z1] = plaza.face, { locations } = plaza;
   const cx = (x0 + x1) / 2, front = plaza.frontZ - 8;
   const atms = [[cx - 26, CURB, front], [cx + 26, CURB, front]];
   const booths = atmUnits(atms);
   for (const item of booths.structures) tileAt(item.x, item.z).structures.push(item);
-  const bay = [x1 - 22, CURB, z0 + 52];
+  // R7-6b: the respray bay and the police station stand in the service row, the home bay in front of the Wren Flat shell.
+  const { service } = plaza, flat = sites.find(s => s.site.archetype === 'safehouse-garage');
+  const replaced = new Set(Object.keys(locations));
+  let respray = [x1 - 22, CURB + 0.01, z0 + 26], station = { position: [x0 + 16, CURB, z0 + 16], yaw: Math.PI };
+  let bay = [x1 - 22, CURB, z0 + 52], desk = [bay[0] + 0.95, CURB, bay[2] - 4.5];
+  if (service) { respray = [service.respray.position[0], CURB + 0.01, service.respray.position[2]]; station = service.station; replaced.add('respray').add('station'); }
+  if (flat) {
+    // The flat's garage door is 3.4 m left of the lot's centre (lot space), facing world -z: the bay is out in front of it.
+    const t = lotTransform(flat.lot), [wx, , wz] = t.point([-3.4, 0, 6.5]);
+    bay = [wx, CURB, wz - 2.6]; desk = [wx + 3.3, CURB, wz - 1.8];
+  }
   return { unitIds: Object.keys(locations), requests,
-    locations: { ...locations, atms, respray: [x1 - 22, CURB + 0.01, z0 + 26], homeBay: bay, homeDesk: [bay[0] + 0.95, CURB, bay[2] - 4.5],
-      station: { position: [x0 + 16, CURB, z0 + 16], yaw: Math.PI } },
-    atmUnits: booths.units, replaced: new Set(Object.keys(locations)) };
+    locations: { ...locations, atms, respray, homeBay: bay, homeDesk: desk, station },
+    atmUnits: booths.units, replaced };
 }
 
 // --- sites to structures ------------------------------------------------------------------------------------------------
@@ -374,7 +401,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
         if (!name) try { name = namer.name(ALL_ARCHETYPES[plan.archetype]?.naming ?? plan.archetype); }
         catch { name = `${plan.archetype.replace(/-real$/, '')} ${district.id} ${id}`; }
         const site = buildSite({ archetype: plan.archetype, id: `${district.id}:${id}`, lot, seed: siteSeed, name, options });
-        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id, ...(role ? { role } : {}) };
+        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id, ...(role && plan.archetype === 'storefront-row' ? { role } : {}) };
         const owner = tileAt(site.lot.x, site.lot.z);
         const facades = site.facade ? kitSite({ ...site, glass: [] }).boxes : null;
         site.boxes.forEach((box, i) => owner.structures.push(structureOf(box, box.solid !== false, box.hidden === true, facades ? facades[i] : undefined)));
@@ -388,7 +415,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
   // R7-6: the slot requests, resolved against what was built. B9 sites claim a placed site, LOT_PLAN entries a business slot, and
   // the economy's shops find their counters by unit id (`city.economy.locations`).
   const requests = resolveRequests(sites, plaza);
-  const economy = buildings && plaza.locations ? economyOf(plaza, tileAt, requests) : null;
+  const economy = buildings && plaza.locations ? economyOf(plaza, tileAt, requests, sites) : null;
 
   // Arterial medians: a raised island between the two carriageways, cut back at every junction by the stand-off.
   const medians = network.links.filter(l => l.class === 'arterial').flatMap(link => {

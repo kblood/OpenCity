@@ -21,7 +21,7 @@ test('the city is about 1.2 x 1.2 km with real archetypes only', () => {
   assert.ok(stats.extent[0] >= 1100 && stats.extent[0] <= 1300 && stats.extent[1] >= 1100 && stats.extent[1] <= 1300, String(stats.extent));
   assert.ok(stats.areaKm2 >= 1.2 && stats.areaKm2 <= 1.8);
   // R7-6: the plaza and high-street rows are the storefront-row family, built to real dimensions since B9-2.
-  for (const archetype of Object.keys(stats.byArchetype)) assert.match(archetype, /-real$|^storefront-row$/);
+  for (const archetype of Object.keys(stats.byArchetype)) assert.match(archetype, /-real$|^storefront-row$|^(safehouse-garage|garage-warehouse)$/);
   for (const need of ['tower-real', 'apartment-real', 'house-real', 'gas-station-real']) assert.ok(stats.byArchetype[need] > 0, need);
 });
 

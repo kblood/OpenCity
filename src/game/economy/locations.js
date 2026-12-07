@@ -87,6 +87,6 @@ export function shopCollisionLayout(city) {
     { origin: store, boxes: [...(gone.has('store') ? [] : boxes(store, storeParts)), ...(gone.has('armory') ? [] : boxes(armory, armoryParts)),
       ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...(gone.has('outfitter') ? [] : boxes(outfitter, outfitterParts)),
       ...(gone.has('barber') ? [] : boxes(barber, barberParts))] },
-    { origin: respray, boxes: boxes(respray, repairBayParts) },
+    { origin: respray, boxes: gone.has('respray') ? [] : boxes(respray, repairBayParts) },
   ];
 }

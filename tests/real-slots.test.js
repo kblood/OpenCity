@@ -74,7 +74,7 @@ test('the plaza row holds the four economy shops, by unit id, built round their 
     const [cx, , cz] = slot.interior.center, [w, , d] = slot.interior.size;
     assert.ok(Math.abs(origin[0] - cx) <= w / 2 && Math.abs(origin[2] - cz) <= d / 2, `${id}: origin inside the unit`);
   }
-  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'outfitter', 'store']);
+  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'outfitter', 'respray', 'station', 'store']);
   assert.equal(economyLocations(city), locations, 'economyLocations reads the real city');
 });
 
@@ -96,15 +96,34 @@ test('each shop counter zone and fitting room is walkable: no solid part of the 
   }
 });
 
-test('the ATM booths, respray bay and Wren Flat bay stand on the plaza block, clear of the row', () => {
+test('the ATM booths stand on the plaza block, clear of the row', () => {
   const { locations } = city.economy, face = city.plaza.face, row = site('plaza-row');
   const inside = ([x, , z]) => x > face[0] && x < face[2] && z > face[1] && z < face[3];
-  for (const p of [...locations.atms, locations.respray, locations.homeBay, locations.homeDesk, locations.station.position]) assert.ok(inside(p), String(p));
-  for (const p of [...locations.atms, locations.respray, locations.homeBay]) {
+  for (const p of locations.atms) assert.ok(inside(p), String(p));
+  for (const p of locations.atms) {
     assert.ok(!(p[0] > row.bounds.min[0] - 3 && p[0] < row.bounds.max[0] + 3 && p[2] > row.bounds.min[1] - 3 && p[2] < row.bounds.max[1] + 3), `${p} clear of the row`);
   }
   const layout = shopCollisionLayout(city);
-  assert.ok(layout.flatMap(entry => entry.boxes).length > 0, 'the ATMs and the respray canopy collide');
+  assert.ok(layout.flatMap(entry => entry.boxes).length > 0, 'the ATMs collide');
+  assert.ok(layout.every(entry => entry.origin !== locations.respray || entry.boxes.length === 0), 'no respray fixture collides: the unit is a building');
+});
+
+test('R7-6b: the respray bay and the police station are units of the service row, the home bay stands before the Wren Flat shell', () => {
+  const { locations, replaced } = city.economy, row = site('service-row'), flat = site('wren-garage');
+  assert.ok(replaced.has('respray') && replaced.has('station'));
+  assert.deepEqual(row.units?.map(u => u.id) ?? row.businesses.map(b => b.unit ?? b.id.split(':').pop()), ['respray', 'station']);
+  for (const [id, p] of [['respray', locations.respray], ['station', locations.station.position]]) {
+    const near = row.businesses.find(b => b.id.endsWith(`:${id}`));
+    assert.ok(near, `${id} unit slot`);
+    const door = near.entrances[0].position;
+    assert.ok(Math.hypot(p[0] - door[0], p[2] - door[2]) < 8, `${id}: the economy origin stands in front of its unit (${p})`);
+  }
+  assert.ok(Math.abs(locations.station.yaw - row.lot.yaw) < 1e-9, 'the station faces the street its unit faces');
+  // The Wren Flat garage door is 3.4 m left of centre in lot space and faces world -z; the bay is out in front of it, the desk beside it.
+  assert.ok(Math.abs(Math.cos(flat.lot.yaw) + 1) < 1e-9, 'the flat faces world -z, the axis the home bay runs along');
+  assert.ok(Math.abs(locations.homeBay[0] - (flat.lot.x + 3.4)) < 0.01);
+  assert.ok(locations.homeBay[2] < flat.lot.z - 6.5 && locations.homeBay[2] > flat.lot.z - 12, 'the bay is in front of the door');
+  assert.ok(Math.hypot(locations.homeDesk[0] - locations.homeBay[0], locations.homeDesk[2] - locations.homeBay[2]) < 5);
 });
 
 test('every B10 LOT_PLAN request is resolved to a business slot of a placed site, or says why not', () => {
@@ -119,11 +138,11 @@ test('every B10 LOT_PLAN request is resolved to a business slot of a placed site
     seen.add(slotId);
     assert.equal(registrableSlots(city.sites).find(s => s.id === slotId).type, LOT_PLAN.find(e => e.id === request).type, request);
   }
-  assert.deepEqual(unresolved.map(u => u.id), ['burger-1'], 'only the drive-thru has no real unit yet');
-  assert.match(unresolved[0].why, /drive-thru/);
+  assert.deepEqual(unresolved.map(u => u.id), [], 'burger-1 has a unit on the high street (R7-6b)');
+  assert.ok(resolved['burger-1'].startsWith(site('high-street').id), 'the burger bar is a high-street unit');
   // the gas station and its store come from the site B9's heron-fuel names
   assert.equal(resolved['gas-1'].split(':fuel')[0], site('heron-fuel').id);
-  assert.equal(resolveBusinessRequests(city.sites).unresolved.length, 1);
+  assert.equal(resolveBusinessRequests(city.sites).unresolved.length, 0);
 });
 
 test('B10 registers the real slots: no kiosk, only types the kit trades, every id unique', () => {
@@ -145,4 +164,16 @@ test('legacy is untouched: the legacy city carries no economy, requests or slots
   assert.equal(legacy.economy, undefined);
   assert.equal(legacy.requests, undefined);
   assert.ok(economyLocations(legacy).store);
+});
+
+test('R7-6b: the real city sign atlas holds every face (no black fascia), at a readable density', async () => {
+  const { layoutAtlas } = await import('../src/vendor/extensions/buildings/index.js');
+  const { signAtlasWidth } = await import('../src/game/buildings/view.js');
+  const signs = city.sites.flatMap(s => s.signs);
+  const atlas = layoutAtlas(signs, { width: signAtlasWidth(signs), maxHeight: 1024 });
+  assert.deepEqual(atlas.overflow, [], 'no sign face is left out of the atlas');
+  assert.ok(atlas.pixelsPerMetre >= 40, `density ${atlas.pixelsPerMetre} px/m`);
+  // every business unit's real name is on a sign of its site
+  const names = new Set(signs.map(s => String(s.text ?? s.lines?.join(' ') ?? '').toUpperCase()));
+  for (const unit of [...HIGH_STREET.units, ...PLAZA.units]) assert.ok(names.has(unit.name.toUpperCase()), `${unit.name} has a sign`);
 });
