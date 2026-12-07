@@ -88,6 +88,14 @@ separate reviewer agent against `docs/BUS1_CITY_BUS_LOOK.md` without the key. Ex
 with F. All 8 cells boarded, rode and alighted, no page errors. Views per cell: chase camera at the stop, side at 10 m, front and rear
 three-quarter, door, road side, 150 m, riding (board and moving), next stop.
 
+## Gates
+- `scripts/farm-gate.mjs --parts=boot,walk,drive,bus`, both worlds: all PASS, no page errors (before and after merging master).
+- `scripts/r7-7a-player.mjs --modes bus`, 4 tiers x 14:00 / 21:30: 7 of 8 cells waited, boarded, rode, skipped and alighted.
+  HIGH 14:00 failed with "no bus came to d1-2" on the RTX 3080 Ti twice. The player reaches Key Lime Row as the bus there pulls away
+  (eta 0), and the next bus is held 16 m short when the 150 s wait ends. The same cell fails the same way with the old 11 m length
+  (A/B on the same PC), so the 12 m bus does not cause it; on the 5090 the cell picks another stop and passes. `bus1-shots.mjs`, which
+  tries the next stop, boarded on HIGH 14:00 every time.
+
 ## Tests
 - OpenCity `tests/transit-bus-visual.test.js`: size, LOD order, kerb-side doors, fleet draw budget and door/wheel animation, bus LOD
   distances, display text.
