@@ -52,13 +52,41 @@ budget (22% for LOD1, 25% for LOD2), so the painted body keeps its detail.
 | 1 | 58,192 | 0.06% | 0.342 |
 | 2 | 8,887 | 0.01% | 0.522 |
 
+LOD0 at 240k was too heavy for traffic. Re-exported under the triangle budget in the
+[M0 notes](../../M0_SURFACING_NOTES.md) (GameSystems e30defa), the same body comes to:
+
+| LOD | Triangles | UV1 overlap | UV1 coverage |
+|---|---|---|---|
+| 0 | 99,074 | 0.08% | 0.370 |
+| 1 | 44,550 | 0.08% | 0.357 |
+| 2 | 7,977 | 0.01% | 0.515 |
+
 Still open, for the next round:
 - White strokes in the headlamp's top band: reflections of the studio lights in the crowned lens.
 - Waves in the zebra at the front corners, and lumps at the rear bumper corners.
 - A wave in the backlight's reflection.
 - The rear face's tilt.
 
-<!-- review16 -->
+Blind review 16 scored iter16 6 / 4. The close-up score rose from 3 to 4, and the chase score held. Failure C
+(cab-on-body) is still absent; A (boxy) and B (pillowy) are partly present. The reviewer read the car as a mid-2000s
+sedan with a tall, blunt nose. Their top problems:
+1. The front fascia is still tall and near-vertical. Fix: the hood's leading edge 7 cm lower, an 18-22 degree rake,
+   and the bumper corners 10 cm further back in plan.
+2. The grille and the lamps are disconnected: a body-colour band between them, and an oversized diamond mesh that
+   reads aftermarket. Fix: join them (the grille's top up to the lamps, or a bar across), 15% narrower, horizontal
+   blades or a fine mesh.
+3. The rear is a tall flat slab, and it is what the chase view shows most. Fix: a kick at the deck lid's trailing
+   edge, a crease under the light bar, a higher bumper split with a shelf, and a recessed plate.
+4. Stance: the wheels look small (64 cm), sit inset, and have 8 cm arch gaps. Fix: 67 cm wheels, the body 4 cm lower,
+   the track 2.5 cm wider.
+5. No feature lines on the sides. Fix: a crisp shoulder from the headlamp to the tail lamp, and a lower crease.
+6. A pinch at the deck-to-quarter junction above the tail lamp (the worst bullseye in the zebra).
+
+Lamps: the headlamp's slim plan, its bezel and the separate projectors read as real. The lens shows scribbled
+highlights, the inside is too dark, and the projectors read as flat rings. The tail lamp's L-cluster and full-width
+bar read as contemporary. Its lens is wavy, it wraps the corner by only 3-4 cm, and the bar has no housing depth. The
+reviewer named no copy. The side profile evokes the 2001-05 Audi A4, the diamond mesh Bentley and Genesis, and the
+lamp graphic the Polestar 2 and Hyundai Elantra.
 
 ## iter15 (GameSystems 82688ba)
 
@@ -269,6 +297,7 @@ and the three failure references (boxy, pillowy, cab-on-body). Scores are chase 
 | 13 (iter13) | 6 / 4 | a clean silhouette with an early-2000s face and soft flanks without feature lines |
 | 14 (iter14) | 6 / 3 | the rear 3/4 passes at chase distance; a mid-2000s aftermarket front end, lumpy panels in the zebra |
 | 15 (iter15) | 6 / 3 | passes as a generic sedan at chase distance; lumpy surfaces and a slab front and rear up close |
+| 16 (iter16) | 6 / 4 | a car rather than a toy, but a mid-2000s sedan with a tall, blunt, add-on nose and unresolved surfaces |
 
 iter12 had no blind review; round 13 reviewed iter13. The scores have held at 5-6 / 3-4 since round 1, while the named
 problems moved from the whole car to the ends. In round 13 the reviewer found no cab-on-body (failure C: no; the
