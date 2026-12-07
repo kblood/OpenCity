@@ -2,15 +2,14 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
-import { DEFAULT_SEED, generateCity } from './city/generate.js';
+import { DEFAULT_SEED } from './city/generate.js';
+import { generateLegacyWorld } from './city/legacy-world.js';
 import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
 import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
-import { reserveBusinessLots } from './business/lots.js';
-import { reservePlazaUnits } from './business/plaza.js';
 import { createCityBusinesses } from './business/index.js';
 import { createWallet } from './economy/model.js';
 import { createDesktopInput } from './input.js';
@@ -45,7 +44,7 @@ import { createProps } from './props/index.js';
 import { createAnimals } from './animals/index.js';
 import { mountBuildLabel } from './build-info.js';
 import { createCityWater } from './water/index.js';
-import { applySites, createCityBuildings } from './buildings/index.js';
+import { createCityBuildings } from './buildings/index.js';
 
 const elements = Object.fromEntries(['game', 'fps', 'quality', 'position', 'entry', 'capture', 'entry-message',
   'drive-hud', 'speed', 'gear', 'fuel', 'vehicle-health', 'vehicle-prompt', 'vehicle-message', 'hint-bar',
@@ -90,14 +89,10 @@ async function start() {
   // R7-7b: the real world systems (water, stations, trees, alleys, zones) are on; ?realWorld=off is the R7-5 city, for A/B runs.
   const realWorld = real && params.get('realWorld') !== 'off';
   const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off', world: realWorld })
-    : generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
+    // R7-8: the legacy world (B9 sites, B10 shop lots, plaza storefronts) is built in one place, with its anchors, for the game and the tests.
+    : generateLegacyWorld({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap, buildings: params.get('buildings') !== 'off' });
   // R7-6: the real city places its own sites and shops (real-city.js, from the slot requests in real-slots.js), so buildings are on there too.
   const buildingsOn = params.get('buildings') !== 'off';
-  if (buildingsOn && !real) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
-  if (!real) {
-    reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
-    reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
-  }
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
