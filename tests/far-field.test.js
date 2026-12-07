@@ -8,7 +8,7 @@ import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { applySites } from '../src/game/buildings/sites.js';
 import {
-  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
+  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, createNearCull, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
   horizonTerrain, macroWorld, regionContent,
 } from '../src/game/city/far-field.js';
 import { FAR_TIERS, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
@@ -162,4 +162,31 @@ test('?farField=off is the baseline', () => {
   assert.equal(farFieldEnabled('?farField=off'), false);
   assert.equal(farFieldEnabled('?world=real'), true);
   assert.equal(createCityFarField({ scene: new THREE.Scene(), city: legacy, search: '?farField=off' }), null);
+});
+
+test('the near cull puts back the old far plane for near-only systems, without touching their visibility', () => {
+  const root = new THREE.Group();
+  const box = new THREE.BoxGeometry(1, 1, 1), material = new THREE.MeshBasicMaterial();
+  const near = new THREE.Mesh(box, material), far = new THREE.Mesh(box, material), hidden = new THREE.Mesh(box, material);
+  near.position.set(100, 0, 0); far.position.set(300, 0, 0); hidden.position.set(10, 0, 0); hidden.visible = false;
+  root.add(near, far, hidden);
+  root.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera();
+  const roots = [];
+  const cull = createNearCull(() => roots);
+  cull.update(camera, 214);
+  assert.ok(far.layers.test(camera.layers), 'a root culls only once it joins');
+  roots.push(root);
+  cull.update(camera, 214);
+  assert.ok(near.layers.test(camera.layers));
+  assert.ok(!far.layers.test(camera.layers), 'past the near distance');
+  assert.ok(hidden.layers.test(camera.layers) && !hidden.visible, 'its own visibility is left alone');
+  camera.position.set(250, 0, 0);
+  camera.updateMatrixWorld(true);
+  cull.update(camera, 214);
+  assert.ok(far.layers.test(camera.layers), 'back when the camera comes near');
+  cull.update(camera, 20);
+  assert.ok(!near.layers.test(camera.layers), 'a tier change re-culls');
+  cull.reset();
+  assert.ok(near.layers.test(camera.layers) && far.layers.test(camera.layers));
 });

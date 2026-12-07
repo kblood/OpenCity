@@ -273,6 +273,42 @@ export function deepUnderNearSea(ground, world, nearSea, depth = -40) {
   return (x, z) => (x >= x0 && x <= x1 && z >= z0 && z <= z1 && world.wet(x, z) ? depth : ground(x, z));
 }
 
+/**
+ * Before R4-1 the camera's far plane (the near distance + 9 m) also culled the small near-only objects of systems that
+ * never cull by distance themselves (business lamps, shutters and signs, economy props: about 50 draws on the real city
+ * from a roof). The far field moves the far plane to the horizon, so this puts that cull back for those roots: a mesh
+ * whose bounding sphere lies wholly past `distance` leaves layer 0, which the camera draws. Its own `visible`, which those
+ * systems drive, is left alone. `roots()` returns an array; the systems join it as they load.
+ */
+export function createNearCull(roots) {
+  const sphere = new THREE.Sphere(), at = new THREE.Vector3(), last = new THREE.Vector3(Infinity, 0, 0);
+  let lastDistance = -1, lastCount = 0;
+  const cull = (object, position, distance) => {
+    if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite) || object.frustumCulled === false) return;
+    let bounds;
+    if (object.isInstancedMesh) bounds = object.boundingSphere ?? (object.computeBoundingSphere(), object.boundingSphere);
+    else if (object.geometry) bounds = object.geometry.boundingSphere ?? (object.geometry.computeBoundingSphere(), object.geometry.boundingSphere);
+    if (!bounds) return;
+    sphere.copy(bounds).applyMatrix4(object.matrixWorld);
+    if (sphere.center.distanceTo(position) - sphere.radius > distance) object.layers.disable(0);
+    else object.layers.enable(0);
+  };
+  return {
+    /** Re-culls when the camera moved 2 m, the distance changed or a root joined (a few hundred bounding spheres). */
+    update(camera, distance) {
+      const position = camera.getWorldPosition(at), list = roots();
+      if (distance === lastDistance && list.length === lastCount && last.distanceToSquared(position) < 4) return;
+      last.copy(position); lastDistance = distance; lastCount = list.length;
+      for (const root of list) root.traverse(object => cull(object, position, distance));
+    },
+    /** Every object back on layer 0 (the far field off). */
+    reset() {
+      lastDistance = -1;
+      for (const root of roots()) root.traverse(object => object.layers.enable(0));
+    },
+  };
+}
+
 // --- the game's far field ----------------------------------------------------------------------------------------------
 
 /**

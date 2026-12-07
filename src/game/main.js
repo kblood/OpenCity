@@ -5,7 +5,7 @@ import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
-import { applyFarFog, createCityFarField } from './city/far-field.js';
+import { applyFarFog, createCityFarField, createNearCull } from './city/far-field.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
@@ -136,6 +136,7 @@ async function start() {
   if (params.get('trace') === '1') window.__opencityTrace = { scene, renderer, BufferGeometry: THREE.BufferGeometry, Texture: THREE.Texture, Material: THREE.Material, Object3D: THREE.Object3D };
 
   const camera = new THREE.PerspectiveCamera(59, 1, 0.11, 140);
+  if (window.__opencityTrace) window.__opencityTrace.camera = camera;
   const hemisphere = new THREE.HemisphereLight('#e0eef0', '#8f7e68', 2.15);
   scene.add(hemisphere);
   const sun = new THREE.DirectionalLight('#fff0d6', 2.5);
@@ -152,6 +153,9 @@ async function start() {
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
   // R4-1: the skyline to the horizon (null with ?farField=off); it fills in the background and is warmed with the city.
   const farField = createCityFarField({ scene, city, facades: cityView.facades, tier: QUALITY_NAMES[startLevel] });
+  // Business and economy objects relied on the old far plane (the near distance + 9 m) to cull them; they join on load.
+  const nearRoots = [];
+  const nearCull = farField && createNearCull(() => nearRoots);
   let farTiles = -1;
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
@@ -444,6 +448,7 @@ async function start() {
       if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
       farField.setFocus(position.x, position.z, settings.distance);
       farField.update({ camera, height: renderer.domElement.height, fog: scene.fog, clearFar, dark: timeWeather.dark });
+      nearCull.update(camera, settings.distance + 9);
       cityView.setAerial(farField.uniforms.farAerial.value.x);
     }
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
@@ -834,6 +839,7 @@ async function start() {
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
+    nearRoots.push(...scene.children.slice(sceneCount).filter(root => root.name === 'Businesses' || root.name === 'City economy'));
     navigationHud = mountNavigationHud({
       city, navigation, preferences, vehicles, player, life, host, soundPanel: combat.soundPanel, timeWeather,
       onPause: pauseGameplay,
