@@ -1,0 +1,1207 @@
+{
+ "label": "base4",
+ "params": "farField=off",
+ "seconds": 556,
+ "rows": [
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "real/high/downtown-day.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 374,
+   "triangles": 2512304,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.3488006591797
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "real/high/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 383,
+   "triangles": 2702927,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -331.42889404296875,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "real/high/waterfront-day.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 105,
+   "triangles": 844863,
+   "fps": 56,
+   "programs": 156,
+   "far": null,
+   "player": [
+    606.6475219726562,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "high",
+   "hour": 14,
+   "file": "real/high/high-day.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 98,
+   "triangles": 482187,
+   "fps": 57,
+   "programs": 156,
+   "far": null,
+   "player": [
+    475.49652099609375,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "real/high/downtown-night.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 459,
+   "triangles": 2820218,
+   "fps": 57,
+   "programs": 156,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.3488006591797
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "real/high/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 371,
+   "triangles": 2670214,
+   "fps": 56,
+   "programs": 156,
+   "far": null,
+   "player": [
+    -331.36395263671875,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "real/high/waterfront-night.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 107,
+   "triangles": 848307,
+   "fps": 57,
+   "programs": 156,
+   "far": null,
+   "player": [
+    606.6637573242188,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "spot": "high",
+   "hour": 22,
+   "file": "real/high/high-night.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 99,
+   "triangles": 485587,
+   "fps": 56,
+   "programs": 156,
+   "far": null,
+   "player": [
+    475.54522705078125,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "real/medium/downtown-day.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 294,
+   "triangles": 1394929,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.3488006591797
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "real/medium/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 264,
+   "triangles": 1960933,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -331.36395263671875,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "real/medium/waterfront-day.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 98,
+   "triangles": 810329,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    606.6475219726562,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "high",
+   "hour": 14,
+   "file": "real/medium/high-day.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 63,
+   "triangles": 372803,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    475.51275634765625,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "real/medium/downtown-night.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 315,
+   "triangles": 1572532,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.41380310058594
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "real/medium/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 267,
+   "triangles": 1964383,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -331.38018798828125,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "real/medium/waterfront-night.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 100,
+   "triangles": 813761,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    606.6637573242188,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "spot": "high",
+   "hour": 22,
+   "file": "real/medium/high-night.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 64,
+   "triangles": 376205,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    475.48028564453125,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MEDIUM",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "real/low/downtown-day.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 206,
+   "triangles": 996282,
+   "fps": 14,
+   "programs": 228,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.54380798339844
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "real/low/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 190,
+   "triangles": 1245631,
+   "fps": 13,
+   "programs": 228,
+   "far": null,
+   "player": [
+    -331.39642333984375,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "real/low/waterfront-day.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 91,
+   "triangles": 771941,
+   "fps": 56,
+   "programs": 230,
+   "far": null,
+   "player": [
+    606.6637573242188,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "high",
+   "hour": 14,
+   "file": "real/low/high-day.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 46,
+   "triangles": 302169,
+   "fps": 29,
+   "programs": 230,
+   "far": null,
+   "player": [
+    475.48028564453125,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "real/low/downtown-night.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 208,
+   "triangles": 999740,
+   "fps": 34,
+   "programs": 232,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.52755737304688
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "real/low/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 193,
+   "triangles": 1249061,
+   "fps": 35,
+   "programs": 232,
+   "far": null,
+   "player": [
+    -331.42889404296875,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "real/low/waterfront-night.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 94,
+   "triangles": 775363,
+   "fps": 56,
+   "programs": 232,
+   "far": null,
+   "player": [
+    606.6150512695312,
+    0.15999948501586914,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "spot": "high",
+   "hour": 22,
+   "file": "real/low/high-night.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 47,
+   "triangles": 305569,
+   "fps": 13,
+   "programs": 232,
+   "far": null,
+   "player": [
+    475.41534423828125,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "LOW",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "real/minimal/downtown-day.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 167,
+   "triangles": 557867,
+   "fps": 28,
+   "programs": 199,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.3813018798828
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "real/minimal/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 153,
+   "triangles": 706323,
+   "fps": 28,
+   "programs": 199,
+   "far": null,
+   "player": [
+    -331.36395263671875,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "real/minimal/waterfront-day.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 82,
+   "triangles": 401507,
+   "fps": 56,
+   "programs": 201,
+   "far": null,
+   "player": [
+    606.6799926757812,
+    0.15999948501586914,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "high",
+   "hour": 14,
+   "file": "real/minimal/high-day.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 36,
+   "triangles": 200635,
+   "fps": 8,
+   "programs": 201,
+   "far": null,
+   "player": [
+    475.48028564453125,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "real/minimal/downtown-night.jpg",
+   "note": "downtown street south towards the city edge",
+   "calls": 169,
+   "triangles": 561291,
+   "fps": 8,
+   "programs": 203,
+   "far": null,
+   "player": [
+    445.8999938964844,
+    -1.8358230591264402e-07,
+    151.36505126953125
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "real/minimal/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 155,
+   "triangles": 709747,
+   "fps": 28,
+   "programs": 203,
+   "far": null,
+   "player": [
+    -331.39642333984375,
+    -1.8358230591264402e-07,
+    313.5
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "real/minimal/waterfront-night.jpg",
+   "note": "the waterfront, east over the bay",
+   "calls": 84,
+   "triangles": 404921,
+   "fps": 56,
+   "programs": 203,
+   "far": null,
+   "player": [
+    606.6475219726562,
+    0.15999936580657959,
+    95
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "spot": "high",
+   "hour": 22,
+   "file": "real/minimal/high-night.jpg",
+   "note": "tower roof edge (107 m), west over the city to the ranges",
+   "calls": 37,
+   "triangles": 204043,
+   "fps": 8,
+   "programs": 203,
+   "far": null,
+   "player": [
+    475.49652099609375,
+    107.35999786376954,
+    60.20000076293945
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "legacy/high/downtown-day.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 492,
+   "triangles": 2397682,
+   "fps": 55,
+   "programs": 155,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.34880065917969
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "legacy/high/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 298,
+   "triangles": 1038185,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -151.41380310058594,
+    -2.4318695068803464e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "legacy/high/waterfront-day.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 102,
+   "triangles": 357671,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    241.3813018798828,
+    -1.8358230591264402e-07,
+    8.457715960818305e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "high",
+   "hour": 14,
+   "file": "legacy/high/high-day.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 297,
+   "triangles": 785332,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    112.67289733886719,
+    56.16000091552734,
+    -112.41632080078125
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "legacy/high/downtown-night.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 502,
+   "triangles": 2422861,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.38130187988281
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "legacy/high/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 300,
+   "triangles": 1038557,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -151.36505126953125,
+    -1.8358230591264402e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "legacy/high/waterfront-night.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 77,
+   "triangles": 284229,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    241.33255004882812,
+    -1.8358230591264402e-07,
+    8.159208315316088e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "spot": "high",
+   "hour": 22,
+   "file": "legacy/high/high-night.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 285,
+   "triangles": 748722,
+   "fps": 57,
+   "programs": 155,
+   "far": null,
+   "player": [
+    112.65811920166016,
+    56.16000091552734,
+    -112.40956115722656
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "legacy/medium/downtown-day.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 393,
+   "triangles": 1776716,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.34880065917969
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "legacy/medium/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 265,
+   "triangles": 712821,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -151.31629943847656,
+    -1.8358230591264402e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "legacy/medium/waterfront-day.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 67,
+   "triangles": 240260,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    241.39755249023438,
+    -1.8358230591264402e-07,
+    8.557218509319044e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "high",
+   "hour": 14,
+   "file": "legacy/medium/high-day.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 111,
+   "triangles": 275061,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    112.67289733886719,
+    56.16000091552734,
+    -112.41632080078125
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "legacy/medium/downtown-night.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 388,
+   "triangles": 1748406,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.34880065917969
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "legacy/medium/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 267,
+   "triangles": 713203,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    -151.36505126953125,
+    -2.4318695068803464e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "legacy/medium/waterfront-night.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 70,
+   "triangles": 243023,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    241.39755249023438,
+    -1.8358230591264402e-07,
+    8.557218509319044e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "spot": "high",
+   "hour": 22,
+   "file": "legacy/medium/high-night.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 118,
+   "triangles": 276805,
+   "fps": 56,
+   "programs": 155,
+   "far": null,
+   "player": [
+    112.67289733886719,
+    56.16000091552734,
+    -112.41632080078125
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MEDIUM",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "legacy/low/downtown-day.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 243,
+   "triangles": 895759,
+   "fps": 57,
+   "programs": 223,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.41380310058594
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "legacy/low/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 127,
+   "triangles": 282742,
+   "fps": 57,
+   "programs": 223,
+   "far": null,
+   "player": [
+    -151.3813018798828,
+    -2.4318695068803464e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "legacy/low/waterfront-day.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 51,
+   "triangles": 158215,
+   "fps": 57,
+   "programs": 224,
+   "far": null,
+   "player": [
+    241.3813018798828,
+    -1.8358230591264402e-07,
+    8.457715960818305e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "high",
+   "hour": 14,
+   "file": "legacy/low/high-day.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 59,
+   "triangles": 136947,
+   "fps": 56,
+   "programs": 224,
+   "far": null,
+   "player": [
+    112.67289733886719,
+    56.16000091552734,
+    -112.41632080078125
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "legacy/low/downtown-night.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 251,
+   "triangles": 896009,
+   "fps": 56,
+   "programs": 226,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.38130187988281
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "legacy/low/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 155,
+   "triangles": 325984,
+   "fps": 56,
+   "programs": 226,
+   "far": null,
+   "player": [
+    -151.3813018798828,
+    -2.4318695068803464e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "legacy/low/waterfront-night.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 53,
+   "triangles": 158553,
+   "fps": 57,
+   "programs": 226,
+   "far": null,
+   "player": [
+    241.36505126953125,
+    -1.8358230591264402e-07,
+    8.358213412317566e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "spot": "high",
+   "hour": 22,
+   "file": "legacy/low/high-night.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 51,
+   "triangles": 137199,
+   "fps": 56,
+   "programs": 226,
+   "far": null,
+   "player": [
+    112.65811920166016,
+    56.16000091552734,
+    -112.40956115722656
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "LOW",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "downtown",
+   "hour": 14,
+   "file": "legacy/minimal/downtown-day.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 116,
+   "triangles": 503995,
+   "fps": 57,
+   "programs": 187,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.33255004882812
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "midrise",
+   "hour": 14,
+   "file": "legacy/minimal/midrise-day.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 105,
+   "triangles": 158094,
+   "fps": 56,
+   "programs": 187,
+   "far": null,
+   "player": [
+    -151.36505126953125,
+    -1.8358230591264402e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "waterfront",
+   "hour": 14,
+   "file": "legacy/minimal/waterfront-day.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 41,
+   "triangles": 112651,
+   "fps": 8,
+   "programs": 188,
+   "far": null,
+   "player": [
+    241.39755249023438,
+    -2.4318695068803464e-07,
+    8.557218509319044e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "high",
+   "hour": 14,
+   "file": "legacy/minimal/high-day.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 44,
+   "triangles": 98977,
+   "fps": 56,
+   "programs": 188,
+   "far": null,
+   "player": [
+    112.64334106445312,
+    56.16000091552734,
+    -112.40280151367188
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "downtown",
+   "hour": 22,
+   "file": "legacy/minimal/downtown-night.jpg",
+   "note": "downtown avenue towards the north edge",
+   "calls": 146,
+   "triangles": 511632,
+   "fps": 56,
+   "programs": 191,
+   "far": null,
+   "player": [
+    2.5,
+    -1.8358230591264402e-07,
+    -77.36505126953125
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "midrise",
+   "hour": 22,
+   "file": "legacy/minimal/midrise-night.jpg",
+   "note": "mid-rise street towards the west edge",
+   "calls": 106,
+   "triangles": 158428,
+   "fps": 56,
+   "programs": 191,
+   "far": null,
+   "player": [
+    -151.36505126953125,
+    -1.8358230591264402e-07,
+    45.5
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "waterfront",
+   "hour": 22,
+   "file": "legacy/minimal/waterfront-night.jpg",
+   "note": "the quay, east over Brindle Basin",
+   "calls": 44,
+   "triangles": 112985,
+   "fps": 56,
+   "programs": 191,
+   "far": null,
+   "player": [
+    241.36505126953125,
+    -2.4318695068803464e-07,
+    8.358213412317566e-17
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "spot": "high",
+   "hour": 22,
+   "file": "legacy/minimal/high-night.jpg",
+   "note": "downtown tower roof (56 m), east-north-east over the basin",
+   "calls": 45,
+   "triangles": 99291,
+   "fps": 56,
+   "programs": 191,
+   "far": null,
+   "player": [
+    112.64334106445312,
+    56.16000091552734,
+    -112.40280151367188
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "errors": [],
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)"
+  }
+ ]
+}
