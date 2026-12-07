@@ -22,7 +22,7 @@ import { disposeRig, dressRig, hatWarmRoot, loadHats, prepareRig } from '../peop
 import { centeredBox, nearestHit, traceBox } from './resolve.js';
 import { facing } from './melee.js';
 import { createOfficerWeapons } from './officer-weapons.js';
-import { BAKE_LEVEL, createFarPeople, PERSON_FADE_SECONDS } from '../people/far-people.js';
+import { BAKE_LEVEL, createFarPeople, PERSON_FADE_SECONDS, releaseFarPeopleBakes } from '../people/far-people.js';
 import { createRigLODs, rigLevel } from '../people/rig-lod.js';
 import { COMBAT_QUALITY } from './quality.js';
 
@@ -33,6 +33,8 @@ const RESERVED_SLOTS = 4;
 // (people/far-people.js). Rigs are a pool handed to the nearest people: one per ambient cast plus `SPARE_RIGS` more of
 // the same casts; the reserved slots (police, fares, suspects) keep their own.
 const SPARE_RIGS = 8;
+// Through start-up's first frames rigs reach only this share of the tier's rig distance (the pre-L1 distances, about).
+const STARTUP_RIG_SHARE = 0.6;
 const TOTAL_SLOTS = 60 + RESERVED_SLOTS;
 /** Whether a person wants a rig (close, or doing something only a rig can show); holds a little past the distance. */
 export function pedestrianUsesRig(distance, near, alreadyDetailed, interaction) {
@@ -136,7 +138,13 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   const rigs = loaded.map((result, i) => makeRig(result.value, rigCast(i), `pedestrian-rig-${i + 1}`, i >= AMBIENT_SLOTS));
   const pool = rigs.filter((_, i) => i < AMBIENT_SLOTS);
   let disposed = false;
+  let startup = true, freshRigs = 0;
+  // The spare rigs load after start-up's first frames (releaseBakes): a rig's first draw builds and uploads its morph
+  // textures, and eight more of them in the first frame held it for seconds.
+  let releaseSpares;
+  const sparesReleased = new Promise(resolve => { releaseSpares = resolve; });
   (async () => {
+    await sparesReleased;
     for (let i = AMBIENT_SLOTS + RESERVED_SLOTS; i < AMBIENT_SLOTS + RESERVED_SLOTS + SPARE_RIGS; i++) {
       const character = await createRig(i).catch(() => null);
       if (!character) return;
@@ -146,9 +154,12 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       pool.push(entry);
     }
   })();
+  // Its bakes wait for start-up's first frames (releaseBakes): far people appear as their looks bake.
   const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS });
   // Rigs further off draw generated mesh LODs of themselves (same skeleton and skin weights), one rig's build per frame.
-  const rigLODs = createRigLODs({ budget: 1 });
+  // Their first draw at a level links new programs (no morphs): linked off the frame first, against the scene's lights.
+  const linkCamera = new THREE.PerspectiveCamera();
+  const rigLODs = createRigLODs({ budget: 1, link: renderer?.compileAsync ? root => renderer.compileAsync(root, linkCamera, scene) : null });
   const actors = Array.from({ length: TOTAL_SLOTS }, (_, i) => {
     const reserved = i >= AMBIENT_SLOTS && i < AMBIENT_SLOTS + RESERVED_SLOTS;
     const castIndex = reserved ? i : i % AMBIENT_SLOTS;
@@ -268,11 +279,17 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   // A held rig may move to someone else only while its person is calm (no reaction, fight, script or injury).
   const calm = actor => !actor.reserved && !actor.reactor && !actor.fighter && !actor.scripted && !actor.injury &&
     !actor.guard && !actor.riding && !actor.demandHeld && !actor.agent.dead && !actor.body;
+  // A rig's first draw builds and uploads its morph textures (0.2-0.4 s). `paced` (the LOD pass) hands out at most one rig
+  // not drawn before per pass, and waits rather than take a holder's while an undrawn one is free. Through start-up (until
+  // releaseBakes) rigs go only to people within STARTUP_RIG_SHARE of the rig distance; those further are not drawn until
+  // their look is baked, a second or two later.
   /** Gives `actor` a rig now (a free one of their cast, any free one, or the furthest calm holder's). */
-  function ensureRig(actor, observer = context?.observer ?? origin) {
+  function ensureRig(actor, observer = context?.observer ?? origin, { paced = false } = {}) {
     if (actor.character) return true;
-    const free = pool.filter(entry => !entry.holder);
+    const idle = pool.filter(entry => !entry.holder);
+    const free = paced ? idle.filter(entry => entry.drawn || freshRigs < 1) : idle;
     let entry = free.find(item => item.castIndex === actor.castIndex) ?? free[0];
+    if (!entry && idle.length) return false;
     if (!entry) {
       const mine = flatDistance(actor.agent.position, observer);
       let far = -1;
@@ -288,6 +305,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       }
     }
     if (!entry) return false;
+    if (!entry.drawn) freshRigs++;
+    entry.drawn = true;
     attachRig(actor, entry);
     return true;
   }
@@ -487,6 +506,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
 
   function chooseLOD(observer, now) {
     rigLODs.begin();
+    freshRigs = 0;
+    const rigDistance = quality.rig * (startup ? STARTUP_RIG_SHARE : 1);
     const sorted = actors.filter(actor => !actor.expired && !actor.riding).map(actor => ({
       actor, distance: flatDistance(actor.agent.position, observer),
     })).sort((a, b) => a.distance - b.distance);
@@ -504,7 +525,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       // A body on the ground, a fight, a script or an injury only a rig can show: such a person keeps or takes one.
       const needsRig = Boolean(activeReaction || actor.fighter || actor.injury || actor.scripted || actor.demandHeld ||
         actor.guard || actor.agent.dead || actor.fixture && distance < quality.near);
-      actor.wantsRig = actor.visible && pedestrianUsesRig(distance, quality.rig, Boolean(actor.character), needsRig);
+      actor.wantsRig = actor.visible && pedestrianUsesRig(distance, rigDistance, Boolean(actor.character), needsRig);
       actor.needsRig = needsRig;
       live.push({ actor, distance, loaded });
     }
@@ -514,7 +535,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     for (const { actor } of live) {
       if (actor.character && !actor.reserved && !actor.wantsRig && calm(actor) && actor.farFade >= 1) detachRig(actor);
     }
-    for (const { actor } of live) if (actor.wantsRig && !actor.character) ensureRig(actor, observer);
+    for (const { actor } of live) if (actor.wantsRig && !actor.character) ensureRig(actor, observer, { paced: !actor.needsRig });
     for (const { actor, distance, loaded } of live) {
       const wasNear = actor.near;
       actor.near = Boolean(actor.character) && actor.visible;
@@ -1301,6 +1322,13 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     },
     get warmRoots() {
       return [farPeople.mesh, hatWarmRoot(), ...rigs.map(entry => entry.character.root)].filter(Boolean);
+    },
+    /** Lets far-people bakes start, walkers' and seated drivers' (held through start-up, off the first frames). */
+    releaseBakes() {
+      releaseFarPeopleBakes();
+      releaseSpares();
+      startup = false;
+      scheduler.invalidate('pedestrians');
     },
     setQuality(next) {
       quality = next;

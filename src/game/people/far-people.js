@@ -3,7 +3,7 @@
 // eight directions, at `phases` points of the walk cycle plus one standing frame. Past the rig distance a person is that
 // card, turned to the camera, stepping through the frames by the distance walked, lit by the scene from baked normals.
 // Replaces the instanced primitive figures. Slots are reused least-recently-used, so the atlas holds the looks on screen.
-import { createYawRingAtlas, createYawRingImpostors } from '../../vendor/extensions/impostors/index.js';
+import { compileCapture, createYawRingAtlas, createYawRingImpostors } from '../../vendor/extensions/impostors/index.js';
 import { createNPCAnimator } from '../../vendor/extensions/avatar/index.js';
 import { dressRig, showHat } from './dress.js';
 
@@ -30,6 +30,10 @@ const HOLD_FRAMES = 30;
 const FRAME = [1.1, 2.2, -0.05];
 const SEATED_FRAME = [1.3, 1.8, 0];
 const WALK_SPEED = 1.3;
+// Start-up: every far-people atlas (walkers, seated drivers) holds its bakes until the game has drawn its first frames.
+let startup = true;
+/** Ends the start-up hold of every far-people atlas that has no `held` of its own. */
+export function releaseFarPeopleBakes() { startup = false; }
 
 /** Distance walked per full walk cycle (both feet) of the avatar extension's NPC gait at `speed` (npc-animation.js). */
 export function walkCycleMetres(rig, speed = WALK_SPEED) {
@@ -64,10 +68,21 @@ function bakePoses(rig, walk) {
  * @param rigFor(cast) a rig entry { character, rig, wardrobe, holder } of that cast (any, for a stand-in), or null
  */
 export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 96, seated = false,
-  tiers = seated ? SEATED_PEOPLE_TIERS : FAR_PEOPLE_TIERS, name = seated ? 'Seated people' : 'Far people' }) {
+  tiers = seated ? SEATED_PEOPLE_TIERS : FAR_PEOPLE_TIERS, name = seated ? 'Seated people' : 'Far people', held = null }) {
   let tier = null, atlas = null, batch = null;
   const posesByRig = new WeakMap(), cycles = new Map();
   let bakesThisFrame = 0, frameBudget = 1;
+  // Bakes wait for start-up (releaseFarPeopleBakes) or, given `held`, for `hold(false)`; and a look's capture programs link off the
+  // main thread first (compileCapture): a bake that met an unlinked program waited on it, 0.1-0.5 s, inside the frame.
+  const linking = new Set();
+  const linked = new Set();
+  // dressRig only recolours: a rig's programs are its garments' (fixed per rig), the hat, and whether it has morphs (LOD 0).
+  const morphed = root => {
+    let found = false;
+    root.traverse(object => { if (!found && object.isSkinnedMesh && object.geometry?.morphAttributes?.position?.length) found = true; });
+    return found;
+  };
+  const lookPrograms = (entry, look) => `${entry.character.root.uuid}|${look?.hat ? 1 : 0}|${morphed(entry.character.root) ? 1 : 0}`;
 
   function build(next) {
     batch?.dispose();
@@ -84,18 +99,20 @@ export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 
    * Photographs `look` on rig `entry` into the atlas under `key`. The rig is dressed and posed for the bake and given back
    * as it was (its holder's look and pose), so a rig on screen does not change.
    */
-  function bake(key, entry, look, holderPose) {
+  function bake(key, entry, look, holderPose, { compileOnly = false } = {}) {
     const { character, rig, wardrobe } = entry;
     const walk = tiers[tier].walk;
-    let poses = seated ? null : posesByRig.get(rig);
-    if (!seated && (!poses || poses.length !== walk + 1)) posesByRig.set(rig, poses = bakePoses(rig, walk));
+    let poses = seated || compileOnly ? null : posesByRig.get(rig);
+    if (!seated && !compileOnly && (!poses || poses.length !== walk + 1)) posesByRig.set(rig, poses = bakePoses(rig, walk));
     const before = wardrobe.look, hatShown = wardrobe.hat?.visible ?? false;
     const offset = character.root.position.clone();
     dressRig(wardrobe, look);
     showHat(wardrobe, Boolean(look.hat && (seated || look.role !== 'police')));
     character.root.position.set(0, 0, 0);
+    let linkedNow = null;
     try {
-      atlas.bake(key, character.root, phase => { if (poses) character.applyPose(poses[phase]); });
+      if (compileOnly) linkedNow = compileCapture(renderer, character.root);
+      else atlas.bake(key, character.root, phase => { if (poses) character.applyPose(poses[phase]); });
     } finally {
       if (before) dressRig(wardrobe, before);
       if (wardrobe.hat) wardrobe.hat.visible = hatShown;
@@ -105,6 +122,7 @@ export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 
         else character.resetPose?.();
       }
     }
+    if (compileOnly) return linkedNow;
     if (rig) cycles.set(key, walkCycleMetres(rig));
   }
 
@@ -115,11 +133,25 @@ export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 
     /** Looks baked per frame at most (the rest wait a frame; their person keeps the rig or stays hidden meanwhile). */
     set budget(value) { frameBudget = value; },
     ready: key => atlas.has(key),
+    /** Holds (true) or releases (false) the bakes; a held look is not baked (its person keeps the rig or stays hidden). */
+    hold(on = true) { held = Boolean(on); },
+    get held() { return held ?? startup; },
     /** Bakes `key` now if the frame's budget allows; true when it is in the atlas. */
     ensure(key, entry, look, holderPose) {
       if (atlas.has(key)) return true;
-      if (!entry || bakesThisFrame >= frameBudget || !atlas.canBake(key)) return false;
+      if ((held ?? startup) || !entry || bakesThisFrame >= frameBudget || !atlas.canBake(key)) return false;
       bakesThisFrame++;
+      // A rig (or its hat) not linked yet links its capture programs first; the bake comes a frame later.
+      const programs = lookPrograms(entry, look);
+      if (!linked.has(programs)) {
+        if (!linking.has(programs)) {
+          linking.add(programs);
+          Promise.resolve(bake(key, entry, look, holderPose, { compileOnly: true }))
+            .then(() => linked.add(programs), error => console.warn('far people link', error))
+            .finally(() => linking.delete(programs));
+        }
+        return false;
+      }
       bake(key, entry, look, holderPose);
       return atlas.has(key);
     },

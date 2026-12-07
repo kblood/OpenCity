@@ -84,8 +84,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
   // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
   // Street-parked cars are keyed by their slot, so a slot drawn before its car exists hands over without a pop.
+  // Bakes are held until start-up has drawn its first frames (releaseBakes); until a model is baked its cars keep their mesh.
   const impostors = renderer ? createVehicleImpostors({ renderer, scene, loadSource: (id, lod) => models.loadSource(id, lod),
-    resolveModel: vehicleModel }) : null;
+    resolveModel: vehicleModel, held: true }) : null;
   const impostorKey = car => (car.parkedSlot ? `slot:${car.parkedSlot}` : `car:${car.id}`);
   const slotGhosts = new Set();
   let lodClock = 0, ghostView = null;
@@ -1510,6 +1511,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         for (const mesh of impostors.meshes) yield mesh;
       }());
     },
+    /** Lets impostor bakes start (held through start-up, off the first frames). */
+    releaseBakes() { impostors?.hold(false); },
     /** Far cars drawn as impostors: baked models, instances, draws and atlas bytes. */
     get impostors() { return impostors?.stats() ?? null; },
     impostorLayer: () => impostors,
@@ -2012,7 +2015,10 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
-        const level = mesh === 'impostor' ? 2 : mesh;
+        // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD1 range waits, drawn by neither
+        // mesh nor impostor. Its LOD2 model would load, and link its programs, in the frames start-up is waiting for.
+        const waits = impostors?.held && !occupied && (mesh === 'impostor' || mesh === 2);
+        const level = waits ? null : mesh === 'impostor' ? 2 : mesh;
         if (level === null) {
           car.visual?.dispose();
           car.visual = null;

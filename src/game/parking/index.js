@@ -8,15 +8,21 @@
 //   - cars the player owns are never touched: they are plain vehicles that stand on a slot (claim()) and make it unavailable.
 // The manager owns no engine objects. The vehicle layer gives it a host (spawn, inspect, retire, release, ...).
 import { createSlotRegistry, occupantOf, refillSlot, stream } from '../../vendor/extensions/parking/index.js';
+import { withLODDetail } from '../lod-detail.js';
 
 // radius: how far from the viewer slots hold cars (the car mesh LOD distance, vehicles/parking.js CAR_LOD, plus a margin;
 // past it the slot's car is drawn as an impostor from the plan, `farSlots`); hold: how far a car is kept before it is retired; max: live parked cars; perTick: cars built per update (spreads the model and body cost).
-export const PARKING_TIERS = Object.freeze({
+// lodDetail balanced (game/lod-detail.js): live cars only out to the balanced mesh LOD (radius stays past CAR_LOD lod2).
+export const PARKING_TIERS = withLODDetail({
   HIGH: { radius: 122, hold: 131, max: 190, perTick: 4, refill: 40 },
   MEDIUM: { radius: 97, hold: 108, max: 120, perTick: 3, refill: 60 },
   LOW: { radius: 62, hold: 72, max: 56, perTick: 2, refill: 90 },
   MINIMAL: { radius: 38, hold: 48, max: 22, perTick: 1, refill: 150 },
-});
+}, {
+  HIGH: { radius: 70, hold: 80, max: 90, perTick: 3 },
+  MEDIUM: { radius: 56, hold: 66, max: 60 },
+  LOW: { radius: 44, hold: 54, max: 32 },
+}, 'parking');
 export const MOVED_LIMIT = 2.5;       // metres a car may be shoved before it counts as no longer parked
 export const ALARM_SECONDS = 24;
 export const FLASH_SECONDS = 0.34;

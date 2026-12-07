@@ -39,10 +39,14 @@ export function rigLevel(distance, rigDistance, current = 0) {
 /**
  * Per-frame helper: `set(root, level)` swaps every mesh under a rig's root to that level. `budget` caps how many rigs may
  * build their levels in one frame (a rig over budget stays on its current level until a later frame).
+ * `link(root)` (optional, returns a promise) links the programs of a rig posed at a mesh level off the frame: a level has no
+ * morph targets, so its materials draw with other programs, and their first draw waited 0.2-0.6 s each for the link. A rig
+ * keeps its level until its first `link` resolves.
  */
-export function createRigLODs({ budget = 1 } = {}) {
+export function createRigLODs({ budget = 1, link = null } = {}) {
   let built = 0;
   const levelOf = new WeakMap();
+  const linked = new WeakMap(); // root -> 'linking' | true
   return {
     begin() { built = 0; },
     level: root => levelOf.get(root) ?? 0,
@@ -54,10 +58,19 @@ export function createRigLODs({ budget = 1 } = {}) {
       const fresh = level > 0 && meshes.some(mesh => !cache.has(mesh.geometry.userData.lodOf ?? mesh.geometry));
       if (fresh && built >= budget) return false;
       if (fresh) built++;
-      for (const mesh of meshes) {
-        const levels = levelsOf(mesh);
-        mesh.geometry = levels[Math.min(level, levels.length - 1)];
+      const swap = to => { for (const mesh of meshes) { const levels = levelsOf(mesh); mesh.geometry = levels[Math.min(to, levels.length - 1)]; } };
+      if (level > 0 && link && linked.get(root) !== true) {
+        if (linked.get(root) === 'linking') return false;
+        // Posed at the level just for the (synchronous) start of the link, then back where it was until it is done.
+        swap(level);
+        linked.set(root, 'linking');
+        let pending;
+        try { pending = Promise.resolve(link(root)); } catch (error) { pending = Promise.reject(error); }
+        swap(levelOf.get(root) ?? 0);
+        pending.catch(error => console.warn('rig LOD link', error)).finally(() => linked.set(root, true));
+        return false;
       }
+      swap(level);
       levelOf.set(root, level);
       return true;
     },

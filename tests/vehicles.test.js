@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { generateCity } from '../src/game/city/generate.js';
-import { parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
+import { CAR_LOD, parkedCars, vehicleLOD } from '../src/game/vehicles/parking.js';
 import { PARKING_WEIGHTS, vehicleModel } from '../src/game/vehicles/catalog.js';
 import { createVehicleInteraction, drivingControls, updateTrafficRecovery } from '../src/game/vehicles/interaction.js';
 import { createVehicleBatches } from '../src/game/vehicles/vehicle-batches.js';
@@ -43,22 +43,26 @@ test('every parking model occupies deterministic clear parking spots beside lega
 
 test('vehicle tiers and mesh distance vary independently with hysteresis', () => {
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', ...extras });
+  const mesh = (distance, extras) => at(distance, extras).mesh;
+  // The tier's own distances (full or balanced, game/lod-detail.js); a level holds 8 % past its boundary.
+  const { full, lod1, lod2, view } = CAR_LOD.HIGH;
   assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(17), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(19), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(19, { currentLOD: 0 }), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(31), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at(17, { currentTier: 'low', currentLOD: 1 }), { tier: 'low', mesh: 1 });
-  assert.deepEqual(at(68), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at(72), { tier: 'minimal', mesh: 2 });
-  assert.deepEqual(at(72, { currentLOD: 1 }), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at(119), { tier: 'minimal', mesh: 2 });
-  assert.deepEqual(at(125), { tier: 'minimal', mesh: 'impostor' });
-  assert.deepEqual(at(115, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 'impostor' });
-  assert.deepEqual(at(108, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 2 });
-  assert.deepEqual(at(206, { currentLOD: 'impostor' }), { tier: 'minimal', mesh: 'impostor' });
-  assert.deepEqual(at(212), { tier: 'minimal', mesh: null });
-  assert.deepEqual(at(212, { moving: true }), { tier: 'low', mesh: null });
+  assert.equal(mesh(full - 1), 0);
+  assert.equal(mesh(full + 1), 1);
+  assert.equal(mesh(full * 1.05, { currentLOD: 0 }), 0);
+  assert.equal(mesh(full * 0.95, { currentTier: 'low', currentLOD: 1 }), 1);
+  assert.equal(at(31).tier, 'minimal');
+  assert.equal(at(17, { currentTier: 'low', currentLOD: 1 }).tier, 'low');
+  assert.equal(mesh(lod1 - 2), 1);
+  assert.equal(mesh(lod1 + 2), 2);
+  assert.equal(mesh(lod1 * 1.05, { currentLOD: 1 }), 1);
+  assert.equal(mesh(lod2 - 1), 2);
+  assert.equal(mesh(lod2 + 5), 'impostor');
+  assert.equal(mesh(lod2 * 0.96, { currentLOD: 'impostor' }), 'impostor');
+  assert.equal(mesh(lod2 * 0.9, { currentLOD: 'impostor' }), 2);
+  assert.equal(mesh(view + 1, { currentLOD: 'impostor' }), 'impostor');
+  assert.deepEqual(at(view + 7), { tier: 'minimal', mesh: null });
+  assert.deepEqual(at(view + 7, { moving: true }), { tier: 'low', mesh: null });
   assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 0 });
   for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
     assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 0 });

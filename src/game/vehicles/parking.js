@@ -1,16 +1,22 @@
 import { chooseModel, DEFAULT_MODEL, PARKING_WEIGHTS, parkingPaints, vehicleModel } from './catalog.js';
 import { districtAt } from '../city/districts.js';
+import { withLODDetail } from '../lod-detail.js';
 
 // Car levels of detail per quality tier, in metres from the viewer: the full model (LOD0) until `full`, the generated
 // LOD1 and LOD2 (the same model with fewer triangles, GameSystems tools/lod) until `lod1` and `lod2`, then an octahedral
 // impostor baked from the car itself (vehicle-render/impostors.js) to the city's draw distance (`view`, game/quality.js).
 // Each switch holds the current level `HOLD` of the distance longer, and the impostor cross-fades in and out with a dither.
-export const CAR_LOD = Object.freeze({
+// lodDetail balanced (game/lod-detail.js) hands over to the impostor sooner; the impostors still reach `view`.
+export const CAR_LOD = withLODDetail({
   HIGH: { full: 18, lod1: 70, lod2: 120, view: 205 },
   MEDIUM: { full: 14, lod1: 45, lod2: 80, view: 135 },
   LOW: { full: 10, lod1: 24, lod2: 42, view: 88 },
   MINIMAL: { full: 6, lod1: 14, lod2: 26, view: 56 },
-});
+}, {
+  HIGH: { full: 14, lod1: 40, lod2: 64 },
+  MEDIUM: { full: 10, lod1: 28, lod2: 50 },
+  LOW: { full: 8, lod1: 18, lod2: 34 },
+}, 'cars');
 const HOLD = 0.08;
 const squaredDistance = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2;
 
