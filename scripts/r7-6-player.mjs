@@ -154,7 +154,7 @@ try {
     for (const [id, site] of siteSpots) { await place(frontOf(site)); await snap(id); }
     // R7-6b: the economy's anchors that moved to real units: the Wren Flat desk and bay, the respray bay and the police station
     run.anchors = {};
-    for (const [id, o, yaw] of [['wren-desk', origins.homeDesk, 0], ['wren-bay', origins.homeBay, 0], ['respray', origins.respray, faceTo(origins.respray, [origins.respray[0], 0, origins.respray[2] + (city.economy.locations.station.yaw ? -1 : 1)])],
+    for (const [id, o, yaw] of [['wren-desk', origins.homeDesk, 0], ['wren-bay', origins.homeBay, 0], ['respray', origins.respray, origins.station.yaw + Math.PI],
       ['station', origins.station.position, origins.station.yaw + Math.PI]]) {
       await place({ position: [o[0], 0.16, o[2]], yaw });
       await delay(400);
