@@ -508,7 +508,7 @@ async function start() {
     social?.frame(now / 1000);
     transit?.tick(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
-    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
+    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting, { arrested: Boolean(economy?.arresting) });
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     if (buildings?.tick(now, input.locked && !spectator)) { dirty = true; wake(); }
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));

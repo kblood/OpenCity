@@ -9,6 +9,7 @@ import { DISTRICT_PRICE } from '../economy/model.js';
 import { requireVendor } from '../vendor-capabilities.js';
 import { createCaptions } from './captions.js';
 import { createStaffFigures } from './staff.js';
+import { STICKUP, createStickup } from './stickup.js';
 import { buildSigns } from './signs.js';
 import { buildDecor } from './decor.js';
 import { createBusinessUI, say } from './ui.js';
@@ -127,8 +128,16 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   let located = null;
   const customers = new Map();    // customer id -> { business, ped, since, fleeing }
   const active = new Set();
-  const aimHold = new Map();      // business id -> seconds the clerk has been in the sights / out of them
-  const AIM_HOLD_S = 0.35, AIM_LOSS_S = 0.6;
+  let arrestedNow = false;
+  const arrested = () => arrestedNow;
+  const stickups = new Map();     // business id -> the clerk's stick-up behaviour (stickup.js)
+  const stickupOf = id => { let s = stickups.get(id); if (!s) { s = createStickup({ seed: city.seed ?? 1, id, count: () => biz.get(id)?.robbery.count ?? 0 }); stickups.set(id, s); } return s; };
+  const reportStickup = (id, when) => {
+    const at = figures.get(id)?.[0]?.group.position;
+    if (!at) return;
+    message(`${nameOf(id)}: the clerk has called the police${when === 'after' ? '' : ' in secret'}.`);
+    life.reportRobbery('storeRobbery', new THREE.Vector3(at.x, 1.4, at.z));
+  };
   const sees = (from, to) => !physics.adapter.raycast(from, to, { mask: COLLISION.city });
   input.setSprintGate?.(() => biz.vitals.canSprint);
 
@@ -144,9 +153,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   function handle({ name, detail }) {
     if (name === 'business:open-changed') applyOpen(detail.id);
     else if (name === 'business:alarm') {
-      const [x, , z] = detail.position ?? [0, 0, 0];
-      message(`${nameOf(detail.id)}: silent alarm triggered.`);
-      life.reportRobbery('storeRobbery', new THREE.Vector3(x, 1.4, z));
+      message(`${nameOf(detail.id)}: the clerk puts their hands up.`);
       speak(detail.id, nameOf(detail.id), detail.line);
     } else if (name === 'business:line') speak(detail.id, nameOf(detail.id), detail.text);
     else if (name === 'business:robbed') {
@@ -377,6 +384,17 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     return false;
   }
 
+  /** The clerk pulls a weapon: one shot at the robber if close enough, the police are called, and the stick-up is over (no payout). */
+  function heroStrike(id, b) {
+    const fig = figures.get(id)?.[0];
+    if (!fig) return;
+    const here = vehicles.target;
+    const close = flat([here.x, 0, here.z], [fig.group.position.x, 0, fig.group.position.z]) <= STICKUP.heroRangeM;
+    message(close ? `${nameOf(id)}: the clerk pulls a gun on you!` : `${nameOf(id)}: the clerk grabs a gun.`);
+    if (close) host.emit('player:hurt', { amount: STICKUP.heroDamage, cause: 'shot', source: id });
+    reportStickup(id, 'during');
+  }
+
   function aimAtClerk(b) {
     const fig = figures.get(b.id)?.[0];
     if (!fig || fig.gone) return false;
@@ -410,9 +428,19 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
       if (pumpHold) { endFuel(); return true; }
       return perform(located);
     },
-    tick(now, enabled) {
+    tick(now, enabled, { arrested: isArrested = false } = {}) {
+      arrestedNow = isArrested;
       const dt = last === undefined ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
+      if (combat.dead) {   // a robber who is knocked out or killed has stopped the stick-up: no payout for a dead player
+        for (const id of active) {
+          if (biz.get(id)?.robbery.state !== 'filling') continue;
+          stickupOf(id).step(0, { state: 'filling', robber: { dead: true } });
+          biz.aim(id, { aiming: false });
+        }
+        biz.update(dt, {});
+        while (events.length) handle(events.shift());
+      }
       if (!enabled || combat.dead) {
         if (ui.open) ui.close();
         endFuel();
@@ -447,15 +475,19 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
         if (!b.def.robbery?.robbable) continue;
         const state = b.robbery.state;
         if (state === 'robbed') continue;
-        // R7-8b: the stick-up needs the clerk held in the sights for AIM_HOLD_S before it starts, and tolerates AIM_LOSS_S of the muzzle wandering once it is
-        // filling. Raising a weapon swings the camera across the room: the one frame it crossed the clerk used to start the robbery (and the alarm) and
-        // the next frame cancelled it with no payout, so a player who simply drew a gun at the counter could never rob the store.
-        const raw = !vehicles.driving && aimAtClerk(b);
-        const hold = aimHold.get(id) ?? { on: 0, off: 0 };
-        aimHold.set(id, hold);
-        if (raw) { hold.on += dt; hold.off = 0; } else { hold.on = 0; hold.off += dt; }
-        const aiming = state === 'filling' ? hold.off < AIM_LOSS_S : hold.on >= AIM_HOLD_S;
-        if (aiming || state === 'filling') biz.aim(id, { aiming, rush: useRush && state === 'filling' });
+        // R7-8b: see stickup.js. The stick-up starts once the clerk has been held in the sights for a moment; after that the clerk complies (or calls
+        // the police, or plays hero) whether or not the gun stays pointed, and it ends early only if the robber is knocked out, arrested or runs off.
+        const stick = stickupOf(id);
+        const fig = figures.get(id)?.[0];
+        const here = vehicles.target;
+        const result = stick.step(dt, { state, aimed: !vehicles.driving && aimAtClerk(b),
+          robber: { dead: combat.dead, arrested: arrested(), distance: fig && !vehicles.driving ? flat([here.x, 0, here.z], [fig.group.position.x, 0, fig.group.position.z]) : 0 } });
+        for (const e of result.events) {
+          if (e.type === 'call-police') reportStickup(id, e.when);
+          else if (e.type === 'hero') heroStrike(id, b);
+          else if (e.type === 'stopped') message(`${nameOf(id)}: the stick-up is over (${e.reason.replace('-', ' ')}).`);
+        }
+        if (result.aiming || state === 'filling') biz.aim(id, { aiming: result.aiming, rush: useRush && state === 'filling' });
       }
       biz.update(dt, { sprinting: !vehicles.driving && input.sprint });
       while (events.length) handle(events.shift());
@@ -529,6 +561,8 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     },
     /** Test and smoke hooks. */
     debug: {
+      stickup: id => { const s = stickupOf(id); return { temperament: s.temperament, phase: s.phase, stopped: s.stopped }; },
+      forceTemperament: (id, kind) => stickupOf(id).force(kind),
       fuel: id => vehicles.fuel.state(id),
       fuelBlocked: id => vehicles.fuel.blocked(id),
       robbery: id => { const r = biz.get(id).robbery; return { state: r.state, progress: r.progress }; },

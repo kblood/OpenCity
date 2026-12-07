@@ -340,6 +340,7 @@ try {
       window.__opencity.combat.aimAt([x, y + 1.4, z]);
       return window.__opencityBusiness.debug.aimInfo(id);
     }, c.id);
+    await page.evaluate(id => window.__opencityBusiness.debug.forceTemperament(id, 'comply'), c.id);   // the deterministic comply clerk (stickup.js has the others)
     const cash0 = (await funds()).cash;
     let state = await robbery(), info = null;
     for (let tries = 0; tries < 80 && state.state === 'idle'; tries++) { info = await aimClerk(); await delay(100); state = await robbery(); }
@@ -348,12 +349,13 @@ try {
     await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('filling'));
     await snap('robbery-aim');
     let stuck = 0;
+    // the stick-up must carry on with the gun lowered: the clerk complies once it has started
+    await page.mouse.up({ button: 'right' });
     report.fillTrace = [];
-    while ((state = await robbery()).state === 'filling' && stuck++ < 240) { const seen = await aimClerk(); report.fillTrace.push({ ...seen, progress: state.progress }); await delay(50); }
+    while ((state = await robbery()).state === 'filling' && stuck++ < 240) { report.fillTrace.push(state.progress); await delay(50); }
     assert.equal(state.state, 'robbed', 'the bag filled and the clerk paid out: ' + JSON.stringify(state));
     await snap('robbery-done');
-    await page.mouse.up({ button: 'right' });
-    await wait(() => window.__opencityTest.wanted().stars >= 1);
+    await page.waitForFunction(() => window.__opencityTest.wanted().stars >= 1, { timeout: 25_000, polling: 100 });   // the clerk calls once the robber has gone
     report.wanted = await fixture('wanted');
     await delay(4000);
     await snap('robbery-police');
