@@ -260,8 +260,12 @@ export function horizonTerrain(world, ground, { inner, outer = 16000, edgeColor 
   return shadeRing(grid, { height: ground, cover, edgeHeight: 0.1, edgeColor, blend: 420 });
 }
 
-/** The rectangle the game's own sea covers (the bay body's bounds), where the far sea fades in over its last 300 m. */
-export function nearSeaOf(city, band = 300) {
+/**
+ * The rectangle the game's own sea covers (the bay body's bounds), where the far sea fades in over its last 500 m: a
+ * narrower band drew the near water's pale last band as a stripe under the far sea (the far sea stays off the water
+ * within 60 m of the camera, fading in to 200 m).
+ */
+export function nearSeaOf(city, band = 500) {
   const bay = city.water?.bodies?.find(b => b.id === 'bay');
   const points = bay?.shape?.points;
   if (!points?.length) return null;

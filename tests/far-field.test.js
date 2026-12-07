@@ -89,7 +89,7 @@ test('the horizon agrees with the near city: its sea is water, its ground plane 
     assert.equal(world.wet(-half + 20, 0), false, `${name}: the ground plane west of the city`);
     // The far sea fades in over the last 300 m of the game's own sea, which covers the bay east of the city.
     const { rect: [x0, z0, x1, z1], band } = nearSeaOf(city);
-    assert.ok(band === 300 && x0 < city.cityEdge && x1 > city.cityEdge + 400 && z0 < -city.cityEdge && z1 > city.cityEdge, `${name}: near sea`);
+    assert.ok(band === 500 && x0 < city.cityEdge && x1 > city.cityEdge + 400 && z0 < -city.cityEdge && z1 > city.cityEdge, `${name}: near sea`);
     // Land meets the ground plane (0.1 m over it) at the inner edge; the sea floor is under the sea level, bar the beach
     // ramp that takes a shore down through the sea surface where the water really ends (terrain.js shoreline).
     const p = terrain.positions;
