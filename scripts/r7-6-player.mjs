@@ -130,7 +130,7 @@ try {
             pick.click();
             return label(pick);
           }
-          const b = all.find(x => !x.disabled && /$/.test(x.textContent) && !/leave|close|back/i.test(x.textContent));
+          const b = all.find(x => !x.disabled && /[$]/.test(x.textContent) && !/leave|close|back/i.test(x.textContent) && !/^tab/.test(x.dataset.command ?? ''));
           if (!b) return null; b.click(); return label(b);
         });
         if (rec.bought && await page.$('dialog[open] .outfitter-tabs')) {
