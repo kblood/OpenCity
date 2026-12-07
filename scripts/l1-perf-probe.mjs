@@ -382,10 +382,13 @@ try {
       };
       const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       await frame();
+      const stats = window.__opencity.matrixStats, start = stats ? { ...stats } : null;
       active = true;
       for (let i = 0; i < 20; i++) await frame();
       active = false;
       proto.updateMatrixWorld = original;
+      // L1-perf2 matrix cache (?debug=1): nodes visited, local matrices composed, world matrices multiplied, rigs held.
+      const cache = stats ? Object.keys(stats).map(key => `${((stats[key] - start[key]) / 20).toFixed(0).padStart(6)}  cache ${key}`) : [];
       const visible = new Map();
       for (const child of scene.children) {
         let n = 0, skinned = 0;
@@ -396,7 +399,7 @@ try {
         visible.set(key, row);
       }
       return {
-        dirty: [...dirty].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `${(v / 20).toFixed(0).padStart(6)}  ${k}`),
+        dirty: [...cache, ...[...dirty].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([k, v]) => `${(v / 20).toFixed(0).padStart(6)}  ${k}`)],
         visible: [...visible].sort((a, b) => b[1][0] - a[1][0]).slice(0, 25).map(([k, [n, s]]) => `${String(n).padStart(6)} visible ${String(s).padStart(4)} skinned  ${k}`),
       };
     });

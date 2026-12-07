@@ -100,7 +100,8 @@ async function start() {
   const activityProgress = createActivityProgress(courses);
   // L1-perf2: the scene graph composes and multiplies only what moved, and a marked rig whose pose stands still keeps its
   // bones and bone texture (lod matrix cache); ?matrixCache=off for A/B runs.
-  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton });
+  const matrixStats = params.get('debug') === '1' ? { visited: 0, composed: 0, multiplied: 0, held: 0 } : null;
+  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton, stats: matrixStats });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
@@ -1078,7 +1079,7 @@ async function start() {
       const streaming = () => ({ view: cityView.streaming, physics: physics.streaming });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
-        scene, camera, THREE, weather: timeWeather,
+        scene, camera, THREE, weather: timeWeather, matrixStats,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
           // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
           get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },
