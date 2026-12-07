@@ -15,6 +15,7 @@
 //
 // The names, and where they exist:
 //   spawn, hospital-1                           both worlds
+//   fixture-yard                                the origin scenario fixtures offset from (legacy: the plaza block centre; real: the spawn)
 //   plaza-centre, plaza-market                  the open plaza in front of the Wren plaza row (legacy: the plaza block; real: the pavement in front of the row)
 //   shop-<id>-door / shop-<id>-counter          the plaza row (market, armory, barber, outfitter) and the B10 businesses (gas-1, burger-1, diner-1,
 //                                               bank-1, pharmacy-1, liquor-1, pawn-1, corner-1, grocer-1, volt-1, pizza-1)
@@ -142,6 +143,11 @@ export function buildAnchors(city) {
 
   // spawn and hospital
   put('spawn', 'walk', city.spawns.player.position, city.spawns.player.yaw ?? 0);
+  // The fixture yard: the origin the scenario fixtures and the animal smokes offset from (legacy: the plaza block centre; real: the spawn).
+  {
+    const plaza = city.blocks.find(block => block.plaza);
+    put('fixture-yard', 'walk', plaza ? [plaza.x, 0.16, plaza.z] : city.spawns.player.position, 0);
+  }
   const hospital = city.spawns.hospitals[0];
   if (hospital) put('hospital-1', 'walk', hospital.position, hospital.yaw ?? 0);
 

@@ -31,7 +31,7 @@ const BASELINE = {
   'full.sites': 'c1d18edb017ffb7cf585a9465abc3677aeff89fe58a18c38576f4c4627892d48',
   'full.businessLots': 'd6b0fbca2829632d3686c8cdf30b05e79c80a1ea7aced568068cf20bb05bc55e',
   'full.plazaUnits': 'e4159abd0dddf5b59ad27343414d37861eb4c2444481c6c0607eb3049bdf5139',
-  'anchors': '3b80b8e8c58201d252bb375105868e329a54bcf36a509501cdf9aad7c0e11159',
+  'anchors': '6431a0dc8cad65f76cde98afd749a1a2891ee8533879caa7be20daac199c2dc6',
 };
 
 test('R7-8: the legacy fixture world (layout, sites, shops, water, spawns, anchors) is bit-for-bit what it was', async () => {
