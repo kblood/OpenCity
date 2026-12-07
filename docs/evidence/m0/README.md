@@ -2,6 +2,33 @@
 
 Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
 
+## iter12 (GameSystems 42f17d7)
+
+The coordinator's four iter11 points:
+- 225/40 R19 wheels on the same rolling radius, with the body 1.5 cm lower and the arches 1.8 cm over the tyres.
+- The hood is crowned out to its shut lines, about 3.4 cm, with two shallow creases from the cowl to the lamps.
+- The lower door stands near vertical down to a rocker that turns under in a 6 cm band.
+- 1 cm plate pockets front and rear.
+
+A groove at the hood corner was bending the headlamp lens and indicator; that is fixed. The grille bars now stop
+clear of the lamp's inner end. Rendered and sized as iter10.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter12/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter12/p1_sedan_front34.jpg), [`rear34`](iter12/p1_sedan_rear34.jpg), [`low34`](iter12/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter12/p1_sedan_side.jpg), [`front`](iter12/p1_sedan_front.jpg), [`rear`](iter12/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter12/p1_sedan_nose.jpg), [`tail`](iter12/p1_sedan_tail.jpg), [`headlamp`](iter12/p1_sedan_headlamp.jpg), [`taillamp`](iter12/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter12/p1_sedan_open34_open.jpg), [`openrear_open`](iter12/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter12/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter12/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter12/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter12/p1_sedan_zebra_tail.jpg) |
+
+Still open, for the next round:
+- the soft front bumper corners, with black blobs under them;
+- the big black lower panel on the rear bumper;
+- the headlamp interiors;
+- the tail lamp block;
+- the faceted greenhouse.
+
 ## iter11 (GameSystems f190cc6)
 
 The front rebuild: a tapered nose on 35-45 cm plan corners, a new face (a slim gloss bar from lamp to lamp, the plate
