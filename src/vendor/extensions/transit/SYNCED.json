@@ -1,0 +1,19 @@
+{
+  "source": "GameSystems/extensions/transit",
+  "gameSystemsCommit": "3ee87f75a4d0440a9d4aff0ebca962c1b73c05e9",
+  "extensionCommit": "61c8e63ae4f8d5d5bf43efc5f5a298eae0a8c05b",
+  "files": {
+    "blocks.js": "0a7113590c6fecc6740ea48e6fa54adf3229041fe9e5a9b9297741eb9bc54fa3",
+    "data.js": "c70c637a334e34b6cd0f24f0ee2e0c1f8c7beabdc7e0ea41e2038f7fec8b33f5",
+    "fares.js": "1ae5738718c48db44e98da719e657dc1400617adf0f04c37e49037c9021edb30",
+    "index.js": "919a3d64b5280345e359caa46a4efadc646a03c2040066fd12c5224e27239a52",
+    "motion.js": "89e651701aa7ab39f6e94f706a9f5ec446670774ce439f5d5d7f90cf6f5e3dc8",
+    "path.js": "825d7af38fa79d474885c3fad272ebfb01ce84ec1f74e9fdc359ef17d68bad77",
+    "profile.js": "967a8753b377ecb14e8c8bf979326e6b4fb60df4f694ce3d7a0d787200a89865",
+    "queues.js": "68da1ac67e5b90ef6bcc95a90287cae3ae24263ef64dbc3c3662e6011ad52bf7",
+    "random.js": "65fe564a2dfd710629874f510cd7435b44994da47b64471897ea91ff26fa6897",
+    "service.js": "f51e6ded0cd7ff449dd19e0986cfd34a78ef5048d1bcf863cbad917d53ec10ff",
+    "shift.js": "3c02d24e9764e08909e7056285094ae9760f7020792a0138c5c3b86225c32eb8",
+    "system.js": "121f62e7fa41359b9b1426108fc4d3c38630be10a0cf22cb38cda1d3313be655"
+  }
+}
