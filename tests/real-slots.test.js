@@ -105,7 +105,7 @@ test('the ATM booths stand on the plaza block, clear of the row', () => {
   }
   const layout = shopCollisionLayout(city);
   assert.ok(layout.flatMap(entry => entry.boxes).length > 0, 'the ATMs collide');
-  assert.ok(layout.every(entry => entry.origin !== locations.respray || entry.boxes.length === 0), 'no respray fixture collides: the unit is a building');
+  assert.ok(layout.every(entry => entry.boxes.length > 0 && entry.origin !== locations.respray), 'no empty compound, no respray fixture: the unit is a building');
 });
 
 test('R7-6b: the respray bay and the police station are units of the service row, the home bay stands before the Wren Flat shell', () => {
