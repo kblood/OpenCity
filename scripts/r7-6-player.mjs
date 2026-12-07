@@ -152,6 +152,9 @@ try {
     await place({ position: [origins.store[0], 0.16, origins.store[2] - 22], yaw: 0 });
     await snap('plaza');
     for (const [id, site] of siteSpots) { await place(frontOf(site)); await snap(id); }
+    // R7-6b: the high street from across the road, so every unit's own name is in one frame
+    const street = siteById('high-street');
+    if (street) { const p = world(street.lot, [0, street.footprint.depth / 2 + 3 + 22]); await place({ position: p, yaw: faceTo(p, [street.lot.x, 0, street.lot.z]) }); await snap('high-street-wide'); }
     // R7-6b: the economy's anchors that moved to real units: the Wren Flat desk and bay, the respray bay and the police station
     run.anchors = {};
     for (const [id, o, yaw] of [['wren-desk', origins.homeDesk, 0], ['wren-bay', origins.homeBay, 0], ['respray', origins.respray, origins.station.yaw + Math.PI],

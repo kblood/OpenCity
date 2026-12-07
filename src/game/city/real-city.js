@@ -255,7 +255,7 @@ function economyOf(plaza, tileAt, requests, sites) {
   if (flat) {
     // The flat's garage door is 3.4 m left of the lot's centre (lot space), facing world -z: the bay is out in front of it.
     const t = lotTransform(flat.lot), [wx, , wz] = t.point([-3.4, 0, 6.5]);
-    bay = [wx, CURB, wz - 2.6]; desk = [wx + 3.3, CURB, wz - 1.8];
+    bay = [wx, CURB, wz - 2.6]; desk = [wx + 3.3, CURB, wz - 1.8]; replaced.add('home');
   }
   return { unitIds: Object.keys(locations), requests,
     locations: { ...locations, atms, respray, homeBay: bay, homeDesk: desk, station },

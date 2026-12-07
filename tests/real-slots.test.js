@@ -110,7 +110,7 @@ test('the ATM booths stand on the plaza block, clear of the row', () => {
 
 test('R7-6b: the respray bay and the police station are units of the service row, the home bay stands before the Wren Flat shell', () => {
   const { locations, replaced } = city.economy, row = site('service-row'), flat = site('wren-garage');
-  assert.ok(replaced.has('respray') && replaced.has('station'));
+  assert.ok(replaced.has('respray') && replaced.has('station') && replaced.has('home'));
   assert.deepEqual(row.units?.map(u => u.id) ?? row.businesses.map(b => b.unit ?? b.id.split(':').pop()), ['respray', 'station']);
   for (const [id, p] of [['respray', locations.respray], ['station', locations.station.position]]) {
     const near = row.businesses.find(b => b.id.endsWith(`:${id}`));
