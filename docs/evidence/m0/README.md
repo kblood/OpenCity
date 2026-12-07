@@ -2,6 +2,65 @@
 
 Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
 
+## iter15 (GameSystems 82688ba)
+
+The proportion lessons from the MMC Generic Sedan comparison and the front-end points from blind review 14, together
+in one round:
+- Cab forward: the windscreen base and A-pillar root moved 12 cm forward, the header 3 cm forward, and the roof is 3 cm
+  higher. The hood is 12 cm shorter.
+- Nose plan: rounder at the corners. The face is set back 10 / 19 / 31 cm at 55 / 71 / 82 cm out.
+- Fascia: rakes 31 degrees above the nose seam (it was 27), and the lip sits 1.5 cm further forward.
+- Headlamps: on the corners. Each starts 50 cm out, wraps 11 cm onto the wing, and is 7.5-9.5 cm tall (it was 9-13 cm,
+  set in the face). Inside: three slim LED modules (4 x 2.2 cm) replace the round projector and reflector bowl, with a
+  DRL light guide as an eyebrow under the top edge and an amber blade in the wrap.
+- Face graphics: a slim grille bar runs between the lamps. The lower intake is 1 m across and sweeps up into 7 x 23 cm
+  vertical corner vents, with the bar crate stopping before them. The corner crease is 3.5 cm further out.
+- Hood: two straight creases, 68 cm apart.
+- Sides: a crisper shoulder (a 6 mm step, blended over 8 cm). The lower crease now rises 7 cm; at 17 cm the reviewer read
+  it as a diagonal dent.
+- Rear plate pocket: 1.5 cm deep.
+
+Rendered and sized as iter14, plus an A-pillar close-up and a top view.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter15/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter15/p1_sedan_front34.jpg), [`rear34`](iter15/p1_sedan_rear34.jpg), [`low34`](iter15/p1_sedan_low34.jpg) |
+| Side, front, rear, top | [`side`](iter15/p1_sedan_side.jpg), [`front`](iter15/p1_sedan_front.jpg), [`rear`](iter15/p1_sedan_rear.jpg), [`top`](iter15/p1_sedan_top.jpg) |
+| Close-ups | [`nose`](iter15/p1_sedan_nose.jpg), [`headlamp`](iter15/p1_sedan_headlamp.jpg), [`apillar`](iter15/p1_sedan_apillar.jpg), [`tail`](iter15/p1_sedan_tail.jpg), [`cpillar`](iter15/p1_sedan_cpillar.jpg), [`taillamp`](iter15/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter15/p1_sedan_open34_open.jpg), [`openrear_open`](iter15/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter15/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter15/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter15/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter15/p1_sedan_zebra_tail.jpg), [`zebra_cpillar`](iter15/p1_sedan_zebra_cpillar.jpg) |
+
+Runtime export: UV1 against M1-E's contract (overlap under 2%, coverage at least 0.30).
+
+| LOD | Triangles | UV1 overlap | UV1 coverage |
+|---|---|---|---|
+| 0 | 205,264 | 0.14% | 0.366 |
+| 1 | 58,191 | 0.11% | 0.383 |
+| 2 | 8,891 | 0.01% | 0.507 |
+
+Still open, for the next round:
+- The rear bumper and trunk face (review 14): a 30-degree tuck under the lower 10 cm, a crease 52 cm up, and a stepped
+  frame round the black valance.
+- The lumps in the zebra over the wheels and at the bumper corners.
+- The lower bumper below the nose seam stands vertical. The face can only rake above the seam, and a full 18-degree
+  rake means moving the seam down.
+- The intake is see-through in profile: on the rounded nose, its bars show as a comb under the bumper corner.
+- The hood leading edge is 3 cm too high.
+- The mirror shape, the A-pillar base pinch, and the faceted greenhouse.
+
+Blind review 15 scored iter15 6 / 3, the same as iter14. The new proportions did not move the chase score. Failure C
+(cab-on-body) is still absent; A (boxy) and B (pillowy) are partly present. The reviewer's top problems:
+1. The front fascia reads as a 44 cm vertical slab from the lamps to the intake, with the plate stuck on and a hard
+   corner crease. The reviewer asked for a framed grille, about 95 x 28 cm, carrying the plate.
+2. Dents and wobbles at the bumper corners, the plate pocket, the deck-to-quarter corner and the fender shut line.
+3. A boxy rear face on a tall tub bumper.
+4. Flat sides: the shoulder step does not read.
+5. Dated stalk mirrors.
+6. The cowl gap and the square backlight corners.
+
+The headlamp's wrap and its DRL read as real, but the LED modules read as square bins with no lens or reflector.
+
 ## iter14 (GameSystems 56c39b8)
 
 The body-side and rear points from blind review 13. The front end and the headlamps come next, in iter15.
@@ -150,6 +209,8 @@ and the three failure references (boxy, pillowy, cab-on-body). Scores are chase 
 | 10 (iter10) | 5 / 3 | greenhouse and rear lamps work; bulbous nose, decal headlamps, slab door sides |
 | 11 (iter11) | 6 / 4 | a believable 2000s sedan at chase distance; blunt vertical nose, slab doors, faceted greenhouse, toy lamps |
 | 13 (iter13) | 6 / 4 | a clean silhouette with an early-2000s face and soft flanks without feature lines |
+| 14 (iter14) | 6 / 3 | the rear 3/4 passes at chase distance; a mid-2000s aftermarket front end, lumpy panels in the zebra |
+| 15 (iter15) | 6 / 3 | passes as a generic sedan at chase distance; lumpy surfaces and a slab front and rear up close |
 
 iter12 had no blind review; round 13 reviewed iter13. The scores have held at 5-6 / 3-4 since round 1, while the named
 problems moved from the whole car to the ends. In round 13 the reviewer found no cab-on-body (failure C: no; the

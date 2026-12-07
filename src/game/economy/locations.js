@@ -88,5 +88,5 @@ export function shopCollisionLayout(city) {
       ...atms.flatMap(origin => boxes(origin, [atmParts[0]])), ...(gone.has('outfitter') ? [] : boxes(outfitter, outfitterParts)),
       ...(gone.has('barber') ? [] : boxes(barber, barberParts))] },
     { origin: respray, boxes: boxes(respray, repairBayParts) },
-  ];
+  ].filter(entry => !(entry.origin === respray && gone.has('respray')));   // R7-6b: the real city's respray bay is a building unit, not a fixture (a compound needs a shape)
 }
