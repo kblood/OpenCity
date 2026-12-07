@@ -445,6 +445,14 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
         return best;
       },
       boardable: () => boardTarget?.id ?? null,
+      /** R7-8b gate: bring the next bus due at a stop to that stop now (the same fast travel the rider's E uses), so a smoke need not wait out the timetable. */
+      summon(id) {
+        const entry = core.arrivals(id, 8, { ends: true }).find(item => item.run && item.run.driver === 'ai' && core.line(item.line).mode === 'bus');
+        if (!entry) return null;
+        core.skipTo(entry.run, entry.event.global);
+        layer.relocate(entry.run);
+        return { run: entry.run.id, line: entry.line };
+      },
       /** A shot fired on board (what the trouble rule watches for). */
       /** A shot as the combat system reports it (position, no witnesses), so every listener sees a well-formed event. */
       fire: () => host.emit('combat:shot', { weapon: 'pistol', kind: null, id: null, surface: null, blocked: false, end: [0, 0, 0], position: [vehicles.target.x, 1.3, vehicles.target.z], witnesses: [] }),

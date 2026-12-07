@@ -184,12 +184,16 @@ async function runWorld(world) {
     const stop = await page.evaluate((id, name) => { const t = window.__opencityTest; if (name) t.goto(name); return t.transit.goToStop(id); }, soon.id, anchor?.name ?? null);
     await frames(30);
     await lock().catch(() => {});
+    // R7-8b: bring the next bus due here to the stop (the rider's fast travel, so the gate does not wait out the timetable: that was 290 s on legacy)
+    const summoned = await page.evaluate(id => window.__opencityTest.transit.summon(id), soon.id);
     await wait(() => window.__opencityTest.transit.boardable(), Number(options['bus-wait']) * 1000);
     const waited = lap();
     await shot('bus-stop');
     const before = (await pose()).position;
     await page.keyboard.press('KeyF');
     await wait(() => window.__opencityTest.transit.stats().riding, 6000);
+    await delay(1500);
+    await page.keyboard.press('KeyE');   // skip to the next stop (fast travel); the ride moves the player there
     await wait(b => { const p = window.__opencityTest.player().position; return Math.hypot(p[0] - b[0], p[2] - b[2]) > 25; }, 60_000, before).catch(() => {});
     const during = (await pose()).position;
     await shot('bus-riding');
@@ -198,7 +202,7 @@ async function runWorld(world) {
     await page.keyboard.press('KeyF');
     await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
     must(rode > 5, `the ride moved ${rode.toFixed(1)} m`);
-    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, etaS: Math.round(soon.eta), waitedS: waited, totalS: lap(), rode: +rode.toFixed(1) };
+    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, etaS: Math.round(soon.eta), summoned, waitedS: waited, totalS: lap(), rode: +rode.toFixed(1) };
   });
 
   if (parts.has('wanted')) await check('wanted and chase', async () => {
