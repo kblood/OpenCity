@@ -273,10 +273,13 @@ export function nearSeaOf(city, band = 300) {
  * The ring's floor under the game's own sea: deep, so the water shader (which reads the depth behind it) draws open sea
  * there, as it did over nothing before the far field; the far sea fades in over its last band (runtime nearSea).
  */
-export function deepUnderNearSea(ground, world, nearSea, depth = -40) {
+export function deepUnderNearSea(ground, world, nearSea, depth = -40, margin = 900) {
   if (!nearSea) return ground;
+  // Past the rectangle by `margin`: the ring's vertices are sparse there, and a triangle that climbed from the deep floor
+  // to the natural shallows across the near water's edge showed it a shallow (turquoise) column in a stripe and wedges.
+  // Out there only the far sea is drawn, and it does not read the depth.
   const [x0, z0, x1, z1] = nearSea.rect;
-  return (x, z) => (x >= x0 && x <= x1 && z >= z0 && z <= z1 && world.wet(x, z) ? depth : ground(x, z));
+  return (x, z) => (x >= x0 - margin && x <= x1 + margin && z >= z0 - margin && z <= z1 + margin && world.wet(x, z) ? depth : ground(x, z));
 }
 
 /**
