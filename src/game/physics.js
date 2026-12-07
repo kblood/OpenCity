@@ -82,7 +82,7 @@ export async function createCityPhysics(city, { backend, tier }) {
   }
   const leaveListeners = new Set();
 
-  for (const { origin, boxes } of city.real ? [] : shopCollisionLayout(city)) { // R7-5: no plaza shops in the real city
+  for (const { origin, boxes } of city.real && !city.economy ? [] : shopCollisionLayout(city)) { // R7-6: the real plaza's ATMs and respray bay (its shops are building sites)
     addCompound(boxes, 'concrete', origin);
     layout.chunks.push({ surfaces: [], buildings: boxes });
   }

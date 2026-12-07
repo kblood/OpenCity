@@ -23,7 +23,7 @@ function plazaTile(city) {
   return city.tiles?.get ? city.tiles.get(tileId) : city.tiles?.find?.(candidate => candidate.id === tileId);
 }
 
-function atmBooth(origin) {
+export function atmBooth(origin) {
   const frame = { cx: origin[0], cz: origin[2], yaw: Math.PI, width: 2.4 };
   const structures = [];
   const wall = '#2f3d3b', trim = '#d9d4c7';
@@ -40,6 +40,18 @@ function atmBooth(origin) {
     { level: 2, kind: 'solid', at: [0.9, 0.85, 1.2], size: [0.34, 0.04, 0.34], color: '#d9d4c7' },
   ];
   return { structures, decor, frame };
+}
+
+/** The ATM booths (structures and their decor units) round the given machine origins. R7-6: the real plaza builds its own. */
+export function atmUnits(origins) {
+  const structures = [], units = [];
+  origins.forEach((origin, i) => {
+    const booth = atmBooth(origin);
+    structures.push(...booth.structures);
+    const decor = { id: `atm-${i}`, local: makeLocal({ cx: booth.frame.cx, cz: booth.frame.cz, yaw: booth.frame.yaw, y: FLOOR }), boxes: booth.decor };
+    units.push({ id: `atm-${i}`, type: 'atm', frame: booth.frame, structures: booth.structures, decor, signs: [], center: [origin[0], FLOOR, origin[2]] });
+  });
+  return { structures, units };
 }
 
 export function reservePlazaUnits(city) {
@@ -64,12 +76,9 @@ export function reservePlazaUnits(city) {
     units.push({ id: spec.id, type: spec.type, frame, structures, decor, signs, center: toWorld(frame, [0, FLOOR, (spec.back + spec.front) / 2]) });
     replaced.add(spec.id);
   }
-  locations.atms.forEach((origin, i) => {
-    const booth = atmBooth(origin);
-    tile.structures.push(...booth.structures);
-    const decor = { id: `atm-${i}`, local: makeLocal({ cx: booth.frame.cx, cz: booth.frame.cz, yaw: booth.frame.yaw, y: FLOOR }), boxes: booth.decor };
-    units.push({ id: `atm-${i}`, type: 'atm', frame: booth.frame, structures: booth.structures, decor, signs: [], center: [origin[0], FLOOR, origin[2]] });
-  });
+  const booths = atmUnits(locations.atms);
+  tile.structures.push(...booths.structures);
+  units.push(...booths.units);
   // Merge: B9's sites (applySites, earlier) may already have replaced kiosks with shells of their own.
   for (const id of replaced) (city.replacedKiosks ??= new Set()).add(id);
   city.plazaUnits = { units, replaced };

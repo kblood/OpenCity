@@ -222,3 +222,18 @@ upper windows 1.2 × 1.55 m at a 0.9 m sill, the canopy underside at 3.85 m. Its
   stall stay stored.
 - Bay 2 at Wren Flat leaves about 0.6 m between the driver door and the dividing wall. The player gets in, but a
   wider shell or a bigger bay gap would read better.
+
+## R7-6: sites and businesses as slot requests (`?world=real`)
+
+`src/game/city/real-slots.js` holds the requests; the real city resolves them to placed sites and business slots by id.
+
+- `SITE_REQUESTS` (plaza row, high street, Heron fuel, Sawgrass motel, Ledger parking, Cinder lock-ups): each takes the unclaimed
+  site of its archetype and district nearest its reference; role requests (plaza, high street) are laid out by the generator as rows.
+  `city.requests.sites` records the answer.
+- `PLAZA.units` (market 20 m, armory 16, outfitter 16, barber 12; 18 m deep, so the market is ~355 m2): the economy's origins are
+  derived from the placed row, keyed by unit id (`city.economy.locations`, read by `economyLocations`), so C8's counters, C16's
+  fitting rooms and the minimap markers follow the row wherever the generator puts it.
+- `BUSINESS_REQUESTS` = the B10 `LOT_PLAN`; each takes the first free slot of its type (`city.requests.businesses`). Only
+  `burger-1` (a drive-thru) is unresolved: no real family builds a drive-thru lane yet.
+- The buildings runtime (doors, locks, garages, property ledger, building view with glass and the lanai screen panes) now runs in
+  real mode; legacy is unchanged and remains the default.

@@ -21,7 +21,7 @@ const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0, NORTH = Math.PI;
  * see economy/outfitters.js). `lines` are the party walls in lot x.
  */
 const MIRROR_CLIP = 1.62;
-const PLAZA_ROW = {
+export const PLAZA_ROW = {
   lines: [-14.2, -7.0, -0.6, 7.4, 14.2],
   depth: 9.4,
   units: [
@@ -32,14 +32,17 @@ const PLAZA_ROW = {
   ],
 };
 
-/** The plaza row's unit specs in lot space, from the economy origins (world) and the lot. */
-export function plazaRowUnits(city, lot) {
-  const locations = economyLocations(city), t = lotTransform(lot);
+/**
+ * The plaza row's unit specs in lot space, from the economy origins (world) and the lot. R7-6: the real city passes its own
+ * `locations` (origins by unit id, placed from the row, not the other way round) and `lines` (real frontages).
+ */
+export function plazaRowUnits(city, lot, { locations = economyLocations(city), lines = PLAZA_ROW.lines } = {}) {
+  const t = lotTransform(lot);
   return PLAZA_ROW.units.map(({ id, counter, fitting, ...unit }, i) => {
     const origin = locations[id];
     const [door] = t.local(origin);
     const at = dz => t.local([origin[0], origin[1], origin[2] + dz])[2];
-    return { ...unit, id, from: PLAZA_ROW.lines[i], to: PLAZA_ROW.lines[i + 1], door: Math.round(door * 1000) / 1000,
+    return { ...unit, id, from: lines[i], to: lines[i + 1], door: Math.round(door * 1000) / 1000,
       anchor: at(fitting ? fittingRooms[id].spot[2] : counter), ...(fitting ? { mirror: at(MIRROR_CLIP) } : {}), slot: { kiosk: id } };
   });
 }

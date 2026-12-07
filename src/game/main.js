@@ -90,8 +90,9 @@ async function start() {
   const realWorld = real && params.get('realWorld') !== 'off';
   const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off', world: realWorld })
     : generateCity({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap });
-  const buildingsOn = params.get('buildings') !== 'off' && !real;
-  if (buildingsOn) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
+  // R7-6: the real city places its own sites and shops (real-city.js, from the slot requests in real-slots.js), so buildings are on there too.
+  const buildingsOn = params.get('buildings') !== 'off';
+  if (buildingsOn && !real) applySites(city); // B9: kit buildings on their lots, before the view and the physics read the city
   if (!real) {
     reserveBusinessLots(city); // B10: provisional shop lots, before the view and the physics read the city
     reservePlazaUnits(city);   // B10: walk-in storefronts for the plaza kiosks (sets city.replacedKiosks for the economy)
@@ -800,7 +801,7 @@ async function start() {
     );
     moneyHUD = createMoneyHUD(elements.game);
     const sceneCount = scene.children.length;
-    if (!real) economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
+    if (!real || city.economy) economy = createCityEconomy({ scene, camera, physics: physics.adapter, city, vehicles, combat, life, host,
       wallet, hud: moneyHUD, message: vehicleMessage, input, wake, pause: pauseGameplay,
       shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'), renderer, player, look: playerLook, clock: timeWeather });
     // B9: doors, locks, interiors, lights, garages and rentals (docs/B9_BUILDINGS_NOTES.md).
@@ -810,7 +811,7 @@ async function start() {
         facades: cityView.facades });
       buildings.setQuality(QUALITY_NAMES[level], settings.distance);
     }
-    if (!real) businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
+    if (!real || city.businessLots) businesses = createCityBusinesses({ scene, camera, city, physics, vehicles, combat, life, host, wallet, parent: elements.game, message: vehicleMessage,
       input, wake, pause: pauseGameplay, timeWeather, tier: QUALITY_NAMES[level], shopKey: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
       subtitles: () => preferences.subtitles, buildings: city.buildings ?? null, test });
     scenery.push(...scene.children.slice(sceneCount));
