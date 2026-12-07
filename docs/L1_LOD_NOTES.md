@@ -182,6 +182,18 @@ the baseline, and the C8 / W2 / C16 / B10 / B9 smokes green.
 - `scripts/l1-player-car-smoke.mjs` checks this on every tier with real keys. It drives above 35 km/h and asserts that
   the car is at mesh level 0, is in the drawn scene, and is drawn within 1.5 m of where it is. It takes a chase-camera shot
   per tier.
+- With the fix, all four tiers pass at 69–71 km/h, with the car drawn 0 m from where it is.
+- The same build with the old kit renderer fails: the car is drawn 12.6 m (MEDIUM) and 12.9 m (LOW) behind at 36 km/h,
+  and the shot shows the driver crouched on the road.
+- Shots and reports: `docs/evidence/l1/player-car/`.
+- GameSystems test: `a batched car settles while it stands still and keeps its root walked while it moves`.
+
+**Gates.** All green on the farm's RTX 5090, on this branch's snapshot, with unchanged timeouts:
+- C8 shops (all tiers);
+- W2 store and W2 weapons;
+- C16 wardrobe;
+- B10 business;
+- B9 buildings, 3 of 3 runs. The test car reaches the bay, and the x > −37.6 check passes.
 
 **Bench**
 - Uncapped walk, 30 s, renders, DESKTOP-4CE4B1R (RTX 3080 Ti, D3D11, farm 50 % CPU cap).
@@ -217,7 +229,8 @@ Getting back to −15 % needs fewer live car and rig scene graphs, not fewer tri
 - skinning the far rigs on the GPU in one batched draw.
 
 **Look**
-- The blind review compared balanced against full (the round-1 look) on unlabelled A/B sheets with the round-1 rubric.
+- The blind review compared balanced against full (the round-1 look) on unlabelled A/B sheets with the round-1 rubric
+  (labelled sheets: `docs/evidence/l1/perf-sweep-<tier>.jpg` and `perf-player-<tier>.jpg`, before = full, after = balanced).
   The reviewer found no difference a player would notice on any tier. The player frames matched almost pixel for pixel,
   and in every drive frame the player's car was drawn.
 - Defects the reviewer found in both rows:
