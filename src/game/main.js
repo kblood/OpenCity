@@ -164,6 +164,7 @@ async function start() {
   // on load. Transit and the bay's water tiles stay drawn: they are real content a clear day shows (docs/evidence/r4-1).
   const nearRoots = [];
   const nearCull = farField && createNearCull(() => nearRoots);
+  const farHaze = { far: 0, clearFar: 0 }, farSunColor = new THREE.Color();
   let farTiles = -1;
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
@@ -447,8 +448,7 @@ async function start() {
     }
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
-    let clearFar = 0;
-    if (farField) clearFar = applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance);
+    if (farField) applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance, farHaze);
     else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
     cityView.setWeather(timeWeather);
@@ -459,7 +459,11 @@ async function start() {
     if (farField) {
       if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
       farField.setFocus(position.x, position.z, settings.distance);
-      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog, clearFar, dark: timeWeather.dark });
+      // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
+      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark });
+      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
+      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
+        sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });
       nearCull.update(camera, settings.distance + 9);
       cityView.setAerial(farField.uniforms.farAerial.value.x);
     }

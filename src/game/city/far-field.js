@@ -13,8 +13,8 @@
 // `?farField=off` is the A/B baseline (the fog wall at the near distance).
 import * as THREE from 'three';
 import {
-  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, lightsAlong, mass,
-  polygonBounds, polylineDistance, ringGrid, shadeRing, shoreline,
+  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, installFarFog, lightsAlong,
+  mass, polygonBounds, polylineDistance, ringGrid, setFarFog, shadeRing, shoreline,
 } from '../../vendor/extensions/far-field/index.js';
 import { streetProps } from '../props/layout.js';
 import { downtownFacade, gableFacade, houseFacade, shedFacade } from './facades.js';
@@ -26,7 +26,11 @@ const INSET = 0.3;
 /** The city's sea level (water/layout.js SEA_LEVEL): the far sea meets the near bay at the quay. */
 export const SEA_LEVEL = -2;
 
-/** The near-field fog of a tier on a clear day: it matches the far field's haze (1 - exp(-d / L)) and is clear up close. */
+// The scene fog's far-field mode (exponential haze, see extensions/far-field/fog.js). Installed at import, before any program
+// compiles: a fog with near >= 0 (?farField=off, the underwater fog) is still three's plain linear fog.
+installFarFog(THREE);
+
+/** The far field's haze scale on a clear day: fog.far / far is the weather's share of the tier's haze length. */
 export const fogFor = (tierName, settings = FAR_TIERS[tierName] ?? FAR_TIERS.HIGH) => ({ near: 0, far: 0.75 * settings.aerial });
 
 const smooth = (a, b, x) => {
@@ -35,20 +39,22 @@ const smooth = (a, b, x) => {
 };
 
 /**
- * Sets scene.fog for this frame: the clear-day far-field fog, pulled back to the old near-field fog wall as the weather's
- * own fog thickens (fog banks and storms still close the view in as before R4-1). Returns the clear-day fog far.
+ * Sets scene.fog for this frame: on a clear day the near field hazes exactly like the far field (1 - exp(-d / L), the
+ * fog's far-field mode), and as the weather's own fog thickens it is pulled back to the old near-field fog wall (fog banks
+ * and storms still close the view in as before R4-1). Returns the haze for farField.update: { far, clearFar }.
  */
-export function applyFarFog(fog, timeWeather, tierName, distance) {
+export function applyFarFog(fog, timeWeather, tierName, distance, haze = { far: 0, clearFar: 0 }) {
   const clear = fogFor(tierName);
   timeWeather.applyFog(fog, distance * 0.46, distance);
   const legacyNear = fog.near, legacyFar = fog.far;
   const w = smooth(0, 0.35, timeWeather.fog ?? 0);
   // The weather's scale on the clear range (rain haze) without its fog bank.
   timeWeather.applyFog(fog, clear.near, clear.far);
-  const clearNear = fog.near, clearFar = fog.far;
-  fog.near = clearNear + (legacyNear - clearNear) * w;
-  fog.far = Math.max(fog.near + 1, clearFar + (legacyFar - clearFar) * w);
-  return clear.far;
+  haze.far = Math.max(1, fog.far + (legacyFar - fog.far) * w);
+  haze.clearFar = clear.far;
+  const aerial = (FAR_TIERS[tierName] ?? FAR_TIERS.HIGH).aerial;
+  setFarFog(fog, { haze: aerial * Math.min(1, Math.max(0.02, haze.far / clear.far)), wall: legacyFar, near: legacyNear, weight: w });
+  return haze;
 }
 
 // --- city masses -------------------------------------------------------------------------------------------------------

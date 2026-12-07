@@ -11,7 +11,7 @@ import {
   DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, createNearCull, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
   horizonTerrain, macroWorld, regionContent,
 } from '../src/game/city/far-field.js';
-import { FAR_TIERS, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
+import { FAR_TIERS, farFogFactor, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
 import { QUALITY } from '../src/game/quality.js';
 
 const macro = JSON.parse(readFileSync(new URL('../docs/evidence/w0/world-macro.v1.json', import.meta.url), 'utf8'));
@@ -104,7 +104,8 @@ test('the horizon agrees with the near city: its sea is water, its ground plane 
   }
 });
 
-test('draws per tier stay within budget: HIGH 18, MEDIUM 14, LOW 8, MINIMAL 2', () => {
+test('draws per tier stay within budget: HIGH 18, MEDIUM 14, LOW 8, MINIMAL 3', () => {
+  assert.ok(FAR_TIERS.HIGH.maxDraws <= 18 && FAR_TIERS.MINIMAL.maxDraws <= 3, 'the R4-1 budget');
   for (const name of ['legacy', 'real']) {
     for (const [tier, settings] of Object.entries(FAR_TIERS)) {
       const batches = planBatches(tierMasses(built[name].masses, settings), settings);
@@ -149,9 +150,13 @@ test('the fog opens to the haze on a clear day and closes in to the old fog wall
     f.near = near * (1 - 0.97 * Math.sqrt(fogDensity)); f.far = Math.max(f.near + 1, far * (1 - 0.84 * fogDensity ** 0.7));
   } });
   const distance = QUALITY.HIGH.distance;
-  const clearFar = applyFarFog(fog, weather(0), 'HIGH', distance);
-  assert.equal(clearFar, fogFor('HIGH').far);
-  assert.ok(fog.near === 0 && fog.far > 15 * distance, `clear day: ${fog.near}..${fog.far}`);
+  const haze = applyFarFog(fog, weather(0), 'HIGH', distance);
+  assert.equal(haze.clearFar, fogFor('HIGH').far);
+  assert.equal(haze.far, haze.clearFar, 'clear day: the far field keeps its whole haze');
+  // The near field hazes like the far field: 1 - exp(-d / L), not three's linear fog that is opaque at fog.far.
+  for (const d of [100, 1500, 4000]) {
+    assert.ok(Math.abs(farFogFactor(fog, d) - (1 - Math.exp(-d / FAR_TIERS.HIGH.aerial))) < 1e-9, `clear day at ${d} m`);
+  }
   applyFarFog(fog, weather(0.6), 'HIGH', distance);
   const legacyFog = new THREE.Fog('#fff', 1, 2);
   weather(0.6).applyFog(legacyFog, distance * 0.46, distance);
