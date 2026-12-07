@@ -2,6 +2,7 @@
 // tiers. Everything the transit layer draws goes through createVehicleVisual(kind, line, tier), so a real model (V-lane's heavy
 // bus, rail vehicles) replaces this file's meshes without touching the runtime: honour { root, set(pose, state), dispose() }.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { skipHidden } from '../../vendor/extensions/lod/matrix-cache.js';
 
 const materials = new Map();
@@ -13,6 +14,30 @@ const material = (color, options = {}) => {
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
 const wheelGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2);
 const signs = new Map();
+const signMaterials = new Map();
+const merged = new Map();
+
+/** L1-perf2: one draw per material per vehicle group instead of one per box. The lamp and door meshes stay in `lights` (their
+ *  shared material is what set() changes), the merged geometry is cached per vehicle shape and never per run. */
+function mergeParts(group, key) {
+  const byMaterial = new Map();
+  for (const child of group.children) {
+    if (!child.isMesh) continue;
+    if (!byMaterial.has(child.material)) byMaterial.set(child.material, []);
+    byMaterial.get(child.material).push(child);
+  }
+  for (const [mat, meshes] of byMaterial) {
+    if (meshes.length < 2) continue;
+    const id = `${key}|${mat.uuid}`;
+    if (!merged.has(id)) {
+      merged.set(id, mergeGeometries(meshes.map(mesh => { mesh.updateMatrix(); return mesh.geometry.clone().applyMatrix4(mesh.matrix); })));
+    }
+    for (const mesh of meshes) group.remove(mesh);
+    const mesh = new THREE.Mesh(merged.get(id), mat);
+    mesh.castShadow = false;
+    group.add(mesh);
+  }
+}
 
 function signTexture(line) {
   const key = line.id;
@@ -86,7 +111,8 @@ function sign(parent, line, x, y, z, width, tier, face = 1) {
   if (tier === 'MINIMAL' || tier === 'LOW') return;
   const texture = signTexture(line);
   if (!texture) return;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  if (!signMaterials.has(line.id)) signMaterials.set(line.id, new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
+  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), signMaterials.get(line.id));
   plane.position.set(x, y, z + 0.03 * face);
   if (face < 0) plane.rotation.y = Math.PI;
   parent.add(plane);
@@ -105,6 +131,7 @@ function cabin({ length, width, floor, color, benches }) {
     if (benches) part(group, '#7a5b3a', side * (width / 2 - 0.4), floor + 0.45, 0, 0.5, 0.1, length * 0.8);
   }
   for (const end of [-1, 1]) part(group, color, 0, floor + 0.5, end * (length / 2 - 0.04), width, 1.0, 0.08);
+  mergeParts(group, `cabin:${length}:${width}:${floor}:${color}:${benches}`);
   return group;
 }
 
@@ -119,6 +146,7 @@ export function createBusVisual(line, tier = 'MEDIUM') {
   wheels(inner, { length, width: 2.55, radius: 0.5, tier, count: 3 });
   sign(inner, line, 0, 3.0, length / 2 - 0.02, 1.9, tier);
   sign(inner, line, 0, 3.0, -length / 2 + 0.02, 1.9, tier, -1);
+  mergeParts(inner, `bus:${line.id}:${length}:${tier}`);
   const inside = cabin({ length, width: 2.55, floor: 0.45, color: line.color, benches: true });
   root.add(inside);
   return {
@@ -153,6 +181,7 @@ export function createTrainVisual(line, tier = 'MEDIUM') {
     if (i === 0) sign(group, line, 0, 3.7, carLength / 2 - 0.02, 1.9, tier);
     if (i === cars - 1) sign(group, line, 0, 3.7, -carLength / 2 + 0.02, 1.9, tier, -1);
     const inside = cabin({ length: carLength, width: 2.8, floor: 0.7, color: line.color, benches: true });
+    mergeParts(group, `train:${line.id}:${carLength}:${tier}:${i === 0}:${i === cars - 1}`);
     const shell = new THREE.Group();
     while (group.children.length) shell.add(group.children[0]);
     group.add(shell, inside);
