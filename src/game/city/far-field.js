@@ -117,6 +117,7 @@ export const DISTRICT_PROFILES = Object.freeze({
 const COVER = {
   cbd: '#77736b', midrise: '#7a776d', industrial: '#7e7c73', resort: '#8a8574', suburb: '#66704f', village: '#6c7650',
   rural: '#7f8452', wild: '#4a5a38', swamp: '#4b573a', forest: '#38482f', park: '#4f6a3c', sand: '#c8b893', rock: '#7a786d',
+  bed: '#4d4e46', // the sea floor past the beach: the near bay's deep bed colour (water/layout.js), seen through its water
 };
 const linear = hex => new THREE.Color(hex).toArray();
 const COVER_LINEAR = Object.fromEntries(Object.entries(COVER).map(([k, v]) => [k, linear(v)]));
@@ -235,6 +236,8 @@ export function horizonTerrain(world, ground, { inner, outer = 16000, edgeColor 
   const grid = ringGrid({ inner, outer, rings: 84, segments: 320 });
   const near = (x, z, r) => world.wet(x + r, z) || world.wet(x - r, z) || world.wet(x, z + r) || world.wet(x, z - r);
   const cover = (x, z, h) => {
+    // Wet sand down to a metre under the sea surface, then the dark bed the game's own water shows over its deep bay.
+    if (h < SEA_LEVEL - 1) return COVER_LINEAR.sand.map((v, i) => v + (COVER_LINEAR.bed[i] - v) * Math.min(1, (SEA_LEVEL - 1 - h) / 1.5));
     if (h < 0) return COVER_LINEAR.sand;
     if (h < 7 && near(x, z, 70)) return COVER_LINEAR.sand; // beaches and shore
     const d = world.districtAt(x, z);
