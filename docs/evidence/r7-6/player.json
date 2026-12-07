@@ -1,0 +1,2085 @@
+{
+  "query": "world=real",
+  "runs": [
+    {
+      "tier": "HIGH",
+      "hour": 14,
+      "shots": [
+        {
+          "name": "armory-inside",
+          "file": "high-day-armory-inside.png",
+          "calls": 335,
+          "triangles": 1978356,
+          "heap": 3337568881,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.93251037597656
+          ]
+        },
+        {
+          "name": "armory-dialog",
+          "file": "high-day-armory-dialog.png",
+          "calls": 335,
+          "triangles": 1978356,
+          "heap": 3347952012,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.93251037597656
+          ]
+        },
+        {
+          "name": "armory-bought",
+          "file": "high-day-armory-bought.png",
+          "calls": 335,
+          "triangles": 1978356,
+          "heap": 3349310306,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.93251037597656
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "high-day-barber-inside.png",
+          "calls": 337,
+          "triangles": 2173608,
+          "heap": 3359297262,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.73750305175781
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "high-day-barber-dialog.png",
+          "calls": 20822,
+          "triangles": 61904727,
+          "heap": 3341375210,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "high-day-barber-bought.png",
+          "calls": 58513,
+          "triangles": 172078310,
+          "heap": 3361087923,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "high-day-store-inside.png",
+          "calls": 279,
+          "triangles": 1609855,
+          "heap": 3354541747,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "high-day-store-dialog.png",
+          "calls": 279,
+          "triangles": 1609851,
+          "heap": 3368136769,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "high-day-store-bought.png",
+          "calls": 279,
+          "triangles": 1609851,
+          "heap": 3368461038,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "high-day-outfitter-inside.png",
+          "calls": 321,
+          "triangles": 1804053,
+          "heap": 3472769528,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.62374877929688
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "high-day-outfitter-dialog.png",
+          "calls": 26723,
+          "triangles": 78906837,
+          "heap": 3466711730,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "high-day-outfitter-bought.png",
+          "calls": 74453,
+          "triangles": 217851582,
+          "heap": 3469096693,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "high-day-plaza.png",
+          "calls": 381,
+          "triangles": 2451821,
+          "heap": 3466228113,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "high-day-heron-fuel.png",
+          "calls": 104,
+          "triangles": 653370,
+          "heap": 3465699855,
+          "at": [
+            -97.59078979492188,
+            0.1699563217163086,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "high-day-sawgrass-motel.png",
+          "calls": 91,
+          "triangles": 259790,
+          "heap": 3480403535,
+          "at": [
+            -88.78717803955078,
+            0.15999996185302734,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "high-day-ledger-parking.png",
+          "calls": 251,
+          "triangles": 1309537,
+          "heap": 3503083763,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "high-day-cinder-lockups.png",
+          "calls": 199,
+          "triangles": 673420,
+          "heap": 3520811162,
+          "at": [
+            -308.6610107421875,
+            0.16178130626678466,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "high-day-high-street.png",
+          "calls": 253,
+          "triangles": 1583712,
+          "heap": 3550823850,
+          "at": [
+            78.97000122070312,
+            0.1699563217163086,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "high-day-suburb-lanai.png",
+          "calls": 106,
+          "triangles": 385458,
+          "heap": 3548364303,
+          "at": [
+            26.898000717163086,
+            0.17131876468658447,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "J Shop · Latch & Lead",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "tab-sidearm",
+          "spent": 0
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "HIGH",
+      "hour": 21.5,
+      "shots": [
+        {
+          "name": "armory-closed",
+          "file": "high-night-armory-closed.png",
+          "calls": 333,
+          "triangles": 2090272,
+          "heap": 3318900701,
+          "at": [
+            102.96146392822266,
+            0.15999972343444824,
+            100.25100708007812
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "high-night-barber-inside.png",
+          "calls": 328,
+          "triangles": 2166057,
+          "heap": 3324349009,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.73750305175781
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "high-night-barber-dialog.png",
+          "calls": 12483,
+          "triangles": 54865802,
+          "heap": 3322135766,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "high-night-barber-bought.png",
+          "calls": 34645,
+          "triangles": 151432034,
+          "heap": 3328592921,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "high-night-store-inside.png",
+          "calls": 244,
+          "triangles": 1632507,
+          "heap": 3352395559,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "high-night-store-dialog.png",
+          "calls": 244,
+          "triangles": 1632507,
+          "heap": 3334820902,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "high-night-store-bought.png",
+          "calls": 244,
+          "triangles": 1632507,
+          "heap": 3336100900,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "high-night-outfitter-inside.png",
+          "calls": 298,
+          "triangles": 1723815,
+          "heap": 3344606171,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.72125244140625
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "high-night-outfitter-dialog.png",
+          "calls": 13983,
+          "triangles": 64947155,
+          "heap": 3342582749,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "high-night-outfitter-bought.png",
+          "calls": 39084,
+          "triangles": 180217065,
+          "heap": 3355026820,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "high-night-plaza.png",
+          "calls": 331,
+          "triangles": 2426654,
+          "heap": 3354556028,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "high-night-heron-fuel.png",
+          "calls": 106,
+          "triangles": 654220,
+          "heap": 3361198782,
+          "at": [
+            -97.59078979492188,
+            0.1699563217163086,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "high-night-sawgrass-motel.png",
+          "calls": 95,
+          "triangles": 260670,
+          "heap": 3357852439,
+          "at": [
+            -88.78717803955078,
+            0.17131876468658447,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "high-night-ledger-parking.png",
+          "calls": 253,
+          "triangles": 1310405,
+          "heap": 3393019755,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "high-night-cinder-lockups.png",
+          "calls": 201,
+          "triangles": 674280,
+          "heap": 3403386990,
+          "at": [
+            -308.6610107421875,
+            0.15999996185302734,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "high-night-high-street.png",
+          "calls": 256,
+          "triangles": 1584578,
+          "heap": 3434777234,
+          "at": [
+            78.97000122070312,
+            0.1699563217163086,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "high-night-suburb-lanai.png",
+          "calls": 109,
+          "triangles": 386326,
+          "heap": 3437760221,
+          "at": [
+            26.898000717163086,
+            0.1600000810623169,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "",
+          "promptOk": false,
+          "closedAtNight": true
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 14,
+      "shots": [
+        {
+          "name": "armory-inside",
+          "file": "medium-day-armory-inside.png",
+          "calls": 324,
+          "triangles": 1496113,
+          "heap": 3252704226,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "armory-dialog",
+          "file": "medium-day-armory-dialog.png",
+          "calls": 324,
+          "triangles": 1496115,
+          "heap": 3237060801,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "armory-bought",
+          "file": "medium-day-armory-bought.png",
+          "calls": 324,
+          "triangles": 1496115,
+          "heap": 3238378255,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "medium-day-barber-inside.png",
+          "calls": 309,
+          "triangles": 1674363,
+          "heap": 3250215295,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.70500183105469
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "medium-day-barber-dialog.png",
+          "calls": 8031,
+          "triangles": 44634518,
+          "heap": 3248384793,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "medium-day-barber-bought.png",
+          "calls": 21991,
+          "triangles": 122833838,
+          "heap": 3249988846,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "medium-day-store-inside.png",
+          "calls": 256,
+          "triangles": 1402064,
+          "heap": 3275951639,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "medium-day-store-dialog.png",
+          "calls": 256,
+          "triangles": 1402064,
+          "heap": 3258169489,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "medium-day-store-bought.png",
+          "calls": 256,
+          "triangles": 1402064,
+          "heap": 3258532846,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "medium-day-outfitter-inside.png",
+          "calls": 324,
+          "triangles": 1570576,
+          "heap": 3301200250,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.75375366210938
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "medium-day-outfitter-dialog.png",
+          "calls": 12904,
+          "triangles": 57618556,
+          "heap": 3273465704,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "medium-day-outfitter-bought.png",
+          "calls": 35841,
+          "triangles": 159144733,
+          "heap": 3286112586,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "medium-day-plaza.png",
+          "calls": 343,
+          "triangles": 1552275,
+          "heap": 3291983390,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "medium-day-heron-fuel.png",
+          "calls": 65,
+          "triangles": 450486,
+          "heap": 3288838101,
+          "at": [
+            -97.59078979492188,
+            0.1600000810623169,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "medium-day-sawgrass-motel.png",
+          "calls": 62,
+          "triangles": 238288,
+          "heap": 3281557352,
+          "at": [
+            -88.78717803955078,
+            0.17131876468658447,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "medium-day-ledger-parking.png",
+          "calls": 150,
+          "triangles": 627581,
+          "heap": 3311739860,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "medium-day-cinder-lockups.png",
+          "calls": 105,
+          "triangles": 322314,
+          "heap": 3302010029,
+          "at": [
+            -308.6610107421875,
+            0.02893757343292236,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "medium-day-high-street.png",
+          "calls": 139,
+          "triangles": 876862,
+          "heap": 3325243178,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "medium-day-suburb-lanai.png",
+          "calls": 111,
+          "triangles": 329421,
+          "heap": 3320659546,
+          "at": [
+            26.898000717163086,
+            0.1600000810623169,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "J Shop · Latch & Lead",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "tab-sidearm",
+          "spent": 0
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 21.5,
+      "shots": [
+        {
+          "name": "armory-closed",
+          "file": "medium-night-armory-closed.png",
+          "calls": 329,
+          "triangles": 1549264,
+          "heap": 3179308439,
+          "at": [
+            102.96146392822266,
+            0.15999972343444824,
+            100.25100708007812
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "medium-night-barber-inside.png",
+          "calls": 287,
+          "triangles": 1660003,
+          "heap": 3183762252,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.73750305175781
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "medium-night-barber-dialog.png",
+          "calls": 7002,
+          "triangles": 43984308,
+          "heap": 3175717101,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "medium-night-barber-bought.png",
+          "calls": 19180,
+          "triangles": 121508556,
+          "heap": 3175742512,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "medium-night-store-inside.png",
+          "calls": 248,
+          "triangles": 1395364,
+          "heap": 3183706808,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "medium-night-store-dialog.png",
+          "calls": 248,
+          "triangles": 1395364,
+          "heap": 3191027031,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "medium-night-store-bought.png",
+          "calls": 248,
+          "triangles": 1395364,
+          "heap": 3192269717,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "medium-night-outfitter-inside.png",
+          "calls": 260,
+          "triangles": 1534725,
+          "heap": 3183050608,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.75375366210938
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "medium-night-outfitter-dialog.png",
+          "calls": 7145,
+          "triangles": 54532310,
+          "heap": 3198067422,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "medium-night-outfitter-bought.png",
+          "calls": 19927,
+          "triangles": 151778756,
+          "heap": 3202280997,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "medium-night-plaza.png",
+          "calls": 293,
+          "triangles": 1523575,
+          "heap": 3201577957,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "medium-night-heron-fuel.png",
+          "calls": 68,
+          "triangles": 451340,
+          "heap": 3204137588,
+          "at": [
+            -97.59078979492188,
+            0.1699563217163086,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "medium-night-sawgrass-motel.png",
+          "calls": 64,
+          "triangles": 239144,
+          "heap": 3196120455,
+          "at": [
+            -88.78717803955078,
+            0.17131876468658447,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "medium-night-ledger-parking.png",
+          "calls": 152,
+          "triangles": 628443,
+          "heap": 3220157172,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "medium-night-cinder-lockups.png",
+          "calls": 107,
+          "triangles": 323196,
+          "heap": 3235058080,
+          "at": [
+            -308.6610107421875,
+            0.02893757343292236,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "medium-night-high-street.png",
+          "calls": 142,
+          "triangles": 877720,
+          "heap": 3234858408,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "medium-night-suburb-lanai.png",
+          "calls": 113,
+          "triangles": 330281,
+          "heap": 3247417676,
+          "at": [
+            26.898000717163086,
+            0.1600000810623169,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "",
+          "promptOk": false,
+          "closedAtNight": true
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "LOW",
+      "hour": 14,
+      "shots": [
+        {
+          "name": "armory-inside",
+          "file": "low-day-armory-inside.png",
+          "calls": 207,
+          "triangles": 658989,
+          "heap": 3178173598,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.99751281738281
+          ]
+        },
+        {
+          "name": "armory-dialog",
+          "file": "low-day-armory-dialog.png",
+          "calls": 207,
+          "triangles": 658989,
+          "heap": 3186087553,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.99751281738281
+          ]
+        },
+        {
+          "name": "armory-bought",
+          "file": "low-day-armory-bought.png",
+          "calls": 207,
+          "triangles": 658989,
+          "heap": 3160170711,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.99751281738281
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "low-day-barber-inside.png",
+          "calls": 208,
+          "triangles": 674478,
+          "heap": 3169788868,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.72125244140625
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "low-day-barber-dialog.png",
+          "calls": 5540,
+          "triangles": 27856154,
+          "heap": 3189291276,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "low-day-barber-bought.png",
+          "calls": 15066,
+          "triangles": 77009150,
+          "heap": 3188085225,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "low-day-store-inside.png",
+          "calls": 209,
+          "triangles": 655903,
+          "heap": 3195622975,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "low-day-store-dialog.png",
+          "calls": 209,
+          "triangles": 655905,
+          "heap": 3202227413,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "low-day-store-bought.png",
+          "calls": 209,
+          "triangles": 655905,
+          "heap": 3202409218,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.3062744140625
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "low-day-outfitter-inside.png",
+          "calls": 235,
+          "triangles": 889424,
+          "heap": 3192713234,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.75375366210938
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "low-day-outfitter-dialog.png",
+          "calls": 8310,
+          "triangles": 39814324,
+          "heap": 3189790928,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "low-day-outfitter-bought.png",
+          "calls": 23085,
+          "triangles": 110317509,
+          "heap": 3194810558,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "low-day-plaza.png",
+          "calls": 185,
+          "triangles": 549904,
+          "heap": 3214096452,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "low-day-heron-fuel.png",
+          "calls": 54,
+          "triangles": 307900,
+          "heap": 3214276373,
+          "at": [
+            -97.59078979492188,
+            0.15999996185302734,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "low-day-sawgrass-motel.png",
+          "calls": 55,
+          "triangles": 230706,
+          "heap": 3209671996,
+          "at": [
+            -88.78717803955078,
+            0.15999996185302734,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "low-day-ledger-parking.png",
+          "calls": 68,
+          "triangles": 390968,
+          "heap": 3214481278,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "low-day-cinder-lockups.png",
+          "calls": 97,
+          "triangles": 301252,
+          "heap": 3226676136,
+          "at": [
+            -308.6610107421875,
+            0.014631326198577876,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "low-day-high-street.png",
+          "calls": 127,
+          "triangles": 719334,
+          "heap": 3223573400,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "low-day-suburb-lanai.png",
+          "calls": 66,
+          "triangles": 159884,
+          "heap": 3210145560,
+          "at": [
+            26.898000717163086,
+            0.1600000810623169,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "J Shop · Latch & Lead",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "tab-sidearm",
+          "spent": 0
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "LOW",
+      "hour": 21.5,
+      "shots": [
+        {
+          "name": "armory-closed",
+          "file": "low-night-armory-closed.png",
+          "calls": 212,
+          "triangles": 638395,
+          "heap": 3079464751,
+          "at": [
+            102.96144104003906,
+            0.15999972343444824,
+            100.25100708007812
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "low-night-barber-inside.png",
+          "calls": 213,
+          "triangles": 675374,
+          "heap": 3082033186,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.75375366210938
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "low-night-barber-dialog.png",
+          "calls": 5653,
+          "triangles": 27614084,
+          "heap": 3076740151,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "low-night-barber-bought.png",
+          "calls": 15491,
+          "triangles": 76901240,
+          "heap": 3075968702,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "low-night-store-inside.png",
+          "calls": 173,
+          "triangles": 618106,
+          "heap": 3091023191,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "low-night-store-dialog.png",
+          "calls": 173,
+          "triangles": 618106,
+          "heap": 3094987442,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "low-night-store-bought.png",
+          "calls": 173,
+          "triangles": 618106,
+          "heap": 3096169900,
+          "at": [
+            72.97000122070312,
+            0.15999996185302734,
+            102.33877563476562
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "low-night-outfitter-inside.png",
+          "calls": 199,
+          "triangles": 832686,
+          "heap": 3102492565,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.72125244140625
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "low-night-outfitter-dialog.png",
+          "calls": 5015,
+          "triangles": 38377964,
+          "heap": 3088965819,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "low-night-outfitter-bought.png",
+          "calls": 13840,
+          "triangles": 106027204,
+          "heap": 3089549651,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "low-night-plaza.png",
+          "calls": 149,
+          "triangles": 528553,
+          "heap": 3089268109,
+          "at": [
+            72.97000122070312,
+            0.1599998426437378,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "low-night-heron-fuel.png",
+          "calls": 57,
+          "triangles": 308754,
+          "heap": 3102393725,
+          "at": [
+            -97.59078979492188,
+            0.1699563217163086,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "low-night-sawgrass-motel.png",
+          "calls": 57,
+          "triangles": 231558,
+          "heap": 3097154062,
+          "at": [
+            -88.78717803955078,
+            0.15999996185302734,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "low-night-ledger-parking.png",
+          "calls": 71,
+          "triangles": 391830,
+          "heap": 3110787865,
+          "at": [
+            352.4363098144531,
+            0.16000091552734375,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "low-night-cinder-lockups.png",
+          "calls": 100,
+          "triangles": 302120,
+          "heap": 3122353071,
+          "at": [
+            -308.6610107421875,
+            0.02893757343292236,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "low-night-high-street.png",
+          "calls": 130,
+          "triangles": 720198,
+          "heap": 3118610843,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "low-night-suburb-lanai.png",
+          "calls": 69,
+          "triangles": 160742,
+          "heap": 3112818820,
+          "at": [
+            26.898000717163086,
+            0.1600000810623169,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "",
+          "promptOk": false,
+          "closedAtNight": true
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 14,
+      "shots": [
+        {
+          "name": "armory-inside",
+          "file": "minimal-day-armory-inside.png",
+          "calls": 107,
+          "triangles": 318730,
+          "heap": 2868303312,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "armory-dialog",
+          "file": "minimal-day-armory-dialog.png",
+          "calls": 107,
+          "triangles": 318730,
+          "heap": 2873482919,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "armory-bought",
+          "file": "minimal-day-armory-bought.png",
+          "calls": 107,
+          "triangles": 318730,
+          "heap": 2874674953,
+          "at": [
+            102.97000122070312,
+            0.15999972343444824,
+            101.90000915527344
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "minimal-day-barber-inside.png",
+          "calls": 133,
+          "triangles": 336964,
+          "heap": 2888463278,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.70500183105469
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "minimal-day-barber-dialog.png",
+          "calls": 4808,
+          "triangles": 24563664,
+          "heap": 2879826238,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "minimal-day-barber-bought.png",
+          "calls": 13242,
+          "triangles": 68873484,
+          "heap": 2877649471,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "minimal-day-store-inside.png",
+          "calls": 136,
+          "triangles": 295516,
+          "heap": 2891437333,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "minimal-day-store-dialog.png",
+          "calls": 136,
+          "triangles": 295518,
+          "heap": 2906669783,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "minimal-day-store-bought.png",
+          "calls": 136,
+          "triangles": 295518,
+          "heap": 2907212268,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.29002380371094
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "minimal-day-outfitter-inside.png",
+          "calls": 121,
+          "triangles": 287043,
+          "heap": 2882768854,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.73750305175781
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "minimal-day-outfitter-dialog.png",
+          "calls": 5023,
+          "triangles": 21755223,
+          "heap": 2896658944,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "minimal-day-outfitter-bought.png",
+          "calls": 14003,
+          "triangles": 60428298,
+          "heap": 2898326658,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "minimal-day-plaza.png",
+          "calls": 44,
+          "triangles": 229954,
+          "heap": 2894659788,
+          "at": [
+            72.97000122070312,
+            0.17131876468658447,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "minimal-day-heron-fuel.png",
+          "calls": 42,
+          "triangles": 124356,
+          "heap": 2899454591,
+          "at": [
+            -97.59078979492188,
+            0.17131876468658447,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "minimal-day-sawgrass-motel.png",
+          "calls": 37,
+          "triangles": 123272,
+          "heap": 2907403707,
+          "at": [
+            -88.78717803955078,
+            0.17131876468658447,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "minimal-day-ledger-parking.png",
+          "calls": 60,
+          "triangles": 338484,
+          "heap": 2925098281,
+          "at": [
+            352.4363098144531,
+            0.17131876468658447,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "minimal-day-cinder-lockups.png",
+          "calls": 88,
+          "triangles": 194997,
+          "heap": 2924946063,
+          "at": [
+            -308.6610107421875,
+            0.014631326198577876,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "minimal-day-high-street.png",
+          "calls": 117,
+          "triangles": 622210,
+          "heap": 2992710343,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "minimal-day-suburb-lanai.png",
+          "calls": 40,
+          "triangles": 94608,
+          "heap": 2999443181,
+          "at": [
+            26.898000717163086,
+            0.17131876468658447,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "J Shop · Latch & Lead",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "tab-sidearm",
+          "spent": 0
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 21.5,
+      "shots": [
+        {
+          "name": "armory-closed",
+          "file": "minimal-night-armory-closed.png",
+          "calls": 112,
+          "triangles": 319618,
+          "heap": 2907226197,
+          "at": [
+            102.96143341064453,
+            0.15999972343444824,
+            100.25100708007812
+          ]
+        },
+        {
+          "name": "barber-inside",
+          "file": "minimal-night-barber-inside.png",
+          "calls": 124,
+          "triangles": 329449,
+          "heap": 2912934463,
+          "at": [
+            88.97000122070312,
+            0.15999972343444824,
+            101.70500183105469
+          ]
+        },
+        {
+          "name": "barber-dialog",
+          "file": "minimal-night-barber-dialog.png",
+          "calls": 3779,
+          "triangles": 23914314,
+          "heap": 2927014308,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "barber-bought",
+          "file": "minimal-night-barber-bought.png",
+          "calls": 10298,
+          "triangles": 66768709,
+          "heap": 2924690555,
+          "at": [
+            88.97000122070312,
+            0.17200004577636718,
+            103.89099884033203
+          ]
+        },
+        {
+          "name": "store-inside",
+          "file": "minimal-night-store-inside.png",
+          "calls": 114,
+          "triangles": 281164,
+          "heap": 2939175011,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.32252502441406
+          ]
+        },
+        {
+          "name": "store-dialog",
+          "file": "minimal-night-store-dialog.png",
+          "calls": 114,
+          "triangles": 281164,
+          "heap": 2914775166,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.32252502441406
+          ]
+        },
+        {
+          "name": "store-bought",
+          "file": "minimal-night-store-bought.png",
+          "calls": 114,
+          "triangles": 281164,
+          "heap": 2915906752,
+          "at": [
+            72.97000122070312,
+            0.15999972343444824,
+            102.32252502441406
+          ]
+        },
+        {
+          "name": "outfitter-inside",
+          "file": "minimal-night-outfitter-inside.png",
+          "calls": 126,
+          "triangles": 287925,
+          "heap": 2939055358,
+          "at": [
+            54.970001220703125,
+            0.15999972343444824,
+            101.73750305175781
+          ]
+        },
+        {
+          "name": "outfitter-dialog",
+          "file": "minimal-night-outfitter-dialog.png",
+          "calls": 5141,
+          "triangles": 21578385,
+          "heap": 2926337680,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "outfitter-bought",
+          "file": "minimal-night-outfitter-bought.png",
+          "calls": 14432,
+          "triangles": 60382455,
+          "heap": 2927554216,
+          "at": [
+            54.970001220703125,
+            0.17200004577636718,
+            103.74099731445312
+          ]
+        },
+        {
+          "name": "plaza",
+          "file": "minimal-night-plaza.png",
+          "calls": 48,
+          "triangles": 230842,
+          "heap": 2923069378,
+          "at": [
+            72.97000122070312,
+            0.17131876468658447,
+            82.09100341796875
+          ]
+        },
+        {
+          "name": "heron-fuel",
+          "file": "minimal-night-heron-fuel.png",
+          "calls": 45,
+          "triangles": 125206,
+          "heap": 2929504125,
+          "at": [
+            -97.59078979492188,
+            0.17131876468658447,
+            -145.98300170898438
+          ]
+        },
+        {
+          "name": "sawgrass-motel",
+          "file": "minimal-night-sawgrass-motel.png",
+          "calls": 39,
+          "triangles": 124130,
+          "heap": 2938554159,
+          "at": [
+            -88.78717803955078,
+            0.17131876468658447,
+            -161.73300170898438
+          ]
+        },
+        {
+          "name": "ledger-parking",
+          "file": "minimal-night-ledger-parking.png",
+          "calls": 62,
+          "triangles": 339340,
+          "heap": 2954003293,
+          "at": [
+            352.4363098144531,
+            0.17131876468658447,
+            373.1289978027344
+          ]
+        },
+        {
+          "name": "cinder-lockups",
+          "file": "minimal-night-cinder-lockups.png",
+          "calls": 90,
+          "triangles": 195861,
+          "heap": 2955111314,
+          "at": [
+            -308.6610107421875,
+            0.02893757343292236,
+            -226.48849487304688
+          ]
+        },
+        {
+          "name": "high-street",
+          "file": "minimal-night-high-street.png",
+          "calls": 120,
+          "triangles": 623070,
+          "heap": 3055118053,
+          "at": [
+            78.97000122070312,
+            0.17131876468658447,
+            136.24099731445312
+          ]
+        },
+        {
+          "name": "suburb-lanai",
+          "file": "minimal-night-suburb-lanai.png",
+          "calls": 41,
+          "triangles": 95456,
+          "heap": 3037248237,
+          "at": [
+            26.898000717163086,
+            0.17131876468658447,
+            -559.5999755859375
+          ]
+        }
+      ],
+      "shops": [
+        {
+          "id": "armory",
+          "name": "Latch & Lead",
+          "prompt": "",
+          "promptOk": false,
+          "closedAtNight": true
+        },
+        {
+          "id": "barber",
+          "name": "Brass Comb Barbers",
+          "prompt": "J Get a haircut · Brass Comb Barbers",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "Shaved",
+          "spent": 10
+        },
+        {
+          "id": "store",
+          "name": "Wren Corner Market",
+          "prompt": "J Shop · Wren Corner Market",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "health",
+          "spent": 50
+        },
+        {
+          "id": "outfitter",
+          "name": "Thread & Tack",
+          "prompt": "J Try on clothes · Thread & Tack Outfitters",
+          "promptOk": true,
+          "closedAtNight": false,
+          "bought": "T-shirt$18",
+          "spent": 18
+        }
+      ],
+      "errors": []
+    }
+  ]
+}

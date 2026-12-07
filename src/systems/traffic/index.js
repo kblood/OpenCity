@@ -30,7 +30,10 @@ const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
-  emit = () => {}, adapter = {}, onRoute, telemetry, groupedJunctions = false, classWeights }) {
+  emit = () => {}, adapter = {}, onRoute, telemetry, dispatch: dispatchWindows, groupedJunctions = false, classWeights }) {
+  // R7-7b: the dispatch windows (metres from the target) were tuned for 48 m blocks. A real city passes its own; the legacy numbers stay the default.
+  const window = { min: 32, max: 96, ideal: 41, roadblock: 51, response: { near: 22, nearGoal: 14, far: 72 }, ...dispatchWindows,
+    response: { near: 22, nearGoal: 14, far: 72, ...dispatchWindows?.response } };
   const network = createTrafficGraph(graph, { parallelSpacing, laneOffsets });
   const intersections = new Map(graph.nodes.map(node => [node.id, node.intersection]));
   const corridors = new Map(network.lanes.map(lane =>
@@ -689,19 +692,22 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     },
     dispatch(position, target, role = 'police', { avoid, modelId } = {}) {
       const goal = target && this.nearestLane(target);
+      const origin = window.station?.(position);
       const candidates = network.lanes.filter(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const distance = dist(at, position);
-        return distance > 32 && distance < 96 && (!target || dist(lane.b, target) <= distance + 10) &&
+        const reach = origin && dist(at, origin) < 45 && distance < window.max * 2.4;     // a lane at the nearest station is always a candidate
+        return distance > window.min && (distance < window.max || reach) && (!target || dist(lane.b, target) <= distance + 10) &&
           !network.isClosed(lane.id) && adapter.loaded?.(at) !== false &&
           !scheduler.spatial.query(at.x, at.z, 8, ordinary).length && !avoid?.(at);
       }).map(lane => {
         const at = sampleArc(lane, lane.length * 0.52);
         const radial = dist(at, position);
-        if (role === 'roadblock') return { lane, score: Math.abs(radial - 51) +
+        if (role === 'roadblock') return { lane, score: Math.abs(radial - window.roadblock) +
           (target ? dist(at, target) * 0.65 + Math.abs((at.y ?? 0) - (target.y ?? 0)) * 4 : 0) };
         const direct = goal && lane.next.some(id => network.byId.get(id).outgoing === goal.id);
-        return { lane, score: Math.abs(radial - 41) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) };
+        const fromStation = origin && dist(at, origin) < 45 ? 30 : 0;
+        return { lane, score: Math.abs(radial - window.ideal) + (target ? dist(lane.b, target) * 0.28 : 0) - (direct ? 18 : 0) - fromStation };
       }).sort((a, b) => a.score - b.score);
       const lane = candidates[0]?.lane;
       if (!lane) return null;
@@ -725,7 +731,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         const distance = dist(at, point);
         // A clear approach on the scene's own street can avoid the queue
         // coming through a junction, especially when police are arriving too.
-        return distance >= (goalEdges.has(edge.id) ? 14 : 22) && distance <= 72 && adapter.loaded?.(at) !== false &&
+        return distance >= (goalEdges.has(edge.id) ? window.response.nearGoal : window.response.near) && distance <= window.response.far && adapter.loaded?.(at) !== false &&
           !scheduler.spatial.query(at.x, at.z, 7, item => item.kind === 'traffic' || item.obstacle).length ?
           [{ edge, at, s, distance, visible: adapter.visible?.(at) }] : [];
       }).sort((a, b) => a.distance - b.distance).slice(0, 14);

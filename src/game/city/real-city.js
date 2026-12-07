@@ -15,10 +15,17 @@ import {
 import { buildSite, createNamer, hashId, seeded } from '../../vendor/extensions/buildings/index.js';
 import { ALL_ARCHETYPES } from '../../vendor/extensions/buildings/real-catalog.js';
 import { kitSite } from '../../vendor/extensions/facades/kit.js';
+import { lotTransform } from '../../vendor/extensions/buildings/index.js';
+import { plazaRowUnits } from '../buildings/sites.js';
+import { atmUnits } from '../business/plaza.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
 import { realTransitData } from '../transit/real-routes.js';
 import { transitStructures } from '../transit/structures.js';
+import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SERVICE_ROW, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
+import { realStreetProps } from './real-props.js';
+import { STATION_PLAN, TREE_PIT, VERGE, alleyGap, edgeSlabs, realZones, siteKeepouts, stationBoxes, streetTrees, subtractAll } from './real-world.js';
+import { realWaterLayout, waterEdge } from '../water/real-layout.js';
 
 export const REAL_SEED = 1704;
 export { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex };
@@ -108,10 +115,10 @@ const fits = (region, side, [lotW, lotD]) => {
   return (vertical ? z1 - z0 : x1 - x0) >= lotW - 1e-6 && (vertical ? x1 - x0 : z1 - z0) >= lotD - 1e-6;
 };
 
-const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5] };
+const LOT = { tower: [64, 76], apartment: [56, 40], garage: [42, 62], strip: [150, 96], supermarket: [100, 110], gas: [50, 45], motel: [60, 45], house: [21, 37.5], lockup: [28, 12], warehouse: [16, 15], flat: [14, 14] };
 
 /** What stands on a block: placements `{ archetype, lot }` chosen per district profile from the block's regions (R7 §3.3). */
-function planBlock(block, district, random, insets) {
+function planBlock(block, district, random, insets, role = null) {
   const [x0, z0, x1, z1] = block.uv, plans = [];
   const width = x1 - x0, depth = z1 - z0;
   const put = (archetype, region, side, key, along = 0.5) => {
@@ -120,6 +127,10 @@ function planBlock(block, district, random, insets) {
     plans.push({ archetype, lot: lotInRegion(region, side, size, insets[side], along) });
     return true;
   };
+  // A row block is laid out by planRow, not by the profile. The service block also holds the Wren Flat shell (R7-6b), on the
+  // north face with its garage door to world -z, the axis the economy's home bay runs along.
+  if (role === 'service' && put('safehouse-garage', [x0, z0, x1, z1], 'N', 'flat', 0.5)) Object.assign(plans.at(-1), { name: 'Wren Flat Garage', options: { label: 'Wren Flat' } });
+  if (role) return plans;
   if (district.id === 'downtown') {
     // Two cells along the long side; a tower where 64 x 76 fits, otherwise a pair of apartment blocks or a parking structure.
     const cells = 2, w = width / cells;
@@ -148,6 +159,12 @@ function planBlock(block, district, random, insets) {
     put(strip ? 'strip-centre-real' : 'supermarket-real', pad, side, strip ? 'strip' : 'supermarket');
     put('gas-station-real', rest, 'N', 'gas', random());
     if (random() < 0.5) put('motel-real', rest, 'S', 'motel', random()); else put('gas-station-real', rest, 'S', 'gas', random());
+    // A lock-up yard on the block's far end, in the band the gas station and the motel leave between them (R7-6: B9's lock-ups).
+    if (block.i % 2 === 0) {
+      const band = [rest[0], z0 + LOT.gas[1], rest[2], z1 - LOT.motel[1]];
+      put('lockup-row-real', band, left ? 'E' : 'W', 'lockup', 0.5);
+      put('garage-warehouse', band, left ? 'W' : 'E', 'warehouse', 0.5);     // R7-6b: B9's warehouse garage, at the yard's other end
+    }
   } else {
     for (const lot of block.lots) {
       const side = lot.front.facing.z < 0 ? 'N' : 'S';
@@ -157,6 +174,97 @@ function planBlock(block, district, random, insets) {
     }
   }
   return plans;
+}
+
+// --- slot requests (R7-6) ---------------------------------------------------------------------------------------------------
+
+/** Which blocks carry the plaza row and the high-street row: the two downtown blocks nearest the arterial crossing. */
+function blockRoles(districts) {
+  const downtown = districts.find(d => d.id === 'downtown');
+  const away = b => Math.hypot(b.centre[0] - downtown.near.x, b.centre[1] - downtown.near.z);
+  const ordered = [...downtown.layout.blocks].sort((a, b) => away(a) - away(b) || (a.id < b.id ? -1 : 1));
+  return new Map([[`downtown.${ordered[0].id}`, 'plaza'], [`downtown.${ordered[1].id}`, 'high-street'], [`downtown.${ordered[2].id}`, 'service']]);
+}
+
+/**
+ * The storefront row a role asks for, as a plan entry. The plaza row stands on the block's south face and looks north over the
+ * plaza paving (C8's shops all face world -z); its economy origins come from where its units are, by unit id. The high-street
+ * row holds the LOT_PLAN shops no real family builds (diner, bank, liquor, pawn, electronics, pizza).
+ */
+function planRow(role, block, insets, plaza) {
+  const [x0, z0, x1, z1] = block.uv;
+  if (role === 'plaza') {
+    const widths = PLAZA.units.map(u => u.width), lines = rowLines(widths);
+    const width = lines.at(-1) - lines[0] + 0.6, depth = PLAZA.depth + PLAZA.canopy + 0.3;
+    const lot = { x: (x0 + x1) / 2, y: CURB, z: z1 - depth / 2 - 1.5, yaw: Math.PI, edge: depth / 2 + insets.S };
+    const t = lotTransform(lot), zf = (PLAZA.depth - PLAZA.canopy) / 2;
+    const locations = {};
+    PLAZA.units.forEach((u, i) => {
+      const [wx, , wz] = t.point([(lines[i] + lines[i + 1]) / 2, 0, zf - ORIGIN_BEHIND_FACE]);
+      locations[u.id] = [wx, CURB, wz];
+    });
+    Object.assign(plaza, { block: block.id, face: block.uv, locations, lines, lot, width, depth, frontZ: lot.z - zf });
+    return { archetype: 'storefront-row', lot, name: 'Wren Plaza Row',
+      options: { units: plazaRowUnits(null, lot, { locations, lines }), depth: PLAZA.depth, canopy: PLAZA.canopy } };
+  }
+  const service = role === 'service', spec = service ? SERVICE_ROW : HIGH_STREET;
+  const units = spec.units, lines = rowLines(units.map(() => spec.unitWidth));
+  const width = lines.at(-1) - lines[0] + 0.6, depth = spec.depth + spec.canopy + 0.3;
+  const side = service ? 'S' : 'N';
+  const placed = lotInRegion([x0, z0, x1, z1], side, [width, depth], insets[side]);
+  if (service) {
+    // The economy's origins for the respray bay and the police station: on the street side of their units, outside the canopy.
+    const t = lotTransform({ x: placed.x, y: CURB, z: placed.z, yaw: placed.yaw }), zf = (spec.depth - spec.canopy) / 2, locations = {};
+    units.forEach((u, i) => {
+      const [wx, , wz] = t.point([(lines[i] + lines[i + 1]) / 2, 0, zf + spec.canopy + spec.out]);
+      locations[u.id] = { position: [wx, CURB, wz], yaw: placed.yaw };
+    });
+    Object.assign(plaza, { service: locations });
+  }
+  return { archetype: 'storefront-row', lot: placed, name: service ? 'Wren Service Row' : 'Ledger High Street',
+    options: { units: units.map((u, i) => ({ id: u.id, type: u.type, name: u.name, accent: u.accent, from: lines[i], to: lines[i + 1] })),
+      depth: spec.depth, canopy: spec.canopy } };
+}
+
+/** The site and business requests, answered. Marks each claimed site `site.request`. */
+function resolveRequests(sites, plaza) {
+  const site = resolveSiteRequests(sites);
+  for (const request of SITE_REQUESTS) {
+    if (!request.role) continue;
+    const placed = sites.find(s => s.site.role === request.role);
+    if (placed) site.resolved[request.id] = placed.id; else site.unresolved.push(request.id);
+  }
+  const owner = Object.fromEntries(Object.entries(site.resolved).map(([request, id]) => [id, request]));
+  for (const s of sites) if (owner[s.id]) s.site.request = owner[s.id];
+  // Requested sites first, so a LOT_PLAN gas station is the one B9's heron-fuel names.
+  const ordered = [...sites].sort((a, b) => (owner[b.id] ? 1 : 0) - (owner[a.id] ? 1 : 0));
+  return { sites: site, businesses: resolveBusinessRequests(ordered), plaza: Boolean(plaza.locations) };
+}
+
+/**
+ * The economy's world (C8, C16): the shop origins by unit id, from the plaza row; the ATM booths, the respray bay, the Wren Flat
+ * car-sales bay and desk and the police station on the plaza's east and west sides. Replaces legacy `economyLocations`.
+ */
+function economyOf(plaza, tileAt, requests, sites) {
+  const [x0, z0, x1, z1] = plaza.face, { locations } = plaza;
+  const cx = (x0 + x1) / 2, front = plaza.frontZ - 8;
+  const atms = [[cx - 26, CURB, front], [cx + 26, CURB, front]];
+  const booths = atmUnits(atms);
+  for (const item of booths.structures) tileAt(item.x, item.z).structures.push(item);
+  // R7-6b: the respray bay and the police station stand in the service row, the home bay in front of the Wren Flat shell.
+  const { service } = plaza, flat = sites.find(s => s.site.archetype === 'safehouse-garage');
+  const replaced = new Set(Object.keys(locations));
+  let respray = [x1 - 22, CURB + 0.01, z0 + 26], station = { position: [x0 + 16, CURB, z0 + 16], yaw: Math.PI };
+  let bay = [x1 - 22, CURB, z0 + 52], desk = [bay[0] + 0.95, CURB, bay[2] - 4.5];
+  if (service) { respray = [service.respray.position[0], CURB + 0.01, service.respray.position[2]]; station = service.station; replaced.add('respray').add('station'); }
+  if (flat) {
+    // The flat's garage door is 3.4 m left of the lot's centre (lot space), facing world -z: the bay is out in front of it.
+    const t = lotTransform(flat.lot), [wx, , wz] = t.point([-3.4, 0, 6.5]);
+    bay = [wx, CURB, wz - 2.6]; desk = [wx + 3.3, CURB, wz - 1.8]; replaced.add('home');
+  }
+  return { unitIds: Object.keys(locations), requests,
+    locations: { ...locations, atms, respray, homeBay: bay, homeDesk: desk, station },
+    atmUnits: booths.units, replaced };
 }
 
 // --- sites to structures ------------------------------------------------------------------------------------------------
@@ -237,7 +345,7 @@ function crosswalks(link, info, out) {
  * `tiles` (192 m, each with `blocks` and `structures`), `laneGraph`, `spawns`, `cityEdge`, and the real extras
  * (`real: true`, `network`, `sites`, `roadSurfaces`, `parkingRuns`, `layout`).
  */
-export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildings = true } = {}) {
+export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildings = true, world = true, water = true } = {}) {
   const { streets, districts } = realStreets({ seed, frame });
   const inside = ({ x, z }) => districts.find(d => x >= d.polygon[0][0] && x <= d.polygon[1][0] && z >= d.polygon[0][1] && z <= d.polygon[2][1])?.id ?? 'arterial';
   const network = buildLaneNetwork({ streets, profiles: STREETS, district: inside, turnSpeed: 5 });
@@ -269,8 +377,19 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
 
   // Blocks: a raised slab per block (face plus sidewalk to the kerb) and the buildings of the plan.
   const sites = [], blocks = [];
+  // R7-7b: the blocks that hold a police station or a rescue depot instead of the district's usual buildings.
+  const stationBlocks = new Map(), stations = [], alleys = [];
+  if (world && buildings) {
+    for (const entry of STATION_PLAN) {
+      const district = districts.find(d => d.id === entry.district);
+      const free = district.layout.blocks.filter(b => ![...stationBlocks.keys()].includes(b));
+      const pick = free.reduce((best, b) => Math.hypot(b.centre[0] - entry.near[0], b.centre[1] - entry.near[1]) < Math.hypot(best.centre[0] - entry.near[0], best.centre[1] - entry.near[1]) ? b : best);
+      stationBlocks.set(pick, entry);
+    }
+  }
   const namer = createNamer(seeded(hashId('r75-names') ^ seed));
   const siteSeed = seed;
+  const roles = blockRoles(districts), plaza = {};
   for (const district of districts) {
     for (const block of district.layout.blocks) {
       const [bx0, bz0, bx1, bz1] = block.uv;
@@ -284,17 +403,38 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
       target.blocks.push(record);
       blocks.push(record);
       if (!buildings) continue;
+      const entry = stationBlocks.get(block);
+      if (entry) {
+        const side = cz > 0 ? 'N' : 'S';
+        const st = stationBoxes(block.uv, side, entry.kind);
+        for (const box of st.boxes) target.structures.push(structureOf(box, box.solid === true, false));
+        record.station = true;
+        stations.push({ id: entry.id, kind: entry.kind, name: st.name, district: district.id, x: cx, z: cz, door: st.door, bay: st.bay, bounds: st.bounds, side, block: record.id,
+          apron: st.apron.rect, road: [st.door[0], st.door[1] + (side === 'N' ? -1 : 1) * (ins[side] + 2.4)], yaw: side === 'N' ? Math.PI / 2 : -Math.PI / 2 });
+        continue;
+      }
       const random = mulberry32(hashParts(seed, 'plan', district.id, block.i, block.j));
-      for (const [index, plan] of planBlock(block, district, random, ins).entries()) {
+      const role = roles.get(record.id) ?? null;
+      const plans = planBlock(block, district, random, ins, role);
+      if (role) plans.push(planRow(role, block, ins, plaza));
+      if (world && district.id === 'midrise') {
+        const gap = alleyGap(slab, plans);
+        if (gap) {
+          record.islandPieces = subtractAll(slab, [gap]);
+          record.alley = { id: `${record.id}.a`, rect: gap };
+          alleys.push(record.alley);
+        }
+      }
+      for (const [index, plan] of plans.entries()) {
         const id = `${block.id}.${index}`;
         const lot = { x: plan.lot.x, y: CURB, z: plan.lot.z, yaw: plan.lot.yaw };
-        const options = { edge: plan.lot.edge, kerb: CURB, ...(plan.archetype === 'house-real' ? { vegetation: false } : {}) };
+        const options = { edge: plan.lot.edge, kerb: CURB, ...(plan.archetype === 'house-real' ? { vegetation: false } : {}), ...plan.options };
         // The kit namer runs out of fixed-size lists (apartment blocks); past that a site is numbered, never unnamed.
-        let name;
-        try { name = namer.name(ALL_ARCHETYPES[plan.archetype]?.naming ?? plan.archetype); }
+        let name = plan.name;
+        if (!name) try { name = namer.name(ALL_ARCHETYPES[plan.archetype]?.naming ?? plan.archetype); }
         catch { name = `${plan.archetype.replace(/-real$/, '')} ${district.id} ${id}`; }
         const site = buildSite({ archetype: plan.archetype, id: `${district.id}:${id}`, lot, seed: siteSeed, name, options });
-        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id };
+        site.site = { id: site.id, district: district.id, archetype: plan.archetype, block: block.id, ...(role && plan.archetype === 'storefront-row' ? { role } : {}) };
         const owner = tileAt(site.lot.x, site.lot.z);
         const facades = site.facade ? kitSite({ ...site, glass: [] }).boxes : null;
         site.boxes.forEach((box, i) => owner.structures.push(structureOf(box, box.solid !== false, box.hidden === true, facades ? facades[i] : undefined)));
@@ -304,6 +444,11 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
       }
     }
   }
+
+  // R7-6: the slot requests, resolved against what was built. B9 sites claim a placed site, LOT_PLAN entries a business slot, and
+  // the economy's shops find their counters by unit id (`city.economy.locations`).
+  const requests = resolveRequests(sites, plaza);
+  const economy = buildings && plaza.locations ? economyOf(plaza, tileAt, requests, sites) : null;
 
   // Arterial medians: a raised island between the two carriageways, cut back at every junction by the stand-off.
   const medians = network.links.filter(l => l.class === 'arterial').flatMap(link => {
@@ -347,6 +492,54 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     }
   }
 
+  // ---- R7-7b: the world on top of the streets (edge slabs, street trees, stations, water, zones). Off for `world: false`.
+  const tileRecord = (owner, kind, extent, extra = {}) => {
+    const key = `${kind}.${owner.id}`;
+    let record = owner.blocks.find(b => b.id === key);
+    if (!record) {
+      record = { x: (extent[0] + extent[2]) / 2, z: (extent[1] + extent[3]) / 2, row: -3, column: -3, district: 'downtown', real: true, id: key,
+        buildings: [], trees: [], props: [], islandPieces: [], extent: [...extent], ...extra };
+      owner.blocks.push(record);
+      blocks.push(record);
+    } else {
+      record.extent = [Math.min(record.extent[0], extent[0]), Math.min(record.extent[1], extent[1]), Math.max(record.extent[2], extent[2]), Math.max(record.extent[3], extent[3])];
+    }
+    return record;
+  };
+  /** A long rectangle as pieces of at most `max` metres, so each lands in the tile that holds it. */
+  const pieces = (rect, max = 64) => {
+    const [x0, z0, x1, z1] = rect, alongX = x1 - x0 >= z1 - z0, len = alongX ? x1 - x0 : z1 - z0, n = Math.max(1, Math.ceil(len / max));
+    return Array.from({ length: n }, (_, i) => alongX ? [x0 + len * i / n, z0, x0 + len * (i + 1) / n, z1] : [x0, z0 + len * i / n, x1, z0 + len * (i + 1) / n]);
+  };
+  const slabRects = blocks.flatMap(b => b.islandPieces ?? []);
+  if (world) {
+    const edgePieces = edgeSlabs({ streets, slabs: blocks.map(b => b.extent), roads: roadSurfaces, alleys: alleys.map(a => a.rect) });
+    for (const rect of edgePieces.flatMap(r => pieces(r))) {
+      const owner = tileAt((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2);
+      tileRecord(owner, 'edge', rect).islandPieces.push(rect);
+      slabRects.push(rect);
+    }
+    // Station aprons: paving over the block's slab in front of and behind the building.
+    for (const st of stations) {
+      const owner = tileAt(st.x, st.z), [x0, z0, x1, z1] = st.apron;
+      owner.blocks.find(b => b.id === st.block).props.push({ x: (x0 + x1) / 2, y: CURB + 0.006, z: (z0 + z1) / 2, width: x1 - x0, height: 0.01, depth: z1 - z0, color: '#5d6063' });
+    }
+    // Street trees and verges, at real spacing, only on slab and clear of lamps, furniture and the sites' low boxes.
+    const slabIndex = new Map();
+    const cell = 64;
+    slabRects.forEach(r => { for (let i = Math.floor(r[0] / cell); i <= Math.floor(r[2] / cell); i++) for (let j = Math.floor(r[1] / cell); j <= Math.floor(r[3] / cell); j++) {
+      const k = `${i},${j}`; (slabIndex.get(k) ?? slabIndex.set(k, []).get(k)).push(r); } });
+    const onSlab = (x, z) => (slabIndex.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []).some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
+    const props = realStreetProps({ network }).props;
+    const { trees, verges, pits } = streetTrees({ network, props, blocked: siteKeepouts(sites), onSlab, seed });
+    for (const tree of trees) tileRecord(tileAt(tree.x, tree.z), 'street', [tree.x - 2, tree.z - 2, tree.x + 2, tree.z + 2]).trees.push(tree);
+    for (const rect of verges.flatMap(r => pieces(r, 48))) {
+      const owner = tileAt((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2);
+      tileRecord(owner, 'street', rect).props.push({ x: (rect[0] + rect[2]) / 2, y: CURB + 0.004, z: (rect[1] + rect[3]) / 2, width: rect[2] - rect[0], height: 0.01, depth: rect[3] - rect[1], color: VERGE });
+    }
+    for (const rect of pits) tileRecord(tileAt(rect[0], rect[1]), 'street', rect).props.push({ x: (rect[0] + rect[2]) / 2, y: CURB + 0.008, z: (rect[1] + rect[3]) / 2, width: rect[2] - rect[0], height: 0.01, depth: rect[3] - rect[1], color: TREE_PIT });
+  }
+
   // Spawns. Walkers start on the sidewalk strips; cars on the lane network; the player on a downtown sidewalk.
   const sidewalkSpawns = [];
   for (const walk of network.sidewalks) {
@@ -371,7 +564,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
   const transitData = realTransitData(laneGraph, network.links);
   for (const item of transitStructures(transitData)) tileAt(item.x, item.z).structures.push({ ...item, y: item.y + CURB });
 
-  const edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
+  let edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
   const tileList = [...tiles.values()].filter(t => t.blocks.length || t.structures.length);
   const city = {
     seed, real: true, expanded: true, profile: 'real',
@@ -385,8 +578,37 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     districtVehicleSpawns: [],
     streets, districts: districts.map(({ layout, ...d }) => ({ ...d, stats: layout.stats })), network, parkingRuns: network.parking,
     sites, buildingSites: sites, roadSurfaces, transitData,
+    requests, economy, plaza: plaza.locations ? plaza : null,
+    ...(economy ? { replacedKiosks: economy.replaced, plazaUnits: { units: economy.atmUnits, replaced: economy.replaced } } : {}),
+    businessLots: buildings ? { lots: [], slots: registrableSlots(sites), requests: requests.businesses } : null,
     bounds: { minX: reachX[0], maxX: reachX[1], minZ: reachZ[0], maxZ: reachZ[1] },
   };
+  if (world) {
+    Object.assign(city, { policeStations: stations, alleys, alleySurfaces: alleys.map(a => a.rect) });
+    // Wanted ranges and the dispatch windows were tuned for 48 m blocks; a real block is ~200 m, so they stretch with it.
+    city.policeScale = 2.2;
+    city.dispatch = { min: 40, max: 190, ideal: 96, roadblock: 118, response: { near: 24, far: 170 } };
+  }
+  if (world && water) {
+    city.water = realWaterLayout(city);
+    city.cityEdge = city.streetEdge = Math.max(edge, Math.ceil(waterEdge(city)));
+    const addStructure = item => {
+      const [wx, wz] = [item.width, item.depth];
+      for (const part of pieces([item.x - wx / 2, item.z - wz / 2, item.x + wx / 2, item.z + wz / 2], 64)) {
+        const owner = tileAt((part[0] + part[2]) / 2, (part[1] + part[3]) / 2);
+        const piece = { ...item, x: (part[0] + part[2]) / 2, z: (part[1] + part[3]) / 2, width: part[2] - part[0], depth: part[3] - part[1] };
+        if (!tiles.has(owner.id)) tiles.set(owner.id, owner);
+        owner.structures.push({ yaw: 0, pitch: 0, solid: false, hidden: false, b9: true, ...piece });
+      }
+    };
+    for (const item of city.water.structures) addStructure(item);
+    city.tiles = city.chunks = [...tiles.values()].filter(t => t.blocks.length || t.structures.length);
+    city.spawns.sidewalks = city.spawns.sidewalks.filter(({ position: [x, , z] }) => !city.water.inHole(x, z, 0.6));
+  }
+  if (world) {
+    const quay = city.water ? city.water.quay : undefined;
+    city.zones = realZones({ districts: city.districts, lake: city.water?.lake, quay, edge: city.cityEdge, alleys });
+  }
   return city;
 }
 

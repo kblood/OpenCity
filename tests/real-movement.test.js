@@ -97,7 +97,8 @@ test('R7-7a: parking has three real sources: kerb strips, lot fields and drivewa
   const by = tag => lots.filter(slot => slot.tags.includes(tag));
   const houses = city.sites.filter(site => site.archetype === 'house-real').length;
   assert.equal(by('driveway').length, houses, 'one driveway slot per house');
-  assert.ok(by('garage').length >= 90, 'garage stalls');
+  const garageCars = city.sites.filter(site => site.archetype === 'parking-garage-real').reduce((n, site) => n + (site.slots ?? []).filter(slot => slot.kind === 'car').length, 0);
+  assert.ok(garageCars > 0 && by('garage').length === garageCars, 'one garage stall per car slot the garage site lists');
   assert.ok(by('lot').length > 300, 'lot fields');
   assert.equal(new Set([...kerb, ...lots].map(slot => slot.id)).size, kerb.length + lots.length, 'slot ids are unique');
   assert.ok(lots.every(slot => slot.size.length === 2 && Number.isFinite(slot.yaw) && slot.position.every(Number.isFinite)));

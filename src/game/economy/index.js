@@ -114,9 +114,11 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const stationSign = new THREE.Vector3(...locations.station.position).add(new THREE.Vector3(1, 1.65, 0));
   buildStorefronts({ box: fixedBox, sign, locations, replaced: city.replacedKiosks,
     homeShell: Boolean(city.buildingSites?.some(site => site.id === 'wren-garage')) });
-  sign('POLICE STATION', stationSign, 2.7, 0.45);
-  fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
-  fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
+  if (!city.replacedKiosks?.has('station')) {      // R7-6b: the real city's police station is a unit of the service row
+    sign('POLICE STATION', stationSign, 2.7, 0.45);
+    fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
+  }
+  if (!city.replacedKiosks?.has('respray')) fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
   fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);

@@ -153,6 +153,9 @@ function instanced(geometry, material, items, name, { level = false, rects = nul
  * enter (an upstairs flat, an office floor) are drawn opaque with an interior-mapped room behind the glass, one extra
  * draw per site; see-through glass stays for modelled interiors.
  */
+/** The sign atlas width: legacy's few dozen faces fit 2048; the real city's 257 distinct faces need 4096 (about 41 px/m) (see R7-6b). */
+export const signAtlasWidth = signs => (signs.length > 200 ? 4096 : 2048);
+
 export function createBuildingsView({ parent, sites, tier = 'MEDIUM', facades = null }) {
   const root = new THREE.Group();
   root.name = 'B9 buildings';
@@ -175,7 +178,8 @@ export function createBuildingsView({ parent, sites, tier = 'MEDIUM', facades = 
   // 96 px/m (B9-2), and a 1024-wide shelf clamped the longest names (squeezed lettering). If the city outgrows it, the
   // kit lowers the density rather than leaving a panel blank.
   const allSigns = sites.flatMap(site => site.signs);
-  const atlas = layoutAtlas(allSigns, { width: 2048, maxHeight: 1024 });
+  // R7-6b: the real city has 177 distinct faces; at 2048 wide 75 of them were left out and drew black boards. 4096 x 1024 fits all.
+  const atlas = layoutAtlas(allSigns, { width: signAtlasWidth(allSigns), maxHeight: 1024 });
   if (atlas.pixelsPerMetre < 96) console.warn(`[buildings] sign atlas full: ${atlas.pixelsPerMetre.toFixed(0)} px/m, ${atlas.overflow.length} faces left out`);
   const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(atlas.width, atlas.height)
     : Object.assign(document.createElement('canvas'), { width: atlas.width, height: atlas.height });

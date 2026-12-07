@@ -35,6 +35,17 @@ export function createVisibility(camera) {
   };
 }
 
+/** The road point in front of the station nearest to `at` (within 520 m), for a real city's police dispatch. */
+function nearestStation(stations, at) {
+  let best = null, bestDistance = 520;
+  for (const station of stations ?? []) {
+    if (station.kind !== 'police') continue;
+    const d = Math.hypot(station.x - at.x, station.z - at.z);
+    if (d < bestDistance) { best = { x: station.road[0], z: station.road[1] }; bestDistance = d; }
+  }
+  return best;
+}
+
 export async function createCityLife({ city, scene, renderer, vehicles, combat, physics, host, scheduler, assetsURL, signal, visibleAt, test, onRoute,
   telemetry, requestShadow }) {
   const view = await createLifeView({ scene, renderer, vehicles, city, assetsURL, signal });
@@ -49,6 +60,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
   const traffic = createTrafficSystem({
     graph: city.laneGraph, parallelSpacing: 2.65, groupedJunctions: Boolean(city.real), classWeights: city.real ? REAL_TRAFFIC_WEIGHTS : undefined, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute, telemetry,
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
+    // R7-7b: a real city stretches the dispatch windows and sends police from its nearest station (undefined for the legacy city).
+    dispatch: city.dispatch && { ...city.dispatch, station: at => nearestStation(city.policeStations, at) },
     adapter: {
       idAvailable: vehicles.trafficIdAvailable,
       profile: trafficProfile,
@@ -86,7 +99,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       },
     },
   });
-  const wanted = createWantedSystem({ emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
+  const wanted = createWantedSystem({ rangeScale: city.policeScale ?? 1, emit: host.emit, onReport(witness, until) { pedestrians.report(witness.id, until); } });
   const units = new Map(), blockers = new Map(), policeBodies = new Map();
   const response = createPoliceResponse({ scene, city, traffic, scheduler, vehicles, physics, wanted, emit: host.emit, requestShadow });
   const { roadblocks } = response;
