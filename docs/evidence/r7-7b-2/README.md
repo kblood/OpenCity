@@ -27,5 +27,5 @@ HIGH p95 is 33 ms for all three variants, so trees and lights are not the cause.
 - Impostors are one size per species; at MEDIUM and LOW the 45-80 m hand-off band can look sparse (fewer leaves than the near mesh).
 - Oak and conifer only; porting the tree system into the GameSystems vegetation kit is a follow-up.
 - `keepCameraClear` has no unit test. Canopies are not swept by the camera (crowns start above 3 m).
-- Not every one of the 112 shots was inspected one by one: about 30 across all four tiers were viewed; fps for all is in `player.json`.
+- Not every one of the 112 shots was inspected one by one: about 15 spanning all four tiers were viewed; fps for all is in `player.json`.
 - The farm runner hangs after its report, so jobs ran with `--local`.
