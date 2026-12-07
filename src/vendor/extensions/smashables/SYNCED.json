@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/smashables",
+  "gameSystemsCommit": "e9f6191f6ed38a2341372b5ba6df8f53b5ff2e58",
+  "extensionCommit": "c3e4b715a93d282722063ed157777b0bb562f806",
+  "files": {
+    "index.js": "8348cf0029aff99416f4a8e2ca23a5b5f5184c5b818952ad52ee31601b4ce436"
+  }
+}
