@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "db962409b6aaf138ab30c3b0139536d4f4b72c4a"
+      "commit": "b13ba2edf2671f32195d71b0ba246f5bd5ec4bf2"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,15 +263,17 @@
       }
     },
     "vehicle-render": {
-      "commit": "07152eba6c80f61be3de678b58f40627de7da4ae",
+      "commit": "b13ba2edf2671f32195d71b0ba246f5bd5ec4bf2",
       "files": {
         "batches.js": "d2585125fa1d53e416e20367dea78749b2b3b4cdf48e4053b73408a677ddb92c",
+        "bus-fleet.js": "7a4555e7d3f678020685b45ff427962a38cfe7ead89811c1b7981b356afd7ce2",
+        "city-bus.js": "263d20a6d9ac411eabb02c82b0e5ca9d31b6345b93c346a36d328d987e0ce975",
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "3e0643457155fe298060da07ae2997b9cf6da8fa51a20afa339214d5d4ee3784",
         "glass.js": "fd90aa710609f981be43540e6011f167917570bd2a717516363dc9f7d540a715",
         "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
-        "index.js": "a901e2e34ebb8b0113dbb247553725694d60d7ed160985a406338d2b3cc7d43e",
+        "index.js": "70a60928ae7f028e40bb37eb6353482a85561c55c1743f418ad27be4ccfe5bc0",
         "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
         "renderer.js": "968bdf4f9d806d619adc208902ab1369f7853df1ac1d8e38ed4f4a2094cb0545",
