@@ -2,6 +2,7 @@
 // tiers. Everything the transit layer draws goes through createVehicleVisual(kind, line, tier), so a real model (V-lane's heavy
 // bus, rail vehicles) replaces this file's meshes without touching the runtime: honour { root, set(pose, state), dispose() }.
 import * as THREE from 'three';
+import { skipHidden } from '../../vendor/extensions/lod/matrix-cache.js';
 
 const materials = new Map();
 const material = (color, options = {}) => {
@@ -190,6 +191,8 @@ export function createVehicleVisual(kind, line, tier, models) {
 export function createTransitVisuals({ scene, tier = 'MEDIUM', models }) {
   const root = new THREE.Group();
   root.name = 'Transit';
+  // L1-perf2: the hidden cabins and shells (what a rider does not see) are not walked by the scene update until shown.
+  skipHidden(root);
   scene.add(root);
   const live = new Map();
   let quality = tier;

@@ -4,6 +4,7 @@ import { poseSeated } from '../vehicles/seated-pose.js';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { createNPCAnimator, measureCharacter } from '../../vendor/extensions/avatar/index.js';
 import { markRig } from '../../vendor/extensions/lod/matrix-cache.js';
+import { hideBones } from '../../vendor/extensions/lod/hide-bones.js';
 import { fkPositions } from '../../vendor/extensions/humanoid/index.js';
 import { createPerceptionState, hear, PERCEPTION_DEFAULTS } from '../../vendor/extensions/ai/perception.js';
 import { MOVE_DEFAULTS, pushToward } from '../../vendor/extensions/ai/steering.js';
@@ -135,6 +136,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     const rig = measureCharacter(character, { skin: false });
     character.root.visible = false;
     markRig(character.root); // held while its pose stands still (animation LOD, a person waiting)
+    hideBones(character.root); // the render pass skips the bones (the hat's chain stays)
     return { character, castIndex, cast, wardrobe, cap: wardrobe?.hat ?? null, rig, animator: createNPCAnimator(rig, { id }),
       holder: null };
   };
