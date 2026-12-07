@@ -8,7 +8,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { bakeOctahedral, createOctahedralImpostors, PART } from '../../vendor/extensions/impostors/index.js';
 
 const CURB = 0.16;
-const CELL = 128;
+const CELL = 40;
 /** The models are 15.9 m tall; `cut` is the height (model metres) below which foliage and side branches are removed. */
 export const TREE_MODELS = Object.freeze({
   oak: { file: 'oak-lod1.glb', height: 15.87, cut: 5.9 },
@@ -16,10 +16,10 @@ export const TREE_MODELS = Object.freeze({
 });
 /** Per tier: how far real meshes are drawn (the rest of the draw distance is impostors), shadows, impostor atlas. */
 export const TREE_TIERS = Object.freeze({
-  HIGH: { near: 78, shadows: true, atlas: { sprites: 12, spriteSize: 64 } },
-  MEDIUM: { near: 56, shadows: true, atlas: { sprites: 10, spriteSize: 56 } },
-  LOW: { near: 38, shadows: false, atlas: { sprites: 8, spriteSize: 48 } },
-  MINIMAL: { near: 26, shadows: false, atlas: { sprites: 8, spriteSize: 40 } },
+  HIGH: { near: 64, shadows: true, atlas: { sprites: 12, spriteSize: 64 } },
+  MEDIUM: { near: 44, shadows: true, atlas: { sprites: 10, spriteSize: 56 } },
+  LOW: { near: 28, shadows: false, atlas: { sprites: 8, spriteSize: 48 } },
+  MINIMAL: { near: 14, shadows: false, atlas: { sprites: 8, spriteSize: 40 } },
 });
 const NIGHT_LIFT = 0.16;
 
