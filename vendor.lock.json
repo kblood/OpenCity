@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "b13ba2edf2671f32195d71b0ba246f5bd5ec4bf2"
+      "commit": "e9f6191f6ed38a2341372b5ba6df8f53b5ff2e58"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,20 +263,20 @@
       }
     },
     "vehicle-render": {
-      "commit": "b13ba2edf2671f32195d71b0ba246f5bd5ec4bf2",
+      "commit": "e9f6191f6ed38a2341372b5ba6df8f53b5ff2e58",
       "files": {
-        "batches.js": "d2585125fa1d53e416e20367dea78749b2b3b4cdf48e4053b73408a677ddb92c",
+        "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
         "bus-fleet.js": "7a4555e7d3f678020685b45ff427962a38cfe7ead89811c1b7981b356afd7ce2",
         "city-bus.js": "263d20a6d9ac411eabb02c82b0e5ca9d31b6345b93c346a36d328d987e0ce975",
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
-        "flags.js": "3e0643457155fe298060da07ae2997b9cf6da8fa51a20afa339214d5d4ee3784",
-        "glass.js": "fd90aa710609f981be43540e6011f167917570bd2a717516363dc9f7d540a715",
+        "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
+        "glass.js": "11a2b78c4fbb16e9650e8217cfbb604a11e17d275f025099a40a21bb4daccc11",
         "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
         "index.js": "70a60928ae7f028e40bb37eb6353482a85561c55c1743f418ad27be4ccfe5bc0",
         "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
-        "renderer.js": "968bdf4f9d806d619adc208902ab1369f7853df1ac1d8e38ed4f4a2094cb0545",
+        "renderer.js": "f76a6397de17e5a6bd0d6e5b37065aaf86c3b4599a57d97f08d29bb26ff54779",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
@@ -590,13 +590,13 @@
       }
     },
     "impostors": {
-      "commit": "07152eba6c80f61be3de678b58f40627de7da4ae",
+      "commit": "e1d4e3e00737b8f0b395546219753d0909673753",
       "files": {
         "LICENSE-NOTES.md": "9744783dfa1df411db388f09a0102ab3da8d4e767a5ff916a7a7726f41e58099",
         "LICENSE-three-ez.txt": "f2303e10ee489543167d52eaa99937e239659e24638d40e3feca2ab96107d590",
-        "capture.js": "8c274896ff1e4dcffb08f25f4543e33786e36e51d44863dc6736b5584038bbc5",
+        "capture.js": "eda1a603a114f79520bcfa835408485eb87326cf5ae96bc56b41c563c0db2295",
         "index.js": "a2c34155926276addee1baf1748af4d119e3e0d5a3e44466d9af0207a9489f2b",
-        "octahedral.js": "2be32b0c0af25dcfc03aec921d4584530901b65840ecbe7b087afd3ba78c9522",
+        "octahedral.js": "469c3c027e996408d0f43ff3b25ae9a1a46248ab6b7465ad2361892aba56d633",
         "yaw-ring.js": "d9f87e4233c4cf9601bc3caadd6e3ab430b31482488eea3a085991923d2a25e9"
       }
     },

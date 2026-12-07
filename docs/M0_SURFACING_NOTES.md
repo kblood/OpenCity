@@ -201,6 +201,17 @@ near traffic car and the player's car. The P1 sedan's actual counts are in brack
   tread and sidewall in a normal map, and the lamp internals' fine detail baked.
 - If the player's car needs more detail, a separate hero LOD0 up to the class's 160k is an option. Traffic would keep
   this one.
+- **L1 (perf round, 2026-12-07): agreed, 100k / 45k / 8k.** Do not go higher, and lowering them would not bring HIGH or MEDIUM
+  back on target. With the shipped `lodDetail` balanced ranges, a car is at LOD0 within 7 m on HIGH and 5 m on MEDIUM, which
+  in practice means the player's own car and at most one neighbour. LOD1 runs to 22 / 16 m, the merged LOD2 (≤ 8k, one draw
+  per car) to 48 / 36 m, and the impostor beyond that. On the walk bench with typical traffic (≈ 24 live car models on
+  MEDIUM), the whole frame is 0.50 M triangles on HIGH and 0.40 M on MEDIUM, with the GPU at 10–14 / 8–10 ms of a
+  24–33 / 18–25 ms frame. The frame is CPU-bound: draw submission, the scene-graph walk and the people rigs. With the old
+  long ranges (`lodDetail=full`, 2.0 M / 1.1 M triangles) the GPU goes up to 18 / 14 ms. So 100k at LOD0 only costs
+  where the long ranges are used, and 240k was what halved the frame with several cars at LOD0 within 18 m. What helps
+  the frame more than lower totals: few primitives per material at LOD1 (each primitive is one draw per car), few
+  lamp-lens primitives, and opaque LOD2 parts in as few materials as possible, so that the merge yields a single draw.
+  M0 bodies are not in the game yet, so these figures are from the current car set (18–80k triangles each).
 
 ## Gate status
 

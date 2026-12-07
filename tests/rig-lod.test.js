@@ -25,10 +25,13 @@ test('a rig swaps to index-only levels of the same skinned geometry and back', a
   const mesh = new THREE.SkinnedMesh(geometry, new THREE.MeshStandardMaterial());
   mesh.add(bone);
   mesh.bind(new THREE.Skeleton([bone]));
-  const root = new THREE.Group().add(mesh);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.02), new THREE.MeshStandardMaterial());
+  teeth.name = 'Teeth';
+  const root = new THREE.Group().add(mesh, teeth);
   const lods = createRigLODs({ budget: 1 });
   lods.begin();
   assert.ok(lods.set(root, 2));
+  assert.equal(teeth.visible, false, 'mouth parts are LOD 0 only');
   assert.notEqual(mesh.geometry, geometry);
   assert.equal(mesh.geometry.attributes.skinWeight, geometry.attributes.skinWeight, 'skin weights are shared, not copied');
   assert.equal(mesh.geometry.attributes.position, geometry.attributes.position);
@@ -36,6 +39,7 @@ test('a rig swaps to index-only levels of the same skinned geometry and back', a
   assert.equal(mesh.skeleton.bones[0], bone);
   assert.ok(lods.set(root, 0));
   assert.equal(mesh.geometry, geometry);
+  assert.equal(teeth.visible, true);
 });
 
 test('a rig level carries its morphs applied (no second morph texture), at the weights the rig had', async () => {
