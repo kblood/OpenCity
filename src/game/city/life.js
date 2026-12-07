@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { REAL_TRAFFIC_WEIGHTS } from './scale.js';
 import { createRng } from '../../vendor/extensions/ai/math.js';
 import { TRAFFIC_QUALITY, CARJACK_SPEED, createTrafficSystem, signalOffset, signalPhase } from '../../systems/traffic/index.js';
 import { projectArc, sampleArc } from '../../systems/traffic/graph.js';
@@ -57,7 +58,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
   // A car that is about to get a body of its own drops its proxy collider first (the two would overlap).
   const release = car => { if (car.proxy) { trafficProxies.remove(car.id); car.proxy = false; } };
   const traffic = createTrafficSystem({
-    graph: city.laneGraph, parallelSpacing: 2.65, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute, telemetry,
+    graph: city.laneGraph, parallelSpacing: 2.65, groupedJunctions: Boolean(city.real), classWeights: city.real ? REAL_TRAFFIC_WEIGHTS : undefined, scheduler, random: createRng(city.seed + 1992).next, emit: host.emit, onRoute, telemetry,
     laneOffsets: lane => vehicles.curbLanes.has(lane.id) ? [-1.25] : undefined,
     // R7-7b: a real city stretches the dispatch windows and sends police from its nearest station (undefined for the legacy city).
     dispatch: city.dispatch && { ...city.dispatch, station: at => nearestStation(city.policeStations, at) },
@@ -482,8 +483,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       // Start on a vehicle green with time to observe the pedestrian waiting.
       for (let delay = 3; delay <= 40; delay++) {
         const signal = signals.find(item => traffic.phase(item.id).green &&
-          !signalPhase(time + delay - 1, signalOffset(item)).pedestrian &&
-          signalPhase(time + delay, signalOffset(item)).pedestrian);
+          !signalPhase(time + delay - 1, signalOffset(item, traffic.planOf(item)), traffic.planOf(item)).pedestrian &&
+          signalPhase(time + delay, signalOffset(item, traffic.planOf(item)), traffic.planOf(item)).pedestrian);
         if (signal) return signal.id;
       }
       return signals[0]?.id;
@@ -793,10 +794,10 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const intersection = edge?.intersection ? traffic.network.intersections.get(edge.intersection) : null;
         let sinceGreen = null, green = null;
         if (intersection?.mode === 'signal') {
-          const offset = signalOffset(intersection);
-          green = signalPhase(time, offset).green;
+          const plan = traffic.planOf(intersection), offset = signalOffset(intersection, plan);
+          green = signalPhase(time, offset, plan).green;
           for (let back = 0; back <= 60; back += 0.1) {
-            if (signalPhase(time - back, offset).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
+            if (signalPhase(time - back, offset, plan).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
           }
         }
         out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',

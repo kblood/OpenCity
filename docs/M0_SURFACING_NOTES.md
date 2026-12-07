@@ -163,6 +163,45 @@ UV1: one atlas per LOD, charts split at the panel gaps, one texel density, packe
 M1-E's contract is overlap under 2 %, density CV at most .35 and coverage at least 30 %. M1-E confirmed an earlier
 export (9780d4e) with their own `analyseUV1` and the crash classes unchanged.
 
+### Triangle budget (proposed; to agree with L1)
+
+At iter16 LOD0 came to 240k triangles, against the car class's 160k (GameSystems `extensions/vehicle-spec/data/classes.json`,
+`fidelity`). Several such cars at LOD0 within 18 m halved the frame rate on HIGH and MEDIUM. Over half of it was
+in two places: the wheels (70k; each rim 8.8k, each tyre 6.7k) and the lamp internals (59k). The painted panels were
+52k.
+
+Proposed budget, now in carkit `export.py` (`LOD_BUDGET`, `GROUP_BUDGET`, `LAMP_SHARE`) at GameSystems e30defa.
+LOD1 and LOD2 are the class's numbers. LOD0 is 100k rather than the class's 160k, because the same file is both the
+near traffic car and the player's car. The P1 sedan's actual counts are in brackets.
+
+| Group | LOD0 | LOD1 | LOD2 |
+|---|---|---|---|
+| **Total** | **≤ 100,000 (99,074)** | **≤ 45,000 (44,550)** | **≤ 8,000 (7,977)** |
+| Painted panels | kept whole (51.8k) | what is left (18.1k) | what is left (2.6k) |
+| Glass | kept whole (4.0k) | what is left (1.5k) | what is left (0.4k) |
+| Lamps | ≤ 10.5% (10.6k) | ≤ 18% (8.2k) | ≤ 25% (2.2k) |
+| Wheels, tyres, brakes (four corners) | ≤ 17k (15.8k) | ≤ 6k (6.0k) | ≤ 1.6k (1.6k) |
+| Cabin, inner panels, underbody | ≤ 5.5k (6.7k, at its floors) | ≤ 3k (3.1k) | dropped |
+| Trim (grille mesh, sill, mirrors, wipers, plates) | ≤ 10.5k (10.3k) | ≤ 6k (7.6k, at its floors) | ≤ 1.2k (1.2k) |
+
+- LOD0 keeps the silhouette, the panel gaps and the highlights in geometry. The painted panels and glass are never
+  decimated and keep their exact custom normals.
+- Every other group is decimated to its cap, by weight within the group. Each part keeps a floor of 300 triangles
+  (cabin parts 150 at LOD0 and 60 beyond; 60 for everything at LOD2). When the floors leave the LOD over its total,
+  the capped groups give a little more.
+- The wheels are built at a lower resolution for the runtime LODs, with every revolve even, so the rim lip and the
+  tyre stay round. Decimated down to the old 13k cap, they were 16-sided.
+- Bar arrays (the grille lattice, the intake crate) are never decimated, because a collapse shattered the lattice into
+  shards. They come down by the bar step they are built at.
+- The export prints the result per group (`TRIS LOD<n>`). `CARKIT_TRIS=1` also lists the heaviest parts before and
+  after the pass.
+- Checked with `scripts/carkit_glb_ab.py`, which makes A/B Cycles renders of two GLBs. At 3/4 distance the 99k LOD0
+  can't be told from the 240k one. At a 2 m close-up, the rim lip shows slight facets.
+- Further savings belong to the shading side (M1-E): the grille lattice as a texture with a normal map, the tyre
+  tread and sidewall in a normal map, and the lamp internals' fine detail baked.
+- If the player's car needs more detail, a separate hero LOD0 up to the class's 160k is an option. Traffic would keep
+  this one.
+
 ## Gate status
 
 | Gate | State |
