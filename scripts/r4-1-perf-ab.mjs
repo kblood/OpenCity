@@ -2,7 +2,10 @@
 // one machine, interleaved per tier, so the pair is comparable. Views: the tower roof / garage roof looking over the city
 // (the far field's worst case: the whole skyline in frame) and driving down a street with W held (R4's drive p95 budget).
 //
-//   node scripts/gpu-run.mjs --lane=r4-1 -- node scripts/r4-1-perf-ab.mjs --label ab1 [--dist test-results/r4-1/dist-ab1]
+//   node scripts/gpu-run.mjs --lane=r4-1 -- node scripts/r4-1-perf-ab.mjs --label ab1 [--uncapped] [--dist test-results/r4-1/dist-ab1]
+//
+// --uncapped (vsync and the frame-rate limit off) for GPU timings: at the 60 fps cap the GPU clocks down and a sub-ms
+// difference drowns in clock noise (R7-4's finding).
 //
 // Writes test-results/r4-1/perf/<label>.json and prints one row per run.
 import { existsSync } from 'node:fs';
@@ -22,19 +25,19 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   label: { type: 'string', default: 'ab' }, tiers: { type: 'string', default: 'high,medium,low,minimal' }, worlds: { type: 'string', default: 'real,legacy' },
   views: { type: 'string', default: 'high,drive' }, seconds: { type: 'string', default: '6' }, dist: { type: 'string' }, port: { type: 'string', default: '5771' },
-  hour: { type: 'string', default: '14' }, repeats: { type: 'string', default: '1' },
+  hour: { type: 'string', default: '14' }, repeats: { type: 'string', default: '1' }, uncapped: { type: 'boolean' },
 } }).values;
 const dist = resolve(root, options.dist ?? `test-results/r4-1/dist-${options.label}`);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
 const HIGH = { legacy: { position: [69, 10.2, -72], yaw: -2.4 }, real: { position: [490.1, 107.7, 60.2], yaw: -2.2 } };
 const release = await acquireBuildLock(root);
-const out = { label: options.label, hour: options.hour, runs: [] };
+const out = { label: options.label, hour: options.hour, uncapped: Boolean(options.uncapped), runs: [] };
 let server, browser, failed = false;
 try {
   if (!options.dist) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 180_000,
-    defaultViewport: { width: 1920, height: 1080 }, args: chromeArgs({ extra: ['--use-angle=d3d11'] }) });
+    defaultViewport: { width: 1920, height: 1080 }, args: chromeArgs({ uncapped: Boolean(options.uncapped), extra: ['--use-angle=d3d11'] }) });
   for (let repeat = 0; repeat < Number(options.repeats); repeat++) {
     for (const world of options.worlds.split(',')) {
       for (const tier of options.tiers.toUpperCase().split(',')) {
