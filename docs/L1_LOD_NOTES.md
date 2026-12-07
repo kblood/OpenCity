@@ -135,6 +135,96 @@ Boot: the first frame comes 4-11 s later on HIGH and MEDIUM, 0-4 s on LOW and MI
 CPU cap): more first-frame update (more cars and people placed) and a longer first render (more meshes uploaded). The 8 extra spare
 rigs now load after the city opens instead of before.
 
+## Perf round (L1-perf, 2026-12-07)
+
+Target: every tier no more than 15 % below 63b5ca2 in renders/s, the after-look kept, the first frame within 2 s of
+the baseline, and the C8 / W2 / C16 / B10 / B9 smokes green.
+
+**What changed**
+- GameSystems vehicle-render (219a7fa, eff9413):
+  - One BatchedMesh multi-draw per material look across car models and levels (`multiDraw`).
+  - A merged far LOD2: each car's opaque parts are one simplified geometry of ≤ 8k triangles and one draw.
+  - Pool clone, impostor and glass-tint fixes.
+  - The settle of parked batched cars, which stops their matrix walk.
+- `lodDetail` per tier, `full | balanced`, defaulting to `balanced`. Balanced sets:
+  - car ranges, LOD0 / LOD1 / LOD2: HIGH 7 / 22 / 48 m, MEDIUM 5 / 16 / 36 m, LOW 3.5 / 11 / 24 m (the impostor beyond);
+  - the facade ranges back at the pre-L1 values;
+  - people: 40 / 24 / 12, rig 18 / 13 / 10 m, no spare rigs.
+
+  `?lodDetail=full` brings the round-1 ranges back.
+- Rig LOD hides the mouth and lash meshes past level 0.
+
+**Boot**
+- The R7-4b facade program is one link of 9–16 s on this PC's D3D11. Every start-up compile of the whole scene waited for
+  it: the water prewarm, then the city tiles with the far field. That is why the smokes' `ready()` (third frame within
+  16 s) timed out.
+- Now the meshes that draw facades get a plain stand-in of their material before the warm-ups. The facade program links
+  after the first frames, and the facades swap in once it is ready (`activation.deferFacadePrograms`).
+- The entry button already waits for this through `waitForActivation`, so a player never sees the stand-ins.
+- `?facadeLink=early|late|off` is for boot A/B runs.
+- Boot time to `ready()` on DESKTOP-4CE4B1R, measured back to back with `scripts/l1-boot-time.mjs` (median of 2–3 runs):
+
+  | Build | ready() |
+  |---|---|
+  | 63b5ca2 | 17.0 s |
+  | this round (`late`, the default) | 17.4 s (water prewarm 5 s, city tiles 3 s) |
+  | `facadeLink=off` | 22.2 s (water prewarm 13–15 s) |
+  | `farField=off` | 16.0 s |
+
+  The far field from master costs about 1.4 s.
+- The 16 s `ready()` of the smokes is tight even for the baseline on this PC under the farm cap (16.5–19 s over the day).
+  The gates therefore ran on the farm's RTX 5090, as the smokes normally do.
+
+**Player's car (fixed)**
+- The kit's settle froze the root matrix of any batched car that was moving. The driven car kept being drawn where it
+  had last been walked, so the chase camera showed the driver sitting on the road (R7-7a-2 shots, on every tier).
+- GameSystems eff9413 settles a car only while its pose is unchanged.
+- `scripts/l1-player-car-smoke.mjs` checks this on every tier with real keys. It drives above 35 km/h and asserts that
+  the car is at mesh level 0, is in the drawn scene, and is drawn within 1.5 m of where it is. It takes a chase-camera shot
+  per tier.
+
+**Bench**
+- Uncapped walk, 30 s, renders, DESKTOP-4CE4B1R (RTX 3080 Ti, D3D11, farm 50 % CPU cap).
+- Two sessions on one afternoon on a shared PC. Runs of the same build differ by up to ±25 %, so each figure is the
+  mean of the runs listed.
+
+| Build | HIGH | MEDIUM | LOW |
+|---|---|---|---|
+| 63b5ca2 (baseline, 2 runs) | 1449 (48 r/s) | 2403 (80 r/s) | 4250 (142 r/s) |
+| target (−15 %) | 1232 | 2043 | 3613 |
+| this round, balanced (4 runs: bal7 ×2, bal8 ×2) | 1054 (−27 %) | 1349 (−44 %) | 2579 (−39 %) |
+| this round, `lodDetail=full` (round-1 look) | 685 (−53 %) | 885 (−63 %) | 1836 (−57 %) |
+
+- **The target is not met** on any tier.
+- Balanced roughly halves the gap from round 1, whose ratios were 0.47 / 0.42 / 0.46 against 0.73 / 0.56 / 0.61 now.
+- Mean frame callback: 63b5ca2 19 / 12 / 6 ms; balanced 25–29 / 18–28 / 10–12 ms.
+- The GPU stays at 9–14 ms on HIGH. Triangles: 0.5–0.7 M against 0.5 M.
+
+Where the rest goes, from uncapped CPU profiles and ablations (`scripts/l1-perf-probe.mjs --ablate`, `--graphcost`):
+- The render call costs +6.3 ms a frame on MEDIUM: projectObject +1.9, updateMatrixWorld +1.5, setProgram +1.8, and the
+  animation update +1.2.
+- Cars: 24 live car models are walked each frame against 6. Before L1 a parked car past ≈ 12 m was a box.
+- People: the eight nearest people get real rigs (103 skinned meshes against 52). Before L1 they were primitive figures.
+- Rig LOD builds and morph uploads cause 2–3 s of stalls per 30 s.
+- A bare city (ambient, parking and animals off) is within 7 % of the baseline, so the gap is the real cars and people.
+
+Things tried and dropped:
+- A per-frame rig cap: −25 % on MEDIUM, because the rig swaps cost more than they saved.
+
+Getting back to −15 % needs fewer live car and rig scene graphs, not fewer triangles. Options:
+- draw parked cars past LOD1 straight from the batches with no per-car Object3D;
+- a pooled rig set that does not rebuild on swap;
+- skinning the far rigs on the GPU in one batched draw.
+
+**Look**
+- The blind review compared balanced against full (the round-1 look) on unlabelled A/B sheets with the round-1 rubric.
+  The reviewer found no difference a player would notice on any tier. The player frames matched almost pixel for pixel,
+  and in every drive frame the player's car was drawn.
+- Defects the reviewer found in both rows:
+  - people drop out before the cars (50 m MINIMAL, 100–150 m elsewhere);
+  - at 50 m on MINIMAL the car looks doubled during the impostor cross-fade;
+  - a pale band crosses the road at 250–400 m on MINIMAL (the far field).
+
 ## Evidence
 
 - Contact sheets: `docs/evidence/l1/` (`sweep-<tier>.png`: car and person at 25 / 50 / 100 / 150 / 250 / 400 m, before and

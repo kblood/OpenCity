@@ -42,6 +42,23 @@ async function start(tier) {
   await page.evaluate(() => window.__opencity.waitForActivation?.());
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
+  // As B11: let the warm-up settle (physics catches up at most 6 steps a frame, so a slow start runs the game slow).
+  const t0 = Date.now();
+  while (Date.now() - t0 < 30_000) {
+    const a = await page.evaluate(() => window.__opencity.getFrameCount());
+    await delay(1000);
+    if (await page.evaluate(() => window.__opencity.getFrameCount()) - a >= 24) break;
+  }
+}
+
+const state = car => page.evaluate(car => {
+  const c = window.__opencityTest.car(car), p = window.__opencityTest.player();
+  return { kmh: +(Math.hypot(c.linear[0], c.linear[2]) * 3.6).toFixed(1), transfer: p.transfer?.kind ?? null, driving: p.car,
+    grounded: window.__opencity.player.getPose().grounded };
+}, car);
+// Waits for `fn`, and on a timeout says where the car and the player were.
+async function until(label, car, fn, timeout) {
+  try { await wait(fn, timeout, car); } catch (error) { throw new Error(`${label}: ${error.message} (${JSON.stringify(await state(car))})`); }
 }
 
 // What the car's model looked like at the last drawn frame (read between frames: the state is the one that frame drew).
@@ -71,12 +88,16 @@ try {
         });
         assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
       }
-      const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: 'highway' }));
-      await wait(() => window.__opencity.player.getPose().grounded);
+      // The highway straight where the city has one (room for 60+ km/h), else the perf-drive lane.
+      const { car } = await page.evaluate(async () => {
+        try { return await window.__opencityTest.run('vehicle', { road: 'highway' }); } catch { return window.__opencityTest.run('vehicle', { road: true }); }
+      });
+      await until('grounded', car, () => window.__opencity.player.getPose().grounded, 15000);
       await page.keyboard.press('f');
-      await wait(car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 15000, car);
+      await until('seated', car, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 20000);
+      await delay(500);
       await page.keyboard.down('w');
-      await wait(car => { const l = window.__opencityTest.car(car).linear; return Math.hypot(l[0], l[2]) > 9.7; }, 25000, car);
+      await until('35 km/h', car, car => { const l = window.__opencityTest.car(car).linear; return Math.hypot(l[0], l[2]) > 9.7; }, 30000);
       for (let i = 0; i < 12; i++) {
         result.samples.push(await sample(car));
         await delay(150);
