@@ -42,7 +42,7 @@ const VIEWS = {
   door: [[3.6, 1.6, 6.4], [0, 1.2, 4.2]],
   'road-side': [[-10, 1.7, -1], [0, 1.5, 0]],
   'rear-34': [[5, 1.8, -11], [0, 1.4, -2]],
-  'far-150m': [[3, 6, 150], [0, 1.5, 0]],
+  'far-150m': [[-3.5, 3.5, 150], [0, 1.5, 0]],
 };
 const world = (pose, [r, u, f]) => {
   const s = Math.sin(pose.yaw), c = Math.cos(pose.yaw);
@@ -119,7 +119,9 @@ try {
     await page.evaluate(() => window.__opencityTest.clearLookAt());
     if (options.ride && await page.evaluate(() => Boolean(window.__opencityTest.transit.boardable()))) {
       await page.keyboard.press('KeyF');
-      await delay(2500);
+      await delay(1000);
+      await page.mouse.move(width / 2, height / 2 + 90, { steps: 6 }); // a passenger looks down into the bus
+      await delay(1500);
       run.riding = await page.evaluate(() => Boolean(window.__opencityTest.transit.stats().riding));
       await snap('3-riding-board', 0);
       await delay(9000);
