@@ -184,7 +184,9 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   const near = (point, radius) => biz.list().filter(b => flat(point, b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position) < radius);
   const subscriptions = [
     host.on('combat:shot', shot => {
-      for (const b of near(shot.position, 28)) biz.threat(b.id, shot.position);
+      let threatError = null;
+      try { for (const b of near(shot.position, 28)) biz.threat(b.id, shot.position); } catch (error) { threatError = String(error?.stack ?? error); }
+      if (threatError && test && typeof window !== 'undefined') window.__opencityShotError = threatError;
       const end = shot.end;
       if (!end) return;
       if (test && typeof window !== 'undefined') {   // smoke probe: the last few shot lines against the pumps they could have touched
