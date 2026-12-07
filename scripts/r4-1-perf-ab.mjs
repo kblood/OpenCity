@@ -25,7 +25,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   label: { type: 'string', default: 'ab' }, tiers: { type: 'string', default: 'high,medium,low,minimal' }, worlds: { type: 'string', default: 'real,legacy' },
   views: { type: 'string', default: 'high,drive' }, seconds: { type: 'string', default: '6' }, dist: { type: 'string' }, port: { type: 'string', default: '5771' },
-  hour: { type: 'string', default: '14' }, repeats: { type: 'string', default: '1' }, uncapped: { type: 'boolean' },
+  hour: { type: 'string', default: '14' }, repeats: { type: 'string', default: '1' }, first: { type: 'string', default: '0' }, uncapped: { type: 'boolean' },
 } }).values;
 const dist = resolve(root, options.dist ?? `test-results/r4-1/dist-${options.label}`);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
@@ -38,7 +38,9 @@ try {
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 180_000,
     defaultViewport: { width: 1920, height: 1080 }, args: chromeArgs({ uncapped: Boolean(options.uncapped), extra: ['--use-angle=d3d11'] }) });
-  for (let repeat = 0; repeat < Number(options.repeats); repeat++) {
+  // Odd repeats run off before on. A farm step is capped at 15 min (one repeat of everything), so a balanced pair is two
+  // jobs: --first 0 and --first 1.
+  for (let repeat = Number(options.first); repeat < Number(options.first) + Number(options.repeats); repeat++) {
     for (const world of options.worlds.split(',')) {
       for (const tier of options.tiers.toUpperCase().split(',')) {
         for (const far of repeat % 2 ? ['off', 'on'] : ['on', 'off']) {
