@@ -14,7 +14,9 @@ export const WANTED_QUALITY = Object.freeze({
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const heatStars = heat => STAR_THRESHOLDS.filter(threshold => heat >= threshold).length;
 
-export function createWantedSystem({ emit = () => {}, onReport = () => {}, quietSeconds = 12, escapeRange = 56, coolRate = 20 } = {}) {
+export function createWantedSystem({ emit = () => {}, onReport = () => {}, quietSeconds = 12, escapeRange = 56, coolRate = 20, rangeScale = 1 } = {}) {
+  // R7-7b: the sight ranges and the escape radius are tuned for 48 m blocks; `rangeScale` stretches them for a real city's 200 m blocks.
+  escapeRange *= rangeScale;
   const pending = new Map();
   let time = 0, heat = 0, lastSeen = null, lastContact = -Infinity, lastCrime = -Infinity, state = 'clear';
   let reported = 0, escaped = 0;
@@ -72,7 +74,7 @@ export function createWantedSystem({ emit = () => {}, onReport = () => {}, quiet
           const distance = dist(unit.position, position);
           const continuous = unit.id === lastObserver && now - lastObservedAt < .8;
           const recognizes = !mismatch || continuous || !unit.air && distance < 7;
-          return recognizes && distance < (unit.range ?? 44) && visible(unit, position);
+          return recognizes && distance < (unit.range ?? 44) * rangeScale && visible(unit, position);
         });
         if (contact) sighting(position, current, direction, contact.id, now);
         const changed = Boolean(description && current && mismatch && !contact);

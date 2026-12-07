@@ -17,7 +17,12 @@ export const HABITAT_FAUNA = Object.freeze({
   plaza: [['pigeon', 4], ['sparrow', 2], ['dog', 0.5]],
   park: [['squirrel', 3], ['pigeon', 2], ['dog', 2.5], ['sparrow', 2], ['cat', 0.6]],
   alley: [['rat', 3], ['cat', 2]],
+  // R7-7b: the real city's harbour front and beach.
+  shore: [['pigeon', 3], ['dog', 1], ['cat', 0.5]],
+  beach: [['dog', 2.5], ['pigeon', 1]],
 });
+
+import { realFaunaTerrain, realFaunaZones } from './real-sites.js';
 
 const LAWN_COLOR = '#74885d';
 
@@ -50,6 +55,11 @@ function speciesFor(kind, available) {
  * available: species with models (default cat and dog).
  */
 export function cityFaunaZones(city, { available = new Set(['cat', 'dog']) } = {}) {
+  if (city.real) {
+    const out = [];
+    realFaunaZones(city, zone => { if (!zone) return; const fauna = speciesFor(zone.kind, available); if (fauna) out.push({ ...zone, fauna }); }, rect);
+    return out;
+  }
   const { pitch, roadWidth, sidewalk } = city.grid;
   const h = (pitch - roadWidth) / 2;
   const zones = [];
@@ -111,6 +121,7 @@ export function cityFaunaZones(city, { available = new Set(['cat', 'dog']) } = {
  * `blocked(x0, z0, x1, z1)` is true when a step ends inside a building, solid prop, tree, or the park pond.
  */
 export function cityFaunaTerrain(city) {
+  if (city.real) return realFaunaTerrain(city);
   const { pitch, roadWidth, curb } = city.grid;
   const h = (pitch - roadWidth) / 2;
   const origin = city.coordinates[0];

@@ -194,10 +194,11 @@ function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, fa
       } else masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop, district) });
     }
     if (!block.plaza) {
-      for (const { x: tx, z: tz } of block.trees) {
-        masses.push(box(tx, curb + 1.32, tz, 0.29, 2.64, 0.29, '#6d5943'));
-        crowns.push(box(tx, curb + 3.2, tz, 3.5, 3.4, 3.3, '#4d724d'));
-        crowns.push(box(tx + 0.62, curb + 4.1, tz + 0.4, 2.95, 2.6, 2.7, '#789054'));
+      for (const { x: tx, z: tz, s = 1, crown = '#4d724d' } of block.trees) {
+        // R7-7b: a street tree carries its scale and crown colour (`s` is 1 for the legacy trees, so they draw as before).
+        masses.push(box(tx, curb + 1.32 * s, tz, 0.29 * s, 2.64 * s, 0.29 * s, '#6d5943'));
+        crowns.push(box(tx, curb + 3.2 * s, tz, 3.5 * s, 3.4 * s, 3.3 * s, crown));
+        crowns.push(box(tx + 0.62 * s, curb + 4.1 * s, tz + 0.4 * s, 2.95 * s, 2.6 * s, 2.7 * s, s === 1 ? '#789054' : crown));
       }
     }
 
@@ -313,7 +314,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   };
   // R7-5: the real city's roads are one rectangle per street (kerb to kerb), not one plane over the whole grid.
   buildBatch(root, 'Asphalt', geometries.plane, materials.asphalt,
-    (city.roadSurfaces ?? [[minX, minZ, maxX, maxZ]]).flatMap(rect => cut(...rect)).map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPHALT)));
+    [...(city.roadSurfaces ?? [[minX, minZ, maxX, maxZ]]), ...(city.alleySurfaces ?? [])].flatMap(rect => cut(...rect)).map(([x0, z0, x1, z1]) => plane((x0 + x1) / 2, 0, (z0 + z1) / 2, x1 - x0, z1 - z0, ASPHALT)));
   if (city.highway && !city.water) {
     const waterWidth = city.cityEdge - maxX;
     buildBatch(root, 'Brindle Basin', geometries.plane, materials.city, [
@@ -339,7 +340,13 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     const lamp = { id, ...(along ? box(x - 1, 5.34, z, 0.43, 0.08, 0.26, '#ffffff') : box(x, 5.34, z - 1, 0.26, 0.08, 0.43, '#ffffff')) };
     bulbs.push(lamp);
     lampBulbs.set(id, lamp);
-    pools.push({ id, ...(along ? plane(x - 2.5, 0.011, z, 10, 13, '#ffffff') : plane(x, 0.011, z - 2.5, 13, 10, '#ffffff')) });
+    if (city.real) {
+      // R7-7b: the real lamp stands on the sidewalk with its arm over the road. One pool lies on the asphalt under the arm, a second
+      // (the same decal, id `~s`) on the sidewalk at kerb height, so the light reads on both on every tier without a dynamic light.
+      const [rw, rd] = [15, 17], dx = along ? -3 : 0, dz = along ? 0 : -3;
+      pools.push({ id, ...(along ? plane(x + dx, 0.011, z, rw, rd, '#ffffff') : plane(x, 0.011, z + dz, rd, rw, '#ffffff')) });
+      pools.push({ id: `${id}~s`, ...(along ? plane(x - 0.6, city.grid.curb + 0.012, z, 9, 14, '#ffffff') : plane(x, city.grid.curb + 0.012, z - 0.6, 14, 9, '#ffffff')) });
+    } else pools.push({ id, ...(along ? plane(x - 2.5, 0.011, z, 10, 13, '#ffffff') : plane(x, 0.011, z - 2.5, 13, 10, '#ffffff')) });
   }
   const glow = new Uint8Array(32 * 32 * 4);
   for (let i = 0; i < 32 * 32; i++) {
@@ -377,13 +384,13 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     out(id) {
       if (outLamps.has(id) || !lampBulbs.has(id)) return false;
       outLamps.add(id);
-      lampPoles.batch.hide(id); lampHeads.batch.hide(id); lampBulbBatch.batch.hide(id); lampPools.batch.hide(id);
+      lampPoles.batch.hide(id); lampHeads.batch.hide(id); lampBulbBatch.batch.hide(id); lampPools.batch.hide(id); if (city.real) lampPools.batch.hide(`${id}~s`);
       last.set(Infinity, 0, Infinity);
       return true;
     },
     restore(id) {
       if (!outLamps.delete(id)) return false;
-      lampPoles.batch.show(id); lampHeads.batch.show(id); lampBulbBatch.batch.show(id); lampPools.batch.show(id);
+      lampPoles.batch.show(id); lampHeads.batch.show(id); lampBulbBatch.batch.show(id); lampPools.batch.show(id); if (city.real) lampPools.batch.show(`${id}~s`);
       last.set(Infinity, 0, Infinity);
       return true;
     },
@@ -474,7 +481,8 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
       materials.facade.emissiveIntensity = dark * 1.65;
       if (facades && scene.background?.isColor) facades.setLighting(facadeLighting(dark, scene.background, scene.fog?.color ?? scene.background, facadeLight));
       materials.bulb.emissiveIntensity = dark * 3;
-      materials.pool.opacity = dark * (0.25 + rain * 0.22);
+      // R7-7b: the real streets are wide and the cheap tiers have no dynamic light, so their baked pools are stronger.
+      materials.pool.opacity = dark * (0.25 + rain * 0.22) * (city.real ? (settings.shadows ? 1.7 : 3) : 1);
       lightPools.visible = dark > 0.01;
       if (!wet) {
         materials.asphalt.roughness = 0.93 - rain * 0.68;
