@@ -74,7 +74,7 @@ test('the plaza row holds the four economy shops, by unit id, built round their 
     const [cx, , cz] = slot.interior.center, [w, , d] = slot.interior.size;
     assert.ok(Math.abs(origin[0] - cx) <= w / 2 && Math.abs(origin[2] - cz) <= d / 2, `${id}: origin inside the unit`);
   }
-  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'outfitter', 'respray', 'station', 'store']);
+  assert.deepEqual([...city.replacedKiosks].sort(), ['armory', 'barber', 'home', 'outfitter', 'respray', 'station', 'store']);
   assert.equal(economyLocations(city), locations, 'economyLocations reads the real city');
 });
 
