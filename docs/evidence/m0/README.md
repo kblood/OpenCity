@@ -2,6 +2,34 @@
 
 Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
 
+## iter13 (GameSystems 6763429)
+
+Four of the five points left open after iter12:
+- The bumper ends now run down as a near-flat face to a set lower corner, 3.5 cm inside the widest point and 6 cm
+  above the floor, and turn under there. Before, they were one soft curve (a soap-bar cheek) with a black blob
+  under it.
+- The rear valance leans back 10 degrees and turns under in 3 cm. The black diffuser insert stays, about 13 cm tall.
+- The headlamp has a chrome high-beam reflector bowl with a bulb shield inboard of the projector, where there was
+  13 cm of flat black bezel. The amber indicator no longer hooks down into the hood corner.
+- The tail lamp's clear section is now a band along its foot. Amber is outboard and reverse inboard, side by side
+  over a dished chrome reflector. It replaces a clear box stacked into the red.
+
+Rendered and sized as iter10.
+
+| View | File |
+|---|---|
+| In-game chase framing | [`p1_sedan_chase.jpg`](iter13/p1_sedan_chase.jpg) |
+| 3/4 front, 3/4 rear, low 3/4 | [`front34`](iter13/p1_sedan_front34.jpg), [`rear34`](iter13/p1_sedan_rear34.jpg), [`low34`](iter13/p1_sedan_low34.jpg) |
+| Side, front, rear | [`side`](iter13/p1_sedan_side.jpg), [`front`](iter13/p1_sedan_front.jpg), [`rear`](iter13/p1_sedan_rear.jpg) |
+| Close-ups | [`nose`](iter13/p1_sedan_nose.jpg), [`tail`](iter13/p1_sedan_tail.jpg), [`headlamp`](iter13/p1_sedan_headlamp.jpg), [`taillamp`](iter13/p1_sedan_taillamp.jpg) |
+| Closures open | [`open34_open`](iter13/p1_sedan_open34_open.jpg), [`openrear_open`](iter13/p1_sedan_openrear_open.jpg) |
+| Zebra | [`zebra_side`](iter13/p1_sedan_zebra_side.jpg), [`zebra_front34`](iter13/p1_sedan_zebra_front34.jpg), [`zebra_rear34`](iter13/p1_sedan_zebra_rear34.jpg), [`zebra_tail`](iter13/p1_sedan_zebra_tail.jpg) |
+
+Still open, for the next round:
+- the faceted greenhouse, and a highlight loop at the top corner of the backlight;
+- a pinch at the A-pillar base;
+- the tail lamp light bars meet at the lid shut line with a small kink.
+
 ## iter12 (GameSystems 42f17d7)
 
 The coordinator's four iter11 points:
