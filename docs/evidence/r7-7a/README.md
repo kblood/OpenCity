@@ -70,6 +70,9 @@ Frame p50 and p95 are unchanged. Draw calls rise by 30-40 on HIGH and MEDIUM (st
 
 ## Gaps
 
+- Post-merge with R7-6 (ac9dcba1), re-run: bus boarding passes on 3 of 4 tier/hour cells; HIGH day at stop r2-b1 is not boardable (the bus dwells about 22 m from the stop pole, beyond the 16 m boarding reach). Stop placement against the new street furniture is the thing to tune.
+- Post-merge 120 s soak at HIGH day shows 1-2 flagged junction entries at the downtown junction near the teleport spot, 6-9 s after the group's green; the kinematic sim reports 0. Likely physics-body cars or spawn timing near the teleport; not yet isolated.
+
 - Buses lay over in the travel lane at line terminals, which can hold the next bus back (a terminal stop was not boardable for 160 s at MINIMAL). The bus check therefore uses mid-line stops; terminals are the first thing to tune (layover bay or a shorter layover).
 - LOW suburb drive: the test car did not move in either run (a stopped ambient car 3 m ahead of the spawn point). Not seen on the other tiers; the soak shows no car stationary over 100 s.
 - The lane-following driver is crude; mean speeds include its own corrections. The player is not constrained by signals, so red-light running by the player is not measured.

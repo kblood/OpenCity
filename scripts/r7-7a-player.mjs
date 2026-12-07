@@ -249,7 +249,7 @@ try {
       if (modes.size > 1) await fresh();
       const seconds = Number(options.seconds);
       const soak = { seconds, redLight: [], stuck: [], entries: 0, maxSimultaneous: 0 };
-      const seen = new Map(), stationary = new Map();
+      const seen = new Map(), stationary = new Map(), prevProbe = new Map();
       const route = [spots[0][1], spots[1][1], spots[2][1]];
       const started = Date.now();
       let leg = -1;
@@ -262,7 +262,7 @@ try {
           if (car.kind === 'connector' && car.signal && !seen.has(`${car.id}|${car.intersection}`)) {
             seen.set(`${car.id}|${car.intersection}`, true);
             soak.entries++;
-            if (car.green !== car.group && (car.sinceGreen === null || car.sinceGreen > 2.6) && !car.reckless) soak.redLight.push({ id: car.id, at: car.intersection, green: car.green, group: car.group, sinceGreen: car.sinceGreen, t: Math.round(t) });
+            if (car.green !== car.group && (car.sinceGreen === null || car.sinceGreen > 2.6) && !car.reckless) soak.redLight.push({ id: car.id, at: car.intersection, green: car.green, group: car.group, sinceGreen: car.sinceGreen, t: Math.round(t), physics: car.physics, speed: car.speed, edge: car.edge, committed: car.committed, toEnd: car.toEnd, previous: prevProbe.get(car.id) ?? null });
           }
           const key = car.id;
           if (car.speed < 0.3) {
@@ -271,6 +271,7 @@ try {
             else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since) });
           } else stationary.delete(key);
         }
+        for (const car of probe) prevProbe.set(car.id, { edge: car.edge, speed: car.speed, toEnd: car.toEnd, physics: car.physics });
         if (Math.floor(t) % 100 === 50) await snap(`soak-${Math.floor(t)}`);
         await delay(1000);
       }
