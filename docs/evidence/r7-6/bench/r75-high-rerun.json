@@ -1,0 +1,30 @@
+[
+  {
+    "tier": "HIGH",
+    "world": "legacy",
+    "bootMs": 77298,
+    "frames": 272,
+    "p50": 33.4,
+    "p95": 91.7,
+    "p99": 183.5,
+    "calls": 724,
+    "callsMax": 812,
+    "triangles": 2569449,
+    "heapMB": 3256,
+    "errors": 0
+  },
+  {
+    "tier": "HIGH",
+    "world": "real",
+    "bootMs": 34328,
+    "frames": 625,
+    "p50": 16.7,
+    "p95": 33.4,
+    "p99": 99.7,
+    "calls": 177,
+    "callsMax": 240,
+    "triangles": 1390006,
+    "heapMB": 3295,
+    "errors": 0
+  }
+]
