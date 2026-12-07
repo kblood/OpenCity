@@ -238,14 +238,16 @@ test('exclusions rebake the kerb through the supplied function', () => {
 });
 
 test('street-parked cars keep their model through the generated LODs, then an impostor to the draw distance', async () => {
-  const { vehicleLOD } = await import('../../src/game/vehicles/parking.js');
+  const { CAR_LOD, vehicleLOD } = await import('../../src/game/vehicles/parking.js');
   const at = (distance, extras) => vehicleLOD({ distance, quality: 'HIGH', currentTier: 'minimal', parked: true, ...extras });
-  assert.deepEqual(at(5), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(15), { tier: 'low', mesh: 0 });
-  assert.deepEqual(at(40), { tier: 'minimal', mesh: 1 });
-  assert.deepEqual(at(100), { tier: 'minimal', mesh: 2 });
-  assert.deepEqual(at(150), { tier: 'minimal', mesh: 'impostor' });
-  assert.deepEqual(at(240), { tier: 'minimal', mesh: null });
+  const { full, lod1, lod2, view } = CAR_LOD.HIGH;
+  // A parked car has a body inside 30 m on HIGH (24 m, coming from 'minimal').
+  const tier = distance => (distance < 24 ? 'low' : 'minimal');
+  assert.deepEqual(at(full - 2), { tier: 'low', mesh: 0 });
+  assert.deepEqual(at((full + lod1) / 2), { tier: tier((full + lod1) / 2), mesh: 1 });
+  assert.deepEqual(at((lod1 + lod2) / 2), { tier: tier((lod1 + lod2) / 2), mesh: 2 });
+  assert.deepEqual(at((lod2 + view) / 2), { tier: 'minimal', mesh: 'impostor' });
+  assert.deepEqual(at(view + 35), { tier: 'minimal', mesh: null });
   assert.deepEqual(vehicleLOD({ distance: 19, quality: 'HIGH', currentTier: 'minimal', parked: true, occupied: true }),
     { tier: 'high', mesh: 0 });
 });

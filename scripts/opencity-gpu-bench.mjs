@@ -298,6 +298,7 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
     const { player, traffic, combat, steps, pointerLocked, camera, streaming } = window.__opencity.getState();
     const car = window.__opencity.getDriveState().car;
     return { player: player.position, steps, camera, streaming, pointerLocked, car: car && { id: car.id, position: car.position, speed: car.speed },
+      lod: window.__opencityTest.lod?.() ?? null,
       traffic: traffic.cars.length, wanted: traffic.wanted, shots: combat.shots, deaths: combat.deaths, health: combat.health,
       crowd: combat.pedestrians && { detailed: combat.pedestrians.detailed, visible: combat.pedestrians.visible },
       emergency: patient ? window.__opencityTest.emergency().calls.find(call => call.id === patient) : undefined,

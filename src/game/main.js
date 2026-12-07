@@ -27,7 +27,7 @@ import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { createQualityGovernor, initialTier, pixelRatioFor } from './auto-quality.js';
-import { prepareRoot, warmActivation, warmCityTiles } from './activation.js';
+import { deferFacadePrograms, prepareRoot, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
@@ -210,6 +210,7 @@ async function start() {
   let dirty = true;
   let starting = true;
   let activationReady = Promise.resolve();
+  let facadesLinked = Promise.resolve();
   let raf = 0;
   let idleTimer = 0;
   // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
@@ -759,11 +760,16 @@ async function start() {
     }
   }, { signal: events.signal });
 
+  // Boot stages as performance measures ('OpenCity boot <stage>'), for start-up profiles (scripts/l1-perf-probe.mjs --boot).
+  const bootStage = async (name, work) => {
+    const start = performance.now();
+    try { return await work(); } finally { performance.measure(`OpenCity boot ${name}`, { start, end: performance.now() }); }
+  };
   try {
-    player = await createPlayer({
+    player = await bootStage('player', () => createPlayer({
       scene, physics: physics.adapter, input, assetsURL, spawn: city.spawns.player, signal: events.signal,
       onTeleport() { activities?.resetSample(); orbit.reset(); dirty = true; wake(); },
-    });
+    }));
     playerLook = createPlayerLook({ player, host, accessoriesURL: new URL('assets/characters/accessories.json', document.baseURI).href });
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
@@ -780,7 +786,7 @@ async function start() {
         host.update(dt);
       },
     });
-    combat = await createCombat({
+    combat = await bootStage('combat', () => createCombat({
       rain: () => timeWeather.rain,
       camera, renderer, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
       player, vehicles, input, hud: elements, wake, scheduler, visibleAt, test,
@@ -792,7 +798,7 @@ async function start() {
       ambientDamage: (hit, amount, options) => life?.damage(hit, amount, options), gameTime,
       // A weapon bought or restored after activation links and uploads off the frame, as a late car does.
       compile: root => prepareRoot(renderer, scene, camera, root, events.signal),
-    });
+    }));
     vehicles.setInventory(combat.inventory);
     // C15: the sea, harbour, canal and park water: cars float and sink, the player swims (docs/C15_WATER_NOTES.md).
     if (city.water && params.get('water') !== 'off') {
@@ -800,11 +806,11 @@ async function start() {
         tier: QUALITY_NAMES[level].toLowerCase(), timeWeather, sun, vehicles });
       player.setWater(water.swim);
     }
-    life = await createCityLife({ city, scene, renderer, vehicles, combat, physics: physics.adapter, host, scheduler,
+    life = await bootStage('life', () => createCityLife({ city, scene, renderer, vehicles, combat, physics: physics.adapter, host, scheduler,
       assetsURL, signal: events.signal, visibleAt, test,
       telemetry: Boolean(telemetry),
       requestShadow() { renderer.shadowMap.needsUpdate = true; },
-      onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined });
+      onRoute: traceActivation ? (id, from, to) => host.emit('traffic:route', { id, from, to }) : undefined }));
     // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
     if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
       subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
@@ -916,13 +922,22 @@ async function start() {
       },
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
-    await host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier });
+    await bootStage('host', () => host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier }));
     await timeWeather.attachHost(host);
+    // The facade program links in the background (plain stand-ins draw meanwhile): it was the first frame's longest wait.
+    // `?facadeLink=early|late|off` (test pages) picks when it starts, for boot A/B runs; `off` links it with the scene.
+    // `late` (the default) swaps the stand-ins in now and starts the link after the first frames: started here, the link
+    // filled the driver's compile threads and the warm-ups below waited behind it.
+    const facadeLink = test ? params.get('facadeLink') ?? 'late' : 'late';
+    let startFacadeLink;
+    const facadeStart = facadeLink === 'late' ? new Promise(resolve => { startFacadeLink = resolve; }) : undefined;
+    if (facadeLink !== 'off') facadesLinked = deferFacadePrograms(renderer, scene, camera, facadeStart);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
-    await timeWeather.prewarm(renderer, camera);
-    await water?.prewarm();
-    if (farField) { await farField.ready; farTiles = -1; }
-    await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal);
+    await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
+    await bootStage('water prewarm', () => water?.prewarm());
+    if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
+    await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
+      [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -1079,7 +1094,7 @@ async function start() {
           programs: () => renderer.info.programs.map(p => p.name) },
         getFrameCount: () => renders,
         getStreaming: streaming,
-        waitForActivation: () => activationReady,
+        waitForActivation: () => Promise.all([activationReady, facadesLinked]),
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
@@ -1115,9 +1130,22 @@ async function start() {
     }, { signal: events.signal });
     starting = false;
     wake();
+    // Impostor bakes (far cars and people) wait for the first frames: they used to land before them and delay them by
+    // seconds. They start after the third frame has been drawn, one at a time.
+    const firstFrames = new Promise(resolve => {
+      const since = performance.now();
+      // (An idle page that draws on demand may not reach three frames: five seconds also do.)
+      const check = () => (events.signal.aborted || renders > 2 || performance.now() - since > 5000 ? resolve() : requestAnimationFrame(check));
+      requestAnimationFrame(check);
+    }).then(() => {
+      startFacadeLink?.();
+      if (events.signal.aborted) return;
+      vehicles.releaseBakes?.();
+      combat.pedestrians.releaseBakes?.();
+    });
     if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
-      activationReady = new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
