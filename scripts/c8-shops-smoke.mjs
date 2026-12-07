@@ -17,7 +17,9 @@ const chrome = process.env.CHROME_PATH || [
 const out = 'test-results/c8-shops';
 const city = await cityFor();
 const { atms, store, armory, homeBay, homeDesk, respray } = economyLocations(city);
-const safehouse = homeDesk;   // R7-8b: J opens the phone beside the home desk (anchor home-desk in both worlds)
+// R7-8b: legacy keeps its fixture spot (the phone is 12.5 m from the desk there); the real city stands at the home desk anchor
+const home = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
+const safehouse = WORLD === 'real' ? homeDesk : [home + 7.3, .16, home + 20];
 const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());
 const report = { tiers: [], checks: [], errors: [] };
 let server, browser, page;
