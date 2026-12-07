@@ -184,16 +184,9 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   const near = (point, radius) => biz.list().filter(b => flat(point, b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position) < radius);
   const subscriptions = [
     host.on('combat:shot', shot => {
-      let threatError = null;
-      try { for (const b of near(shot.position, 28)) biz.threat(b.id, shot.position); } catch (error) { threatError = String(error?.stack ?? error); }
-      if (threatError && test && typeof window !== 'undefined') window.__opencityShotError = threatError;
+      for (const b of near(shot.position, 28)) biz.threat(b.id, shot.position);
       const end = shot.end;
       if (!end) return;
-      if (test && typeof window !== 'undefined') {   // smoke probe: the last few shot lines against the pumps they could have touched
-        const log = (window.__opencityShotLog ??= []);
-        log.push({ from: shot.position, end, pumps: biz.fuel.pumps().filter(p => flat(shot.position, p.position) < 30).map(p => ({ id: p.id, at: p.position, hit: shotPassesPump(shot.position, end, p.position), hp: p.hp, state: p.state })) });
-        if (log.length > 12) log.shift();
-      }
       for (const pump of biz.fuel.pumps()) {
         // R7-8b: the whole shot line is tested, not only where it ended. The real world's pumps have no collider the ray stops on, so a bullet that
         // flew through the pump and landed in the ground behind it used to leave the pump untouched (legacy pumps are solid: the ray ends on them).

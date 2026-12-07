@@ -309,7 +309,6 @@ try {
       await delay(450);
       report.pumpShots.push({ pitch, state: await pumpState(), end: await page.evaluate(() => window.__opencity.combat.getState().lastShot?.end), pump: target.position, stand });
     }
-    report.shotLog = await page.evaluate(() => ({ log: window.__opencityShotLog ?? null, error: window.__opencityShotError ?? null }));
     assert.notEqual(await pumpState(), 'ok', 'a shot damaged the pump');
     await snap('pump-shot-leak');
     for (let more = 0; more < 6 && (await pumpState()) === 'leaking'; more++) { await page.mouse.click(640, 400); await delay(450); }
@@ -349,7 +348,8 @@ try {
     await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('filling'));
     await snap('robbery-aim');
     let stuck = 0;
-    while ((state = await robbery()).state === 'filling' && stuck++ < 120) { await aimClerk(); await delay(100); }
+    report.fillTrace = [];
+    while ((state = await robbery()).state === 'filling' && stuck++ < 240) { const seen = await aimClerk(); report.fillTrace.push({ ...seen, progress: state.progress }); await delay(50); }
     assert.equal(state.state, 'robbed', 'the bag filled and the clerk paid out: ' + JSON.stringify(state));
     await snap('robbery-done');
     await page.mouse.up({ button: 'right' });
