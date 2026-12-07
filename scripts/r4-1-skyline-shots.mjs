@@ -39,18 +39,20 @@ const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Appli
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 
 // Where the player stands and which way they face (yaw 0 faces +z). Sidewalks from city.spawns, roofs from the site boxes.
+// Yaw: the facing direction is (sin yaw, cos yaw) in (x, z). Street spots stand in the right-hand lane looking down a
+// street that runs out of the city; high spots stand at a roof edge.
 const SPOTS = {
   legacy: {
-    downtown: { position: [7.2, 0.16, -76], yaw: Math.PI, note: 'downtown avenue towards the north edge' },
-    midrise: { position: [-184.8, 0.16, 20], yaw: -Math.PI / 2, note: 'mid-rise street towards the west edge' },
+    downtown: { position: [2.5, 0.16, -76], yaw: Math.PI, note: 'downtown avenue towards the north edge' },
+    midrise: { position: [-150, 0.16, 45.5], yaw: -Math.PI / 2, note: 'mid-rise street towards the west edge' },
     waterfront: { position: [240, 0.16, 0], yaw: Math.PI / 2, note: 'the quay, east over Brindle Basin' },
-    high: { position: [69, 10.2, -72], yaw: -2.4, note: 'Ledger parking garage roof deck, north-west over the city', walk: 250 },
+    high: { position: [112.2, 56.4, -112.2], yaw: 2.0, note: 'downtown tower roof (56 m), east-north-east over the basin', walk: 250 },
   },
   real: {
-    downtown: { position: [473.4, 0.16, 122.2], yaw: -Math.PI / 2, note: 'downtown street west towards the city' },
-    midrise: { position: [-374.2, 0.16, 308.4], yaw: -Math.PI / 2, note: 'mid-rise street towards the west edge' },
+    downtown: { position: [445.9, 0.16, 150], yaw: 0, note: 'downtown street south towards the city edge' },
+    midrise: { position: [-330, 0.16, 313.5], yaw: -Math.PI / 2, note: 'mid-rise street towards the west edge' },
     waterfront: { position: [605.3, 0.16, 95], yaw: Math.PI / 2, note: 'the waterfront, east over the bay' },
-    high: { position: [490.1, 107.7, 60.2], yaw: -2.2, note: 'tower roof (107 m), west-north-west over the city to the ranges', walk: 250 },
+    high: { position: [476, 107.7, 60.2], yaw: -Math.PI / 2, note: 'tower roof edge (107 m), west over the city to the ranges', walk: 250 },
   },
 };
 

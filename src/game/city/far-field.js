@@ -13,7 +13,7 @@
 // `?farField=off` is the A/B baseline (the fog wall at the near distance).
 import * as THREE from 'three';
 import {
-  FAR_TIERS, boxVolumes, createFarField, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, lightsAlong, mass, polylineDistance,
+  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, lightsAlong, mass, polylineDistance,
   ringGrid, shadeRing,
 } from '../../vendor/extensions/far-field/index.js';
 import { streetProps } from '../props/layout.js';
@@ -201,6 +201,11 @@ export function regionContent(macro, world, exclude, { seed = 1704, ground = () 
   for (const road of macro.roads) {
     if (!['highway', 'causeway', 'arterial'].includes(road.class)) continue;
     const bridge = road.class === 'causeway';
+    // A causeway crosses the water on an embankment: draw its deck, so its lights stand on something.
+    if (bridge) {
+      const deck = deckAlong(road.line, { y0: SEA_LEVEL - 1.5, y1: SEA_LEVEL + 4, keep: (x, z) => outside(x, z) && world.wet(x, z), seed });
+      masses.push(...deck.filter(m => outside(m.x, m.z)));
+    }
     lightsAlong(road.line, { spacing: road.class === 'arterial' ? 38 : 48, offset: road.class === 'arterial' ? 11 : 15, height: 9,
       blocked: (x, z) => !outside(x, z) || (!bridge && world.wet(x, z)), ground: (x, z) => Math.max(SEA_LEVEL + 4, ground(x, z)), out: lights });
   }

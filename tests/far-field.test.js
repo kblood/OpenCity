@@ -63,7 +63,14 @@ test('the region fills the W0 districts outside the playable city, on land, stan
     const edge = city.cityEdge + 40;
     for (const m of region.masses) {
       assert.ok(Math.abs(m.x) > edge || Math.abs(m.z) > edge, 'no region mass inside the playable city');
-      if (m.kind !== 'gable') assert.ok(!world.wet(m.x, m.z), 'no region mass in the water');
+      if (m.kind !== 'gable' && m.type !== 'deck') assert.ok(!world.wet(m.x, m.z), 'no region mass in the water');
+    }
+    // A causeway crosses the water on a deck, so the lights along it stand on something.
+    const decks = region.masses.filter(m => m.type === 'deck');
+    assert.ok(decks.length > 0 && decks.every(m => m.y1 < 4), `${name}: causeway decks over the water`);
+    for (let i = 0; i < region.lights.length; i += 3) {
+      const [x, y, z] = [region.lights[i], region.lights[i + 1], region.lights[i + 2]];
+      if (world.wet(x, z)) assert.ok(decks.some(d => Math.hypot(d.x - x, d.z - z) < Math.hypot(d.width / 2, d.depth / 2) + 4), `${name}: a light over water stands on a deck`);
     }
     assert.ok(region.masses.some(m => m.y1 - m.y0 > 120), 'the CBD districts have towers');
     assert.ok(region.lights.length / 3 > 10000, 'street lights to the horizon');
