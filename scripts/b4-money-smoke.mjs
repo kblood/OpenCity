@@ -26,7 +26,7 @@ try {
   page.setDefaultTimeout(18000);
   page.on('pageerror', error => console.error(error));
   async function load(tier, isolated = false) {
-    await page.goto(new URL('?test=1&debug=1&seed=1704&quality=&world=' + WORLD + tier + (isolated ? '&ambient=off' : ''), server.resolvedUrls.local[0]).href);
+    await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + '&quality=' + tier + (isolated ? '&ambient=off' : ''), server.resolvedUrls.local[0]).href);
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0);
     await page.click('#capture');
     await page.waitForFunction(() => Boolean(document.pointerLockElement));

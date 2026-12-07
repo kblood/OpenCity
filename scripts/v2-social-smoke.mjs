@@ -13,7 +13,7 @@ import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
 
-const options = parseArgs({ options: { 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
+const options = parseArgs({ options: { world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
   only: { type: 'string' }, port: { type: 'string', default: '5571' } } }).values;
 const root = process.cwd();
 const out = resolve(root, 'test-results/v2');

@@ -21,7 +21,7 @@ import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
-  'existing-dist': { type: 'boolean' }, 'skip-flow': { type: 'boolean' }, out: { type: 'string', default: 'test-results/b9/smoke' },
+  world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, 'skip-flow': { type: 'boolean' }, out: { type: 'string', default: 'test-results/b9/smoke' },
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, port: { type: 'string', default: '5748' },
 } }).values;
 const out = resolve(root, options.out);
