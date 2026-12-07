@@ -127,6 +127,8 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   let located = null;
   const customers = new Map();    // customer id -> { business, ped, since, fleeing }
   const active = new Set();
+  const aimHold = new Map();      // business id -> seconds the clerk has been in the sights / out of them
+  const AIM_HOLD_S = 0.35, AIM_LOSS_S = 0.6;
   const sees = (from, to) => !physics.adapter.raycast(from, to, { mask: COLLISION.city });
   input.setSprintGate?.(() => biz.vitals.canSprint);
 
@@ -172,6 +174,13 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
   }
 
   // --- host events: gunfire reaches staff and pumps, fires and blasts reach pumps ---
+  /** True when the segment from `from` to `to` passes within 0.7 m (flat) of the pump, at a height the pump body occupies. */
+  function shotPassesPump(from, to, pump) {
+    const dx = to[0] - from[0], dz = to[2] - from[2], len2 = dx * dx + dz * dz;
+    const t = len2 < 1e-6 ? 1 : Math.max(0, Math.min(1, ((pump[0] - from[0]) * dx + (pump[2] - from[2]) * dz) / len2));
+    const x = from[0] + dx * t, z = from[2] + dz * t, y = from[1] + (to[1] - from[1]) * t;
+    return Math.hypot(x - pump[0], z - pump[2]) <= 0.7 && y <= FLOOR + 1.9 && y >= FLOOR - 0.3;
+  }
   const near = (point, radius) => biz.list().filter(b => flat(point, b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position) < radius);
   const subscriptions = [
     host.on('combat:shot', shot => {
@@ -179,8 +188,9 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
       const end = shot.end;
       if (!end) return;
       for (const pump of biz.fuel.pumps()) {
-        const d = Math.hypot(end[0] - pump.position[0], end[2] - pump.position[2]);
-        if (d > 0.7 || end[1] > FLOOR + 1.9) continue;
+        // R7-8b: the whole shot line is tested, not only where it ended. The real world's pumps have no collider the ray stops on, so a bullet that
+        // flew through the pump and landed in the ground behind it used to leave the pump untouched (legacy pumps are solid: the ray ends on them).
+        if (!shotPassesPump(shot.position, end, pump.position)) continue;
         if (pump.state === 'leaking') biz.fuel.ignite(pump.id, { heat: 1, cause: 'spark' });
         else biz.pumpDamage(pump.id, 45, 'shot');
       }
@@ -437,7 +447,14 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
         if (!b.def.robbery?.robbable) continue;
         const state = b.robbery.state;
         if (state === 'robbed') continue;
-        const aiming = !vehicles.driving && aimAtClerk(b);
+        // R7-8b: the stick-up needs the clerk held in the sights for AIM_HOLD_S before it starts, and tolerates AIM_LOSS_S of the muzzle wandering once it is
+        // filling. Raising a weapon swings the camera across the room: the one frame it crossed the clerk used to start the robbery (and the alarm) and
+        // the next frame cancelled it with no payout, so a player who simply drew a gun at the counter could never rob the store.
+        const raw = !vehicles.driving && aimAtClerk(b);
+        const hold = aimHold.get(id) ?? { on: 0, off: 0 };
+        aimHold.set(id, hold);
+        if (raw) { hold.on += dt; hold.off = 0; } else { hold.on = 0; hold.off += dt; }
+        const aiming = state === 'filling' ? hold.off < AIM_LOSS_S : hold.on >= AIM_HOLD_S;
         if (aiming || state === 'filling') biz.aim(id, { aiming, rush: useRush && state === 'filling' });
       }
       biz.update(dt, { sprinting: !vehicles.driving && input.sprint });

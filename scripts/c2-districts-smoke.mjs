@@ -11,6 +11,7 @@ import { districtAt } from '../src/game/city/districts.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 import { createTrafficGraph, projectArc, sampleArc } from '../src/systems/traffic/graph.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const city = generateCity({ seed: 1704, expanded: true });
 const legacyParking = parkedCars(city);
@@ -260,7 +261,7 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => { if (response.status() >= 400) report.assets.push(response.url()); });
-  await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&seed=1704&hour=12${ambient ? '' : '&ambient=off'}`);
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&seed=1704&world=${WORLD}&hour=12${ambient ? '' : '&ambient=off'}`);
   await wait(() => window.__opencity?.getFrameCount() > 0);
   report.quality = await page.evaluate(() => window.__opencity.getState().quality);
   assert.equal(report.quality, 'MEDIUM');

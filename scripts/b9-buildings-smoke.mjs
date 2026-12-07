@@ -17,6 +17,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -56,7 +57,7 @@ async function open(query) {
   page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
   page.on('response', r => { if (r.status() >= 400) report.errors.push(`${r.status()} ${r.url()}`); });
   const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', ...query });
+  url.search = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', ...query });
   // Every F keydown as the window sees it (before the game's handler): the target, whether it sits in a dialog and where
   // the player stood, so a lost F press says why.
   await page.evaluateOnNewDocument(() => {

@@ -18,6 +18,7 @@ import './lib/polling-floor.mjs';
 import { createServer, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -179,7 +180,7 @@ async function summarise(run, name, ids) {
 }
 
 async function boot() {
-  const url = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
+  const url = new URL('?test=1&debug=1&world=' + WORLD, server.resolvedUrls.local[0]);
   for (const key of ['damageRig', 'carVisual', 'scratches']) if (arg(key)) url.searchParams.set(key, arg(key));
   url.searchParams.set('quality', quality);
   if (cases.includes('ab')) {

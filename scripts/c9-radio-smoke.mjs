@@ -17,6 +17,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -49,7 +50,7 @@ async function check(name, run) {
 }
 
 async function boot(query = '', quality = 'medium', setRadioSlider = false) {
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}${query}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
   if (setRadioSlider) {

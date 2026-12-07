@@ -8,8 +8,8 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = new URL('../test-results/pedestrian-smoke.json', import.meta.url);
@@ -18,7 +18,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync);
-const { seed, grid, spawns } = generateCity();
+const { seed, grid, spawns } = await cityFor();
 const report = { seed, tier: 'MEDIUM', renderer: 'ANGLE SwiftShader', durationMs: 125_000, samples: [], errors: [] };
 let browser, server;
 try {
@@ -29,7 +29,7 @@ try {
   report.browser = await browser.version();
   const page = await browser.newPage({ viewport: { width: 800, height: 520 } });
   page.on('pageerror', error => report.errors.push(error.message));
-  await page.goto(new URL(`?test=1&quality=medium&debug=1&seed=${seed}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&quality=medium&debug=1&seed=${seed}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { timeout: 36_000 });
   const snapshot = () => page.evaluate(() => {
     const { population, actors } = window.__opencityTest.pedestrians();

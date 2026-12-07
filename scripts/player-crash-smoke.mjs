@@ -15,6 +15,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -165,7 +166,7 @@ async function inspect(id) {
 }
 
 async function boot() {
-  const url = new URL(`?test=1&debug=1${arg('ambient', 'on') === 'off' ? '&ambient=off' : ''}`, server.resolvedUrls.local[0]);
+  const url = new URL(`?test=1&debug=1${arg('ambient', 'on') === 'off' ? '&ambient=off' : ''}&world=${WORLD}`, server.resolvedUrls.local[0]);
   for (const key of ['damageRig', 'carVisual', 'farGlass']) if (arg(key)) url.searchParams.set(key, arg(key));
   if (quality) url.searchParams.set('quality', quality);
   if (backend) url.searchParams.set('physics', backend);

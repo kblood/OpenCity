@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = join(root, 'test-results/c7-activities');
@@ -43,7 +44,7 @@ try {
     if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
   });
   page.setDefaultTimeout(20000);
-  const normal = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
+  const normal = new URL('?test=1&debug=1&world=' + WORLD, server.resolvedUrls.local[0]);
   const url = new URL(normal);
   url.searchParams.set('ambient', 'off');
   url.searchParams.set('activationWarmup', 'off');

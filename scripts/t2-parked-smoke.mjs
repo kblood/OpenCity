@@ -15,6 +15,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const option = (name, fallback) => process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -29,8 +30,13 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
 
-const STREET = { stand: [-40.8, 0.2, 84], eye: [-40.8, 1.7, 100], look: [-44, 1.0, 40] };
-const AWAY = [-190, 0.2, 96];
+// R7-8b: the street and the far spot are anchors (downtown-street, suburb-street), the same names in both worlds; the camera looks along the anchor's heading.
+let STREET, AWAY;
+const placesFrom = anchors => {
+  const a = anchors['downtown-street'], [fx, fz] = [Math.sin(a.yaw), Math.cos(a.yaw)];
+  STREET = { stand: a.position, eye: [a.position[0] - fx * 16, 1.7, a.position[2] - fz * 16], look: [a.position[0] + fx * 40, 1.0, a.position[2] + fz * 40] };
+  AWAY = anchors['suburb-street'].position;
+};
 const report = { tiers: {}, errors: [], passed: false };
 let server, browser, page;
 const wait = (fn, timeout = 20_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
@@ -51,10 +57,11 @@ try {
     page = await browser.newPage();
     page.on('pageerror', error => report.errors.push(`${tier}: ${error.stack ?? error.message}`));
     page.on('console', message => { if (message.type() === 'error') report.errors.push(`${tier}: ${message.text()}`); });
-    await page.goto(new URL(`?test=1&debug=1&quality=${tier}${ambient}`, server.resolvedUrls.local[0]).href);
+    await page.goto(new URL(`?test=1&debug=1&quality=${tier}${ambient}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
     await wait(() => window.__opencity?.getFrameCount() > 30 && window.__opencityTest, 120_000);
     await page.click('#capture');
     await wait(() => document.pointerLockElement, 10_000);
+    placesFrom(await page.evaluate(() => window.__opencityTest.anchors()));
 
     // 1. The street.
     await teleport(STREET.stand);

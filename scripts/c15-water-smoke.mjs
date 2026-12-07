@@ -21,6 +21,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -102,7 +103,7 @@ async function boot(quality, query = '') {
   console.log(`${new Date().toISOString()} boot ${quality}${query}`);
   // The weather comes in the URL, so the water settles to its sea state at load (a later change eases over ~25 s).
   const sky = weather !== 'clear' ? `&weather=${weather}` : '';
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}&hour=${hour}${sky}${query}`, server.resolvedUrls.local[0]).href,
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}&hour=${hour}${sky}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href,
     { timeout: 150_000 });
   // HIGH compiles every program before the first frame (prewarm), which can take longer than the usual 40 s wait.
   try {

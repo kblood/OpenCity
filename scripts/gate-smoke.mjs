@@ -144,6 +144,8 @@ async function runWorld(world) {
     await page.evaluate(() => window.__opencityTest.moneyFixture.grantCash(500));
     await page.evaluate(() => window.__opencityTest.moneyFixture.hurt(30));
     const found = await goto('shop-market-door', { dz: 0 });
+    // R7-8b: which shop is this? The anchor's ref is the world's own slot id, and the position says which layout it is in (legacy plaza block vs the real plaza row).
+    const standing = (await pose()).position.map(v => +v.toFixed(1));
     await lock();
     const before = await page.evaluate(() => window.__opencity.economy.cash);
     await hold('KeyW', () => document.querySelector('.wallet-prompt')?.textContent.trim(), 14_000).catch(() => {});
@@ -169,11 +171,12 @@ async function runWorld(world) {
     await delay(400);
     must(bought, `nothing to buy in the dialog: ${dump}`);
     must(after < before, `cash did not fall (${before} -> ${after})`);
-    return { prompt, bought, spent: before - after };
+    return { prompt, ref: found.ref, at: standing, bought, spent: before - after };
   });
 
   if (parts.has('bus')) await check('bus', async () => {
     await lock().catch(() => {});
+    const t0 = Date.now(), lap = () => +((Date.now() - t0) / 1000).toFixed(1);
     const soon = await page.evaluate(() => window.__opencityTest.transit.soonestStop());
     must(soon?.id, 'no bus stop has a bus due');
     const anchors = await T('anchors');
@@ -182,6 +185,7 @@ async function runWorld(world) {
     await frames(30);
     await lock().catch(() => {});
     await wait(() => window.__opencityTest.transit.boardable(), Number(options['bus-wait']) * 1000);
+    const waited = lap();
     await shot('bus-stop');
     const before = (await pose()).position;
     await page.keyboard.press('KeyF');
@@ -194,7 +198,7 @@ async function runWorld(world) {
     await page.keyboard.press('KeyF');
     await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
     must(rode > 5, `the ride moved ${rode.toFixed(1)} m`);
-    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, rode: +rode.toFixed(1) };
+    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, etaS: Math.round(soon.eta), waitedS: waited, totalS: lap(), rode: +rode.toFixed(1) };
   });
 
   if (parts.has('wanted')) await check('wanted and chase', async () => {
@@ -235,12 +239,24 @@ async function runWorld(world) {
     must(waded, `never waded off the beach: ${[...trace]} at ${at}`);
     // The real world's shelf is long and shallow (still wading 50 m out), so only the swim-bay anchor must show swimming there.
     if (world === 'legacy') must(swam, `never swam off the beach: ${[...trace]} at ${at}`);
-    await goto('swim-bay');
-    await delay(1500);
-    const mode = (await page.evaluate(() => window.__opencity.water.inspect())).player?.mode;
+    // R7-8b: the real swim is proven on the swim-bay anchor (the beach shelf is long and shallow, wading for 50 m): stand in the water, press W with real input and
+    // the avatar must be swimming (not wading), still swimming a few seconds later, and have moved through the water with its own strokes.
+    const bay = await goto('swim-bay');
+    await delay(1200);
+    const inspect = async () => (await page.evaluate(() => window.__opencity.water.inspect())).player;
+    const entry = await inspect();
+    const from = (await pose()).position;
+    await page.keyboard.down('KeyW');
+    let strokes = null;
+    try { await delay(3500); strokes = await inspect(); } finally { await page.keyboard.up('KeyW'); }
+    const to = (await pose()).position;
     await shot('swim-bay');
-    must(['swimming', 'diving'].includes(mode), `on the swim-bay anchor the mode is ${mode}`);
-    return { waded, swam, mode };
+    const swum = flat(from, to);
+    must(['swimming', 'diving'].includes(entry?.mode), `on the swim-bay anchor the mode is ${entry?.mode} (depth at feet ${entry?.depthAtFeet})`);
+    must(['swimming', 'diving'].includes(strokes?.mode), `after W the mode is ${strokes?.mode}`);
+    must(swum > 2, `swam ${swum.toFixed(1)} m`);
+    swam = true;
+    return { waded, swam, mode: strokes.mode, depthAtFeet: entry?.depthAtFeet ?? null, swum: +swum.toFixed(1), bay: bay.position.map(v => +v.toFixed(1)) };
   });
 
   if (parts.has('boot')) await check('no page errors', async () => { must(errors.length === 0, errors.slice(0, 3).join(' | ')); });
