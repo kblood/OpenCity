@@ -282,8 +282,11 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   const facadeLight = {};
   // How much of the weather's fog range also applies to the distant landmarks (their fixed 95-620 fade would otherwise ignore it).
   const landmarkFog = { value: 0 };
+  // R4-1: with the far field the landmarks take its aerial perspective (1 - exp(-d / L)) instead of their fixed fade.
+  const landmarkAerial = { value: 0 };
   materials.landmark.onBeforeCompile = shader => {
     shader.uniforms.uWeatherFog = landmarkFog;
+    shader.uniforms.uLandmarkAerial = landmarkAerial;
     // Keep silhouettes in the same depth buffer while the city camera culls
     // ordinary geometry at the tier's normal far plane.
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
@@ -293,9 +296,10 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
         gl_Position.z = gl_Position.w * distanceDepth;
       }
     `);
-    shader.fragmentShader = 'uniform float uWeatherFog;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `
+    shader.fragmentShader = 'uniform float uWeatherFog;\nuniform float uLandmarkAerial;\n' + shader.fragmentShader.replace('#include <fog_fragment>', `
       #ifdef USE_FOG
-        float landmarkMist = max(smoothstep(95.0, 620.0, vFogDepth), uWeatherFog * smoothstep(fogNear, fogFar, vFogDepth));
+        float landmarkMist = uLandmarkAerial > 0.0 ? 1.0 - exp(-vFogDepth / uLandmarkAerial)
+          : max(smoothstep(95.0, 620.0, vFogDepth), uWeatherFog * smoothstep(fogNear, fogFar, vFogDepth));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, landmarkMist);
       #endif
     `);
@@ -412,6 +416,8 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   const last = new THREE.Vector3(Infinity, 0, Infinity);
   let settings, night = false, localLighting = false;
   let visibleChunks = chunks.length;
+  // R4-1: the tiles drawn this frame (the far field draws the others' buildings); the version changes with the set.
+  let shownTiles = new Set(), shownVersion = 0;
   let firstBulb, secondBulb;
 
   function updateVisibility(x, z, force = false) {
@@ -438,13 +444,14 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     const facadeDistance = settings.facade || (night ? settings.distance * 0.4 : 0);
     let shadowChanged = false;
     visibleChunks = 0;
-    for (const { group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
+    const shown = new Set();
+    for (const { id, group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
       if (!group.parent) continue;
       const distance = bounds.distanceToPoint(focus);
       const show = distance <= settings.distance;
       shadowChanged ||= group.visible !== show;
       group.visible = show;
-      if (show) visibleChunks++;
+      if (show) { visibleChunks++; shown.add(id); }
       if (facade) facade.visible = facadeDistance > 0 && distance <= facadeDistance;
       if (roofCount) {
         const detail = settings.roof > 0 && distance <= settings.roof;
@@ -458,6 +465,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
         }
       }
     }
+    if (shown.size !== shownTiles.size || [...shown].some(id => !shownTiles.has(id))) { shownTiles = shown; shownVersion++; }
     return shadowChanged;
   }
 
@@ -502,6 +510,11 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     facades,
     facadesReady,
     get visibleChunks() { return visibleChunks; },
+    /** R4-1: ids of the tiles drawn now, and a counter that changes whenever that set does. */
+    get shownTiles() { return shownTiles; },
+    get shownVersion() { return shownVersion; },
+    /** R4-1: the far field's haze length for the landmarks (metres; 0 = their own fixed fade). */
+    setAerial(length) { landmarkAerial.value = length; },
     get streaming() { return stream ? stream.stats() : null; },
     get warmRoots() { return chunks.map(({ group }) => group); },
     dispose() {

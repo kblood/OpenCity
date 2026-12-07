@@ -5,6 +5,7 @@ import { createHost } from '../vendor/extensions/host/index.js';
 import { DEFAULT_SEED, generateCity } from './city/generate.js';
 import { generateRealCity } from './city/real-city.js';
 import { createCityView } from './city/view.js';
+import { applyFarFog, createCityFarField } from './city/far-field.js';
 import { loadWorld, worldFrom } from './world/load.js';
 import { createCityPhysics, DEFAULT_PHYSICS, FIXED_STEP, isPhysicsBackend, preloadPhysics } from './physics.js';
 import { createCityEconomy, createMoneyHUD } from './economy/index.js';
@@ -149,6 +150,9 @@ async function start() {
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  // R4-1: the skyline to the horizon (null with ?farField=off); it fills in the background and is warmed with the city.
+  const farField = createCityFarField({ scene, city, facades: cityView.facades, tier: QUALITY_NAMES[startLevel] });
+  let farTiles = -1;
   const scenery = scene.children.slice();
   const beams = createVehicleBeams(scene);
   const preloadMs = await physicsPreload;
@@ -259,9 +263,16 @@ async function start() {
     elements.quality.textContent = tier;
     const { x, z } = vehicles.target;
     cityView.setQuality(settings, x, z);
-    camera.far = settings.distance + 9;
-    scene.fog.near = settings.distance * 0.46;
-    scene.fog.far = settings.distance;
+    if (farField) {
+      farField.setTier(tier);
+      camera.far = farField.settings.far;
+      cityView.setAerial(farField.settings.aerial);
+      applyFarFog(scene.fog, timeWeather, tier, settings.distance);
+    } else {
+      camera.far = settings.distance + 9;
+      scene.fog.near = settings.distance * 0.46;
+      scene.fog.far = settings.distance;
+    }
     sun.castShadow = renderer.shadowMap.enabled = settings.shadows;
     shadowFocus.set(Infinity, Infinity);
     shadowDraw = null;
@@ -423,10 +434,18 @@ async function start() {
     }
     perf?.recordHud(hudStart);
     timeWeather.light(camera, QUALITY_NAMES[level]);
-    timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
+    let clearFar = 0;
+    if (farField) clearFar = applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance);
+    else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
     cityView.setWeather(timeWeather);
     updateShadow(position.x, position.z, cityView.updateVisibility(position.x, position.z));
+    if (farField) {
+      if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
+      farField.setFocus(position.x, position.z, settings.distance);
+      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog, clearFar, dark: timeWeather.dark });
+      cityView.setAerial(farField.uniforms.farAerial.value.x);
+    }
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     renderer.render(scene, camera);
@@ -880,7 +899,8 @@ async function start() {
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await timeWeather.prewarm(renderer, camera);
     await water?.prewarm();
-    await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? [])], events.signal);
+    if (farField) { await farField.ready; farTiles = -1; }
+    await warmCityTiles(renderer, scene, camera, [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal);
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -927,6 +947,9 @@ async function start() {
       scenarios.api.buildings = buildings && { ...buildings.test, stats: () => buildings.stats() };
       // R7-4: facade atlas and tier state (null with ?facades=off)
       scenarios.api.facades = cityView.facades && { stats: () => cityView.facades.stats(), ready: () => cityView.facadesReady };
+      // R4-1: far-field state (null with ?farField=off)
+      scenarios.api.farField = farField && { stats: () => ({ ...farField.stats(), aerial: farField.uniforms.farAerial.value.x,
+        fog: [scene.fog.near, scene.fog.far], cameraFar: camera.far, nearTiles: cityView.shownTiles.size }), ready: () => farField.ready };
       if (activities) scenarios.api.activities = () => ({ ...activities.inspect(), courses,
         cameraCue: Boolean(!preferences.reducedMotion && activities.cue(gameTime(), level)) });
       // C15: hold gameplay still (the pause path, without a menu or pointer capture), so a capture shows one moment
