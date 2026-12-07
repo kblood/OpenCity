@@ -88,15 +88,15 @@ try {
         });
         assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
       }
-      // The highway straight where the city has one (room for 60+ km/h), else the perf-drive lane.
-      const { car } = await page.evaluate(async () => {
-        try { return await window.__opencityTest.run('vehicle', { road: 'highway' }); } catch { return window.__opencityTest.run('vehicle', { road: true }); }
-      });
-      await until('grounded', car, () => window.__opencity.player.getPose().grounded, 15000);
-      await page.keyboard.press('f');
-      await until('seated', car, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 20000);
-      await delay(500);
-      await page.keyboard.down('w');
+      // As l1-lod-shots: the perf-drive lane (room to reach speed, on every world), F to get in, W to drive.
+      const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: true }));
+      const frame0 = await page.evaluate(() => window.__opencity.getFrameCount());
+      await wait(target => window.__opencity.getFrameCount() > target, 30_000, frame0 + 20);
+      await delay(600);
+      await page.keyboard.press('KeyF');
+      await until('seated', car, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 40_000);
+      await delay(400);
+      await page.keyboard.down('KeyW');
       await until('35 km/h', car, car => { const l = window.__opencityTest.car(car).linear; return Math.hypot(l[0], l[2]) > 9.7; }, 30000);
       for (let i = 0; i < 12; i++) {
         result.samples.push(await sample(car));
@@ -107,7 +107,7 @@ try {
       result.shot = `${tier.toLowerCase()}-drive.png`;
       const last = await sample(car);
       result.samples.push(last);
-      await page.keyboard.up('w');
+      await page.keyboard.up('KeyW');
       result.kmh = +(Math.max(...result.samples.map(s => s.speed)) * 3.6).toFixed(1);
       result.maxOffset = 0;
       for (const s of result.samples) {
