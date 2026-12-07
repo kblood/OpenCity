@@ -6,15 +6,19 @@
 //   region         the rest of the State of Solvarra from the W0 macro layout (docs/evidence/w0/world-macro.v1.json):
 //                  Bayfront towers, the Quay, Alderbank's houses, Garrow's skyline 7 km north, filled per district kind.
 //   horizon        land and sea from the same layout to 16 km: Tallow Ridge and the Thornback range, the bay, the Strand.
-//   night          street lights of the city, the region streets and the macro roads as point sprites.
-//   haze           1 - exp(-d / L) aerial perspective to the sky colour; the scene fog is re-tuned so the near field matches.
+//   night          street lights of the city, the region streets and the macro roads as point sprites (sodium and LED by
+//                  neighbourhood), red aviation lights on the towers over 90 m and up the masts.
+//   skyline        R4-1b: towers cluster round the stations and downtowns (nodes) with setbacks, crowns and spires, condo
+//                  slabs line the beaches, landmarks from the macro POIs (Garrow Customs Tower, the cathedral, the mast).
+//   haze           aerial perspective (extensions/far-field fog.js farHaze) to a haze colour paler than the sky by day and
+//                  lit by the city at night; a sky band rises from it to the sky colour at the horizon.
 //
 // The generic parts (massing, region fill, terrain ring, batches and shaders) are GameSystems extensions/far-field.
 // `?farField=off` is the A/B baseline (the fog wall at the near distance).
 import * as THREE from 'three';
 import {
-  FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hillField, insidePolygon, installFarFog, lightsAlong,
-  mass, polygonBounds, polylineDistance, ringGrid, setFarFog, shadeRing, shoreline,
+  BEACON_HEIGHT, FAR_TIERS, boxVolumes, createFarField, deckAlong, descriptorVolumes, fbm, fillRegion, hazeColor, hillField, insidePolygon,
+  installFarFog, landmarkMasses, lightsAlong, mass, polygonBounds, polylineDistance, ringGrid, setFarFog, shadeRing, shoreline,
 } from '../../vendor/extensions/far-field/index.js';
 import { streetProps } from '../props/layout.js';
 import { downtownFacade, gableFacade, houseFacade, shedFacade } from './facades.js';
@@ -54,6 +58,12 @@ export function applyFarFog(fog, timeWeather, tierName, distance, haze = { far: 
   haze.clearFar = clear.far;
   const aerial = (FAR_TIERS[tierName] ?? FAR_TIERS.HIGH).aerial;
   setFarFog(fog, { haze: aerial * Math.min(1, Math.max(0.02, haze.far / clear.far)), wall: legacyFar, near: legacyNear, weight: w });
+  // The haze's own colour (time-weather sets the fog colour from the sky once a frame, before this): paler than the sky
+  // by day, the city's glow at night, less so as a fog bank takes over. Not twice in a frame (setTier calls this too).
+  if (!fog.farHazed || !fog.color.equals(fog.farHazed)) {
+    hazeColor(fog.color, fog.color, { dark: timeWeather.dark ?? 0, white: 0.34 * (1 - w) });
+    fog.farHazed = (fog.farHazed ?? fog.color.clone()).copy(fog.color);
+  }
   return haze;
 }
 
@@ -94,7 +104,11 @@ export function cityMasses(city) {
   }
   for (const site of city.buildingSites ?? []) {
     const tile = tileOf(city, site.lot.x, site.lot.z);
-    for (const m of descriptorVolumes(site, { group: 'city', inset: INSET })) out.push({ ...m, tile: tile?.id ?? null, type: site.site?.archetype ?? 'site' });
+    const volumes = descriptorVolumes(site, { group: 'city', inset: INSET }).map(m => ({ ...m, tile: tile?.id ?? null, type: site.site?.archetype ?? 'site' }));
+    // A red aviation light on the top of a building over 90 m (the runtime adds it to the night lights).
+    const top = volumes.reduce((best, m) => (m.kind !== 'gable' && (!best || m.y1 > best.y1) ? m : best), null);
+    if (top && top.y1 - (site.lot.y ?? 0) >= BEACON_HEIGHT) top.beacon = true;
+    out.push(...volumes);
   }
   for (const station of city.policeStations ?? []) {
     const tile = tileOf(city, station.x, station.z), [x0, z0, x1, z1] = station.bounds ?? [];
@@ -216,13 +230,74 @@ export function drawnGround(ground, inner, { blend = 420, edgeHeight = 0.1 } = {
   };
 }
 
-/** Region masses and street lights from the macro districts, outside `exclude` ([x0, z0, x1, z1]). */
+/**
+ * How tall the buildings round a density centre get, by the district's kind (peak in metres, radius of its pull): a
+ * downtown's towers reach 260 m (Garrow is a second city), a midrise district's station 110 m, a beach strip's condos
+ * 150 m; a suburban station gets a few mid-rise flats, a village nothing to speak of.
+ */
+export const NODE_PEAKS = Object.freeze({
+  cbd: { peak: 260, radius: 750 }, midrise: { peak: 110, radius: 620 }, resort: { peak: 150, radius: 560 }, suburb: { peak: 60, radius: 450 },
+  industrial: { peak: 36, radius: 380 }, village: { peak: 22, radius: 300 }, rural: { peak: 14, radius: 220 },
+});
+
+/**
+ * The region's density centres from the macro layout: every station (by the kind of district it stands in), the malls,
+ * and the middle of each downtown (cbd) district.
+ */
+export function regionNodes(macro, world) {
+  const nodes = [];
+  const kindAt = (x, z) => DISTRICT_PROFILES[world.districtAt(x, z)?.id] ?? null;
+  for (const station of macro.stations ?? []) {
+    const kind = kindAt(...station.at);
+    if (kind && NODE_PEAKS[kind]) nodes.push({ x: station.at[0], z: station.at[1], ...NODE_PEAKS[kind], id: station.id });
+  }
+  for (const poi of macro.pois ?? []) {
+    if (poi.kind === 'mall' && poi.at) nodes.push({ x: poi.at[0], z: poi.at[1], peak: 40, radius: 360, id: poi.id });
+  }
+  for (const d of macro.districts) {
+    if (DISTRICT_PROFILES[d.id] !== 'cbd') continue;
+    const [x0, z0, x1, z1] = polygonBounds(d.poly);
+    nodes.push({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, peak: 260, radius: Math.min(900, Math.max(500, 0.3 * Math.hypot(x1 - x0, z1 - z0))), id: d.id });
+  }
+  return nodes;
+}
+
+/**
+ * The macro POIs that stand up on the skyline, as far-field landmarks: kind and height (metres). The Heron High Span is
+ * the city's to build (its causeway starts in the playable city), the forts and the dam are low.
+ */
+export const LANDMARKS = Object.freeze({
+  'garrow-tower': { kind: 'tower', height: 245 },
+  cathedral: { kind: 'church', height: 86 },
+  'radio-mast': { kind: 'mast', height: 310 },
+  'lantern-light': { kind: 'lighthouse', height: 38 },
+  'mistral-light': { kind: 'lighthouse', height: 34 },
+  'sedge-tower': { kind: 'water', height: 42 },
+});
+
+/** Region masses, street lights and aviation lights from the macro districts, outside `exclude` ([x0, z0, x1, z1]). */
 export function regionContent(macro, world, exclude, { seed = 1704, ground = () => 0 } = {}) {
   const [ex0, ez0, ex1, ez1] = exclude;
   const outside = (x, z) => x < ex0 || x > ex1 || z < ez0 || z > ez1;
   const blocked = (x, z) => !outside(x, z) || world.wet(x, z) || world.bigRoads.some(r => polylineDistance(r.line, x, z) < 34);
   const zones = macro.districts.filter(d => DISTRICT_PROFILES[d.id]).map(d => ({ id: d.id, poly: d.poly, profile: DISTRICT_PROFILES[d.id] }));
-  const { masses, lights } = fillRegion(zones, { seed, blocked, ground });
+  // A beachfront lot: water within ~180 m on some side (the resort profile lines it with condo slabs and hotels).
+  const shore = (x, z) => [[180, 0], [-180, 0], [0, 180], [0, -180], [120, 120], [-120, 120], [120, -120], [-120, -120]]
+    .some(([dx, dz]) => world.wet(x + dx, z + dz));
+  const { masses, lights, beacons } = fillRegion(zones, { seed, blocked, ground, nodes: regionNodes(macro, world), shore });
+  for (const poi of macro.pois ?? []) {
+    const spec = LANDMARKS[poi.id];
+    if (!spec || !poi.at || !outside(...poi.at)) continue;
+    const [x, z] = poi.at;
+    // A light off the shore stands on its rock (a mass from the sea floor to 3 m over the sea).
+    const offshore = world.wet(x, z);
+    const base = offshore ? SEA_LEVEL + 3 : ground(x, z) - 1;
+    if (offshore) masses.push(mass({ x, z, y0: ground(x, z) - 1, y1: base, width: 26, depth: 22, yaw: 0.3, color: '#6f6b62', group: 'region', type: 'landmark', offshore: true }));
+    const mark = landmarkMasses({ ...spec, x, z, ground: base, seed: ((x * 0.013 + z * 0.007) % 1 + 1) % 1, yaw: 0.3 });
+    if (offshore) for (const m of mark.masses) m.offshore = true;
+    masses.push(...mark.masses);
+    beacons.push(...mark.beacons);
+  }
   for (const road of macro.roads) {
     if (!['highway', 'causeway', 'arterial'].includes(road.class)) continue;
     const bridge = road.class === 'causeway';
@@ -239,7 +314,7 @@ export function regionContent(macro, world, exclude, { seed = 1704, ground = () 
     lightsAlong(road.line, { spacing: road.class === 'arterial' ? 38 : 48, offset: road.class === 'arterial' ? 11 : 15, height: 9,
       blocked: (x, z) => !outside(x, z) || (!bridge && world.wet(x, z)), ground: (x, z) => Math.max(SEA_LEVEL + 3, ground(x, z)), out: lights });
   }
-  return { masses, lights };
+  return { masses, lights, beacons };
 }
 
 /** The horizon ring: heights from `ground`, ground colour from the district under each vertex. */
@@ -344,7 +419,7 @@ export function createCityFarField({ scene, city, facades, tier = 'HIGH', search
     // Let the first frames through before the fill (a few hundred ms of CPU on the real city).
     await new Promise(resolve => setTimeout(resolve, 0));
     const masses = cityMasses(city);
-    const lights = [];
+    const lights = [], beacons = [];
     for (const lamp of streetProps(city).lamps) lights.push(lamp.bulb?.[0] ?? lamp.x, lamp.bulb?.[1] ?? 5.4, lamp.bulb?.[2] ?? lamp.z);
     let terrain = null;
     try {
@@ -354,11 +429,12 @@ export function createCityFarField({ scene, city, facades, tier = 'HIGH', search
       const region = regionContent(macro, world, [-edge - 40, -edge - 40, edge + 40, edge + 40], { ground: drawnGround(ground, inner) });
       masses.push(...region.masses);
       lights.push(...region.lights);
+      beacons.push(...region.beacons);
       terrain = horizonTerrain(world, deepUnderNearSea(ground, world, nearSeaOf(city)), { inner });
     } catch (error) {
       console.warn('far field: macro layout unavailable, city masses only', error);
     }
-    far.setContent({ masses, lights: new Float32Array(lights), terrain });
+    far.setContent({ masses, lights: new Float32Array(lights), beacons, terrain });
     return far.stats();
   })();
   return Object.assign(far, { ready, edge });

@@ -9,7 +9,7 @@ import { generateRealCity } from '../src/game/city/real-city.js';
 import { applySites } from '../src/game/buildings/sites.js';
 import {
   DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, createNearCull, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
-  horizonTerrain, macroWorld, regionContent,
+  LANDMARKS, NODE_PEAKS, horizonTerrain, macroWorld, regionContent, regionNodes,
 } from '../src/game/city/far-field.js';
 import { FAR_TIERS, farFogFactor, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
 import { QUALITY } from '../src/game/quality.js';
@@ -63,7 +63,7 @@ test('the region fills the W0 districts outside the playable city, on land, stan
     const edge = city.cityEdge + 40;
     for (const m of region.masses) {
       assert.ok(Math.abs(m.x) > edge || Math.abs(m.z) > edge, 'no region mass inside the playable city');
-      if (m.kind !== 'gable' && m.type !== 'deck') assert.ok(!world.wet(m.x, m.z), 'no region mass in the water');
+      if (m.kind !== 'gable' && m.type !== 'deck' && !m.offshore) assert.ok(!world.wet(m.x, m.z), 'no region mass in the water');
     }
     // A causeway crosses the water on a deck, so the lights along it stand on something.
     const decks = region.masses.filter(m => m.type === 'deck');
@@ -161,6 +161,44 @@ test('the fog opens to the haze on a clear day and closes in to the old fog wall
   const legacyFog = new THREE.Fog('#fff', 1, 2);
   weather(0.6).applyFog(legacyFog, distance * 0.46, distance);
   assert.ok(Math.abs(fog.far - legacyFog.far) < 1e-6 && Math.abs(fog.near - legacyFog.near) < 1e-6, 'a fog bank is the old near fog');
+});
+
+test('R4-1b skyline: towers cluster at the downtowns and stations, landmarks and aviation lights stand on it', () => {
+  const { world, region } = built.real;
+  const nodes = regionNodes(macro, world);
+  const garrow = nodes.find(n => n.id === 'st-garrow-central');
+  assert.equal(garrow?.peak, NODE_PEAKS.cbd.peak, 'Garrow Central is a downtown station');
+  assert.ok(nodes.some(n => n.id === 'garrow-downtown') && nodes.some(n => n.id === 'larkspur-mall'));
+  // A long-tailed height spread round Garrow: many mid-rises, some towers, a handful over 180 m.
+  const near = region.masses.filter(m => m.kind === 'box' && m.type !== 'landmark' && Math.hypot(m.x - 300, m.z + 6900) < 1600 && m.y0 < 60);
+  const heights = near.map(m => m.h ?? m.y1 - m.y0);
+  const over = h => heights.filter(x => x >= h).length;
+  assert.ok(over(180) >= 3 && over(180) <= 40, `${over(180)} over 180 m`);
+  assert.ok(over(100) > over(180) * 2 && over(40) > over(100) * 2, `${over(40)} / ${over(100)} / ${over(180)}`);
+  const forms = new Set(region.masses.filter(m => m.form).map(m => m.form));
+  assert.ok(['setback', 'crown', 'spire', 'stepped', 'slab'].every(f => forms.has(f)), [...forms].join());
+  // The Customs Tower is the tallest thing in Garrow; the mast carries its lights up.
+  const tower = region.masses.filter(m => m.type === 'landmark' && Math.hypot(m.x - 300, m.z + 6900) < 40);
+  assert.ok(Math.max(...tower.map(m => m.y1)) > LANDMARKS['garrow-tower'].height);
+  assert.ok(region.beacons.length / 3 > 20 && region.beacons.length % 3 === 0, 'aviation lights on the tall towers');
+  // The strand's beach lots get condo slabs.
+  assert.ok(region.masses.some(m => m.type === 'condo' && m.x > 1500 && Math.abs(m.z) < 1500), 'condos on the Strand');
+  // The real city's 107 m towers carry an aviation light each.
+  assert.ok(cityMasses(real).filter(m => m.beacon).length >= 8);
+});
+
+test('the haze is paler than the sky by day and glows warm over the city at night', () => {
+  const weather = (dark, fogDensity = 0) => ({ fog: fogDensity, dark, applyFog(f, near, far) { f.near = near; f.far = far; } });
+  const sky = new THREE.Color(0.2, 0.4, 0.95);
+  const fog = new THREE.Fog(sky.clone(), 1, 2);
+  applyFarFog(fog, weather(0), 'HIGH', QUALITY.HIGH.distance);
+  assert.ok(fog.color.r > sky.r && fog.color.b < sky.b, 'paler, whiter towards the horizon by day');
+  const once = fog.color.clone();
+  applyFarFog(fog, weather(0), 'HIGH', QUALITY.HIGH.distance);
+  assert.ok(fog.color.equals(once), 'not twice in a frame');
+  const night = new THREE.Fog(new THREE.Color(0.004, 0.006, 0.02), 1, 2);
+  applyFarFog(night, weather(1), 'HIGH', QUALITY.HIGH.distance);
+  assert.ok(night.color.r > night.color.b, 'the city glow at night');
 });
 
 test('?farField=off is the baseline', () => {

@@ -460,7 +460,9 @@ async function start() {
       if (farTiles !== cityView.shownVersion) { farTiles = cityView.shownVersion; farField.setNearTiles(cityView.shownTiles); }
       farField.setFocus(position.x, position.z, settings.distance);
       // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
-      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark });
+      // The sky band only over the far-field haze (not under the water's own fog).
+      farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark,
+        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null });
       farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
       farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });

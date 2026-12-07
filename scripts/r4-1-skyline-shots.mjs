@@ -4,6 +4,8 @@
 //
 //   node scripts/r4-1-skyline-shots.mjs --label after                          build test-results/r4-1/dist-after, then shoot
 //   node scripts/r4-1-skyline-shots.mjs --label before --params farField=off --dist test-results/r4-1/dist-after
+//   --mask   hides the build label and the FPS readout (blind-review sets: no build hash, no frame-rate tell)
+//   --out    the shots folder under test-results (default r4-1/shots)
 //
 // Run it through the GPU farm client, one job at a time: node scripts/gpu-run.mjs --lane=r4-1 -- node scripts/r4-1-skyline-shots.mjs ...
 // Pictures land in test-results/r4-1/shots/<label>/<world>/<tier>/<spot>-<day|night>.jpg with shots.json beside them.
@@ -27,13 +29,15 @@ const options = parseArgs({ options: {
   worlds: { type: 'string', default: 'real,legacy' }, spots: { type: 'string', default: 'downtown,midrise,waterfront,high' },
   hours: { type: 'string', default: '14,22' }, dist: { type: 'string' }, params: { type: 'string', default: '' },
   port: { type: 'string', default: '5763' }, width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
+  mask: { type: 'boolean', default: false }, out: { type: 'string', default: 'r4-1/shots' },
 } }).values;
 assert.match(options.label, /^[a-z0-9-]+$/);
 const tiers = options.tiers.toUpperCase().split(',');
 const worlds = options.worlds.split(',');
 const spots = options.spots.split(',');
 const hours = options.hours.split(',').map(Number);
-const outDir = resolve(root, `test-results/r4-1/shots/${options.label}`);
+assert.match(options.out, /^[a-z0-9/-]+$/);
+const outDir = resolve(root, `test-results/${options.out}/${options.label}`);
 const dist = resolve(root, options.dist ?? `test-results/r4-1/dist-${options.label}`);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
@@ -86,6 +90,8 @@ try {
       await page.evaluate(() => window.__opencityTest.farField?.ready());
       await page.evaluate(() => window.__opencityTest.facades?.ready());
       console.log(world, tier, 'ready after', Date.now() - booted, 'ms');
+      // Blind sets: no build label (its hash tells the builds apart) and no frame-rate readout.
+      if (options.mask) await page.addStyleTag({ content: '#build-label, .build-label, #fps { visibility: hidden !important; }' });
       await page.click('#capture');
       await wait(() => document.pointerLockElement);
       const adapter = await page.evaluate(() => {
