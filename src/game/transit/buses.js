@@ -4,6 +4,7 @@
 import { locate } from './roads.js';
 
 const STUCK = 60; // seconds a bus may sit still between stops (a red light, a queue) before it is given up on
+const LAYBY = 3.2; // metres a laid-over bus sits out of its lane
 const PROXY = { chassisSizeM: [2.55, 3.2, 11], chassisOffsetM: [0, 1.7, 0] };
 
 export function createBusLayer({ traffic, maps }) {
@@ -17,7 +18,8 @@ export function createBusLayer({ traffic, maps }) {
   /** Where a stop event sits on the lane graph: { edge, s }. */
   function placeOf(line, ev) {
     const map = maps.get(`${line.id}:${ev.leg}`);
-    return map ? locate(map, ev.s, line.legs[ev.leg].closed ? 1 : 0) : null;
+    if (!map) return null;
+    return map.places?.get(ev.id) ?? locate(map, ev.s, line.legs[ev.leg].closed ? 1 : 0);
   }
 
   function create(run, at, speed) {
@@ -58,6 +60,25 @@ export function createBusLayer({ traffic, maps }) {
     traffic.retarget(car.id, at.edge);
   }
 
+  /**
+   * R7-7a-2: a bus laying over at a line terminal pulls out of the travel lane toward its stop (a layby of the kerb lane), so the bus
+   * behind it and the traffic that follows are not held for the whole layover; it eases back into the lane when the run moves again.
+   */
+  function layby(bus) {
+    const { run, car } = bus;
+    let offset = 0;
+    const line = core.line(run.line);
+    const terminal = run.cur && line.legs[run.leg]?.stops.at(-1)?.id === run.cur.id;
+    if ((run.phase === 'transfer' || run.phase === 'dwell' && terminal) && car.stopAt?.reached && !car.physics) {
+      const pole = run.cur && core.stop(run.cur.id)?.at, yaw = car.pose.yaw;
+      if (pole) {
+        const side = (pole[0] - car.pose.x) * -Math.cos(yaw) + (pole[1] - car.pose.z) * Math.sin(yaw);
+        offset = (side >= 0 ? 1 : -1) * LAYBY;
+      }
+    }
+    traffic.layby(car.id, offset);
+  }
+
   /** Once a frame: steer every bus and tell the core where its car is. */
   function sync() {
     for (const bus of buses.values()) {
@@ -66,6 +87,7 @@ export function createBusLayer({ traffic, maps }) {
       if (!car) { buses.delete(run.id); core.release(run); continue; }
       bus.car = car;
       steer(bus);
+      layby(bus);
       const { pose } = car;
       core.report(run, { x: pose.x, z: pose.z, y: pose.y ?? 0, yaw: pose.yaw, pitch: pose.pitch ?? 0, v: car.speed, atStop: Boolean(car.stopAt?.reached) });
       bus.braking = car.speed < bus.lastSpeed - 0.05 && car.speed > 0.2;
