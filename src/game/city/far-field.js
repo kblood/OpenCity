@@ -29,6 +29,8 @@ export const farFieldEnabled = (search = globalThis.location?.search) => new URL
 const INSET = 0.3;
 /** The city's sea level (water/layout.js SEA_LEVEL): the far sea meets the near bay at the quay. */
 export const SEA_LEVEL = -2;
+/** The water kit's sea look (three-surface.js LOOKS.sea.shallow): the far sea's shelf colour. */
+const WATER_SHALLOW = '#3fb7a6';
 
 // The scene fog's far-field mode (exponential haze, see extensions/far-field/fog.js). Installed at import, before any program
 // compiles: a fog with near >= 0 (?farField=off, the underwater fog) is still three's plain linear fog.
@@ -349,6 +351,22 @@ export function nearSeaOf(city, band = 500) {
 }
 
 /**
+ * The far sea's shelf colour from the game's bay: the water kit's shallow-to-deep mix (exp(-0.28 depth)) averaged over the
+ * first 200 m off the quay, so the far sea starts with the near water's body colour and turns deep 1.5 km out.
+ */
+export function shelfShareOf(city) {
+  const bay = city.water?.bodies?.find(b => b.id === 'bay');
+  if (!bay?.bed?.height || !bay.shape?.points?.length) return 0;
+  const [x0, z0, , z1] = polygonBounds(bay.shape.points);
+  let sum = 0, n = 0;
+  for (let d = 10; d <= 200; d += 10) {
+    const depth = Math.max(0, bay.level - bay.bed.height(x0 + d, (z0 + z1) / 2));
+    sum += Math.exp(-0.28 * depth); n++;
+  }
+  return sum / n;
+}
+
+/**
  * The ring's floor under the game's own sea: deep, so the water shader (which reads the depth behind it) draws open sea
  * there, as it did over nothing before the far field; the far sea fades in over its last band (runtime nearSea).
  */
@@ -414,6 +432,7 @@ export function createNearCull(roots, { step = 8, rescan = 8 } = {}) {
 export function createCityFarField({ scene, city, facades, tier = 'HIGH', search, loadMacro } = {}) {
   if (!farFieldEnabled(search)) return null;
   const far = createFarField({ THREE, parent: scene, facades, tier, seaLevel: SEA_LEVEL, nearSea: nearSeaOf(city) });
+  far.setSeaLighting({ shallow: WATER_SHALLOW, shallowShare: shelfShareOf(city) });
   const edge = city.cityEdge ?? 600;
   const ready = (async () => {
     // Let the first frames through before the fill (a few hundred ms of CPU on the real city).

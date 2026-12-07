@@ -8,7 +8,7 @@ import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { applySites } from '../src/game/buildings/sites.js';
 import {
-  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, createNearCull, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf,
+  DISTRICT_PROFILES, SEA_LEVEL, applyFarFog, cityMasses, createCityFarField, createNearCull, drawnGround, farFieldEnabled, fogFor, groundHalf, groundHeight, nearSeaOf, shelfShareOf,
   LANDMARKS, NODE_PEAKS, horizonTerrain, macroWorld, regionContent, regionNodes,
 } from '../src/game/city/far-field.js';
 import { FAR_TIERS, farFogFactor, planBatches, tierMasses } from '../src/vendor/extensions/far-field/index.js';
@@ -26,6 +26,12 @@ function content(city) {
   return { world, region, terrain: horizonTerrain(world, ground, { inner }), masses: cityMasses(city).concat(region.masses) };
 }
 const built = { legacy: content(legacy), real: content(real) };
+
+test('the far sea starts with the bay shelf colour: more on the shallow real harbour than on the dredged legacy one', () => {
+  const r = shelfShareOf(real), l = shelfShareOf(legacy);
+  assert.ok(r > l && l > 0.05 && r < 0.4, `real ${r.toFixed(3)}, legacy ${l.toFixed(3)}`);
+  assert.equal(shelfShareOf({}), 0, 'no bay: no shelf');
+});
 
 test('every legacy building has a far mass inside it, on its own tile', () => {
   const masses = cityMasses(legacy);
