@@ -1166,6 +1166,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         const car = lookup.get(id);
         const state = car && core.state(id);
         return car && { ...stateOf(car), ambient: Boolean(car.ambient), driver: Boolean(car.driver), lod: car.lodLevel === 'impostor' ? 'impostor' : car.visual?.lod, impostorBlock: impostorBlock(car),
+          visual: drawnVisual(car),
           physicalMassKg: dynamics.body(id)?.mass,
           parts: state.parts, cargo: core.cargoState(id), running: state.running, controls: state.controls,
           locked: modelFor(id).doors.every(door => state.parts[door].locked) };
@@ -1178,6 +1179,19 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           root?.getObjectByName(`Tire_${wheel}`)?.scale.y;
       },
     };
+  }
+
+  // Test probe: whether the car's model is in the drawn scene graph and where its root was last drawn (the batched parts
+  // are drawn from the root's world matrix, so a root left behind draws the car where it was, not under the driver).
+  function drawnVisual(car) {
+    const root = car.visual?.root;
+    if (!root) return null;
+    let shown = true;
+    for (let node = root; node; node = node.parent) shown &&= node.visible;
+    let inScene = false;
+    for (let node = root; node; node = node.parent) if (node === scene) inScene = true;
+    const e = root.matrixWorld.elements;
+    return { shown, inScene, lod: car.visual.lod, drawnAt: [e[12], e[13], e[14]], walked: root.matrixWorldAutoUpdate };
   }
 
   // A car is drawn as its impostor only when the bake shows it as it is: at rest, no dents, panels shut, windows whole.
