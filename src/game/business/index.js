@@ -474,7 +474,6 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
         const b = biz.get(id);
         if (!b.def.robbery?.robbable) continue;
         const state = b.robbery.state;
-        if (state === 'robbed') continue;
         // R7-8b: see stickup.js. The stick-up starts once the clerk has been held in the sights for a moment; after that the clerk complies (or calls
         // the police, or plays hero) whether or not the gun stays pointed, and it ends early only if the robber is knocked out, arrested or runs off.
         const stick = stickupOf(id);
