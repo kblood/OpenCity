@@ -6,7 +6,7 @@
 //                                         so the runner cannot delete that dir right away)
 // Both leftovers end on their own (the child after 10 min at most, the escaped one after 60 s). Exits 0.
 import { spawn, spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -32,5 +32,7 @@ if (mode === 'escape' && process.platform === 'win32') {
 } else {
   spawn(process.execPath, [holderFile, mark], { cwd: tmpdir(), stdio: 'inherit', detached: mode === 'escape' }).unref();
 }
+// Let the leftover start before this script ends.
+for (let i = 0; i < 100 && !existsSync(mark); i += 1) await new Promise(done => setTimeout(done, 100));
 writeFileSync(join(out, 'linger.json'), JSON.stringify({ mode, tmp: tmpdir(), pid: process.pid, at: new Date().toISOString() }, null, 2));
 console.log(`r3-linger: wrote ${join(out, 'linger.json')} (${mode}); exiting while the leftover runs on`);
