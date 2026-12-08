@@ -18,7 +18,8 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
-const cases = new Set(process.argv.slice(2));
+// Case names only: `--world=real` (scripts/lib/world.mjs) is a flag, not a case, and once made every case skip (a fake pass).
+const cases = new Set(process.argv.slice(2).filter(arg => !arg.startsWith('--')));
 const run = name => !cases.size || cases.has(name);
 const reportFile = cases.size ? `report-${[...cases].join('-')}.json` : 'report.json';
 const release = await acquireBuildLock(root);
