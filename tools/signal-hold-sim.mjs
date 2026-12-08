@@ -54,7 +54,7 @@ function routeFrom(network, laneId, metres = 900) {
 export function runHold({ control = 'actuated', district = 'downtown', seconds = 45, warm = 60, seed = 1, lane = 0, quality = 'MEDIUM', graph = realGraph(), signals } = {}) {
   const spot = districtSpot(graph, district);
   const start = startLanes(graph, spot)[lane];
-  const scheduler = createSimulationScheduler();
+  const scheduler = createSimulationScheduler({ clock: () => 0 });
   const observer = { x: spot.px, z: spot.pz, y: 0 };
   const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, classWeights: REAL_TRAFFIC_WEIGHTS,
     signalControl: control, signals, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });

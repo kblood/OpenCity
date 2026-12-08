@@ -174,8 +174,10 @@ try {
           let err = Math.atan2(target.x - px, target.z - pz) - heading;
           err = Math.atan2(Math.sin(err), Math.cos(err));
           await hold('KeyA', err > 0.07); await hold('KeyD', err < -0.07);
-          await hold('KeyW', speed < route[best].limit * 0.95 && Math.abs(err) < 0.9);
-          await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2);
+          // A turn is taken at a crawl: with a heading error past 0.9 rad the old rule let go of the throttle for good (the heading only updates
+          // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
+          await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && Math.abs(err) < 1.9));
+          await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
           if (i === Math.round(ticks * 0.4)) drive.shot = await snap(`${name}-drive`);
         }
         for (const code of Object.keys(keys)) await hold(code, false);

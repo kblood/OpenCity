@@ -142,7 +142,7 @@ test('SIG-1: deterministic, and save and load continue exactly', () => {
 });
 
 function trafficRun({ control = 'actuated', seconds = 120, seed = 3, observer = { x: 150, z: 150, y: 0 }, quality = 'HIGH', hook } = {}) {
-  const scheduler = createSimulationScheduler();
+  const scheduler = createSimulationScheduler({ clock: () => 0 });
   const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, classWeights: REAL_TRAFFIC_WEIGHTS,
     signalControl: control, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
   traffic.setQuality(quality);
@@ -181,7 +181,7 @@ test('SIG-1: the traffic system saves and loads its signals as JSON, and the leg
   assert.deepEqual(JSON.parse(JSON.stringify(traffic.signalState())), saved);
   run.traffic.dispose(); run.scheduler.dispose();
 
-  const legacy = createSimulationScheduler();
+  const legacy = createSimulationScheduler({ clock: () => 0 });
   const lane = createTrafficSystem({ graph: graph.laneGraph, scheduler: legacy, parallelSpacing: 0, random: rng(1) });
   assert.equal(lane.actuated, false);
   assert.equal(lane.signalState(), null);
@@ -228,7 +228,7 @@ test('SIG-1: the downtown hold measure falls with actuated signals and grouped s
 });
 
 test('SIG-1: taking a car clears the whole stopped queue ahead of it, not only the first 15 m, and keeps fresh spawns off the road ahead', () => {
-  const scheduler = createSimulationScheduler();
+  const scheduler = createSimulationScheduler({ clock: () => 0 });
   const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, parallelSpacing: 0, groupedJunctions: true, random: rng(2) });
   const lane = traffic.network.lanes.find(item => item.length > 150 && item.class === 'arterial');
   const queue = [30, 38, 46, 54, 62].map(s => traffic.spawn(lane.id, s, { speed: 0 }));
@@ -243,7 +243,7 @@ test('SIG-1: taking a car clears the whole stopped queue ahead of it, not only t
 
   // fresh spawns: with the road ahead kept clear, none appear on a lane running the player's way within 150 m for 20 s
   const ahead = (clear, seed) => {
-    const sched = createSimulationScheduler();
+    const sched = createSimulationScheduler({ clock: () => 0 });
     const observer = { x: 0, z: -120, y: 0 };
     const system = createTrafficSystem({ graph: graph.laneGraph, scheduler: sched, parallelSpacing: 0, groupedJunctions: true, classWeights: REAL_TRAFFIC_WEIGHTS, random: rng(seed),
       adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
