@@ -163,7 +163,7 @@ export function waterLayout(city) {
     { shape: { type: 'rect', min: [quay - 50, moleZ - 20], max: [edge - 14, north + 40] }, factor: 0.22, feather: 40, murk: 0.85 },
     // the beach south of the mole: open to the waves, but a city beach's water is cloudy, not a clear turquoise lagoon
     // over pale sand (which read as a bright cyan patch beside the murky harbour, cut along the mole line)
-    { shape: { type: 'rect', min: [quay - 50, -edge - 60], max: [edge + 40, moleZ] }, factor: 1, feather: 30, murk: 0.5 },
+    { shape: { type: 'rect', min: [quay - 50, -edge - 60], max: [edge + 40, moleZ] }, factor: 1, feather: 30, murk: 0.75 },
     // the canal is nearly still
     { shape: { type: 'rect', min: [canal.min[0] - 14, canal.min[1] - 14], max: [quay + 12, canal.max[1] + 14] }, factor: 0.12, feather: 10 },
   ];

@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81"
+      "commit": "3df6487ad0a907fa1c8c2bb5bca4d0aadb3fd2ac"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,21 +263,24 @@
       }
     },
     "vehicle-render": {
-      "commit": "e9f6191f6ed38a2341372b5ba6df8f53b5ff2e58",
+      "commit": "8c7f3748cfe2c909cc5700517fe4b18ab7223f01",
       "files": {
         "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
-        "bus-fleet.js": "7a4555e7d3f678020685b45ff427962a38cfe7ead89811c1b7981b356afd7ce2",
-        "city-bus.js": "263d20a6d9ac411eabb02c82b0e5ca9d31b6345b93c346a36d328d987e0ce975",
+        "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
+        "city-bus-vehicle.js": "a1adae0c36150ad9082a51b980c6854de2c8219f7ad9818376ca8ee5a2cc20b1",
+        "city-bus.js": "834c1f964175214b1e054eae1a8192526a1d9d95a6b0a267225261e01b0817f5",
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
         "glass.js": "11a2b78c4fbb16e9650e8217cfbb604a11e17d275f025099a40a21bb4daccc11",
         "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
-        "index.js": "70a60928ae7f028e40bb37eb6353482a85561c55c1743f418ad27be4ccfe5bc0",
+        "index.js": "5c022ed2b5a8c5313e8c0a91351b8c267cfa1a2456268af1e2d76d603e577d7f",
         "lamp-batches.js": "bcaf6d919375a8919d9c619be61364130347b35ec667892d42d2bc3499ec9b1f",
+        "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
         "renderer.js": "f76a6397de17e5a6bd0d6e5b37065aaf86c3b4599a57d97f08d29bb26ff54779",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
+        "train-fleet.js": "f163e541bf5f921ada8783c03d71b74d5fd44b948646ef03a9d4de2617ec86a0",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
       }
@@ -477,18 +480,20 @@
       }
     },
     "transit": {
-      "commit": "61c8e63ae4f8d5d5bf43efc5f5a298eae0a8c05b",
+      "commit": "8c7f3748cfe2c909cc5700517fe4b18ab7223f01",
       "files": {
         "blocks.js": "0a7113590c6fecc6740ea48e6fa54adf3229041fe9e5a9b9297741eb9bc54fa3",
         "data.js": "c70c637a334e34b6cd0f24f0ee2e0c1f8c7beabdc7e0ea41e2038f7fec8b33f5",
         "fares.js": "1ae5738718c48db44e98da719e657dc1400617adf0f04c37e49037c9021edb30",
-        "index.js": "919a3d64b5280345e359caa46a4efadc646a03c2040066fd12c5224e27239a52",
+        "index.js": "71c496fa4aab8db3ee2948696cf78f51b73a9d8a73e024b3006cd7512ab29c64",
         "motion.js": "89e651701aa7ab39f6e94f706a9f5ec446670774ce439f5d5d7f90cf6f5e3dc8",
         "path.js": "825d7af38fa79d474885c3fad272ebfb01ce84ec1f74e9fdc359ef17d68bad77",
         "profile.js": "967a8753b377ecb14e8c8bf979326e6b4fb60df4f694ce3d7a0d787200a89865",
         "queues.js": "68da1ac67e5b90ef6bcc95a90287cae3ae24263ef64dbc3c3662e6011ad52bf7",
         "random.js": "65fe564a2dfd710629874f510cd7435b44994da47b64471897ea91ff26fa6897",
         "service.js": "f51e6ded0cd7ff449dd19e0986cfd34a78ef5048d1bcf863cbad917d53ec10ff",
+        "shelter-view.js": "2a63e8dd62adb7ef1cb3952226ddc4ed02bcd5fac1fd6f9f9e899ba05a22139c",
+        "shelter.js": "b949ce73e58baef3f31dce010a18668f62569a55d9c914e76d9cbbc55ff311b8",
         "shift.js": "3c02d24e9764e08909e7056285094ae9760f7020792a0138c5c3b86225c32eb8",
         "system.js": "121f62e7fa41359b9b1426108fc4d3c38630be10a0cf22cb38cda1d3313be655"
       }
@@ -551,7 +556,7 @@
       }
     },
     "water": {
-      "commit": "40dafbab572665c07fcf57164f3089cfdfbdfe50",
+      "commit": "af4e963867a37ba40ee51e05c7b49dbd6b994a18",
       "files": {
         "bathymetry.js": "114feeccd3ff0174a2975b107f5bf671351a2b64805f9d97d5a0ea9cd9ddf12c",
         "buoyancy.js": "1582d932b44892a1d6e6931985bbad9a8ed6f7947d9a1a72a43742fe220dfd0e",
@@ -563,12 +568,12 @@
         "three-bed.js": "9d4974eb7e6707dda3caa510d713c5ef1223726215cbf1925601ca4d71ec1533",
         "three-effects.js": "b24e6d1f0eca8bc79c5e70453beed50e1dddcd0247076fff6b571b0764a8c5b9",
         "three-layer.js": "8ab13aaaa09b92f95358793a94d4d1c5e87ae237470b88ad3d131657e1105be1",
-        "three-surface.js": "d8714d4bddc355acb141f02affeab1c73d4532639aec019f60c830204cb7d8c2",
-        "waves.js": "9b29e7aa80bd3458913fc81f38cc41bb9e20c85a6447852c099eace4a58b4146"
+        "three-surface.js": "5e121a2bb5d147eae5ef2183f3a4ce338e6c36d1838457370409c833cec76067",
+        "waves.js": "2da69546ed1eb2aef5d5b20655e067645df64a67f0a47e54df9e7804e923b265"
       }
     },
     "facades": {
-      "commit": "3123e92d4cd87ccfa31fe6782d2174989d7f0ec4",
+      "commit": "7dfb9b1af225bf638d2f42d7f40fd6d61b932e98",
       "files": {
         "README.md": "37e673a656a0a3d0f5d47f0812da4e0d05bad3a44d313cb02c37496f7a8af65b",
         "index.js": "3f312a6469088ae6bbc8cf09c6556a644585772f077d6029c8611a4733f97366",
@@ -577,14 +582,16 @@
         "materials.js": "baca26673587a56cfb980e1d112fa78a09a32d91b9412003dcb43a802467f552",
         "params.js": "5d92e3c9893e694d8914572404bc033b639fc631b35f5ded7c3ad246492fe648",
         "runtime.js": "24523ca87c65bae9731931e52df89f18b52532aa9b4d26b066cfa587d663da99",
-        "shader.js": "8f633b685ad1cac6ad62c04651054b046a8f1422b724fcb3c1802caf3211d078"
+        "shader.js": "3a06b197f7e8938c82864b9e86e03b831beb2724de79fd55bb03b597f88c54e3"
       }
     },
     "lod": {
-      "commit": "50ce8915b7c45ef7778035056dc690358655debc",
+      "commit": "489ae34555abd0f3f0d167197273725e056c86b5",
       "files": {
         "LICENSE-NOTES.md": "91e6b9776be4201fb0dca447c6e0aaf2008dd3f47bd4cfb35f5ce3766ddd1f03",
-        "index.js": "c9bea3e8fc2c0a854cd5df1e104399a3459f19450d95e133a85d8de505add7ff",
+        "hide-bones.js": "e7a55d5d2640a786dec74e8862e844723244b6a3720b5121a7a403e038cd87d2",
+        "index.js": "8fcabe7e5627b16f2a18b75b0e2a956a42aec2f53dc1f8dac6aa431cf0b23364",
+        "matrix-cache.js": "b547551d4f9fe00ad761d67b11150a8ea087af0317a69563ca77e9fee2f6f74f",
         "meshopt_simplifier.module.js": "c1d23d1a1ead1251def1f98fa427b6e61d9e6f53ff32e69aaf7159d502cd77ca",
         "simplify.js": "17e0453b9c6b17ad20c28a62d836412047c81419492d9b25316089f623c2597a"
       }
@@ -601,15 +608,15 @@
       }
     },
     "far-field": {
-      "commit": "ae5171d4cba1d0864a3464c19b05f39bb7f67bd6",
+      "commit": "af4e963867a37ba40ee51e05c7b49dbd6b994a18",
       "files": {
         "README.md": "c1b4b8d081fa055cd5237f9c0835cc5788f3ed54604342bffbb481ceb2e7a1da",
-        "fog.js": "50c4921e64e53bbbefde05ced2db322b08ab42d2c1829fefd8a76d5bbc95e27e",
-        "forms.js": "02cd33847fe338efea7b17a66a2b00863fd33d95d440d8f9aae2fe09d3324973",
-        "index.js": "1b25b73b249f28d14669a75808aba799ce7ba25feb6a8358138a4d131845106d",
+        "fog.js": "885c2787cc7d1abaa35066e88e5c9b52402005602d67cabb32327b09355e5978",
+        "forms.js": "7f3584a39846744ab5911ecd0454d16b42c8f3ad2460afcd34f3a49141859577",
+        "index.js": "dc0a5fead3260a33d7cb3f066db67b194012831adbacbf958ff185b9460643b0",
         "massing.js": "a1b5bc6052a4eed4cdc9066846b67941053be63d68ddfda46bb18d70e519cede",
-        "region.js": "7edf41392693c8d73a79fe9144e6df4a5d2c63aa302bf58971da79ee5a04a2d3",
-        "runtime.js": "639e6414d043dec0ded91ee75f0cf5477d99e68316f110d4568b076497b6373d",
+        "region.js": "2e23846db6756051d19310e9f2d31494e806335f595523f1bab5c80f4387296e",
+        "runtime.js": "a4528ae3bbab6435c08c7ad72c1fbc59fb020ae9fb69e8d78f9e797ba0f00cef",
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
     }
