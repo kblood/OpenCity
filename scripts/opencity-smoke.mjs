@@ -13,7 +13,7 @@ import { preview } from 'vite';
 import { cityCollisionLayout } from '../src/game/city/generate.js';
 import { activityCourses } from '../src/game/activities/courses.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
-import { streetProps } from '../src/game/props/layout.js';
+import { signalPoles, streetProps } from '../src/game/props/layout.js';
 import { smokeDriving } from './driving-smoke.mjs';
 import { smokeCombat } from './combat-smoke.mjs';
 import { smokeScenarios } from './scenario-smoke.mjs';
@@ -41,12 +41,19 @@ const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
 // The world as the game builds it (legacy: with the B9 sites, which replaced some of the old block buildings).
 const city = await gameCity();
-// The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
-const persistent = 2 + shopCollisionLayout(city).length;
-// B8: each tile that has bollards also holds one static compound of them.
-const postBodies = new Set(streetProps(city).bollards.map(post => post.tile)).size;
-const staticBodies = persistent + postBodies + cityCollisionLayout(city).chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
-const fixedBodies = staticBodies + activityCourses(city).jumps.length;
+// The fixed bodies, made as the game makes them. physics.js: the ground, the perimeter, the C15 water beds (a box compound and each
+// heightfield), the shop compounds (none in the real world without an economy), a compound per city tile and one per tile with
+// posts (B8 bollards and, since, signal poles).
+const layout = cityCollisionLayout(city);
+const waterBodies = layout.waterBeds.reduce((n, bed) => n + (bed.colliders.some(c => c.size) ? 1 : 0) + bed.colliders.filter(c => c.heightfield).length, 0);
+const persistent = 2 + waterBodies + (city.real && !city.economy ? 0 : shopCollisionLayout(city).length);
+const postBodies = new Set([...streetProps(city).bollards, ...signalPoles(city)].map(post => post.tile)).size;
+const staticBodies = persistent + postBodies + layout.chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
+// Outside physics.js: the stunt ramps (activities/visuals.js), a blocker per B9 site door (buildings/index.js) and a shutter per
+// business doorway (business/index.js; the businesses run on the B10 lot slots).
+const siteDoors = (city.buildingSites ?? []).reduce((n, site) => n + (site.doors?.length ?? 0), 0);
+const shutters = (city.businessLots?.slots ?? []).filter(slot => slot.entrances?.[0]).length;
+const fixedBodies = staticBodies + activityCourses(city).jumps.length + siteDoors + shutters;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 // The start's heading (legacy faces -z, real +z): walking checks measure metres along it, not along a world axis.
 const spawnYaw = city.spawns.player.yaw ?? 0;
