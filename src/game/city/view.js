@@ -1,31 +1,18 @@
 import { subtractRects } from '../water/layout.js';
-import { plazaBenches } from './generate.js';
 import * as THREE from 'three';
-import { DISTRICTS } from './districts.js';
-import { createTileStream } from './tile-stream.js';
+import { createTileStream, distanceToTile } from './tile-stream.js';
 import { createStaticInstances } from '../../vendor/extensions/static-instances/index.js';
+import { createApplyQueue } from '../../vendor/extensions/stream-jobs/index.js';
 import { streetProps } from '../props/layout.js';
 import { QUALITY } from '../quality.js';
-import {
-  copingFacade, createCityFacades, downtownFacade, facadeLighting, facadesEnabled, gableFacade, houseFacade, housePane, landmarkFacade,
-  shedCoping, shedFacade, structureFacade,
-} from './facades.js';
+import { createCityFacades, facadeLighting, facadesEnabled, landmarkFacade } from './facades.js';
+import { ATTRIBUTES } from '../../vendor/extensions/facades/params.js';
+import { box, buildTileData, plane, tileGeometries, tileInstances } from './tile-build.js';
 
 const ASPHALT = '#363e44';
-const CONCRETE = '#b7b1a2';
-const MARKINGS = { yellow: '#deba64', white: '#e4dfcb' };
-const NORTH = Math.PI;
-const EAST = Math.PI / 2;
-const SOUTH = 0;
-const WEST = -Math.PI / 2;
-
-function box(x, y, z, width, height, depth, color) {
-  return { x, y, z, width, height, depth, color, yaw: 0, pitch: 0 };
-}
-
-function plane(x, y, z, width, height, color, yaw = 0, pitch = -Math.PI / 2) {
-  return { x, y, z, width, height, depth: 1, color, yaw, pitch };
-}
+// R4-5: main-thread milliseconds per frame for mounting tiles the workers built (the R4 budget for streaming work is 1.5 ms;
+// the cheap tiers have fewer, smaller tiles in reach and less to spare).
+export const TILE_MOUNT_BUDGET = Object.freeze({ HIGH: 1.5, MEDIUM: 1.5, LOW: 1.25, MINIMAL: 1 });
 
 function facadeMaterial() {
   const canvas = document.createElement('canvas');
@@ -99,171 +86,19 @@ function buildBatch(group, name, geometry, material, instances, { cast = false, 
   return mesh;
 }
 
-function createMarkings(out, x, z, dx, dz, { pitch, roadWidth }) {
-  const half = roadWidth / 2;
-  const line = (distance, across, length, width, color) => out.push(plane(
-    x + dx * distance - dz * across, 0.009, z + dz * distance + dx * across,
-    dx ? length : width, dz ? length : width, color,
-  ));
-  for (let distance = half + 8; distance < pitch - half - 6; distance += 5.2) {
-    line(distance, 0, 2.45, 0.13, MARKINGS.yellow);
-  }
-  for (const distance of [half + 1.35, pitch - half - 1.35]) {
-    for (let across = -4; across <= 4; across += 0.8) {
-      line(distance, across, 1.9, 0.36, MARKINGS.white);
-    }
-  }
-  line(half + 3.05, -2.95, 0.2, 5.25, MARKINGS.white);
-  line(pitch - half - 3.05, 2.95, 0.2, 5.25, MARKINGS.white);
-}
-
-function makeChunk(city, chunk, geometries, materials, parent, separateRoofs, facades = null) {
-  const { pitch, curb, roadWidth } = city.grid;
-  const group = new THREE.Group();
-  group.name = `City ${chunk.row},${chunk.column}`;
-  group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
-  parent.add(group);
-  const masses = [];
-  const faces = [];
-  const roofs = [];
-  const markings = [];
-  const crowns = [];
-  const gables = [];
-  const ponds = [];
-  const bounds = new THREE.Box3();
-  const extent = new THREE.Vector3();
-  for (const block of chunk.blocks) {
-    const { x, z, row, column, district } = block;
-    // R7-5: a real-scale block carries its own slab rectangle (`extent`) and its paint; it has no 48 m pitch to mark out.
-    const [ex0, ez0, ex1, ez1] = block.extent ?? [x - pitch / 2, z - pitch / 2, x + pitch / 2, z + pitch / 2];
-    bounds.expandByPoint(extent.set(ex0, 0, ez0));
-    bounds.expandByPoint(extent.set(ex1, 1, ez1));
-    const island = pitch - roadWidth;
-    const pavement = DISTRICTS[district]?.pavement ?? CONCRETE;
-    // C15: blocks with water keep their top slab around the hole (water/layout.js)
-    if (block.islandPieces) {
-      for (const [x0, z0, x1, z1] of block.islandPieces) masses.push(box((x0 + x1) / 2, curb / 2, (z0 + z1) / 2, x1 - x0, curb, z1 - z0, pavement));
-    } else masses.push(box(x, curb / 2, z, island, curb, island, pavement));
-    const west = x - pitch / 2;
-    const north = z - pitch / 2;
-    if (!block.real) {
-      createMarkings(markings, west, north, 1, 0, city.grid);
-      createMarkings(markings, west, north, 0, 1, city.grid);
-      if (north + pitch === (city.roadCoordinates?.z ?? city.coordinates).at(-1)) {
-        createMarkings(markings, west, north + pitch, 1, 0, city.grid);
-      }
-      if (west + pitch === (city.roadCoordinates?.x ?? city.coordinates).at(-1)) {
-        createMarkings(markings, west + pitch, north, 0, 1, city.grid);
-      }
-    }
-
-    for (const building of block.buildings) {
-      const { x: bx, z: bz, width, depth, height, color, cap, style, facing } = building;
-      const y = curb + height / 2;
-      // R7-4: the wall, window and roof numbers ride on the mass instance (facades.js picks them).
-      const wall = facades ? (style === 'house' ? houseFacade(building) : style === 'shed' ? shedFacade(building) : downtownFacade(building, block)) : null;
-      masses.push({ ...box(bx, y, bz, width, height, depth, color), facade: wall });
-      if (style === 'house') {
-        gables.push({ ...box(bx, curb + height - 0.02, bz, width + 0.48, 1.65, depth + 0.55, building.roof), facade: facades && gableFacade(building) });
-        const front = bz + facing * (depth / 2 + 0.04);
-        masses.push(box(bx, curb + 1.05, front, 0.92, 2.1, 0.09, '#5e5147'));
-        for (const ox of [-2.1, 2.1]) {
-          masses.push(box(bx + ox, curb + 1.8, front, 1.2, 1.03, 0.1, '#e9e1d1'));
-          masses.push({ ...box(bx + ox, curb + 1.8, front + facing * 0.061, 0.98, 0.83, 0.035, '#637e83'),
-            facade: facades && housePane(building, ox, 1.8 - 0.415) });
-        }
-        continue;
-      }
-      if (cap && facades) roofs.push({ ...box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'),
-        facade: style === 'shed' ? shedCoping(building) : copingFacade(building) });
-      if (facades) continue;
-      const wallH = height - 1.4;
-      if (style !== 'shed') faces.push(
-        plane(bx, y, bz + depth / 2 + 0.014, width - 0.55, wallH, color, SOUTH, 0),
-        plane(bx, y, bz - depth / 2 - 0.014, width - 0.55, wallH, color, NORTH, 0),
-        plane(bx + width / 2 + 0.014, y, bz, depth - 0.55, wallH, color, EAST, 0),
-        plane(bx - width / 2 - 0.014, y, bz, depth - 0.55, wallH, color, WEST, 0),
-      );
-      if (cap) roofs.push(box(bx, curb + height + 0.12, bz, width + 0.24, 0.24, depth + 0.24, '#8a8275'));
-    }
-    for (const prop of block.props ?? []) {
-      if (prop.shape === 'disc') ponds.push({ yaw: 0, pitch: 0, ...prop });
-      else if (facades && prop.door) continue; // R7-4: the facade shader draws the shed's roll-up doors
-      else if (prop.height <= 0.08 && !prop.pitch && !prop.yaw) {
-        markings.push(plane(prop.x, prop.y + prop.height / 2, prop.z, prop.width, prop.depth, prop.color));
-      } else masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop, district) });
-    }
-    if (!block.plaza) {
-      for (const { x: tx, z: tz, s = 1, crown = '#4d724d', kit } of block.trees) {
-        if (kit && city.assetTrees) continue;   // R7-7b-2: drawn as real tree models by game/city/street-trees.js
-        // R7-7b: a street tree carries its scale and crown colour (`s` is 1 for the legacy trees, so they draw as before).
-        masses.push(box(tx, curb + 1.32 * s, tz, 0.29 * s, 2.64 * s, 0.29 * s, '#6d5943'));
-        crowns.push(box(tx, curb + 3.2 * s, tz, 3.5 * s, 3.4 * s, 3.3 * s, crown));
-        crowns.push(box(tx + 0.62 * s, curb + 4.1 * s, tz + 0.4 * s, 2.95 * s, 2.6 * s, 2.7 * s, s === 1 ? '#789054' : crown));
-      }
-    }
-
-    if (block.plaza) {
-      markings.push(
-        plane(x, curb + 0.012, z, 28, 28, '#a89f89'),
-        plane(x, curb + 0.016, z, 5, 28, '#c6bda8'),
-        plane(x, curb + 0.018, z, 28, 5, '#c6bda8'),
-      );
-      for (const bench of plazaBenches(block)) {
-        const { x: bx, z: bz } = bench;
-        masses.push(
-          box(bx, curb + 0.44, bz, 1.8, 0.1, 0.52, '#765443'),
-          box(bx, curb + 0.74, bz - 0.21, 1.8, 0.42, 0.1, '#765443'),
-          box(bx - 0.65, curb + 0.2, bz, 0.12, 0.4, 0.45, '#3c4445'),
-          box(bx + 0.65, curb + 0.2, bz, 0.12, 0.4, 0.45, '#3c4445'),
-        );
-      }
-      for (const { x: tx, z: tz } of block.trees) {
-        masses.push(
-          box(tx, curb + 0.27, tz, 2.4, 0.54, 2.4, '#888379'),
-          box(tx, curb + 0.56, tz, 2.15, 0.04, 2.15, '#60604a'),
-          box(tx, curb + 1.55, tz, 0.25, 2.3, 0.25, '#665647'),
-        );
-        crowns.push(
-          box(tx, curb + 3.3, tz, 3.1, 2.6, 3.15, '#657d61'),
-          box(tx - 0.6, curb + 3.95, tz + 0.4, 2.55, 1.9, 2.25, '#82916d'),
-        );
-      }
-    }
-  }
-  for (const prop of chunk.structures ?? []) {
-    if (prop.hidden) continue;
-    const { x, y, z, height, width, depth } = prop;
-    const extentXZ = Math.hypot(width, depth) / 2;
-    bounds.expandByPoint(extent.set(x - extentXZ, y - height / 2, z - extentXZ));
-    bounds.expandByPoint(extent.set(x + extentXZ, y + height / 2, z + extentXZ));
-    masses.push({ yaw: 0, pitch: 0, ...prop, facade: facades && structureFacade(prop) });
-  }
-  // Roof caps share the box geometry and material. Keep them at the end so
-  // distance LOD can drop them by shortening the draw without uploading data.
-  const massBatch = buildBatch(group, 'Building masses and sidewalks', geometries.box, materials.mass,
-    separateRoofs ? masses : masses.concat(roofs), { cast: true, facades });
-  buildBatch(group, 'Road markings', geometries.plane, materials.markings, markings);
-  buildBatch(group, 'Canopies', geometries.crown, materials.city, crowns, { cast: true });
-  buildBatch(group, 'Pitched roofs', geometries.gable, materials.mass, gables, { cast: true, facades });
-  buildBatch(group, 'Ponds', geometries.disc, materials.city, ponds);
-  const facade = buildBatch(group, 'Facades', geometries.plane, materials.facade, faces);
-  const roof = separateRoofs ? buildBatch(group, 'Rooflines', geometries.box, materials.mass, roofs, { cast: true, facades }) : null;
-  return { group, bounds, facade, roof, massBatch, massCount: masses.length, roofCount: roofs.length };
-}
-
-export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDIUM', search } = {}) {
+/**
+ * The city's static geometry. `tileBuilds` (R4-5): a stream-jobs pool whose workers build tiles (city/tile-worker.js); with
+ * it an expanded city's tiles are built in the background, nearest the `start` point first, and mounted under a per-frame
+ * budget (`onTileReady` asks for a frame when a built tile waits). Without it (node tests, ?tileWorker=off) every tile is
+ * built here at once, as before.
+ */
+export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDIUM', search, tileBuilds = null, start = [0, 0],
+  onTileReady = null, prepareTile = null } = {}) {
   const root = new THREE.Group();
   root.name = 'City';
   root.matrixAutoUpdate = root.matrixWorldAutoUpdate = false;
   scene.add(root);
-  const geometries = {
-    box: new THREE.BoxGeometry(), plane: new THREE.PlaneGeometry(), crown: new THREE.IcosahedronGeometry(0.65, 1),
-  };
-  const gable = new THREE.Shape().moveTo(-0.5, 0).lineTo(0.5, 0).lineTo(0, 1).closePath();
-  geometries.gable = new THREE.ExtrudeGeometry(gable, { depth: 1, bevelEnabled: false })
-    .translate(0, 0, -0.5).rotateY(Math.PI / 2);
-  geometries.disc = new THREE.CylinderGeometry(0.5, 0.5, 1, 32);
+  const geometries = tileGeometries();
   const materials = {
     city: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
     markings: new THREE.MeshStandardMaterial({ roughness: 0.93 }),
@@ -408,13 +243,118 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   background.frustumCulled = false;
   const params = new URLSearchParams(globalThis.location?.search);
   const separateRoofs = params.get('test') === '1' && params.get('cityRoofBatch') === 'off';
-  const chunks = (city.tiles ?? city.chunks).map(tile => ({
-    ...tile, ...makeChunk(city, tile, geometries, materials, root, separateRoofs, facades),
-  }));
+  const tiles = city.tiles ?? city.chunks;
+  const buildOptions = { separateRoofs, facades: Boolean(facades), geometries };
+
+  // R4-5: a built tile's buffers become its InstancedMeshes' attributes as they are (no copy, no per-instance work here).
+  function mountBatch(group, batch) {
+    const mesh = new THREE.InstancedMesh(batch.facade ? geometries[batch.geometry].clone() : geometries[batch.geometry], materials[batch.material], 0);
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(batch.matrix, 16);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(batch.color, 3);
+    mesh.count = batch.count;
+    // R7-4: a batch whose instances carry facade specs has its own geometry with the four facade attributes.
+    if (batch.facade) {
+      ATTRIBUTES.forEach((name, a) => mesh.geometry.setAttribute(name, new THREE.InstancedBufferAttribute(batch.facade[a], 4)));
+      mesh.userData.ownGeometry = true;
+    }
+    mesh.name = batch.name;
+    // The instance matrices already contain world coordinates. City groups stay at the origin.
+    mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
+    mesh.castShadow = batch.cast;
+    mesh.receiveShadow = batch.receive;
+    const [cx, cy, cz, radius] = batch.sphere;
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), radius);
+    group.add(mesh);
+    return mesh;
+  }
+  function mountTile(chunk, data) {
+    const group = new THREE.Group();
+    group.name = `City ${chunk.row},${chunk.column}`;
+    group.matrixAutoUpdate = group.matrixWorldAutoUpdate = false;
+    const [massBatch, , , , , facade, roof] = data.batches.map(batch => batch && mountBatch(group, batch));
+    const [x0, y0, z0, x1, y1, z1] = data.bounds;
+    return { group, bounds: new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1)), facade, roof: roof ?? null,
+      massBatch, massCount: data.massCount, roofCount: data.roofCount };
+  }
+
+  const lazy = Boolean(tileBuilds && city.expanded);
+  const chunks = tiles.map((tile, index) => {
+    const chunk = { ...tile, index, group: null, bounds: null, facade: null, roof: null, massBatch: null, massCount: 0, roofCount: 0,
+      wanted: false, state: lazy ? 'none' : 'mounted', prepared: !lazy, data: null, pending: null };
+    if (!lazy) {
+      Object.assign(chunk, mountTile(chunk, buildTileData(city, tile, buildOptions)));
+      root.add(chunk.group);
+    }
+    return chunk;
+  });
+  const focus = new THREE.Vector3(start[0], 0, start[1]);
+  const mountQueue = lazy ? createApplyQueue({ budgetMs: TILE_MOUNT_BUDGET[tier] ?? 1.5 }) : null;
+  const builds = { requested: 0, built: 0, mounted: 0, failed: 0, prepared: 0 };
+  const tileDistance = chunk => distanceToTile(chunk, focus.x, focus.z);
+
+  // A mounted tile is drawn once it is wanted (in the stream's reach) and its buffers are on the GPU (prepared), so its first
+  // frame on screen uploads nothing; until then the far field draws its buildings.
+  function show(chunk, force = false) {
+    if (!chunk.group || !chunk.wanted || chunk.group.parent || !(chunk.prepared || force)) return;
+    chunk.group.visible = false;
+    root.add(chunk.group);
+    last.set(Infinity, 0, Infinity);
+  }
+  // `uploaded`: something else puts its buffers on the GPU before it is drawn (the boot warm-up); `force`: draw it now even if
+  // that means uploading in this frame (a teleport's landing zone).
+  function mount(chunk, { uploaded = false, force = false } = {}) {
+    if (chunk.state === 'built') {
+      mountQueue.cancel(chunk.index);
+      Object.assign(chunk, mountTile(chunk, chunk.data));
+      chunk.data = null;
+      chunk.state = 'mounted';
+      builds.mounted++;
+      chunk.prepared = uploaded || !prepareTile;
+      // Upload its buffers between frames (activation.js: a staged draw after its programs are ready), then let it show.
+      if (!chunk.prepared) prepareTile(chunk.group).then(() => { chunk.prepared = true; builds.prepared++; show(chunk); onTileReady?.(); },
+        error => { if (!error?.cancelled && error?.name !== 'AbortError') console.warn('city: tile upload failed', error); chunk.prepared = true; show(chunk); });
+    }
+    if (chunk.state !== 'mounted') return;
+    if (uploaded) chunk.prepared = true;
+    show(chunk, force);
+  }
+  function request(chunk, priority = tileDistance(chunk)) {
+    if (chunk.state !== 'none') return chunk.pending;
+    chunk.state = 'building';
+    builds.requested++;
+    chunk.pending = tileBuilds.run('tile', { index: chunk.index }, { key: chunk.index, priority })
+      .catch(error => {
+        if (error?.cancelled) throw error;
+        // A worker that failed (or a browser without module workers): build it here, as before R4-5.
+        builds.failed++;
+        console.warn('city: tile build failed in the worker, building it here', error);
+        return buildTileData(city, tiles[chunk.index], buildOptions);
+      })
+      .then(data => {
+        chunk.data = data;
+        chunk.state = 'built';
+        builds.built++;
+        // A big tile's estimated mount cost (ms) lets the queue leave it for a frame with room.
+        mountQueue.push({ key: chunk.index, priority: () => tileDistance(chunk), cost: tileInstances(data) / 40000, run: () => mount(chunk) });
+        onTileReady?.();
+        return chunk;
+      }, error => { chunk.state = 'none'; chunk.pending = null; throw error; });
+    return chunk.pending;
+  }
+  if (lazy) {
+    // Every tile is built in the background, nearest the start first; the stream decides which ones are drawn.
+    for (const chunk of [...chunks].sort((a, b) => tileDistance(a) - tileDistance(b))) request(chunk).catch(() => {});
+  }
+  let reprioritisedAt = null;
+  function reprioritise() {
+    if (!lazy || (reprioritisedAt && Math.hypot(focus.x - reprioritisedAt.x, focus.z - reprioritisedAt.z) < 24)) return;
+    reprioritisedAt = { x: focus.x, z: focus.z };
+    for (const chunk of chunks) if (chunk.state === 'building') tileBuilds.prioritise(chunk.index, tileDistance(chunk));
+  }
+
   const stream = city.expanded && createTileStream(chunks,
-    ({ group }) => { group.visible = false; root.add(group); }, ({ group }) => group.removeFromParent());
-  if (stream) for (const { group } of chunks) group.removeFromParent();
-  const focus = new THREE.Vector3();
+    chunk => { chunk.wanted = true; show(chunk); }, chunk => { chunk.wanted = false; chunk.group?.removeFromParent(); });
+  if (stream) for (const { group } of chunks) group?.removeFromParent();
   const last = new THREE.Vector3(Infinity, 0, Infinity);
   let settings, night = false, localLighting = false;
   let visibleChunks = chunks.length;
@@ -423,9 +363,17 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
   let firstBulb, secondBulb;
 
   function updateVisibility(x, z, force = false) {
+    const jump = Math.hypot(x - focus.x, z - focus.z) >= 45;
+    if (mountQueue?.size) {
+      focus.set(x, 0, z);
+      mountQueue.drain();
+    }
     const streamed = stream && stream.update(x, z, settings.distance + 18, force);
+    // A teleport or a checkpoint load needs its landing zone now: every wanted tile that is built mounts at once.
+    if (lazy && (force || jump)) for (const chunk of chunks) if (chunk.wanted) mount(chunk, { force: true });
     if (!force && !streamed && Math.hypot(x - last.x, z - last.z) < 1) return false;
     focus.set(x, 0, z);
+    reprioritise();
     last.copy(focus);
     if (localLighting) {
       firstBulb = secondBulb = undefined;
@@ -448,7 +396,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     visibleChunks = 0;
     const shown = new Set();
     for (const { id, group, facade, roof, bounds, massBatch, massCount, roofCount } of chunks) {
-      if (!group.parent) continue;
+      if (!group?.parent) continue;
       const distance = bounds.distanceToPoint(focus);
       const show = distance <= settings.distance;
       shadowChanged ||= group.visible !== show;
@@ -518,7 +466,24 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     /** R4-1: the far field's haze length for the landmarks (metres; 0 = their own fixed fade). */
     setAerial(length) { landmarkAerial.value = length; },
     get streaming() { return stream ? stream.stats() : null; },
-    get warmRoots() { return chunks.map(({ group }) => group); },
+    /** R4-5: background tile builds (null without workers): counts, and the mount queue's per-frame work. */
+    get builds() { return lazy ? { ...builds, ...mountQueue.stats(), pool: tileBuilds.stats() } : null; },
+    /**
+     * R4-5: resolves once every tile within `radius` of (x, z) is built and mounted (boot: the first frame needs them). The
+     * mounts run at once, outside the frame budget: nothing is drawn yet.
+     */
+    async prepareNear(x, z, radius) {
+      if (!lazy) return;
+      focus.set(x, 0, z);
+      const near = chunks.filter(chunk => distanceToTile(chunk, x, z) <= radius);
+      for (const chunk of near) if (chunk.state === 'building') tileBuilds.prioritise(chunk.index, -1);
+      await Promise.all(near.map(chunk => chunk.state === 'none' ? request(chunk, -1) : chunk.pending));
+      // The boot warm-up (activation.js warmCityTiles) uploads these with the rest of the scene.
+      for (const chunk of near) mount(chunk, { uploaded: true });
+    },
+    /** Mounts every built tile now (tests, and a teleport's landing zone). */
+    flushMounts() { for (const chunk of chunks) mount(chunk, { uploaded: true }); },
+    get warmRoots() { return chunks.filter(({ group }) => group).map(({ group }) => group); },
     dispose() {
       root.removeFromParent();
       const release = object => {
@@ -527,7 +492,8 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
         if (object.userData.ownGeometry) object.geometry.dispose();
       };
       root.traverse(release);
-      for (const { group } of chunks) if (!group.parent) group.traverse(release);
+      for (const { group } of chunks) if (group && !group.parent) group.traverse(release);
+      mountQueue?.clear();
       facades?.dispose();
       materials.facade.map.dispose();
       materials.pool.map.dispose();

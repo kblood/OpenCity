@@ -3,18 +3,19 @@
 // tile builds moved into a Worker (city/tile-build.js); tests/tile-build.test.js pins these hashes so the worker's buffers stay
 // bit-identical to the synchronous build they replaced.
 //   node tools/tile-view-hash.mjs [--root <checkout>] [--worker]   one line per world. `--root` hashes another checkout (the
-//   baseline commit) with this script; `--worker` builds through the worker's entry point (city/tile-build.js) instead of the view.
+//   baseline commit) with this script; `--worker` builds the tiles in worker threads running city/tile-worker.js.
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { Worker } from 'node:worker_threads';
 
-const options = parseArgs({ options: { root: { type: 'string', default: new URL('../', import.meta.url).pathname.replace(/^\/(\w:)/, '$1') } },
-  strict: false }).values;
+const options = parseArgs({ options: { root: { type: 'string', default: new URL('../', import.meta.url).pathname.replace(/^\/(\w:)/, '$1') },
+  worker: { type: 'boolean', default: false } }, strict: false }).values;
 const load = file => import(pathToFileURL(resolve(options.root, file)).href);
 
 /** A stand-in `document` for the view's canvas texture (the tests do the same). */
-function withDocument(run) {
+export function withDocument(run) {
   const saved = Object.getOwnPropertyDescriptor(globalThis, 'document');
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { createElement: () => ({ getContext: () => ({ fillRect() {} }) }) } });
   try { return run(); } finally {
@@ -53,30 +54,60 @@ export function hashTiles(groups) {
   return { hash: hash.digest('hex'), groups: groups.length, meshes, instances };
 }
 
-export async function viewHashes() {
+/** A Worker-like object over a node worker thread running the game's tile worker (city/tile-worker.js) as a browser would. */
+export function nodeTileWorker(root = options.root) {
+  const entry = pathToFileURL(resolve(root, 'src/game/city/tile-worker.js')).href;
+  const code = `
+    import { parentPort } from 'node:worker_threads';
+    Object.assign(globalThis, { self: globalThis, postMessage: (data, transfer) => parentPort.postMessage(data, transfer),
+      addEventListener: (type, fn) => parentPort.on('message', data => fn({ data })), removeEventListener() {} });
+    await import(${JSON.stringify(entry)});`;
+  const worker = new Worker(new URL(`data:text/javascript,${encodeURIComponent(code)}`));
+  return {
+    postMessage: (data, transfer) => worker.postMessage(data, transfer),
+    addEventListener: (type, fn) => worker.on(type === 'message' ? 'message' : 'error', data => fn(type === 'message' ? { data } : { error: data })),
+    terminate: () => worker.terminate(),
+  };
+}
+
+/**
+ * Tile hashes per world. `worker: true` builds the tiles the way the game does with workers (R4-5): a stream-jobs pool of node
+ * worker threads running city/tile-worker.js, which generates its own city from the settings and transfers the buffers back.
+ */
+export async function viewHashes({ worker = false, workers = 2 } = {}) {
   const { Scene } = await import('three');
   const { createCityView } = await load('src/game/city/view.js');
+  const { createJobPool } = worker ? await load('src/vendor/extensions/stream-jobs/index.js') : {};
   const { generateLegacyWorld } = await load('src/game/city/legacy-world.js');
   const { generateRealCity } = await load('src/game/city/real-city.js');
   const worlds = {
-    legacy: () => generateLegacyWorld(),
-    real: () => { const city = generateRealCity({ buildings: true, world: true }); city.assetTrees = true; return city; },
+    legacy: [() => generateLegacyWorld(), { real: false, realWorld: false, seed: 0x5eed, expanded: true, buildings: true, assetTrees: false }],
+    real: [() => { const city = generateRealCity({ buildings: true, world: true }); city.assetTrees = true; return city; },
+      { real: true, realWorld: true, seed: 0x5eed, expanded: true, buildings: true, assetTrees: true }],
   };
   const out = {};
-  for (const [name, make] of Object.entries(worlds)) {
+  for (const [name, [make, settings]] of Object.entries(worlds)) {
     const city = make();
-    out[name] = withDocument(() => {
-      const view = createCityView(new Scene(), city);
+    const pool = worker ? createJobPool({ size: workers, spawn: () => nodeTileWorker(),
+      init: { ...settings, seed: city.seed, separateRoofs: false, facades: true } }) : null;
+    try {
+      const view = withDocument(() => createCityView(new Scene(), city, { tileBuilds: pool }));
       try {
-        return hashTiles(view.warmRoots);
+        if (pool) {
+          if (!view.builds) throw new Error(`${name}: the view did not take the worker path`);
+          await view.prepareNear(0, 0, Infinity);
+          if (view.builds.failed) throw new Error(`${name}: ${view.builds.failed} tile(s) fell back to the main thread`);
+        }
+        out[name] = hashTiles(view.warmRoots);
       } finally { view.dispose(); }
-    });
+    } finally { pool?.terminate(); }
   }
   return out;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const [name, { hash, groups, meshes, instances }] of Object.entries(await viewHashes())) {
+  for (const [name, { hash, groups, meshes, instances }] of Object.entries(await viewHashes({ worker: options.worker }))) {
     console.log(`${name} ${hash} tiles=${groups} meshes=${meshes} instances=${instances}`);
   }
+  process.exit(0);
 }
