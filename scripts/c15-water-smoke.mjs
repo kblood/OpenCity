@@ -21,6 +21,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -28,7 +29,7 @@ const mode = ['bench', 'player', 'shots'].find(name => process.argv.includes('--
 const dist = resolve(root, arg('dist', 'dist'));
 const out = resolve(root, arg('out', `test-results/c15/${mode}`));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
-const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
+const tiers = capTiers(arg('tiers', 'minimal,low,medium,high').split(','));
 const hour = Number(arg('hour', 14));
 const weather = arg('weather', 'clear');
 const parts = arg('parts', 'swim,climb,car').split(',');

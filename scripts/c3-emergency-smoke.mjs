@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
@@ -35,13 +37,16 @@ try {
   report.gpu = (await cdp.send('SystemInfo.getInfo')).gpu;
   assert.ok(report.gpu.auxAttributes.glRenderer && !/swiftshader|llvmpipe/i.test(report.gpu.auxAttributes.glRenderer),
     'C3 player checks require a hardware graphics renderer');
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  page.on('response', response => {
-    if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
-  });
-  page.setDefaultTimeout(22000);
+  const watch = tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+    tab.on('response', response => {
+      if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
+    });
+    tab.setDefaultTimeout(22000);
+  };
+  page = await freshPage(browser, null, watch);
+  let loads = 0;
   const invoke = (method, ...args) => page.evaluate(({ method, args }) => window.__opencityTest[method](...args), { method, args });
   const getJob = async () => (await invoke('activities')).emergency;
   const cash = () => page.evaluate(() => window.__opencity.economy.cash);
@@ -61,6 +66,7 @@ try {
     if (tier !== 'MEDIUM') url.searchParams.set('quality', tier.toLowerCase());
     if (tier !== 'MEDIUM' || !ambient) url.searchParams.set('activationWarmup', 'off');
     if (!ambient) url.searchParams.set('ambient', 'off');
+    if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
     await page.goto(url.href, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__opencityTest?.emergency && window.__opencity?.getFrameCount() > 2, { timeout: 45000 });
     assert.equal(await page.evaluate(() => window.__opencity.getState().quality), tier);
@@ -218,7 +224,7 @@ try {
       report.failures.push({ name, error: error.stack, state });
     }
   }
-  for (const tier of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']) if (run(tier.toLowerCase())) {
+  for (const tier of capTiers(['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'])) if (run(tier.toLowerCase())) {
     for (const kind of ['ambulance', 'fire']) await check(`${tier.toLowerCase()}-${kind}`, () => response(tier, kind));
   }
   if (run('paramedic')) await check('paramedic', () => job('ambulance'));
