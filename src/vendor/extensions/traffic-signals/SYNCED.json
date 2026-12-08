@@ -1,0 +1,9 @@
+{
+  "source": "GameSystems/extensions/traffic-signals",
+  "gameSystemsCommit": "3df6487ad0a907fa1c8c2bb5bca4d0aadb3fd2ac",
+  "extensionCommit": "80e72e054c9a69417af0ed8990f0a5466b507dae",
+  "files": {
+    "controller.js": "270fb0a2953010bf9106cc7efc3879e9da2c46b272ed6b5e3c4ac7422addbd6f",
+    "index.js": "941f36f83ddcf8305db6d69f13bf44a31e7d909983903126eea60fb640422dca"
+  }
+}

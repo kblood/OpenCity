@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/thermal",
+  "gameSystemsCommit": "3df6487ad0a907fa1c8c2bb5bca4d0aadb3fd2ac",
+  "extensionCommit": "a96c1f5d648cd3a8f3200f22063e0b86c1131131",
+  "files": {
+    "electrical-heat.js": "b4e36538a71c3691422853a2d343aeab1ef1a94b83d2dbff7ef5cfe411d9b77a",
+    "fire.js": "8311ff1fbb9fdc6902acd15c2d74b3738cd346d304fd2043927b68a82179edbe",
+    "hazards.js": "92a76b339254f14ad976f160621032649f1560a9b5418ade27ed41bef5d5ba75",
+    "index.js": "60a6ee8a7c63de6d1253e4a558f4da2f5c26e94cf6b6ea14ebb07bcf52ae48df",
+    "portal.js": "1ca3dcb10d7295c4820da06551d2c6cde3b4b4b6e1668514e567267adcd314d8",
+    "room-heat.js": "4a578532899e546bdb793c1723c31df145aa74f02216322e3fb80d6510dd6e19",
+    "state.js": "d43b197b3e95146b1b9bc69fbb0dabd064bf25fd10afa5e98fa3b0d2026a522c",
+    "temperature-math.js": "8ea43546b7f9ca6268dfe188d6b36e0e670adcc458ecbeb90abf176a33466020"
+  }
+}
