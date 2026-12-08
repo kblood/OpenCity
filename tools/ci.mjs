@@ -9,6 +9,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path';
 import { cpus, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { readLock, syncedDirs } from './vendor-dirs.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const node = process.execPath;
@@ -67,8 +68,7 @@ const steps = {
   // Restore src/vendor and the synced asset folders from vendor.lock.json. Locally an existing copy is kept: it may be a
   // lane's work in progress (`vendor` then reports whether it matches the lock).
   restore() {
-    const present = existsSync(join(root, 'src/vendor')) && existsSync(join(root, 'public/vehicle-assets'))
-      && existsSync(join(root, 'public/avatar-assets')) && existsSync(join(root, 'public/gunshot-audio')) && existsSync(join(root, 'public/animal-assets'));
+    const present = syncedDirs(readLock(root)).every(dir => existsSync(join(root, dir)));
     if (present && !process.env.CI) {
       console.log('NOTICE: src/vendor is present, so it is kept (not a CI runner). `vendor` checks it against the lock.');
       return SKIPPED;

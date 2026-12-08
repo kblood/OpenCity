@@ -91,6 +91,9 @@ Seen on Mint only, not yet compared with master:
 - `opencity-smoke.mjs --vehicles-only`: `Waiting failed: 14000ms exceeded`.
 - `opencity-smoke.mjs --combat-only`: every combat check passed, then `Invalid response 200 for /weapon-assets/validation.json` (the file is
   missing from Mint's restored public assets, so the server returned index.html). It passed on the 5090.
+  Cause: the farm runner's hand-kept list of synced folders lacked `public/weapon-assets`, so `git clean` deleted it on every
+  job and the restore never noticed. The runner now reads the folders from `vendor.lock.json` (`tools/vendor-dirs.mjs`), and
+  `vite build` fails when a synced file the lock lists is missing.
 
 ## Controls
 
