@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 import { RESPONSE_FUSE } from '../src/game/emergency/config.js';
 
-export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000 }) {
+export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000, fresh }) {
   await page.goto(new URL('?quality=high&debug=1&test=1', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
@@ -186,6 +186,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
 
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
+  if (fresh) page = await fresh(); // a new tab for the second load
   await page.goto(new URL('?quality=high&debug=1', base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(({ seed, id }) => {

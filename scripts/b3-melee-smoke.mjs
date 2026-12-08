@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
@@ -29,7 +30,15 @@ async function trigger() {
   await page.mouse.up({ button: 'left' });
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('response', response => {
+    if (response.status() >= 400) report.errors.push(response.status() + ' ' + response.url());
+  });
+};
+let loads = 0;
 async function start(tier, isolated = true) {
+  if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
   const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704' });
   if (tier) params.set('quality', tier);
   if (isolated) params.set('ambient', 'off');
@@ -108,11 +117,7 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('response', response => {
-    if (response.status() >= 400) report.errors.push(response.status() + ' ' + response.url());
-  });
+  page = await freshPage(browser, null, watch);
   await start();
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
