@@ -5,7 +5,7 @@ import { locate } from './roads.js';
 
 const STUCK = 60; // seconds a bus may sit still between stops (a red light, a queue) before it is given up on
 const LAYBY = 3.2; // metres a laid-over bus sits out of its lane
-const PROXY = { chassisSizeM: [2.55, 3.2, 11], chassisOffsetM: [0, 1.7, 0] };
+const PROXY = { chassisSizeM: [2.55, 3.1, 12], chassisOffsetM: [0, 1.55, 0] }; // the 12 m city bus (vehicle-render/city-bus.js), ground to roof
 
 export function createBusLayer({ traffic, maps }) {
   const network = traffic.network;
