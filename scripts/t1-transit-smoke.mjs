@@ -72,18 +72,21 @@ async function bus(tier) {
   await frames(40);
   await sleep(1500);
   await shot(`${tier}-1-at-stop`);
-  // wait for a bus to dwell at the stop: the prompt appears
+  // SMOKE-FIX: the next bus due here is brought to the stop (the rider's fast travel, transit.summon, as the gate does): waiting out the
+  // timetable on four tiers took up to 280 s a tier and the run hit the 330 s matrix limit. The bus still has to drive in, stop at the
+  // post and open (the board prompt); boarding, the ride, E and F below are unchanged.
   let waited = 0;
-  await check(`${tier}: a bus comes and the board prompt appears`, async () => {
+  await check(`${tier}: the next bus pulls in and the board prompt appears`, async () => {
     const start = Date.now();
-    for (let i = 0; i < 28; i++) { // sampled every 10 s so a failure shows what the buses were doing
-      if (/board/.test(await hud())) break;
-      if (i % 2 === 1) (report.samples ??= []).push({ tier, at: i * 10, ...(await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule' || run.dist < 200); return d; })) });
-      await sleep(10_000);
+    const summoned = await page.evaluate(id => window.__opencityTest.transit.summon(id), stopId);
+    assert.ok(summoned, `no bus line due at ${stopId}`);
+    try { await wait(() => /board/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 60_000 }); }
+    catch (error) {
+      (report.samples ??= []).push({ tier, ...(await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule' || run.dist < 200); return d; })) });
+      throw error;
     }
-    await wait(() => /board/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 5000 });
     waited = (Date.now() - start) / 1000;
-    return { waitedSeconds: waited, hud: await hud() };
+    return { summoned, waitedSeconds: waited, hud: await hud() };
   });
   await shot(`${tier}-2-bus-at-stop`);
   await check(`${tier}: F boards, the fare is paid, the player rides`, async () => {
