@@ -1,0 +1,11 @@
+{
+  "source": "GameSystems/extensions/perception",
+  "gameSystemsCommit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+  "extensionCommit": "e2f537539ef2ade4452054779bbdcc03137f57d5",
+  "files": {
+    "core.js": "7bca3ef91a3d6d6f42c5f010b1f3f6ed01813370e3ff852b4ca5d60e16bb9b60",
+    "index.js": "2af3a2d2731327ef50d3bcb1ba6549ee40354afce4a8f74d4535309a2953ea8c",
+    "spatial.js": "39e667a2b11c70eb349f73423c54b16d34e4fa09798c2b4694eb7cadd81b7616",
+    "stimuli.js": "def670e63ed6550c19987e58955a6b58afc8428d6444e8e2212d3bb32f408b31"
+  }
+}
