@@ -3,11 +3,28 @@ import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
+import { surfaceAt } from './city/anchors.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
   return value;
 };
+
+/** A lane spawn heading +z (yaw 0, the 'vehicle' scenario's heading) with road under every point of the 260 m ahead, nearest the player's start. */
+export function realDrivingStart(city) {
+  const [sx, , sz] = city.spawns.player.position;
+  let best = null, bestDistance = Infinity;
+  for (const { position: [px, , pz], yaw } of city.spawns.vehicles) {
+    if (Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) > 0.01) continue;
+    const distance = Math.hypot(px - sx, pz - sz);
+    if (distance >= bestDistance) continue;
+    let clear = true;
+    for (let d = -10; d <= 260 && clear; d += 4) clear = surfaceAt(city, px, pz + d) === 'road';
+    if (clear) { best = [px, 0.02, pz]; bestDistance = distance; }
+  }
+  if (!best) throw new Error('This city has no straight +z street for the drive start');
+  return best;
+}
 
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
@@ -22,8 +39,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
   let benchmark, view;
-  // Short straight legs between junctions keep normal traffic in view without crossing its path.
-  const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
+  // Short straight legs between junctions keep normal traffic in view without crossing its path. The real world has no 48 m grid
+  // (pitch 0 put this on the pavement in front of the spawn): there it is the +z lane spawn nearest the spawn with 260 m of street ahead.
+  const drivingStart = city.real ? realDrivingStart(city) : [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
   // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway').
   const highwayStart = () => [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];

@@ -6,17 +6,25 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
-import { districtAt } from '../src/game/city/districts.js';
+import { DISTRICTS, districtAt } from '../src/game/city/districts.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 import { createTrafficGraph, projectArc, sampleArc } from '../src/systems/traffic/graph.js';
 import { acquireBuildLock } from './build-lock.mjs';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, gameCity } from './lib/world.mjs';
 
-const city = generateCity({ seed: 1704, expanded: true });
+// C2: one continuous keyboard drive through every district of the world (and the Outer Reach where the world has it), then a photo per
+// district and a GPS route across the city. R7-8b port: the start and the photo spots are anchors (city.anchors, the same names in
+// both worlds), the stages are the world's own districts, nothing is a legacy coordinate.
+//   node scripts/c2-districts-smoke.mjs [--world=legacy|real] [--photos-only] [--ambient] [--plan-only]
+const city = await gameCity();
+const anchors = city.anchors;
 const legacyParking = parkedCars(city);
 const curbLanes = new Set([...legacyParking, ...districtParking(city, legacyParking.length + 1)].map(car => car.lane));
 const graph = createTrafficGraph(city.laneGraph, { parallelSpacing: 2.65, laneOffsets: edge => curbLanes.has(edge.id) ? [-1.25] : undefined });
+// The tour, by the game's district ids. Legacy: the four outer districts, the Outer Reach between the park and Cinderworks (the
+// inner on-ramp nearest the park, the inner off-ramp nearest Cinderworks). Real: round the arterial crossing from downtown.
+const TOUR = city.real ? ['midrise', 'corridor', 'suburb'] : ['suburbs', 'docks', 'park', 'highway', 'industrial'];
+const DISTRICT_IDS = city.real ? city.districts.map(d => d.id) : ['downtown', 'suburbs', 'docks', 'industrial', 'park', ...(city.highway ? ['highway'] : [])];
 const out = resolve(process.env.OPENCITY_C2_OUTPUT ?? 'test-results/c2-districts');
 const port = Number(process.env.OPENCITY_C2_PORT ?? 5663);
 const outDir = process.env.OPENCITY_C2_BUILD ?? 'dist';
@@ -25,13 +33,14 @@ const executablePath = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
 const photosOnly = process.argv.includes('--photos-only');
+const planOnly = process.argv.includes('--plan-only');
 const ambient = process.argv.includes('--ambient');
-const report = { errors: [], assets: [], photos: [], checks: {}, visited: {}, drive: [] };
+const report = { world: WORLD, errors: [], assets: [], photos: [], checks: {}, visited: {}, labels: {}, drive: [] };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const keys = new Map();
 await mkdir(out, { recursive: true });
-const release = await acquireBuildLock(process.cwd());
+const release = planOnly ? () => {} : await acquireBuildLock(process.cwd());
 let server, browser, page;
 
 function nearest(point, yaw, filter = () => true) {
@@ -45,25 +54,52 @@ function nearest(point, yaw, filter = () => true) {
   return best;
 }
 
+/** The block of a district nearest a point (legacy: the district blocks; real: the blocks of that district polygon). */
+function districtBlock(id, near) {
+  const blocks = city.real ? city.blocks.filter(block => block.realDistrict === id) : city.districtBlocks.filter(block => block.district === id);
+  assert.ok(blocks.length, `the ${WORLD} world has blocks in ${id}`);
+  const { x, z } = blocks.reduce((best, b) => Math.hypot(b.x - near.x, b.z - near.z) < Math.hypot(best.x - near.x, best.z - near.z) ? b : best);
+  return { x, z };
+}
+
+/** The stages: a street lane of each district on the tour (inside it, by its block nearest the last stage), the highway as its two ramps. */
+function stages() {
+  const list = [];
+  const startAt = { x: anchors['drive-downtown'].position[0], z: anchors['drive-downtown'].position[2] };
+  let last = startAt;
+  const blockOf = id => districtBlock(id, last);
+  for (const [i, id] of TOUR.entries()) {
+    if (id !== 'highway') {
+      const point = last = blockOf(id);
+      list.push({ name: DISTRICTS[id].name, district: id, point,
+        filter: edge => !edge.type && edge.district === id });
+      continue;
+    }
+    const before = last, after = districtBlock(TOUR[i + 1], last);
+    const ramp = (on, to) => city.rampEnds.filter(r => r.on === on && !r.outer).sort((a, b) => Math.hypot(a.x - to.x, a.z - to.z) - Math.hypot(b.x - to.x, b.z - to.z))[0];
+    const on = ramp(true, before), off = ramp(false, after);
+    list.push({ name: DISTRICTS.highway.name, district: 'highway', id: on.id, ratio: 0.99 });
+    list.push({ name: `${DISTRICTS.highway.name} exit`, district: 'highway', id: off.id, ratio: 0.98 });
+    last = { x: off.x, z: off.z };
+  }
+  return list;
+}
+
 function plan() {
-  const start = { x: 25, y: 0, z: -1.7 };
-  const stages = [
-    { name: 'Alderbank', point: { x: -211, z: -3 }, yaw: -Math.PI / 2 },
-    { name: 'Brindle Quay', point: { x: 211, z: 51 }, yaw: Math.PI / 2 },
-    { name: 'Mallowmere Park', point: { x: 26, z: 189 }, yaw: -Math.PI / 2 },
-    { name: 'Outer Reach', id: 'reach:ramp:1:inner:on', ratio: 0.99 },
-    { name: 'North exit', id: 'reach:ramp:-1:inner:off', ratio: 0.98 },
-    { name: 'Cinderworks', point: { x: -3, z: -217 }, yaw: 0 },
-  ];
-  const first = nearest(start, -Math.PI / 2);
-  const position = sampleArc(first, projectArc(first, start).s);
+  const startAnchor = anchors['drive-downtown'];
+  const start = { x: startAnchor.position[0], y: 0, z: startAnchor.position[2] };
+  const first = nearest(start, startAnchor.yaw);
+  const position = { ...sampleArc(first, projectArc(first, start).s) };
   const parts = [];
   let previous = first;
   let from = projectArc(first, start).s;
-  for (const stage of stages) {
-    const lane = stage.id ? graph.byId.get(stage.id) : nearest(stage.point, stage.yaw, edge => !edge.type);
-    if (!stage.id && parts.length < 3) for (const ramp of city.rampEnds) graph.setClosed(ramp.id);
-    else for (const ramp of city.rampEnds) graph.setClosed(ramp.id, false);
+  const highwayAt = stages().findIndex(stage => stage.district === 'highway');
+  for (const stage of stages()) {
+    // the street stages before the highway keep off it (closed ramps), so the drive reaches the districts on their streets
+    const closed = !stage.id && highwayAt >= 0 && parts.length < highwayAt;
+    for (const ramp of city.rampEnds) graph.setClosed(ramp.id, closed);
+    const lane = stage.id ? graph.byId.get(stage.id) : closestReachable(previous, stage.point, stage.filter);
+    assert.ok(lane, `a lane for ${stage.name}`);
     const route = graph.route(previous.id, lane.id);
     assert.ok(route, `route to ${stage.name}`);
     const to = stage.ratio === undefined ? projectArc(lane, stage.point).s : lane.length * stage.ratio;
@@ -89,7 +125,23 @@ function plan() {
       }
     }
   }
-  return { position, segments, end };
+  const stops = [{ name: 'start', at: position }, ...parts.filter(({ stage }) => !stage.id).map(({ stage, lane, to }) => ({ name: stage.name, at: sampleArc(lane, to) }))];
+  return { position, segments, end, stops, stages: parts.map(({ stage, lane, route }) => ({ name: stage.name, lane: lane.id, edges: route.length,
+    metres: Math.round(segments.filter(s => s.stage === stage.name).reduce((sum, s) => sum + s.size, 0)) })) };
+}
+
+/** Of the district's lanes within 60 m of the one nearest `point`, the one the shortest route from `previous` reaches (no U-turn round a block). */
+function closestReachable(previous, point, filter) {
+  const lanes = graph.lanes.filter(filter).map(lane => ({ lane, distance: projectArc(lane, point).distance }));
+  const nearestMetres = Math.min(...lanes.map(item => item.distance));
+  let best, low = Infinity;
+  for (const { lane, distance } of lanes) {
+    if (distance > nearestMetres + 60) continue;
+    const route = graph.route(previous.id, lane.id);
+    const metres = route?.reduce((sum, id) => sum + graph.byId.get(id).length, 0) ?? Infinity;
+    if (metres < low) { best = lane; low = metres; }
+  }
+  return best;
 }
 
 async function setKey(key, down) {
@@ -115,21 +167,26 @@ async function capture(name) {
   report.photos.push(filename);
 }
 
+/** A photo pair per stop of the tour (the drive-downtown anchor and every stage's street point): the player stands on that road point
+ *  (so its tiles stream in), the camera looks at it from behind and from high to the side. Then the viewpoint-high anchor. */
 async function photos() {
-  const shots = [
-    ['ledger', [16, 30, -26], [[19, 5, 47], [-48, 29, 55]]],
-    ['alderbank', [-215, 0, -72], [[-188, 3.9, -42], [-231, 15, -29]]],
-    ['brindle-quay', [216, 14, 24], [[181, 5, 1], [268, 21, 77]]],
-    ['cinderworks', [75, 18, -213], [[44, 5, -188], [132, 22, -256]]],
-    ['mallowmere', [24, 0, 168], [[4, 4.2, 139], [47, 21, 205]]],
-    ['outer-reach', [35, 5.4, -296], [[-43, 9.5, -294], [69, 25, -315]]],
-  ];
-  for (const [name, at, eyes] of shots) {
+  const { stops } = plan();
+  const shots = stops.map(({ name, at }) => {
+    const [fx, fz] = [Math.sin(at.yaw), Math.cos(at.yaw)];
+    const target = [at.x, (at.y ?? 0) + 1, at.z];
+    return [name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), target, [
+      [at.x - fx * 22, (at.y ?? 0) + 7, at.z - fz * 22],
+      [at.x + fz * 38 - fx * 10, (at.y ?? 0) + 26, at.z - fx * 38 - fz * 10],
+    ], at];
+  });
+  const view = anchors['viewpoint-high'];
+  if (view) shots.push(['viewpoint-high', view.look, [view.position], { x: view.look[0], y: 0, z: view.look[2] }]);
+  for (const [name, at, eyes, stand] of shots) {
     for (const [i, eye] of eyes.entries()) {
-      await page.evaluate(({ at, eye }) => {
-        window.__opencity.player.teleport({ position: [eye[0], eye[1] > 4 ? 0.16 : 0, eye[2]], yaw: 0 });
+      await page.evaluate(({ at, eye, stand }) => {
+        window.__opencity.player.teleport({ position: [stand.x, (stand.y ?? 0) + 0.16, stand.z], yaw: 0 });
         window.__opencityTest.lookAt(eye, [at[0], at[1] + 2.4, at[2]]);
-      }, { at, eye });
+      }, { at, eye, stand });
       await delay(700);
       await capture(`${name}-${i + 1}`);
     }
@@ -181,6 +238,7 @@ async function drive() {
     const at = await state();
     assert.ok(at, 'player remains at the wheel');
     report.visited[districtAt(city, at)] = true;
+    if (at.district) report.labels[at.district] = true;
     let best = Infinity, chosen = cursor, advance = progress;
     for (let i = Math.max(0, cursor - 2); i < segments.length; i++) {
       const s = segments[i];
@@ -249,6 +307,12 @@ async function drive() {
   }
 }
 
+if (planOnly) {
+  const { position, end, stages: route } = plan();
+  console.log(JSON.stringify({ world: WORLD, start: [position.x, position.z, position.yaw], metres: Math.round(end), stages: route }, null, 1));
+  process.exit(0);
+}
+
 try {
   server = await preview({ build: { outDir }, preview: { host: '127.0.0.1', port, strictPort: true } });
   browser = await puppeteer.launch({ executablePath, headless: true,
@@ -292,13 +356,18 @@ try {
     const r = canvas.getBoundingClientRect();
     return { x: r.x + r.width / 2, z: r.y + r.height / 2, scale: r.height / (edge * 2.12) };
   }, city.cityEdge);
-  await page.mouse.click(map.x - 26 * map.scale, map.z + (city.highway.edge - 5) * map.scale);
+  // Legacy: a click on the Outer Reach's south straight routes up a ramp onto the deck (a point above 4 m). Real (no highway): a click on
+  // the tour's last street routes there across the city, ending at the click.
+  const goal = city.highway ? { x: -26, z: city.highway.edge - 5 } : plan().stops.at(-1).at;
+  await page.mouse.click(map.x + goal.x * map.scale, map.z + goal.z * map.scale);
   await page.click('[data-tab="resume"]');
-  await wait(() => window.__opencity.navigation.route().some(point => point.y > 4));
-  report.checks.gps = await page.evaluate(() => ({
-    points: window.__opencity.navigation.route().length,
-    maxHeight: Math.max(...window.__opencity.navigation.route().map(point => point.y ?? 0)),
-  }));
+  if (city.highway) await wait(() => window.__opencity.navigation.route().some(point => point.y > 4));
+  else await wait(() => window.__opencity.navigation.route().length > 2);
+  report.checks.gps = await page.evaluate(goal => {
+    const route = window.__opencity.navigation.route(), last = route.at(-1);
+    return { points: route.length, maxHeight: Math.max(...route.map(point => point.y ?? 0)), goal, endGap: Math.hypot(last.x - goal.x, last.z - goal.z) };
+  }, { x: goal.x, z: goal.z });
+  if (!city.highway) assert.ok(report.checks.gps.endGap < 15, `the GPS route ends at the clicked street: ${JSON.stringify(report.checks.gps)}`);
   await page.keyboard.press('Escape');
   await page.waitForSelector('.pause-menu[open]');
   await capture('pause-gps');
@@ -306,8 +375,10 @@ try {
   assert.deepEqual(report.assets, []);
   if (driveError) throw driveError;
   if (!photosOnly) {
-    assert.ok(report.checks.reachedGoal, 'continuous keyboard drive reached the north exit');
-    assert.ok(Object.keys(report.visited).length === 6, 'all five districts and the highway were visited');
+    assert.ok(report.checks.reachedGoal, `continuous keyboard drive reached the last stage (${TOUR.at(-1)})`);
+    assert.deepEqual(Object.keys(report.visited).sort(), [...DISTRICT_IDS].sort(), `every district${city.highway ? ' and the highway' : ''} was visited`);
+    const names = TOUR.map(id => DISTRICTS[id].name);
+    assert.deepEqual(names.filter(name => !report.labels[name]), [], 'the HUD named every district on the tour');
     assert.equal(report.checks.frames.over50, 0, 'no frame above 50 ms during the drive');
   }
 } catch (error) {

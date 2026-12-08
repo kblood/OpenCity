@@ -13,6 +13,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
 import { WORLD } from './lib/world.mjs';
 
 const root = process.cwd();
@@ -26,7 +27,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
 const release = await acquireBuildLock(root);
-const report = { checks: [], failures: [], samples: [], shots: [], errors: [] };
+const report = { world: WORLD, checks: [], failures: [], samples: [], shots: [], errors: [], skipped: [] };
 let server, browser, page;
 
 const wait = (fn, timeout = 15000, ...args) => page.waitForFunction(fn, { timeout, polling: 50 }, ...args);
@@ -72,11 +73,13 @@ function check(label, ok, detail) {
   console.log((ok ? 'PASS ' : 'FAIL ') + label + (ok ? '' : ' ' + JSON.stringify(detail)));
 }
 
+/** A new tab per game load (lib/fresh-page.mjs). Its localStorage is the origin's, so a save made on the last tab is still there. */
 async function start(tier, { ambient = false, carActions = true } = {}) {
   const params = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', quality: tier });
   if (!carActions) params.set('carActions', 'off');
   if (!ambient) params.set('ambient', 'off');
-  await page.goto(new URL('?&world=' + WORLD + params, server.resolvedUrls.local[0]).href);
+  page = await freshPage(browser, page, listen);
+  await page.goto(new URL('?' + params, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest, { timeout: 90_000 });
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
@@ -123,6 +126,10 @@ async function brake(car) {
 }
 
 const near = (a, b, m) => a && b && flat(a, b) <= m;
+function listen(tab) {
+  tab.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
+}
 
 async function runTier(tier) {
   await start(tier);
@@ -231,16 +238,15 @@ async function runFreshLoad(tier, saved) {
   check(`${tier} fresh-session streaming centres on the car`, true, settled.streaming);
 }
 
-/** Wanted chase: a two-star report at the plaza, then drive away in a car parked there. While police have the car in sight the
- * last-seen point must follow the car (not the door it entered by, not the crime scene). */
+/** Wanted chase: a two-star report beside a car parked on the drive street (the 'vehicle' scenario's road start, a street in both
+ * worlds), then drive away in it. While police have the car in sight the last-seen point must follow the car (not the door it
+ * entered by, not the crime scene). */
 async function runChase(tier) {
   await start(tier, { ambient: true });
-  await page.evaluate(() => window.__opencityTest.run('wanted-level', { stars: 2 }));
-  const car = await page.evaluate(() => {
-    const p = window.__opencityTest.plaza();
-    return window.__opencityTest.spawnCar([p[0] - 3, p[1], p[2] - 9], { modelId: 'aster_sedan', yaw: 0 });
-  });
+  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
+  await wait(() => window.__opencity.player.getPose().grounded);
+  await page.evaluate(() => window.__opencityTest.run('wanted-level', { stars: 2 }));
   await wait(() => window.__opencity.player.getPose().grounded);
   await delay(300);
   const door = await sample(`${tier} chase at the door`);
@@ -270,6 +276,12 @@ async function runChase(tier) {
 /** A mission checkpoint (the courier's first stop) must trigger when the car drives through it, with the capsule still at the door. */
 async function runMission(tier) {
   await start(tier);
+  if (!(await page.evaluate(() => Boolean(window.__opencity.missions?.())))) {
+    // main.js mounts the missions in the legacy world only; the real world has no contacts or courier route yet.
+    report.skipped.push(`${tier} mission checkpoint: no missions in the ${WORLD} world`);
+    console.log(`SKIP ${tier} mission checkpoint (no missions in the ${WORLD} world)`);
+    return;
+  }
   const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
   await page.keyboard.press('o');
   await page.waitForSelector('.mission-phone[open]');
@@ -337,9 +349,6 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
   for (const tier of TIERS) {
     await runTier(tier);
     const saved = report.timeline.saved;
