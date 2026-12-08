@@ -4,6 +4,7 @@ import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
 import { surfaceAt } from './city/anchors.js';
+import { buildingBoxAt, buildingBoxes, wallFacingEast } from './city/spots.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
@@ -36,7 +37,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const fixtureIds = new Set();
   const trafficIds = new Set();
   const intervals = [];
-  const buildings = city.blocks.flatMap(block => block.buildings);
+  // The buildings as the game collides with them (B9 sites and B10 lots replace block.buildings; the real world's are tile
+  // structures), worked out on first use.
+  let buildingCache;
+  const buildings = () => buildingCache ??= buildingBoxes(city);
   let lastFrame, tracking, crossingStart;
   let benchmark, view;
   // Short straight legs between junctions keep normal traffic in view without crossing its path. The real world has no 48 m grid
@@ -248,9 +252,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
     },
     'wall-exit'() {
-      const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
-      const wall = building.x + building.width / 2;
-      const car = spawn([wall + 1.13, ground, building.z]);
+      // The building nearest the fixture yard with open ground east of its wall; the car parks against that wall, passenger side.
+      const { wall, z: wallZ } = wallFacingEast(city, { from: at(), boxes: buildings() });
+      const car = spawn([wall + 1.13, ground, wallZ]);
       enter(car, 'front-passenger');
       return { car, wallX: wall };
     },
@@ -588,11 +592,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       crossing(intersection) {
         return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
       },
-      buildingAt([x, y, z]) {
-        return buildings.find(building => y >= ground && y <= ground + building.height &&
-          Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
+      buildingAt(point) {
+        const box = buildingBoxAt(buildings(), point);
+        return box && { x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1], yawed: !!box.orientation };
       },
-      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
+      // axis-aligned footprints only (the consumers walk their faces along the world axes)
+      buildingRects: () => buildings().filter(box => !box.orientation)
+        .map(({ center: [x, , z], size: [width, height, depth] }) => ({ x, z, width, depth, height })),
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,
       flatTire: hooks.vehicles.flatTire,
