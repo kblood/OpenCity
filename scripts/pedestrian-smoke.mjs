@@ -56,7 +56,10 @@ try {
     await delay(2_000);
   }
   const final = report.final = await snapshot();
-  assert.equal(report.startup.active, 6);
+  // The whole crowd is out at start-up. It was six walkers when every person was a rig; since L1 the cap is the tier's
+  // `people` (COMBAT_QUALITY, MEDIUM 36) times the time-of-day and district density, reported as `cap`.
+  assert.ok(report.startup.cap > 6, `the MEDIUM crowd cap is ${report.startup.cap}`);
+  assert.equal(report.startup.active, report.startup.cap, 'start-up seeds the whole crowd');
   assert.ok(report.startup.routes >= 3, 'startup needs at least three sidewalk routes');
   assert.ok(report.startup.activeActors.every(actor => actor.destination), 'every walker needs a destination');
   assert.equal(final.stallEvents, 0, 'a walker tried to advance for over three seconds without displacement');

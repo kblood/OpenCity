@@ -1670,7 +1670,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       const active = ambient.filter(actor => !actor.expired && !actor.agent.dead && !actor.fixture);
       const drawn = active.filter(actor => actor.visible);
       const mean = (key, list) => list.reduce((sum, actor) => sum + actor[key], 0) / (list.length || 1);
-      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length,
+      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length, cap: peopleCap(),
         hiddenSimulated: moving ? active.filter(actor => actor.hiddenSimulated).length : 0,
         stalled: active.filter(actor => actor.lackProgress >= STALL_SECONDS).length,
         stallEvents, destinationsReached, hiddenDistance, routes: new Set(drawn.map(actor => actor.edge.id)).size,

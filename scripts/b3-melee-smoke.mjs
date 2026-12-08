@@ -260,10 +260,29 @@ try {
   await register('weapons', 'firearm switch interrupts swing; whip and reload preserve ammo', async () => {
     await start('MEDIUM');
     const id = await place(3);
+    // The jab opens its contact window 145 ms after its swing event. Seen from the test process (the 100 ms polling floor
+    // plus a round trip), the swing is often reported after it has already landed, so the switch key (Digit1, a real
+    // keydown on the window as the input layer reads it) is sent inside the page as its own task right after the swing
+    // event, as a player pressing 1 mid-swing.
+    await page.evaluate(() => {
+      window.__b3Switch = null;
+      window.__opencity.on('combat:melee-swing', event => {
+        if (window.__b3Switch !== null || event.source !== 'player' || event.kind !== 'jab') return;
+        window.__b3Switch = { at: performance.now() };
+        setTimeout(() => {
+          window.__b3Switch.sent = performance.now();
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', bubbles: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit1', key: '1', bubbles: true }));
+        }, 0);
+      });
+    });
     await trigger();
-    await wait(() => window.__opencity.combat.getState().melee.move === 'jab');
-    await page.keyboard.press('1');
+    await wait(() => window.__b3Switch?.sent);
+    const switched = await page.evaluate(() => window.__b3Switch.sent - window.__b3Switch.at);
+    assert.ok(switched < 145, `the switch key went in ${switched.toFixed(0)} ms after the swing, after the jab's contact window opened`);
+    await wait(() => window.__opencity.combat.getState().selected !== 'fists');
     await delay(360);
+    assert.equal((await read()).melee.landed, 0, 'the interrupted jab never landed');
     assert.equal((await person(id)).health, 100);
     await page.keyboard.press('i');
     await captureMelee('pistol-whip', 'whip', .19);

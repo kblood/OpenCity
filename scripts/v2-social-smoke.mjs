@@ -9,6 +9,8 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
@@ -48,7 +50,14 @@ async function key(code, hold = 60) {
 const since = async t => (await social()).log.filter(entry => entry.t >= t);
 const time = () => ev(() => window.__opencityTest.social.stats().time);
 
+// One game load per tab (scripts/lib/fresh-page.mjs): a reload in the same tab kept every earlier document's wasm and buffers, and
+// the fourth load (MEDIUM, after three HIGH loads) no longer reached its first frame inside 60 s (5090, master).
+const watch = tab => {
+  tab.setDefaultTimeout(20000);
+  tab.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
+};
 async function load(tier, extra = '') {
+  page = await freshPage(browser, page, watch);
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}${extra}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: 60000 });
   await page.mouse.move(640, 400);
@@ -310,10 +319,7 @@ try {
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
-  page.setDefaultTimeout(20000);
-  page.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
-  const tiers = options.tiers.split(',');
+  const tiers = capTiers(options.tiers.split(','));
   for (const tier of tiers) {
     await load(tier);
     const full = tier === tiers[0];

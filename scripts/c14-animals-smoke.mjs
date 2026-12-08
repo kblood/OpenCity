@@ -15,6 +15,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
@@ -26,7 +28,7 @@ const mode = ['bench', 'player'].find(name => process.argv.includes('--' + name)
 const dist = resolve(root, arg('dist', 'dist'));
 const out = resolve(root, arg('out', `test-results/c14/${mode}`));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
-const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
+const tiers = capTiers(arg('tiers', 'minimal,low,medium,high').split(','));
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -72,7 +74,13 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
+// One game load per tab (scripts/lib/fresh-page.mjs): the player run loads four tiers and the bench eight.
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
 async function boot(quality, query = '') {
+  page = await freshPage(browser, page, watch);
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -358,9 +366,6 @@ try {
     args: chromeArgs({ uncapped: mode === 'bench' }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
   if (mode === 'bench') await bench(); else await player();
   report.passed = report.failures.length === 0 && report.errors.length === 0;

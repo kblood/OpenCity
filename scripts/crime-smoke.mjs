@@ -369,8 +369,12 @@ try {
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   const url = new URL('?test=1&debug=1&seed=1704&quality=high&world=' + WORLD, server.resolvedUrls.local[0]);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+  const booting = Date.now();
   await page.goto(url.href);
-  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100 });
+  // A HIGH boot is longer than the page's 30 s default today (a MEDIUM gate boot is 24 s on the 5090); the time is reported.
+  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100, timeout: 90_000 });
+  report.bootSeconds = (Date.now() - booting) / 1000;
+  console.log(`booted (${WORLD}, HIGH) in ${report.bootSeconds.toFixed(1)} s`);
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 });
   await page.evaluate(() => {
