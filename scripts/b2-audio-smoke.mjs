@@ -6,9 +6,19 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, gameCity } from './lib/world.mjs';
+import { colliderBoxes, openRun } from './lib/spots.mjs';
+import { shopCollisionLayout } from '../src/game/economy/locations.js';
 
 const release = await acquireBuildLock(process.cwd());
+// The parked crash needs 30 m of open ground from the rammer to the parked car. The legacy fixture yard's (0, 4) is now inside
+// the R7-6 plaza shop row, so both cars go on the nearest open run from the yard's (0, -26) (unchanged where it is open, as in the
+// real world), written as yard offsets for 'vehicle-crash'.
+const city = await gameCity();
+const yard = city.anchors['fixture-yard'].position;
+const solids = [...colliderBoxes(city), ...(city.real && !city.economy ? [] : shopCollisionLayout(city).flatMap(shop => shop.boxes))];
+const [runX, runZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: solids, ahead: 36, behind: 3, radius: 30 });
+const crashRun = { dx: runX - yard[0], dz: runZ - yard[2] };
 const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio';
 let server, browser, page, graphSession, audioContext;
 const audioNodes = new Map();
@@ -187,8 +197,8 @@ try {
     await open('&ambient=off');
     await capture('parked-crash', async () => {
       const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
-        { modelId: 'vireo_coupe', at: [0, 4], yaw: Math.PI / 2 },
-        { modelId: 'aster_sedan', at: [0, -24] },
+        { modelId: 'vireo_coupe', at: [crashRun.dx, crashRun.dz + 30], yaw: Math.PI / 2 },
+        { modelId: 'aster_sedan', at: [crashRun.dx, crashRun.dz + 2] },
       ] });
       await enter(car);
       await ram(car, target);
