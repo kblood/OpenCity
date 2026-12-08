@@ -1,0 +1,24 @@
+{
+ "loads": [
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "high-day",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2,
+      "walk": 250
+     },
+     "hour": 14,
+     "eval": "(()=>{const O=__opencity,T=O.THREE,rc=new T.Raycaster();const out=[];for(const [px,py] of [[590,550],[620,548],[560,553],[650,545]]){rc.setFromCamera(new T.Vector2(px/1920*2-1,-(py/1080*2-1)),O.camera);const h=rc.intersectObjects(O.scene.children,true).filter(x=>x.object.visible).slice(0,3);out.push({px,py,hits:h.map(x=>({d:+x.distance.toFixed(1),p:x.point.toArray().map(v=>+v.toFixed(1)),name:x.object.name,mat:x.object.material&&x.object.material.name}))})}return out})()"
+    }
+   ]
+  }
+ ]
+}
