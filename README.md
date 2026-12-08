@@ -61,6 +61,37 @@ CharacterCreator commit after the MIT relicensing. At load, the game checks the 
 systems (`src/game/vendor-capabilities.js`). If a method the game calls is missing, the game stops with a list of the
 missing methods.
 
+## Memory of one game load
+
+`scripts/load-memory-probe.mjs` opens a fresh Chrome, loads the game once at one tier and samples every process in that Chrome's tree every 2 s
+(`node scripts/gpu-run.mjs --local -- npx vite build '&&' node scripts/load-memory-probe.mjs --tier=medium`; results in `test-results/load-memory/`).
+
+| Machine | Tier | Peak, all Chrome processes | Peak, the renderer process | Peak, GPU process |
+|---|---|---|---|---|
+| Mint (Linux, RX 7900 XTX), RSS | MEDIUM | 5.2 GB | 3.9 GB | 0.4 GB |
+| Windows (PrivateBytes) | MEDIUM, HIGH | not measured yet: the GPU lock queue and the 5090 queue held the job for hours | | |
+
+One MEDIUM load already costs about 5 GB of the 15 GB on Mint, and its renderer is close to 4 GB. That is a game-side memory problem
+(wasm heap and ArrayBuffers), for the L1 and R4 lanes. The renderer is the part that grows: 0.1 GB before the load, 3.0 GB six seconds
+in, 3.9 GB at 14 s, flat after that. On Mint the sandbox also caps a renderer's data segment at 8 GB (`RLIMIT_DATA`), so a smoke must
+open a new page for each game load (`scripts/lib/fresh-page.mjs`), and a runner's `maxTier` now reaches the smoke as
+`OPENCITY_MAX_TIER` so tier sweeps skip tiers above it (`scripts/lib/tier-cap.mjs`). Even then, b3-melee on Mint dropped from 7.3 GB to
+2.8 GB available after four loads and tripped the 3000 MB guard: a closed tab does not give all of its memory back at once.
+
+## Smokes that fail on current master
+
+Found by the MINT-QUAL lane; the SMOKE-FIX lane takes them. The first four fail the same way on master on the RTX 5090.
+- `b3-melee-smoke.mjs weapons` (firearm switch interrupts swing): `89 !== 100` at the jab check (the jab lands before the switch).
+- `c1-missions-smoke.mjs` case `courier-and-slots`: `Waiting failed: 42000ms exceeded`, objective stays `go`.
+- `c3-emergency-smoke.mjs`: the paramedic, firefighter, compatibility and (on master) minimal-ambulance/fire cases time out (22 to 45 s waits).
+- `opencity-smoke.mjs --scenarios-only`: `TypeError: Cannot read properties of undefined (reading 'x')` in `setup('wall-exit')`, at the first load.
+Seen on Mint only, not yet compared with master:
+- `c15-water-smoke.mjs`: tier LOW fails "no program linked while the camera visited every site" (programs 209 to 211: fauna-bird, Teeth).
+- `opencity-smoke.mjs --camera-only`: timeout in `vehicle-camera-smoke.mjs` line 19 (car speed never above 1.5).
+- `opencity-smoke.mjs --vehicles-only`: `Waiting failed: 14000ms exceeded`.
+- `opencity-smoke.mjs --combat-only`: every combat check passed, then `Invalid response 200 for /weapon-assets/validation.json` (the file is
+  missing from Mint's restored public assets, so the server returned index.html). It passed on the 5090.
+
 ## Controls
 
 Press Esc for the pause map. Click to set a waypoint, drag to pan, and scroll to zoom. The minimap shows the GPS route. High and Medium also draw it on the road. Use Settings for quality, sound, camera and HUD preferences, and Controls to rebind keys.

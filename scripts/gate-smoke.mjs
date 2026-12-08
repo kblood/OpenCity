@@ -59,11 +59,19 @@ async function runWorld(world) {
     try { await wait(until, timeout, ...args); } finally { await page.keyboard.up(code); }
   };
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  /** A failed check must not take the next one down with it: if the player is still on a bus, ride (skip) to the next stop and get off. */
+  async function alight() {
+    if (!await page.evaluate(() => Boolean(window.__opencityTest.transit.stats().riding))) return;
+    await page.keyboard.press('KeyE');
+    await wait(() => /get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), 60_000);
+    await page.keyboard.press('KeyF');
+    await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
+  }
   async function check(name, run) {
     const started = Date.now();
     const row = { world, name, ok: false, ms: 0 };
     try { row.detail = (await run()) ?? null; row.ok = true; console.log(`PASS ${world} ${name}`); }
-    catch (error) { row.error = String(error.message ?? error).slice(0, 400); console.error(`FAIL ${world} ${name}: ${row.error}`); await shot(`FAIL-${name}`).catch(() => {}); }
+    catch (error) { row.error = String(error.message ?? error).slice(0, 400); console.error(`FAIL ${world} ${name}: ${row.error}`); await shot(`FAIL-${name}`).catch(() => {}); await alight().catch(() => {}); }
     row.ms = Date.now() - started;
     report.checks.push(row);
     return row.ok;
@@ -144,6 +152,8 @@ async function runWorld(world) {
     await page.evaluate(() => window.__opencityTest.moneyFixture.grantCash(500));
     await page.evaluate(() => window.__opencityTest.moneyFixture.hurt(30));
     const found = await goto('shop-market-door', { dz: 0 });
+    // R7-8b: which shop is this? The anchor's ref is the world's own slot id, and the position says which layout it is in (legacy plaza block vs the real plaza row).
+    const standing = (await pose()).position.map(v => +v.toFixed(1));
     await lock();
     const before = await page.evaluate(() => window.__opencity.economy.cash);
     await hold('KeyW', () => document.querySelector('.wallet-prompt')?.textContent.trim(), 14_000).catch(() => {});
@@ -169,11 +179,12 @@ async function runWorld(world) {
     await delay(400);
     must(bought, `nothing to buy in the dialog: ${dump}`);
     must(after < before, `cash did not fall (${before} -> ${after})`);
-    return { prompt, bought, spent: before - after };
+    return { prompt, ref: found.ref, at: standing, bought, spent: before - after };
   });
 
   if (parts.has('bus')) await check('bus', async () => {
     await lock().catch(() => {});
+    const t0 = Date.now(), lap = () => +((Date.now() - t0) / 1000).toFixed(1);
     const soon = await page.evaluate(() => window.__opencityTest.transit.soonestStop());
     must(soon?.id, 'no bus stop has a bus due');
     const anchors = await T('anchors');
@@ -181,20 +192,57 @@ async function runWorld(world) {
     const stop = await page.evaluate((id, name) => { const t = window.__opencityTest; if (name) t.goto(name); return t.transit.goToStop(id); }, soon.id, anchor?.name ?? null);
     await frames(30);
     await lock().catch(() => {});
+    // R7-8b: bring the next bus due here to the stop (the rider's fast travel, so the gate does not wait out the timetable: that was 290 s on legacy)
+    const summoned = await page.evaluate(id => window.__opencityTest.transit.summon(id), soon.id);
     await wait(() => window.__opencityTest.transit.boardable(), Number(options['bus-wait']) * 1000);
+    const waited = lap();
     await shot('bus-stop');
     const before = (await pose()).position;
     await page.keyboard.press('KeyF');
     await wait(() => window.__opencityTest.transit.stats().riding, 6000);
-    await wait(b => { const p = window.__opencityTest.player().position; return Math.hypot(p[0] - b[0], p[2] - b[2]) > 25; }, 60_000, before).catch(() => {});
+    // R7-8b: a real ride, no fast travel and no raised limit. The bus dwells at the stop first, so wait for its own departure (run phase 'move'),
+    // then it must drive the player at least 40 m along its route while the player stays seated (riding, within a few metres of the bus) with the
+    // camera following; a screenshot is kept while it moves, and the ride runs on to the next stop (the get-off prompt) when it gets there in time.
+    const sample = () => page.evaluate(() => {
+      const t = window.__opencityTest, view = t.transit.busView(), p = t.player().position, cam = window.__opencity.getState().camera.position;
+      const riding = t.transit.stats().riding, run = t.transit.debug().runs.find(r => r.id === riding);
+      return { riding, phase: run?.phase ?? null, v: run?.v ?? 0, bus: view?.pose ? [view.pose.x, view.pose.y, view.pose.z] : null, player: p, camera: cam,
+        hud: document.querySelector('.transit-hud')?.innerText ?? '' };
+    });
+    const rideStart = Date.now(), secs = () => +((Date.now() - rideStart) / 1000).toFixed(1);
+    const samples = [await sample()];
+    const step = async () => { await delay(1000); const now = await sample(); samples.push(now); return now; };
+    let departedAt = null;
+    while (secs() < 90 && departedAt === null) { const now = await step(); if (now.phase === 'move') departedAt = secs(); }
+    must(departedAt !== null, `the bus never departed within ${secs()} s (phase ${samples.at(-1).phase})`);
+    const first = samples.at(-1);
+    let shotTaken = false, travelled = 0, arrived = false;
+    while (secs() < departedAt + 120 && !arrived) {
+      const now = await step();
+      travelled = Math.max(travelled, now.bus && first.bus ? flat(first.bus, now.bus) : 0);
+      if (!shotTaken && travelled > 15 && now.phase === 'move') { await shot('bus-riding'); shotTaken = true; }
+      if (travelled >= 40 && now.phase === 'dwell' && /get off/.test(now.hud)) arrived = true;
+      if (now.phase === 'dwell' && travelled < 40 && secs() > departedAt + 20) break;   // stopped again short of 40 m: report it below
+    }
+    if (!shotTaken) await shot('bus-riding');
     const during = (await pose()).position;
-    await shot('bus-riding');
     const rode = flat(before, during);
-    await wait(() => /get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), 120_000);
+    const seated = samples.every(x => x.riding);
+    const inBus = Math.max(...samples.map(x => x.bus ? flat(x.player, x.bus) : 99));
+    const camFollow = Math.max(...samples.map(x => flat(x.camera, x.player)));
+    const camMoved = flat(first.camera, samples.at(-1).camera);
+    must(travelled >= 40, `the bus moved ${travelled.toFixed(1)} m in the ${(secs() - departedAt).toFixed(0)} s after it departed`);
+    must(seated, 'the player left the bus during the ride');
+    must(inBus < 8, `the player was ${inBus.toFixed(1)} m from the bus`);
+    must(camFollow < 25 && camMoved > 20, `the camera did not follow: ${camFollow.toFixed(1)} m from the player, moved ${camMoved.toFixed(1)} m`);
+    const ridden = { departedAfterS: departedAt, rideS: +(secs() - departedAt).toFixed(1), busM: +travelled.toFixed(1), playerM: +rode.toFixed(1), maxPlayerToBusM: +inBus.toFixed(1),
+      maxCameraToPlayerM: +camFollow.toFixed(1), cameraMovedM: +camMoved.toFixed(1), reachedNextStop: arrived, samples: samples.length };
+    if (!arrived) await page.keyboard.press('KeyE');   // only when the next stop was not reached in time: the rider's own skip, so the check can get off
+    await wait(() => /get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), 60_000);
     await page.keyboard.press('KeyF');
     await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
     must(rode > 5, `the ride moved ${rode.toFixed(1)} m`);
-    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, rode: +rode.toFixed(1) };
+    return { stop: stop?.id ?? soon.id, anchor: anchor?.name ?? null, etaS: Math.round(soon.eta), summoned, waitedS: waited, totalS: lap(), rode: +rode.toFixed(1), ridden };
   });
 
   if (parts.has('wanted')) await check('wanted and chase', async () => {
@@ -235,12 +283,24 @@ async function runWorld(world) {
     must(waded, `never waded off the beach: ${[...trace]} at ${at}`);
     // The real world's shelf is long and shallow (still wading 50 m out), so only the swim-bay anchor must show swimming there.
     if (world === 'legacy') must(swam, `never swam off the beach: ${[...trace]} at ${at}`);
-    await goto('swim-bay');
-    await delay(1500);
-    const mode = (await page.evaluate(() => window.__opencity.water.inspect())).player?.mode;
+    // R7-8b: the real swim is proven on the swim-bay anchor (the beach shelf is long and shallow, wading for 50 m): stand in the water, press W with real input and
+    // the avatar must be swimming (not wading), still swimming a few seconds later, and have moved through the water with its own strokes.
+    const bay = await goto('swim-bay');
+    await delay(1200);
+    const inspect = async () => (await page.evaluate(() => window.__opencity.water.inspect())).player;
+    const entry = await inspect();
+    const from = (await pose()).position;
+    await page.keyboard.down('KeyW');
+    let strokes = null;
+    try { await delay(3500); strokes = await inspect(); } finally { await page.keyboard.up('KeyW'); }
+    const to = (await pose()).position;
     await shot('swim-bay');
-    must(['swimming', 'diving'].includes(mode), `on the swim-bay anchor the mode is ${mode}`);
-    return { waded, swam, mode };
+    const swum = flat(from, to);
+    must(['swimming', 'diving'].includes(entry?.mode), `on the swim-bay anchor the mode is ${entry?.mode} (depth at feet ${entry?.depthAtFeet})`);
+    must(['swimming', 'diving'].includes(strokes?.mode), `after W the mode is ${strokes?.mode}`);
+    must(swum > 2, `swam ${swum.toFixed(1)} m`);
+    swam = true;
+    return { waded, swam, mode: strokes.mode, depthAtFeet: entry?.depthAtFeet ?? null, swum: +swum.toFixed(1), bay: bay.position.map(v => +v.toFixed(1)) };
   });
 
   if (parts.has('boot')) await check('no page errors', async () => { must(errors.length === 0, errors.slice(0, 3).join(' | ')); });
