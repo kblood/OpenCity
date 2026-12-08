@@ -7,10 +7,11 @@
 //   node scripts/gpu-run.mjs --lane=r4-5 -- node scripts/r4-5-hitch.mjs --label ab1 --tiers HIGH,MEDIUM
 //   node scripts/gpu-run.mjs --lane=r4-5 --same-machine-as=<job> -- node scripts/r4-5-hitch.mjs --label ab1r --first 1 --dist <dist>
 //
-// The route: the lane graph's shortest path through a list of waypoints across the city (west to east on the east-west
-// arterial, up to the north edge, down the north-south arterial to the south edge), driven with real W/A/S/D key presses
-// under pure-pursuit steering at up to --speed m/s. Ambient traffic and pedestrians are off (?ambient=off), so the frame
-// times measure the city and its streaming, not the crowd, and the route is the same every run.
+// The route: three straight drives on the arterials, each from one edge of the city to the other (west to east, north to
+// south, south to north; --legs overrides them), each in a fresh car the player walks up to and gets into with F, driven
+// with real W/A/S/D key presses under pure-pursuit steering at up to --speed m/s (--seconds caps each drive). The recorder
+// pauses between drives. Ambient traffic and pedestrians are off (?ambient=off), so the frame times measure the city and its
+// streaming, not the crowd, and the route is the same every run.
 //
 // --shots <seconds>: a chase-camera screenshot every so many seconds (a separate pass: a screenshot stalls the frame, so a
 // run that takes them is not timed). Writes test-results/r4-5/hitch/<label>.json and prints one row per run.
@@ -85,52 +86,65 @@ function shortest(from, to) {
   }
   return steps;
 }
-// West to east along the arterial (0.9 km), a block-by-block zigzag north (inland, off the parked-up waterfront), then the
-// north-south arterial all the way south (3.4 km, every turn a junction turn).
-const LEGS = options.legs ? JSON.parse(options.legs) : [[-585, 5], [300, 5], [300, 380], [5, 380], [5, -585]];
-const route = [];
-let at = nearestNode(...LEGS[0]), uTurns = 0;
-for (const [x, z] of LEGS.slice(1)) {
-  const goal = nearestNode(x, z);
-  for (const { edge, path } of shortest(at.id, goal.id)) {
-    if (edge.uTurn) uTurns++;
-    const limit = edge.kind !== 'connector' || edge.turn === 'straight' ? 99 : edge.uTurn ? 5 : 8;
-    for (const p of path) {
-      const last = route.at(-1);
-      if (last && Math.hypot(last.x - p.x, last.z - p.z) < 0.5) { last.limit = Math.min(last.limit, limit); continue; }
-      route.push({ x: p.x, z: p.z, limit });
+// Straight drives on the arterials, each from one edge of the city to the other (no turns: a car under pure pursuit stuck at
+// the junction turns and kerbside parking of every route with turns): west to east, north to south, south to north. Each
+// drive starts in a fresh car the player walks up to and gets into; the recorder pauses between drives.
+const DRIVES = options.legs ? JSON.parse(options.legs) : [[[-585, 5], [585, 5]], [[4, 600], [4, -585]], [[-4, -600], [-4, 585]]];
+let uTurns = 0;
+function routePoints(legs) {
+  const route = [];
+  let at = nearestNode(...legs[0]);
+  for (const [x, z] of legs.slice(1)) {
+    const goal = nearestNode(x, z);
+    for (const { edge, path } of shortest(at.id, goal.id)) {
+      if (edge.uTurn) uTurns++;
+      const limit = edge.kind !== 'connector' || edge.turn === 'straight' ? 99 : edge.uTurn ? 5 : 8;
+      for (const p of path) {
+        const last = route.at(-1);
+        if (last && Math.hypot(last.x - p.x, last.z - p.z) < 0.5) { last.limit = Math.min(last.limit, limit); continue; }
+        route.push({ x: p.x, z: p.z, limit });
+      }
     }
+    at = goal;
   }
-  at = goal;
+  // Densify the long straights so pure pursuit has a point every 4 m.
+  const points = [];
+  for (let i = 0; i < route.length; i++) {
+    const a = route[i], b = route[i + 1];
+    points.push(a);
+    if (!b) break;
+    const length = Math.hypot(b.x - a.x, b.z - a.z), n = Math.floor(length / 4);
+    // A long segment is a lane (connectors are short): its inside is not limited; the brake pass below slows for its end.
+    for (let k = 1; k < n; k++) points.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n, limit: length > 20 ? 99 : Math.max(a.limit, b.limit) });
+  }
+  // Slow down ahead of a turn: the limit of a point is reached by the time the car gets there (brake ~6 m/s per 10 m).
+  for (let i = points.length - 2; i >= 0; i--) {
+    const d = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z);
+    points[i].limit = Math.min(points[i].limit, points[i + 1].limit + d * 0.45);
+  }
+  return points;
 }
-// Densify the long straights so pure pursuit has a point every 4 m.
-const points = [];
-for (let i = 0; i < route.length; i++) {
-  const a = route[i], b = route[i + 1];
-  points.push(a);
-  if (!b) break;
-  const length = Math.hypot(b.x - a.x, b.z - a.z), n = Math.floor(length / 4);
-  // A long segment is a lane (connectors are short): its inside is not limited; the brake pass below slows for its end.
-  for (let k = 1; k < n; k++) points.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n, limit: length > 20 ? 99 : Math.max(a.limit, b.limit) });
-}
+const drives = DRIVES.map(routePoints);
+const totalPoints = drives.reduce((n, d) => n + d.length, 0);
 let routeLength = 0;
-for (let i = 1; i < points.length; i++) routeLength += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
-// Slow down ahead of a turn: the limit of a point is reached by the time the car gets there (brake ~6 m/s per 10 m).
-for (let i = points.length - 2; i >= 0; i--) {
-  const d = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z);
-  points[i].limit = Math.min(points[i].limit, points[i + 1].limit + d * 0.45);
-}
-console.log(`route: ${points.length} points, ${(routeLength / 1000).toFixed(2)} km, ${uTurns} U-turn(s)`);
-if (options['route-only']) { console.log(JSON.stringify(route.map(p => [Math.round(p.x), Math.round(p.z), p.limit]))); exitWith(0); }
+for (const points of drives) for (let i = 1; i < points.length; i++) routeLength += Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z);
+console.log(`route: ${drives.length} drive(s), ${totalPoints} points, ${(routeLength / 1000).toFixed(2)} km, ${uTurns} U-turn(s)`);
+if (options['route-only']) { console.log(JSON.stringify(drives.map(points => points.filter((p, i) => i % 20 === 0 || p.limit < 99).map(p => [Math.round(p.x), Math.round(p.z), Math.round(p.limit)])))); exitWith(0); }
 
 // --- In the page ----------------------------------------------------------------------------------------------------------
 /** Frame recorder: rAF timestamps, the tile-stream work stamps per frame, and long animation frames with script attribution. */
 function installRecorder() {
-  const rec = { frames: [], work: [], loaf: [], on: true };
+  // `on` false pauses it (between drives: a null frame marks the gap); `alive` false stops it.
+  const rec = { frames: [], work: [], loaf: [], on: true, alive: true };
   window.__r45 = rec;
   let lastView = null, lastPhysics = null, lastBuild = null;
   const tick = time => {
-    if (!rec.on) return;
+    if (!rec.alive) return;
+    if (!rec.on) {
+      if (rec.frames.at(-1) !== null) { rec.frames.push(null); rec.work.push(null); }
+      requestAnimationFrame(tick);
+      return;
+    }
     const s = window.__opencity.getStreaming();
     const view = s.view?.lastWorkAt ?? null, physics = s.physics?.lastWorkAt ?? null;
     const buildAt = s.build?.lastWorkAt ?? null;
@@ -156,6 +170,7 @@ function installRecorder() {
 function summarise(rec) {
   const intervals = [];
   for (let i = 1; i < rec.frames.length; i++) {
+    if (rec.frames[i] === null || rec.frames[i - 1] === null) continue;
     const [view, physics, build] = rec.work[i - 1] ?? [0, 0, 0];
     intervals.push({ at: rec.frames[i - 1], ms: rec.frames[i] - rec.frames[i - 1], tile: view || physics || build > 0 });
   }
@@ -213,69 +228,83 @@ try {
       if (!/NVIDIA|AMD|Intel/.test(adapter)) throw new Error('hardware renderer required, got ' + adapter);
       await page.click('#capture');
       await page.waitForFunction(() => document.pointerLockElement, { timeout: 30_000 });
-      // As the player: a car set down at the start of the route, F to get in, then the drive with real keys.
-      const [p0, p1] = [points[0], points[3]];
-      const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-      const car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'aster_sedan', paint: '#2d4664' }), p0.x, p0.z, yaw);
-      await delay(600);
-      await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
-      await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15_000, polling: 50 });
-      await page.keyboard.press('KeyF');
-      await page.waitForFunction(id => { const p = window.__opencityTest.player(); return p.car === id && (!p.transfer || p.transfer.kind === 'seated'); },
-        { timeout: 40_000, polling: 100 }, car);
-      await delay(2500);
       const timed = !shotEvery;
-      if (timed) await page.evaluate(installRecorder);
       const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
       const press = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await (down ? page.keyboard.down(code) : page.keyboard.up(code)); };
-      let index = 0, shots = 0, nextShot = Date.now() + 1500, maxSpeed = 0, distance = 0, last = null, stuckSince = null, unstuck = 0;
-      const start = Date.now();
-      while (Date.now() - start < Number(options.seconds) * 1000) {
-        const p = await page.evaluate(id => {
-          const c = window.__opencityTest.car(id), [qx, qy, qz, qw] = c.quaternion;
-          return { x: c.position[0], z: c.position[2], yaw: Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx)), speed: window.__opencity.getDriveState().car?.speed ?? 0 };
-        }, car);
-        if (last) distance += Math.hypot(p.x - last.x, p.z - last.z);
-        last = p;
-        maxSpeed = Math.max(maxSpeed, p.speed);
-        while (index < points.length - 1 && Math.hypot(points[index].x - p.x, points[index].z - p.z) < 6) index++;
-        // Do not fall behind a point the car has passed without coming within 6 m of it.
-        for (let k = index + 1; k < Math.min(points.length, index + 8); k++) {
-          if (Math.hypot(points[k].x - p.x, points[k].z - p.z) < Math.hypot(points[index].x - p.x, points[index].z - p.z)) index = k;
-        }
-        if (index >= points.length - 2) break;
-        const lookAhead = Math.max(2, Math.round((5 + Math.abs(p.speed) * 0.55) / 4));
-        const look = points[Math.min(points.length - 1, index + lookAhead)];
-        let err = Math.atan2(look.x - p.x, look.z - p.z) - p.yaw;
-        err = Math.atan2(Math.sin(err), Math.cos(err));
-        await press('KeyA', err > 0.04);
-        await press('KeyD', err < -0.04);
-        const target = Math.min(Number(options.speed), points[index].limit, Math.abs(err) > 0.45 ? 7 : 99);
-        // Stuck (a parked car or a kerb at a tight turn): back off for a second, steering the other way, then go on.
-        stuckSince = Math.abs(p.speed) < 0.8 ? stuckSince ?? Date.now() : null;
-        if (stuckSince && Date.now() - stuckSince > 1500) {
-          unstuck++;
-          await press('KeyW', false);
-          await press('KeyA', err < 0); await press('KeyD', err >= 0);
+      let shots = 0, nextShot = Date.now() + 1500, maxSpeed = 0, distance = 0, unstuck = 0, done = 0, car = null;
+      const started = Date.now();
+      for (const [d, points] of drives.entries()) {
+        if (car !== null) {
+          // Out of the last car (stopped), as the player.
           await press('KeyS', true);
-          await delay(1300);
+          await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed ?? 0) < 0.5, { timeout: 20_000, polling: 100 });
           await press('KeyS', false);
-          stuckSince = null;
-          continue;
+          await page.keyboard.press('KeyF');
+          await page.waitForFunction(() => !window.__opencityTest.player().car, { timeout: 20_000, polling: 100 });
         }
-        await press('KeyW', p.speed < target);
-        await press('KeyS', p.speed > target + 2.5);
-        if (shotEvery && Date.now() > nextShot) {
-          nextShot = Date.now() + shotEvery;
-          await page.screenshot({ path: resolve(outDir, `${options.label}-${tier.toLowerCase()}-${variant}-${String(shots++).padStart(2, '0')}.jpg`), type: 'jpeg', quality: 82 });
+        // As the player: a car set down at the start of the drive, F to get in, then the drive with real keys.
+        const [p0, p1] = [points[0], points[3]];
+        const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+        car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'aster_sedan', paint: '#2d4664' }), p0.x, p0.z, yaw);
+        await delay(600);
+        await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
+        await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15_000, polling: 50 });
+        await page.keyboard.press('KeyF');
+        await page.waitForFunction(id => { const p = window.__opencityTest.player(); return p.car === id && (!p.transfer || p.transfer.kind === 'seated'); },
+          { timeout: 40_000, polling: 100 }, car);
+        await delay(2500);
+        if (timed) await page.evaluate(d => { if (d === 0) return false; window.__r45.on = true; return true; }, d).then(resumed => resumed || page.evaluate(installRecorder));
+        let index = 0, last = null, stuckSince = null;
+        const start = Date.now();
+        while (Date.now() - start < Number(options.seconds) * 1000) {
+          const p = await page.evaluate(id => {
+            const c = window.__opencityTest.car(id), [qx, qy, qz, qw] = c.quaternion;
+            return { x: c.position[0], z: c.position[2], yaw: Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx)), speed: window.__opencity.getDriveState().car?.speed ?? 0 };
+          }, car);
+          if (last) distance += Math.hypot(p.x - last.x, p.z - last.z);
+          last = p;
+          maxSpeed = Math.max(maxSpeed, p.speed);
+          while (index < points.length - 1 && Math.hypot(points[index].x - p.x, points[index].z - p.z) < 6) index++;
+          // Do not fall behind a point the car has passed without coming within 6 m of it.
+          for (let k = index + 1; k < Math.min(points.length, index + 8); k++) {
+            if (Math.hypot(points[k].x - p.x, points[k].z - p.z) < Math.hypot(points[index].x - p.x, points[index].z - p.z)) index = k;
+          }
+          if (index >= points.length - 2) break;
+          const lookAhead = Math.max(2, Math.round((5 + Math.abs(p.speed) * 0.55) / 4));
+          const look = points[Math.min(points.length - 1, index + lookAhead)];
+          let err = Math.atan2(look.x - p.x, look.z - p.z) - p.yaw;
+          err = Math.atan2(Math.sin(err), Math.cos(err));
+          await press('KeyA', err > 0.04);
+          await press('KeyD', err < -0.04);
+          const target = Math.min(Number(options.speed), points[index].limit, Math.abs(err) > 0.45 ? 7 : 99);
+          // Stuck (a parked car or a kerb): back off for a second, steering the other way, then go on.
+          stuckSince = Math.abs(p.speed) < 0.8 ? stuckSince ?? Date.now() : null;
+          if (stuckSince && Date.now() - stuckSince > 1500) {
+            unstuck++;
+            await press('KeyW', false);
+            await press('KeyA', err < 0); await press('KeyD', err >= 0);
+            await press('KeyS', true);
+            await delay(1300);
+            await press('KeyS', false);
+            stuckSince = null;
+            continue;
+          }
+          await press('KeyW', p.speed < target);
+          await press('KeyS', p.speed > target + 2.5);
+          if (shotEvery && Date.now() > nextShot) {
+            nextShot = Date.now() + shotEvery;
+            await page.screenshot({ path: resolve(outDir, `${options.label}-${tier.toLowerCase()}-${variant}-${String(shots++).padStart(2, '0')}.jpg`), type: 'jpeg', quality: 82 });
+          }
+          await delay(45);
         }
-        await delay(45);
+        for (const code of Object.keys(keys)) await press(code, false);
+        if (timed) await page.evaluate(() => { window.__r45.on = false; });
+        done += index;
       }
-      for (const code of Object.keys(keys)) await press(code, false);
-      const driveSeconds = (Date.now() - start) / 1000;
-      const summary = timed ? await page.evaluate(() => { window.__r45.on = false; window.__r45.observer?.disconnect(); return window.__r45; }).then(summarise) : null;
+      const driveSeconds = (Date.now() - started) / 1000;
+      const summary = timed ? await page.evaluate(() => { window.__r45.alive = false; window.__r45.observer?.disconnect(); return window.__r45; }).then(summarise) : null;
       const streaming = await page.evaluate(() => window.__opencity.getStreaming());
-      const row = { tier, variant, adapter, firstFrameMs, boot, driveSeconds: +driveSeconds.toFixed(1), km: +(distance / 1000).toFixed(2), routeDone: +(index / points.length).toFixed(2),
+      const row = { tier, variant, adapter, firstFrameMs, boot, driveSeconds: +driveSeconds.toFixed(1), km: +(distance / 1000).toFixed(2), routeDone: +(done / totalPoints).toFixed(2),
         maxSpeed: +maxSpeed.toFixed(1), unstuck, shots, ...summary, streaming, errors: errors.slice(0, 5) };
       result.runs.push(row);
       const { slow, loaf, ...brief } = row;
