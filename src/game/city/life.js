@@ -486,6 +486,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
     crosswalk() {
       const signals = [...traffic.network.intersections.values()].filter(item => item.mode === 'signal' &&
         !traffic.phase(item.id).pedestrian);
+      // An actuated signal cannot be read ahead: take one that is green now; the waiting pedestrian calls the pedestrian interval.
+      if (traffic.actuated) return (signals.find(item => traffic.phase(item.id).green) ?? signals[0])?.id;
       // Start on a vehicle green with time to observe the pedestrian waiting.
       for (let delay = 3; delay <= 40; delay++) {
         const signal = signals.find(item => traffic.phase(item.id).green &&
@@ -672,7 +674,10 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
     reactTraffic(id, reaction, seconds) { return traffic.react(id, reaction, seconds); },
     canCross(id, jaywalk = false) {
       const phase = traffic.phase(id);
-      if (!jaywalk && phase && !phase.pedestrian) return false;
+      if (!jaywalk && phase && !phase.pedestrian) {
+        traffic.callPedestrian(id);
+        return false;
+      }
       for (const car of traffic.cars) {
         if (traffic.network.byId.get(car.edge).intersection === id ||
             (jaywalk && traffic.network.byId.get(car.committed)?.intersection === id)) return false;
@@ -800,11 +805,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const intersection = edge?.intersection ? traffic.network.intersections.get(edge.intersection) : null;
         let sinceGreen = null, green = null;
         if (intersection?.mode === 'signal') {
-          const plan = traffic.planOf(intersection), offset = signalOffset(intersection, plan);
-          green = signalPhase(time, offset, plan).green;
-          for (let back = 0; back <= 60; back += 0.1) {
-            if (signalPhase(time - back, offset, plan).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
-          }
+          green = traffic.phase(intersection.id).green;
+          sinceGreen = traffic.sinceGreen(intersection.id, edge.group);
         }
         out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
           group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,

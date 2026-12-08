@@ -4,12 +4,14 @@ import { DEFAULT_TRAFFIC_PROFILE, PROXY_RANGE, canSpawnTraffic, idmAcceleration,
   trafficSpan as span } from './model.js';
 import { gapAccepted, realPlan, signalOffset, signalPhase } from './signals.js';
 import { interceptControls } from './intercept.js';
+import { createActuatedSignals } from './actuated.js';
 
 export * from './graph.js';
 export * from './model.js';
 export * from './signals.js';
 export * from './carjack.js';
 export * from './intercept.js';
+export { ACTUATED_TIMING, actuatedPlan } from './actuated.js';
 
 // draw / outer (L1): traffic lives and is drawn out to the car impostor distance (vehicles/parking.js CAR_LOD), inside the
 // physics tiles (game/physics.js TILE_RADIUS).
@@ -30,7 +32,8 @@ const ordinary = item => item.kind === 'traffic';
 const PARK = { gear: 1, throttle: 0, brake: 1, steer: 0, handbrake: true };
 
 export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOffsets, random = Math.random,
-  emit = () => {}, adapter = {}, onRoute, telemetry, dispatch: dispatchWindows, groupedJunctions = false, classWeights }) {
+  emit = () => {}, adapter = {}, onRoute, telemetry, dispatch: dispatchWindows, groupedJunctions = false, classWeights,
+  signalControl = 'actuated', signals: signalOptions, unsignalledGroups = signalControl === 'actuated' }) {
   // R7-7b: the dispatch windows (metres from the target) were tuned for 48 m blocks. A real city passes its own; the legacy numbers stay the default.
   const window = { min: 32, max: 96, ideal: 41, roadblock: 51, response: { near: 22, nearGoal: 14, far: 72 }, ...dispatchWindows,
     response: { near: 22, nearGoal: 14, far: 72, ...dispatchWindows?.response } };
@@ -50,6 +53,8 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
   // R7-7a-2: where the observer is heading (smoothed from its own movement), so a real-profile spawn can leave the road ahead of a moving
   // player free of fresh cars that would only form a queue in front of them.
   let heading = null, watchedAt = null;
+  // SIG-1: after the player takes a car, the road ahead of it stays free of fresh spawns for a while (see clearAhead).
+  let keepClear = null;
   const nearby = [];
 
   function updatePose(car) {
@@ -154,6 +159,27 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     return intersection.plan;
   }
 
+  // SIG-1: on the real profile a junction's signal is run by an actuated controller (the traffic-signals kit): detectors on the approaches,
+  // minimum and maximum green, gap-out, recall on the arterial, a pedestrian interval on demand. `signalControl: 'fixed'` keeps the
+  // R7-7a time plans (the A/B baseline); the legacy city never leaves them.
+  const majorOf = intersection => {
+    if (intersection.major === undefined) {
+      const axes = new Set(intersection.incoming.map(id => network.byId.get(id)).filter(edge => edge?.class === 'arterial').map(edge => edge.axis));
+      intersection.major = axes.size === 1 ? [...axes][0] : null;
+    }
+    return intersection.major;
+  };
+  const actuated = groupedJunctions && signalControl === 'actuated' ?
+    createActuatedSignals({ network, majorOf, timing: signalOptions?.timing, pedestrian: signalOptions?.pedestrian, coordination: signalOptions?.coordination,
+      options: signalOptions?.controller }) : null;
+
+  /** The signal of a signalled junction now: { green, pedestrian, remaining }. */
+  function signalNow(intersection) {
+    if (actuated) return actuated.phase(intersection, now);
+    const plan = planOf(intersection);
+    return signalPhase(now, signalOffset(intersection, plan), plan);
+  }
+
   const crossCache = new Map();
   function pathsCross(a, b) {
     const key = `${a.id}|${b.id}`;
@@ -191,6 +217,15 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
         if (edge.outgoing === next.outgoing) return true;
         // a car left over from the previous phase (a left turn takes 5 s across 30 m) only holds back those whose paths cross its own
         return edge.group !== next.group && pathsCross(edge, next);
+      }));
+    }
+    // SIG-1: a real-scale stop or yield junction is 30 m across; letting one car through at a time held every other approach for the whole
+    // crossing (4 to 5 s a car). Cars whose paths do not meet may be inside together; the turn order (waits, gapAccepted) is unchanged.
+    if (groupedJunctions && unsignalledGroups) {
+      return Boolean(crossers.get(intersection.id)?.some(other => {
+        if (other === car) return false;
+        const edge = network.byId.get(other.edge);
+        return edge.outgoing === next.outgoing || pathsCross(edge, next);
       }));
     }
     return crossing.has(intersection.id) && crossing.get(intersection.id) !== car;
@@ -247,8 +282,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     if (network.isClosed(outgoing) || (first ? first.s - span(car, first) : Infinity) < 2.5) return false;
     if (adapter.crossing?.(intersection.id)) return false;
     if (intersection.mode === 'signal') {
-      const plan = planOf(intersection);
-      const phase = signalPhase(now, signalOffset(intersection, plan), plan);
+      const phase = signalNow(intersection);
       // A car that committed on green but then stopped at the line (its exit was blocked) waits for the next green: it would
       // otherwise creep in on red once the exit cleared (P1 red-light check on HIGH).
       if (phase.green === next.group) car.greenAt = now;
@@ -566,6 +600,12 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     for (const car of laneCars.get(lane.id) ?? []) {
       if (car.s > s && car.s - s < 90 && car.speed < 1.5) return true;
     }
+    if (keepClear && now < keepClear.until && distance < 170) {
+      const ahead = sampleArc(lane, Math.min(lane.length, s + 4));
+      const dx = ahead.x - pose.x, dz = ahead.z - pose.z, run = Math.hypot(dx, dz) || 1;
+      const toX = pose.x - keepClear.x, toZ = pose.z - keepClear.z, along = toX * keepClear.fx + toZ * keepClear.fz;
+      if ((dx * keepClear.fx + dz * keepClear.fz) / run > 0.6 && along > -6 && Math.abs(toX * keepClear.fz - toZ * keepClear.fx) < 30) return true;
+    }
     if (heading && distance < 160) {
       const ahead = sampleArc(lane, Math.min(lane.length, s + 4));
       const dx = ahead.x - pose.x, dz = ahead.z - pose.z, run = Math.hypot(dx, dz) || 1;
@@ -708,6 +748,7 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       bodies(config);
       proxies();
       rebuildLanes();
+      actuated?.update(now, observer, config.outer + 60, laneCars);
       for (const car of cars.values()) {
         if (car.due > now + 1e-8) continue;
         const band = simulationBand(dist(car.pose, observer), adapter.visible?.(car.pose) ?? true, [58, config.draw]);
@@ -852,12 +893,25 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
      */
     clearAhead(position, yaw, radius = 15) {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
-      let cleared = 0;
-      for (const car of [...cars.values()]) {
-        if (car.role !== 'civilian' || car.speed > 1.2 || car.physics || car.stationary || car.priority || now < car.heldUntil) continue;
+      // SIG-1: a queue longer than `radius` held the new driver anyway (a LOW suburb cell sat 45 s behind one), so the clearing follows the
+      // queue: a stopped car within `chain` metres of the one before it, out to `reach`, goes too. Cars with a body leave the same way
+      // (detached by remove); a held, parked or pursuit car stays.
+      const chain = 14, reach = 110;
+      const stopped = [];
+      for (const car of cars.values()) {
+        if (car.role !== 'civilian' || car.speed > 1.2 || car.stationary || car.priority || now < car.heldUntil || car.abandoning) continue;
         const dx = car.pose.x - position.x, dz = car.pose.z - position.z, along = dx * fx + dz * fz;
-        if (along > -3 && along < radius && Math.abs(dx * fz - dz * fx) < 6) { remove(car, 'cleared'); cleared++; }
+        if (along > -3 && along < reach && Math.abs(dx * fz - dz * fx) < 6) stopped.push({ car, along });
       }
+      stopped.sort((a, b) => a.along - b.along);
+      let cleared = 0, edge = radius;
+      for (const item of stopped) {
+        if (item.along > edge) break;
+        remove(item.car, 'cleared');
+        cleared++;
+        edge = Math.max(edge, item.along + chain);
+      }
+      keepClear = { x: position.x, z: position.z, fx, fz, until: now + 25 };
       return cleared;
     },
     /** R7-7a-2: move a halted car sideways by `offset` metres (positive: the way a lane change's `lateral` runs) out of its lane, 0 returns it. */
@@ -952,8 +1006,23 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
     planOf,
     phase(intersectionId) {
       const intersection = network.intersections.get(intersectionId);
-      return intersection?.mode === 'signal' ? signalPhase(now, signalOffset(intersection, planOf(intersection)), planOf(intersection)) : null;
+      return intersection?.mode === 'signal' ? signalNow(intersection) : null;
     },
+    /** Seconds since `group` last had green at a signalled junction (0 while it has it); null when that is out of the kept history. */
+    sinceGreen(intersectionId, group) {
+      const intersection = network.intersections.get(intersectionId);
+      if (intersection?.mode !== 'signal') return null;
+      if (actuated) { signalNow(intersection); return actuated.sinceGreen(intersection, group, now); }
+      const plan = planOf(intersection), offset = signalOffset(intersection, plan);
+      for (let back = 0; back <= 60; back += 0.1) if (signalPhase(now - back, offset, plan).green === group) return +back.toFixed(1);
+      return null;
+    },
+    /** A pedestrian is waiting at this junction's crossing: an actuated signal serves it with a pedestrian interval. */
+    callPedestrian(intersectionId) { actuated?.callPedestrian(intersectionId); },
+    get actuated() { return Boolean(actuated); },
+    /** The signal controllers' state as plain JSON (null for fixed-time signals), and its restore: save / load. */
+    signalState() { return actuated?.snapshot() ?? null; },
+    restoreSignals(saved) { if (actuated && saved) actuated.restore(saved); },
     stats() {
       return { active: cars.size, physical: [...cars.values()].filter(car => car.physics).length,
         spawned, despawned, entries, completed, recoveries, laneChanges: changes, routing: network.stats(),
