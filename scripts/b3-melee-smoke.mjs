@@ -6,6 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
@@ -127,7 +128,7 @@ try {
   assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
   assert.equal(await page.evaluate(() => window.__opencity.getState().quality), 'MEDIUM');
 
-  for (const [index, tier] of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'].entries()) {
+  for (const [index, tier] of capTiers(['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']).entries()) {
     await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
       if (tier === 'MEDIUM') {

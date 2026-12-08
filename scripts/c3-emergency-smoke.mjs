@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 
@@ -223,7 +224,7 @@ try {
       report.failures.push({ name, error: error.stack, state });
     }
   }
-  for (const tier of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']) if (run(tier.toLowerCase())) {
+  for (const tier of capTiers(['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'])) if (run(tier.toLowerCase())) {
     for (const kind of ['ambulance', 'fire']) await check(`${tier.toLowerCase()}-${kind}`, () => response(tier, kind));
   }
   if (run('paramedic')) await check('paramedic', () => job('ambulance'));

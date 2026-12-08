@@ -284,7 +284,7 @@ async function runJob(job) {
     jobTmp = join(tmpRoot, job.id);
     mkdirSync(jobTmp, { recursive: true });
     const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
-      OPENCITY_SMOKE_GPU: '1', OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
+      OPENCITY_SMOKE_GPU: '1', ...(tierName(config.maxTier) ? { OPENCITY_MAX_TIER: tierName(config.maxTier) } : {}), OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
       TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
     const chrome = chromePath();
     if (chrome) env.CHROME_PATH = chrome;
