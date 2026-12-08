@@ -129,7 +129,7 @@ try {
       if (!started) throw new Error('J did not start a bus shift');
       await delay(1200);
       let seated = null;
-      for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1.2], [0.5, -1.2], [0, 1], [-0.4, 0]]) {
+      for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1.2], [0.5, -1.2], [0, 1], [-0.4, 0], [1, 0], [0.8, -0.6], [0, 0], [0.5, 0.5]]) {
         await page.evaluate((x, z) => window.__opencityTest.transit.toHeroBus(x, z), dx, dz);
         await delay(700);
         await page.keyboard.press('KeyF');
@@ -162,6 +162,22 @@ try {
       await page.keyboard.press('KeyB');
       await delay(1500);
       const end = await page.evaluate(() => window.__opencityTest.transit.driveState());
+      // leave the job as a player would: brake to a stop, F out of the seat, J ends the shift. The later shots (the metro) must
+      // not carry the driving HUD or the shift card, and the game must clear both.
+      await page.keyboard.down('Space');
+      for (let i = 0; i < 16; i++) {
+        await delay(500);
+        if ((await page.evaluate(() => window.__opencityTest.transit.driveState())).speed < 0.3) break;
+      }
+      await page.keyboard.up('Space');
+      await page.keyboard.press('KeyF');
+      await delay(2000);
+      await page.keyboard.press('KeyJ');
+      await delay(1200);
+      const left = await page.evaluate(() => ({ ...window.__opencityTest.transit.driveState(), driveHud: !document.getElementById('drive-hud').hidden,
+        shiftCard: /shift - \d+\/\d+ stops/.test(document.body.innerText) }));
+      run.checks.leftShift = left;
+      if (left.inBus || left.shift || left.driveHud || left.shiftCard) throw new Error('leaving the bus and ending the shift left state behind: ' + JSON.stringify(left));
       return { start: seated, end, moved: Math.hypot(end.x - seated.x, end.z - seated.z) };
     });
 
@@ -183,9 +199,10 @@ try {
       if (!view?.pose?.cars?.length) throw new Error('no running train');
       const lead = view.pose.cars[0];
       const s = Math.sin(lead.yaw), c = Math.cos(lead.yaw);
-      // 30 m ahead of the train and 16 m to its right, at street level: it comes towards and past the camera
-      const eye = [lead.x + s * 30 - c * 16, 1.7, lead.z + c * 30 + s * 16];
-      await look(eye, [lead.x + s * 8, lead.y + 2, lead.z + c * 8]);
+      // on the viaduct, beside the other track 30 m ahead, at a standing eye height: the track corridor is clear of buildings by
+      // construction, so no tier's streets put a wall between the camera and the train (a street-level camera did on LOW/MINIMAL)
+      const side = (r, f, y) => [lead.x - c * r + s * f, lead.y + y, lead.z + s * r + c * f];
+      await look(side(-4.4, 30, 2.1), side(-0.6, 6, 1.9));
       await snap('train-approach', 300);
       await delay(1600);
       await snap('train-passing', 0);
