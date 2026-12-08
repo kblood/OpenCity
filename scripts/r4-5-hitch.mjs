@@ -85,9 +85,9 @@ function shortest(from, to) {
   }
   return steps;
 }
-// West to east along the arterial (1 km), a block-by-block zigzag north-west, then the north-south arterial all the way south
-// (3.4 km, every turn a junction turn).
-const LEGS = options.legs ? JSON.parse(options.legs) : [[-585, 5], [448, 5], [448, 448], [5, 448], [5, -585]];
+// West to east along the arterial (0.9 km), a block-by-block zigzag north (inland, off the parked-up waterfront), then the
+// north-south arterial all the way south (3.4 km, every turn a junction turn).
+const LEGS = options.legs ? JSON.parse(options.legs) : [[-585, 5], [300, 5], [300, 380], [5, 380], [5, -585]];
 const route = [];
 let at = nearestNode(...LEGS[0]), uTurns = 0;
 for (const [x, z] of LEGS.slice(1)) {
@@ -228,7 +228,7 @@ try {
       if (timed) await page.evaluate(installRecorder);
       const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
       const press = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await (down ? page.keyboard.down(code) : page.keyboard.up(code)); };
-      let index = 0, shots = 0, nextShot = Date.now() + 1500, maxSpeed = 0, distance = 0, last = null;
+      let index = 0, shots = 0, nextShot = Date.now() + 1500, maxSpeed = 0, distance = 0, last = null, stuckSince = null, unstuck = 0;
       const start = Date.now();
       while (Date.now() - start < Number(options.seconds) * 1000) {
         const p = await page.evaluate(id => {
@@ -251,6 +251,18 @@ try {
         await press('KeyA', err > 0.04);
         await press('KeyD', err < -0.04);
         const target = Math.min(Number(options.speed), points[index].limit, Math.abs(err) > 0.45 ? 7 : 99);
+        // Stuck (a parked car or a kerb at a tight turn): back off for a second, steering the other way, then go on.
+        stuckSince = Math.abs(p.speed) < 0.8 ? stuckSince ?? Date.now() : null;
+        if (stuckSince && Date.now() - stuckSince > 1500) {
+          unstuck++;
+          await press('KeyW', false);
+          await press('KeyA', err < 0); await press('KeyD', err >= 0);
+          await press('KeyS', true);
+          await delay(1300);
+          await press('KeyS', false);
+          stuckSince = null;
+          continue;
+        }
         await press('KeyW', p.speed < target);
         await press('KeyS', p.speed > target + 2.5);
         if (shotEvery && Date.now() > nextShot) {
@@ -264,7 +276,7 @@ try {
       const summary = timed ? await page.evaluate(() => { window.__r45.on = false; window.__r45.observer?.disconnect(); return window.__r45; }).then(summarise) : null;
       const streaming = await page.evaluate(() => window.__opencity.getStreaming());
       const row = { tier, variant, adapter, firstFrameMs, boot, driveSeconds: +driveSeconds.toFixed(1), km: +(distance / 1000).toFixed(2), routeDone: +(index / points.length).toFixed(2),
-        maxSpeed: +maxSpeed.toFixed(1), shots, ...summary, streaming, errors: errors.slice(0, 5) };
+        maxSpeed: +maxSpeed.toFixed(1), unstuck, shots, ...summary, streaming, errors: errors.slice(0, 5) };
       result.runs.push(row);
       const { slow, loaf, ...brief } = row;
       console.log(JSON.stringify({ ...brief, streaming: undefined, boot: undefined }));
