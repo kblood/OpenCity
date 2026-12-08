@@ -160,6 +160,17 @@ function railLine(items, line, byId) {
       const roofIn = inner - 0.15, roofOut = back + 0.2;
       const [cx, cz] = place(side * (roofIn + roofOut) / 2, 0);
       items.push(box(cx, at.y + top + 3.06, cz, roofOut - roofIn, 0.12, length + 1, '#3a4048', { yaw: at.yaw, solid: false }));
+      // a pale soffit under it (from the platform the canopy reads as a thin lit roof, not a black slab)
+      items.push(box(cx, at.y + top + 2.995, cz, roofOut - roofIn - 0.1, 0.01, length + 0.9, '#c3c6c2', { yaw: at.yaw, solid: false }));
+      // benches against the fence between the posts, a slatted seat on two legs
+      for (const ahead of [-length / 4, length / 4]) {
+        const [bx, bz] = place(side * (back - 0.42), ahead);
+        items.push(box(bx, at.y + top + 0.44, bz, 0.42, 0.05, 1.9, '#8a6a4c', { yaw: at.yaw, solid: false }));
+        for (const leg of [-0.7, 0.7]) {
+          const [lx, lz] = place(side * (back - 0.42), ahead + leg);
+          items.push(box(lx, at.y + top + 0.21, lz, 0.36, 0.42, 0.05, STEEL, { yaw: at.yaw, solid: false }));
+        }
+      }
       // a line-colour fascia along the canopy's track edge, and the station name boards hung under it at both ends
       const [ex, ez] = place(side * (roofIn - 0.02), 0);
       items.push(box(ex, at.y + top + 2.96, ez, 0.04, 0.32, length + 1, line.color ?? '#d1495b', { yaw: at.yaw, solid: false }));
