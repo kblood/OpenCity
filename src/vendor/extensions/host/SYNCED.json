@@ -1,0 +1,17 @@
+{
+  "source": "GameSystems/extensions/host",
+  "gameSystemsCommit": "39dd73a01197a8909466347efdc2e63f9d388c12",
+  "extensionCommit": "e59518891c17f39e1b968f98b545751d23505bfc",
+  "files": {
+    "events.js": "3f8e53e71c5ee7e6def5fc23900b639f2f39492ff0eed8af43847af2c715e185",
+    "host.js": "eb28d0814f762a510a8f76cc866eaf0af8e76ee7762cb4120b5fc8ee8631b8aa",
+    "index.js": "7f224f66d5d738d2354002004e05f1800d70710e0a3f6eae6db4639916cc59a0",
+    "physics-backends.js": "a21c6c434b6d38f23355e458fe6773521ff5a37f609790634446e6adaca86351",
+    "physics-jolt.js": "c013b980d70575a02dfde0d452d4173e65dbeb0f3df484eedec5f1b3ff800fbc",
+    "physics-shapes.js": "cbf5f573e9347b2c907b91c8811ed6e6fdc6664b24327d9419a8d47dd046890e",
+    "physics.js": "12cb9c52727e1b92eacd0d549447dec6b445f9128785f3fb11eaa3147e947b47",
+    "quality.js": "143f725c05fcde88a7f40cf5798df324c7ba02a9fc6847ba33580cb4449a3002",
+    "state.js": "ff3cebc04d9b739a85bc73077e3580add260d2b1abfc0c8ddae9a02457f6bff7",
+    "system.js": "2d9101522794f6dec3f412e959845f243ce35a92a7a7251a84b0bb0229dc8305"
+  }
+}
