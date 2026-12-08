@@ -574,6 +574,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return buildings.find(building => y >= ground && y <= ground + building.height &&
           Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
       },
+      // SMOKE-FIX: the first solid thing on a straight line, any collision group (walls, kerbs, props, parked and moving cars, people). `buildingAt`
+      // only knows the legacy block buildings; the real city's buildings are B9 sites, so a smoke that needs a clear run at a wall asks the physics.
+      rayFirst(from, to) {
+        const hit = physics.raycast(from, to);
+        return hit && { point: hit.point, distanceM: hit.distanceM, surface: hit.surface, vehicle: hit.handle?.userData?.vehicleId ?? null,
+          person: hit.handle?.userData?.pedestrianId ?? null };
+      },
       buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,

@@ -240,16 +240,27 @@ try {
   if (parts.has('wall')) await checkPart('wall', async () => {
     assert.equal(await boot(undefined, true), 'MEDIUM');
     await snap('default-boot');
+    // SMOKE-FIX: the wall used to be found with buildingAt, which only knows the legacy block buildings (the real city's are B9 sites,
+    // so there was "no wall north of the plaza"), and the line to it was never checked: a parked car, a kerb post or a storefront on
+    // the way dented the car before the wall did. Now the physics picks the line: from the car's start, 26 m south of the fixture yard,
+    // five rays (both sides of the car, low and high) must all meet one concrete wall 56-100 m north (inside the loaded physics tiles),
+    // with nothing else in between, and the start must be open ground.
     const plaza = await call('plaza');
     const line = await page.evaluate(([x, y, z]) => {
-      for (const dx of [0, 6, -6, 12, -12, 18, -18]) {
-        for (let wall = 30; wall < 140; wall += .5) {
-          if (window.__opencityTest.buildingAt([x + dx, y + 1, z + wall])) return { dx, wall };
-        }
+      const T = window.__opencityTest;
+      for (const dx of [0, 6, -6, 12, -12, 18, -18, 24, -24, 30, -30, 36, -36]) {
+        const sx = x + dx, sz = z - 26;
+        const floor = T.rayFirst([sx, y + 30, sz], [sx, y - 2, sz]);
+        if (!floor || floor.point[1] > y + 0.3) continue;
+        const hits = [[-1.2, 0.55], [0, 0.55], [1.2, 0.55], [-1.2, 1.3], [1.2, 1.3]]
+          .map(([side, up]) => T.rayFirst([sx + side, y + up, sz], [sx + side, y + up, sz + 100]));
+        if (hits.some(hit => !hit || hit.surface !== 'concrete' || hit.distanceM < 56)) continue;
+        const near = Math.min(...hits.map(hit => hit.distanceM)), far = Math.max(...hits.map(hit => hit.distanceM));
+        if (far - near < 1.5) return { dx, wall: near - 26 };
       }
       return null;
     }, plaza);
-    assert.ok(line, 'No wall north of the plaza');
+    assert.ok(line, 'No clear run at a wall north of the fixture yard');
     const { cars: [car] } = await call('run', 'vehicle-crash', {
       cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29],
     });
@@ -262,6 +273,10 @@ try {
   if (parts.has('traffic')) await checkPart('traffic', async () => {
     await boot();
     await snap('default-traffic-city');
+    // SMOKE-FIX: in the real city the plaza street (the traffic-crash default) is a busy downtown street; ambient cars queued between the test
+    // car and its target and the chase ran into them. Clear the ambient traffic round the run before staging, as the L1 LOD shots do.
+    const yard = await call('plaza');
+    await call('clearTraffic', yard[0], yard[2], 160);
     const { traffic, other: car } = await call('run', 'traffic-crash', { role: 'victim', gap: 34, speed: 8, testModel: 'aster_sedan' });
     await takeCar(car);
     const impact = await drive(car, traffic, (await call('car', traffic)).position);
