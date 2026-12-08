@@ -112,18 +112,24 @@ try {
     await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + query, server.resolvedUrls.local[0]).href);
     await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     assert.equal((await read()).unlocked, false);
+    await page.click('#capture');
+    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.audioStats().ready);
     if (checkSettings) {
-      await page.click('.sound-settings summary');
-      await page.focus('.sound-settings input');
+      // The sound panel lives on the pause menu's Settings page (navigation/menu.js), no longer on the entry card.
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('.pause-menu[open]');
+      await page.click('.pause-menu [data-tab="settings"]');
+      await page.click('.pause-menu .sound-settings summary');
+      await page.focus('.pause-menu .sound-settings input[type=range]');
       await page.keyboard.press('ArrowLeft');
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('opencity.sound')));
       assert.equal(saved.levels.master, .69);
       await page.keyboard.press('ArrowRight');
       await page.screenshot({ path: out + '/settings.png' });
-      await page.click('.sound-settings summary');
+      await page.click('.pause-menu .sound-settings summary');
+      await page.click('.pause-menu [data-tab="resume"]');
+      await wait(() => Boolean(document.pointerLockElement) && !document.querySelector('.pause-menu[open]'));
     }
-    await page.click('#capture');
-    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.audioStats().ready);
   };
   await open('&ambient=off', true);
   for (const [tier, cap] of Object.entries({ HIGH: 48, MEDIUM: 32, LOW: 16, MINIMAL: 8 })) {

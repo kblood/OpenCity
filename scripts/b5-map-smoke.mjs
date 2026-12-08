@@ -113,9 +113,20 @@ try {
   await delay(600);
   await page.keyboard.up('w');
   const padStart = await page.evaluate(() => window.__opencity.getDriveState().car.position);
+  // Where the car went while RT was held (in the report, so a car that stops short shows where and how).
+  await page.evaluate(() => {
+    window.__b5Trace = [];
+    window.__b5Timer = setInterval(() => {
+      const car = window.__opencity.getDriveState().car;
+      window.__b5Trace.push(car && { x: +car.position[0].toFixed(2), z: +car.position[2].toFixed(2), speed: +(car.speed ?? 0).toFixed(2),
+        gear: car.gear, rpm: Math.round(car.rpm ?? 0), throttle: car.throttle, brake: car.brake, waypoint: Boolean(window.__opencity.navigation.waypoint()) });
+    }, 500);
+  });
   await pressPad(7, 1);
   await wait(() => !window.__opencity.navigation.waypoint()).catch(() => {});
   await pressPad(7, 0);
+  report.padTrace = await page.evaluate(() => { clearInterval(window.__b5Timer); return window.__b5Trace; });
+  await page.screenshot({ path: fileURLToPath(new URL('pad-drive.png', out)) });
   const end = await page.evaluate(() => window.__opencity.getDriveState().car.position);
   report.padDistance = Math.hypot(end[0] - padStart[0], end[2] - padStart[2]);
   assert.ok(report.padDistance > 2);
@@ -128,9 +139,11 @@ try {
   await page.select('.pause-menu select', 'HIGH');
   await page.$eval('.pause-menu input[type=checkbox]', input => input.click());
   await page.click('[data-tab="controls"]');
+  // Rebind the first action to 7, a key the game leaves free (every letter is taken: I became Pistol-whip, and the menu refuses a
+  // key another action holds).
   await page.click('[data-page="controls"] label button');
-  await page.keyboard.press('i');
-  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), 'I');
+  await page.keyboard.press('7');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '7');
   await page.reload();
   await wait(() => window.__opencity?.getState().quality === 'HIGH');
   await page.keyboard.press('Escape');
@@ -138,7 +151,7 @@ try {
   await page.click('[data-tab="settings"]');
   assert.equal(await page.$eval('.pause-menu input[type=checkbox]', input => input.checked), true);
   await page.click('[data-tab="controls"]');
-  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), 'I');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '7');
   assert.deepEqual(report.errors, []);
   report.persisted = true;
 } catch (error) {
