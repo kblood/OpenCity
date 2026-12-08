@@ -6,6 +6,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { economyLocations } from '../src/game/economy/locations.js';
+import { missionPlaces } from '../src/game/missions/places.js';
 import { vehicleModel } from '../src/game/vehicles/catalog.js';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
@@ -16,10 +17,10 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const out = 'test-results/c8-shops';
 const city = await cityFor();
+// The Wren Flat save phone is the missions' safehouse (the `safehouse` anchor): in front of the flat, clear of the car-sales desk.
 const { atms, store, armory, homeBay, homeDesk, respray } = economyLocations(city);
-// R7-8b: legacy keeps its fixture spot (the phone is 12.5 m from the desk there); the real city stands at the home desk anchor
-const home = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
-const safehouse = WORLD === 'real' ? homeDesk : [home + 7.3, .16, home + 20];
+const { safehouse: { x: sx, y: sy, z: sz } } = missionPlaces(city);
+const safehouse = [sx, sy, sz];
 const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());
 const report = { tiers: [], checks: [], errors: [] };
 let server, browser, page;

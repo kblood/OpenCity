@@ -85,9 +85,9 @@ async function start() {
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
   const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
-  // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, transit, missions, activities and
-  // the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7a port them. R7-7b turned water, animals,
-  // police, the map and the sound zones back on.
+  // R7-5: ?world=real builds the real-scale city (real-city.js). R7-6/R7-7 ported the B9 sites, the B10 shops, transit and the
+  // economy; R7-7b turned water, animals, police, the map and the sound zones back on. The missions (missions/places.js) and the
+  // C7 activities (activities/courses.js) run on the real downtown grid.
   const real = params.get('world') === 'real';
   // R7-7b: the real world systems (water, stations, trees, alleys, zones) are on; ?realWorld=off is the R7-5 city, for A/B runs.
   const realWorld = real && params.get('realWorld') !== 'off';
@@ -889,7 +889,8 @@ async function start() {
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
-    if (!real) missions = mountMissions({
+    // Both need the economy (arrests, the wallet's shops): a real city built with ?buildings=off has none.
+    if (economy) missions = mountMissions({
       parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
@@ -897,7 +898,7 @@ async function start() {
       sideJobActive: () => activities?.active,
       appearance: playerLook,
     });
-    if (!real) activities = mountActivities({
+    if (economy) activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),

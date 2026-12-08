@@ -257,14 +257,20 @@ function economyOf(plaza, tileAt, requests, sites) {
   const replaced = new Set(Object.keys(locations));
   let respray = [x1 - 22, CURB + 0.01, z0 + 26], station = { position: [x0 + 16, CURB, z0 + 16], yaw: Math.PI };
   let bay = [x1 - 22, CURB, z0 + 52], desk = [bay[0] + 0.95, CURB, bay[2] - 4.5];
+  // The Wren Flat save phone and its cot (the missions' safehouse): legacy keeps them 12.5 m and 7.5 m past the car-sales desk.
+  let safehouse = [desk[0], CURB, desk[2] + 12.5], bed = [desk[0], CURB, desk[2] + 7.5];
   if (service) { respray = [service.respray.position[0], CURB + 0.01, service.respray.position[2]]; station = service.station; replaced.add('respray').add('station'); }
   if (flat) {
     // The flat's garage door is 3.4 m left of the lot's centre (lot space), facing world -z: the bay is out in front of it.
     const t = lotTransform(flat.lot), [wx, , wz] = t.point([-3.4, 0, 6.5]);
     bay = [wx, CURB, wz - 2.6]; desk = [wx + 3.3, CURB, wz - 1.8]; replaced.add('home');
+    // The phone stands on the pavement in front of the flat's own door (the WREN FLAT plaque, 2.9 m right of the lot's centre), the
+    // cot 3.6 m further along the frontage: both well clear of the desk's 2 m prompt.
+    const [px, , pz] = t.point([2.9, 0, 6.5]), [bx, , bz] = t.point([6.5, 0, 6.5]);
+    safehouse = [px, CURB, pz - 1.8]; bed = [bx, CURB, bz - 1.8];
   }
   return { unitIds: Object.keys(locations), requests,
-    locations: { ...locations, atms, respray, homeBay: bay, homeDesk: desk, station },
+    locations: { ...locations, atms, respray, homeBay: bay, homeDesk: desk, safehouse, bed, station },
     atmUnits: booths.units, replaced };
 }
 

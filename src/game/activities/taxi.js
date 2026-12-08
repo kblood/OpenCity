@@ -6,6 +6,12 @@ import { fareQuote } from './progress.js';
 const separation = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const fromArray = ([x, y, z]) => ({ x, y, z });
 
+/** The fare a cab at `position` heading `facing` is offered next: the nearest hail, a turn-around counting as 20 m (not `last`). */
+export function nearestFare(fares, position, facing, last) {
+  const score = item => separation(position, item.pickup) + 10 * (1 - Math.cos(facing - item.yaw));
+  return fares.reduce((best, item) => item !== last && (!best || score(item) < score(best)) ? item : best, null);
+}
+
 export function createTaxiJob({ fares, vehicles, pedestrians, life, host, wallet, progress, guide, report, key }) {
   let carId, offer, lastOffer, rider, ready, streak = 0, after = 0, fareTime = 0;
   let dirty = false, attemptAfter = 0, approach = 0, exitBlocked = false;
@@ -53,11 +59,7 @@ export function createTaxiJob({ fares, vehicles, pedestrians, life, host, wallet
   }
 
   function findFare() {
-    const position = vehicles.target;
-    const facing = vehicles.heading;
-    const score = item => separation(position, item.pickup) + 10 * (1 - Math.cos(facing - item.yaw));
-    const next = fares.reduce((best, item) => item !== lastOffer &&
-      (!best || score(item) < score(best)) ? item : best, null);
+    const next = nearestFare(fares, vehicles.target, vehicles.heading, lastOffer);
     rider = pedestrians.crime.script([next.hailer.x, next.hailer.y, next.hailer.z], life.time, { role: 'fare', reach: .5 });
     if (!rider) { attemptAfter = life.time + 1; return; }
     offer = next;
