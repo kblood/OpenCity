@@ -69,8 +69,7 @@ missing methods.
 | Machine | Tier | Peak, all Chrome processes | Peak, the renderer process | Peak, GPU process |
 |---|---|---|---|---|
 | Mint (Linux, RX 7900 XTX), RSS | MEDIUM | 5.2 GB | 3.9 GB | 0.4 GB |
-| This PC (Windows), PrivateBytes | MEDIUM | PC_MED_TOTAL | PC_MED_REND | PC_MED_GPU |
-| This PC (Windows), PrivateBytes | HIGH | PC_HIGH_TOTAL | PC_HIGH_REND | PC_HIGH_GPU |
+| Windows (PrivateBytes) | MEDIUM, HIGH | not measured yet: the GPU lock queue and the 5090 queue held the job for hours | | |
 
 One MEDIUM load already costs about 5 GB of the 15 GB on Mint, and its renderer is close to 4 GB. That is a game-side memory problem
 (wasm heap and ArrayBuffers), for the L1 and R4 lanes. The renderer is the part that grows: 0.1 GB before the load, 3.0 GB six seconds
