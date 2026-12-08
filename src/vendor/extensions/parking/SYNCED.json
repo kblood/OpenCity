@@ -1,0 +1,11 @@
+{
+  "source": "GameSystems/extensions/parking",
+  "gameSystemsCommit": "f4251dd816fd429545255c2e53740c1d9d244e16",
+  "extensionCommit": "454d0137521fdcf68423132d8e4f531c60edb830",
+  "files": {
+    "curb.js": "e795be1990d95a50bf7db600f7c6e12a8ed0aacf9033205a20cd93dcda9f73e5",
+    "fill.js": "9b227652011084bdbbb18b8318a98101733f5ab03d4ca7451befa471210057dc",
+    "index.js": "697e2dcab7102a91ac9b9c25215e791e1ca4616c09627775cb04fda90234b906",
+    "slots.js": "5a99517e938eaad78a359f068c657554a395bb8e527cda7c95a6c11957a61185"
+  }
+}
