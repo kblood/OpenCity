@@ -30,15 +30,16 @@ Both worlds run from the same anchor names (`city.anchors`, 72 anchors). Smokes 
 
 Pass both: b10, gate, b3-melee, c9-radio, combat, r1-player, s1-gunshot, c1-missions, c15-water, c3-emergency, scenario, vehicle-camera, vehicle-model.
 
-Legacy pass, real fail (to do): c7-activities (`__opencityTest.activities` is not a function in real), c8-shops and c16-wardrobe (the mission
-phone is not at the home-desk anchor in real), t2-parked. Real pass, legacy fail: scratch.
+Legacy pass, real fail (open): c7-activities (`__opencityTest.activities` is not a function in real), c8-shops and c16-wardrobe (the mission phone is
+not at the home-desk anchor in real), c16-animals, t2-parked. Real pass, legacy fail: scratch (not compared with the original).
 
-Fail on legacy at the original `80eaa5c6` as well (not caused by the conversion; same result in real): b5-map, b2-audio, b11-moving-car (timeout),
-crime (timeout), pedestrian, traffic-occupants, vehicle-crash (timeout), vehicle-damage, b9-capture, opencity (body count 125 against 93),
-w2-weapons (no `dist/weapon-assets`), b4-money, w2-store (flaky), effective-position (timeout).
+Fail on legacy at the original `80eaa5c6` as well (not caused by the conversion; same result in real): b5-map (also re-run on the 3080 Ti: the page
+loads, it fails at "the car reached the waypoint"), b2-audio, b11-moving-car (timeout), crime (timeout), pedestrian, traffic-occupants, vehicle-crash
+(timeout), vehicle-damage, b9-capture, b9-buildings, opencity (body count 125 against 93), w2-weapons (no `dist/weapon-assets`), b4-money, w2-store
+(flaky), effective-position (timeout), c2-districts, passthrough (timeout), c14-animals, player-crash.
 
-Not yet compared with the original, or too slow for a 420 s limit: v2-social (fails both, conversation lingering), c16-animals, c2-districts,
-passthrough, c14-animals, player-crash, b9-buildings, scratch (legacy), t1-transit and b8-props (time out at 330 s), w0-world.
+Not compared with the original: v2-social (fails in both worlds, conversation lingering), t1-transit and b8-props (time out at 330 s), w0-world.
+c16-animals failed once on legacy in a farm batch and passed on the rerun (its only change is the world URL parameter).
 
 ## city-loop in the real world: passed
 
@@ -46,5 +47,5 @@ passthrough, c14-animals, player-crash, b9-buildings, scratch (legacy), t1-trans
 footprints, block slabs, street rectangles, water holes) instead of the legacy grid.
 
 ## Open
-- The not-yet-compared smokes above, and the real fails (c7, c8, c16-wardrobe, t2-parked).
-- b9-buildings, c1 and c2 depend on legacy site and mission ids; c1 passes in both, c2 and b9 are not anchored.
+- The real fails (c7, c8, c16-wardrobe, c16-animals, t2-parked) and the smokes that were already red on legacy before this lane.
+- b9-buildings and c2 depend on legacy site and mission ids and are not anchored; c1 passes in both worlds.
