@@ -211,7 +211,13 @@ async function smokeLife(base) {
   }
 
   await open('minimal');
-  const lanes = city.laneGraph.edges.filter(edge => edge.kind === 'lane' && edge.id.endsWith(':i:3:3')).map(edge => edge.id);
+  // The lanes into the junctions nearest the start, nearest junction first (legacy: i:3:3, the plaza corner).
+  const laneNodes = new Map(city.laneGraph.nodes.map(node => [node.id, node]));
+  const intoJunction = city.laneGraph.edges.filter(edge => edge.kind === 'lane' && laneNodes.get(edge.to)?.intersection)
+    .map(edge => ({ id: edge.id, end: laneNodes.get(edge.to) }));
+  const junctions = [...new Set(intoJunction.sort((a, b) => Math.hypot(a.end.x - spawnX, a.end.z - spawnZ) - Math.hypot(b.end.x - spawnX, b.end.z - spawnZ))
+    .map(lane => lane.end.intersection))].slice(0, 3);
+  const lanes = junctions.flatMap(junction => intoJunction.filter(lane => lane.end.intersection === junction).map(lane => lane.id));
   const victim = await page.evaluate(lanes => {
     const game = window.__opencity;
     for (const lane of lanes) {
@@ -289,7 +295,8 @@ async function smokeLife(base) {
   await waitFrames(2, 'MINIMAL');
   await capture('police');
   life.wanted = { pursuit: (await state()).traffic.wanted };
-  await teleport({ position: [103.225, city.grid.curb, 116], yaw: Math.PI });
+  // Out of sight: the suburb's pavement anchor (legacy ~170 m from the shot, real ~800 m).
+  await teleport({ position: city.anchors['suburb-street'].position, yaw: city.anchors['suburb-street'].yaw });
   await waitCity(() => window.__opencity.life.getState().wanted.state === 'search');
   await capture('search');
   await waitCity(() => window.__lifeEvents['wanted:escaped'] && window.__opencity.life.getState().wanted.stars === 0);
