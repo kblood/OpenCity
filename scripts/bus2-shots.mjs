@@ -56,12 +56,16 @@ try {
     page.on('pageerror', error => { run.errors.push(error.stack ?? error.message); console.log('  [pageerror]', (error.stack ?? error.message).slice(0, 600)); });
     page.on('console', message => {
       if (message.type() !== 'error') return;
-      if (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text())) return; // known, another lane's
+      if (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text())) { // known, another lane's: printed, not counted
+        if ((run.shaderErrors ?? 0) < 2) console.log('  [shader]', message.text().split('\n').filter(line => !/^\s*\d+: /.test(line)).join('\n').slice(0, 5000));
+        run.shaderErrors = (run.shaderErrors ?? 0) + 1;
+        return;
+      }
       run.errors.push(message.text()); console.log('  [console.error]', message.text().slice(0, 400));
     });
     page.on('response', response => { if (response.status() >= 400) run.errors.push(`${response.status()} ${response.url()}`); });
     const url = new URL(server.resolvedUrls.local[0]);
-    url.search = new URLSearchParams({ test: '1', debug: '1', ...(real ? { world: 'real' } : { seed: '1704' }), quality: tier, hour: String(hour), daySeconds: '1e15', tips: 'off' });
+    url.search = new URLSearchParams({ test: '1', debug: '1', ...(real ? { world: 'real' } : { seed: '1704' }), quality: tier, hour: String(hour), daySeconds: '1e15', tips: 'off', trace: '1' });
     await page.goto(url.href, { waitUntil: 'load' });
     const wait = (fn, timeout = 90_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
     await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 150_000);
@@ -70,7 +74,8 @@ try {
     const probe = () => page.evaluate(() => {
       const t = window.__opencityTest.transit, s = window.__opencity.getState();
       const bus = t.busView(), train = t.trainView();
-      return { calls: s.calls ?? s.renderer?.calls ?? null, triangles: s.triangles ?? s.renderer?.triangles ?? null,
+      const broken = (window.__opencityTrace?.renderer.info.programs ?? []).filter(p => p.diagnostics && !p.diagnostics.runnable).map(p => p.name);
+      return { broken, calls: s.calls ?? s.renderer?.calls ?? null, triangles: s.triangles ?? s.renderer?.triangles ?? null,
         bus: { levels: bus.levels, draws: bus.draws }, train: { levels: train.levels, draws: train.draws, panes: train.panes, phase: train.phase } };
     });
     const snap = async (name, settle = 600) => {
@@ -134,15 +139,24 @@ try {
       }
       if (!seated?.inBus || !seated.driver) throw new Error('F did not seat the player as the bus driver: ' + JSON.stringify(seated));
       await snap('shift-chase-stop', 1500);
-      await page.keyboard.down('KeyW');
-      await delay(3500);
+      // the doors close when the dwell runs out; then W pulls away (a heavy bus: give it time)
+      const drive = async (seconds, minSpeed) => {
+        await page.keyboard.down('KeyW');
+        let state = null;
+        for (let i = 0; i < seconds * 2; i++) {
+          await delay(500);
+          state = await page.evaluate(() => window.__opencityTest.transit.driveState());
+          if (state.speed > minSpeed) break;
+        }
+        return state;
+      };
+      run.checks.pulledAway = await drive(20, 4);
       await snap('shift-chase-driving', 0);
       await page.keyboard.up('KeyW');
       await page.keyboard.press('KeyB');
       await delay(900);
       await snap('shift-cab', 400);
-      await page.keyboard.down('KeyW');
-      await delay(2500);
+      await drive(8, 6);
       await snap('shift-cab-driving', 0);
       await page.keyboard.up('KeyW');
       await page.keyboard.press('KeyB');
@@ -160,7 +174,7 @@ try {
       for (let i = 0; i < 60; i++) {
         view = await page.evaluate(() => {
           const t = window.__opencityTest.transit;
-          const runs = t.core.runs.filter(run => t.core.line(run.line).mode !== 'bus' && run.level !== 'schedule' && run.phase === 'run' && (run.pose.v ?? run.v ?? 0) > 6);
+          const runs = t.core.runs.filter(run => t.core.line(run.line).mode !== 'bus' && run.level !== 'schedule' && run.phase === 'move' && (run.pose?.v ?? run.v ?? 0) > 6);
           return runs.length ? t.trainView(runs[0].id) : null;
         });
         if (view?.pose?.cars?.length) break;

@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "8843ef89e0e8bc84214d9211284beacd049e6198"
+      "commit": "cbd0dc832c149b992cf0e0ba1965a5c18e7c448f"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,7 +263,7 @@
       }
     },
     "vehicle-render": {
-      "commit": "8843ef89e0e8bc84214d9211284beacd049e6198",
+      "commit": "8c7f3748cfe2c909cc5700517fe4b18ab7223f01",
       "files": {
         "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
         "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
@@ -280,7 +280,7 @@
         "pivots.js": "205fbe6d0c72a36974eee6bdc18245e152d8ed4b069922a09f0a921f206c9d82",
         "renderer.js": "f76a6397de17e5a6bd0d6e5b37065aaf86c3b4599a57d97f08d29bb26ff54779",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
-        "train-fleet.js": "95234d4f46ae27de506270ff2a828db3863177be99d39a83314d18b8f52d5d2e",
+        "train-fleet.js": "f163e541bf5f921ada8783c03d71b74d5fd44b948646ef03a9d4de2617ec86a0",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
       }
@@ -480,7 +480,7 @@
       }
     },
     "transit": {
-      "commit": "8843ef89e0e8bc84214d9211284beacd049e6198",
+      "commit": "8c7f3748cfe2c909cc5700517fe4b18ab7223f01",
       "files": {
         "blocks.js": "0a7113590c6fecc6740ea48e6fa54adf3229041fe9e5a9b9297741eb9bc54fa3",
         "data.js": "c70c637a334e34b6cd0f24f0ee2e0c1f8c7beabdc7e0ea41e2038f7fec8b33f5",
@@ -492,7 +492,7 @@
         "queues.js": "68da1ac67e5b90ef6bcc95a90287cae3ae24263ef64dbc3c3662e6011ad52bf7",
         "random.js": "65fe564a2dfd710629874f510cd7435b44994da47b64471897ea91ff26fa6897",
         "service.js": "f51e6ded0cd7ff449dd19e0986cfd34a78ef5048d1bcf863cbad917d53ec10ff",
-        "shelter-view.js": "0cd2a7386b7bc3a9bd9f63e1446f96a4ac83e8a873b0a6a34595002a7c89b534",
+        "shelter-view.js": "2a63e8dd62adb7ef1cb3952226ddc4ed02bcd5fac1fd6f9f9e899ba05a22139c",
         "shelter.js": "b949ce73e58baef3f31dce010a18668f62569a55d9c914e76d9cbbc55ff311b8",
         "shift.js": "3c02d24e9764e08909e7056285094ae9760f7020792a0138c5c3b86225c32eb8",
         "system.js": "121f62e7fa41359b9b1426108fc4d3c38630be10a0cf22cb38cda1d3313be655"

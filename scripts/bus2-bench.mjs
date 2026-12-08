@@ -110,10 +110,15 @@ if (options['build-only']) { setTimeout(() => process.exit(), 3_000).unref(); } 
         } else if (view === 'station') {
           await page.evaluate(() => window.__opencityTest.transit.goToStop('m1-1'));
           await delay(3000);
+          // for the blind A/B frame: wait (up to 2 min) for a train standing at the station
+          if (slot < 2) await page.waitForFunction(() => window.__opencityTest.transit.debug().runs.some(r => r.line === 'M1' && r.phase === 'dwell' && Math.abs(r.x + 72) < 30 && Math.abs(r.z + 144) < 12),
+            { timeout: 120_000, polling: 500 }).catch(() => errors.push('no train at m1-1'));
           // along the platform from its end, at a standing passenger's eye: the station (M1 at z -144, deck at 7.5 m) and the trains
           await page.evaluate((e, t) => window.__opencityTest.lookAt(e, t), [-91, 9.95, -148.9], [-50, 8.8, -145]);
         }
         await delay(1500);
+        // one frame per build and view for the blind A/B (the first base and the first lane run of each tier)
+        if (slot < 2 && view !== 'walk') await page.screenshot({ path: resolve(out, `${tier.toLowerCase()}-${world}-${view}-${name}.png`) });
         await page.evaluate(() => window.__opencityPerf.beginCapture());
         await delay(Number(options.seconds) * 1000);
         const summary = await page.evaluate(async () => {
