@@ -38,7 +38,15 @@ export function realWaterLayout(city, { groundY = 0 } = {}) {
   const beach = x => Math.min(-BEACH_SLOPE * (x - quay), SEA_LEVEL - DROP_DEPTH - DROP_SLOPE * (x - dropX));
   const shelf = x => HARBOUR_BED - SHELF_SLOPE * (x - edge);
   const inHarbour = (x, z) => x <= edge && z >= moleZ && z <= north;
-  const bayBed = (x, z) => inHarbour(x, z) ? HARBOUR_BED : Math.max(beach(x), shelf(x));
+  // The beach shelves out into the sea south of the mole only. In front of the harbour mouth and the headlands the
+  // open sea keeps its shelf (with the sea 2 m down, the beach profile would put a 0.4 m sand bar just past the
+  // headlands, which read as a bright stripe across the water from the quays); it fades out over 30 m north of the mole.
+  const beachShare = z => { const t = Math.min(1, Math.max(0, (z - moleZ) / 30)); return 1 - t * t * (3 - 2 * t); };
+  const bayBed = (x, z) => {
+    if (inHarbour(x, z)) return HARBOUR_BED;
+    const open = shelf(x), sand = Math.max(beach(x), open);
+    return x <= edge ? sand : open + (sand - open) * beachShare(z);
+  };
   const bayPoints = [[quay, -edge], [edge, -edge], [edge, -WIDE], [FAR, -WIDE], [FAR, WIDE], [edge, WIDE], [edge, north], [quay, north]];
   const bayShape = createShape({ type: 'polygon', points: bayPoints });
 
