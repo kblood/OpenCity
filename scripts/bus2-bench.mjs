@@ -26,7 +26,7 @@ import { generateRealCity } from '../src/game/city/real-city.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
-  base: { type: 'string', default: 'd12a68d3' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
+  base: { type: 'string', default: '74fba815' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
   order: { type: 'string', default: 'base,lane,lane,base' }, views: { type: 'string', default: 'real:walk,real:stop,legacy:station,legacy:walk' },
   seconds: { type: 'string', default: '8' }, 'build-only': { type: 'boolean' }, 'existing-dist': { type: 'boolean' }, uncapped: { type: 'boolean' },
   label: { type: 'string', default: 'ab' }, port: { type: 'string', default: '5784' }, out: { type: 'string', default: 'test-results/bus-2/bench' },
