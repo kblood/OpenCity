@@ -160,7 +160,9 @@ async function start() {
   let tileWake = null, tilesMayPrepare, facadesDone = false;
   const tilePrepareGate = new Promise(resolve => { tilesMayPrepare = resolve; });
   const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel], tileBuilds,
-    start: [city.spawns.player.position[0], city.spawns.player.position[2]], onTileReady: () => tileWake?.(),
+    start: [city.spawns.player.position[0], city.spawns.player.position[2]],
+    // Every tile is built once (tiles are never rebuilt): then the worker and its copy of the city go.
+    onTileReady: () => { tileWake?.(); if (cityView.builds?.built === cityView.builds?.tiles) tileBuilds.terminate(); },
     prepareTile: async group => {
       await tilePrepareGate;
       if (!facadesDone) standInFacades(group, facadesLinked);

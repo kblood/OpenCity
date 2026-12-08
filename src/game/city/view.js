@@ -467,7 +467,7 @@ export function createCityView(scene, city, { wet, renderer = null, tier = 'MEDI
     setAerial(length) { landmarkAerial.value = length; },
     get streaming() { return stream ? stream.stats() : null; },
     /** R4-5: background tile builds (null without workers): counts, and the mount queue's per-frame work. */
-    get builds() { return lazy ? { ...builds, ...mountQueue.stats(), pool: tileBuilds.stats() } : null; },
+    get builds() { return lazy ? { tiles: chunks.length, ...builds, ...mountQueue.stats(), pool: tileBuilds.stats() } : null; },
     /**
      * R4-5: resolves once every tile within `radius` of (x, z) is built and mounted (boot: the first frame needs them). The
      * mounts run at once, outside the frame budget: nothing is drawn yet.
