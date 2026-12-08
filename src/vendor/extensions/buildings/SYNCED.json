@@ -1,0 +1,30 @@
+{
+  "source": "GameSystems/extensions/buildings",
+  "gameSystemsCommit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81",
+  "extensionCommit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81",
+  "files": {
+    "README.md": "82266ca8d2ef938e1bacc335b89541e34d42f34ec6490173e93e356c94bb2054",
+    "catalog.js": "0768625aa9d262a06d358599e7ae2800007657e39d6faa1aa4646d18d77aec2d",
+    "generators.js": "3835ab6b091c698ac35db037a3c2da18a79d6a9776fc0a974af933fcccd25c78",
+    "grammar.js": "43a6e3a84d1a2319bf70fa0484616b8032821eda7bb87265239c2e9e70189307",
+    "index.js": "eb7962fc1224a507ae31df2955bee79151c96008536f0a3a4575c9ac1a098649",
+    "layout.js": "1429599686d0422704f1c4d07263a7a328bd9993e84e07b4c6c882c2ab156f81",
+    "names.js": "e996fc6f0ad11203cc75d1bf00fbfe581abd2ee443045d33d5598f256b430f5f",
+    "parts.js": "f73ade2fa0d9ceb8513a745830b7e8aa9d6b5ce4ba42a740dcf72228e4fbbf55",
+    "property.js": "533cf22e8b2e9165e114533936109e8077704e0cfce1935821d93b12622e08c8",
+    "real-catalog.js": "5adbdbdd9f1a10e5f5342c2ade68e888e8bedee744c78e2d4dab286ba11a1a08",
+    "real-envelope.js": "7f58d000adb08fac13c6e014cda4ec41268b04b98adcbb9e472b87fdb5d53b1c",
+    "real-facade.js": "4819cf77a9cb516ecb5ec58a43f5599f8efca75719acc8e837e407e60282c74c",
+    "real-generators.js": "56a83f3e4991eebb19898e16d0de5ceb2fbe885cb3d4fba4f24997d295d625e1",
+    "real-highrise.js": "63da55d4335294067bf61032b251564c8db336ee68e03b3277bcff0e8422ab85",
+    "real-house.js": "1212ac74a0c1da26bc5d9932589ac22a70cf5c57c660d70b6c0e982103b29880",
+    "real-parts.js": "8e12ce22d7f181dce937dc209cb01010e8e275a126329ec091196cb3b157ebb2",
+    "real-retail.js": "90f8898b1823886121b78b5dbdb72cd50b8081d12c4893b3177537f8e57432ad",
+    "real-roadside.js": "3b3265482598df1c5e8726492e3593199892bae6b0ef2d276415d20a1269ba55",
+    "real-scale.js": "c892ce5c88c4a452dbdc0f857ed931aae91c2560df5ac9326e33e7e37e646f90",
+    "real-structures.js": "9996606e37b6fbeced20488053b82bde41047e120ba50f49d3d8df6338f8f9f5",
+    "runtime.js": "60ceca8e0623a892f3a0f5c51b83f1c19e3b0d50d673405fd0136929f2246eef",
+    "signs.js": "875a67182afbd2c44fbfd229c9d8570f79fc8e2fd318563121e324be931df9be",
+    "storefronts.js": "d6aa0c4748602ae5d34e11979efc6f605233134ff80851fb7ab7c27a53b54f88"
+  }
+}
