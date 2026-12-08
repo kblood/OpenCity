@@ -500,6 +500,16 @@ exits at once while the pid in `supervisor.pid` runs and that file is under 90 s
 it every few minutes: it brings back a supervisor that died, and does nothing while one runs. `STOP` still wins: a
 supervisor that finds it exits, and the watchdog's next start exits too until `STOP` is deleted.
 
+**Pausing a runner for other work** (a benchmark or game test on the same PC). Unlike `STOP`, `PAUSE` keeps the
+runner up: it finishes the job it is running, then claims nothing while `~/.opencity/gpu-farm/PAUSE` exists. The file
+may hold `{"by": "<who>", "until": "<ISO time>"}`. Without `until` the pause lapses 3 h after the file was last written,
+so a forgotten file cannot stall the farm. `~/.opencity/gpu-farm/status.json` says what the runner is doing:
+`{"state": "idle" | "running" | "yielding: ...", "job", "since"}`. To measure without the farm in the way:
+
+1. Write `PAUSE`.
+2. Wait until `status.json` no longer says `running` (the current job finishes, up to its 15 min step cap).
+3. Measure, then delete `PAUSE`.
+
 To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.opencity/gpu-farm.json`, and start
 `scripts/gpu-farm/supervise.mjs` the same way.
 

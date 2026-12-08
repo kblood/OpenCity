@@ -4,8 +4,11 @@ import { Quaternion, Vector3 } from 'three';
 import { RESPONSE_FUSE } from '../src/game/emergency/config.js';
 import { WORLD } from './lib/world.mjs';
 
-export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000 }) {
-  await page.goto(new URL('?quality=high&debug=1&test=1&world=' + WORLD, base).href, { waitUntil: 'load' });
+import { capTiers } from './lib/tier-cap.mjs';
+
+export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000, fresh }) {
+  const tiers = capTiers(['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']); // a capped machine starts at its own top tier
+  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&test=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const combat = report.combat = { tiers: {} };
@@ -114,8 +117,8 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   assert.equal((await snapshot()).weapons[1].mode, 'semi');
   await page.keyboard.press('b');
   assert.equal((await snapshot()).weapons[1].mode, 'auto');
-  for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
-    if (tier !== 'HIGH') await page.keyboard.press('q');
+  for (const tier of tiers) {
+    if (tier !== tiers[0]) await page.keyboard.press('q');
     await waitFor(tier => window.__opencity.getState().quality === tier, tier);
     const warmup = (await state()).frames + 2;
     await waitFor(frames => window.__opencity.getState().frames >= frames, warmup);
@@ -126,8 +129,10 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
       pedestrians: tierState.combat.pedestrians.visible, detailed: tierState.combat.pedestrians.detailed };
     await capture(`aim-${tier.toLowerCase()}`);
   }
-  await page.keyboard.press('q');
-  await waitFor(() => window.__opencity.getState().quality === 'HIGH');
+  if (tiers[0] === 'HIGH') { // q wraps from MINIMAL back to HIGH; a capped machine never renders it
+    await page.keyboard.press('q');
+    await waitFor(() => window.__opencity.getState().quality === 'HIGH');
+  }
   await page.mouse.up({ button: 'right' });
   report.checks.push('Wheel switched to the Tern and its fire selector worked in all runtime tiers');
 
@@ -187,7 +192,8 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
 
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
-  await page.goto(new URL('?quality=high&debug=1&world=' + WORLD, base).href, { waitUntil: 'load' });
+  if (fresh) page = await fresh(); // a new tab for the second load
+  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(({ seed, id }) => {
     const key = `opencity:quicksave:${seed}`;
