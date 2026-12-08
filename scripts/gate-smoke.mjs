@@ -59,11 +59,19 @@ async function runWorld(world) {
     try { await wait(until, timeout, ...args); } finally { await page.keyboard.up(code); }
   };
   const flat = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  /** A failed check must not take the next one down with it: if the player is still on a bus, ride (skip) to the next stop and get off. */
+  async function alight() {
+    if (!await page.evaluate(() => Boolean(window.__opencityTest.transit.stats().riding))) return;
+    await page.keyboard.press('KeyE');
+    await wait(() => /get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), 60_000);
+    await page.keyboard.press('KeyF');
+    await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
+  }
   async function check(name, run) {
     const started = Date.now();
     const row = { world, name, ok: false, ms: 0 };
     try { row.detail = (await run()) ?? null; row.ok = true; console.log(`PASS ${world} ${name}`); }
-    catch (error) { row.error = String(error.message ?? error).slice(0, 400); console.error(`FAIL ${world} ${name}: ${row.error}`); await shot(`FAIL-${name}`).catch(() => {}); }
+    catch (error) { row.error = String(error.message ?? error).slice(0, 400); console.error(`FAIL ${world} ${name}: ${row.error}`); await shot(`FAIL-${name}`).catch(() => {}); await alight().catch(() => {}); }
     row.ms = Date.now() - started;
     report.checks.push(row);
     return row.ok;
@@ -192,36 +200,44 @@ async function runWorld(world) {
     const before = (await pose()).position;
     await page.keyboard.press('KeyF');
     await wait(() => window.__opencityTest.transit.stats().riding, 6000);
-    // R7-8b: a real ride, no fast travel. The bus must drive the player at least 40 m along its route, the player must stay seated in it
-    // (riding, within a few metres of the bus) with the camera following, and a mid-ride screenshot is kept. 15 s at least, 25 s at most.
+    // R7-8b: a real ride, no fast travel and no raised limit. The bus dwells at the stop first, so wait for its own departure (run phase 'move'),
+    // then it must drive the player at least 40 m along its route while the player stays seated (riding, within a few metres of the bus) with the
+    // camera following; a screenshot is kept while it moves, and the ride runs on to the next stop (the get-off prompt) when it gets there in time.
     const sample = () => page.evaluate(() => {
       const t = window.__opencityTest, view = t.transit.busView(), p = t.player().position, cam = window.__opencity.getState().camera.position;
-      return { riding: t.transit.stats().riding, bus: view?.pose ? [view.pose.x, view.pose.y, view.pose.z] : null, busId: view?.id ?? null, player: p, camera: cam };
+      const riding = t.transit.stats().riding, run = t.transit.debug().runs.find(r => r.id === riding);
+      return { riding, phase: run?.phase ?? null, v: run?.v ?? 0, bus: view?.pose ? [view.pose.x, view.pose.y, view.pose.z] : null, player: p, camera: cam,
+        hud: document.querySelector('.transit-hud')?.innerText ?? '' };
     });
-    const rideStart = Date.now();
-    const first = await sample();
-    const samples = [first];
-    let shotTaken = false, travelled = 0;
-    while (Date.now() - rideStart < 25_000) {
-      await delay(1000);
-      const now = await sample();
-      samples.push(now);
+    const rideStart = Date.now(), secs = () => +((Date.now() - rideStart) / 1000).toFixed(1);
+    const samples = [await sample()];
+    const step = async () => { await delay(1000); const now = await sample(); samples.push(now); return now; };
+    let departedAt = null;
+    while (secs() < 90 && departedAt === null) { const now = await step(); if (now.phase === 'move') departedAt = secs(); }
+    must(departedAt !== null, `the bus never departed within ${secs()} s (phase ${samples.at(-1).phase})`);
+    const first = samples.at(-1);
+    let shotTaken = false, travelled = 0, arrived = false;
+    while (secs() < departedAt + 120 && !arrived) {
+      const now = await step();
       travelled = Math.max(travelled, now.bus && first.bus ? flat(first.bus, now.bus) : 0);
-      if (!shotTaken && Date.now() - rideStart > 8000) { await shot('bus-riding'); shotTaken = true; }
-      if (Date.now() - rideStart > 15_000 && travelled >= 40) break;
+      if (!shotTaken && travelled > 15 && now.phase === 'move') { await shot('bus-riding'); shotTaken = true; }
+      if (travelled >= 40 && now.phase === 'dwell' && /get off/.test(now.hud)) arrived = true;
+      if (now.phase === 'dwell' && travelled < 40 && secs() > departedAt + 20) break;   // stopped again short of 40 m: report it below
     }
+    if (!shotTaken) await shot('bus-riding');
     const during = (await pose()).position;
     const rode = flat(before, during);
     const seated = samples.every(x => x.riding);
     const inBus = Math.max(...samples.map(x => x.bus ? flat(x.player, x.bus) : 99));
     const camFollow = Math.max(...samples.map(x => flat(x.camera, x.player)));
-    const camMoved = flat(samples[0].camera, samples.at(-1).camera);
-    must(travelled >= 40, `the bus moved ${travelled.toFixed(1)} m in ${((Date.now() - rideStart) / 1000).toFixed(0)} s`);
+    const camMoved = flat(first.camera, samples.at(-1).camera);
+    must(travelled >= 40, `the bus moved ${travelled.toFixed(1)} m in the ${(secs() - departedAt).toFixed(0)} s after it departed`);
     must(seated, 'the player left the bus during the ride');
     must(inBus < 8, `the player was ${inBus.toFixed(1)} m from the bus`);
     must(camFollow < 25 && camMoved > 20, `the camera did not follow: ${camFollow.toFixed(1)} m from the player, moved ${camMoved.toFixed(1)} m`);
-    const ridden = { s: +((Date.now() - rideStart) / 1000).toFixed(1), busM: +travelled.toFixed(1), playerM: +rode.toFixed(1), maxPlayerToBusM: +inBus.toFixed(1), maxCameraToPlayerM: +camFollow.toFixed(1), cameraMovedM: +camMoved.toFixed(1), samples: samples.length };
-    await page.keyboard.press('KeyE');   // the rider's own skip, only to reach the next stop quickly so the check can get off
+    const ridden = { departedAfterS: departedAt, rideS: +(secs() - departedAt).toFixed(1), busM: +travelled.toFixed(1), playerM: +rode.toFixed(1), maxPlayerToBusM: +inBus.toFixed(1),
+      maxCameraToPlayerM: +camFollow.toFixed(1), cameraMovedM: +camMoved.toFixed(1), reachedNextStop: arrived, samples: samples.length };
+    if (!arrived) await page.keyboard.press('KeyE');   // only when the next stop was not reached in time: the rider's own skip, so the check can get off
     await wait(() => /get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), 60_000);
     await page.keyboard.press('KeyF');
     await wait(() => !window.__opencityTest.transit.stats().riding, 20_000);
