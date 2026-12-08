@@ -26,7 +26,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
   spots: { type: 'string', default: 'downtown,midrise,suburb' }, modes: { type: 'string', default: 'drive,bus' },
-  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, port: { type: 'string', default: '5777' }, seconds: { type: 'string', default: '300' },
+  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, trace: { type: 'boolean' }, port: { type: 'string', default: '5777' }, seconds: { type: 'string', default: '300' },
   out: { type: 'string', default: 'test-results/r7-7a/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');
@@ -168,6 +168,7 @@ try {
           for (let k = i === 0 ? 0 : Math.max(0, hint - 5); k < (i === 0 ? route.length : Math.min(route.length, hint + 60)); k++) { const d = Math.hypot(route[k].x - px, route[k].z - pz); if (d < bestD) { bestD = d; best = k; } }
           hint = best;
           if (bestD > 7) { if (++off > 6) break; } else { off = 0; speeds.push(speed); }
+          if (options.trace && speed < 1 && bestD <= 7 && i % 5 === 0) (drive.trace ??= []).push(await page.evaluate(id => { const c = window.__opencityTest.car(id), p = c.position; const near = (window.__opencity.life.trafficProbe() ?? []).filter(q => Math.hypot(q.x - p[0], q.z - p[2]) < 40).sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2])).slice(0, 4).map(q => ({ id: q.id, k: q.kind, sp: +q.speed.toFixed(1), e: q.edge, sig: q.signal, g: q.green, grp: q.group, te: q.toEnd, dx: Math.round(q.x - p[0]), dz: Math.round(q.z - p[2]) })); return { x: +p[0].toFixed(1), z: +p[2].toFixed(1), junction: window.__opencity.life.signalProbe?.(p[0], p[2], 45) ?? null, near }; }, near.id).then(r => ({ t: +(i * 0.2).toFixed(1), ...r })).catch(() => null));
           let target = route[Math.min(route.length - 1, best + 1)], acc = 0;
           for (let k = best; k < route.length - 1 && acc < 6 + speed * 0.9; k++) { acc += Math.hypot(route[k + 1].x - route[k].x, route[k + 1].z - route[k].z); target = route[k + 1]; }
           let err = Math.atan2(target.x - px, target.z - pz) - heading;

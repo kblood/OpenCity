@@ -6,7 +6,7 @@ import { createRealLaneGraph } from '../src/game/city/real-graph.js';
 import { REAL_TRAFFIC_WEIGHTS } from '../src/game/city/scale.js';
 import { createTrafficSystem, signalPhase, signalOffset, ACTUATED_TIMING, actuatedPlan } from '../src/systems/traffic/index.js';
 import { createActuatedSignals } from '../src/systems/traffic/actuated.js';
-import { createTrafficGraph } from '../src/systems/traffic/graph.js';
+import { createTrafficGraph, sampleArc } from '../src/systems/traffic/graph.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
 import { runRealTraffic } from '../tools/real-traffic-sim.mjs';
 import { holdTable, realGraph } from '../tools/signal-hold-sim.mjs';
@@ -274,4 +274,43 @@ test('SIG-1: taking a car clears the whole stopped queue ahead of it, not only t
   for (const seed of [9, 10, 11, 12, 13, 14]) { free += ahead(false, seed); kept += ahead(true, seed); }
   assert.ok(free > 0, `without it cars do appear ahead (${free})`);
   assert.equal(kept, 0, `none appear ahead after clearAhead (${kept})`);
+});
+
+test('SIG-1: the car the player drives is read by the detector from its pose: a call on the side street, an extension on the arterial', () => {
+  const { signals, intersection, major, side, main } = mainAndSide();
+  const sideGroup = major === 'x' ? 'z' : 'x';
+  const at = (lane, toEnd) => { const point = sampleArc(lane, lane.length - toEnd); return { x: point.x, z: point.z }; };
+  const heading = lane => { const point = sampleArc(lane, lane.length - 5); return { x: Math.sin(point.yaw), z: Math.cos(point.yaw) }; };
+  // stopped on the side street 6 m from the line, from 20 s: served, though no ambient car is there
+  const served = [];
+  for (let step = 0; step <= 40 * 10; step++) {
+    const now = step / 10;
+    const driver = now >= 20 ? { ...at(side, 6), speed: 0, heading: null } : null;
+    signals.update(now, intersection, 1e9, new Map(), driver);
+    served.push([now, signals.phase(intersection, now).green]);
+  }
+  const first = served.find(([time, green]) => time > 20 && green === sideGroup);
+  assert.ok(first && first[0] - 20 < 8, `a stopped player on the side street is served ${first && first[0] - 20} s after arriving`);
+  // a moving player on the arterial holds the green against a waiting side street (until the maximum)
+  const other = mainAndSide().signals;
+  const log = [];
+  for (let step = 0; step <= 60 * 10; step++) {
+    const now = step / 10;
+    const cars = now >= 5 ? approach(carOn(side, 5, 0, sideGroup)) : new Map();
+    const driver = { ...at(main, 25), speed: 10, heading: heading(main) };
+    other.update(now, intersection, 1e9, cars, driver);
+    log.push([now, other.phase(intersection, now).green]);
+  }
+  const sideGreen = log.find(([time, green]) => time > 5 && green === sideGroup);
+  assert.ok(!sideGreen || sideGreen[0] >= 5 + ACTUATED_TIMING.main.min, 'the driver in the extension zone holds the arterial green at least to its minimum');
+  // a player driving the other way on the lane is not a call
+  const wrong = mainAndSide().signals;
+  let called = false;
+  for (let step = 0; step <= 30 * 10; step++) {
+    const now = step / 10;
+    const back = heading(side);
+    wrong.update(now, intersection, 1e9, new Map(), { ...at(side, 6), speed: 8, heading: { x: -back.x, z: -back.z } });
+    if (now > 3 && wrong.phase(intersection, now).green === sideGroup) called = true;
+  }
+  assert.ok(!called, 'a driver heading away from the line is no call');
 });

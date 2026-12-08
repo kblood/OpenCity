@@ -818,6 +818,18 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       }
       return out;
     },
+    /** Debug: the nearest junction within `radius` metres of a point, with its mode and (when signalled) its phase. */
+    signalProbe(x, z, radius = 45) {
+      let best = null;
+      for (const item of traffic.network.intersections.values()) {
+        const distance = Math.hypot(item.x - x, item.z - z);
+        if (distance < radius && (!best || distance < best.distance)) best = { item, distance };
+      }
+      if (!best) return null;
+      const out = { id: best.item.id, mode: best.item.mode, distance: Math.round(best.distance) };
+      if (best.item.mode === 'signal') Object.assign(out, traffic.phase(best.item.id));
+      return out;
+    },
     spawnStopped(laneId) {
       const lane = traffic.network.byId.get(laneId);
       if (!lane) return null;

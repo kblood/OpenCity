@@ -1,5 +1,6 @@
 // SIG-1: actuated signals for the real city. The generic controller is the traffic-signals kit; this file is the game's side of it: which
 // stages a junction has (read off its connectors), how long each runs, and the detector readings built from the cars on its approaches.
+import { projectArc } from './graph.js';
 import { createSignalController } from '../../vendor/extensions/traffic-signals/index.js';
 
 // Stage order of a four-way junction: the x street's through and rights, its protected lefts, then the z street's.
@@ -70,7 +71,7 @@ export function createActuatedSignals({ network, majorOf, timing = ACTUATED_TIMI
 
   // Detector readings from the cars on the approach lanes: a car heading for a stage's movement within CALL_RANGE calls it, and one in the
   // stage's extension zone (the dilemma zone included) holds its green. A car stopped far from the line (a queue tail) does not extend.
-  function sense(item, laneCars) {
+  function sense(item, laneCars, player) {
     const out = item.readings;
     for (const key in out) out[key] = null;
     for (const lane of item.lanes) {
@@ -87,7 +88,26 @@ export function createActuatedSignals({ network, majorOf, timing = ACTUATED_TIMI
         if (!reading.extend && toEnd < extendRange(car.speed) && (car.speed > 1 || toEnd < 14)) reading.extend = true;
       }
     }
+    if (player) senseDriver(item, player, out);
     return out;
+  }
+
+  // The car the player drives is not an ambient car, so the detector reads it from its pose: it calls and extends the stage of the lane it
+  // is on, by the straight connector (or the right-turn or first one when the lane has none), the same way an ambient car heading on does.
+  function senseDriver(item, player, out) {
+    let best = null;
+    for (const lane of item.lanes) {
+      const at = projectArc(lane, player), toEnd = lane.length - at.s;
+      if (at.distance > 2.8 || toEnd > CALL_RANGE || toEnd < -1 || (best && at.distance >= best.distance)) continue;
+      if (player.speed > 1.5 && player.heading && player.heading.x * Math.sin(at.yaw) + player.heading.z * Math.cos(at.yaw) < 0.5) continue;
+      best = { lane, toEnd, distance: at.distance };
+    }
+    if (!best) return;
+    const turns = best.lane.next.map(id => network.byId.get(id)).filter(edge => edge?.kind === 'connector');
+    const group = (turns.find(edge => edge.turn === 'straight') ?? turns.find(edge => edge.turn === 'right') ?? turns[0])?.group;
+    if (!group) return;
+    const reading = out[group] ??= { call: true, extend: false };
+    if (!reading.extend && best.toEnd < extendRange(player.speed) && (player.speed > 1 || best.toEnd < 14)) reading.extend = true;
   }
 
   return {
@@ -96,11 +116,11 @@ export function createActuatedSignals({ network, majorOf, timing = ACTUATED_TIMI
     info,
     controllerOf,
     /** Run the junctions within `range` of `observer` up to `now`. */
-    update(now, observer, range, laneCars) {
+    update(now, observer, range, laneCars, player = null) {
       for (const intersection of signalled) {
         if (Math.abs(intersection.x - observer.x) > range || Math.abs(intersection.z - observer.z) > range) continue;
         const id = intersection.id;
-        controllerOf(intersection).advance(now, sense(info.get(id), laneCars), pedestrians.delete(id));
+        controllerOf(intersection).advance(now, sense(info.get(id), laneCars, player), pedestrians.delete(id));
       }
     },
     phase(intersection, now) {

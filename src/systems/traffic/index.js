@@ -748,7 +748,12 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       bodies(config);
       proxies();
       rebuildLanes();
-      actuated?.update(now, observer, config.outer + 60, laneCars);
+      let driver = null;
+      if (actuated) {
+        const player = scheduler.spatial.query(observer.x, observer.z, 8, item => item.kind === 'player-car')[0];
+        if (player) driver = { x: player.pose.x, z: player.pose.z, speed: player.speed ?? 0, heading };
+      }
+      actuated?.update(now, observer, config.outer + 60, laneCars, driver);
       for (const car of cars.values()) {
         if (car.due > now + 1e-8) continue;
         const band = simulationBand(dist(car.pose, observer), adapter.visible?.(car.pose) ?? true, [58, config.draw]);
