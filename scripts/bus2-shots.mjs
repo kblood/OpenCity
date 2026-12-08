@@ -129,15 +129,23 @@ try {
       if (!started) throw new Error('J did not start a bus shift');
       await delay(1200);
       let seated = null;
-      for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1.2], [0.5, -1.2], [0, 1], [-0.4, 0], [1, 0], [0.8, -0.6], [0, 0], [0.5, 0.5]]) {
-        await page.evaluate((x, z) => window.__opencityTest.transit.toHeroBus(x, z), dx, dz);
-        await delay(700);
-        await page.keyboard.press('KeyF');
-        await delay(2200);
-        seated = await page.evaluate(() => window.__opencityTest.transit.driveState());
-        if (seated.inBus && seated.driver) break;
+      // walk to the driver's door and press F; a first page of a tier can miss on every offset (seen on fresh boots), so a
+      // second round follows a pause, and a miss records what F would have done there
+      const misses = [];
+      for (let round = 0; round < 2 && !(seated?.inBus && seated.driver); round++) {
+        if (round) await delay(6000);
+        for (const [dx, dz] of [[0, 0], [0.5, 0], [0, -1.2], [0.5, -1.2], [0, 1], [-0.4, 0], [1, 0], [0.8, -0.6]]) {
+          await page.evaluate((x, z) => window.__opencityTest.transit.toHeroBus(x, z), dx, dz);
+          await delay(700);
+          await page.keyboard.press('KeyF');
+          await delay(2200);
+          seated = await page.evaluate(() => window.__opencityTest.transit.driveState());
+          if (seated.inBus && seated.driver) break;
+          misses.push(await page.evaluate(() => { const p = window.__opencityTest.player(); return { at: p.position?.map(v => Math.round(v * 10) / 10), car: p.car, message: p.message }; }));
+        }
       }
-      if (!seated?.inBus || !seated.driver) throw new Error('F did not seat the player as the bus driver: ' + JSON.stringify(seated));
+      run.checks.seatMisses = misses.length;
+      if (!seated?.inBus || !seated.driver) throw new Error('F did not seat the player as the bus driver: ' + JSON.stringify({ seated, misses: misses.slice(0, 3) }));
       await snap('shift-chase-stop', 1500);
       // the doors close when the dwell runs out; then W pulls away (a heavy bus: give it time)
       const drive = async (seconds, minSpeed) => {
@@ -181,6 +189,13 @@ try {
       return { start: seated, end, moved: Math.hypot(end.x - seated.x, end.z - seated.z) };
     });
 
+    // a failed shift check must not leave its shift (and its HUD card) on the train shots: out of the bus, J ends it
+    if (await page.evaluate(() => window.__opencityTest.transit.driveState().shift)) {
+      if ((await page.evaluate(() => window.__opencityTest.transit.driveState())).inBus) { await page.keyboard.press('KeyF'); await delay(2000); }
+      await page.keyboard.press('KeyJ');
+      await delay(1200);
+    }
+
     // ---- the metro (legacy world): a train passing on the viaduct, a train at the platform, its doors -----------------------------
     if (!real && only.has('train')) await check('train', async () => {
       await page.evaluate(() => window.__opencityTest.transit.goToStop('m1-1'));
@@ -199,10 +214,11 @@ try {
       if (!view?.pose?.cars?.length) throw new Error('no running train');
       const lead = view.pose.cars[0];
       const s = Math.sin(lead.yaw), c = Math.cos(lead.yaw);
-      // on the viaduct, beside the other track 30 m ahead, at a standing eye height: the track corridor is clear of buildings by
-      // construction, so no tier's streets put a wall between the camera and the train (a street-level camera did on LOW/MINIMAL)
+      // over the viaduct, beside the other track 30 m ahead: the track corridor is clear of buildings by construction, so no tier's
+      // streets put a wall between the camera and the train (a street-level camera did on LOW/MINIMAL)
       const side = (r, f, y) => [lead.x - c * r + s * f, lead.y + y, lead.z + s * r + c * f];
-      await look(side(-4.4, 30, 2.1), side(-0.6, 6, 1.9));
+      // above the contact wire (a train on the other track passes under the camera, not through it)
+      await look(side(-4.4, 30, 6.2), side(-0.6, 4, 1.6));
       await snap('train-approach', 300);
       await delay(1600);
       await snap('train-passing', 0);
