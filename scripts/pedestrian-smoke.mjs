@@ -10,6 +10,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
+import { createSidewalkGraph } from '../src/systems/population/index.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = new URL('../test-results/pedestrian-smoke.json', import.meta.url);
@@ -18,7 +19,21 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/chromium',
 ].find(existsSync);
-const { seed, grid, spawns } = await cityFor();
+const city = await cityFor();
+const { seed, spawns } = city;
+// The observer stands at the spawn, then about one and two blocks (48 and 96 m) further on, on the pavement, so walkers recycle
+// and travel hidden. Legacy: the spawn's own sidewalk at z + 48 and z + 96 (one grid pitch). The real city has no grid pitch
+// (0) and no pavement 48 m due north of the spawn, so it takes the walk node whose distance from the spawn is nearest 48 / 96 m.
+const walk = createSidewalkGraph(city.laneGraph, city.grid, city.parkPaths);
+const observerAt = metres => {
+  const [x, y, z] = spawns.player.position;
+  const straight = walk.nearest({ x, z: z + metres });
+  if (straight.gap < 12) return [straight.position.x, y, straight.position.z];
+  const nodes = [...walk.nodes.values()].filter(node => node.links?.length);
+  const node = nodes.reduce((best, node) => Math.abs(Math.hypot(node.x - x, node.z - z) - metres) <
+    Math.abs(Math.hypot(best.x - x, best.z - z) - metres) ? node : best);
+  return [node.x, y, node.z];
+};
 const report = { seed, tier: 'MEDIUM', renderer: 'ANGLE SwiftShader', durationMs: 125_000, samples: [], errors: [] };
 let browser, server;
 try {
@@ -41,12 +56,12 @@ try {
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement));
   const start = Date.now();
-  const [x, y, z] = spawns.player.position;
   const observerChanges = [
-    { after: 40_000, position: [x, y, z], yaw: 0 },
-    { after: 80_000, position: [x, y, z + grid.pitch], yaw: 0 },
-    { after: 101_000, position: [x, y, z + grid.pitch * 2], yaw: Math.PI },
+    { after: 40_000, position: observerAt(0), yaw: 0 },
+    { after: 80_000, position: observerAt(48), yaw: 0 },
+    { after: 101_000, position: observerAt(96), yaw: Math.PI },
   ];
+  report.observer = observerChanges.map(change => change.position);
   while (Date.now() - start < report.durationMs) {
     if (Date.now() - start >= observerChanges[0]?.after) {
       const { position, yaw } = observerChanges.shift();
