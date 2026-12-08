@@ -89,7 +89,8 @@ function shortest(from, to) {
 // Straight drives on the arterials, each from one edge of the city to the other (no turns: a car under pure pursuit stuck at
 // the junction turns and kerbside parking of every route with turns): west to east, north to south, south to north. Each
 // drive starts in a fresh car the player walks up to and gets into; the recorder pauses between drives.
-const DRIVES = options.legs ? JSON.parse(options.legs) : [[[-585, 5], [585, 5]], [[4, 600], [4, -585]], [[-4, -600], [-4, 585]]];
+// --legs x:z,x:z/x:z,x:z: drives split by '/', waypoints by ',' (shell- and farm-safe characters only).
+const DRIVES = options.legs ? options.legs.split('/').map(d => d.split(',').map(p => p.split(':').map(Number))) : [[[-585, 5], [585, 5]], [[4, 600], [4, -585]], [[-4, -600], [-4, 585]]];
 let uTurns = 0;
 function routePoints(legs) {
   const route = [];
