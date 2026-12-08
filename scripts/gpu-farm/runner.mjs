@@ -444,19 +444,39 @@ const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENC
 if (governed) say(governed);
 say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
   + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
+// PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The runner finishes the
+// job it is running, then claims nothing while ~/.opencity/gpu-farm/PAUSE exists. The file may hold JSON
+// {"by": "...", "until": "<ISO time>"}; without `until` a pause lapses 3 h after the file was last written, so a
+// forgotten file cannot stall the farm. status.json next to it says what the runner is doing (state, job, since),
+// so the other program can wait for a running farm job to finish before it starts measuring.
+const pauseFile = join(home, 'PAUSE');
+const statusFile = join(home, 'status.json');
+const PAUSE_MAX_MS = 3 * 3600_000;
+function pauseReason() {
+  if (!existsSync(pauseFile)) return null;
+  let info = {};
+  try { info = JSON.parse(readFileSync(pauseFile, 'utf8') || '{}'); } catch { info = {}; }
+  const until = Date.parse(info.until ?? '') || statSync(pauseFile).mtimeMs + PAUSE_MAX_MS;
+  if (Date.now() > until) return null;
+  return `paused${info.by ? ` by ${info.by}` : ''} until ${new Date(until).toISOString()}`;
+}
+function writeStatus(state, job = null) {
+  try { writeFileSync(statusFile, JSON.stringify({ state, job, since: new Date().toISOString(), pid: process.pid }, null, 2)); } catch { /* next time */ }
+}
 let lastState = '';
 for (;;) {
   if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
   if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); exitWith(75); break; }
-  const reason = yieldReason();
+  const reason = pauseReason() ?? yieldReason();
   const state = reason ? `yielding: ${reason}` : 'idle';
-  if (state !== lastState) { say(state); lastState = state; }
+  if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
       machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier), browser: config.browser !== false,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);
+      writeStatus('running', job.id);
       sweepStaleTmp();
       try { await runJob(job); }
       catch (caught) { say(`${job.id}: ${caught.stack ?? caught.message}`); await abandonJob(caught); }
