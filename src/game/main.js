@@ -788,6 +788,7 @@ async function start() {
         host.update(dt);
       },
     });
+    vehicles.prefetchModels(QUALITY_NAMES[level], events.signal);
     combat = await bootStage('combat', () => createCombat({
       rain: () => timeWeather.rain,
       camera, renderer, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
@@ -1151,7 +1152,7 @@ async function start() {
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal, { retain: true }), combat.warmGore, events.signal, { gated: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });

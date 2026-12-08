@@ -1516,14 +1516,22 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       };
       return visual;
     },
-    warmRoots(quality, signal) {
-      const base = models.warmRoots(quality, signal);
-      return (async function* () {
+    /**
+     * R4-3: starts fetching and parsing every model file the warm-up will stage, at the start of boot, so their downloads
+     * overlap the boot's shader links instead of queueing behind them. The renderer caches each file's promise, so the later
+     * `warmRoots` (after the first frames) finds them loaded. The staging generator it returns is not run.
+     */
+    prefetchModels(quality, signal) { models.warmRoots(quality, signal); },
+    warmRoots(quality, signal, options) {
+      const base = models.warmRoots(quality, signal, options);
+      const stream = (async function* () {
         yield* base;
         if (!impostors) return;
         await impostors.prepare(PARKING_WEIGHTS.map(([id]) => id));
         for (const mesh of impostors.meshes) yield mesh;
       }());
+      stream.release = base.release;
+      return stream;
     },
     /** Lets impostor bakes start (held through start-up, off the first frames). */
     releaseBakes() { impostors?.hold(false); },

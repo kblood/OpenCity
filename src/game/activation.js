@@ -74,6 +74,12 @@ function createActivationStage(renderer, scene, camera) {
 // variants mostly reuse the source car's geometry, so a mesh whose geometry an earlier root already uploaded is
 // skipped: those slices only made the warm-up longer, and a car shown before it finished paid for that (A7g).
 const uploaded = new WeakSet();
+// R4-3: where the activation warm-up's time goes, as 'OpenCity warm <kind> <part>' performance measures (summed per part, see warmActivation).
+const tally = {};
+const timed = async (key, work) => {
+  const began = performance.now();
+  try { return await work(); } finally { tally[key] = (tally[key] ?? 0) + performance.now() - began; }
+};
 // How long the warm-up leaves the browser between slices. Played with the game running it stays gentle (8 ms of work, then 16 ms
 // free); behind the loading screen (`warmActivation(..., { gated })`) nothing is drawn, so it runs in longer slices with short pauses.
 const PACE = { gentle: { budget: 8, pause: 16, step: 32, pending: 6 }, gated: { budget: 30, pause: 2, step: 2, pending: 24 } };
@@ -104,6 +110,7 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget)
     try { stage.draw(root); }
     finally { for (const mesh of meshes) mesh.visible = true; }
     const took = performance.now() - began;
+    tally['upload draw'] = (tally['upload draw'] ?? 0) + took;
     index += chunk.size;
     for (const mesh of chunk) uploaded.add(mesh.geometry);
     size = took < budgetMs / 2 ? size * 2 : took > budgetMs ? Math.max(1, size >> 1) : size;
@@ -148,10 +155,12 @@ async function initializePrograms(renderer, signal) {
 export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false } = {}) {
   const stage = createActivationStage(renderer, scene, camera);
   pace = gated ? PACE.gated : PACE.gentle;
-  const nextSlice = async () => {
+  for (const key of Object.keys(tally)) delete tally[key];
+  const began = performance.now();
+  const nextSlice = () => timed('slice pause', async () => {
     await new Promise(resolve => setTimeout(resolve, pace.step));
     signal.throwIfAborted();
-  };
+  });
   try {
     await nextSlice();
     // Never draw a program before its parallel link reports ready: the draw would wait for the link.
@@ -159,23 +168,40 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
     // program initialization below finishes their first use.
     const effects = [];
     warmGore(root => effects.push(stage.compileAsync(root)));
-    await Promise.all(effects);
+    await timed('effects compile', () => Promise.all(effects));
     for (const root of actorRoots) {
       await nextSlice();
-      await stage.compileAsync(root);
+      await timed('actor compile', () => stage.compileAsync(root));
       signal.throwIfAborted();
-      stage.draw(root);
+      await timed('actor draw', async () => stage.draw(root));
     }
-    for await (const root of vehicleRoots) {
-      await nextSlice();
-      await stage.compileAsync(root);
-      signal.throwIfAborted();
-      await drawSliced(renderer, stage, root, signal);
+    // R4-3: three queues a root's programs in compileAsync's synchronous part, so every staged root is handed to compileAsync the moment
+    // it arrives (the stream retains them until release()) and all the links run at once; the draws below then find them built.
+    const vehicles = vehicleRoots[Symbol.asyncIterator]();
+    const staged = [];
+    try {
+      for (;;) {
+        const next = await timed('vehicle fetch', () => vehicles.next());
+        if (next.done) break;
+        staged.push({ root: next.value, ready: stage.compileAsync(next.value) });
+        signal.throwIfAborted();
+      }
+      for (const { root, ready } of staged) {
+        await nextSlice();
+        await timed('vehicle compile', () => ready);
+        signal.throwIfAborted();
+        await drawSliced(renderer, stage, root, signal);
+      }
+    } finally {
+      await vehicles.return?.();
+      vehicles.release?.();
     }
-    await initializePrograms(renderer, signal);
+    await timed('program init', () => initializePrograms(renderer, signal));
   } finally {
     pace = PACE.gentle;
     stage.dispose();
+    performance.measure('OpenCity warm total', { start: began, end: performance.now() });
+    for (const [key, ms] of Object.entries(tally)) performance.measure(`OpenCity warm ${key}`, { start: 0, duration: ms });
   }
 }
 

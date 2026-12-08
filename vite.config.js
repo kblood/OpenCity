@@ -8,5 +8,7 @@ export default defineConfig({
   base: './',
   build: { target: 'es2022' },
   worker: { format: 'es' },
+  // R4-3: Jolt as a separate .wasm (compiled while it downloads) instead of the 3.6 MB base64 `wasm-compat` build; same API.
+  resolve: { alias: [{ find: /^jolt-physics$/, replacement: 'jolt-physics/wasm' }] },
   define: { __OPENCITY_BUILD__: JSON.stringify(buildInfo) },
 });
