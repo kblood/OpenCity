@@ -32,7 +32,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   label: { type: 'string', default: 'hitch' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' }, variants: { type: 'string', default: 'off,on' },
   first: { type: 'string', default: '0' }, dist: { type: 'string' }, port: { type: 'string', default: '5781' }, speed: { type: 'string', default: '24' },
-  seconds: { type: 'string', default: '170' }, shots: { type: 'string', default: '0' }, out: { type: 'string', default: 'test-results/r4-5/hitch' },
+  seconds: { type: 'string', default: '240' }, shots: { type: 'string', default: '0' }, out: { type: 'string', default: 'test-results/r4-5/hitch' },
   legs: { type: 'string', default: '' }, 'route-only': { type: 'boolean' }, extra: { type: 'string', default: '' }, width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
 } }).values;
 const dist = resolve(root, options.dist ?? `test-results/r4-5/dist-${options.label}`);
@@ -50,8 +50,8 @@ for (const edge of graph.edges) {
   const path = edge.path.map(pointOf);
   let length = 0;
   for (let i = 1; i < path.length; i++) length += Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z);
-  // U-turns cost extra, so the route only turns round at the edge of the map.
-  const cost = length + (edge.uTurn ? 400 : 0) + (edge.kind === 'connector' ? 6 : 0);
+  // No U-turns (a car cannot turn round on a two-lane street under pure pursuit; the first runs stuck at the map edge).
+  const cost = length + (edge.uTurn ? 1e6 : 0) + (edge.kind === 'connector' ? 6 : 0);
   if (!out.has(edge.from)) out.set(edge.from, []);
   out.get(edge.from).push({ edge, path, cost });
 }
@@ -85,13 +85,15 @@ function shortest(from, to) {
   }
   return steps;
 }
-// West to east along the arterial, north to the map edge, then the north-south arterial all the way south.
-const LEGS = options.legs ? JSON.parse(options.legs) : [[-585, 5], [585, 5], [5, 585], [-5, -585]];
+// West to east along the arterial (1 km), a block-by-block zigzag north-west, then the north-south arterial all the way south
+// (3.4 km, every turn a junction turn).
+const LEGS = options.legs ? JSON.parse(options.legs) : [[-585, 5], [448, 5], [448, 448], [5, 448], [5, -585]];
 const route = [];
-let at = nearestNode(...LEGS[0]);
+let at = nearestNode(...LEGS[0]), uTurns = 0;
 for (const [x, z] of LEGS.slice(1)) {
   const goal = nearestNode(x, z);
   for (const { edge, path } of shortest(at.id, goal.id)) {
+    if (edge.uTurn) uTurns++;
     const limit = edge.kind !== 'connector' || edge.turn === 'straight' ? 99 : edge.uTurn ? 5 : 8;
     for (const p of path) {
       const last = route.at(-1);
@@ -118,7 +120,7 @@ for (let i = points.length - 2; i >= 0; i--) {
   const d = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].z - points[i].z);
   points[i].limit = Math.min(points[i].limit, points[i + 1].limit + d * 0.45);
 }
-console.log(`route: ${points.length} points, ${(routeLength / 1000).toFixed(2)} km`);
+console.log(`route: ${points.length} points, ${(routeLength / 1000).toFixed(2)} km, ${uTurns} U-turn(s)`);
 if (options['route-only']) { console.log(JSON.stringify(route.map(p => [Math.round(p.x), Math.round(p.z), p.limit]))); exitWith(0); }
 
 // --- In the page ----------------------------------------------------------------------------------------------------------
@@ -165,6 +167,12 @@ function summarise(rec) {
   return { frames: intervals.length, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: q(1), over33: values.filter(v => v > 33.4).length,
     over50: slow.length, tileOver50: tileSlow.length, tileMax: tileSlow.length ? +Math.max(...tileSlow.map(f => f.ms)).toFixed(1) : 0,
     tileFrames: intervals.filter(f => f.tile).length,
+    // The frames with tile-stream or build work in them (or just after it), against the rest: the cost of a tile coming in.
+    tileFrameMs: (() => {
+      const own = intervals.filter((f, i) => f.tile || intervals[i - 1]?.tile).map(f => f.ms).sort((a, b) => a - b);
+      const at = p => own.length ? +own[Math.max(0, Math.ceil(own.length * p) - 1)].toFixed(1) : null;
+      return { n: own.length, p50: at(0.5), p95: at(0.95), max: at(1) };
+    })(),
     slow: slow.slice(0, 40).map(f => ({ at: +f.at.toFixed(0), ms: +f.ms.toFixed(1), tile: f.tile })),
     loaf: rec.loaf.slice(0, 40) };
 }
