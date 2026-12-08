@@ -124,3 +124,14 @@ export function createActuatedSignals({ network, majorOf, timing = ACTUATED_TIMI
     },
   };
 }
+
+/**
+ * A green wave along the arterials: the arterial's stage keeps the green during the first `split` of every `cycle`, and side-street
+ * stages start only in the rest of it (the kit's coordination). Each junction's clock is staggered by the time a platoon at `speed` m/s
+ * needs to reach it along the street, so a platoon released by one junction finds the next green. Pass it as `signals.coordination`.
+ */
+export const greenWave = ({ cycle = 52, split = 0.62, speed = 15 } = {}) => (intersection, plan) => {
+  const major = plan.rest;
+  if (major === 'last') return null;
+  return { cycle, yield: Math.round(cycle * split), offset: ((-intersection[major] / speed) % cycle + cycle) % cycle, stage: major };
+};

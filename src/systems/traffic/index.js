@@ -11,7 +11,7 @@ export * from './model.js';
 export * from './signals.js';
 export * from './carjack.js';
 export * from './intercept.js';
-export { ACTUATED_TIMING, actuatedPlan } from './actuated.js';
+export { ACTUATED_TIMING, actuatedPlan, greenWave } from './actuated.js';
 
 // draw / outer (L1): traffic lives and is drawn out to the car impostor distance (vehicles/parking.js CAR_LOD), inside the
 // physics tiles (game/physics.js TILE_RADIUS).

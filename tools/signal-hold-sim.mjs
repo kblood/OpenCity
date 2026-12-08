@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
-import { createTrafficSystem } from '../src/systems/traffic/index.js';
+import { createTrafficSystem, greenWave } from '../src/systems/traffic/index.js';
 import { REAL_TRAFFIC_WEIGHTS } from '../src/game/city/scale.js';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; }
@@ -16,6 +16,8 @@ export const realGraph = () => generateRealCity({ buildings: false, world: false
 
 /** The district's centre, and the sidewalk spawn nearest it: where the browser script teleports the player (scripts/r7-7a-player.mjs `spotFor`). */
 export function districtSpot(city, id) {
+  // 'x,z' or 'x,z,class': an arbitrary start (the arterials have no district), optionally the lane class to start on
+  if (/^-?\d/.test(id)) { const [x, z, lane] = id.split(','); return { x: +x, z: +z, px: +x, pz: +z, laneClass: lane }; }
   const d = REAL_FRAME.districts.find(item => item.id === id);
   const xs = d.polygon.map(p => p[0]), zs = d.polygon.map(p => p[1]);
   const x = (Math.min(...xs) + Math.max(...xs)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2;
@@ -25,7 +27,7 @@ export function districtSpot(city, id) {
 
 /** The player's start lanes. The first is the lane the browser script drives (nearest long lane to the spot, 30% along); the rest are the next nearest. */
 export function startLanes(city, spot, count = 4) {
-  return city.laneGraph.edges.filter(e => e.kind === 'lane' && e.path?.length >= 2).map(e => {
+  return city.laneGraph.edges.filter(e => e.kind === 'lane' && e.path?.length >= 2 && (!spot.laneClass || e.class === spot.laneClass)).map(e => {
     const a = e.path[0], z = e.path.at(-1), length = Math.hypot(z.x - a.x, z.z - a.z);
     const x = a.x + (z.x - a.x) * 0.3, y = a.z + (z.z - a.z) * 0.3;
     return { id: e.id, length, d: Math.hypot(x - spot.px, y - spot.pz) };
@@ -107,8 +109,8 @@ export function holdTable({ control, district, seconds, seeds, lanes = 4, warm, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { control: { type: 'string', default: 'actuated' }, district: { type: 'string', default: 'downtown' },
-    seconds: { type: 'string', default: '45' }, seeds: { type: 'string', default: '12' }, lanes: { type: 'string', default: '4' }, warm: { type: 'string', default: '10' }, quality: { type: 'string', default: 'MEDIUM' }, json: { type: 'boolean' } } });
-  const table = holdTable({ control: values.control, district: values.district, seconds: Number(values.seconds), seeds: Number(values.seeds), lanes: Number(values.lanes), warm: Number(values.warm), quality: values.quality.toUpperCase() });
+    seconds: { type: 'string', default: '45' }, seeds: { type: 'string', default: '12' }, lanes: { type: 'string', default: '4' }, warm: { type: 'string', default: '10' }, quality: { type: 'string', default: 'MEDIUM' }, wave: { type: 'boolean' }, json: { type: 'boolean' } } });
+  const table = holdTable({ control: values.control, district: values.district, seconds: Number(values.seconds), seeds: Number(values.seeds), lanes: Number(values.lanes), warm: Number(values.warm), quality: values.quality.toUpperCase(), signals: values.wave ? { coordination: greenWave() } : undefined });
   if (!values.json) delete table.detail;
   console.log(JSON.stringify(table, null, values.json ? 1 : 0));
 }

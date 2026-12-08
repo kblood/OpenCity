@@ -670,6 +670,9 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
     },
     phase(id) { return traffic.phase(id); },
+    /** SIG-1: the signal controllers' state as JSON (null for fixed-time signals), and its restore. Ambient cars are not saved, so a load restarts them at rest. */
+    signalState() { return traffic.signalState(); },
+    restoreSignals(saved) { traffic.restoreSignals(saved); },
     /** V2 social: a civilian car's driver reacts (the traffic system's own react(): 'flee' drives off). */
     reactTraffic(id, reaction, seconds) { return traffic.react(id, reaction, seconds); },
     canCross(id, jaywalk = false) {
