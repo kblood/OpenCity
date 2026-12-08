@@ -13,6 +13,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/vehicle-crash');
@@ -508,7 +509,7 @@ try {
   const open = async name => {
     const live = Boolean(ambient[name]);
     if (loaded === live) return;
-    const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}`, server.resolvedUrls.local[0]);
+    const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}&world=${WORLD}`, server.resolvedUrls.local[0]);
     if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
     await page.goto(url.href);
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);

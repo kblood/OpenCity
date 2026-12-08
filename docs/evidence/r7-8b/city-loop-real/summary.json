@@ -1,0 +1,181 @@
+{
+  "tier": "MEDIUM",
+  "seed": 1704,
+  "requestedSeconds": 120,
+  "elapsed": 122.8854,
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "rendererMode": "hardware",
+  "counts": {
+    "car": 96,
+    "pedestrian": 22,
+    "criminal": 1,
+    "police": 1,
+    "incident": 1
+  },
+  "agentHours": {
+    "car": 1.7748810277777693,
+    "pedestrian": 0.6485618333333342,
+    "criminal": 0.015350722222222219,
+    "police": 0.014234055555555554,
+    "incident": 0.014655722222222224
+  },
+  "rules": {
+    "nonfinite": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "below-ground": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "inside-building": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "teleport": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "bodies-drift": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "objects-drift": {
+      "severity": "hard",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 0,
+      "passed": true
+    },
+    "stuck": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 12,
+      "passed": true
+    },
+    "state-duration": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 2.453027638888881,
+      "rate": 0,
+      "threshold": 12,
+      "passed": true
+    },
+    "flipped": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 1.789115083333325,
+      "rate": 0,
+      "threshold": 1,
+      "passed": true
+    },
+    "overlap": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 1.789115083333325,
+      "rate": 0,
+      "threshold": 6,
+      "passed": true
+    },
+    "roadway": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 0.678146611111112,
+      "rate": 0,
+      "threshold": 5,
+      "passed": true
+    },
+    "dispatch-timeout": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 0.014234055555555554,
+      "rate": 0,
+      "threshold": 4,
+      "passed": true
+    },
+    "pursuit-timeout": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 0.014234055555555554,
+      "rate": 0,
+      "threshold": 2,
+      "passed": true
+    },
+    "incident-timeout": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 0.014655722222222224,
+      "rate": 0,
+      "threshold": 2,
+      "passed": true
+    },
+    "abandoned-after-pursuit": {
+      "severity": "soft",
+      "count": 0,
+      "hours": 0.014655722222222224,
+      "rate": 0,
+      "threshold": 8,
+      "passed": true
+    }
+  },
+  "dropped": 0,
+  "errors": [],
+  "debris": {
+    "peak": 0,
+    "final": 0
+  },
+  "tripsCompleted": 6,
+  "police": {
+    "dispatches": 1,
+    "arrivals": 0,
+    "resolutions": 0
+  },
+  "incidents": {
+    "crime:committed": 1,
+    "incident:reported": 1,
+    "incident:dispatched": 1
+  },
+  "incidentBreakdown": {
+    "committed": {
+      "mugging": 1
+    },
+    "outcomes": {},
+    "stopped": {},
+    "footChase": {},
+    "pursued": 0,
+    "abandoned": {
+      "afterPursuit": 0,
+      "afterDispatch": 0,
+      "reasons": {}
+    },
+    "parkedRefilled": 0
+  },
+  "perf": {
+    "frameMsP50": 16.70000000000016,
+    "frameMsP95": 33.49999999998943
+  },
+  "passed": true
+}

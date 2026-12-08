@@ -414,6 +414,7 @@ export async function createCombat({ camera, renderer, city, scene, assetsURL, s
     host.on('vehicle:tire-punctured', ({ point }) => { if (point) audio.play('tire-hiss', { position: point, bus: 'vehicles' }); }),
     host.on('vehicle:removed', ({ id }) => fire.forget(id)),
     host.on('vehicle:repaired', ({ id }) => fire.forget(id)),
+    host.on('player:hurt', detail => hitPlayer(Math.min(110, Number(detail.amount) || 0), detail.cause ?? 'shot')),   // R7-8b: a clerk who plays hero
     host.on('player:knock-down', detail => hitPlayer(Math.min(110, detail.speed * 5), 'car')),
     // C15: out of breath under water: a hit every second until the head is out (water/swim-player.js).
     host.on('swim:drowning', ({ id }) => { if (id === 'player') hitPlayer(9, 'drowning'); }),

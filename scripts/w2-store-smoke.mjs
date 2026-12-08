@@ -8,9 +8,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
 import { economyLocations } from '../src/game/economy/locations.js';
 import { acquirePatiently } from './a7f-lock.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -19,7 +19,7 @@ const chrome = process.env.CHROME_PATH || [
 const out = 'test-results/w2-store';
 // R7-8: the run no longer rewrites the committed docs/evidence/w2; set OPENCITY_W2_EVIDENCE=docs/evidence/w2 to refresh it on purpose.
 const evidence = process.env.OPENCITY_W2_EVIDENCE ?? `${out}/evidence`;
-const city = generateCity();
+const city = await cityFor();
 const { armory } = economyLocations(city);
 const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());
 const report = { checks: [], shots: [], errors: [], consoleErrors: [] };
@@ -36,7 +36,7 @@ try {
   page = await browser.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.consoleErrors.push(message.text()); });
-  const url = new URL('?debug=1&test=1', server.resolvedUrls.local[0]);
+  const url = new URL('?debug=1&test=1&world=' + WORLD, server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 20_000, polling: 30 }, ...args);
   const ready = () => wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2);
   const locked = () => wait(() => document.pointerLockElement?.tagName === 'CANVAS');
