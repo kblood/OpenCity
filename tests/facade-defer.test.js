@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as THREE from 'three';
+import { deferFacadePrograms } from '../src/game/activation.js';
+
+test('facade meshes draw a plain stand-in until their program has linked, and the link waits for its start', async () => {
+  const scene = new THREE.Scene();
+  const facade = new THREE.MeshStandardMaterial({ name: 'Facade' });
+  facade.userData.facade = true;
+  const plain = new THREE.MeshStandardMaterial({ name: 'Road' });
+  const geometry = new THREE.BoxGeometry();
+  const walls = [new THREE.Mesh(geometry, facade), new THREE.Mesh(geometry, facade)];
+  const road = new THREE.Mesh(geometry, plain);
+  scene.add(...walls, road);
+  const compiled = [];
+  let link;
+  const renderer = { compileAsync(root, camera, target) {
+    compiled.push({ materials: root.children.map(child => child.material), target });
+    return new Promise(resolve => { link = resolve; });
+  } };
+  let start;
+  const linked = deferFacadePrograms(renderer, scene, new THREE.PerspectiveCamera(), new Promise(resolve => { start = resolve; }));
+  const standIn = walls[0].material;
+  assert.notEqual(standIn, facade);
+  assert.equal(walls[1].material, standIn, 'one stand-in per facade material');
+  assert.equal(standIn.userData.facade, undefined, 'the stand-in is not facade-patched');
+  assert.equal(road.material, plain);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(compiled.length, 0, 'nothing links before the start');
+  start();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(compiled.length, 1);
+  assert.deepEqual(compiled[0].materials, [facade, facade], 'the facade material itself is linked, on proxies of the meshes');
+  assert.equal(compiled[0].target, scene, 'with the scene lights');
+  assert.equal(walls[0].material, standIn, 'the stand-in stays until the link is done');
+  link();
+  await linked;
+  assert.deepEqual(walls.map(wall => wall.material), [facade, facade]);
+  assert.equal(walls[0].parent, scene, 'the meshes never left the scene');
+});

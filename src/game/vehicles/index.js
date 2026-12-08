@@ -84,8 +84,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
   // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
   // Street-parked cars are keyed by their slot, so a slot drawn before its car exists hands over without a pop.
+  // Bakes are held until start-up has drawn its first frames (releaseBakes); until a model is baked its cars keep their mesh.
   const impostors = renderer ? createVehicleImpostors({ renderer, scene, loadSource: (id, lod) => models.loadSource(id, lod),
-    resolveModel: vehicleModel }) : null;
+    resolveModel: vehicleModel, held: true }) : null;
   const impostorKey = car => (car.parkedSlot ? `slot:${car.parkedSlot}` : `car:${car.id}`);
   const slotGhosts = new Set();
   let lodClock = 0, ghostView = null;
@@ -1165,6 +1166,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         const car = lookup.get(id);
         const state = car && core.state(id);
         return car && { ...stateOf(car), ambient: Boolean(car.ambient), driver: Boolean(car.driver), lod: car.lodLevel === 'impostor' ? 'impostor' : car.visual?.lod, impostorBlock: impostorBlock(car),
+          visual: drawnVisual(car),
           physicalMassKg: dynamics.body(id)?.mass,
           parts: state.parts, cargo: core.cargoState(id), running: state.running, controls: state.controls,
           locked: modelFor(id).doors.every(door => state.parts[door].locked) };
@@ -1177,6 +1179,19 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           root?.getObjectByName(`Tire_${wheel}`)?.scale.y;
       },
     };
+  }
+
+  // Test probe: whether the car's model is in the drawn scene graph and where its root was last drawn (the batched parts
+  // are drawn from the root's world matrix, so a root left behind draws the car where it was, not under the driver).
+  function drawnVisual(car) {
+    const root = car.visual?.root;
+    if (!root) return null;
+    let shown = true;
+    for (let node = root; node; node = node.parent) shown &&= node.visible;
+    let inScene = false;
+    for (let node = root; node; node = node.parent) if (node === scene) inScene = true;
+    const e = root.matrixWorld.elements;
+    return { shown, inScene, lod: car.visual.lod, drawnAt: [e[12], e[13], e[14]], walked: root.matrixWorldAutoUpdate };
   }
 
   // A car is drawn as its impostor only when the bake shows it as it is: at rest, no dents, panels shut, windows whole.
@@ -1510,6 +1525,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         for (const mesh of impostors.meshes) yield mesh;
       }());
     },
+    /** Lets impostor bakes start (held through start-up, off the first frames). */
+    releaseBakes() { impostors?.hold(false); },
     /** Far cars drawn as impostors: baked models, instances, draws and atlas bytes. */
     get impostors() { return impostors?.stats() ?? null; },
     impostorLayer: () => impostors,
@@ -2012,7 +2029,11 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
-        const level = mesh === 'impostor' ? 2 : mesh;
+        // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD0 range waits, drawn by neither
+        // mesh nor impostor. Its LOD1/LOD2 model would load and link every model's programs (the start-up prewarm compiles the
+        // whole scene) while the first frame waits on them; the cars come in a moment after it.
+        const waits = impostors?.held && !occupied && (mesh === 'impostor' || mesh >= 1);
+        const level = waits ? null : mesh === 'impostor' ? 2 : mesh;
         if (level === null) {
           car.visual?.dispose();
           car.visual = null;

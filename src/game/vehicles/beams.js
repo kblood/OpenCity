@@ -57,8 +57,14 @@ export function createVehicleBeams(scene) {
     candidates.set(root, { point: point.clone(), forward: forward.clone(), distance: point.distanceToSquared(observer), seen: performance.now() });
   }
 
+  /** A lamp pair that is not a mesh (an instanced bus): its centre and facing, under `key`, refreshed every frame it is lit. */
+  function collectAt(key, at, facing, observer) {
+    candidates.set(key, { point: at.clone(), forward: facing.clone(), distance: at.distanceToSquared(observer), seen: performance.now(), free: true });
+  }
+
   return {
     collect,
+    collectAt,
     // The tier alone sets how many lights exist: a light-count change relinks every lit program in one frame
     // (A7g, 1.4-3 s at dusk), so night only drives the intensity. Set before the warm-ups compile anything.
     setQuality(tier) {
@@ -67,7 +73,7 @@ export function createVehicleBeams(scene) {
     },
     render(enabled) {
       for (const [root, car] of candidates) {
-        if (!enabled || !root.parent || performance.now() - car.seen > 250) candidates.delete(root);
+        if (!enabled || (!car.free && !root.parent) || performance.now() - car.seen > 250) candidates.delete(root);
       }
       const ordered = [...candidates.values()].sort((a, b) => a.distance - b.distance);
       spots.forEach((light, index) => {

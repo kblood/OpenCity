@@ -207,3 +207,47 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
     stage.dispose();
   }
 }
+
+/**
+ * Boot: the facade program (GameSystems extensions/facades, R7-4b) is one very long link (9-16 s on the farm's D3D11), and the
+ * first frame waited for it: every start-up compile of the whole scene (water prewarm, city tiles) included it. Instead the
+ * meshes that draw facades show a plain stand-in of their material (the masses as with `?facades=off`) while the facade
+ * program links in the background; the facades come in once it is ready, with no link inside a frame. The stand-ins go in
+ * at once; the link starts when `start` resolves (after the first frames: a link started earlier filled the driver's compile
+ * threads and the start-up warm-ups waited behind it). Returns a promise that resolves when the facades are drawn.
+ */
+export function deferFacadePrograms(renderer, scene, camera, start) {
+  if (!renderer.compileAsync) return Promise.resolve();
+  const standIns = new Map();
+  const swaps = [];
+  scene.traverse(object => {
+    const material = object.material;
+    if (!object.isMesh || Array.isArray(material) || !material?.userData?.facade) return;
+    let standIn = standIns.get(material);
+    if (!standIn) {
+      standIn = material.clone();
+      delete standIn.userData.facade;
+      standIn.name = `${material.name || 'facade'} (linking)`;
+      standIns.set(material, standIn);
+    }
+    swaps.push({ mesh: object, original: material, standIn });
+  });
+  if (!swaps.length) return Promise.resolve();
+  // Compiled through stand-ins of the meshes (same geometry, instancing and flags, the facade material), so the live meshes
+  // keep their stand-in material until the program is ready.
+  const proxies = new THREE.Group();
+  for (const { mesh, original } of swaps) {
+    const proxy = Object.create(mesh);
+    proxy.material = original;
+    proxy.parent = proxies;
+    proxy.children = [];
+    proxy.visible = true;
+    proxies.children.push(proxy);
+  }
+  for (const { mesh, standIn } of swaps) mesh.material = standIn;
+  const restore = () => {
+    for (const { mesh, original, standIn } of swaps) if (mesh.material === standIn) mesh.material = original;
+    for (const standIn of standIns.values()) standIn.dispose();
+  };
+  return Promise.resolve(start).then(() => renderer.compileAsync(proxies, camera, scene)).catch(error => console.warn('facade link', error)).then(restore);
+}
