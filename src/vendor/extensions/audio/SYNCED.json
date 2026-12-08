@@ -1,0 +1,14 @@
+{
+  "source": "GameSystems/extensions/audio",
+  "gameSystemsCommit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81",
+  "extensionCommit": "53e1e386d63a91c583d6acb3aa128359cd352fd9",
+  "files": {
+    "README.md": "f8bd3ab0795430b47aecd4e433499b00f85bd7d3d4150c71bcbae378d0296692",
+    "bottle_adapter.js": "b59617c6093c3e9bedd13a786b185b5eb6826b56ec94cc81d82adad3a42632e7",
+    "creaks.js": "52a7432cd047a086c86024089ff738c4404534fe12cfe75b663433401de9f512",
+    "footsteps.js": "a3b09359a085b9c2158327fca6f8692e8ab6e4482cf0d20fb470dabc171503a1",
+    "index.js": "8a33b2cba1725a6d494bc19df0a217f93ae442e6c33ebc13eea8ab5c50ae9046",
+    "sound_materials.json": "8cf4614f51850f36fc1d156ecb0f91a6998079b288a67675a93889f62c06664d",
+    "system.js": "ec2df8f0a43a3c6fa8288b29783f8cf3d76dba8a674756fbd88df2d97fd994b9"
+  }
+}
