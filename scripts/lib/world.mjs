@@ -35,3 +35,10 @@ export async function cityFor(options) {
   if (WORLD === 'real') return (await import('../../src/game/city/real-city.js')).generateRealCity();
   return (await import('../../src/game/city/generate.js')).generateCity(options);
 }
+
+/** The world exactly as the page builds it for the chosen world, with its B9 sites, B10 lots and anchors (legacy: `generateLegacyWorld()`
+ *  at the default seed 1704; real: the real city). For a smoke that reads site doors, garages or properties in node. */
+export async function worldFor() {
+  if (WORLD === 'real') return (await import('../../src/game/city/real-city.js')).generateRealCity();
+  return (await import('../../src/game/city/legacy-world.js')).generateLegacyWorld();
+}
