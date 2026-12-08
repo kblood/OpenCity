@@ -1,7 +1,7 @@
 // R7-8 farm gate: the key behaviours in BOTH worlds, driven by named anchors and real input.
 //   node scripts/gpu-run.mjs --lane=r7-8 -- npx vite build '&&' node scripts/gate-smoke.mjs --world=both --out=test-results/gate
 //   --world=legacy|real|both   (default both: legacy first, one browser, a fresh page per world)
-//   --parts=boot,walk,drive,shop,bus,wanted,swim   (default all seven)
+//   --parts=boot,walk,drive,shop,bus,wanted,swim,memory   (default all eight)
 //   --tier=MEDIUM --hour=14 --dist=dist --existing-dist
 // Parts (each a check per world, pass or fail, with a chase-camera screenshot):
 //   boot    the page loads, the renderer is a hardware GPU, the world answers to its name, the anchors are there, no errors yet
@@ -11,6 +11,8 @@
 //   bus     go to the soonest bus stop (its anchor), wait for a bus, F boards, the ride moves the player, F gets off
 //   wanted  raise two stars, police units come, clear the stars
 //   swim    walk off the beach anchor into the sea: wade, then swim; then stand on the swim-bay anchor and swim
+//   memory  after the other parts: JS heap (after a full GC) and renderer.info.memory.textures within the tier's ceilings
+//           (scripts/lib/memory-budget.mjs, MEM-1). Over a ceiling the gate fails.
 // No coordinates here: every place is an anchor name (src/game/city/anchors.js). Exit 0 only when every check passed.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,11 +23,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
 import { chromeArgs, requireGpu } from './lib/chrome-args.mjs';
+import { measureMemory, memoryBudget, overBudget } from './lib/memory-budget.mjs';
 import './lib/polling-floor.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
-  world: { type: 'string', default: 'both' }, parts: { type: 'string', default: 'boot,walk,drive,shop,bus,wanted,swim' },
+  world: { type: 'string', default: 'both' }, parts: { type: 'string', default: 'boot,walk,drive,shop,bus,wanted,swim,memory' },
   tier: { type: 'string', default: 'MEDIUM' }, hour: { type: 'string', default: '14' }, dist: { type: 'string', default: 'dist' },
   'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5787' }, out: { type: 'string', default: 'test-results/gate' },
   'bus-wait': { type: 'string', default: '240' },
@@ -303,6 +306,15 @@ async function runWorld(world) {
     return { waded, swam, mode: strokes.mode, depthAtFeet: entry?.depthAtFeet ?? null, swum: +swum.toFixed(1), bay: bay.position.map(v => +v.toFixed(1)) };
   });
 
+  if (parts.has('memory')) await check('memory', async () => {
+    const memory = await measureMemory(page);
+    const failures = overBudget(options.tier, memory);
+    const detail = { heapMb: Math.round(memory.heapMb), textures: memory.textures, geometries: memory.geometries, budget: memoryBudget(options.tier) };
+    console.log(`memory ${world} ${options.tier}: ${JSON.stringify(detail)}`);
+    must(!failures.length, `over the ${options.tier} memory budget: ${failures.join('; ')}`);
+    return detail;
+  });
+
   if (parts.has('boot')) await check('no page errors', async () => { must(errors.length === 0, errors.slice(0, 3).join(' | ')); });
   report.errors.push(...errors.map(message => `${world}: ${message}`));
   await context.close().catch(() => {});
@@ -313,7 +325,7 @@ try {
   const dist = resolve(root, options.dist);
   if (!options['existing-dist'] && !existsSync(resolve(dist, 'index.html'))) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
-  browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 600_000, defaultViewport: { width: 1280, height: 800 }, args: chromeArgs() });
+  browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 600_000, defaultViewport: { width: 1280, height: 800 }, args: chromeArgs({ extra: ['--enable-precise-memory-info'] }) });
   for (const world of worlds) await runWorld(world);
 } catch (error) {
   report.fatal = String(error.stack ?? error);
