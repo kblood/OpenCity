@@ -67,7 +67,10 @@ export function createShifts({ core, layer, network, vehicles, wallet, navigatio
     if (!entry) { message('There is no bus to take out right now'); return true; }
     const { run, event } = entry;
     const line = core.line(run.line);
-    const at = layer.placeOf(line, event);
+    // at the stop, or behind a bus still standing there: a bus spawned into another one was shoved off the kerb with its
+    // driver's door against the other bus, out of F's reach
+    const place = layer.placeOf(line, event);
+    const at = layer.clearPlace?.(place) ?? place;
     const spot = sampleArc(network.byId.get(at.edge), at.s);
     const carId = vehicles.spawnMissionVehicle([spot.x, spot.y ?? 0, spot.z], { modelId: 'city_bus', yaw: spot.yaw });
     const provider = () => {
