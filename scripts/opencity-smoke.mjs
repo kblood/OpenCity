@@ -20,7 +20,8 @@ import { smokeScenarios } from './scenario-smoke.mjs';
 import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
 import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
-import { WORLD, cityFor } from './lib/world.mjs';
+import { WORLD, gameCity } from './lib/world.mjs';
+import { colliderBoxes, insideCollider, kerbBeside, wallFacingEast } from './lib/spots.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
@@ -38,7 +39,8 @@ const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
-const city = await cityFor({ expanded: true });
+// The world as the game builds it (legacy: with the B9 sites, which replaced some of the old block buildings).
+const city = await gameCity();
 // The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
 const persistent = 2 + shopCollisionLayout(city).length;
 // B8: each tile that has bollards also holds one static compound of them.
@@ -46,14 +48,17 @@ const postBodies = new Set(streetProps(city).bollards.map(post => post.tile)).si
 const staticBodies = persistent + postBodies + cityCollisionLayout(city).chunks.filter(tile => tile.surfaces.length || tile.buildings.length).length;
 const fixedBodies = staticBodies + activityCourses(city).jumps.length;
 const [spawnX, , spawnZ] = city.spawns.player.position;
-const buildingVolumes = city.blocks.flatMap(block => block.buildings);
+// The start's heading (legacy faces -z, real +z): walking checks measure metres along it, not along a world axis.
+const spawnYaw = city.spawns.player.yaw ?? 0;
+const ahead = [Math.sin(spawnYaw), Math.cos(spawnYaw)];
+const colliders = colliderBoxes(city);
+const kerb = kerbBeside(city);
+const testWall = wallFacingEast(city);
 
-function cameraInsideBuilding(position) {
-  return buildingVolumes.some(building =>
-    Math.abs(position[0] - building.x) < building.width / 2 &&
-    Math.abs(position[2] - building.z) < building.depth / 2 &&
-    position[1] > city.grid.curb && position[1] < city.grid.curb + building.height);
-}
+/** Is the camera inside one of the game's building colliders? */
+const cameraInsideBuilding = position => insideCollider(colliders, position);
+/** Metres from `from` to `to` along the start's heading. */
+const along = (from, to) => (to[0] - from[0]) * ahead[0] + (to[2] - from[2]) * ahead[1];
 
 async function newestFile(dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -438,24 +443,25 @@ async function smoke() {
   report.checks.push('Click captured the pointer and mouse movement rotated the camera');
   await teleport(city.spawns.player);
 
+  // W walks along the start's heading (legacy -z, real +z)
   await page.keyboard.down('w');
-  await waitFor(z => {
+  await waitFor((from, a) => {
     const { player } = window.__opencity.getState();
-    return player.gait === 'walk' && player.position[2] < z - 0.65;
-  }, spawnZ);
+    return player.gait === 'walk' && (player.position[0] - from[0]) * a[0] + (player.position[2] - from[2]) * a[1] > 0.65;
+  }, city.spawns.player.position, ahead);
   const walked = await state();
   await page.keyboard.down('Shift');
-  await waitFor(z => {
+  await waitFor((from, a) => {
     const { player } = window.__opencity.getState();
-    return player.gait === 'run' && player.position[2] < z - 0.85;
-  }, walked.player.position[2]);
+    return player.gait === 'run' && (player.position[0] - from[0]) * a[0] + (player.position[2] - from[2]) * a[1] > 0.85;
+  }, walked.player.position, ahead);
   const ran = await state();
   await page.keyboard.up('Shift');
   await page.keyboard.up('w');
   assert.equal(ran.camera.sweeps, 1, 'a moving camera uses one obstacle sweep per frame');
   report.movement = {
-    walkMetres: Number((spawnZ - walked.player.position[2]).toFixed(2)),
-    sprintMetres: Number((walked.player.position[2] - ran.player.position[2]).toFixed(2)),
+    walkMetres: Number(along(city.spawns.player.position, walked.player.position).toFixed(2)),
+    sprintMetres: Number(along(walked.player.position, ran.player.position).toFixed(2)),
     movingCameraSweepsPerFrame: ran.camera.sweeps,
   };
 
@@ -468,22 +474,26 @@ async function smoke() {
   await waitFor(() => window.__opencity.getState().player.grounded);
   report.checks.push('W walked, Shift selected the run clip and Space jumped and landed');
 
-  await teleport(city.spawns.player);
+  // The kerb nearest the start (lib/spots.mjs), the road on the player's left: A steps down onto it, D back up onto the pavement.
+  await teleport({ position: kerb.stand, yaw: kerb.yaw });
+  report.movement.kerb = kerb;
   await page.keyboard.down('a');
-  await waitFor(x => window.__opencity.getState().player.position[0] < x - 2, spawnX);
+  await waitFor((from, a, metres) => (p => (p[0] - from[0]) * a[0] + (p[2] - from[2]) * a[1])(window.__opencity.getState().player.position) > metres,
+    kerb.stand, kerb.toward, kerb.metres + 0.75);
   await waitFor(() => window.__opencity.getState().player.position[1] < 0.08);
   await page.keyboard.up('a');
   await page.keyboard.down('d');
-  await waitFor(x => {
+  await waitFor((from, a) => {
     const { player } = window.__opencity.getState();
-    return player.grounded && player.position[0] >= x - 0.4 && player.position[1] > 0.12;
-  }, spawnX);
+    return player.grounded && (player.position[0] - from[0]) * a[0] + (player.position[2] - from[2]) * a[1] <= 0.4 && player.position[1] > 0.12;
+  }, kerb.stand, kerb.toward);
   await page.keyboard.up('d');
   report.checks.push('Capsule walked down and back up a physical curb');
 
-  const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
-  const wall = building.x + building.width / 2;
-  const wallSpawn = { position: [wall + 0.54, city.grid.curb, building.z], yaw: Math.PI / 2 };
+  // A building the game really has (a collider box), with open pavement east of its wall (lib/spots.mjs).
+  const wall = testWall.wall;
+  report.movement.wall = { x: testWall.x, z: testWall.z, wall };
+  const wallSpawn = { position: [wall + 0.54, city.grid.curb, testWall.z], yaw: Math.PI / 2 };
   await teleport(wallSpawn);
   await waitFor(() => window.__opencity.getState().camera.obstructed);
   const wallCameraState = await state();
@@ -506,7 +516,8 @@ async function smoke() {
   await page.keyboard.down('w');
   await delay(400);
   await page.keyboard.up('w');
-  assert.ok(Math.abs((await state()).player.position[2] - spawnZ) < 0.01);
+  const still = (await state()).player.position;
+  assert.ok(Math.hypot(still[0] - spawnX, still[2] - spawnZ) < 0.01);
   await page.evaluate(() => window.__opencity.player.setInputEnabled(true));
   const poseContract = (await state()).player;
   assert.deepEqual(Object.keys(poseContract).sort(), ['cameraYaw', 'gait', 'grounded', 'pitch', 'position', 'velocity', 'yaw'].sort());
@@ -520,23 +531,23 @@ async function smoke() {
 
   await page.keyboard.down('w');
   const beforeBlur = await state();
-  await waitFor(z => window.__opencity.getState().player.position[2] < z - 0.25, beforeBlur.player.position[2]);
+  await waitFor((from, a) => (p => (p[0] - from[0]) * a[0] + (p[2] - from[2]) * a[1])(window.__opencity.getState().player.position) > 0.25, beforeBlur.player.position, ahead);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await page.keyboard.up('w');
   const afterBlur = await state();
   await delay(500);
   const settledAfterBlur = await state();
-  assert.ok(Math.abs(settledAfterBlur.player.position[2] - afterBlur.player.position[2]) < 0.16,
-    'window blur must clear held movement');
+  const coast = Math.hypot(settledAfterBlur.player.position[0] - afterBlur.player.position[0], settledAfterBlur.player.position[2] - afterBlur.player.position[2]);
+  assert.ok(coast < 0.16, 'window blur must clear held movement');
   report.focusLoss = {
-    coastMetres: Number(Math.abs(settledAfterBlur.player.position[2] - afterBlur.player.position[2]).toFixed(3)),
+    coastMetres: Number(coast.toFixed(3)),
     pointerLocked: settledAfterBlur.pointerLocked,
   };
   await page.click('#capture');
   await waitFor(() => window.__opencity.getState().pointerLocked);
   await page.keyboard.down('w');
-  await waitFor(z => window.__opencity.getState().player.position[2] < z - 0.15,
-    (await state()).player.position[2]);
+  await waitFor((from, a) => (p => (p[0] - from[0]) * a[0] + (p[2] - from[2]) * a[1])(window.__opencity.getState().player.position) > 0.15,
+    (await state()).player.position, ahead);
   await page.evaluate(() => document.exitPointerLock());
   await waitFor(() => !window.__opencity.getState().pointerLocked);
   await page.keyboard.up('w');

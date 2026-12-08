@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { buildingAhead } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
@@ -176,8 +177,11 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   assert.ok(routed.core.distanceM - saved.core.distanceM > 155);
   report.checks.push('Drove a keyboard-scripted lap around the central plaza');
 
-  const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[1];
-  driving.wall = await followRoute(page, [[1.8, 0], [building.x, building.z]], 13, true);
+  // The nearest building the car can drive straight into, from the game's own colliders (a block building that B9 sites replaced is
+  // gone from the game, so it is never the target).
+  const lapEnd = current(routed).position;
+  const building = buildingAhead(city, lapEnd);
+  driving.wall = { ...await followRoute(page, [[building.x, building.z]], 13, true), target: building };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
   const crash = await state();
   driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
