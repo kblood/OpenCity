@@ -141,11 +141,17 @@ try {
           await delay(2200);
           seated = await page.evaluate(() => window.__opencityTest.transit.driveState());
           if (seated.inBus && seated.driver) break;
-          misses.push(await page.evaluate(() => { const p = window.__opencityTest.player(); return { at: p.position?.map(v => Math.round(v * 10) / 10), car: p.car, message: p.message }; }));
+          misses.push(await page.evaluate(() => {
+            const p = window.__opencityTest.player(), d = window.__opencityTest.transit.driveState();
+            const text = id => { const el = document.getElementById(id); return el && !el.hidden ? el.innerText.replace(/\s+/g, ' ').trim() : ''; };
+            return { at: p.position?.map(v => Math.round(v * 10) / 10), bus: [d.x, d.z, d.speed, d.phase], shift: d.shift, car: p.car,
+              prompt: text('vehicle-prompt'), said: text('vehicle-message'), message: p.message };
+          }));
         }
       }
       run.checks.seatMisses = misses.length;
-      if (!seated?.inBus || !seated.driver) throw new Error('F did not seat the player as the bus driver: ' + JSON.stringify({ seated, misses: misses.slice(0, 3) }));
+      if (misses.length) run.checks.missLog = misses;
+      if (!seated?.inBus || !seated.driver) throw new Error('F did not seat the player as the bus driver: ' + JSON.stringify({ seated, misses: [misses[0], misses[8], misses.at(-1)] }));
       await snap('shift-chase-stop', 1500);
       // the doors close when the dwell runs out; then W pulls away (a heavy bus: give it time)
       const drive = async (seconds, minSpeed) => {
