@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
-import { buildingAhead } from './lib/spots.mjs';
+import { buildingAhead, laneLap } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
@@ -19,7 +19,9 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
     let segment = 0;
     let maxSpeed = 0;
     const reached = [];
-    const deadline = performance.now() + 85_000;
+    // 85 s was set for the 168 m legacy plaza lap; a longer route (a real-world block) gets the same time per metre.
+    const routeMetres = waypoints.reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i][0], point[1] - points[i][1]), 0);
+    const deadline = performance.now() + Math.max(85_000, routeMetres * 506);
     try {
       while (performance.now() < deadline) {
         await new Promise(requestAnimationFrame);
@@ -166,7 +168,13 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.up('c');
   report.checks.push('Sampled driving load at every tier and verified reverse and look-back');
 
-  const loop = [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]];
+  // A right-turn lap round the block beside the car, read from the lane graph (lib/spots.mjs laneLap): in the legacy world the
+  // plaza block the old literal loop [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]] went round, in the real world a downtown block.
+  const lapStart = current(await state());
+  const [qx, qy, qz, qw] = lapStart.quaternion;
+  const lap = laneLap(city, lapStart.position, Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2)));
+  const loop = lap.points;
+  driving.lap = lap;
   driving.route = await followRoute(page, loop, 8);
   assert.equal(driving.route.reached.length, loop.length);
   for (const [i, [x, z]] of driving.route.reached.entries()) {
@@ -174,8 +182,9 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   }
   assert.ok(driving.route.maxSpeed >= 5);
   const routed = current(await state());
-  assert.ok(routed.core.distanceM - saved.core.distanceM > 155);
-  report.checks.push('Drove a keyboard-scripted lap around the central plaza');
+  // the odometer covered most of the lap (155 m of the legacy plaza lap's 168 m before)
+  assert.ok(routed.core.distanceM - saved.core.distanceM > lap.metres * 0.9, `odometer ${routed.core.distanceM - saved.core.distanceM} m of a ${lap.metres} m lap`);
+  report.checks.push('Drove a keyboard-scripted lap around the block beside the parked car');
 
   // The nearest building the car can drive straight into, from the game's own colliders (a block building that B9 sites replaced is
   // gone from the game, so it is never the target).

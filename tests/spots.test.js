@@ -5,7 +5,8 @@ import test from 'node:test';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { generateLegacyWorld } from '../src/game/city/legacy-world.js';
 import { surfaceAt } from '../src/game/city/anchors.js';
-import { axisAligned, buildingBoxAt, buildingBoxes, colliderBoxes, wallFacingEast } from '../src/game/city/spots.js';
+import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, wallFacingEast } from '../src/game/city/spots.js';
+import { parkedCars } from '../src/game/vehicles/parking.js';
 
 const worlds = { legacy: generateLegacyWorld(), real: generateRealCity() };
 
@@ -40,5 +41,24 @@ for (const [world, city] of Object.entries(worlds)) {
     assert.deepEqual(axisAligned({ ...yawed, orientation: [0, 1, 0, 0] }), { center: [1, 2, 3], size: [4, 5, 6] });
     const turned = { ...yawed, orientation: [0, Math.sin(0.3), 0, Math.cos(0.3)] };
     assert.equal(axisAligned(turned), turned);
+  });
+
+  test(`spots (${world}): a right-turn lap from the car the driving smoke enters stays on road and closes on its first lane`, () => {
+    const [sx, , sz] = city.spawns.player.position;
+    const car = parkedCars(city).sort((a, b) => Math.hypot(a.position[0] - sx, a.position[2] - sz) - Math.hypot(b.position[0] - sx, b.position[2] - sz))[0];
+    const lap = laneLap(city, car.position, car.yaw);
+    assert.equal(lap.points.length, 5, 'four corners and back');
+    assert.ok(lap.metres > 100 && lap.metres < 900, `${lap.metres} m`);
+    const points = [[car.position[0], car.position[2]], ...lap.points];
+    for (let i = 1; i < points.length; i++) {
+      for (let t = 0; t <= 1; t += 0.01) {
+        const x = points[i - 1][0] + (points[i][0] - points[i - 1][0]) * t, z = points[i - 1][1] + (points[i][1] - points[i - 1][1]) * t;
+        assert.equal(surfaceAt(city, x, z), 'road', `leg ${i} at ${x.toFixed(1)},${z.toFixed(1)}`);
+      }
+    }
+    if (world === 'legacy') assert.deepEqual(lap.points, [[3, 3], [45, 3], [45, 45], [3, 45], [3, 24]], 'round the plaza block');
+    const end = lap.points.at(-1);
+    const target = buildingAhead(city, [end[0], 0, end[1]]);
+    assert.ok(target.height > 3, 'a building to drive into after the lap');
   });
 }

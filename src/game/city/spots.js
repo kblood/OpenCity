@@ -83,14 +83,16 @@ export function wallFacingEast(city, { from = city.spawns.player.position, skip 
 }
 
 /**
- * The nearest building box a car at `from` can drive straight into: axis-aligned, grounded, and the line from `from` to the box has
- * pavement or road under it and no other building in the way. Returns { x, z, width, depth, height } (the box's footprint).
+ * The nearest building a car at `from` can drive straight into: an axis-aligned grounded solid box or a B9 site footprint (the real
+ * world's buildings are sites), with pavement or road under the line from `from` to it and no other solid or site in the way.
+ * Returns { x, z, width, depth, height } (the footprint).
  */
 export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 12, max = 90 } = {}) {
   const [fx, , fz] = from;
+  const sites = buildingBoxes(city, []);
   const footprint = box => ({ x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1] });
   const inBox = (box, x, z, e = 0) => Math.abs(x - box.center[0]) < box.size[0] / 2 + e && Math.abs(z - box.center[2]) < box.size[2] / 2 + e;
-  const candidates = boxes.filter(box => !box.orientation && !box.site && box.size[0] > 4 && box.size[2] > 4 && box.size[1] > 4 && box.center[1] - box.size[1] / 2 < 0.5)
+  const candidates = [...boxes, ...sites].filter(box => !box.orientation && box.size[0] > 4 && box.size[2] > 4 && box.size[1] > 4 && box.center[1] - box.size[1] / 2 < 0.5)
     .map(box => ({ box, distance: Math.hypot(box.center[0] - fx, box.center[2] - fz) }))
     .filter(({ distance }) => distance > min && distance < max)
     .sort((a, b) => a.distance - b.distance);
@@ -99,9 +101,70 @@ export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 1
     for (let d = 3; d < distance && clear; d += 0.75) {
       const x = fx + (box.center[0] - fx) * d / distance, z = fz + (box.center[2] - fz) * d / distance;
       if (inBox(box, x, z, 0.5)) break;   // reached this building's wall
-      clear = ['slab', 'road'].includes(surfaceAt(city, x, z)) && !insideAny(boxes, x, 0.3, z, 1.4, 1.2);
+      clear = ['slab', 'road'].includes(surfaceAt(city, x, z)) && !insideAny(boxes, x, 0.3, z, 1.4, 1.2) &&
+        !insideAny(sites.filter(site => site !== box), x, 0.3, z, 1.4, 1.2);
     }
     if (clear) return footprint(box);
   }
   throw new Error(`no building a car at ${fx},${fz} can drive straight into`);
+}
+
+/**
+ * A lap round the block beside a car: from the lane under `from` heading `yaw` (atan2(x, z)), take the `turn` ('right' by default,
+ * straight on where a junction has none) at every junction until the lap is back on its first lane. Returns `points` (the corners
+ * where one lane's line meets the next, then the start again) and `metres`. Read from the lane graph, so it works in both worlds.
+ */
+export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12 } = {}) {
+  const { nodes, edges } = city.laneGraph;
+  const node = new Map(nodes.map(n => [n.id, n]));
+  const out = new Map();
+  for (const edge of edges) {
+    if (!out.has(edge.from)) out.set(edge.from, []);
+    out.get(edge.from).push(edge);
+  }
+  const ends = lane => [node.get(lane.from), node.get(lane.to)];
+  const heading = [Math.sin(yaw), Math.cos(yaw)];
+  const [fx, , fz] = from;
+  const offLine = lane => {
+    const [a, b] = ends(lane);
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    const t = Math.max(0, Math.min(1, ((fx - a.x) * dx + (fz - a.z) * dz) / (length * length)));
+    return Math.hypot(a.x + dx * t - fx, a.z + dz * t - fz);
+  };
+  const start = edges.filter(edge => edge.kind === 'lane').filter(lane => {
+    const [a, b] = ends(lane);
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    return length > 1 && ((b.x - a.x) * heading[0] + (b.z - a.z) * heading[1]) / length > 0.9;
+  }).sort((p, q) => offLine(p) - offLine(q))[0];
+  if (!start || offLine(start) > 4) throw new Error(`no lane under ${fx},${fz} heading ${yaw}`);
+  // where the line through lane p meets the line through lane q (a lap corner)
+  const corner = (p, q) => {
+    const [a, b] = ends(p), [c, d] = ends(q);
+    const r = [b.x - a.x, b.z - a.z], s = [d.x - c.x, d.z - c.z];
+    const cross = r[0] * s[1] - r[1] * s[0];
+    if (Math.abs(cross) < 1e-6) return [b.x, b.z];
+    const t = ((c.x - a.x) * s[1] - (c.z - a.z) * s[0]) / cross;
+    return [a.x + r[0] * t, a.z + r[1] * t];
+  };
+  const points = [];
+  let lane = start;
+  for (let i = 0; i < maxLanes; i++) {
+    const exits = (out.get(lane.to) ?? []).filter(edge => edge.kind === 'connector' && !edge.uTurn);
+    const exit = exits.find(edge => edge.turn === turn) ?? exits.find(edge => edge.turn === 'straight');
+    if (!exit) throw new Error(`lap stuck at the end of ${lane.id}`);
+    const next = (out.get(exit.to) ?? []).find(edge => edge.kind === 'lane');
+    if (!next) throw new Error(`no lane after ${exit.id}`);
+    if (exit.turn !== 'straight') points.push(corner(lane, next));
+    lane = next;
+    if (lane === start) {
+      const [a, b] = ends(start);
+      const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+      const t = ((fx - a.x) * dx + (fz - a.z) * dz) / length;
+      points.push([a.x + dx / length * t, a.z + dz / length * t]);
+      let metres = Math.hypot(points[0][0] - fx, points[0][1] - fz);
+      for (let k = 1; k < points.length; k++) metres += Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]);
+      return { points, metres, lanes: i + 1 };
+    }
+  }
+  throw new Error(`no ${turn}-turn lap within ${maxLanes} lanes from ${start.id}`);
 }
