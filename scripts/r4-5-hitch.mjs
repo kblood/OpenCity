@@ -241,7 +241,8 @@ try {
           await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed ?? 0) < 0.5, { timeout: 20_000, polling: 100 });
           await press('KeyS', false);
           await page.keyboard.press('KeyF');
-          await page.waitForFunction(() => !window.__opencityTest.player().car, { timeout: 20_000, polling: 100 });
+          await page.waitForFunction(() => { const p = window.__opencityTest.player(); return !p.car && !p.transfer; }, { timeout: 20_000, polling: 100 });
+          await delay(800);
         }
         // As the player: a car set down at the start of the drive, F to get in, then the drive with real keys.
         const [p0, p1] = [points[0], points[3]];
@@ -252,7 +253,10 @@ try {
         await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15_000, polling: 50 });
         await page.keyboard.press('KeyF');
         await page.waitForFunction(id => { const p = window.__opencityTest.player(); return p.car === id && (!p.transfer || p.transfer.kind === 'seated'); },
-          { timeout: 40_000, polling: 100 }, car);
+          { timeout: 40_000, polling: 100 }, car).catch(async error => {
+          throw new Error(`drive ${d}: not seated in car ${car}: ${JSON.stringify(await page.evaluate(() => window.__opencityTest.player()))}`, { cause: error });
+        });
+        console.log(`drive ${d}: seated at ${p0.x.toFixed(0)},${p0.z.toFixed(0)}`);
         await delay(2500);
         if (timed) await page.evaluate(d => { if (d === 0) return false; window.__r45.on = true; return true; }, d).then(resumed => resumed || page.evaluate(installRecorder));
         let index = 0, last = null, stuckSince = null;
