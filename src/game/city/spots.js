@@ -168,3 +168,28 @@ export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12 } = {})
   }
   throw new Error(`no ${turn}-turn lap within ${maxLanes} lanes from ${start.id}`);
 }
+
+/**
+ * The spot nearest `from` where a car heading `yaw` has `ahead` metres of open pavement or road in front of it (and `behind` behind):
+ * no solid box within `clearance` of its centre line from 0.3 m to 1.7 m up. `from` itself when it has the room. Searched on a 1 m
+ * grid out to `radius`. Returns [x, z].
+ */
+export function openRun(city, from, yaw, { boxes = colliderBoxes(city), ahead = 20, behind = 3, clearance = 1.2, radius = 24 } = {}) {
+  const [fx, , fz] = from;
+  const reach = radius + ahead + behind + clearance + 2;
+  const near = boxes.filter(box => Math.abs(box.center[0] - fx) < reach + Math.max(box.size[0], box.size[2]) &&
+    Math.abs(box.center[2] - fz) < reach + Math.max(box.size[0], box.size[2]));
+  const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
+  const open = (x, z) => {
+    for (let d = -behind; d <= ahead; d += 0.5) {
+      const px = x + sx * d, pz = z + sz * d;
+      if (!['slab', 'road'].includes(surfaceAt(city, px, pz)) || insideAny(near, px, 0.3, pz, 1.4, clearance)) return false;
+    }
+    return true;
+  };
+  const offsets = [];
+  for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) if (Math.hypot(dx, dz) <= radius) offsets.push([dx, dz]);
+  offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  for (const [dx, dz] of offsets) if (open(fx + dx, fz + dz)) return [fx + dx, fz + dz];
+  throw new Error(`no ${ahead} m run within ${radius} m of ${fx},${fz}`);
+}

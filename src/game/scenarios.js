@@ -4,7 +4,8 @@ import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
 import { surfaceAt } from './city/anchors.js';
-import { buildingBoxAt, buildingBoxes, wallFacingEast } from './city/spots.js';
+import { buildingBoxAt, buildingBoxes, colliderBoxes, openRun, wallFacingEast } from './city/spots.js';
+import { shopCollisionLayout } from './economy/locations.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
@@ -41,6 +42,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   // structures), worked out on first use.
   let buildingCache;
   const buildings = () => buildingCache ??= buildingBoxes(city);
+  // Every solid the cars collide with that a fixture could be parked into (the tiles' boxes and, as physics.js adds them, the shops).
+  let solidCache;
+  const solids = () => solidCache ??= [...colliderBoxes(city), ...(city.real && !city.economy ? [] : shopCollisionLayout(city).flatMap(shop => shop.boxes))];
   let lastFrame, tracking, crossingStart;
   let benchmark, view;
   // Short straight legs between junctions keep normal traffic in view without crossing its path. The real world has no 48 m grid
@@ -49,6 +53,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
 
   // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway').
   const highwayStart = () => [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
+
+  // The 'vehicle' fixture's spot: the yard when the car has 20 m of open ground ahead there, else the nearest yard spot that has
+  // (the legacy plaza's R7-6 shop row stands 1.6 m in front of the yard centre, so a car parked there could not drive off).
+  function parkedSpot(yaw) {
+    const [px, pz] = openRun(city, at(), yaw, { boxes: solids() });
+    return [px, ground, pz];
+  }
 
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
@@ -157,7 +168,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
       if (road === 'highway' && !city.highway) throw new Error('This city has no highway');
       const car = road === 'highway' ? spawn(highwayStart(), { modelId, yaw: 0 }) :
-        road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
+        road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(parkedSpot(yaw), { modelId, yaw });
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },

@@ -5,8 +5,10 @@ import test from 'node:test';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { generateLegacyWorld } from '../src/game/city/legacy-world.js';
 import { surfaceAt } from '../src/game/city/anchors.js';
-import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, wallFacingEast } from '../src/game/city/spots.js';
+import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, openRun, wallFacingEast } from '../src/game/city/spots.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
+import { shopCollisionLayout } from '../src/game/economy/locations.js';
+import { insideAny } from '../src/game/city/anchors.js';
 
 const worlds = { legacy: generateLegacyWorld(), real: generateRealCity() };
 
@@ -60,5 +62,15 @@ for (const [world, city] of Object.entries(worlds)) {
     const end = lap.points.at(-1);
     const target = buildingAhead(city, [end[0], 0, end[1]]);
     assert.ok(target.height > 3, 'a building to drive into after the lap');
+  });
+
+  test(`spots (${world}): the vehicle fixture parks where a car has 20 m of open ground ahead, near the fixture yard`, () => {
+    const boxes = [...colliderBoxes(city), ...(city.real && !city.economy ? [] : shopCollisionLayout(city).flatMap(shop => shop.boxes))];
+    const yard = city.anchors['fixture-yard'].position;
+    const [x, z] = openRun(city, yard, 0, { boxes });
+    assert.ok(Math.hypot(x - yard[0], z - yard[2]) <= 24);
+    for (let d = -3; d <= 20; d += 0.5) assert.equal(insideAny(boxes, x, 0.3, z + d, 1.4, 1.2), false, `open ${d} m ahead`);
+    if (world === 'real') assert.deepEqual([x, z], [yard[0], yard[2]], 'the real yard already has the room');
+    else assert.ok(insideAny(boxes, yard[0], 0.3, yard[2] + 2, 1.4, 1.2), 'the legacy yard centre faces the plaza shop row');
   });
 }

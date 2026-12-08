@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, gameCity } from './lib/world.mjs';
 
 export async function smokeScenarios({ page, waitFor, report, base, startupTimeout = 36_000, fresh }) {
   const setup = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
@@ -367,7 +366,8 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     await open('high');
     // Measure LOD reuse after the unrelated background uploads have settled.
     await page.evaluate(() => window.__opencity.waitForActivation());
-    const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(generateCity())[0];
+    // the first parked car of the world the page loaded (generateCity() is only the legacy grid without its sites and lots)
+    const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(await gameCity())[0];
     // Both positions stay inside their intended LOD bands with or without vehicle batching.
     for (const offset of [18, 4, 18, 4]) {
       await page.evaluate(position => {
