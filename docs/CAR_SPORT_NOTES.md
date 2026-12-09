@@ -16,14 +16,14 @@ The owner chose direction B (mid-engine) at the look stage (look evidence: `docs
   concentric with the arch and a wall on its inboard side, fitted to clear the tyre at full lock (0.46 rad); no wheel,
   wing inside or tyre face shows through the arch or into the bay. The carkit clip check passes: nothing of the cabin,
   bay, tubs or liners crosses the body (`scripts/carkit_clipcheck.py --vehicle skarv_gt --variant B`).
-- **Lamps.** Slim wrapped headlamps: two projectors and a bowl reflector under a DRL light guide, with an amber
-  indicator bar where the lamp wraps onto the wing. At the back a full-width bar: each quarter lamp has a contour light
-  guide and a brake blade over a smoked backdrop, and a clear foot (one two-colour lens, no gap) with the amber rear
-  indicator outboard and the reverse lamp inboard, in chrome troughs over a chrome reflector. The light guide across the
-  deck lid opens with the lid. All twelve runtime lamp channels are present at every LOD. The carkit export now stops
-  when a LOD0 model lacks one, and OpenCity's `tests/vehicle-split.test.js` checks every catalog model at every LOD
-  against the nodes the runtime looks up. An earlier export had no rear indicator or reverse nodes, so the game
-  refused its LOD0 and drove it at LOD1.
+- **Lamps.** Slim wrapped headlamps: two projectors and a bowl reflector under a DRL light guide (the projectors and
+  the bowl light with the low beam), with an amber indicator bar where the lamp wraps onto the wing. At the back a
+  full-width bar: each quarter lamp has a contour light guide and a brake blade over a smoked backdrop, and a clear
+  foot (one two-colour lens, no gap) with the amber rear indicator outboard and the reverse lamp inboard, in chrome
+  troughs over a chrome reflector. The light guide across the deck lid opens with the lid. All twelve runtime lamp
+  channels are present at every LOD. The carkit export now stops when a LOD0 model lacks one, and OpenCity's
+  `tests/vehicle-split.test.js` checks every catalog model at every LOD against the nodes the runtime looks up. An
+  earlier export had no rear indicator or reverse nodes, so the game refused its LOD0 and drove it at LOD1.
 - **Cargo and fuel.** 105 L boot behind the engine (the cargo volume), 64 L petrol.
 - **Driving profile** (`skarv_gt.vehicle.json`, validated by vehicle-dynamics): 1390 kg, centre of mass 0.42 m up and 0.27 m
   behind the middle, rear-wheel drive, 540 Nm peak, 7-speed (8400 rpm cut), grip 1.30, 8.8 kN brakes, light downforce,
@@ -36,6 +36,12 @@ The owner chose direction B (mid-engine) at the look stage (look evidence: `docs
   slot to the pick.
 - **Damage rig.** Both doors, the front lid, the deck lid (`Trunk`), windscreen, the engine cover glass (`Glass_Rear`), both
   door panes, the modern lamp set. Engine smoke and fire come from behind the cabin (`ENGINES.skarv_gt` in `catalog.js`).
+- **Wheels.** Silver-painted alloys (carkit's `painted` finish): a bare machined alloy is a full metal and read
+  black wherever the renderer had nothing bright to mirror.
+- **Review fixes (blind review round 1).** The game drew the body as matte clay and the intake floors grey: the
+  export had carried Blender's render-only inside shader as `Paint` and `Cavity_Black`. carkit now exports each
+  material's own Principled (GameSystems 8e4e43f, found by CAR-LUX), and the Skarv was re-exported with it. The
+  tail's plan corners hold the width 2-4 cm further round, and the plate sits in a 26 mm recess.
 
 ## Engine-neutral export (Unity)
 The GLBs are plain glTF 2.0 at real scale (metres, +Y up), one node per part with the carkit names (Body, Door_FL/FR,
@@ -45,9 +51,9 @@ custom extensions or shaders are needed to show it; the runtime's material work 
 
 | LOD | Triangles | Budget | Materials | Textures | Notes |
 |---|---|---|---|---|---|
-| 0 | 91,824 | 100,000 | 33 | 0 | paint and glass whole; arch liners whole |
-| 1 | 44,526 | 45,000 | 32 | 0 | |
-| 2 | 7,913 | 8,000 | 21 | 0 | no cabin, bay or liners; opaque dark glass |
+| 0 | 91,773 | 100,000 | 33 | 0 | paint and glass whole; arch liners whole |
+| 1 | 44,527 | 45,000 | 32 | 0 | |
+| 2 | 7,912 | 8,000 | 21 | 0 | no cabin, bay or liners; opaque dark glass |
 
 The design file (`vehicles/skarv_gt/design.blend`, CC0-1.0) is kept on the asset-source repo, not in the public repos;
 the exports and the seed are public on GameSystems (`export/vehicles/skarv_gt*`, `vehicles/skarv_gt/seed.py`).
