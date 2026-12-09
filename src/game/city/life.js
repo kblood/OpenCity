@@ -814,7 +814,11 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
           group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,
           reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1),
-          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2) });
+          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2),
+          // SIG-1 debug: why a car is standing still: a hold timer, a body, a gate it waits at, and what stands within 14 m of it
+          ...(car.speed < 0.5 ? { held: +Math.max(0, (car.heldUntil ?? 0) - time).toFixed(1), waited: car.waited ?? null, gate: car.gate ?? null, role: car.role ?? null,
+            stationary: Boolean(car.stationary), blockers: scheduler.spatial.query(car.pose.x, car.pose.z, 14, item => item !== car).slice(0, 4)
+              .map(item => `${item.kind ?? '?'}${item.obstacle ? '!' : ''}@${Math.round(Math.hypot((item.pose?.x ?? item.x ?? 0) - car.pose.x, (item.pose?.z ?? item.z ?? 0) - car.pose.z))}`) } : {}) });
       }
       return out;
     },
