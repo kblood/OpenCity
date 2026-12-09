@@ -1,0 +1,20 @@
+{
+  "source": "GameSystems/extensions/business",
+  "gameSystemsCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "extensionCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "files": {
+    "bank.js": "7eeaffb9301f0194d741e183e9eecbe46a6cae12035e55d4a59ae8036b43199f",
+    "flow.js": "77e8e91fad1d2b995b231fd19e5f9b1d8bd1f5280aee700f6ebb23b25b47d324",
+    "fuel.js": "20e712627c6a2b1b2cf16896dcf6039cd270256e13d4756c25cbfb90f74120ed",
+    "hours.js": "b4639a279ce4606d6bf1b1cf744f8e0e0647d1a6a718f9760ccb75a27bc9ffa3",
+    "index.js": "3f3ad40387edc264cb1352d16c141aae8833b10dd04ff0af0005f10b2c3d6668",
+    "inventory.js": "82f0e8957e1fbfa976f07fc292d75055db3f4dcd599ff295273c1a506c9a250a",
+    "items.js": "62ebd7ed0539a30208453e32f63ca2eb3b449981cb4438758f3cdc794edbf920",
+    "lines.js": "e922515cb590f148a66fe2e8f144c233cacf63659f68ee00aaed15069c31c8c9",
+    "pricing.js": "2e642b4e3d5da1f5b6efbf85af0bf2b7f7d16109cb9d5e348f9fff651d69cabe",
+    "robbery.js": "d66022a41c0e89bba68dd6af84762002b6d5b51d88a99331ca3306e93ff225ce",
+    "system.js": "ef0719aadacc6c2657d73b8c5662e4b698e225a7a96a994588961c221b332c0b",
+    "types.js": "58eff972b9535d09bc3c0591e50b7d0381a826c3ea14648ab1ccb16e39a19eea",
+    "vitals.js": "696234b9e40bd60d0379b8296ff5f84e94b6c7e4d20f204bd59be82e8f7298bb"
+  }
+}
