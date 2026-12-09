@@ -527,7 +527,25 @@ async function smoke() {
     }
     return groups;
   });
-  const resourceBaseline = (await state()).memory;
+  // The renderer's counts, with the scene's materials split: the people's rigs apart. Even in the ambient-free fixture the
+  // pedestrians walk and are reseeded at a tier's people cap, and a rig (its own 14 materials) follows whoever is within rig
+  // range: one who walked in during the switches holds one by right (real world, pedestrian-43 at 10 m). Everything else in
+  // the scene, and the renderer's geometries, textures and programs, must come back to the baseline.
+  const resources = () => page.evaluate(() => {
+    const { scene } = window.__opencity;
+    const memory = window.__opencity.getState().memory;
+    const outside = new Set(), people = new Set();
+    const walk = (object, under) => {
+      const own = under || /^pedestrian-\d+$/.test(object.name);
+      for (const material of [object.material].flat()) if (material) (own ? people : outside).add(material);
+      for (const child of object.children) walk(child, own);
+    };
+    walk(scene, false);
+    const rigMaterials = [...people].filter(material => !outside.has(material)).length;
+    if (outside.size + rigMaterials !== memory.materials) throw new Error(`material split ${outside.size} + ${rigMaterials} != ${memory.materials}`);
+    return { ...memory, materials: outside.size, rigMaterials };
+  });
+  const { rigMaterials: baselineRigMaterials, ...resourceBaseline } = await resources();
   const baselineGroups = await inventory();
   // Which scene objects hold a geometry or material the baseline did not (by uuid), and how many distinct ones the scene holds: a
   // count that grows while every group's own count stays the same is a shared resource cloned per group, or one left undisposed.
@@ -595,7 +613,7 @@ async function smoke() {
       `${now.vehicles?.impostorsBaking}, far-people links ${now.combat?.pedestrians?.farLinking})`);
     previous = now;
   }
-  const repeatedResources = (await state()).memory;
+  const { rigMaterials: repeatedRigMaterials, ...repeatedResources } = await resources();
   const groups = await inventory();
   const grown = Object.fromEntries(Object.keys({ ...baselineGroups, ...groups })
     .filter(name => JSON.stringify(baselineGroups[name]) !== JSON.stringify(groups[name]))
@@ -621,9 +639,11 @@ async function smoke() {
     }
     return out;
   });
-  report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus } };
+  report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },
+    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials } };
   assert.deepEqual(repeatedResources, resourceBaseline,
     `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
+    `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}; ` +
     `distinct in the scene before ${JSON.stringify({ geometries: baselineCensus.geometries, materials: baselineCensus.materials })}, after ${JSON.stringify(afterCensus)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
 
