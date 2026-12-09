@@ -51,13 +51,13 @@ function routeFrom(network, laneId, metres = 900) {
   return out;
 }
 
-export function runHold({ control = 'actuated', district = 'downtown', seconds = 45, warm = 60, seed = 1, lane = 0, quality = 'MEDIUM', graph = realGraph(), signals } = {}) {
+export function runHold({ control = 'actuated', district = 'downtown', seconds = 45, warm = 60, seed = 1, lane = 0, quality = 'MEDIUM', graph = realGraph(), signals, grouped } = {}) {
   const spot = districtSpot(graph, district);
   const start = startLanes(graph, spot)[lane];
   const scheduler = createSimulationScheduler({ clock: () => 0 });
   const observer = { x: spot.px, z: spot.pz, y: 0 };
   const traffic = createTrafficSystem({ graph: graph.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, classWeights: REAL_TRAFFIC_WEIGHTS,
-    signalControl: control, signals, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
+    signalControl: control, signals, ...(grouped === undefined ? {} : { unsignalledGroups: grouped }), adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
   traffic.setQuality(quality);
   const context = { active: true, observer, ambient: true, density: 1 };
   const total = warm + seconds;
@@ -95,10 +95,10 @@ export function runHold({ control = 'actuated', district = 'downtown', seconds =
 }
 const cars = traffic => new Set([...traffic.cars].map(car => car.id));
 
-export function holdTable({ control, district, seconds, seeds, lanes = 4, warm, quality, graph = realGraph(), signals }) {
+export function holdTable({ control, district, seconds, seeds, lanes = 4, warm, quality, graph = realGraph(), signals, grouped }) {
   const runs = [];
   for (let seed = 1; seed <= seeds; seed++) for (let lane = 0; lane < lanes; lane++) {
-    runs.push(runHold({ control, district, seconds, seed: seed * 7 + lane, lane, warm, quality, graph, signals }));
+    runs.push(runHold({ control, district, seconds, seed: seed * 7 + lane, lane, warm, quality, graph, signals, grouped }));
   }
   const valid = runs.filter(run => run.held !== null);
   const mean = valid.reduce((sum, run) => sum + run.held, 0) / Math.max(1, valid.length);
@@ -109,8 +109,8 @@ export function holdTable({ control, district, seconds, seeds, lanes = 4, warm, 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { control: { type: 'string', default: 'actuated' }, district: { type: 'string', default: 'downtown' },
-    seconds: { type: 'string', default: '45' }, seeds: { type: 'string', default: '12' }, lanes: { type: 'string', default: '4' }, warm: { type: 'string', default: '10' }, quality: { type: 'string', default: 'MEDIUM' }, wave: { type: 'boolean' }, json: { type: 'boolean' } } });
-  const table = holdTable({ control: values.control, district: values.district, seconds: Number(values.seconds), seeds: Number(values.seeds), lanes: Number(values.lanes), warm: Number(values.warm), quality: values.quality.toUpperCase(), signals: values.wave ? { coordination: greenWave() } : undefined });
+    seconds: { type: 'string', default: '45' }, seeds: { type: 'string', default: '12' }, lanes: { type: 'string', default: '4' }, warm: { type: 'string', default: '10' }, quality: { type: 'string', default: 'MEDIUM' }, wave: { type: 'boolean' }, 'no-grouped': { type: 'boolean' }, json: { type: 'boolean' } } });
+  const table = holdTable({ control: values.control, district: values.district, seconds: Number(values.seconds), seeds: Number(values.seeds), lanes: Number(values.lanes), warm: Number(values.warm), quality: values.quality.toUpperCase(), signals: values.wave ? { coordination: greenWave() } : undefined, grouped: values['no-grouped'] ? false : undefined });
   if (!values.json) delete table.detail;
   console.log(JSON.stringify(table, null, values.json ? 1 : 0));
 }
