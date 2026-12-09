@@ -34,6 +34,18 @@ const observerAt = metres => {
     Math.abs(Math.hypot(best.x - x, best.z - z) - metres) ? node : best);
   return [node.x, y, node.z];
 };
+// SMOKE-FIX: the observer looks along the pavement it stands on (of the walk's two directions, the one nearest `prefer`).
+// Walkers off-screen are simulated hidden and draw no speed (`meanSpeed` counts the drawn ones), so the motion windows need
+// walkers in view. Legacy: the spawn and its sidewalk run along z, so the yaws stay the spawn's PI and the old 0 / PI. Real:
+// the spawn's sidewalk runs along x, and the spawn yaw 0 looked across it at the shopfronts, with no walker in view in the
+// first 40 s (meanSpeed 0.00 in every sample: "motion and route coverage at 0 ms").
+const alongWalk = ([x, , z], prefer) => {
+  const { edge } = walk.nearest({ x, z });
+  const yaw = Math.atan2(edge.to.x - edge.from.x, edge.to.z - edge.from.z);
+  const turn = a => Math.abs(Math.atan2(Math.sin(a - prefer), Math.cos(a - prefer)));
+  const best = turn(yaw) <= turn(yaw + Math.PI) ? yaw : yaw + Math.PI;
+  return Math.atan2(Math.sin(best), Math.cos(best));
+};
 const report = { seed, tier: 'MEDIUM', renderer: 'ANGLE SwiftShader', durationMs: 125_000, samples: [], errors: [] };
 let browser, server;
 try {
@@ -57,10 +69,11 @@ try {
   await page.waitForFunction(() => Boolean(document.pointerLockElement));
   const start = Date.now();
   const observerChanges = [
+    { after: 0, position: observerAt(0), yaw: spawns.player.yaw ?? 0 },
     { after: 40_000, position: observerAt(0), yaw: 0 },
     { after: 80_000, position: observerAt(48), yaw: 0 },
     { after: 101_000, position: observerAt(96), yaw: Math.PI },
-  ];
+  ].map(change => ({ ...change, yaw: alongWalk(change.position, change.yaw) }));
   report.observer = observerChanges.map(change => change.position);
   while (Date.now() - start < report.durationMs) {
     if (Date.now() - start >= observerChanges[0]?.after) {
