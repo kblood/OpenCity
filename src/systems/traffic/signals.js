@@ -1,15 +1,20 @@
+// A phase is [green group or null, seconds, walk]: `walk` marks the all-red interval in which pedestrians cross.
+const WALK = true;
 const PHASES = Object.freeze([
   ['x', 9], [null, 1.6], ['x:1', 3.8], [null, 1.2], ['x:-1', 3.8], [null, 1.2],
-  ['z', 9], [null, 1.6], ['z:1', 3.8], [null, 1.2], ['z:-1', 3.8], [null, 4.5],
+  ['z', 9], [null, 1.6], ['z:1', 3.8], [null, 1.2], ['z:-1', 3.8], [null, 4.5, WALK],
 ]);
 const CYCLE = PHASES.reduce((sum, [, seconds]) => sum + seconds, 0);
 
 // R7-7a: real-scale plans. Junctions are 30 m across and blocks 90 to 140 m, so a car needs a longer green to clear a queue than the
-// 96 m grid's 9 s, and the dead 4.5 s tail of the legacy cycle becomes a short pedestrian interval. A junction where an arterial meets
-// a smaller street favours the arterial (21 s to 8 s in a 49 s cycle, down from 34 s to 12 s in 69 s: a car arriving at random waits half as long) so the through road keeps moving; protected lefts follow each through green.
+// 96 m grid's 9 s, and the cycle ends in the same 4.5 s all-red walk interval as the legacy one. A junction where an arterial meets
+// a smaller street favours the arterial (21 s to 8 s in a 51.5 s cycle, down from 34 s to 12 s in 69 s: a car arriving at random waits half as long) so the through road keeps moving; protected lefts follow each through green.
+// The walk interval is marked, not inferred from its length: the real plans' tail was 2.4 s, under the old `> 4` s test, so no real
+// junction ever showed a walk signal and walkers waited at every signalled corner until they were recycled. 4.5 s also lets the
+// last protected left clear the 30 m junction before the crossing opens (canCross waits for an empty junction).
 const makePlan = (x, z) => Object.freeze([
   ['x', x], [null, 1.3], ['x:1', 3.1], [null, 1], ['x:-1', 3.1], [null, 1],
-  ['z', z], [null, 1.3], ['z:1', 3.1], [null, 1], ['z:-1', 3.1], [null, 2.4],
+  ['z', z], [null, 1.3], ['z:1', 3.1], [null, 1], ['z:-1', 3.1], [null, 4.5, WALK],
 ]);
 export const REAL_PHASES = makePlan(12, 12);
 const MAJOR = Object.freeze({ x: makePlan(21, 8), z: makePlan(8, 21) });
@@ -24,8 +29,8 @@ const planCycle = new Map([[PHASES, CYCLE], ...[REAL_PHASES, MAJOR.x, MAJOR.z].m
 export function signalPhase(now, offset = 0, plan = PHASES) {
   const cycle = planCycle.get(plan) ?? CYCLE;
   let time = ((now + offset) % cycle + cycle) % cycle;
-  for (const [green, duration] of plan) {
-    if (time < duration) return { green, pedestrian: !green && duration > 4, remaining: duration - time };
+  for (const [green, duration, walk = false] of plan) {
+    if (time < duration) return { green, pedestrian: walk, remaining: duration - time };
     time -= duration;
   }
   return { green: null, pedestrian: true, remaining: 0 };
