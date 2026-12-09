@@ -77,7 +77,7 @@ async function walkTo(point) {
     throw new Error('Did not reach replacement driver door');
   } finally { for (const key of held) await page.keyboard.up(key); }
 }
-async function stage(position, yaw = 0, paint = '#2d4664', modelId = 'aster_sedan') {
+async function stage(position, yaw = 0, paint = '#2d4664', modelId = 'mote_hatch') {
   await fixture('run', 'vehicle', { modelId });
   const car = await fixture('spawnCar', position, { yaw, paint, modelId });
   await sit(car);
@@ -125,7 +125,7 @@ async function patrol(tier, stars) {
   const audioFrom = await page.evaluate(() => window.__opencity.combat.audioStats().audioTime);
   const state = await wanted(stars);
   assert.equal(state.description.color, 'blue');
-  assert.equal(state.description.modelId, 'aster_sedan');
+  assert.equal(state.description.modelId, 'mote_hatch');
   await key('w', (car, z) => window.__opencityTest.car(car).position[2] > z + 12 &&
     window.__opencityTest.wanted().units > 0, 18000, car, start[2]);
   const end = await drive();
@@ -133,12 +133,12 @@ async function patrol(tier, stars) {
   assert.equal(status.stars, stars);
   assert.equal(status.roadblocks, 0);
   assert.ok(!status.strip && !status.air);
-  assert.match(await page.$eval('#wanted-description', element => element.textContent), /blue Aster Sedan/);
-  await wait(at => window.__opencity.combat.audioStats().events.some(event => event.time >= at && event.key === 'scanner_aster_sedan'),
+  assert.match(await page.$eval('#wanted-description', element => element.textContent), /blue Mote Hatch/);
+  await wait(at => window.__opencity.combat.audioStats().events.some(event => event.time >= at && event.key === 'scanner_mote_hatch'),
     10000, audioFrom);
   const audio = await page.evaluate(at => window.__opencity.combat.audioStats().events
     .filter(event => event.time >= at && event.bus === 'voice').map(event => event.key), audioFrom);
-  for (const word of ['suspect', 'blue', 'aster_sedan']) assert.ok(audio.includes('scanner_' + word), JSON.stringify(audio));
+  for (const word of ['suspect', 'blue', 'mote_hatch']) assert.ok(audio.includes('scanner_' + word), JSON.stringify(audio));
   return { stars, metres: travel(start, end.position), kmh: kmh(end.speed), units: status.units, audio,
     shot: await shot(`${tier}-${stars}-patrol`) };
 }

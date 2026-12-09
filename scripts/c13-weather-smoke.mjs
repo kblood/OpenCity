@@ -81,8 +81,8 @@ async function boot(quality, query = '') {
 // scenario puts a far wall on the lane's right edge; with speed 0 it only parks the car there.
 async function enterCar(at = [0, -26], highway = false) {
   let car;
-  if (highway) ({ car } = await T('run', 'scratch-scrape', { modelId: 'aster_sedan', at: 'highway', speedKmh: 0, drift: 0, gap: 3.5, lengthM: 400 }));
-  else ({ cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] }));
+  if (highway) ({ car } = await T('run', 'scratch-scrape', { modelId: 'mote_hatch', at: 'highway', speedKmh: 0, drift: 0, gap: 3.5, lengthM: 400 }));
+  else ({ cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at }] }));
   await T('approachSeat', car, 'driver');
   await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');

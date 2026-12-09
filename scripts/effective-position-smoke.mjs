@@ -135,7 +135,7 @@ const near = (a, b, m) => a && b && flat(a, b) <= m;
 
 async function runTier(tier) {
   await start(tier);
-  let { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  let { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
   await delay(300);
@@ -247,7 +247,7 @@ async function runChase(tier) {
   await page.evaluate(() => window.__opencityTest.run('wanted-level', { stars: 2 }));
   const car = await page.evaluate(() => {
     const p = window.__opencityTest.plaza();
-    return window.__opencityTest.spawnCar([p[0] - 3, p[1], p[2] - 9], { modelId: 'aster_sedan', yaw: 0 });
+    return window.__opencityTest.spawnCar([p[0] - 3, p[1], p[2] - 9], { modelId: 'mote_hatch', yaw: 0 });
   });
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
@@ -279,7 +279,7 @@ async function runChase(tier) {
 /** A mission checkpoint (the courier's first stop) must trigger when the car drives through it, with the capsule still at the door. */
 async function runMission(tier) {
   await start(tier);
-  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.keyboard.press('o');
   await page.waitForSelector('.mission-phone[open]');
   await page.locator(`::-p-xpath(//dialog[contains(@class,'mission-phone')]//button[contains(.,'Pax Reed')])`).click();
@@ -313,7 +313,7 @@ async function runMission(tier) {
 /** The unanimated path (?carActions=off, also any car without anchors): no puppet, so the seat itself carries the position. */
 async function runNoAnimation(tier) {
   await start(tier, { carActions: false });
-  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
   const door = await sample(`${tier} no-animation at the door`);

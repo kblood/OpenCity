@@ -15,7 +15,7 @@ test('every parking model occupies deterministic clear parking spots beside lega
     assert.deepEqual(cars, parkedCars(city));
     assert.ok(new Set(cars.map(car => car.paint)).size > 1);
     assert.equal(new Set(cars.map(car => car.modelId)).size, PARKING_WEIGHTS.length);
-    assert.equal(cars[0].modelId, 'aster_sedan');
+    assert.equal(cars[0].modelId, 'mote_hatch');
     cars.forEach((car, index) => {
       const [x, y, z] = car.position;
       const sidewaysX = Math.abs(Math.cos(car.yaw));

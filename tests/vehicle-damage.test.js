@@ -31,7 +31,7 @@ test('driving checkpoints restore zone damage, latched smoke and a burning wreck
   } });
   const core = createVehicleSystem();
   const dynamics = createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal' });
-  const definitions = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+  const definitions = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
   const cars = definitions.map((modelId, i) => {
     const id = `parked-${i}`;
     core.add(id, { definition: vehicleModel(modelId).definition });
