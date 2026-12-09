@@ -506,6 +506,33 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       for (const id of ids) traffic.remove(id, 'scenario');
       return ids;
     },
+    /**
+     * Closes the road through `box` ([minX, minZ, maxX, maxZ]) as a road closure does: every lane and junction connector with a
+     * stretch inside it is closed (no car spawns on one, routes over it or turns into it; cars already routed through it re-route),
+     * and the cars on those edges or inside the box are removed, but none in `keep`. `reopen` takes the returned `closed` back.
+     */
+    closeArea(box, keep = []) {
+      const [x0, z0, x1, z1] = box;
+      // Liang-Barsky: does the segment a-b meet the box?
+      const meets = ({ a, b }) => {
+        let t0 = 0, t1 = 1;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dz, a.z - z0], [dz, z1 - a.z]]) {
+          if (p === 0) { if (q < 0) return false; continue; }
+          const r = q / p;
+          if (p < 0) { if (r > t1) return false; t0 = Math.max(t0, r); } else { if (r < t0) return false; t1 = Math.min(t1, r); }
+        }
+        return true;
+      };
+      const closed = [...traffic.network.byId.values()].filter(edge => edge.segments.some(meets))
+        .map(edge => edge.id).filter(id => traffic.network.setClosed(id));
+      const shut = new Set(closed);
+      const inside = ({ x, z }) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+      const removed = [...traffic.cars].filter(car => !keep.includes(car.id) && (shut.has(car.edge) || inside(car.pose))).map(car => car.id);
+      for (const id of removed) traffic.remove(id, 'scenario');
+      return { closed, removed };
+    },
+    reopen(ids = []) { for (const id of ids) traffic.network.setClosed(id, false); },
     // Force and inspect ambient incidents. `near` is [x, z], [x, y, z] or { x, z }.
     crime: {
       trigger(type, { seed, near, variant } = {}) {

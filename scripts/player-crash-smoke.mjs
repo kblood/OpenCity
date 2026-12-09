@@ -202,7 +202,10 @@ async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vi
   const yaw = Math.atan2(hx, hz);
   run.line = line;
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
-    cars: [{ modelId: targetModel, at: along(back + 22), yaw: yaw + targetYaw }, { modelId, at: along(back), yaw }], watch: along(back + 1, side - 5) });
+    cars: [{ modelId: targetModel, at: along(back + 22), yaw: yaw + targetYaw }, { modelId, at: along(back), yaw }], watch: along(back + 1, side - 5),
+    // A line that starts off the pavement crosses a street (legacy: the plaza's west street): its lanes close for the run, or passing
+    // traffic meets the player's car in the run-up (legacy parked-40 hit a traffic car 4 m from the start at 12 km/h).
+    closeRoads: !line.level });
   await takeCar(mine);
   const [tx, , tz] = (await car(target)).position;
   await frames(10);
@@ -375,7 +378,9 @@ async function wallCase(speedKmh, attempt = 0) {
   // Yard offsets [dx, dz] `ahead` metres along the line and `right` metres to its right.
   const along = (ahead, right = side) => [hx * ahead + hz * right, hz * ahead - hx * right];
   const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: along(-26), yaw: Math.atan2(hx, hz) }],
-    watch: along(-29, side - 5), clear: [along(line.wall)] });
+    watch: along(-29, side - 5), clear: [along(line.wall)],
+    // A 56 m run-up to a wall leaves the yard across a street (legacy: both lines crossed the plaza's east street and met traffic on it).
+    closeRoads: true });
   await takeCar(mine);
   await frames(10);
   await shot(`${name}-before`, run);

@@ -19,6 +19,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
   const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
   const fixtureIds = new Set();
   const trafficIds = new Set();
+  const closedLanes = [];
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
@@ -49,10 +50,13 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
   // The yard is shared with the city: the first kerb car parks by the spawn (legacy: on the plaza's own street, in the crash
   // smokes' run-up), refills and district cars park near it, and traffic passes. A fixture clears the box round the points it uses
   // (plus `margin` metres) before it places anything, so its cars meet only what it placed.
-  function clearYard(points, margin = 4) {
+  // With `closeRoads` the lanes through that box are closed to traffic as well, until the next scenario: a fixture whose drive crosses
+  // a street (the legacy plaza is 36 m across, so a 56 m run-up to a wall leaves it) would otherwise meet whatever traffic is passing.
+  function clearYard(points, margin = 4, { closeRoads = false } = {}) {
     const xs = points.map(point => point[0]), zs = points.map(point => point.at(-1));
     const box = [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
     const keep = [...fixtureIds, ...trafficIds];
+    if (closeRoads) closedLanes.push(...lifeTest.closeArea(box, keep).closed);
     const cars = hooks.vehicles.clearArea(box, keep);
     const traffic = lifeTest.removeNear((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.hypot(box[2] - box[0], box[3] - box[1]) / 2, keep);
     return [...cars, ...traffic];
@@ -87,6 +91,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
     if (combat.dead) throw new Error('Wait for the hospital respawn before setting up another scenario');
     vehicles.respawn(city.spawns.player);
     for (const id of trafficIds) lifeTest.remove(id);
+    lifeTest.reopen(closedLanes.splice(0));
     for (const id of [...fixtureIds, ...trafficIds]) hooks.vehicles.remove(id);
     fixtureIds.clear();
     trafficIds.clear();
@@ -223,9 +228,10 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
       return { car, wall: { center, size }, face, start, speedKmh, drift };
     },
     // `clear`: more [dx, dz] points the yard must be clear to (where a car will be driven), beside the cars and the player's spot.
-    'vehicle-crash'({ cars, watch = [-9, -9], tuning, clear = [] }) {
+    // `closeRoads`: close the lanes through that box to traffic until the next scenario (a drive that crosses a street).
+    'vehicle-crash'({ cars, watch = [-9, -9], tuning, clear = [], closeRoads = false }) {
       if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
-      const cleared = clearYard([...cars.map(({ at: [dx, dz] }) => at(dx, dz)), at(...watch), ...clear.map(([dx, dz]) => at(dx, dz))]);
+      const cleared = clearYard([...cars.map(({ at: [dx, dz] }) => at(dx, dz)), at(...watch), ...clear.map(([dx, dz]) => at(dx, dz))], 4, { closeRoads });
       const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
       player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
       return { cars: ids, origin: at(), cleared };
