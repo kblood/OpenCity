@@ -1,6 +1,6 @@
 import { createMissionRunner } from '../missions/runner.js';
 import { stopped, upY } from '../vehicles/interaction.js';
-import { SERVICES, SITE_CLEARANCE, flatDistance, pointOf, serviceForVehicle } from './config.js';
+import { SERVICES, SITE_CLEARANCE, depotAt, flatDistance, pointOf, serviceForVehicle } from './config.js';
 import { createResponseVisuals } from './visuals.js';
 
 const names = { ambulance: 'Paramedic', fire: 'Firefighter' };
@@ -133,7 +133,7 @@ export function createEmergencyJobs({ sites, scene, vehicles, combat, life, host
 
   function station() {
     if (vehicles.driving) return null;
-    return Object.keys(SERVICES).find(kind => flatDistance(sites[kind].position, vehicles.target) < 3.2);
+    return depotAt(sites, vehicles.target);
   }
 
   return {

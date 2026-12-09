@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateCity } from '../src/game/city/generate.js';
 import { generateRealCity } from '../src/game/city/real-city.js';
-import { SERVICES, SITE_CLEARANCE, emergencySites, emergencySiteExclusions } from '../src/game/emergency/config.js';
+import { SERVICES, SITE_CLEARANCE, depotAt, emergencySites, emergencySiteExclusions } from '../src/game/emergency/config.js';
 import { kerbSlots } from '../src/game/parking/city-slots.js';
 
 // A depot issues its vehicle only when no car stands within SITE_CLEARANCE of its bay (vehicles.issueServiceVehicle), and a call
@@ -22,6 +22,16 @@ for (const [world, make] of [['legacy', () => generateCity({ expanded: true })],
       const near = slots.filter(slot => Math.hypot(slot.position[0] - x, slot.position[2] - z) < SITE_CLEARANCE);
       assert.deepEqual(near.map(slot => slot.id), [], `${name} at ${x}, ${z}`);
     }
+  });
+}
+
+// The real rescue depot's ambulance and fire doors are 3 m apart, inside the 3.2 m reach: J at the fire door used to request the
+// ambulance (the first service listed), so no fire engine could ever be had there (c3 firefighter --world=real).
+for (const [world, make] of [['legacy', () => generateCity({ expanded: true })], ['real', () => generateRealCity()]]) {
+  test(`${world}: J at each depot door requests that depot's vehicle`, () => {
+    const sites = emergencySites(make());
+    for (const kind of Object.keys(SERVICES)) assert.equal(depotAt(sites, sites[kind].position), kind);
+    assert.equal(depotAt(sites, { x: sites.fire.position.x + 40, z: sites.fire.position.z + 40 }), undefined);
   });
 }
 

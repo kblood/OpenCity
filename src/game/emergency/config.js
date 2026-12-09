@@ -13,6 +13,18 @@ export const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 // No other car may stand this close (centre to centre) to a depot's service bay when it issues its vehicle, nor to a call site
 // when a call opens there.
 export const SITE_CLEARANCE = 5;
+// How close to a depot's door the player must stand for J to request its vehicle.
+export const DEPOT_REACH = 3.2;
+
+/** The depot whose door `point` stands at: the nearest within DEPOT_REACH (the real rescue depot's two doors are only 3 m apart). */
+export function depotAt(sites, point) {
+  let best, bestDistance = DEPOT_REACH;
+  for (const kind of Object.keys(SERVICES)) {
+    const distance = flatDistance(sites[kind].position, point);
+    if (distance < bestDistance) { best = kind; bestDistance = distance; }
+  }
+  return best;
+}
 
 /** The real city's sites: the rescue depot's door and the road in front of it, and calls spread over the downtown and mid-rise streets. */
 function realEmergencySites(city) {
