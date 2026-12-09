@@ -161,15 +161,14 @@ async function conversation() {
 async function follow() {
   await ensureLock('follow');
   // Find a walker and follow them with real keys (W), turning the view toward a point behind them.
-  // SMOKE-FIX: from the spawn's pavement. Walkers keep to the sidewalk walk graph, which in the real world passes no nearer
-  // than 31 m to the plaza-centre stage, so no walker came within 40 m of the plaza ("follow: found a walker"). The legacy
-  // spawn is a sidewalk 17 m from the plaza block; the crowd is seeded round it in both worlds.
-  const spawn = await ev(() => window.__opencityTest.anchor('spawn'));
-  await teleport(spawn.position, spawn.yaw);
-  await sleep(1500);
+  // SMOKE-FIX: the nearest drawn walker, not only one within 40 m (the player is then put 5 m behind them, wherever they are).
+  // Walkers keep to the sidewalk walk graph, which in the real world passes no nearer than 31 m to the plaza-centre stage, so
+  // no walker was within 40 m there ("follow: found a walker"). In the legacy world the walks pass 17 m from the plaza and
+  // the nearest walker is the one picked before. (Starting from the spawn pavement instead made the real crowd, which had
+  // drifted to the plaza with the player, too far, and changed the legacy walker.)
   let target = null;
   for (let attempt = 0; attempt < 12 && !target; attempt++) {
-    target = (await people(40)).find(a => !a.police && a.mode === 'wander' && a.speed > 0.6 && a.d > 4);
+    target = (await people(150)).find(a => !a.police && a.mode === 'wander' && a.speed > 0.6 && a.d > 4);
     if (!target) await sleep(500);
   }
   if (!target) { check(false, 'follow: found a walker'); return; }
@@ -286,6 +285,7 @@ async function carYell() {
   // nobody there.
   const [bystander] = await ev(spots => window.__opencityTest.meleeTargets(spots), [[door[0], door[1] - 0.9, door[2]]]);
   await sleep(600);
+  const shots = [];
   for (const [code, name] of [['Digit4', 'greet'], ['Digit6', 'insult'], ['Digit6', 'insult2'], ['Digit5', 'compliment']]) {
     await key(code);
     await sleep(1300);
