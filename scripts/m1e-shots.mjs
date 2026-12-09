@@ -208,9 +208,12 @@ async function session(tier, side) {
   // Drive at the parked car's tail with W and A/D, aiming the nose at it; a chase shot on the way at speed.
   const goal = await car(target);
   const t0 = Date.now();
-  let impact = null, peak = 0, chased = false;
+  let impact = null, peak = 0, chased = false, cleared = 0;
   await page.evaluate(() => { window.__crash.length = 0; });
   while (Date.now() - t0 < 20_000) {
+    // Ambient traffic crossing the junction by the parked car hit it or blocked the run (HIGH legacy, both sides, twice in a
+    // row with the fixed seed), so the drive keeps the road round the parked car clear. The stills keep their traffic.
+    if (Date.now() - cleared > 400) { cleared = Date.now(); await T('clearTraffic', goal.position[0], goal.position[2], 28); }
     const state = await car(mine);
     const kmh = speedOf(state) * 3.6;
     peak = Math.max(peak, kmh);
