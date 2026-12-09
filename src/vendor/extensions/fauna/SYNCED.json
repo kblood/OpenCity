@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/fauna",
+  "gameSystemsCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "extensionCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "files": {
+    "core.js": "7982a1eed1e5ba7da768653b967125d0573b72ce3e8ad0d2462dd27a63e42c0e",
+    "flock.js": "20a0b663808540eca9d07cedee574ffa13fc44d000b4022d06042623c01ec66c",
+    "index.js": "f1a495ee60937a6240466ca53004b2d717081e61ee7083d1b5a7f922b64c88e7",
+    "population.js": "490db58161d65a768e1f717724300ee214a3a4dc20f2b352d38e7d93866dabee",
+    "rng.js": "5fd50ed77db6d5e18905236de67e0165ff4db71efc09eb3c0dc3b2760e2dd39f",
+    "species.js": "ec5e62ba4bc60b4caa98e78449628d060c4a3afc217f010f9eb657b76e0d82fb",
+    "temperament.js": "077f93ff1e99176de982b5058d491e68f516ee6734f4de7c08380afc5a29a6cc",
+    "zones.js": "775421f43adb11f31fa1ff0ad86ac7cba79b69eadf615431953911980e31d29f"
+  }
+}
