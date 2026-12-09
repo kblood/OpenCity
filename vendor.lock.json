@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f"
+      "commit": "1443124c7ceed4da86885a02489abacaf19c018a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -152,7 +152,7 @@
       }
     },
     "vehicle": {
-      "commit": "630e0a54af43811e9b5ec1e5d58ff1064cad0a4e",
+      "commit": "dc9367fa12f80f8da66dd9c19e11a67758a51614",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
@@ -637,6 +637,16 @@
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
     },
+    "sky": {
+      "commit": "1443124c7ceed4da86885a02489abacaf19c018a",
+      "files": {
+        "README.md": "f2f27d4cfa25066b72a9e9acab81364a148d2a326cc5891a00dea33047a11f69",
+        "core.js": "66e1ac628c0d59d112856f33d8cc8fd127b629358b00eb9b6b07d396fd66afd2",
+        "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
+        "three-dome.js": "cf970b2a664f4b8d8dc29bae90be30f1b3b99e1fb9810b2d81511ee8daf8c8fd",
+        "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
+      }
+    },
     "stream-jobs": {
       "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
       "files": {
@@ -647,7 +657,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+      "commit": "2ce39dfb17fdaa60d8840387d624454f4fa7259b",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -665,7 +675,7 @@
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+      "commit": "2ce39dfb17fdaa60d8840387d624454f4fa7259b",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
