@@ -529,6 +529,33 @@ async function smoke() {
   });
   const resourceBaseline = (await state()).memory;
   const baselineGroups = await inventory();
+  // Which scene objects hold a geometry or material the baseline did not (by uuid), and how many distinct ones the scene holds: a
+  // count that grows while every group's own count stays the same is a shared resource cloned per group, or one left undisposed.
+  const census = () => page.evaluate(() => {
+    const { scene } = window.__opencity;
+    const base = window.__leakBaseline ??= null;
+    const geometries = new Set(), materials = new Set(), fresh = {};
+    const path = object => { const names = []; for (let at = object; at && at !== scene; at = at.parent) names.push(at.name || at.type); return names.reverse().slice(0, 3).join('/'); };
+    scene.traverse(object => {
+      if (object.geometry) geometries.add(object.geometry.uuid);
+      const own = [object.material].flat().filter(Boolean);
+      for (const material of own) materials.add(material.uuid);
+      if (!base) return;
+      const newGeometry = object.geometry && !base.geometries.has(object.geometry.uuid);
+      const newMaterials = own.filter(material => !base.materials.has(material.uuid));
+      if (!newGeometry && !newMaterials.length) return;
+      const key = `${path(object)} ${newGeometry ? 'geometry ' : ''}${newMaterials.map(material => `${material.type}:${material.name}`).join(',')}`;
+      fresh[key] = (fresh[key] ?? 0) + 1;
+    });
+    if (!base) window.__leakBaseline = { geometries, materials };
+    // the people holding a rig: one that walked into rig range since the baseline holds one by right
+    const [px, , pz] = window.__opencity.player.getPose().position;
+    const rigs = window.__opencity.combat.getState().pedestrians.actors.filter(actor => actor.rig).map(actor => [actor.id,
+      +Math.hypot(actor.position[0] - px, actor.position[2] - pz).toFixed(1), actor.mode, actor.reaction, +actor.impostor.toFixed(2), actor.visible]);
+    return { geometries: geometries.size, materials: materials.size, rigs,
+      fresh: Object.fromEntries(Object.entries(fresh).sort((a, b) => b[1] - a[1]).slice(0, 25)) };
+  });
+  const baselineCensus = await census();
   const cycles = [];
   for (let index = 0; index < 24; index++) {
     const previous = await state();
@@ -555,9 +582,11 @@ async function smoke() {
   const grown = Object.fromEntries(Object.keys({ ...baselineGroups, ...groups })
     .filter(name => JSON.stringify(baselineGroups[name]) !== JSON.stringify(groups[name]))
     .map(name => [name, { before: baselineGroups[name] ?? null, after: groups[name] ?? null }]));
-  report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown };
+  const afterCensus = await census();
+  report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus } };
   assert.deepEqual(repeatedResources, resourceBaseline,
-    `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}`);
+    `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
+    `distinct in the scene before ${JSON.stringify({ geometries: baselineCensus.geometries, materials: baselineCensus.materials })}, after ${JSON.stringify(afterCensus)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
 
   report.frameTimesByTier = {};
