@@ -55,8 +55,11 @@ export function realStreetProps(city) {
       if (k % 3 === 0) push('hydrant', x, z, alongX ? 0 : Math.PI / 2 * -1 + Math.PI);
       else push('bin', x, z, alongX ? 0 : -Math.PI / 2);
     }
+    // A bench stands at the back of the sidewalk (its backrest 0.15 m inside the right-of-way edge), facing the road, as on the legacy
+    // blocks. At kerb + 1.6 m it stood on the downtown walk line (the 3.7 m sidewalk's centre, kerb + 1.85 m) and walkers stalled
+    // against it (pedestrian-smoke ?world=real: stallEvents 4 at one bench).
     if (link.class === 'downtown') {
-      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(kerb + 1.6)); push('bench', x, z, alongX ? 0 : -Math.PI / 2); }
+      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(info.row / 2 - 0.45)); push('bench', x, z, alongX ? 0 : -Math.PI / 2); }
     }
     void facing;
   }

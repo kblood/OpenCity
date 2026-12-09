@@ -37,3 +37,16 @@ test('legacy plaza: no solid structure (ATM booths, the plaza row) stands on a s
     assert.ok(Math.abs(x - plaza.x) < (city.grid.pitch - city.grid.roadWidth) / 2 && Math.abs(z - plaza.z) < (city.grid.pitch - city.grid.roadWidth) / 2);
   }
 });
+
+// SMOKE-FIX: on the real streets a downtown bench stood at kerb + 1.6 m, 0.25 m from the walk line (the 3.7 m sidewalk's centre),
+// and walkers stalled against it (pedestrian-smoke ?world=real: stallEvents 4 at one bench). Every street prop keeps a metre clear.
+test('real city: no street prop (lamp, hydrant, bin, bench) stands within 1 m of a sidewalk walk line', async () => {
+  const { generateRealCity } = await import('../src/game/city/real-city.js');
+  const { realStreetProps } = await import('../src/game/city/real-props.js');
+  const city = generateRealCity();
+  const graph = createSidewalkGraph(city.laneGraph, city.grid, city.parkPaths);
+  const { props } = realStreetProps(city);
+  assert.ok(props.some(prop => prop.kind === 'bench'), 'the real city has benches to check');
+  const close = props.map(prop => ({ id: prop.id, gap: +graph.nearest({ x: prop.x, z: prop.z }).gap.toFixed(2) })).filter(({ gap }) => gap < 1);
+  assert.deepEqual(close, []);
+});
