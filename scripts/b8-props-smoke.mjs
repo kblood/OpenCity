@@ -15,6 +15,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -36,6 +37,7 @@ const LEVEL = { lamp: 0, bollard: 0, hydrant: 1, bin: 1, bench: 2, fence: 2 };
 const RANK = { minimal: 0, low: 1, medium: 2, high: 3 };
 const report = { renderer: hardware ? 'hardware' : 'swiftshader', backend: backend || 'jolt', speedKmh: targetKmh, tiers: [], errors: [] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+const seconds = since => ((Date.now() - since) / 1000).toFixed(1);
 let server, browser, page, unlock = () => {};
 
 const wait = (predicate, ...args) => page.waitForFunction(predicate, { polling: 80, timeout: 40_000 }, ...args)
@@ -133,6 +135,10 @@ async function driveInto(id, prop, { limitS = 12, stopOnSmash = true } = {}) {
 }
 
 async function bootTier(tier) {
+  // SMOKE-FIX: one page per tier (freshPage): reloading the game in one tab keeps the earlier documents (and their wasm) alive.
+  page = await freshPage(browser, page);
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   const url = new URL('?test=1&debug=1&ambient=off&world=' + WORLD, server.resolvedUrls.local[0]);
   url.searchParams.set('quality', tier);
   if (backend) url.searchParams.set('physics', backend);
@@ -374,19 +380,18 @@ try {
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   for (const tier of tiers) {
     shots = { tier, dir: tier, files: [], cases: [] };
     report.tiers.push(shots);
     await mkdir(resolve(out, tier), { recursive: true });
+    const bootStarted = Date.now();
     Object.assign(shots, await bootTier(tier));
-    console.log(`booted ${tier} -> ${shots.quality} (${shots.backend})`);
+    console.log(`booted ${tier} -> ${shots.quality} (${shots.backend}) in ${seconds(bootStarted)} s`);
     await page.evaluate(() => { window.__opencityTest.setEnvironment({ hour: 12, weather: 'clear' }); });
     for (const kind of kinds) {
       await page.waitForFunction(() => !window.__opencityTest.player().dead, { polling: 250, timeout: 90_000 }).catch(() => {});
-      try { await driveCase(tier, kind); }
+      const caseStarted = Date.now();
+      try { const run = await driveCase(tier, kind); console.log(`${tier} ${kind}: ${seconds(caseStarted)} s, ${run.retries ?? 0} retries`); }
       catch (error) {
         console.log(`FAIL ${tier} ${kind}: ${error.message}`);
         shots.cases.push({ kind, tier, failure: error.message });
@@ -396,7 +401,8 @@ try {
         await T('clearLookAt').catch(() => {});
       }
     }
-    try { await walkCase(tier); await idleCase(tier); }
+    const walkStarted = Date.now();
+    try { await walkCase(tier); await idleCase(tier); console.log(`${tier} walk+idle: ${seconds(walkStarted)} s`); }
     catch (error) {
       console.log(`FAIL ${tier} walk/idle: ${error.message}`);
       shots.cases.push({ kind: 'walk-idle', tier, failure: error.message });

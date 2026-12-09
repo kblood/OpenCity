@@ -15,6 +15,7 @@ import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -48,19 +49,28 @@ const state = () => page.evaluate(() => {
 });
 
 async function check(name, run) {
-  try { report.checks[name] = (await run()) ?? true; console.log('PASS ' + name); }
+  const started = Date.now(), took = () => `(${((Date.now() - started) / 1000).toFixed(1)} s)`;
+  try { report.checks[name] = (await run()) ?? true; console.log('PASS ' + name, took()); }
   catch (error) {
-    report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message);
+    report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message, took());
     report.diag = { ...report.diag, [name]: await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule'); return d; }).catch(() => null) };
   }
 }
 
 async function boot(quality, query = '') {
+  const bootStarted = Date.now();
+  // SMOKE-FIX: one page per tier (freshPage): reloading the game in one tab keeps the earlier documents alive, and the real city's
+  // fourth load in a tab never finished booting (the run then waited out the matrix limit).
+  page = await freshPage(browser, page);
+  page.on('pageerror', error => report.errors.push(error.message));
+  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
+  page.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=${hour}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
+  console.log(quality, 'booted in', ((Date.now() - bootStarted) / 1000).toFixed(1), 's');
 }
 
 async function bus(tier) {
@@ -279,10 +289,6 @@ try {
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
-  page.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
   for (const tier of tiers) {
     if (mode === 'bus' || mode === 'trouble') await bus(tier);
     else if (mode === 'metro') await metro(tier);

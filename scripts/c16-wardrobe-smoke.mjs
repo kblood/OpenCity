@@ -13,6 +13,7 @@ import { preview } from 'vite';
 import { economyLocations } from '../src/game/economy/locations.js';
 import { missionPlaces } from '../src/game/missions/places.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
@@ -39,10 +40,14 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
   const logError = text => (otherLane(text) ? report.otherLanes : report.errors).push(text);
-  page.on('pageerror', error => logError(error.message));
-  page.on('console', message => { if (message.type() === 'error') logError(message.text()); });
+  // SMOKE-FIX: one page per tier (freshPage). Loading the game again in the same tab keeps the earlier documents alive; the real
+  // city's fifth load in one tab (four tiers and the save reload) never finished booting. The context, so the saves, carries over.
+  const openPage = async () => {
+    page = await freshPage(browser, page);
+    page.on('pageerror', error => logError(error.message));
+    page.on('console', message => { if (message.type() === 'error') logError(message.text()); });
+  };
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 20_000, polling: 50 }, ...args);
   const ready = () => page.waitForFunction(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2,
     { timeout: 90_000, polling: 100 });
@@ -146,6 +151,7 @@ try {
 
   for (const tier of tiers) {
     const row = { tier };
+    await openPage();
     await page.goto(new URL(`?debug=1&test=1&quality=${tier}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
     await ready();
     assert.equal(await page.$eval('#quality', node => node.textContent), tier);

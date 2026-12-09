@@ -239,7 +239,10 @@ try {
   await money('grantCash', 120);
   await prompt('Repair or respray');
   await shopTitle('Slant Motor Works');
-  await money('wanted', 1, { x: respray[0] + 29, y: respray[1], z: respray[2] });
+  // The crime is reported between the respray's shrunken search circle (40 % of the escape range) and the full one, so the respray is
+  // what lets the star go. SMOKE-FIX: the escape range scales with city.policeScale (2.2 in the real world: 123 m, 49 m after a
+  // respray); the fixed 29 m was the legacy scale (56 m, 22 m), so in the real world the player never left the search.
+  await money('wanted', 1, { x: respray[0] + 29 * (city.policeScale ?? 1), y: respray[1], z: respray[2] });
   assert.equal((await fixture('wanted')).stars, 1);
   await click('#81475e');
   await status('Paid $120');

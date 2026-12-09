@@ -130,7 +130,9 @@ async function boot(quality, query = '') {
 
 /** Pigeons on the plaza, a sprint at the north flock (real Shift+W), then they land again. */
 async function sprintAtPigeons(tier) {
-  await teleport([PLAZA[0] - 22, GROUND, PLAZA[2] - 4], Math.PI / 2);
+  // Face away from the plaza while the flocks are planned: a flock never pops in where the camera sees it (birds.js), and in the real
+  // world the spawn is 230 m off, so the plaza flocks are first planned here (in legacy they already stand from the boot).
+  await teleport([PLAZA[0] - 22, GROUND, PLAZA[2] - 4], -Math.PI / 2);
   await wait(() => {
     const b = window.__opencityTest.animals.birds();
     const north = b?.flocks.find(f => f.key.startsWith('pigeon:plaza:') && f.key.endsWith(':n'));
