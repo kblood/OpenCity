@@ -9,6 +9,7 @@ import { CAR_LOD, PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, RE
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
+import { createCarMaterials } from './car-materials.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
@@ -80,8 +81,11 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, renderer, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy,
-  timeWeather, activities, onReplayDamage, compile }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
+  timeWeather, activities, onReplayDamage, compile, quality: startQuality }) {
+  // M1-E paint, wear, grime, glass and crash marks (car-materials.js); without a renderer (tests) the cars keep the plain materials.
+  const carMaterials = renderer ? createCarMaterials({ scene, renderer, quality: startQuality, invalidate }) : null;
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile,
+    materialHooks: carMaterials?.hooks });
   // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
   // Street-parked cars are keyed by their slot, so a slot drawn before its car exists hands over without a pop.
   // Bakes are held until start-up has drawn its first frames (releaseBakes); until a model is baked its cars keep their mesh.
@@ -1084,6 +1088,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       },
       setPart: setPanel,
       damageDebris: () => models.debrisCount,
+      materials: () => carMaterials ? { ...carMaterials.materials.stats, quality: carMaterials.materials.quality, busy: carMaterials.materials.busy } : null,
       partCentres(id, names) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.partCentres(names); },
       dentField(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.dentField(); },
       setControls(id, controls) { core.setControls(id, controls); },
@@ -1989,6 +1994,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     refresh,
     updateLOD(observer, quality, now) {
       carEntry.setTier(quality);
+      carMaterials?.setQuality(quality);
       sceneQuality = quality;
       if (now !== undefined) parkClock = now;
       lodClock = performance.now() / 1000;
@@ -2066,6 +2072,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       // Crash dents run a few milliseconds per frame; keep drawing until the backlog is clear.
       models.pumpDamage();
       if (models.dentsPending) invalidate();
+      carMaterials?.frame();
       // Impostor cross-fades run on the frame clock.
       if (impostors?.update(performance.now() / 1000)) invalidate();
       for (const car of cars) {

@@ -776,6 +776,7 @@ async function start() {
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, renderer, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
+      quality: QUALITY_NAMES[level],
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },

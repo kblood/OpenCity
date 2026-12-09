@@ -45,7 +45,7 @@ const GAMESYSTEMS_REPO = 'https://github.com/kblood/GameSystems.git';
 const CHARACTER_CREATOR_REPO = 'https://github.com/kblood/CharacterCreator.git';
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'vehicle-render', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
+  'vehicle-render', 'vehicle-materials', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
   'weapons', 'gunshot-audio', 'onboarding', 'parking', 'transit', 'fauna', 'fauna-view', 'buildings', 'garages', 'water', 'facades', 'lod',
   'impostors', 'far-field'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
