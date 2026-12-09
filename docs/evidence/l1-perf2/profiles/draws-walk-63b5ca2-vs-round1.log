@@ -1,0 +1,661 @@
+[lock] held, running: node scripts/l1-perf-probe.mjs --view walk --draws --graphcost --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-base --label base && node scripts/l1-perf-probe.mjs --view walk --draws --graphcost --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-after-probe --label after && node scripts/l1-perf-probe.mjs --view walk --draws --graphcost --port 5841 --tier LOW --dist test-results/l1p2/dist-base --label base && node scripts/l1-perf-probe.mjs --view walk --draws --graphcost --port 5841 --tier LOW --dist test-results/l1p2/dist-after-probe --label after
+[lock] CPU governor: job tree capped at 50 % of 16 logical cores; node Idle, Chrome Idle
+(node:25096) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+MATRIX UPDATES PER FRAME
+  1502  Scene dirty
+   647  Transit dirty
+   502  pedestrian-# dirty
+   289  Businesses dirty
+   104  WaterVisuals dirty
+    95  Vehicle batches dirty
+    81  City activities dirty
+    80  City dirty
+    70  On-foot player dirty
+    41  Selected weapon dirty
+    39  B# buildings dirty
+    23  Group dirty
+    13  Street props dirty
+    11  City economy dirty
+     8  Object#D dirty
+     6  Mesh dirty
+     6  fauna-view dirty
+     5  SpotLight dirty
+     4  Weather precipitation dirty
+     4  Thrown grenade dirty
+     3  Ammo pickup dirty
+     3  PerspectiveCamera auto
+     2  DirectionalLight dirty
+     2  Line dirty
+     2  fire-fx:light# dirty
+     2  Water bed bay dirty
+     1  PerspectiveCamera dirty
+     1  HemisphereLight dirty
+     1  AmbientLight dirty
+     1  Vehicle headlight pools dirty
+VISIBLE NODES
+  1496 visible    0 skinned  Scene
+   267 visible    0 skinned  Transit
+   102 visible    0 skinned  WaterVisuals
+    78 visible    0 skinned  Vehicle batches
+    70 visible   13 skinned  On-foot player
+    54 visible    0 skinned  City
+    37 visible    0 skinned  Businesses
+    27 visible    0 skinned  B# buildings
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    13 visible    0 skinned  pedestrian-#
+    12 visible    0 skinned  Street props
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  SpotLight
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     2 visible    0 skinned  fauna-view
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+     1 visible    0 skinned  fire-fx:flames
+     1 visible    0 skinned  fire-fx:particles
+per frame: main 225, shadow 0
+ROOTS
+   78.0  main | Vehicle batches
+   28.0  main | Businesses
+   21.0  main | City
+   13.0  main | On-foot player
+   13.0  main | Group
+   12.0  main | Transit
+    9.0  main | B# buildings
+    9.0  main | City activities
+    8.0  main | Scene
+    6.0  main | City economy
+    5.0  main | Street props
+    4.0  main | Mesh
+    2.0  main | Water bed bay
+    1.0  main | parked-far-aster_sedan
+    1.0  main | parked-far-halden_suv
+    1.0  main | parked-far-vireo_coupe
+    1.0  main | parked-far-mote_hatch
+    1.0  main | Pedestrian silhouettes
+    1.0  main | Traffic signal housings
+    1.0  main | Traffic signal poles
+    1.0  main | Traffic signal faces
+    1.0  main | Distant driver heads
+    1.0  main | Distant driver bodies
+    1.0  main | Police light bars
+    1.0  main | Distant driver hair
+    1.0  main | fauna-view
+    1.0  main | fire-fx:scorches
+    1.0  main | WaterVisuals
+    1.0  main | fire-fx:flames
+    1.0  main | fire-fx:particles
+TRIANGLES
+    458 k  main | Vehicle batches
+     72 k  main | Street props
+     36 k  main | On-foot player
+     21 k  main | City
+     18 k  main | Water bed bay
+     11 k  main | Businesses
+     11 k  main | Scene
+     10 k  main | Pedestrian silhouettes
+      2 k  main | parked-far-aster_sedan
+      2 k  main | Group
+      2 k  main | parked-far-halden_suv
+      1 k  main | B# buildings
+      1 k  main | fauna-view
+      1 k  main | parked-far-vireo_coupe
+      1 k  main | parked-far-mote_hatch
+      1 k  main | Mesh
+      0 k  main | City economy
+      0 k  main | City activities
+      0 k  main | Traffic signal housings
+      0 k  main | Traffic signal poles
+OBJECTS
+   11.0  main | Transit | Mesh | MeshStandardMaterial
+    9.0  main | Vehicle batches | [inst] Vehicle batches | Cavity_Black
+    7.0  main | City | [inst] Building masses and sidewalks | MeshStandardMaterial
+    7.0  main | City activities | Mesh | MeshBasicMaterial
+    6.0  main | Group | Mesh | MeshBasicMaterial
+    5.0  main | Businesses | Mesh | MeshBasicMaterial
+    5.0  main | City | [inst] Road markings | MeshStandardMaterial
+    4.0  main | Vehicle batches | [inst] Vehicle batches | Paint_DeepPetrol_MetallicClearcoat
+    3.0  main | City economy | Sign faces | MeshBasicMaterial
+    3.0  main | Businesses | Decor liquor-# L# solid | MeshStandardMaterial
+    3.0  main | Businesses | Decor pawn-# L# solid | MeshStandardMaterial
+    3.0  main | Businesses | Decor bank-# L# solid | MeshStandardMaterial
+    3.0  main | Group | Mesh | MeshStandardMaterial
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Metal_BrakeRotor
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Rubber_Tire
+    3.0  main | Mesh | Mesh | MeshBasicMaterial
+    3.0  main | Scene | Vehicle glass | Glass_Laminated_Smoke
+    3.0  main | Businesses | Decor pawn-# L# glass | MeshStandardMaterial
+    2.0  main | Water bed bay | Water bed bay | Water bed (sea)
+    2.0  main | Businesses | Decor liquor-# L# glow | MeshBasicMaterial
+    2.0  main | Businesses | Decor pawn-# L# glow | MeshBasicMaterial
+    2.0  main | Businesses | Decor bank-# L# glow | MeshBasicMaterial
+    2.0  main | City activities | Mesh | MeshStandardMaterial
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Carpet_Anthracite
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Display_Cyan
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Display_Glass
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Leather_Charcoal
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Leather_Saddle
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lettering_Silver
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_White
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Red
+    2.0  main | Vehicle batches | [inst] Vehicle batches | BrakeCaliper_OxideRed
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Metal_BrushedAluminum
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Metal_MachinedRim
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Trim_SatinGraphite
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Trim_GlossBlack
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Paint
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Indicator
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Indicator
+    2.0  main | Businesses | Decor bank-# L# glass | MeshStandardMaterial
+    2.0  main | Businesses | Decor liquor-# L# glass | MeshStandardMaterial
+    1.0  main | City | [inst] Ground | MeshStandardMaterial
+    1.0  main | City | [inst] Canopies | MeshStandardMaterial
+    1.0  main | City | [inst] Asphalt | MeshStandardMaterial
+    1.0  main | City | [inst] The Cinder Twins | MeshStandardMaterial
+    1.0  main | City | [inst] Ledger Needle | MeshStandardMaterial
+    1.0  main | City | [inst] Brindle Hoist | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight housings all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight poles all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight bulbs all | MeshStandardMaterial
+errors []
+MATRIX UPDATES PER FRAME
+  2152  cache visited
+    83  cache composed
+   648  cache multiplied
+     3  cache held
+   634  Scene auto
+   293  Scene dirty
+   245  Transit dirty
+   159  Businesses auto
+    81  City activities auto
+    68  On-foot player dirty
+    41  Selected weapon auto
+    31  Transit auto
+    24  CharacterModel dirty
+    23  Group auto
+    13  pedestrian-# auto
+     9  B# buildings auto
+     8  Object#D auto
+     8  City economy auto
+     6  Mesh auto
+     6  fauna-view auto
+     5  SpotLight auto
+     5  WaterVisuals auto
+     4  Weather precipitation auto
+     4  Thrown grenade auto
+     3  Ammo pickup auto
+     3  CharacterModel auto
+     3  OrthographicCamera auto
+     2  PerspectiveCamera dirty
+     2  DirectionalLight auto
+     2  City auto
+     2  Line auto
+     2  On-foot player auto
+     2  fire-fx:light# auto
+     2  Street props auto
+VISIBLE NODES
+   833 visible    0 skinned  Scene
+   267 visible    0 skinned  Transit
+   104 visible    0 skinned  Vehicle batches
+   102 visible    0 skinned  WaterVisuals
+    70 visible   13 skinned  On-foot player
+    54 visible    0 skinned  City
+    37 visible    0 skinned  Businesses
+    28 visible    0 skinned  B# buildings
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    13 visible    0 skinned  pedestrian-#
+    12 visible    0 skinned  Street props
+    12 visible    0 skinned  Far field
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  SpotLight
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     2 visible    0 skinned  fauna-view
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+     1 visible    0 skinned  fire-fx:flames
+per frame: main 308, shadow 0
+ROOTS
+  104.0  main | Vehicle batches
+   44.0  main | Transit
+   27.0  main | Businesses
+   21.0  main | City
+   18.0  main | WaterVisuals
+   15.0  main | Group
+   13.0  main | On-foot player
+   11.0  main | B# buildings
+   10.0  main | Far field
+    6.0  main | City economy
+    6.0  main | City activities
+    5.0  main | Street props
+    4.0  main | Mesh
+    3.0  main | Scene
+    2.0  main | Water bed bay
+    1.0  main | Water bed canal
+    1.0  main | Water bed pond
+    1.0  main | Water bed lido
+    1.0  main | Water bed fen
+    1.0  main | Traffic signal housings
+    1.0  main | Traffic signal poles
+    1.0  main | Traffic signal faces
+    1.0  main | Police light bars
+    1.0  main | fauna-view
+    1.0  main | Far people
+    1.0  main | Seated people
+    1.0  main | Far cars tolvan_box
+    1.0  main | Far cars aster_sedan
+    1.0  main | Far cars halden_suv
+    1.0  main | Far cars mote_hatch
+TRIANGLES
+   1839 k  main | Vehicle batches
+    147 k  main | Far field
+     72 k  main | Street props
+     36 k  main | On-foot player
+     25 k  main | City
+     18 k  main | Water bed bay
+     11 k  main | Businesses
+      9 k  main | Scene
+      5 k  main | WaterVisuals
+      3 k  main | Water bed pond
+      2 k  main | Group
+      2 k  main | B# buildings
+      1 k  main | fauna-view
+      1 k  main | Transit
+      1 k  main | Mesh
+      1 k  main | Water bed fen
+      1 k  main | Traffic signal housings
+      1 k  main | Traffic signal poles
+      1 k  main | Traffic signal faces
+      0 k  main | City economy
+OBJECTS
+   39.0  main | Transit | Mesh | MeshStandardMaterial
+   13.0  main | WaterVisuals | Water:bay | Water(sea)
+   12.0  main | Vehicle batches | [inst] Vehicle batches | Cavity_Black
+    8.0  main | Group | Mesh | MeshBasicMaterial
+    7.0  main | City | [inst] Building masses and sidewalks | MeshStandardMaterial
+    5.0  main | City | [inst] Road markings | MeshStandardMaterial
+    5.0  main | City activities | Mesh | MeshBasicMaterial
+    5.0  main | Transit | Mesh | MeshBasicMaterial
+    4.0  main | Businesses | Mesh | MeshBasicMaterial
+    4.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Indicator
+    4.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Indicator
+    3.0  main | City economy | Sign faces | MeshBasicMaterial
+    3.0  main | Businesses | Decor liquor-# L# solid | MeshStandardMaterial
+    3.0  main | Businesses | Decor pawn-# L# solid | MeshStandardMaterial
+    3.0  main | Businesses | Decor bank-# L# solid | MeshStandardMaterial
+    3.0  main | Group | Mesh | MeshStandardMaterial
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Metal_BrakeRotor
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Rubber_Tire
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_White
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Red
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Vehicle merged
+    3.0  main | Mesh | Mesh | MeshBasicMaterial
+    3.0  main | Businesses | Decor pawn-# L# glass | MeshStandardMaterial
+    2.0  main | Water bed bay | Water bed bay | Water bed (sea)
+    2.0  main | Businesses | Decor liquor-# L# glow | MeshBasicMaterial
+    2.0  main | Businesses | Decor pawn-# L# glow | MeshBasicMaterial
+    2.0  main | Businesses | Decor bank-# L# glow | MeshBasicMaterial
+    2.0  main | Vehicle batches | [inst] Vehicle batches | BrakeCaliper_OxideRed
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Metal_BrushedAluminum
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Metal_MachinedRim
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Trim_SatinGraphite
+    2.0  main | Vehicle batches | Vehicle batches | Paint_DeepPetrol_MetallicClearcoat
+    2.0  main | Vehicle batches | Vehicle batches | Cavity_Black
+    2.0  main | Vehicle batches | Vehicle batches | Paint
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Brake
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Head
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Reverse
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Tail
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Brake
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Head
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Reverse
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Tail
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Glass_Laminated_Smoke
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Glass_Tinted
+    2.0  main | Businesses | Decor bank-# L# glass | MeshStandardMaterial
+    2.0  main | Businesses | Decor liquor-# L# glass | MeshStandardMaterial
+    1.0  main | City | [inst] Ground | MeshStandardMaterial
+    1.0  main | City | [inst] Canopies | MeshStandardMaterial
+    1.0  main | City | [inst] Asphalt | MeshStandardMaterial
+    1.0  main | City | [inst] The Cinder Twins | MeshStandardMaterial
+errors []
+MATRIX UPDATES PER FRAME
+   954  Scene dirty
+   571  pedestrian-# dirty
+   439  Transit dirty
+   289  Businesses dirty
+   104  WaterVisuals dirty
+    81  City activities dirty
+    70  On-foot player dirty
+    45  Vehicle batches dirty
+    44  City dirty
+    41  Selected weapon dirty
+    39  B# buildings dirty
+    23  Group dirty
+    13  Street props dirty
+    11  City economy dirty
+     7  Object#D dirty
+     6  Mesh dirty
+     6  fauna-view dirty
+     5  SpotLight dirty
+     4  Weather precipitation dirty
+     4  Thrown grenade dirty
+     3  Ammo pickup dirty
+     3  PerspectiveCamera auto
+     2  DirectionalLight dirty
+     2  Line dirty
+     2  fire-fx:light# dirty
+     2  Water bed bay dirty
+     1  PerspectiveCamera dirty
+     1  HemisphereLight dirty
+     1  AmbientLight dirty
+     1  Vehicle headlight pools dirty
+VISIBLE NODES
+   950 visible    0 skinned  Scene
+   101 visible    0 skinned  WaterVisuals
+    99 visible    0 skinned  Transit
+    70 visible   13 skinned  On-foot player
+    45 visible    0 skinned  Vehicle batches
+    37 visible    0 skinned  City
+    30 visible    0 skinned  Businesses
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    16 visible    0 skinned  B# buildings
+    12 visible    0 skinned  pedestrian-#
+    10 visible    0 skinned  Street props
+    10 visible    0 skinned  City economy
+     7 visible    0 skinned  Object#D
+     4 visible    0 skinned  Mesh
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  Water bed bay
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  SpotLight
+     1 visible    0 skinned  fire-fx:light#
+     1 visible    0 skinned  fire-fx:scorches
+     1 visible    0 skinned  fire-fx:flames
+     1 visible    0 skinned  fire-fx:particles
+     1 visible    0 skinned  Water bed canal
+per frame: main 145, shadow 0
+ROOTS
+   45.0  main | Vehicle batches
+   18.0  main | City
+   16.0  main | Businesses
+   13.0  main | On-foot player
+    9.0  main | B# buildings
+    9.0  main | Group
+    4.0  main | Transit
+    4.0  main | Mesh
+    3.0  main | Street props
+    3.0  main | City activities
+    2.0  main | Water bed bay
+    2.0  main | City economy
+    2.0  main | Scene
+    1.0  main | parked-far-aster_sedan
+    1.0  main | parked-far-mote_hatch
+    1.0  main | parked-far-halden_suv
+    1.0  main | parked-far-vireo_coupe
+    1.0  main | Pedestrian silhouettes
+    1.0  main | Traffic signal housings
+    1.0  main | Traffic signal poles
+    1.0  main | Traffic signal faces
+    1.0  main | Distant driver heads
+    1.0  main | Distant driver bodies
+    1.0  main | Police light bars
+    1.0  main | Distant driver hair
+    1.0  main | fire-fx:scorches
+    1.0  main | fire-fx:flames
+    1.0  main | fire-fx:particles
+TRIANGLES
+    108 k  main | Vehicle batches
+     57 k  main | Street props
+     36 k  main | On-foot player
+     18 k  main | Water bed bay
+     18 k  main | City
+     10 k  main | Pedestrian silhouettes
+      5 k  main | Scene
+      4 k  main | Businesses
+      2 k  main | parked-far-aster_sedan
+      1 k  main | B# buildings
+      1 k  main | parked-far-halden_suv
+      1 k  main | Mesh
+      1 k  main | parked-far-mote_hatch
+      1 k  main | parked-far-vireo_coupe
+      1 k  main | Group
+      0 k  main | City activities
+      0 k  main | Traffic signal housings
+      0 k  main | Traffic signal poles
+      0 k  main | Traffic signal faces
+      0 k  main | City economy
+OBJECTS
+    7.0  main | Vehicle batches | [inst] Vehicle batches | Cavity_Black
+    6.0  main | City | [inst] Building masses and sidewalks | MeshStandardMaterial
+    4.0  main | City | [inst] Road markings | MeshStandardMaterial
+    4.0  main | Transit | Mesh | MeshStandardMaterial
+    3.0  main | Group | Mesh | MeshStandardMaterial
+    3.0  main | City activities | Mesh | MeshBasicMaterial
+    3.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Indicator
+    3.0  main | Mesh | Mesh | MeshBasicMaterial
+    2.0  main | Businesses | Mesh | MeshBasicMaterial
+    2.0  main | Water bed bay | Water bed bay | Water bed (sea)
+    2.0  main | Businesses | Decor liquor-# L# solid | MeshStandardMaterial
+    2.0  main | Businesses | Decor pawn-# L# solid | MeshStandardMaterial
+    2.0  main | Businesses | Decor bank-# L# solid | MeshStandardMaterial
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Paint_DeepPetrol_MetallicClearcoat
+    2.0  main | Group | Mesh | MeshBasicMaterial
+    2.0  main | Businesses | Decor liquor-# L# glass | MeshStandardMaterial
+    2.0  main | Businesses | Decor pawn-# L# glass | MeshStandardMaterial
+    1.0  main | City | [inst] Ground | MeshStandardMaterial
+    1.0  main | City | [inst] Asphalt | MeshStandardMaterial
+    1.0  main | City | [inst] The Cinder Twins | MeshStandardMaterial
+    1.0  main | City | [inst] Ledger Needle | MeshStandardMaterial
+    1.0  main | City | [inst] Brindle Hoist | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight housings all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight poles all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight bulbs all | MeshStandardMaterial
+    1.0  main | On-foot player | Teeth | Teeth
+    1.0  main | On-foot player | Tongue | Tongue
+    1.0  main | On-foot player | Eyelashes | Eyelash
+    1.0  main | On-foot player | Eyebrows | Eyebrow
+    1.0  main | On-foot player | Eyes_# | Eye
+    1.0  main | On-foot player | Eyes_# | Iris
+    1.0  main | On-foot player | Body | Skin
+    1.0  main | On-foot player | Cloth_briefs | Cloth_briefs
+    1.0  main | On-foot player | Cloth_jeans | Cloth_jeans
+    1.0  main | On-foot player | Cloth_boots | Cloth_boots
+    1.0  main | On-foot player | Cloth_jacket | Cloth_jacket
+    1.0  main | On-foot player | Hair_short# | Hair_short#
+    1.0  main | parked-far-aster_sedan | [inst] parked-far-aster_sedan | MeshLambertMaterial
+    1.0  main | parked-far-mote_hatch | [inst] parked-far-mote_hatch | MeshLambertMaterial
+    1.0  main | parked-far-halden_suv | [inst] parked-far-halden_suv | MeshLambertMaterial
+    1.0  main | parked-far-vireo_coupe | [inst] parked-far-vireo_coupe | MeshLambertMaterial
+    1.0  main | Pedestrian silhouettes | [inst] Pedestrian silhouettes | MeshStandardMaterial
+    1.0  main | Traffic signal housings | [inst] Traffic signal housings | MeshStandardMaterial
+    1.0  main | Traffic signal poles | [inst] Traffic signal poles | MeshStandardMaterial
+    1.0  main | Traffic signal faces | [inst] Traffic signal faces | MeshBasicMaterial
+    1.0  main | Distant driver heads | [inst] Distant driver heads | MeshStandardMaterial
+    1.0  main | Distant driver bodies | [inst] Distant driver bodies | MeshStandardMaterial
+    1.0  main | Police light bars | [inst] Police light bars | MeshBasicMaterial
+    1.0  main | Distant driver hair | [inst] Distant driver hair | MeshStandardMaterial
+    1.0  main | Street props | [inst] Street props bollard all | MeshStandardMaterial
+errors []
+MATRIX UPDATES PER FRAME
+  1389  cache visited
+    36  cache composed
+   128  cache multiplied
+     4  cache held
+   406  Scene auto
+   159  Businesses auto
+    82  Transit dirty
+    81  City activities auto
+    70  On-foot player auto
+    41  Selected weapon auto
+    34  Transit auto
+    23  Group auto
+    18  CharacterModel dirty
+    16  pedestrian-# auto
+    15  Scene dirty
+     9  B# buildings auto
+     8  City economy auto
+     7  Object#D auto
+     6  Mesh auto
+     6  fauna-view auto
+     5  SpotLight auto
+     5  WaterVisuals auto
+     4  Weather precipitation auto
+     4  Thrown grenade auto
+     3  Ammo pickup auto
+     2  PerspectiveCamera dirty
+     2  DirectionalLight auto
+     2  City auto
+     2  Line auto
+     2  fire-fx:light# auto
+     2  Street props auto
+     2  CharacterModel auto
+     2  OrthographicCamera auto
+     2  PerspectiveCamera auto
+VISIBLE NODES
+   366 visible    0 skinned  Scene
+   101 visible    0 skinned  WaterVisuals
+    99 visible    0 skinned  Transit
+    70 visible   13 skinned  On-foot player
+    64 visible    0 skinned  Vehicle batches
+    55 visible   20 skinned  pedestrian-#
+    37 visible    0 skinned  City
+    30 visible    0 skinned  Businesses
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    17 visible    0 skinned  B# buildings
+    10 visible    0 skinned  Street props
+    10 visible    0 skinned  City economy
+     7 visible    0 skinned  Object#D
+     5 visible    0 skinned  Far field
+     4 visible    0 skinned  Mesh
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  Water bed bay
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  SpotLight
+     1 visible    0 skinned  fire-fx:light#
+     1 visible    0 skinned  fire-fx:scorches
+     1 visible    0 skinned  fire-fx:flames
+     1 visible    0 skinned  fire-fx:particles
+per frame: main 211, shadow 0
+ROOTS
+   64.0  main | Vehicle batches
+   21.0  main | pedestrian-#
+   19.0  main | City
+   17.0  main | WaterVisuals
+   15.0  main | Group
+   13.0  main | On-foot player
+   11.0  main | Businesses
+   11.0  main | B# buildings
+    4.0  main | Far field
+    4.0  main | Transit
+    4.0  main | Mesh
+    3.0  main | Street props
+    3.0  main | City activities
+    2.0  main | Water bed bay
+    2.0  main | City economy
+    1.0  main | Water bed canal
+    1.0  main | Water bed pond
+    1.0  main | Water bed lido
+    1.0  main | Water bed fen
+    1.0  main | Traffic signal housings
+    1.0  main | Traffic signal poles
+    1.0  main | Traffic signal faces
+    1.0  main | Police light bars
+    1.0  main | Far people
+    1.0  main | Seated people
+    1.0  main | Far cars aster_sedan
+    1.0  main | Far cars vireo_coupe
+    1.0  main | Far cars halden_suv
+    1.0  main | Far cars mote_hatch
+    1.0  main | Far cars tolvan_box
+TRIANGLES
+   1213 k  main | Vehicle batches
+    107 k  main | Far field
+     56 k  main | Street props
+     36 k  main | On-foot player
+     23 k  main | City
+     18 k  main | Water bed bay
+     10 k  main | pedestrian-#
+      3 k  main | Water bed pond
+      3 k  main | Businesses
+      2 k  main | WaterVisuals
+      2 k  main | Group
+      2 k  main | B# buildings
+      1 k  main | Mesh
+      1 k  main | Water bed fen
+      0 k  main | Traffic signal housings
+      0 k  main | Traffic signal poles
+      0 k  main | Traffic signal faces
+      0 k  main | City activities
+      0 k  main | City economy
+      0 k  main | Water bed lido
+OBJECTS
+   13.0  main | WaterVisuals | Water:bay | Water(sea)
+    8.0  main | Group | Mesh | MeshBasicMaterial
+    6.0  main | City | [inst] Building masses and sidewalks | MeshStandardMaterial
+    6.0  main | Vehicle batches | [inst] Vehicle batches | Cavity_Black
+    4.0  main | City | [inst] Road markings | MeshStandardMaterial
+    4.0  main | Transit | Mesh | MeshStandardMaterial
+    3.0  main | Group | Mesh | MeshStandardMaterial
+    3.0  main | City activities | Mesh | MeshBasicMaterial
+    3.0  main | Mesh | Mesh | MeshBasicMaterial
+    2.0  main | pedestrian-# | Eyebrows | Eyebrow
+    2.0  main | pedestrian-# | Eyes_# | Eye
+    2.0  main | pedestrian-# | Eyes_# | Iris
+    2.0  main | pedestrian-# | Body | Skin
+    2.0  main | pedestrian-# | Cloth_briefs | Cloth_briefs
+    2.0  main | pedestrian-# | Cloth_jeans | Cloth_jeans
+    2.0  main | pedestrian-# | Cloth_shirt | Cloth_shirt
+    2.0  main | pedestrian-# | Cloth_boots | Cloth_boots
+    2.0  main | pedestrian-# | Hair_short# | Hair_short#
+    2.0  main | Water bed bay | Water bed bay | Water bed (sea)
+    2.0  main | Businesses | Decor liquor-# L# solid | MeshStandardMaterial
+    2.0  main | Businesses | Decor pawn-# L# solid | MeshStandardMaterial
+    2.0  main | Vehicle batches | Vehicle batches | Paint_DeepPetrol_MetallicClearcoat
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_White
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Red
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Vehicle merged
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_LED_Indicator
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Lamp_Indicator
+    2.0  main | Vehicle batches | [inst] Vehicle batches | Glass_Laminated_Smoke
+    2.0  main | Businesses | Decor liquor-# L# glass | MeshStandardMaterial
+    2.0  main | pedestrian-# | Eyes_# | Cornea
+    1.0  main | Businesses | Mesh | MeshBasicMaterial
+    1.0  main | City | [inst] Ground | MeshStandardMaterial
+    1.0  main | City | [inst] Canopies | MeshStandardMaterial
+    1.0  main | City | [inst] Asphalt | MeshStandardMaterial
+    1.0  main | City | [inst] The Cinder Twins | MeshStandardMaterial
+    1.0  main | City | [inst] Ledger Needle | MeshStandardMaterial
+    1.0  main | City | [inst] Brindle Hoist | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight housings all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight poles all | MeshStandardMaterial
+    1.0  main | City | [inst] Streetlight bulbs all | MeshStandardMaterial
+    1.0  main | Far field | [inst] Far city | MeshStandardMaterial
+    1.0  main | Far field | [inst] Far region:rest | MeshStandardMaterial
+    1.0  main | Far field | Far land | MeshLambertMaterial
+    1.0  main | On-foot player | Teeth | Teeth
+    1.0  main | On-foot player | Tongue | Tongue
+    1.0  main | On-foot player | Eyebrows | Eyebrow
+    1.0  main | On-foot player | Eyelashes | Eyelash
+    1.0  main | On-foot player | Eyes_# | Eye
+    1.0  main | On-foot player | Eyes_# | Iris
+    1.0  main | On-foot player | Body | Skin
+errors []
+[lock] released after 230 s
+[farm] job jmxdgpczn4088 ran on DESKTOP-4CE4B1R (NVIDIA GeForce RTX 3080 Ti): exit 0
+exit 0

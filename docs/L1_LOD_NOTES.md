@@ -238,6 +238,40 @@ Getting back to −15 % needs fewer live car and rig scene graphs, not fewer tri
   - at 50 m on MINIMAL the car looks doubled during the impostor cross-fade;
   - a pale band crosses the road at 250–400 m on MINIMAL (the far field).
 
+## Perf round 2 (L1-perf2, 2026-12-07)
+
+The lane's goal was to make each frame's car and character rigs cheaper on the CPU, with no visible change. Details,
+profiles, bench runs and the blind sheets are in `docs/evidence/l1-perf2/README.md`.
+
+What changed:
+- GameSystems `extensions/lod` (489ae34):
+  - `installMatrixCache`: compose and multiply only what moved.
+  - `markRig`: a still skinned rig holds its bones and skips `Skeleton.update` while its root moves.
+  - `skipHidden`.
+  - `hideBones`: bone branches with nothing to draw are pruned from `projectObject`.
+- OpenCity:
+  - the cache is on at boot (`?matrixCache=off` turns it off);
+  - people and seated-driver rigs are marked;
+  - calm people at rig LOD1 and LOD2 are posed at `poseHz`;
+  - placeholder train cars and cabins are merged per material, and the hidden transit cabins are not walked.
+
+Renders in 30 s (walk, uncapped, DESKTOP-4CE4B1R, both run orders):
+
+| Build | HIGH | MEDIUM | LOW |
+|---|---|---|---|
+| 63b5ca2 | 2045 | 3143 | 5622 |
+| master d12a68d3 | 1373 | 1774 | 2705 |
+| L1-perf2 | 1582 | 1832 | 3184 |
+
+The lane gains +15 % on HIGH, +3 % on MEDIUM and +18 % on LOW against master. **The −15 % target against 63b5ca2 is still not
+met** (−23 / −42 / −43 %). What is left is GPU time and per-draw CPU from more triangles and draws:
+- car LOD models;
+- the far field;
+- water tiles;
+- a per-frame program lookup for 26 vehicle-batch materials (see the README).
+
+Rig matrices are not the main cost any more.
+
 ## Evidence
 
 - Contact sheets: `docs/evidence/l1/` (`sweep-<tier>.png`: car and person at 25 / 50 / 100 / 150 / 250 / 400 m, before and

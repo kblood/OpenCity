@@ -2,7 +2,8 @@
 // process in that Chrome's tree every 2 s until the run ends. Reports the peak total and the peak renderer/GPU process.
 //   node scripts/gpu-run.mjs --local -- npx vite build '&&' node scripts/load-memory-probe.mjs --tier=medium [--seconds=40]
 // Windows: PrivateBytes and WorkingSet per process. Linux: RSS (PrivateBytes is not available; RSS includes shared pages).
-// Writes test-results/load-memory/<tier>.json. Real input is not used; the game just runs after boot.
+// Writes test-results/load-memory/<name>.json (default <tier>). Real input is not used; the game just runs after boot.
+// --params=<extra URL params>, --name=<report name>.
 import { slotPort } from './lib/slot-port.mjs';
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
@@ -22,6 +23,9 @@ const option = (name, fallback) => process.argv.find(arg => arg.startsWith(`--${
 const tier = option('tier', 'medium').toLowerCase();
 const seconds = Number(option('seconds', 40));
 const out = resolve(root, option('out', 'test-results/load-memory'));
+// --params=a=1&b=2 adds URL parameters (an A/B on one build, e.g. carMaterials=off); --name names the report file.
+const extraParams = option('params', '');
+const name = option('name', tier);
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -51,7 +55,7 @@ $rows | ConvertTo-Json -Compress`;
 }
 
 let server, browser;
-const report = { tier, seconds, platform: process.platform, samples: [], errors: [] };
+const report = { tier, params: extraParams, seconds, platform: process.platform, samples: [], errors: [] };
 try {
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: slotPort(5394), strictPort: true } });
@@ -70,7 +74,7 @@ try {
       rendererPrivateMb: Math.round(biggest('renderer')), gpuPrivateMb: Math.round(biggest('gpu-process')) });
   };
   take('before load');
-  await page.goto(`${server.resolvedUrls.local[0]}?test=1&debug=1&quality=${tier}`, { waitUntil: 'load', timeout: 150_000 });
+  await page.goto(`${server.resolvedUrls.local[0]}?test=1&debug=1&quality=${tier}${extraParams ? `&${extraParams}` : ''}`, { waitUntil: 'load', timeout: 150_000 });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 30, { polling: 200, timeout: 150_000 });
   report.renderer = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl2');
@@ -90,7 +94,7 @@ try {
   console.error(error);
   process.exitCode = 1;
 } finally {
-  await writeFile(resolve(out, `${tier}.json`), JSON.stringify(report, null, 2)).catch(() => {});
+  await writeFile(resolve(out, `${name}.json`), JSON.stringify(report, null, 2)).catch(() => {});
   await browser?.close().catch(() => {});
   await server?.close().catch(() => {});
 }
