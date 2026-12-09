@@ -5,8 +5,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -29,15 +31,19 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 },
   });
-  const page = await browser.newPage();
   const errors = [];
-  page.on('pageerror', error => { errors.push(error.message); console.error(error); });
-  page.setDefaultTimeout(25000);
-  const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM', server.resolvedUrls.local[0]);
+  const watch = tab => {
+    tab.on('pageerror', error => { errors.push(error.message); console.error(error); });
+    tab.setDefaultTimeout(25000);
+  };
+  let page = await freshPage(browser, null, watch);
+  let loads = 0;
+  const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM&world=' + WORLD, server.resolvedUrls.local[0]);
   const locked = () => page.waitForFunction(() => Boolean(document.pointerLockElement));
   async function boot({ emptyStreets = false } = {}) {
     const start = new URL(url);
     if (emptyStreets) start.searchParams.set('ambient', 'off');
+    if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
     await page.goto(start.href);
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2);
     await page.click('#capture');

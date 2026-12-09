@@ -5,8 +5,11 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD, yardAt } from './lib/world.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_B3_OUT ?? 'test-results/b3-melee');
@@ -29,8 +32,16 @@ async function trigger() {
   await page.mouse.up({ button: 'left' });
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('response', response => {
+    if (response.status() >= 400) report.errors.push(response.status() + ' ' + response.url());
+  });
+};
+let loads = 0;
 async function start(tier, isolated = true) {
-  const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704' });
+  if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
+  const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704', world: WORLD });
   if (tier) params.set('quality', tier);
   if (isolated) params.set('ambient', 'off');
   await page.goto(new URL('?' + params, server.resolvedUrls.local[0]).href);
@@ -48,8 +59,8 @@ async function start(tier, isolated = true) {
 }
 
 async function place(type, yaw = 0, reach = 1.04) {
-  const player = [22, .16, 16.8];
-  const target = [player[0] + Math.sin(yaw) * reach, .16, player[2] + Math.cos(yaw) * reach];
+  const player = await yardAt(page, { dx: -2, dz: -7.2 });   // R7-8b: fixture-yard offset (legacy plaza block centre [24, 24]; real: the spawn)
+  const target = [player[0] + Math.sin(yaw) * reach, player[1], player[2] + Math.cos(yaw) * reach];
   const id = await page.evaluate(({ type, player, target, yaw }) => {
     window.__opencity.player.teleport({ position: player, yaw });
     return window.__opencityTest.moneyFixture.person(target, type);
@@ -108,11 +119,7 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('response', response => {
-    if (response.status() >= 400) report.errors.push(response.status() + ' ' + response.url());
-  });
+  page = await freshPage(browser, null, watch);
   await start();
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
@@ -122,13 +129,14 @@ try {
   assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
   assert.equal(await page.evaluate(() => window.__opencity.getState().quality), 'MEDIUM');
 
-  for (const [index, tier] of ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'].entries()) {
+  for (const [index, tier] of capTiers(['MEDIUM', 'HIGH', 'LOW', 'MINIMAL']).entries()) {
     await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
       if (tier === 'MEDIUM') {
         const ids = await page.evaluate(() => {
-          window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
-          return window.__opencityTest.meleeTargets([[21.35, .16, 18], [22.65, .16, 18]]);
+          const at = (dx, dz) => window.__opencityTest.anchor('fixture-yard', { dx, dz }).position;
+          window.__opencity.player.teleport({ position: at(-2, -7.2), yaw: 0 });
+          return window.__opencityTest.meleeTargets([at(-2.65, -6), at(-1.35, -6)]);
         });
         await wait(ids => ids.every(id => window.__opencityTest.person(id)?.visible), ids);
         await page.mouse.down({ button: 'right' });

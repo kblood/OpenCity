@@ -476,6 +476,14 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
         return best;
       },
       boardable: () => boardTarget?.id ?? null,
+      /** R7-8b gate: bring the next bus due at a stop to that stop now (the same fast travel the rider's E uses), so a smoke need not wait out the timetable. */
+      summon(id) {
+        const entry = core.arrivals(id, 8, { ends: true }).find(item => item.run && item.run.driver === 'ai' && core.line(item.line).mode === 'bus');
+        if (!entry) return null;
+        core.skipTo(entry.run, entry.event.global);
+        layer.relocate(entry.run);
+        return { run: entry.run.id, line: entry.line };
+      },
       /** The bus fleet as drawn (buses per level, draw calls, triangles per level) and the pose of the boardable bus, else the
        *  nearest one, so a camera can be put beside it. */
       busView() {

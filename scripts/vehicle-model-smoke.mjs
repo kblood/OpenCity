@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_MODEL } from '../src/game/vehicles/catalog.js';
+import { WORLD } from './lib/world.mjs';
 
 const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 
@@ -29,7 +30,7 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
   }, id);
 
   const open = async () => {
-    await page.goto(new URL('?test=1&debug=1&quality=minimal', base).href, { waitUntil: 'load' });
+    await page.goto(new URL('?test=1&debug=1&quality=minimal&world=' + WORLD, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });
     await page.click('#capture');

@@ -22,7 +22,7 @@ const world = process.env.OPENCITY_B10_WORLD ?? 'legacy';
 const only = process.env.B10_ONLY?.split(',');
 const wants = name => !only || only.includes(name);
 const release = await acquireBuildLock(process.cwd());
-const report = { tier: tierOnly ?? null, tiers: [], checks: [], errors: [] };
+const report = { world, tier: tierOnly ?? null, tiers: [], checks: [], skipped: [], errors: [] };
 let server, browser, page;
 
 try {
@@ -65,11 +65,22 @@ try {
   }
   const ahead = ([x, y, z], yaw, d) => [x + Math.sin(yaw) * d, y, z + Math.cos(yaw) * d];
   let anchorRefs = null;
+  // R7-8b: `doorYaw` is the heading the slot's entrance faces, and the real world's storefront slots point it INTO the shop (legacy: out of it), so the old
+  // `door + doorYaw * d` put the player behind the building. The shop anchor knows which way is out (it stands 1.5 m outside and faces the door), so
+  // every business is returned with `doorYaw` set to the outward heading, whichever world it is in.
   const named = async id => {
-    if (world === 'legacy') return (await list()).find(b => b.id === id);
     anchorRefs ??= await fixture('anchors');
-    const ref = anchorRefs[`shop-${id.split(':')[0]}-door`]?.ref;
-    return (await list()).find(b => b.id === ref);
+    const key = id.split(':')[0];
+    const anchor = anchorRefs[`shop-${key}-door`];
+    const ref = world === 'legacy' ? id : anchor?.ref;
+    const found = (await list()).find(b => b.id === ref);
+    if (found && anchor?.ref === found.id) found.doorYaw = anchor.yaw + Math.PI;
+    // a real fuel slot has no door and a real store slot has no pumps: the pumps live on the fuel slot of the same building, beside the store
+    if (key === 'gas-1' && world === 'real' && found && !found.services.some(x => x.kind === 'pump')) {
+      const fuel = (await list()).find(b => b.id.replace(/:[^:]+$/, '') === found.id.replace(/:[^:]+$/, '') && b.services.some(x => x.kind === 'pump'));
+      if (fuel) return { ...fuel, doorYaw: found.doorYaw, door: found.door, queue: found.queue };
+    }
+    return found;
   };
   const outside = (b, d) => ahead(b.door, b.doorYaw, d);
   const facing = b => b.doorYaw + Math.PI;
@@ -117,7 +128,11 @@ try {
   if (wants('store')) {
     const b = await named('corner-1:main');
     await onFoot(outside(b, 4), facing(b));
-    await hold('w', () => document.querySelector('.biz-prompt')?.textContent.includes('Corner'));
+    // Through the door on foot, then to the till: the shop prompt is the queue spot's (2.3 m), and a real shop's door is a few metres to the side of its till.
+    await hold('w', (door, out) => (window.__opencityTest.player().position[0] - door[0]) * -out[0] + (window.__opencityTest.player().position[2] - door[2]) * -out[1] > 2.2, b.door, ahead([0, 0, 0], b.doorYaw, 1).filter((_, i) => i !== 1));
+    const inside = (await player()).position;
+    await onFoot(inside, Math.atan2(b.queue[0] - inside[0], b.queue[2] - inside[2]));
+    await hold('w', name => document.querySelector('.biz-prompt')?.textContent.includes(name), b.name);   // legacy: Wren Corner Market; real: the fuel court's own shop
     await snap('store-prompt');
     await act('j');
     await wait(() => document.querySelector('.shop-dialog[open] h2'));
@@ -164,6 +179,7 @@ try {
   if (wants('atm')) {
     const c = await named('corner-1:main');
     const atm = service(c, 'atm');
+    if (!atm && world === 'real') { report.skipped.push('atm: the real fuel-court shops have no business ATM unit (the plaza ATMs are the economy; c8-shops-smoke covers them)'); } else {
     await onFoot(atm.position, c.doorYaw + Math.PI);
     await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('ATM'));
     await snap('atm-prompt');
@@ -184,6 +200,7 @@ try {
     assert.equal(now.bank, start.bank + 110);
     await back();
     report.checks.push('Used the ATM with J: deposited $150 and withdrew $40; cash and bank moved by exactly that.');
+    }
   }
 
   if (wants('pump')) {
@@ -224,6 +241,7 @@ try {
   if (wants('drive-thru')) {
     const d = await named('burger-1:main');
     const order = service(d, 'order'), win = service(d, 'window');
+    if (!order && world === 'real') report.skipped.push('drive-thru: the real high-street burger counter has no drive-thru lane'); else {
     const yaw = Math.atan2(win.position[0] - order.position[0], win.position[2] - order.position[2]);
     const car = await fixture('spawnCar', order.position, { modelId: 'mote_hatch', yaw });
     await delay(800);
@@ -264,6 +282,7 @@ try {
     await snap('drive-thru-collected');
     await exitCar();
     report.checks.push('Drove into the burger drive-thru lane, ordered a burger and a cola with J, drove to the window with W, waited for the prep, collected with J.');
+    }
   }
 
   // shoot a pump: it leaks, a second hit sets it alight, it burns down to a wreck and the blast goes through combat
@@ -306,36 +325,43 @@ try {
   if (wants('robbery')) {
     await money('grantWeapon', 'tern');
     const c = await named('corner-1:main');
-    const staff = (await page.evaluate(() => window.__opencityBusiness.debug.staffAt('corner-1:main')))[0];
+    const staff = (await page.evaluate(id => window.__opencityBusiness.debug.staffAt(id), c.id))[0];
     const stand = c.queue;
     const yaw = Math.atan2(staff[0] - stand[0], staff[2] - stand[2]);
     await onFoot(stand, yaw);
     for (const key of ['1', '2', '3']) { await act(key); if ((await fixture('inventory')).selected !== 'fists') break; }
     await page.mouse.down({ button: 'right' });
     await delay(600);
-    // line the camera up on the clerk the way the mouse would (view yaw/pitch), best pitch wins
-    let best = { dot: -1 };
-    for (let pitch = 0.4; pitch >= -0.5; pitch -= 0.05) {
-      await page.evaluate((yaw, pitch) => window.__opencity.player.setView(yaw, pitch), yaw, pitch);
-      await delay(120);
-      const info = await page.evaluate(() => window.__opencityBusiness.debug.aimInfo('corner-1:main'));
-      if (info.dot > best.dot) best = { ...info, pitch };
-    }
-    report.aim = best;
-    await page.evaluate((yaw, pitch) => window.__opencity.player.setView(yaw, pitch), yaw, best.pitch);
-    await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('filling') || window.__opencityBusiness.debug.robbery('corner-1:main').state !== 'idle');
-    await delay(700);
-    await snap('robbery-aim');
+    // R7-8b: line the camera up on the clerk with combat.aimAt (it corrects for the shoulder offset). The old sweep over pitch read the view before the
+    // camera had followed, so the dot never reached the 0.992 the stick-up needs and the clerk was never "aimed at" for more than a frame.
+    const robbery = () => page.evaluate(id => window.__opencityBusiness.debug.robbery(id), c.id);
+    const aimClerk = () => page.evaluate(id => {
+      const [x, y, z] = window.__opencityBusiness.debug.staffAt(id)[0];
+      window.__opencity.combat.aimAt([x, y + 1.4, z]);
+      return window.__opencityBusiness.debug.aimInfo(id);
+    }, c.id);
+    await page.evaluate(id => window.__opencityBusiness.debug.forceTemperament(id, 'comply'), c.id);   // the deterministic comply clerk (stickup.js has the others)
     const cash0 = (await funds()).cash;
-    await wait(() => ['robbed'].includes(window.__opencityBusiness.debug.robbery('corner-1:main').state) || window.__opencityBusiness.debug.robbery('corner-1:main').progress > 0.99);
-    await snap('robbery-done');
+    let state = await robbery(), info = null;
+    for (let tries = 0; tries < 80 && state.state === 'idle'; tries++) { info = await aimClerk(); await delay(100); state = await robbery(); }
+    report.aim = info;
+    assert.equal(state.state, 'filling', 'the stick-up starts when the clerk is aimed at: ' + JSON.stringify({ state, info }));
+    await wait(() => document.querySelector('.biz-prompt')?.textContent.includes('filling'));
+    await snap('robbery-aim');
+    let stuck = 0;
+    // the stick-up must carry on with the gun lowered: the clerk complies once it has started
     await page.mouse.up({ button: 'right' });
-    await wait(() => window.__opencityTest.wanted().stars >= 1);
+    report.fillTrace = [];
+    while ((state = await robbery()).state === 'filling' && stuck++ < 240) { report.fillTrace.push(state.progress); await delay(50); }
+    assert.equal(state.state, 'robbed', 'the bag filled and the clerk paid out: ' + JSON.stringify(state));
+    await snap('robbery-done');
+    await page.waitForFunction(() => window.__opencityTest.wanted().stars >= 1, { timeout: 25_000, polling: 100 });   // the clerk calls once the robber has gone
     report.wanted = await fixture('wanted');
     await delay(4000);
     await snap('robbery-police');
-    report.robbery = { state: await page.evaluate(() => window.__opencityBusiness.debug.robbery('corner-1:main')), cashGain: (await funds()).cash - cash0,
-      status: await page.evaluate(() => window.__opencityBusiness.debug.status('corner-1:main')) };
+    const gain = (await funds()).cash - cash0;
+    assert.ok(gain > 0, 'cash from the register: ' + gain);
+    report.robbery = { state: await robbery(), cashGain: gain, status: await page.evaluate(id => window.__opencityBusiness.debug.status(id), c.id) };
     report.checks.push('Aimed a pistol at the corner-store clerk: bag filled, alarm raised, wanted stars appeared, store shut for its cooldown.');
   }
 
