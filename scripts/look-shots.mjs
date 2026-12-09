@@ -97,7 +97,11 @@ try {
       const state = await page.evaluate(() => {
         const { calls, triangles, quality } = window.__opencity.getState();
         const scene = window.__opencity.scene;
-        return { calls, triangles, quality, environment: Boolean(scene.environment) };
+        const w = window.__opencity.weather, hex = c => (c?.isColor ? '#' + c.getHexString() : null);
+        const u = w?.skyDome?.uniforms;
+        const sky = u && { zenith: hex(u.skyZenith.value), colour: hex(u.skyColour.value), horizon: hex(u.skyHorizon.value), ground: hex(u.skyGround.value),
+          state: u.skyState.value.toArray().map(v => +v.toFixed(3)), visible: w.skyDome.mesh.visible };
+        return { calls, triangles, quality, environment: Boolean(scene.environment), background: hex(scene.background), fog: hex(scene.fog?.color), sky };
       });
       const file = `${tier.toLowerCase()}-${night ? 'night' : 'day'}-${name}.jpg`;
       const hide = await page.addStyleTag({ content: '#game > :not(canvas) { visibility: hidden !important; }' });
@@ -105,7 +109,7 @@ try {
       await page.screenshot({ path: resolve(out, file), type: 'jpeg', quality: 92 });
       await hide.evaluate(node => node.remove());
       run.shots.push({ spot: name, file, fps, ...state });
-      console.log(tier, hour, name, JSON.stringify({ fps, calls: state.calls, env: state.environment }));
+      console.log(tier, hour, name, JSON.stringify({ fps, calls: state.calls, env: state.environment, background: state.background, fog: state.fog, sky: state.sky }));
     };
     let playerCar = null;
     for (const name of chosen) {

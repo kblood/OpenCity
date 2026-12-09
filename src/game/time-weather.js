@@ -43,7 +43,7 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
   const dome = domeOn ? createSkyDome({ THREE, tier }) : null;
   if (dome) scene.add(dome.mesh);
   const moonDirection = new THREE.Vector3();
-  const sky = { zenith: new THREE.Color(), ground: new THREE.Color(), sunColor: new THREE.Color(), cloud: new THREE.Color() };
+  const sky = { zenith: new THREE.Color(), colour: new THREE.Color(), ground: new THREE.Color(), sunColor: new THREE.Color(), cloud: new THREE.Color() };
   const skyState = { sunDirection: direction, moonDirection, sunColor: sky.sunColor, zenith: sky.zenith, sky: null, horizon: null,
     ground: sky.ground, cloudCover: 0, night: 0, time: 0, sunVisible: 1 };
   let skyEnv = null, envIrradiance = 0, skyTier = tier;
@@ -238,14 +238,18 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
       if (!dome) return false;
       const daylight = smooth(direction.y, -0.18, 0.24);
       moonDirection.copy(direction).negate();
-      sky.zenith.copy(scene.background).multiply(sky.cloud.copy(ZENITH_NIGHT).lerp(ZENITH_DAY, daylight))
-        .lerp(scene.background, Math.min(1, skyState.cloudCover * 1.1 + system.fogDensity));
-      skyState.sky = scene.background;
+      // The flat clear colour reached the screen unencoded (its linear values shown as display values), so the sky players
+      // knew is that darker blue: the dome takes the background through one more sRGB decode to keep it (tone mapping then
+      // lifts it a little, as it does the haze it meets at the horizon). At night the plain colour stays: a city's sky glows.
+      sky.colour.copy(scene.background).lerp(sky.cloud.copy(scene.background).convertSRGBToLinear(), daylight);
+      sky.zenith.copy(sky.colour).multiply(sky.cloud.copy(ZENITH_NIGHT).lerp(ZENITH_DAY, daylight))
+        .lerp(sky.colour, Math.min(1, skyState.cloudCover * 1.1 + system.fogDensity));
+      skyState.sky = sky.colour;
       skyState.horizon = horizon;
       skyState.time = time;
       dome.update(skyState);
       if (!skyEnv) return false;
-      envIrradiance = skyIrradiance({ zenith: sky.zenith, sky: scene.background, horizon, cloud: dome.uniforms.skyCloudLit.value }, skyState.cloudCover);
+      envIrradiance = skyIrradiance({ zenith: sky.zenith, sky: sky.colour, horizon, cloud: dome.uniforms.skyCloudLit.value }, skyState.cloudCover);
       if (!skyEnv.state) { skyEnv.bakeNow(skyState); return true; }
       return skyEnv.update(skyState);
     },
