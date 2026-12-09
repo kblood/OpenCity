@@ -90,6 +90,20 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   const impostorKey = car => (car.parkedSlot ? `slot:${car.parkedSlot}` : `car:${car.id}`);
   const slotGhosts = new Set();
   let lodClock = 0, ghostView = null;
+  // Models a car or slot past the mesh LODs waits on (start-up, or a tier switch rebakes them all). A bake lands between
+  // frames, and in a still scene no LOD pass followed it: the far cars stayed on their LOD2 meshes and the kerb slots past the
+  // parking radius stayed empty until the player moved. Once they are baked the game draws a frame and the pass runs again
+  // (only for a model not baked yet: a full batch also refuses `show`, and that must not wake the game every frame).
+  const impostorsDue = new Set();
+  let impostorWait = null;
+  function awaitImpostors() {
+    if (impostorWait || !impostorsDue.size) return;
+    impostorWait = impostors.prepare([...impostorsDue]).finally(() => {
+      impostorWait = null;
+      if (ghostView) ghostView.pending = true;
+      invalidate();
+    });
+  }
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);
@@ -1220,7 +1234,11 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     let pending = false;
     for (const ghost of parking.farSlots(observer, lod.lod2 * 0.92, lod.view)) {
       const key = `slot:${ghost.slot}`;
-      if (!impostors.show(key, ghost.modelId, ghost.paint, ghost.position, ghost.yaw, { now: lodClock })) { pending = true; continue; }
+      if (!impostors.show(key, ghost.modelId, ghost.paint, ghost.position, ghost.yaw, { now: lodClock })) {
+        pending = true;
+        if (!impostors.ready(ghost.modelId)) impostorsDue.add(ghost.modelId);
+        continue;
+      }
       seen.add(key);
     }
     for (const key of slotGhosts) if (!seen.has(key) && !liveSlotKeys.has(key)) impostors.hide(key, { now: lodClock });
@@ -1996,6 +2014,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       if (now !== undefined) parkClock = now;
       lodClock = performance.now() / 1000;
       impostors?.setTier(quality);
+      impostorsDue.clear();
       parking.update(observer, quality, parkClock);
       liveSlotKeys.clear();
       for (const car of cars) if (car.parkedSlot && !car.ambient) liveSlotKeys.add(impostorKey(car));
@@ -2032,6 +2051,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
+        if (mesh === 'impostor' && impostors && !impostors.ready(car.modelId)) impostorsDue.add(car.modelId);
         // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD0 range waits, drawn by neither
         // mesh nor impostor. Its LOD1/LOD2 model would load and link every model's programs (the start-up prewarm compiles the
         // whole scene) while the first frame waits on them; the cars come in a moment after it.
@@ -2055,6 +2075,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         }
       }
       updateSlotGhosts(observer, quality);
+      awaitImpostors();
     },
     setWeatherLighting(enabled) {
       if (enabled === weatherLights) return;
