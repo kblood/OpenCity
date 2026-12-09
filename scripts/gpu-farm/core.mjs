@@ -325,7 +325,9 @@ export function memoryGuardReason(sample = {}, { minAvailableMb = 3072, maxVramP
  * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
  * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
  * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
- * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's, and a
+ * `--key=value` of ours also drops the caller's own `--key=...`: Chrome keeps the last one, and the smokes hard-code
+ * `--use-angle=d3d11`, which on Linux leaves no WebGL at all (the Lenovo iGPU runner needs `--use-angle=vulkan`).
  */
 export function chromeWrapper(chrome, chromeArgs = []) {
   const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
@@ -339,10 +341,12 @@ export function chromeWrapper(chrome, chromeArgs = []) {
   }
   const lines = ['#!/bin/sh'];
   const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
-  if (merged.length) {
+  const ours = [...new Set(plain.map(arg => /^(--[A-Za-z0-9][\w-]*)=/.exec(arg)?.[1]).filter(Boolean))];
+  if (merged.length || ours.length) {
     for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
     lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
     for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    if (ours.length) lines.push(`    ${ours.map(flag => `${flag}=*`).join('|')}) continue ;;`);
     lines.push('  esac', '  set -- "$@" "$a"', 'done');
     for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
   }
@@ -359,13 +363,14 @@ export function renderersIn(logText = '') {
 }
 
 /**
- * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, ...)
- * with each renderer; null when it cannot tell (no renderer logged, or a label without a model number).
+ * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, and
+ * three-digit iGPU ones such as Intel HD Graphics 620) with each renderer. A software renderer (SwiftShader, llvmpipe)
+ * is always a mismatch. null when it cannot tell (no renderer logged, or a label without a model number).
  */
 export function rendererMismatch(gpuLabel, renderers) {
-  const model = /\b(\d{4})\b/.exec(gpuLabel ?? '')?.[1];
-  if (!model || !renderers.length) return null;
-  const off = renderers.filter(renderer => !renderer.includes(model));
+  const model = /\b(\d{3,4})\b/.exec(gpuLabel ?? '')?.[1];
+  const software = renderer => /swiftshader|llvmpipe|softpipe|basic render/i.test(renderer);
+  const off = renderers.filter(renderer => software(renderer) || (model && !renderer.includes(model)));
   return off.length ? off : null;
 }
 

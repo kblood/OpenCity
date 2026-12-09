@@ -134,6 +134,13 @@ test('renderer check: the label must match what Chrome drew on', () => {
   assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', ['ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11)']), null);
   assert.equal(rendererMismatch('AMD Radeon Graphics (Raphael iGPU)', [igpu]), null); // no model number: cannot tell
   assert.equal(rendererMismatch('NVIDIA GeForce RTX 5090', []), null);
+  // Three-digit iGPU models count, and a software renderer is always wrong, even when the label has no model number.
+  const hd620 = 'ANGLE (Intel, Mesa Intel(R) HD Graphics 620 (KBL GT2), OpenGL ES 3.2)';
+  const swiftshader = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)';
+  assert.equal(rendererMismatch('Intel HD Graphics 620 (KBL GT2, Mesa)', [hd620]), null);
+  assert.deepEqual(rendererMismatch('Intel HD Graphics 620 (KBL GT2, Mesa)', [hd620, swiftshader]), [swiftshader]);
+  const llvmpipe = 'ANGLE (Mesa, llvmpipe (LLVM 20.1.2, 256 bits), OpenGL ES 3.2)';
+  assert.deepEqual(rendererMismatch('AMD Radeon Graphics (Raphael iGPU)', [llvmpipe]), [llvmpipe]);
 });
 
 test('queue: atomic claim, pins, same-machine-as, fencing, cancel, reap', () => {
@@ -625,6 +632,12 @@ test('chrome wrapper: feature lists merge into the caller\'s last-wins switches,
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=A,B,Vulkan,HigherRendererMemoryLimit', '--disable-features=C', '--y=a b']);
   assert.deepEqual(run('--headless').stdout.split('\n').slice(0, -1),
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
+  // Our --use-angle wins over the smoke's own (Chrome keeps the last one; d3d11 leaves Linux without WebGL).
+  assert.deepEqual(run('--use-angle=d3d11', '--headless', '--x=1').stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
+  writeFileSync(join(dir, 'plain.sh'), chromeWrapper('printf', ['%s\n', '--use-angle=vulkan']));
+  assert.deepEqual(spawnSync('sh', [join(dir, 'plain.sh'), '--use-angle=d3d11', '--enable-gpu'], { encoding: 'utf8' }).stdout.split('\n').slice(0, -1),
+    ['--use-angle=vulkan', '--enable-gpu']);
 });
 
 test('leftovers: the descendants of a step are found after the step exited, recycled pids are not', () => {
