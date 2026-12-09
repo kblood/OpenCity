@@ -4,6 +4,7 @@ import { districtAt } from '../city/districts.js';
 import { streetProps } from '../props/layout.js';
 import { bayRow, curbRun } from '../../vendor/extensions/parking/index.js';
 import { realLotSlots } from './real-slots.js';
+import legacyTransit from '../transit/data/opencity.transit.json' with { type: 'json' };
 
 export const CAR_SIZE = Object.freeze([1.9, 4.8]);
 // Centre of a parked car, measured from the lane centre line towards the kerb: the lane is 3 m off the road axis, the
@@ -13,6 +14,22 @@ export const KERB_OFFSET = 1.55;
 export const JUNCTION_MARGIN = 4.5;
 export const HYDRANT_CLEARANCE = 2.3;
 export const DRIVEWAY_HALF_WIDTH = 2.1;
+// A bus stop keeps its kerb clear: from 16 m before the pole (the bus pulls in) to 14 m past it (it pulls out), and as far
+// out from the stop's line as a parked car's centre on that kerb (the far side of the street stays free).
+export const BUS_STOP_ZONE = Object.freeze({ before: 16, after: 14, step: 3, reach: 4.5 });
+
+/** Circles along each bus stop's zone: no parked car may stand where the bus pulls in. */
+export function busStopExclusions(transit) {
+  const list = [];
+  for (const stop of transit?.stops ?? []) {
+    if (stop.kind !== 'bus') continue;
+    const [x, z] = stop.at, [dx, dz] = stop.dir ?? [1, 0];
+    for (let along = -BUS_STOP_ZONE.before; along <= BUS_STOP_ZONE.after + 1e-6; along += BUS_STOP_ZONE.step) {
+      list.push({ x: x + dx * along, z: z + dz * along, r: BUS_STOP_ZONE.reach, source: 'bus-stop' });
+    }
+  }
+  return list;
+}
 
 const laneEdges = city => {
   const nodes = new Map(city.laneGraph.nodes.map(node => [node.id, node]));
@@ -32,6 +49,7 @@ export function cityExclusions(city) {
       list.push({ min: [x - DRIVEWAY_HALF_WIDTH, z - 4.2], max: [x + DRIVEWAY_HALF_WIDTH, z + 4.2], source: 'driveway' });
     }
   }
+  list.push(...busStopExclusions(city.real ? city.transitData : legacyTransit));
   return list;
 }
 

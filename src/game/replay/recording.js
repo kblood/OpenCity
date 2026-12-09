@@ -85,7 +85,7 @@ export function createReplayRecording({ vehicles, pedestrians, player, burning, 
     out.gear = core.controls.gear;
     out.indicators = core.indicators;
     out.phase = core.indicatorPhase;
-    const keys = PANELS.get(out.modelId);
+    const keys = PANELS.get(out.modelId) ?? []; // a procedural model (the city bus) has no panel list: it replays without panels
     for (let i = 0; i < keys.length; i++) out.panels[i] = core.parts[keys[i]]?.fraction ?? 0;
     out.wheelMask = out.detachedMask = 0;
     for (let i = 0; i < WHEEL_NAMES.length; i++) {
