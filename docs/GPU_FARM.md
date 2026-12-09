@@ -284,7 +284,7 @@ functional smokes only.
 **Lenovo-HD620 is the weak reference machine for LOW and MINIMAL (2026-12-09).** A laptop with no dedicated GPU: Intel
 Core i7-7600U (2 cores, 4 threads), 32 GB RAM, Intel HD Graphics 620 (Kaby Lake GT2) on Mesa 25.2.8, Linux Mint 22.3.
 It is the floor a LOW build must run on, for the browser now and for the Unity player later.
-- **Config.** `"maxTier": "LOW"`, `"browser": true`, `"nice": 10`, `"memoryGuard": { "minAvailableMb": 3072,
+- **Config.** `"maxTier": "LOW"`, `"browser": false`, `"nice": 10`, `"memoryGuard": { "minAvailableMb": 3072,
   "maxVramPercent": 85 }`, `"chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"]`. Steps keep the farm's
   caps (4 steps per job, 15 min per step). It has no Blender. It also takes CPU-only work: `node --test` and
   `npm run sync -- --check` run there (626 of 627 tests pass in 76 s at `--test-concurrency=3`; the one failure,
@@ -313,8 +313,9 @@ It is the floor a LOW build must run on, for the browser now and for the Unity p
 
   The GPU is the limit: render submit is 12–19 ms of CPU p95 per frame. The MINIMAL runs logged a page error
   (`Cannot read properties of undefined (reading 'isReady')`), and MINIMAL idle drew 8 frames in 20 s.
-- **Unpinned jobs.** A job that names no tier is not routed by tier, so a smoke that runs HIGH by default can land
-  here and be capped to LOW by `OPENCITY_MAX_TIER`. Pass `--tiers` or `gpu-run --tier=` when the tier matters.
+- **Pinned-only (`"browser": false`) until tier-aware routing lands.** A job that names no tier is not routed by tier,
+  so an untiered merge gate could land here, run capped to LOW by `OPENCITY_MAX_TIER`, and "pass" without testing
+  MEDIUM or HIGH. Until routing gives capped runners only jobs whose tier fits, use it with `--machine=Lenovo-HD620`.
 
 **Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
 `Runtime.callFunctionOn timed out`:
