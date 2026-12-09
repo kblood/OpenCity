@@ -4,6 +4,7 @@
 // cameras beside the standing bus (kerb side at 10 m, a front three-quarter, the door, the road side, the rear and a far view at
 // 150 m along the road), then the player boards with F and the chase camera rides along. Every shot records the fleet's levels,
 // draw calls and triangles (window.__opencityTest.transit.busView()).
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -19,13 +20,14 @@ import { generateRealCity } from '../src/game/city/real-city.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5781' }, ride: { type: 'boolean', default: true },
-  out: { type: 'string', default: 'test-results/bus-1/shots' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
+  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5781)) }, ride: { type: 'boolean', default: true },
+  out: { type: 'string', default: 'test-results/bus-1/shots' }, dist: { type: 'string' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');
 const hours = options.hours.split(',').map(Number);
 const out = resolve(root, options.out);
-const dist = resolve(root, 'node_modules/.cache/bus1-dist');
+// --dist=<dir> --existing-dist serves a build made elsewhere (slot-batch's shared one); the default is this script's own cache.
+const dist = resolve(root, options.dist ?? 'node_modules/.cache/bus1-dist');
 const width = Number(options.width), height = Number(options.height);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);

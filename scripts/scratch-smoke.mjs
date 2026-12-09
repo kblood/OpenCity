@@ -174,6 +174,7 @@ async function summarise(run, name, ids) {
   await firstScratchPrograms();
   run.log = await page.evaluate(() => { const l = window.__scratchProbe.log.slice(-40); window.__scratchProbe.log.length = 0; return l; });
   run.pool = await T('scratchPool');
+  run.materials = await T('vehicleMaterials'); // M1-E wear stats (strokes painted, uploads); null with --carMaterials=off
   run.programsAfter = await programs();
   console.log(`${name}: worst frames [s, ms] ${JSON.stringify(run.worstFrames)}`);
   console.log(`${name}: ${JSON.stringify(run.cars)} pool ${JSON.stringify(run.pool)} programs ${run.programsBefore}->${run.programsAfter}`);
@@ -181,7 +182,7 @@ async function summarise(run, name, ids) {
 
 async function boot() {
   const url = new URL('?test=1&debug=1&world=' + WORLD, server.resolvedUrls.local[0]);
-  for (const key of ['damageRig', 'carVisual', 'scratches']) if (arg(key)) url.searchParams.set(key, arg(key));
+  for (const key of ['damageRig', 'carVisual', 'scratches', 'carMaterials']) if (arg(key)) url.searchParams.set(key, arg(key));
   url.searchParams.set('quality', quality);
   if (cases.includes('ab')) {
     url.searchParams.set('ambient', 'off');

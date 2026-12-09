@@ -1,0 +1,334 @@
+{
+ "label": "ab5r-minimal",
+ "routeKm": 3.57,
+ "speed": 24,
+ "runs": [
+  {
+   "tier": "MINIMAL",
+   "variant": "on",
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+   "firstFrameMs": 7717,
+   "boot": {
+    "first frame": 7685,
+    "physics preload": 1448,
+    "physics setup": 2022,
+    "boot player": 2781,
+    "boot combat": 3722,
+    "boot life": 4030,
+    "boot near tiles": 4367,
+    "boot host": 4401,
+    "boot weather prewarm": 4521,
+    "boot water prewarm": 4866,
+    "boot far field": 4866,
+    "boot city tiles": 5212
+   },
+   "driveSeconds": 209.4,
+   "km": 3.55,
+   "routeDone": 0.99,
+   "maxSpeed": 24.2,
+   "unstuck": 0,
+   "shots": 0,
+   "frames": 9740,
+   "p50": 17.9,
+   "p95": 18.1,
+   "p99": 18.5,
+   "max": 265,
+   "over33": 9,
+   "over50": 5,
+   "tileOver50": 0,
+   "tileMax": 0,
+   "tileFrames": 137,
+   "tileFrameMs": {
+    "n": 257,
+    "p50": 17.8,
+    "p95": 18.1,
+    "max": 18.6
+   },
+   "slow": [
+    {
+     "at": 30006,
+     "ms": 53.5,
+     "tile": false
+    },
+    {
+     "at": 34490,
+     "ms": 52.7,
+     "tile": false
+    },
+    {
+     "at": 100252,
+     "ms": 265,
+     "tile": false
+    },
+    {
+     "at": 100626,
+     "ms": 248.2,
+     "tile": false
+    },
+    {
+     "at": 143067,
+     "ms": 228.7,
+     "tile": false
+    }
+   ],
+   "loaf": [
+    {
+     "start": 29993.800000000745,
+     "duration": 74,
+     "blocking": 12.1,
+     "render": 62,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 61.7
+      }
+     ]
+    },
+    {
+     "start": 34477.89999999851,
+     "duration": 65,
+     "blocking": 2.6,
+     "render": 52.5,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 52.1
+      }
+     ]
+    },
+    {
+     "start": 100249.19999999925,
+     "duration": 277.30000000074506,
+     "blocking": 224.1,
+     "render": 274,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 273.6
+      }
+     ]
+    },
+    {
+     "start": 100615.10000000149,
+     "duration": 260.5,
+     "blocking": 200.1,
+     "render": 250.10000000149012,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 249.7
+      }
+     ]
+    },
+    {
+     "start": 120254.80000000075,
+     "duration": 60.30000000074506,
+     "blocking": 0,
+     "render": 8.700000002980232,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 7.8
+      }
+     ]
+    },
+    {
+     "start": 143063.80000000075,
+     "duration": 241.19999999925494,
+     "blocking": 188.5,
+     "render": 238.30000000074506,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 237.9
+      }
+     ]
+    },
+    {
+     "start": 143352,
+     "duration": 52.19999999925494,
+     "blocking": 2.1,
+     "render": 4.199999999254942,
+     "scripts": [
+      {
+       "invoker": "Promise.resolve",
+       "fn": "",
+       "url": "index-CMQwuwmp.js",
+       "char": 622901,
+       "ms": 46.1
+      }
+     ]
+    }
+   ],
+   "streaming": {
+    "view": {
+     "active": 4,
+     "loaded": 41,
+     "unloaded": 37,
+     "pending": 0,
+     "peakMs": 0.10000000149011612,
+     "lastWorkAt": 223209.3999999985
+    },
+    "physics": {
+     "active": 4,
+     "loaded": 42,
+     "unloaded": 38,
+     "pending": 0,
+     "peakMs": 0.5,
+     "lastWorkAt": 222887.19999999925
+    },
+    "build": {
+     "tiles": 50,
+     "requested": 50,
+     "built": 50,
+     "mounted": 50,
+     "failed": 0,
+     "prepared": 49,
+     "waiting": 0,
+     "ran": 49,
+     "frames": 2,
+     "lastWorkAt": 5327.199999999255,
+     "lastWorkMs": 0.6000000014901161,
+     "peakMs": 0.6999999992549419,
+     "budgetMs": 1,
+     "pool": {
+      "workers": 1,
+      "waiting": 0,
+      "running": 0,
+      "completed": 50,
+      "failed": 0,
+      "busyMs": 114.6,
+      "fallback": false
+     }
+    }
+   },
+   "errors": []
+  },
+  {
+   "tier": "MINIMAL",
+   "variant": "off",
+   "adapter": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+   "firstFrameMs": 6711,
+   "boot": {
+    "first frame": 6686,
+    "physics preload": 1098,
+    "physics setup": 1668,
+    "boot player": 2550,
+    "boot combat": 3391,
+    "boot life": 3661,
+    "boot near tiles": 3977,
+    "boot host": 4030,
+    "boot weather prewarm": 4058,
+    "boot water prewarm": 4171,
+    "boot far field": 4172,
+    "boot city tiles": 5720
+   },
+   "driveSeconds": 193.3,
+   "km": 3.53,
+   "routeDone": 0.99,
+   "maxSpeed": 24.2,
+   "unstuck": 0,
+   "shots": 0,
+   "frames": 8868,
+   "p50": 17.9,
+   "p95": 18.1,
+   "p99": 18.5,
+   "max": 53.5,
+   "over33": 5,
+   "over50": 1,
+   "tileOver50": 0,
+   "tileMax": 0,
+   "tileFrames": 137,
+   "tileFrameMs": {
+    "n": 259,
+    "p50": 17.8,
+    "p95": 18.1,
+    "max": 18.7
+   },
+   "slow": [
+    {
+     "at": 119386,
+     "ms": 53.5,
+     "tile": false
+    }
+   ],
+   "loaf": [
+    {
+     "start": 119375.80000000075,
+     "duration": 76.89999999850988,
+     "blocking": 0,
+     "render": 9.300000000745058,
+     "scripts": [
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 8.7
+      }
+     ]
+    },
+    {
+     "start": 131198,
+     "duration": 57.5,
+     "blocking": 6.5,
+     "render": 11.399999998509884,
+     "scripts": [
+      {
+       "invoker": "Promise.resolve",
+       "fn": "",
+       "url": "index-CMQwuwmp.js",
+       "char": 622901,
+       "ms": 42.8
+      },
+      {
+       "invoker": "FrameRequestCallback",
+       "fn": "Qe",
+       "url": "index-CMQwuwmp.js",
+       "char": 3070789,
+       "ms": 11.2
+      }
+     ]
+    }
+   ],
+   "streaming": {
+    "view": {
+     "active": 4,
+     "loaded": 41,
+     "unloaded": 37,
+     "pending": 0,
+     "peakMs": 0.10000000149011612,
+     "lastWorkAt": 204160.8999999985
+    },
+    "physics": {
+     "active": 4,
+     "loaded": 42,
+     "unloaded": 38,
+     "pending": 0,
+     "peakMs": 0.30000000074505806,
+     "lastWorkAt": 203840.19999999925
+    },
+    "build": null
+   },
+   "errors": []
+  }
+ ]
+}

@@ -1,0 +1,40 @@
+[lock] held, running: node scripts/l1-perf-probe.mjs --view walk --programs --uncapped --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-after-probe --label progs
+[lock] CPU governor: job tree capped at 50 % of 16 logical cores; node Idle, Chrome Idle
+(node:31136) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+PROGRAM LOOKUPS
+program lookups per frame: 26.0
+   1.0  Carpet_Anthracite MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Display_Cyan MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Display_Glass MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Leather_Charcoal MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Leather_Saddle MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Lettering_Silver MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Cavity_Black MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Leather_Seat MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Metal_CastAluminium MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Trim_GlossBlack MeshPhysicalMaterial v1 | batchedx1 | Vehicle batches
+   1.0  Interior_SoftTouch MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Display_Screen MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Carpet_Charcoal MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Plastic_Textured MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Cavity_Black MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Carpet MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Interior_Plastic MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Gauge_Face MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Fabric_Seat MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Headliner MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Reservoir_White MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Plate MeshStandardMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Lamp_Lens_Red MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Lamp_Lens_Clear MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Lens_Red MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+   1.0  Lens_Clear MeshPhysicalMaterial v0 | batchedx1 | Vehicle batches
+DRAWS OF Carpet_Anthracite
+frame 0 Mesh cam=PerspectiveCamera target=canvas tone=4 | stored: lights=3 out=srgb tone=4 env=null fog=[object Object] batching=true clip=0 v=0 prog=65
+frame 1 Mesh cam=PerspectiveCamera target=canvas tone=4 | stored: lights=3 out=srgb tone=4 env=null fog=[object Object] batching=true clip=0 v=0 prog=65
+frame 2 Mesh cam=PerspectiveCamera target=canvas tone=4 | stored: lights=3 out=srgb tone=4 env=null fog=[object Object] batching=true clip=0 v=0 prog=65
+errors []
+[lock] released after 72 s
+[farm] job jmxdj2faf8084 ran on DESKTOP-4CE4B1R (NVIDIA GeForce RTX 3080 Ti): exit 0
+exit 0

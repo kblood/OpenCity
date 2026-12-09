@@ -7,6 +7,7 @@ import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 
 import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
 import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
 import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
+import { cityBusVehicle } from '../../vendor/extensions/vehicle-render/index.js';
 import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
 import { SERVICES } from '../emergency/config.js';
 
@@ -26,11 +27,17 @@ const models = [
   [halden, haldenSeats, 'Halden SUV'],
   [tolvan, tolvanSeats, 'Tolvan Box Truck'],
 ];
+// BUS-2: the 12 m city bus is built in code (GameSystems vehicle-render): its definition and seats come from the same measurements
+// the bus fleet draws, and the bus fleet draws it (vehicles/procedural.js). The transit driver's shift uses it.
+const cityBus = cityBusVehicle();
+models.push([cityBus.definition, cityBus.seats, 'City Bus']);
 
 // Traffic driving profiles: body length for gaps and stop lines, IDM car-following, pure-pursuit geometry and MOBIL
 // politeness. The truck accelerates and brakes gently, keeps a longer time gap, looks further ahead through turns
 // (its 4.2 m wheelbase cuts corners with a short look-ahead) and changes lanes reluctantly.
 const TRAFFIC_PROFILES = {
+  city_bus: { length: 12, wheelbase: 5.9, maxSteer: 0.6, lookahead: 5.2, politeness: 0.8, paceScale: 0.9,
+    idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) },
   tolvan_box: { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
     idm: Object.freeze({ timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 }) },
 };
@@ -97,7 +104,7 @@ export function vehicleModel(id = DEFAULT_MODEL) {
   return model;
 }
 
-// T1 transit: a city bus on the lane rails. 11 m body, gentle acceleration, a long time gap, no lane changes unless blocked.
+// T1 transit: a city bus on the lane rails. 12 m body, gentle acceleration, a long time gap, no lane changes unless blocked.
 const BUS_TRAFFIC_PROFILE = Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 0.9, length: 12, wheelbase: 5.9, maxSteer: 0.6, lookahead: 5.2,
   politeness: 0.8, idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) });
 export const trafficProfile = actor => actor.role === 'bus' ? BUS_TRAFFIC_PROFILE : vehicleModel(trafficModel(actor)).traffic;

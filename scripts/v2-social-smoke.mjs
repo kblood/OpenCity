@@ -2,6 +2,7 @@
 // linger until told off, follow a walker until they react, yell from a car, walk past people armed and unarmed, and fire
 // a gun (panic barks, the police call). Screenshots of the captions and the bark log go to test-results/v2/.
 //   OPENCITY_SMOKE_GPU=1 OPENCITY_LOCK_ROOT=<repo> node scripts/v2-social-smoke.mjs [--existing-dist] [--tiers HIGH,MEDIUM,LOW,MINIMAL]
+import { slotPort } from './lib/slot-port.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -14,7 +15,7 @@ import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
 
 const options = parseArgs({ options: { world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
-  only: { type: 'string' }, port: { type: 'string', default: '5571' } } }).values;
+  only: { type: 'string' }, port: { type: 'string', default: String(slotPort(5571)) } } }).values;
 const root = process.cwd();
 const out = resolve(root, 'test-results/v2');
 const dist = resolve(root, 'test-results/v2/dist');

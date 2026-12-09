@@ -167,7 +167,7 @@ async function inspect(id) {
 
 async function boot() {
   const url = new URL(`?test=1&debug=1${arg('ambient', 'on') === 'off' ? '&ambient=off' : ''}&world=${WORLD}`, server.resolvedUrls.local[0]);
-  for (const key of ['damageRig', 'carVisual', 'farGlass']) if (arg(key)) url.searchParams.set(key, arg(key));
+  for (const key of ['damageRig', 'carVisual', 'farGlass', 'carMaterials']) if (arg(key)) url.searchParams.set(key, arg(key));
   if (quality) url.searchParams.set('quality', quality);
   if (backend) url.searchParams.set('physics', backend);
   await page.goto(url.href);
@@ -312,6 +312,8 @@ async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   const log = await page.evaluate(() => window.__crash.slice());
   run.events = log.filter(item => item.event !== 'vehicle:impact').slice(0, 24);
   run.crumples = log.filter(item => item.event === 'vehicle:crumple').length;
+  // M1-E: what the hit did to the materials (strokes painted into the wear field, uploads, glass, bakes); null when off.
+  run.materials = await page.evaluate(() => window.__opencityTest.vehicleMaterials?.() ?? null);
   if (target) {
     const a = (await car(mine)).position, b = (await car(target)).position;
     run.separationM = Math.round(Math.hypot(a[0] - b[0], a[2] - b[2]) * 100) / 100;

@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -17,7 +18,7 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const unlock = await acquireBuildLock(fileURLToPath(root));
 const city = await cityFor({ expanded: true });
-const port = Number(process.env.OPENCITY_B5_PORT ?? 5531);
+const port = Number(process.env.OPENCITY_B5_PORT ?? slotPort(5531));
 const report = { tiers: {}, errors: [] };
 let server, browser;
 try {

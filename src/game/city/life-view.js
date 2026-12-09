@@ -9,6 +9,8 @@ import { visualLOD } from '../vehicles/parking.js';
 import { createFarPeople } from '../people/far-people.js';
 import { serviceRole } from '../emergency/config.js';
 import { signalPoles } from '../props/layout.js';
+import { markRig } from '../../vendor/extensions/lod/matrix-cache.js';
+import { hideBones } from '../../vendor/extensions/lod/hide-bones.js';
 
 const LAMP = { red: new THREE.Color('#f34438'), green: new THREE.Color('#40ef75'), left: new THREE.Color('#c6e949') };
 const BODY_LIMIT = { HIGH: 4, MEDIUM: 3, LOW: 2, MINIMAL: 1 };
@@ -92,6 +94,8 @@ export async function createLifeView({ scene, renderer, vehicles, city, assetsUR
   const drivers = result.map(({ value: character }, cast) => {
     const wardrobe = prepareRig(character, { hat: true });
     character.root.visible = false;
+    markRig(character.root); // a seated driver is posed once: held, carried by the car
+    hideBones(character.root);
     return { character, cast, wardrobe, offset: poseSeated(character, true), key: null, used: false };
   });
   // Looks per car and seat: { [seatId]: { look, role, key, casts } }.
@@ -228,7 +232,8 @@ export async function createLifeView({ scene, renderer, vehicles, city, assetsUR
         // Mesh LODs, then the car's impostor (a moving one too: it is placed every frame). Emergency cars keep their
         // mesh for the light bar. The model is dropped once the impostor has dithered in over it, and not made again
         // while the car stays an impostor.
-        const level = visualLOD(distance, quality, { currentLOD: levels.get(car.id), limit: draw });
+        const level = visualLOD(distance, quality, { currentLOD: levels.get(car.id), limit: draw,
+          marked: vehicles.marked?.(physical) ?? false });
         levels.set(car.id, level);
         const key = `traffic:${car.id}`;
         const far = level === 'impostor' && carImpostors && !physical && !serviceRole(car.role) &&

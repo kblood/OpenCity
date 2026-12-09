@@ -63,6 +63,14 @@ test('vehicle tiers and mesh distance vary independently with hysteresis', () =>
   assert.equal(mesh(view + 1, { currentLOD: 'impostor' }), 'impostor');
   assert.deepEqual(at(view + 7), { tier: 'minimal', mesh: null });
   assert.deepEqual(at(view + 7, { moving: true }), { tier: 'low', mesh: null });
+  // A car with paint marks keeps its full mesh (the marks' atlas) out to the middle range, then goes to the far level; one
+  // marked while on the middle mesh comes back to the full one.
+  assert.equal(mesh(full + 1, { marked: true }), 0);
+  assert.equal(mesh(lod1 - 1, { marked: true }), 0);
+  assert.equal(mesh(lod1 * 1.05, { marked: true, currentLOD: 0 }), 0);
+  assert.equal(mesh(lod1 + 2, { marked: true }), 2);
+  assert.equal(mesh(full + 1, { marked: true, currentLOD: 1 }), 0);
+  assert.equal(mesh(lod2 + 5, { marked: true }), 'impostor');
   assert.deepEqual(at(0, { occupied: true }), { tier: 'high', mesh: 0 });
   for (const quality of ['MEDIUM', 'LOW', 'MINIMAL']) {
     assert.deepEqual(at(0, { quality, occupied: true }), { tier: 'medium', mesh: 0 });
