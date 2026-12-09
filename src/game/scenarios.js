@@ -1,8 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
-import { cityCollisionLayout } from './city/generate.js';
-import { surfaceAt } from './city/anchors.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
 
@@ -13,29 +11,6 @@ const length = (value, min, max) => {
 
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
-/** 'wall-exit': the east face (x) of the solid building nearest `origin` ([x, z]) with 7 m of open pavement or road east of it, the
- *  z of its middle and the height a car parks at there. Either world: it reads the collision layout, not the legacy blocks. */
-export function wallExitSpot(city, [x, z]) {
-  const boxes = cityCollisionLayout(city).chunks.flatMap(chunk => chunk.buildings);
-  const blocked = (x0, x1, z0, z1) => boxes.some(({ center: [cx, cy, cz], size: [w, h, d], orientation }) => {
-    const hw = orientation ? Math.hypot(w, d) / 2 : w / 2, hd = orientation ? Math.hypot(w, d) / 2 : d / 2;
-    return cx + hw > x0 && cx - hw < x1 && cz + hd > z0 && cz - hd < z1 && cy - h / 2 < 3 && cy + h / 2 > 0.2;
-  });
-  const open = (px, pz) => ['slab', 'road'].includes(surfaceAt(city, px, pz));
-  let best = null, bestD = Infinity;
-  for (const { center: [cx, cy, cz], size: [w, h, d], orientation } of boxes) {
-    // a building, not a post or a kerb: axis-aligned, standing on the ground, at least 3 m wide, 3 m tall and 8 m long on its east face
-    if (orientation || w < 3 || h < 3 || d < 8 || cy - h / 2 > 0.5) continue;
-    const wall = cx + w / 2, dist = Math.hypot(wall - x, cz - z);
-    if (dist >= bestD || blocked(wall + 0.05, wall + 7, cz - 4, cz + 4)) continue;
-    if (![1, 3.5, 6.5].every(dx => [-3, 0, 3].every(dz => open(wall + dx, cz + dz)))) continue;
-    best = { wall, z: cz, y: surfaceAt(city, wall + 1.13, cz) === 'slab' ? city.grid.curb : 0.02 };
-    bestD = dist;
-  }
-  if (!best) throw new Error('No building wall with open ground east of it');
-  return best;
-}
-
 export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
   // R7-5: the real city has no plaza; fixtures are placed round the player's start.
   const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
@@ -45,7 +20,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const trafficIds = new Set();
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
-  let lastFrame, tracking, crossingStart, wallSpot;
+  let lastFrame, tracking, crossingStart;
   let benchmark, view;
   // Short straight legs between junctions keep normal traffic in view without crossing its path.
   const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
@@ -254,13 +229,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       const other = spawn([place.x, pose.position[1] + 0.05, place.z], { modelId: testModel, yaw });
       return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
     },
-    // A car parked with its passenger side against a building's east wall (the exit must use the free driver door). The building is the
-    // nearest one to the fixture origin whose east face has open pavement or road in front of it, in either world: the legacy block (2, 3)
-    // this used to pick lost its buildings to a B9 site, and the real city keeps its buildings in sites, not in blocks.
     'wall-exit'() {
-      wallSpot ??= wallExitSpot(city, [x, z]);
-      const { wall, z: wallZ, y } = wallSpot;
-      const car = spawn([wall + 1.13, y, wallZ]);
+      const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
+      const wall = building.x + building.width / 2;
+      const car = spawn([wall + 1.13, ground, building.z]);
       enter(car, 'front-passenger');
       return { car, wallX: wall };
     },
