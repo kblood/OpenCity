@@ -4,6 +4,10 @@ Lane CAR-SCOUT, 2026-12-09. Research only: nothing was imported into the game an
 This lane answers one question before the two carkit lanes start: can we ship ready-made, realistic, original sports
 and luxury cars under a commercial-safe licence?
 
+> **Status, 2026-12-09: the V12 Goblin option is PARKED.** The owner chose not to create a Sketchfab API token for
+> now, so the model has not been downloaded, inspected or rendered. With the move to a Unity desktop client, the
+> owner's own Unity assets and the carkit cars come first. See §2.3 for what it would take to pick it up again.
+
 ![Khronos Car Concept, 3/4 front, studio render](../evidence/car-scout/khronos-carconcept_34front.jpg)
 
 *"Car Concept" by Eric Chadwick / Darmstadt Graphics Group (CC BY 4.0), rendered here in Blender 5.2 Cycles. It is
@@ -43,7 +47,7 @@ second-generation Tesla Roadster.*
    - a check that its doors, hood and wheels are separable;
    - a simple interior.
 
-   This is a nice-to-have, not a substitute for the carkit lanes.
+   This is a nice-to-have, not a substitute for the carkit lanes. **Parked on 2026-12-09** (see §2.3).
 
 ## 1. Requirements used
 
@@ -97,6 +101,23 @@ Sketchfab download API needs a logged-in account token (HTTP 401 without one). T
 | Trade dress | **Low.** The author's own design, published as such on seriouswheels.com. |
 | Renders | Not rendered (Sketchfab token needed). |
 | Call | **Adapt.** It is the best open supercar candidate. It needs an interior or a blacked-out glass, a part split check, materials rebuilt to our PBR and livery, and a 2012-era detail pass. |
+| Status | **PARKED 2026-12-09.** The owner chose not to fetch a Sketchfab API token for now. With the Unity move, the owner's own Unity assets and the carkit cars come first. |
+
+**What it would take to use V12 Goblin later:**
+
+1. **Token.** The owner creates an API token on their own Sketchfab account (account settings, "API token"). The
+   token is a secret: keep it out of the repo, logs and agent briefs, and pass it through the environment.
+2. **Download.** `GET https://api.sketchfab.com/v3/models/0a20e49ad5774d778567cb5c3f345786/download` with the header
+   `Authorization: Token <token>`. The reply holds short-lived archive URLs (glTF and others). Download into a fresh,
+   empty folder outside the repo and execute nothing from it.
+3. **Inspect and render.** Run the same step as for Car Concept (§4): headless Blender import, evaluated triangles,
+   objects and parents, materials, texture sizes, bounding box and scale, then studio renders (3/4 front, rear 3/4,
+   doors). Check that the doors, hood and wheels separate, and look at the renders for trade dress before any
+   adaptation starts.
+4. **Credit.** CC BY 4.0 requires attribution wherever the car ships: the credit line in §5 goes into the licence
+   ledger and the in-game or store credits, with a link to the licence and a note of our changes.
+5. **Commercial use is allowed.** CC BY 4.0 permits selling a game that contains the adapted model, as long as the
+   credit is kept and no extra restrictions are added.
 
 ### 2.4 "Gourami – Luxury Saloon"
 
@@ -168,6 +189,7 @@ Sketchfab download API needs a logged-in account token (HTTP 401 without one). T
     2 minutes.
 - **To finish the Sketchfab checks later,** download with a Sketchfab account token (`Authorization: Token …` on
   `/v3/models/<uid>/download`). Then run the same inspect-and-render step on V12 Goblin and Unity Fan 040/025.
+  This is parked as of 2026-12-09: the owner has not created a token (see §2.3).
 
 ## 5. Attribution, if any candidate is ever adapted
 
