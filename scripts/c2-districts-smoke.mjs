@@ -8,6 +8,8 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { DISTRICTS, districtAt } from '../src/game/city/districts.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
+import { insideAny } from '../src/game/city/anchors.js';
 import { createTrafficGraph, projectArc, sampleArc } from '../src/systems/traffic/graph.js';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD, gameCity } from './lib/world.mjs';
@@ -19,7 +21,11 @@ import { WORLD, gameCity } from './lib/world.mjs';
 const city = await gameCity();
 const anchors = city.anchors;
 const legacyParking = parkedCars(city);
-const curbLanes = new Set([...legacyParking, ...districtParking(city, legacyParking.length + 1)].map(car => car.lane));
+// The lanes the game's traffic drives 1.25 m off the kerb (vehicles.curbLanes, read by life.js): the parked cars' lanes and, since T2,
+// every lane with a street-parking slot (the kerb and lot slots registered at start). Without the slots the drive kept to the kerb
+// line of a legacy street and ran into a parked car (stalled at 88.9 m, a kerb car at (52.55, -15.15)).
+const curbLanes = new Set([...legacyParking, ...districtParking(city, legacyParking.length + 1), ...kerbSlots(city), ...lotSlots(city)]
+  .map(car => car.lane).filter(Boolean));
 const graph = createTrafficGraph(city.laneGraph, { parallelSpacing: 2.65, laneOffsets: edge => curbLanes.has(edge.id) ? [-1.25] : undefined });
 // The tour, by the game's district ids. Legacy: the four outer districts, the Outer Reach between the park and Cinderworks (the
 // inner on-ramp nearest the park, the inner off-ramp nearest Cinderworks). Real: round the arterial crossing from downtown.
@@ -308,8 +314,18 @@ async function drive() {
 }
 
 if (planOnly) {
-  const { position, end, stages: route } = plan();
-  console.log(JSON.stringify({ world: WORLD, start: [position.x, position.z, position.yaw], metres: Math.round(end), stages: route }, null, 1));
+  const { position, end, stages: route, segments } = plan();
+  // metres of the planned line where a car (0.9 m either side) would touch a street-parking slot
+  const slots = [...kerbSlots(city), ...lotSlots(city)].map(({ position: [x, , z], yaw, size: [w, l] }) =>
+    ({ center: [x, 0.7, z], size: [w, 1.4, l], orientation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }));
+  let slotMetres = 0;
+  for (const { a, b, size } of segments) {
+    for (let t = 0; t < size; t++) {
+      const x = a.x + (b.x - a.x) * t / size, z = a.z + (b.z - a.z) * t / size;
+      if (insideAny(slots, x, 0.2, z, 1, 0.9)) slotMetres++;
+    }
+  }
+  console.log(JSON.stringify({ world: WORLD, start: [position.x, position.z, position.yaw], metres: Math.round(end), slotMetres, stages: route }, null, 1));
   process.exit(0);
 }
 
