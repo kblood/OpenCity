@@ -104,9 +104,16 @@ async function captureTier(tier, first) {
   }, tier, first ? 0 : old.frames);
   await waitFor(() => window.__opencity.getState().player.grounded);
   await delay(350);
-  const baseline = await state();
-  await delay(750);
-  const sample = await state();
+  // A switch rebakes the far-car impostors a bake turn apart (about a second for the four models), and the game draws the
+  // frame that hands the cars to them once they are in: the idle window is the first 750 ms with no frame, within the wait
+  // timeout. (A fixed 350 ms ended before the bakes, which then went unseen: far cars stayed meshes, kerb slots empty.)
+  let baseline = await state(), sample;
+  for (const until = Date.now() + waitTimeout; ;) {
+    await delay(750);
+    sample = await state();
+    if (sample.frames === baseline.frames || Date.now() > until) break;
+    baseline = sample;
+  }
   assert.ok(sample.calls > 0 && sample.triangles > 0);
   assert.ok(sample.staticBodies > persistent && sample.staticBodies < staticBodies);
   assert.equal(sample.bodies, fixedBodies + 1 + sample.vehicles.cars.filter(car => car.tier !== 'minimal').length);
