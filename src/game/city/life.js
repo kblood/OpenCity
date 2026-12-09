@@ -155,7 +155,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return true;
     },
   });
-  const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality });
+  // The real city's police ranges stretch for its 200 m blocks for ambient incidents too, not only for the player's wanted level.
+  const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality, rangeScale: city.policeScale ?? 1 });
 
   let lastVandalism = -Infinity;
   function crime(type, position, candidates, exclude, carId) {
