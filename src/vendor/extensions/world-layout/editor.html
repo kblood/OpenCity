@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World Layout Editor</title>
+<style>
+  :root { --bg: #f3efe6; --panel: #fffdf8; --ink: #222; --muted: #666; --line: #d8d0c0; --accent: #d1495b; --sea: #2d6f93; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 "Segoe UI", Helvetica, Arial, sans-serif; color: var(--ink); background: var(--bg); display: grid; grid-template-columns: 1fr 360px; height: 100vh; overflow: hidden; }
+  #view { position: relative; overflow: hidden; background: var(--sea); }
+  svg { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+  svg.panning { cursor: grabbing; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
+  h1 { font-size: 16px; margin: 0 0 6px; }
+  h2 { font-size: 13px; margin: 14px 0 6px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  button, select, input[type=text] { font: inherit; padding: 3px 8px; border: 1px solid var(--line); background: #fff; border-radius: 4px; }
+  button:hover { border-color: #999; }
+  label { display: inline-flex; gap: 4px; align-items: center; }
+  textarea { width: 100%; min-height: 160px; font: 12px/1.35 Consolas, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 6px; }
+  ul { margin: 0; padding-left: 18px; }
+  li.err { color: #a01d2c; } li.warn { color: #8a5a00; }
+  table { border-collapse: collapse; width: 100%; } td { padding: 1px 4px; border-bottom: 1px solid #eee; } td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  #status { position: absolute; left: 8px; bottom: 8px; background: #fffdf8e6; padding: 3px 8px; border-radius: 4px; font: 12px Consolas, monospace; pointer-events: none; }
+  #help { color: var(--muted); font-size: 12px; }
+  .handle { fill: #fff; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; cursor: move; }
+  .mid { fill: var(--accent); opacity: .55; cursor: copy; }
+  .sel { stroke: var(--accent) !important; stroke-width: 3 !important; vector-effect: non-scaling-stroke; }
+  .ns { vector-effect: non-scaling-stroke; }
+</style>
+</head>
+<body>
+<div id="view"><svg id="svg"></svg><div id="status"></div></div>
+<aside>
+  <h1>World Layout Editor</h1>
+  <div class="row">
+    <input type="file" id="file" accept=".json,application/json">
+    <button id="export">Export JSON</button>
+  </div>
+  <div class="row"><input type="text" id="src" placeholder="URL of a layout JSON (or ?src=)" style="flex:1"><button id="load">Load</button></div>
+  <div class="row"><label title="Grid used when the document has none (unversioned macro files)">grid <input type="text" id="grid" style="width:230px" value='{"tile":96,"cell":768,"tileAnchor":[-48,-48],"cellAnchor":[-432,-432]}'></label></div>
+  <h2>Layers</h2>
+  <div class="row" id="layers"></div>
+  <div class="row"><label>colour districts by <select id="colorBy"><option value="section">section</option><option value="district">district</option></select></label></div>
+  <h2>Selection</h2>
+  <div id="selinfo" class="row">Click a district, road, rail line, land or water shape, or a POI.</div>
+  <textarea id="props" spellcheck="false" placeholder="Selected item as JSON"></textarea>
+  <div class="row"><button id="apply">Apply JSON</button><button id="del">Delete item</button><button id="undo">Undo (Ctrl+Z)</button></div>
+  <p id="help">Drag empty space to pan, wheel to zoom. Drag a white handle to move a vertex; Alt+click a handle deletes it; click a red midpoint to insert a vertex. Shift+drag a POI to move it.</p>
+  <h2>Validation <label style="text-transform:none;font-weight:normal"><input type="checkbox" id="cov"> coverage (slower)</label></h2>
+  <ul id="issues"></ul>
+  <h2>Sections</h2>
+  <table id="sections"></table>
+</aside>
+<script type="module" src="./editor.js"></script>
+</body>
+</html>
