@@ -357,6 +357,10 @@ try {
     report.last = await page.evaluate(() => ({
       prompt: document.querySelector('.wallet-prompt')?.textContent, modal: document.querySelector('dialog[open]')?.innerText,
       car: window.__opencity?.getDriveState().car?.position, player: window.__opencityTest?.player().position,
+      // Where a key press goes: the game ignores keys aimed into a <dialog>, and Escape opens the pause menu only from the game.
+      focus: document.activeElement && (document.activeElement.closest('dialog')?.className ?? `${document.activeElement.tagName}#${document.activeElement.id}`),
+      hasFocus: document.hasFocus(), pointerLock: document.pointerLockElement?.tagName ?? null,
+      dialogs: [...document.querySelectorAll('dialog')].map(dialog => `${dialog.className}:${dialog.open ? 'open' : 'closed'}`),
     })).catch(() => undefined);
     await page.screenshot({ path: out + '/failed.png' }).catch(() => {});
   }
