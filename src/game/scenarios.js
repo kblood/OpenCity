@@ -20,6 +20,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
   const fixtureIds = new Set();
   const trafficIds = new Set();
   const closedLanes = [];
+  const yardKerbs = [];
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
@@ -64,6 +65,14 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
     const box = [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
     const keep = [...fixtureIds, ...trafficIds];
     if (closeRoads) closedLanes.push(...lifeTest.closeArea(box, keep).closed);
+    // The kerb in the box stays clear until the next scenario (a parking exclusion, as a bus stop's): clearArea removes only the cars
+    // standing there now, and the parking manager builds a slot's car whenever the viewer comes near it, so a slot it had not yet
+    // built when the yard was cleared filled in later, in the run-up. Only while kerb parking is on (registering rebakes the kerb).
+    const parking = vehicles.parking;
+    if (parking?.registry?.ownedBy?.('kerb')?.length > 0) {
+      yardKerbs.push({ min: [box[0], box[1]], max: [box[2], box[3]], source: 'fixture-yard' });
+      parking.registerExclusions('fixture-yard', [...yardKerbs]);
+    }
     const cars = hooks.vehicles.clearArea(box, keep);
     const traffic = lifeTest.removeNear((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.hypot(box[2] - box[0], box[3] - box[1]) / 2, keep);
     return [...cars, ...traffic];
@@ -99,6 +108,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
     vehicles.respawn(city.spawns.player);
     for (const id of trafficIds) lifeTest.remove(id);
     lifeTest.reopen(closedLanes.splice(0));
+    if (yardKerbs.splice(0).length) vehicles.parking.unregisterExclusions('fixture-yard');
     for (const id of [...fixtureIds, ...trafficIds]) hooks.vehicles.remove(id);
     fixtureIds.clear();
     trafficIds.clear();
