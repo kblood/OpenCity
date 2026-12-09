@@ -1234,10 +1234,14 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   let parkClock = 0;
   const parkingPick = random => ({ modelId: chooseModel(PARKING_WEIGHTS.filter(([id]) => id !== 'tolvan_box'), random()),
     paint: parkingPaints(random)[0] });
+  // ?parking=off leaves the street empty (before/after comparisons); the legacy kerb cars stay.
+  const streetParking = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('parking') === 'off');
   const parking = createParking({
     seed: city.seed,
     pick: parkingPick,
-    rebake: exclusions => kerbSlots(city, exclusions),
+    // An exclusion (a transit stop) rebakes the kerb slots; with the street parking off there are none to rebake. The rebake
+    // used to register the whole kerb plan anyway, and the street filled with parked cars on a ?parking=off page.
+    rebake: streetParking ? exclusions => kerbSlots(city, exclusions) : undefined,
     host: {
       emit,
       curbLane: lane => curbLanes.add(lane),
@@ -1310,8 +1314,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       },
     },
   });
-  // ?parking=off leaves the street empty (before/after comparisons); the legacy kerb cars stay.
-  if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('parking') === 'off')) {
+  if (streetParking) {
     parking.registerSlots('kerb', kerbSlots(city));
     parking.registerSlots('lot', lotSlots(city));
   }
