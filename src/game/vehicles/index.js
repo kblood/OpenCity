@@ -9,6 +9,7 @@ import { CAR_LOD, PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, RE
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
+import { PROCEDURAL } from './procedural.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
@@ -1198,6 +1199,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   // `impostorBlock` names why a car may not be its impostor (null when it may).
   function impostorBlock(car) {
     if (!impostors) return 'no renderer';
+    if (PROCEDURAL.has(car.modelId)) return 'procedural'; // drawn by the bus fleet, which has its own far levels
     if (car.brokenIn) return 'broken in';
     if (car.impacts?.size > 0 || car.replayDamage) return 'dented';
     if (movingPanels.has(car.id)) return 'panel moving';
@@ -1316,9 +1318,12 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     parking.registerSlots('lot', lotSlots(city));
   }
 
+  /** The player sits somewhere that is not one of these cars (a bus or train seat, transit): no car interaction applies. */
+  const riderElsewhere = () => player.isSeated && !interaction.id;
+
   return {
     toggle(ride = false) {
-      if (carjack.state || carEntry.transferring) return false;
+      if (carjack.state || carEntry.transferring || riderElsewhere()) return false;
       const from = player.getPose().position;
       if (!interaction.id) {
         // Shift is also sprint: Shift+F takes a passenger seat only where one is offered (a stopped car); otherwise it is
@@ -1461,7 +1466,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return exited;
     },
     get impacts() { return activeImpacts; },
-    get spectating() { return player.isSeated && !interaction.id; },
+    get spectating() { return riderElsewhere(); },
     get target() {
       const current = lookup.get(interaction.id)?.state;
       return current ? position.fromArray(current.position) : player.visual;
@@ -1496,6 +1501,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     get transfer() { return carEntry.debug(); },
     seatHidden: (id, seat) => Boolean(hiddenSeats.get(id)?.has(seat)),
     recover(id = interaction.id) {
+      if (riderElsewhere()) return false;
       const [x, , z] = player.getPose().position;
       const car = id ? lookup.get(id) : cars.find(car => !car.ambient && upY(car.state) < 0.75 &&
         Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < 4);
@@ -1886,6 +1892,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       syncMasks();
     },
     hud() {
+      // seated in a bus or a train (transit): the cars outside are not in reach, so they offer nothing
+      if (riderElsewhere()) return { nearby: null, passenger: null, panel: null, cargo: null, riding: true };
       if (!interaction.id) {
         const from = player.getPose().position;
         const entry = nearby(from);
@@ -1914,7 +1922,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     setInventory(source) { inventory = source; },
     setFireFuses(capture) { fireFuses = capture; },
     togglePart() {
-      if (interaction.id || carjack.state) return false;
+      if (interaction.id || carjack.state || riderElsewhere()) return false;
       const target = partTarget(player.getPose().position);
       if (!target) return false;
       const { id, part } = target;
@@ -1924,7 +1932,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return changed;
     },
     transferCargo(take) {
-      if (interaction.id || carjack.state) return;
+      if (interaction.id || carjack.state || riderElsewhere()) return;
       return cargoAction(take, partTarget(player.getPose().position, true));
     },
     step() {

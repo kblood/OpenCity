@@ -10,11 +10,11 @@ import { QUALITY } from '../src/game/quality.js';
 import { createJobPool } from '../src/vendor/extensions/stream-jobs/index.js';
 import { viewHashes, withDocument } from '../tools/tile-view-hash.mjs';
 
-// tools/tile-view-hash.mjs on 74fba815, the last synchronous build (every instance matrix, colour, facade attribute and bounding
+// tools/tile-view-hash.mjs --root on master b81df3f4 (its own synchronous view.js, after BUS-2; every instance matrix, colour, facade attribute and bounding
 // sphere of every tile, in tile order).
 const PINNED = {
-  legacy: { hash: 'a09abf7111a78207c8d866f0358ba91f4b00a7ba932c8690a2fbe2c13065d469', groups: 54, meshes: 92, instances: 14186 },
-  real: { hash: '8445487ae42c2248f1d453c9bbdca4cc0a17bdbd671dc584cf090f88fa5afcd1', groups: 50, meshes: 96, instances: 238603 },
+  legacy: { hash: 'b35ce5eadc1831bff4b3f82ac1ec92a5cee77b29a10f3ac12ed8fc6bcbec3646', groups: 54, meshes: 92, instances: 15379 },
+  real: { hash: '904bb3710e380dec9cc23623f04095e9583a30ad7b6984dedfcee556f13f5404', groups: 50, meshes: 96, instances: 239135 },
 };
 
 test('the synchronous view (?tileWorker=off) builds the pre-R4-5 tile buffers bit for bit', async () => {

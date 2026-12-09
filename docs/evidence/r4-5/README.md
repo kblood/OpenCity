@@ -25,15 +25,17 @@ of tiles that were not in the scene yet then linked the facade program synchrono
 ## Determinism
 
 `tests/tile-build.test.js` pins a SHA-256 over every tile group, mesh, instance matrix, colour, facade attribute and
-bounding sphere of the city view to the pre-R4-5 build (`tools/tile-view-hash.mjs`, run on master before the change):
+bounding sphere of the city view to the pre-R4-5 build (`tools/tile-view-hash.mjs --root <master checkout>`, which runs master's own `view.js`). The pins are from master
+`b81df3f4`, after BUS-2's station changes. Before BUS-2 landed they were `a09abf71…` (legacy) and `8445487a…` (real), and
+the branch matched those too:
 
 | world | groups | meshes | instances | hash |
 |---|---|---|---|---|
-| legacy (seed default) | 54 | 92 | 14,186 | `a09abf7111a78207c8d866f0358ba91f4b00a7ba932c8690a2fbe2c13065d469` |
-| real | 50 | 96 | 238,603 | `8445487ae42c2248f1d453c9bbdca4cc0a17bdbd671dc584cf090f88fa5afcd1` |
+| legacy (seed default) | 54 | 92 | 15,379 | `b35ce5eadc1831bff4b3f82ac1ec92a5cee77b29a10f3ac12ed8fc6bcbec3646` |
+| real | 50 | 96 | 239,135 | `904bb3710e380dec9cc23623f04095e9583a30ad7b6984dedfcee556f13f5404` |
 
 The synchronous path and the worker path (real `worker_threads` running `tile-worker.js`, two workers) both match the
-pins bit for bit. The `?world=legacy` fixture hashes in `tests/legacy-fixture.test.js` are unchanged.
+pins bit for bit. R4-5 leaves the `?world=legacy` fixture hashes in `tests/legacy-fixture.test.js` as master has them.
 
 ## Hitch: a long drive across the real city
 
@@ -109,10 +111,10 @@ the base for streaming the city in and out (gaps below).
 - `gate/report.json`: `gate-smoke.mjs --world=both` on the same build and job: all 16 checks pass in
   both worlds (boot, walk, drive, shop, bus, wanted, swim, no page errors).
 
-Tests: `node --test --test-concurrency=3 tests/*.test.js` on the merged branch: 600 of 601 pass, including the legacy fixture and anchor
-tests and the new `tests/tile-build.test.js` (sync and worker parity pins, lazy-view lifecycle). One farm-client timing
-test (`gpu-farm.test.js`, "four parallel clients with the broker down") failed once under concurrency on this busy PC
-and passes when run on its own.
+Tests: `node --test --test-concurrency=3 tests/*.test.js` on the final merge with master (`b81df3f4`): 612 of 612 pass,
+including the legacy fixture and anchor tests and the new `tests/tile-build.test.js` (sync and worker parity pins,
+lazy-view lifecycle). On an earlier merge, one farm-client timing test (`gpu-farm.test.js`) failed once under
+concurrency and passed on its own.
 
 ## Gaps
 
