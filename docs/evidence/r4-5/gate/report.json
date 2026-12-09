@@ -1,0 +1,228 @@
+{
+ "tier": "MEDIUM",
+ "hour": 14,
+ "checks": [
+  {
+   "world": "legacy",
+   "name": "boot",
+   "ok": true,
+   "ms": 22632,
+   "detail": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "anchors": 72
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "walk",
+   "ok": true,
+   "ms": 3029,
+   "detail": {
+    "moved": 7.7
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "drive",
+   "ok": true,
+   "ms": 12261,
+   "detail": {
+    "top": 9.5,
+    "covered": 11.5
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "shop buy",
+   "ok": true,
+   "ms": 5101,
+   "detail": {
+    "prompt": "J Shop · Wren Corner Market",
+    "ref": "plaza-row:store",
+    "at": [
+     21,
+     0.2,
+     23.2
+    ],
+    "bought": "$50",
+    "spent": 50
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "bus",
+   "ok": true,
+   "ms": 68709,
+   "detail": {
+    "stop": "b1-wn",
+    "anchor": null,
+    "etaS": 1,
+    "summoned": {
+     "run": "B1#1",
+     "line": "B1"
+    },
+    "waitedS": 0.7,
+    "totalS": 68.7,
+    "rode": 76,
+    "ridden": {
+     "departedAfterS": 14.2,
+     "rideS": 53.2,
+     "busM": 72.7,
+     "playerM": 76,
+     "maxPlayerToBusM": 1.8,
+     "maxCameraToPlayerM": 4.6,
+     "cameraMovedM": 70.4,
+     "reachedNextStop": true,
+     "samples": 67
+    }
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "wanted and chase",
+   "ok": true,
+   "ms": 3813,
+   "detail": {
+    "stars": 2,
+    "units": 2
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "swim",
+   "ok": true,
+   "ms": 31268,
+   "detail": {
+    "waded": true,
+    "swam": true,
+    "mode": "swimming",
+    "depthAtFeet": 1.3250518748868938,
+    "swum": 4,
+    "bay": [
+     255.5,
+     -2,
+     40
+    ]
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "no page errors",
+   "ok": true,
+   "ms": 0,
+   "detail": null
+  },
+  {
+   "world": "real",
+   "name": "boot",
+   "ok": true,
+   "ms": 18599,
+   "detail": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5090 (0x00002B85) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "anchors": 72
+   }
+  },
+  {
+   "world": "real",
+   "name": "walk",
+   "ok": true,
+   "ms": 3009,
+   "detail": {
+    "moved": 7.9
+   }
+  },
+  {
+   "world": "real",
+   "name": "drive",
+   "ok": true,
+   "ms": 12090,
+   "detail": {
+    "top": 9.2,
+    "covered": 10.6
+   }
+  },
+  {
+   "world": "real",
+   "name": "shop buy",
+   "ok": true,
+   "ms": 5045,
+   "detail": {
+    "prompt": "J Shop · Wren Corner Market",
+    "ref": "downtown:b0_0.0:store",
+    "at": [
+     73,
+     0.2,
+     98.3
+    ],
+    "bought": "$50",
+    "spent": 50
+   }
+  },
+  {
+   "world": "real",
+   "name": "bus",
+   "ok": true,
+   "ms": 76821,
+   "detail": {
+    "stop": "r1-b0",
+    "anchor": null,
+    "etaS": -1,
+    "summoned": {
+     "run": "R1#8",
+     "line": "R1"
+    },
+    "waitedS": 0.8,
+    "totalS": 76.8,
+    "rode": 339.5,
+    "ridden": {
+     "departedAfterS": 14.2,
+     "rideS": 61.3,
+     "busM": 332.5,
+     "playerM": 339.5,
+     "maxPlayerToBusM": 7.9,
+     "maxCameraToPlayerM": 4.6,
+     "cameraMovedM": 332.5,
+     "reachedNextStop": true,
+     "samples": 75
+    }
+   }
+  },
+  {
+   "world": "real",
+   "name": "wanted and chase",
+   "ok": true,
+   "ms": 3726,
+   "detail": {
+    "stars": 2,
+    "units": 2
+   }
+  },
+  {
+   "world": "real",
+   "name": "swim",
+   "ok": true,
+   "ms": 52459,
+   "detail": {
+    "waded": true,
+    "swam": true,
+    "mode": "swimming",
+    "depthAtFeet": 1.3403131415924712,
+    "swum": 4,
+    "bay": [
+     620,
+     -2,
+     40
+    ]
+   }
+  },
+  {
+   "world": "real",
+   "name": "no page errors",
+   "ok": true,
+   "ms": 0,
+   "detail": null
+  }
+ ],
+ "errors": [],
+ "passed": true
+}

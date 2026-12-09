@@ -86,7 +86,7 @@ export function expandCity(city, random) {
   placeLandmarks(city, add);
   applyWater(city, add);
   // T1 transit: bus stop furniture and the elevated metro (the line data decides where)
-  for (const item of transitStructures(transitData)) add(item);
+  for (const item of transitStructures(transitData, { curb })) add(item);
   city.tiles = [...city.tiles.values()];
   return city;
 }

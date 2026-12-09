@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { transitStructures, entranceOf } from '../src/game/transit/structures.js';
+import { transitStructures, entranceOf, stopPanes, platformCentre, RAIL } from '../src/game/transit/structures.js';
+import { BUS_SHELTER } from '../src/vendor/extensions/transit/index.js';
+import { busStopExclusions } from '../src/game/parking/city-slots.js';
 import data from '../src/game/transit/data/opencity.transit.json' with { type: 'json' };
 
-const items = transitStructures(data);
+const CURB = 0.16;
+const items = transitStructures(data, { curb: CURB });
 
 test('structures: every item is a finite box a city tile can draw', () => {
   assert.ok(items.length > 100);
@@ -43,8 +46,64 @@ test('structures: each station has two platforms at rail level and a street entr
   assert.ok(Math.abs(gate.z - -136.6) < 0.01);
 });
 
-test('structures: bus stops stand on the pavement beside the lane, one pole and sign each', () => {
+test('structures: bus stops stand on the pavement beside the lane: a shelter, a bench and one stop pole each, on the kerb', () => {
   const stops = data.stops.filter(stop => stop.kind === 'bus');
-  const poles = items.filter(item => item.height === 3.2 && item.width === 0.12);
+  const { pole } = BUS_SHELTER;
+  const poles = items.filter(item => Math.abs(item.height - pole.height) < 1e-9 && item.width === 0.076);
   assert.equal(poles.length, stops.length);
+  for (const item of poles) assert.ok(Math.abs(item.y - item.height / 2 - CURB) < 1e-9, 'the pole stands on the pavement, not in it');
+  // the shelter's walls and panel collide (the hidden colliders and the panel housing); the roof, frame and bench are drawn only
+  for (const stop of stops) {
+    const near = items.filter(item => Math.hypot(item.x - stop.at[0], item.z - stop.at[1]) < 6);
+    assert.ok(near.some(item => item.solid && item.hidden), `${stop.id}: a shelter wall collider`);
+    assert.ok(near.some(item => !item.solid && item.width > 1.2 && item.depth > 4 && item.height < 0.2), `${stop.id}: a roof`);
+  }
+});
+
+test('structures: each stop has its glass, a lit map and advert, the flag and a timetable for the shelter view', () => {
+  const stops = data.stops.filter(stop => stop.kind === 'bus');
+  const panes = stopPanes(data, { curb: CURB });
+  for (const kind of ['glass', 'map', 'advert', 'flag', 'timetable']) assert.ok(panes.filter(pane => pane.kind === kind).length >= stops.length, kind);
+  for (const pane of panes) for (const key of ['x', 'y', 'z', 'width', 'height', 'yaw']) assert.ok(Number.isFinite(pane[key]), key);
+  const flag = panes.find(pane => pane.kind === 'flag' && pane.row?.stop === stops[0].name || pane.kind === 'flag');
+  assert.ok(flag.row.lines.length >= 1, 'the flag lists the lines serving the stop');
+});
+
+test('structures: the metro runs on real track under an overhead line, platforms clear of the car body', () => {
+  const line = data.lines.find(entry => entry.mode === 'metro');
+  const track = line.track;
+  // two rails per track at standard gauge, their tops 0.15 above the bed
+  const rails = items.filter(item => item.width === 0.07 && Math.abs(item.y + item.height / 2 - (7.5 + RAIL.top)) < 1e-6);
+  const across = [...new Set(rails.map(item => Math.round((item.z + 144) * 1000) / 1000))].sort((a, b) => a - b);
+  assert.equal(across.length, 4, `rail lines ${across}`);
+  for (const side of [-1, 1]) {
+    const pair = across.filter(z => Math.sign(z) === side).map(Math.abs).sort((a, b) => a - b);
+    assert.ok(Math.abs(pair[1] - pair[0] - (RAIL.gauge + 0.067)) < 1e-6, 'rail centres at the gauge plus a railhead');
+  }
+  // the contact wire at the pantograph's working height over each track
+  const wires = items.filter(item => item.width === 0.025 && Math.abs(item.y - (7.5 + RAIL.wire + 0.012)) < 1e-6);
+  assert.ok(wires.length >= 2 * 18, `${wires.length} contact wire spans`);
+  // the platform's inner edge leaves the 2.5 m car a gap of a few centimetres
+  assert.ok(platformCentre(track) - RAIL.platformWidth / 2 - track - RAIL.carHalfWidth > 0.03);
+  // every station is 40 m: the 3-car train (36.8 m) fits along it
+  for (const stop of data.stops.filter(entry => entry.kind === 'station')) assert.equal(stop.platform, 40);
+  assert.ok(line.vehicle.length - 0.4 <= 40);
+});
+
+test('parking: no car is parked where a bus pulls in to a stop', () => {
+  const zones = busStopExclusions(data);
+  const stops = data.stops.filter(stop => stop.kind === 'bus');
+  assert.ok(zones.length >= stops.length * 10);
+  for (const stop of stops) {
+    // a car parked 2.65 m out from the stop line (the kerb lane) is blocked from 16 m before the pole to 14 m past it
+    const [dx, dz] = stop.dir;
+    const kerbSide = [-dz * -1, dx * -1]; // toward the road from the pavement: the left of the stop's travel
+    for (const along of [-15, -6, 0, 6, 13]) {
+      const x = stop.at[0] + dx * along + kerbSide[0] * 2.65, z = stop.at[1] + dz * along + kerbSide[1] * 2.65;
+      assert.ok(zones.some(zone => Math.hypot(zone.x - x, zone.z - z) < zone.r), `${stop.id} at ${along} m`);
+    }
+    // the far side of the street is free (unless the return leg stops there too)
+    const fx = stop.at[0] + kerbSide[0] * 11.7, fz = stop.at[1] + kerbSide[1] * 11.7;
+    assert.ok(!busStopExclusions({ stops: [stop] }).some(zone => Math.hypot(zone.x - fx, zone.z - fz) < zone.r), `${stop.id}: far side`);
+  }
 });

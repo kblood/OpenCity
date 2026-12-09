@@ -1,0 +1,165 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "waterfront-day",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14
+    },
+    {
+     "name": "midrise-day",
+     "spot": {
+      "position": [
+       -330,
+       0.16,
+       313.5
+      ],
+      "yaw": -1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14
+    },
+    {
+     "name": "midrise-night",
+     "spot": {
+      "position": [
+       -330,
+       0.16,
+       313.5
+      ],
+      "yaw": -1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 22
+    },
+    {
+     "name": "high-night",
+     "spot": {
+      "position": [
+       476,
+       107.7,
+       60.2
+      ],
+      "yaw": -1.5707963267948966,
+      "walk": 250
+     },
+     "hour": 22
+    }
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "waterfront-day",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14
+    },
+    {
+     "name": "waterfront-night",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 22
+    },
+    {
+     "name": "midrise-day",
+     "spot": {
+      "position": [
+       -330,
+       0.16,
+       313.5
+      ],
+      "yaw": -1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14
+    }
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "high-day",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2.0,
+      "walk": 250
+     },
+     "hour": 14
+    },
+    {
+     "name": "high-night",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2.0,
+      "walk": 250
+     },
+     "hour": 22
+    },
+    {
+     "name": "waterfront-night",
+     "spot": {
+      "position": [
+       240,
+       0.16,
+       0
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 22
+    },
+    {
+     "name": "midrise-day",
+     "spot": {
+      "position": [
+       -150,
+       0.16,
+       45.5
+      ],
+      "yaw": -1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14
+    }
+   ]
+  }
+ ]
+}

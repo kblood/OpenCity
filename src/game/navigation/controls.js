@@ -45,7 +45,14 @@ export function controlSections(bindings) {
       { keys: [k('Comma'), k('Period')], action: 'Radio: previous / next station' },
       { keys: [k('KeyH')], action: 'Horn' },
       { keys: [k('KeyC')], action: 'Look back' },
+      { keys: [k('KeyB')], action: 'City bus: view from the driver seat' },
       { keys: [k('KeyF')], action: 'Get out (hold at speed to jump out)' },
+    ] },
+    { title: 'Bus and metro', rows: [
+      { keys: [k('KeyF')], action: 'Board the bus or train at a stop or platform (pays the fare); F again gets off at a stop' },
+      { keys: [k('KeyE')], action: 'Riding: skip to the next stop' },
+      { keys: [k('KeyF')], action: 'At a station gate: take the lift to the platform' },
+      { keys: [k('KeyJ')], action: 'At a stop or platform: drive a bus or train shift (J again ends it)' },
     ] },
     { title: 'Fighting', rows: [
       { keys: ['LMB'], action: 'Punch, or fire a weapon' },
@@ -78,7 +85,8 @@ export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick lo
   + 'RB opens vehicle doors and panels, Menu pauses.';
 
 /**
- * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, or riding.
+ * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, a car passenger, or a
+ * rider on a bus or train (mode 'rider').
  * Only the keys that matter here; the rest live behind F1.
  */
 export function hintBar(bindings, { mode, armed, exit, transferring, weapon }) {
@@ -106,6 +114,13 @@ export function hintBar(bindings, { mode, armed, exit, transferring, weapon }) {
   ];
   if (mode === 'passenger') return [
     out,
+    help,
+  ];
+  // a seat on a bus or a train (transit): the ride's own keys, nothing on foot or for the cars outside
+  if (mode === 'rider') return [
+    { keys: [k('KeyE')], action: 'Next stop' },
+    { keys: [k('KeyF')], action: 'Get off at the stop' },
+    { keys: ['Mouse'], action: 'Look around' },
     help,
   ];
   return [
