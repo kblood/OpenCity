@@ -111,23 +111,16 @@ export function createPauseMenu({ city, draw, navigation, settings, state, onPau
       zoom = 1;
       onPause(true);
       openedAt = performance.now();
-      openingPress = escapeDown;
       dialog.showModal();
       dialog.querySelector('[data-viewer-message]').hidden = true;
       show('map');
       canvas.focus();
     }
   }
-  // The Escape that releases pointer lock can also reach the newly opened dialog. That press is told apart by the key itself (still
-  // down when the menu opened, until its keyup), not only by time: opening the menu draws the map, and a slow frame (the real city
-  // after a page reload, c8 smoke) took longer than the time window, so the opening Escape closed the menu again at once.
-  let escapeDown = false, openingPress = false;
-  window.addEventListener('keydown', event => { if (event.code === 'Escape') escapeDown = true; }, true);
-  window.addEventListener('keyup', event => { if (event.code === 'Escape') escapeDown = openingPress = false; }, true);
-  window.addEventListener('blur', () => { escapeDown = openingPress = false; });
   dialog.addEventListener('cancel', event => {
     event.preventDefault();
-    if (!openingPress && performance.now() - openedAt > 150) toggle();
+    // The Escape that releases pointer lock can also reach the newly opened dialog.
+    if (performance.now() - openedAt > 150) toggle();
   });
   dialog.addEventListener('click', event => {
     const { tab: target, zoom: change, waypoint, viewer, tips } = event.target.dataset;
