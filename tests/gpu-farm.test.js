@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
-  JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  JOB_CLAIM_MAX_MS, JobQueue, VENDOR_DIRS, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
@@ -747,4 +747,11 @@ test('queue: a claim whose runner keeps heartbeating but never finishes is faile
   assert.equal(added.status, 'failed');
   assert.match(added.error, /ran over/);
   assert.equal(queue.finish('stuck', claimed.token, { exitCode: 0 }), null);
+});
+
+test('the runner keeps every folder the vendor lock restores out of its git clean', () => {
+  const lock = JSON.parse(readFileSync(new URL('../vendor.lock.json', import.meta.url), 'utf8'));
+  for (const dest of Object.keys(lock.copies)) {
+    assert.ok(VENDOR_DIRS.some(dir => dest === dir || dest.startsWith(`${dir}/`)), `${dest} is restored by fetch-vendor but not in VENDOR_DIRS`);
+  }
 });

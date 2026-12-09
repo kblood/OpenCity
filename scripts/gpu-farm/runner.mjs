@@ -14,7 +14,7 @@ import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, VENDOR_DIRS, chromeWrapper, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
@@ -29,7 +29,6 @@ let work = baseWork; // the checkout of the job being run (OpenCity's, or <check
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
-const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio', 'public/facade-assets'];
 delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 

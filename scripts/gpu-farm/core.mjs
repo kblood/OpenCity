@@ -13,6 +13,12 @@ export const STEP_GRACE_MS = 15_000;
 // job ends failed instead of holding its claim. The broker fails a claim older than JOB_CLAIM_MAX_MS even when the runner never answers.
 export const JOB_CAP_MS = 2 * 3600_000;
 export const JOB_CLAIM_MAX_MS = JOB_CAP_MS + 30 * 60_000;
+// Every folder tools/fetch-vendor.mjs restores (vendor.lock.json `copies`): the runner keeps them out of `git clean` and
+// restores the vendor when one is missing. Most are gitignored, so a folder left off this list is wiped by the clean of
+// every job and never comes back while the lock hash is unchanged (public/weapon-assets did: combat smokes got the SPA
+// fallback HTML for weapon-assets/validation.json on the farm).
+export const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio',
+  'public/facade-assets', 'public/weapon-assets'];
 
 /**
  * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
