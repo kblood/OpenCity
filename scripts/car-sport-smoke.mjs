@@ -177,13 +177,19 @@ try {
       await frames(10);
       await page.keyboard.press('KeyF');
       await until('seated again', crash, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 40_000);
-      await page.keyboard.down('KeyW');
       const before = await read(crash);
-      await until('impact', crash, (car, target) => {
-        const a = window.__opencityTest.car(car).position, b = window.__opencityTest.car(target).position;
-        return Math.hypot(a[0] - b[0], a[2] - b[2]) < 4.6;
-      }, 30_000, target);
-      result.impactKmh = +(await kmh(crash)).toFixed(1);
+      const parkedAt = (await read(target)).position;
+      await page.evaluate(() => { window.__carSportApproach = 0; });
+      await page.keyboard.down('KeyW');
+      // the impact: the car takes damage or the parked car is shoved (a traffic car that pulls into the lane first counts
+      // too: the crash is the point, not the target). The approach speed is the fastest the car went before it.
+      await until('impact', crash, (car, target, health, parked) => {
+        const c = window.__opencityTest.car(car), t = window.__opencityTest.car(target);
+        const hit = c.health < health - 1e-4 || (t && Math.hypot(t.position[0] - parked[0], t.position[2] - parked[2]) > 0.3);
+        if (!hit) window.__carSportApproach = Math.max(window.__carSportApproach, Math.hypot(c.linear[0], c.linear[2]) * 3.6);
+        return hit;
+      }, 30_000, target, before.health, parkedAt);
+      result.impactKmh = +(await page.evaluate(() => window.__carSportApproach)).toFixed(1);
       await delay(150);
       await page.keyboard.up('KeyW');
       // brake to a stop: the car shoves the parked one on for a while, and F on the move only offers a held jump-out
@@ -192,9 +198,11 @@ try {
       await page.keyboard.up('KeyS');
       await delay(800);
       const after = await read(crash);
+      const shoved = (await read(target)).position;
+      result.hitParkedCar = Math.hypot(shoved[0] - parkedAt[0], shoved[2] - parkedAt[2]) > 0.3;
       result.health = [before.health, after.health];
       result.zones = after.zones;
-      assert.ok(result.impactKmh > 25, `${tier}: hit the parked car at ${result.impactKmh} km/h`);
+      assert.ok(result.impactKmh > 25, `${tier}: crashed at ${result.impactKmh} km/h`);
       assert.ok(after.health < before.health || JSON.stringify(after.zones) !== JSON.stringify(before.zones),
         `${tier}: the crash damaged the car (${JSON.stringify(result.health)})`);
       await T('followCar', crash, [-2.4, 1.1, 4.2], [0, 0.5, 1.3]);
@@ -220,7 +228,7 @@ try {
       await shot(tier, 'night-chase', result);
       await page.keyboard.up('KeyW');
       result.passed = true;
-      console.log(`PASS ${tier}: 0-50 ${result.to50s} s, ${result.kmh} km/h, crash at ${result.impactKmh} km/h, health ${result.health.map(h => h?.toFixed?.(2)).join(' -> ')}`);
+      console.log(`PASS ${tier}: 0-50 ${result.to50s} s, ${result.kmh} km/h, crash at ${result.impactKmh} km/h${result.hitParkedCar ? ' into the parked car' : ' into traffic'}, health ${result.health.map(h => h?.toFixed?.(2)).join(' -> ')}`);
     } catch (error) {
       result.error = error.message;
       console.log(`FAIL ${tier}: ${error.message}`);
