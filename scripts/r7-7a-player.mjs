@@ -200,7 +200,7 @@ try {
           // for 1.4 s, as a person would, then face the way of the route again (the reversing must not turn the heading estimate round). A car held
           // by a queue or a signal ahead has a car within 11 m, so the hold counts only what traffic does.
           trail.push([px, pz]);
-          if (i >= 40 && keys.KeyW && Math.hypot(px - trail[i - 25][0], pz - trail[i - 25][1]) < 0.4 &&
+          if (trail.length > 25 && keys.KeyW && Math.hypot(px - trail[trail.length - 26][0], pz - trail[trail.length - 26][1]) < 0.4 &&
               !(await page.evaluate(([id, h]) => { const p = window.__opencityTest.car(id).position, sx = Math.sin(h), sz = Math.cos(h); return (window.__opencity.life.trafficProbe() ?? []).some(q => { const ax = q.x - p[0], az = q.z - p[2], f = ax * sx + az * sz; return f > 0 && f < 11 && Math.abs(ax * sz - az * sx) < 3.5; }); }, [near.id, heading]).catch(() => true))) {
             drive.recoveries = (drive.recoveries ?? 0) + 1;
             for (const code of ['KeyW', 'KeyA', 'KeyD']) await hold(code, false);
@@ -209,7 +209,7 @@ try {
             for (const code of ['KeyS', 'KeyA', 'KeyD']) await hold(code, false);
             heading = Math.atan2(route[Math.min(route.length - 1, best + 1)].x - route[best].x, route[Math.min(route.length - 1, best + 1)].z - route[best].z);
             prev = null;
-            trail.length = 0; for (let k = 0; k <= i; k++) trail.push([px, pz]);
+            trail.length = 0;
           }
           if (i === Math.round(ticks * 0.4)) drive.shot = await snap(`${name}-drive`);
         }
