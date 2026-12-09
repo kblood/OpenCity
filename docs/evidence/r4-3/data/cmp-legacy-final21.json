@@ -1,0 +1,716 @@
+{
+ "options": {
+  "reps": "1",
+  "world": "legacy",
+  "hitch-s": "60",
+  "out": "test-results/r43/cmp-legacy-final21.json",
+  "port": "5843",
+  "quality": "HIGH",
+  "net": "none",
+  "warm": "1",
+  "probe": false,
+  "profile": false,
+  "timeout-s": "240"
+ },
+ "results": {
+  "test-results/r43/dist-final2": [
+   {
+    "groups": {
+     "(root)": {
+      "files": 441,
+      "bytes": 1551
+     },
+     "assets": {
+      "files": 11,
+      "bytes": 3328619
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 1340075
+     },
+     "avatar-assets": {
+      "files": 123,
+      "bytes": 25176920
+     },
+     "vehicle-assets": {
+      "files": 14,
+      "bytes": 74481394
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 746977
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 20873
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 5769477
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist-final2 cold #1",
+    "firstFrameMs": 24616,
+    "playableMs": 68857,
+    "wallMs": 68915,
+    "bytesAtPlayable": 110865886,
+    "requestsAtPlayable": 604,
+    "bytesTotal": 110865886,
+    "requestsTotal": 604,
+    "longTasksBeforePlayable": {
+     "count": 75,
+     "totalMs": 39698,
+     "maxMs": 8884
+    },
+    "longTasksAll": {
+     "count": 75,
+     "totalMs": 39698,
+     "maxMs": 8884
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      24616
+     ],
+     [
+      "OpenCity warm slice pause",
+      0,
+      15110
+     ],
+     [
+      "OpenCity warm effects compile",
+      0,
+      502
+     ],
+     [
+      "OpenCity warm actor compile",
+      0,
+      6427
+     ],
+     [
+      "OpenCity warm actor draw",
+      0,
+      11050
+     ],
+     [
+      "OpenCity warm upload draw",
+      0,
+      2020
+     ],
+     [
+      "OpenCity warm vehicle fetch",
+      0,
+      381
+     ],
+     [
+      "OpenCity warm vehicle compile",
+      0,
+      8634
+     ],
+     [
+      "OpenCity warm program init",
+      0,
+      13
+     ],
+     [
+      "OpenCity warm upload draw",
+      0,
+      11
+     ],
+     [
+      "OpenCity warm slice pause",
+      0,
+      1675
+     ],
+     [
+      "OpenCity warm effects compile",
+      0,
+      0
+     ],
+     [
+      "OpenCity warm vehicle fetch",
+      0,
+      237
+     ],
+     [
+      "OpenCity warm vehicle compile",
+      0,
+      36
+     ],
+     [
+      "OpenCity warm program init",
+      0,
+      0
+     ],
+     [
+      "OpenCity physics preload",
+      306,
+      1984
+     ],
+     [
+      "OpenCity physics setup",
+      2290,
+      74
+     ],
+     [
+      "OpenCity boot player",
+      2368,
+      418
+     ],
+     [
+      "OpenCity boot combat",
+      2825,
+      3047
+     ],
+     [
+      "OpenCity boot life",
+      5903,
+      506
+     ],
+     [
+      "OpenCity boot near tiles",
+      6806,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      6806,
+      400
+     ],
+     [
+      "OpenCity stall compile",
+      6971,
+      55
+     ],
+     [
+      "OpenCity stall compile",
+      7109,
+      97
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      7208,
+      1240
+     ],
+     [
+      "OpenCity stall draw",
+      7223,
+      1221
+     ],
+     [
+      "OpenCity boot water prewarm",
+      8447,
+      12060
+     ],
+     [
+      "OpenCity boot far field",
+      8528,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      8528,
+      15129
+     ],
+     [
+      "OpenCity stall draw",
+      17903,
+      1851
+     ],
+     [
+      "OpenCity stall draw",
+      19765,
+      741
+     ],
+     [
+      "OpenCity stall draw",
+      20700,
+      436
+     ],
+     [
+      "OpenCity stall draw",
+      21137,
+      489
+     ],
+     [
+      "OpenCity stall draw",
+      21626,
+      578
+     ],
+     [
+      "OpenCity stall draw",
+      22204,
+      46
+     ],
+     [
+      "OpenCity stall program",
+      22250,
+      237
+     ],
+     [
+      "OpenCity stall draw",
+      22542,
+      56
+     ],
+     [
+      "OpenCity stall draw",
+      22660,
+      50
+     ],
+     [
+      "OpenCity stall draw",
+      22921,
+      420
+     ],
+     [
+      "OpenCity stall program",
+      23352,
+      44
+     ],
+     [
+      "OpenCity stall program",
+      23546,
+      69
+     ],
+     [
+      "OpenCity stall draw",
+      25710,
+      85
+     ],
+     [
+      "OpenCity warm total",
+      26018,
+      42837
+     ],
+     [
+      "OpenCity stall compile",
+      29259,
+      43
+     ],
+     [
+      "OpenCity stall draw",
+      42051,
+      81
+     ],
+     [
+      "OpenCity stall draw",
+      48088,
+      279
+     ],
+     [
+      "OpenCity stall draw",
+      49481,
+      238
+     ],
+     [
+      "OpenCity stall draw",
+      50509,
+      311
+     ],
+     [
+      "OpenCity stall draw",
+      56684,
+      196
+     ],
+     [
+      "OpenCity stall draw",
+      68293,
+      45
+     ],
+     [
+      "OpenCity stall draw",
+      68387,
+      56
+     ],
+     [
+      "OpenCity stall draw",
+      68548,
+      64
+     ],
+     [
+      "OpenCity warm total",
+      68856,
+      1966
+     ]
+    ],
+    "topResources": [
+     [
+      "vehicle-assets/mote_hatch.glb",
+      15621613
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod1.glb",
+      10604841
+     ],
+     [
+      "vehicle-assets/halden_suv.glb",
+      9315623
+     ],
+     [
+      "avatar-assets/base_body.glb",
+      7234659
+     ],
+     [
+      "vehicle-assets/aster_sedan.glb",
+      5601431
+     ],
+     [
+      "vehicle-assets/tolvan_box.glb",
+      5535923
+     ],
+     [
+      "vehicle-assets/halden_suv_lod1.glb",
+      5043027
+     ],
+     [
+      "vehicle-assets/vireo_coupe.glb",
+      5021579
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod2.glb",
+      4143087
+     ],
+     [
+      "vehicle-assets/tolvan_box_lod1.glb",
+      3360039
+     ],
+     [
+      "vehicle-assets/halden_suv_lod2.glb",
+      3204799
+     ],
+     [
+      "vehicle-assets/vireo_coupe_lod1.glb",
+      2456491
+     ]
+    ],
+    "errors": [],
+    "hitches": {
+     "frames": 3429,
+     "over50": 0,
+     "over100": 0,
+     "over50Ms": 0,
+     "maxMs": 35
+    }
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 441,
+      "bytes": 127
+     },
+     "assets": {
+      "files": 11,
+      "bytes": 1686
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 635
+     },
+     "avatar-assets": {
+      "files": 123,
+      "bytes": 15621
+     },
+     "vehicle-assets": {
+      "files": 14,
+      "bytes": 1778
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 381
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 127
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 762
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist-final2 warm #1",
+    "firstFrameMs": 17720,
+    "playableMs": 40788,
+    "wallMs": 40852,
+    "bytesAtPlayable": 21117,
+    "requestsAtPlayable": 604,
+    "bytesTotal": 21117,
+    "requestsTotal": 604,
+    "longTasksBeforePlayable": {
+     "count": 59,
+     "totalMs": 23304,
+     "maxMs": 3103
+    },
+    "longTasksAll": {
+     "count": 61,
+     "totalMs": 23511,
+     "maxMs": 3103
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      17720
+     ],
+     [
+      "OpenCity warm slice pause",
+      0,
+      5743
+     ],
+     [
+      "OpenCity warm effects compile",
+      0,
+      152
+     ],
+     [
+      "OpenCity warm actor compile",
+      0,
+      1557
+     ],
+     [
+      "OpenCity warm actor draw",
+      0,
+      9227
+     ],
+     [
+      "OpenCity warm upload draw",
+      0,
+      1316
+     ],
+     [
+      "OpenCity warm vehicle fetch",
+      0,
+      433
+     ],
+     [
+      "OpenCity warm vehicle compile",
+      0,
+      4072
+     ],
+     [
+      "OpenCity warm program init",
+      0,
+      19
+     ],
+     [
+      "OpenCity warm upload draw",
+      0,
+      11
+     ],
+     [
+      "OpenCity warm slice pause",
+      0,
+      1866
+     ],
+     [
+      "OpenCity warm effects compile",
+      0,
+      0
+     ],
+     [
+      "OpenCity warm vehicle fetch",
+      0,
+      304
+     ],
+     [
+      "OpenCity warm vehicle compile",
+      0,
+      43
+     ],
+     [
+      "OpenCity warm program init",
+      0,
+      0
+     ],
+     [
+      "OpenCity physics preload",
+      221,
+      1730
+     ],
+     [
+      "OpenCity physics setup",
+      1951,
+      46
+     ],
+     [
+      "OpenCity boot player",
+      2001,
+      395
+     ],
+     [
+      "OpenCity boot combat",
+      2448,
+      2880
+     ],
+     [
+      "OpenCity boot life",
+      5362,
+      542
+     ],
+     [
+      "OpenCity boot near tiles",
+      6281,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      6281,
+      199
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      6481,
+      593
+     ],
+     [
+      "OpenCity stall draw",
+      6536,
+      535
+     ],
+     [
+      "OpenCity boot water prewarm",
+      7074,
+      5527
+     ],
+     [
+      "OpenCity boot far field",
+      7328,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      7328,
+      9588
+     ],
+     [
+      "OpenCity stall draw",
+      13758,
+      492
+     ],
+     [
+      "OpenCity stall draw",
+      14308,
+      48
+     ],
+     [
+      "OpenCity stall draw",
+      14356,
+      383
+     ],
+     [
+      "OpenCity stall draw",
+      14744,
+      409
+     ],
+     [
+      "OpenCity stall draw",
+      15154,
+      415
+     ],
+     [
+      "OpenCity stall draw",
+      15661,
+      47
+     ],
+     [
+      "OpenCity stall draw",
+      15707,
+      45
+     ],
+     [
+      "OpenCity stall draw",
+      15753,
+      59
+     ],
+     [
+      "OpenCity stall draw",
+      15812,
+      410
+     ],
+     [
+      "OpenCity warm total",
+      18960,
+      21826
+     ],
+     [
+      "OpenCity stall draw",
+      28254,
+      526
+     ],
+     [
+      "OpenCity stall draw",
+      35192,
+      59
+     ],
+     [
+      "OpenCity warm total",
+      40788,
+      2235
+     ]
+    ],
+    "topResources": [
+     [
+      "assets/index-fE2_7fuE.js",
+      179
+     ],
+     [
+      "assets/rolldown-runtime-XKyaHtl9.js",
+      179
+     ],
+     [
+      "assets/catalog-BSoxNRec.js",
+      179
+     ],
+     [
+      "assets/physics-shapes-Bm4amxyc.js",
+      179
+     ],
+     [
+      "assets/preload-helper-BaNbYf_w.js",
+      179
+     ],
+     [
+      "assets/index-B9xJOOPD.css",
+      179
+     ],
+     [
+      "assets/jolt-physics.wasm-DQYQsaIB.js",
+      179
+     ],
+     [
+      "assets/world-macro.v1-BgkG1O7q.js",
+      179
+     ],
+     [
+      "?world=legacy&quality=HIGH",
+      127
+     ],
+     [
+      "facade-assets/manifest.json",
+      127
+     ],
+     [
+      "assets/jolt-physics.wasm-CJw0GgDc.wasm",
+      127
+     ],
+     [
+      "facade-assets/materials-512-albedo.webp",
+      127
+     ]
+    ],
+    "errors": [],
+    "hitches": {
+     "frames": 3412,
+     "over50": 3,
+     "over100": 0,
+     "over50Ms": 263,
+     "maxMs": 88
+    }
+   }
+  ]
+ }
+}
