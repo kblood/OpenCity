@@ -209,8 +209,17 @@ try {
     }, {}, car);
     // B1: the carjack is an animated transfer and F is ignored until it ends (vehicles.toggle returns while carjack.state or
     // carEntry.transferring is set); the player counts as in the car from its start, so wait for the seat as scenario-smoke does.
-    await page.waitForFunction(() => { const pose = window.__opencityTest.player(); return Boolean(pose.car) && (!pose.transfer || pose.transfer.kind === 'seated'); });
+    // The dragged-out driver (transfer.victim) holds the car too, and `entry` is the carjack itself.
+    await page.waitForFunction(() => {
+      const { car, entry, transfer } = window.__opencityTest.player();
+      return Boolean(car) && !entry && (!transfer || transfer.kind === 'seated' && !transfer.victim);
+    });
     await page.keyboard.press('f');
+    await delay(400);
+    console.log('compatibility after F:', JSON.stringify(await page.evaluate(() => {
+      const { car, entry, transfer } = window.__opencityTest.player();
+      return { car, entry, transfer: transfer && { kind: transfer.kind, phase: transfer.phase, victim: transfer.victim } };
+    })));
     await page.waitForFunction(() => window.__c3Retaliated);
     report.checks.push({ carjack: 'driver retaliated after zero-damage ejection' });
     console.log('Fighting carjack retaliation verified');
