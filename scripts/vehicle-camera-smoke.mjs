@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { WORLD } from './lib/world.mjs';
 
 export async function smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout = 36_000 }) {
-  await page.goto(new URL('?test=1&debug=1&quality=minimal&ambient=off', base).href, { waitUntil: 'load' });
+  await page.goto(new URL('?test=1&debug=1&quality=minimal&ambient=off&world=' + WORLD, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
     { polling: 120, timeout: startupTimeout });
   await page.click('#capture');

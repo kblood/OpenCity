@@ -10,9 +10,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
 import { economyLocations } from '../src/game/economy/locations.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -20,10 +20,12 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const out = process.env.OPENCITY_SMOKE_OUT ?? 'test-results/c16-wardrobe';
 const tiers = (process.env.OPENCITY_TIERS ?? 'HIGH,MEDIUM,LOW,MINIMAL').split(',');
-const city = generateCity();
+const city = await cityFor();
 const { outfitter, barber } = economyLocations(city);
-const home = city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
-const safehouse = [home + 7.3, .16, home + 20];
+const { homeDesk } = economyLocations(city);
+// R7-8b: legacy keeps its fixture spot for the phone; the real city stands at the home-desk anchor
+const legacyHome = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
+const safehouse = WORLD === 'real' ? homeDesk : [legacyHome + 7.3, .16, legacyHome + 20];
 const release = await acquireBuildLock(process.cwd());
 const report = { renderer: null, tiers: [], persistence: null, leak: null, errors: [], otherLanes: [] };
 // Shader errors from another lane's water materials (C15) are reported apart and do not fail this smoke.
@@ -55,6 +57,10 @@ try {
   };
   const place = async (position, yaw = 0) => {
     await page.evaluate((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
+    await frames(4);
+  };
+  const placeNamed = async (name, offset, yaw) => {
+    await page.evaluate((name, offset, yaw) => window.__opencityTest.goto(name, { ...offset, yaw }), name, offset, yaw);
     await frames(4);
   };
   const snap = label => page.screenshot({ path: `${out}/${label}.png` });
@@ -140,7 +146,7 @@ try {
 
   for (const tier of tiers) {
     const row = { tier };
-    await page.goto(new URL(`?debug=1&test=1&quality=${tier}`, server.resolvedUrls.local[0]).href);
+    await page.goto(new URL(`?debug=1&test=1&quality=${tier}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
     await ready();
     assert.equal(await page.$eval('#quality', node => node.textContent), tier);
     report.renderer ??= await page.evaluate(() => {
@@ -266,7 +272,7 @@ try {
 
       // C15 wet hook (report only: needs the water lane in the build): wade into the sea off the beach with real keys.
       if (await page.evaluate(() => Boolean(window.__opencity.water))) {
-        await place([282, 3, -250], Math.PI / 2);
+        await placeNamed('beach', { dx: -6 }, Math.PI / 2);   // R7-8b: the beach anchor, 6 m inland of the waterline
         await delay(800);
         await page.keyboard.down('w');
         try {

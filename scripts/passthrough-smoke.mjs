@@ -18,6 +18,7 @@ import './lib/polling-floor.mjs';
 import { createServer } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -140,7 +141,7 @@ async function boot(quality, physics, proxies) {
   page.setDefaultTimeout(150_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  const url = new URL(`http://127.0.0.1:${port}/?test=1&debug=1&seed=1704&quality=${quality.toLowerCase()}&physics=${physics}${proxies === 'off' ? '&trafficProxies=off' : ''}${crashTilt === 'off' ? '&crashTilt=off' : ''}`);
+  const url = new URL(`http://127.0.0.1:${port}/?test=1&world=${WORLD}&debug=1&seed=1704&quality=${quality.toLowerCase()}&physics=${physics}${proxies === 'off' ? '&trafficProxies=off' : ''}${crashTilt === 'off' ? '&crashTilt=off' : ''}`);
   await page.goto(url.href);
   const stage = async (name, wait) => wait.catch(async error => {
     await page.screenshot({ path: resolve(out, `boot-fail-${name}.png`) }).catch(() => {});

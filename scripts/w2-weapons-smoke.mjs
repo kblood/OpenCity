@@ -9,9 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
-import { generateCity } from '../src/game/city/generate.js';
 import { economyLocations } from '../src/game/economy/locations.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -24,7 +24,7 @@ const built = JSON.parse(await readFile(`${outDir}/weapon-assets/validation.json
 const SLOT_KEY = { sidearm: 'Digit1', primary: 'Digit2', melee: 'Digit3', throwable: 'Digit3' };
 const slotOf = id => catalog.classes[catalog.weapons.find(weapon => weapon.id === id).class].slot;
 const weaponIds = catalog.weapons.map(weapon => weapon.id);
-const { armory } = economyLocations(generateCity());
+const { armory } = economyLocations(await cityFor());
 const range = [armory[0], armory[1], armory[2] - 4.5];
 const release = await acquireBuildLock(process.cwd());
 const report = { renderer: null, tiers: [], held: [], checks: [], programs: {}, errors: [] };
@@ -40,7 +40,7 @@ try {
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   // trace=1 exposes the renderer, to tell the weapon's own programs from the rest of the city's.
-  const url = new URL('?debug=1&test=1&ambient=off&trace=1', server.resolvedUrls.local[0]);
+  const url = new URL('?debug=1&test=1&ambient=off&trace=1&world=' + WORLD, server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 20_000, polling: 30 }, ...args);
   const ready = () => wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2);
   const locked = () => wait(() => document.pointerLockElement?.tagName === 'CANVAS');

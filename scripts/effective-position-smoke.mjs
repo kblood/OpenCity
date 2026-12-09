@@ -13,6 +13,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_EP_OUT ?? 'test-results/effective-position');
@@ -72,10 +73,10 @@ function check(label, ok, detail) {
 }
 
 async function start(tier, { ambient = false, carActions = true } = {}) {
-  const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704', quality: tier });
+  const params = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', quality: tier });
   if (!carActions) params.set('carActions', 'off');
   if (!ambient) params.set('ambient', 'off');
-  await page.goto(new URL('?' + params, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL('?&world=' + WORLD + params, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest, { timeout: 90_000 });
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));

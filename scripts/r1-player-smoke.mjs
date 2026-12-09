@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const option = (name, fallback) => process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -45,7 +46,7 @@ try {
   page.on('response', response => { if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`); });
 
   // Default tier: no quality parameter. debug/test only expose read hooks and the door fixture.
-  await page.goto(`${server.resolvedUrls.local[0]}?test=1&debug=1`);
+  await page.goto(`${server.resolvedUrls.local[0]}?test=1&debug=1&world=${WORLD}`);
   await wait(() => window.__opencity?.getFrameCount() > 30 && window.__opencityTest, 90_000);
   const boot = await state();
   step('booted', { quality: boot.quality, renderer: await page.evaluate(() => {

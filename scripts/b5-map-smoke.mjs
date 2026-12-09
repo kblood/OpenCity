@@ -6,8 +6,8 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { fileURLToPath } from 'node:url';
-import { generateCity } from '../src/game/city/generate.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const root = new URL('../', import.meta.url);
 const out = new URL('test-results/b5/', root);
@@ -16,7 +16,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
 const unlock = await acquireBuildLock(fileURLToPath(root));
-const city = generateCity({ expanded: true });
+const city = await cityFor({ expanded: true });
 const port = Number(process.env.OPENCITY_B5_PORT ?? 5531);
 const report = { tiers: {}, errors: [] };
 let server, browser;
@@ -44,7 +44,7 @@ try {
   const pressPad = async (id, value) => page.evaluate((id, value) => {
     Object.assign(window.virtualPad.buttons[id], { pressed: value > .5, value });
   }, id, value);
-  await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&ambient=off&seed=1704`);
+  await page.goto(`http://127.0.0.1:${port}/?debug=1&test=1&ambient=off&seed=1704&world=${WORLD}`);
   await wait(() => window.__opencity?.getFrameCount() > 0);
   await page.click('#capture');
   await wait(() => window.__opencity.getState().pointerLocked);
@@ -70,7 +70,7 @@ try {
   await pressPad(6, 0);
   await wait(() => document.querySelector('#crosshair').hidden);
   report.padAim = true;
-  await page.evaluate(pose => window.__opencity.player.teleport(pose), generateCity({ seed: 1704 }).spawns.player);
+  await page.evaluate(pose => window.__opencity.player.teleport(pose), (await cityFor({ seed: 1704 })).spawns.player);
   await page.keyboard.down('s');
   await wait(() => !document.querySelector('#vehicle-prompt').hidden);
   await page.keyboard.up('s');
