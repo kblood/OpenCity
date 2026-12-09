@@ -135,6 +135,9 @@ and AO bake, glass v2 and liveries. OpenCity wires it in `src/game/vehicles/car-
   lens rim, it faced up and drew a hole with no lines across the lens (gate 26, the Vireo on MINIMAL). The Aster's windscreen stayed whole in blind review 10. A pane modelled as a closed slab cracks facing its largest face. Its island normal sums the triangles'
   area normals, each turned to agree with the largest triangle. The plain sum cancelled to about zero on the Aster's 12-triangle
   slab, so the crack drew nowhere. Crack rings end on their spokes, so they are never dashed.
+  A struck cover is stress-whitened round the hit as well: fine crazing in ~2 cm cells out to most of the crack, its edge
+  wandering. With spokes and a hole only, the hole showed the chrome reflector behind it, which is what an intact headlamp
+  shows, and the crashed Vireo's headlamps read as whole against the old side's crazed ones (M1-E blind review 2).
 - **Liveries.** A colour run (`fade`), roof or lower second colour, stripes and decals, painted into UV1 in slices (API only; no
   garage UI yet). Each livery texel averages the decal image over its footprint, so decal edges are smooth, not stepped. A
   double-sided panel (the Tolvan's box) takes a decal from either side. Bevel strips that the generated atlas lays almost edge-on
@@ -176,6 +179,11 @@ and AO bake, glass v2 and liveries. OpenCity wires it in `src/game/vehicles/car-
   hemisphere light when the background is not a colour). They mirrored a fixed daytime sky before, so at 22:00 a windscreen read
   135/255 over a 15/255 body (blind review 1). Now they go as dark as the night sky, orange at dusk and grey under cloud. The
   hemisphere is no stand-in at night: its 0.42 floor would still light them. `?carMaterials=off` keeps the old fixed sky.
+- A car with paint marks keeps its full mesh out to the middle mesh's range (`visualLOD({ marked })`, vehicles/parking.js), then
+  goes to the far level. The marks live in the full mesh's generated atlas and the middle mesh has none; on the balanced profile it
+  starts at 3.5-7 m, so a crashed car's scrapes went as the player stepped back from it, and the struck Tolvan in the blind
+  review's crash shots (on its middle mesh at ~6 m) showed none where the plain scratch system drew them on every level. Parked,
+  player and physical traffic cars pass it while the materials are on; a crashed car or two near the player costs a few draws.
 - `?carMaterials=off` draws the cars as before M1-E, for A/B runs (the crash smoke takes `--carMaterials=off`; the GPU bench takes
   `--query=carMaterials=off`).
 - The test hook `window.__opencityTest.vehicleMaterials()` returns the kit's stats plus `quality` and `busy` (the crash, scratch
