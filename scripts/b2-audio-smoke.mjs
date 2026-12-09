@@ -73,12 +73,18 @@ async function readGraph() {
   }
 }
 const scenario = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
+// In the driver's seat: since B1 the entry is an animated walk-in, and the drive state names the car from its first step. Keys
+// pressed before the latch (the 'vehicle:seated' event) drive nothing, so the drive's 4.6 s of throttle all fell inside the clip.
 async function enter(car) {
+  await page.evaluate(() => {
+    window.__b2Seated = null;
+    window.__opencity.on('vehicle:seated', ({ vehicleId }) => { window.__b2Seated = vehicleId; });
+  });
   await scenario('approachSeat', car, 'driver');
   await wait(() => !document.getElementById('vehicle-prompt').hidden &&
     document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');
-  await wait(id => window.__opencity.getDriveState().car?.id === id, car);
+  await wait(id => window.__opencity.getDriveState().car?.id === id && window.__b2Seated === id, car);
 }
 async function ram(car, target) {
   await page.evaluate(({ car, target }) => {
@@ -86,7 +92,8 @@ async function ram(car, target) {
     window.__b2Hits = [];
     window.__opencity.on('vehicle:impact', hit => {
       const other = hit.other?.userData;
-      if (hit.id === car) window.__b2Hits.push({ other: other?.vehicleId ?? other?.surface ?? null, speed: hit.speed });
+      if (hit.id === car) window.__b2Hits.push({ other: other?.vehicleId ?? other?.surface ?? null, speed: hit.speed,
+        at: window.__opencity.getDriveState().car?.position?.map(v => +v.toFixed(1)) });
       if (hit.id === car && (other?.vehicleId ?? other?.surface) === target) window.__b2Impact = hit.speed;
     });
   }, { car, target });
@@ -95,7 +102,21 @@ async function ram(car, target) {
     await wait(() => window.__b2Impact > 1.4).catch(async error => {
       const hits = await page.evaluate(() => window.__b2Hits.slice(0, 12));
       const at = await page.evaluate(() => window.__opencity.getDriveState().car?.position);
-      throw new Error(`${error.message}: never hit ${target} above 1.4 m/s; hits ${JSON.stringify(hits)}; car at ${JSON.stringify(at)}`, { cause: error });
+      // what stood in the way: the other cars near the run (id, position, how the game holds them) and the live pedestrians
+      const near = await page.evaluate(([x, , z]) => {
+        const state = window.__opencity.getState();
+        const flat = position => Math.hypot(position[0] - x, position[2] - z);
+        return {
+          cars: state.vehicles.cars.filter(car => flat(car.position) < 40).map(car => {
+            const read = window.__opencityTest.car(car.id);
+            return { id: car.id, at: car.position.map(v => +v.toFixed(1)), model: car.modelId, ambient: read?.ambient, driver: read?.driver };
+          }),
+          people: state.combat.pedestrians.actors.filter(actor => !actor.expired && flat(actor.position) < 40)
+            .map(actor => ({ id: actor.id, at: actor.position.map(v => +v.toFixed(1)), mode: actor.mode })),
+        };
+      }, at ?? [0, 0, 0]);
+      throw new Error(`${error.message}: never hit ${target} above 1.4 m/s; hits ${JSON.stringify(hits)}; car at ${JSON.stringify(at)}; `
+        + `near ${JSON.stringify(near)}`, { cause: error });
     });
   } finally { await page.keyboard.up('w'); }
   await delay(250);
@@ -274,6 +295,9 @@ try {
   });
   await check('police', async () => {
     await open('&quality=high');
+    // The S1 gunshot bank decodes after the unlock, apart from the sample bank 'ready' covers: a shot fired before it is
+    // silent (mixer.gunshot returns false), which the police check did right after the load.
+    await wait(() => window.__opencity.combat.audioStats().gunshots.ready);
     await wait(() => window.__opencity.combat.getState().pedestrians.actors.length >= 4);
     await page.evaluate(() => {
       window.__b2Wanted = [];
