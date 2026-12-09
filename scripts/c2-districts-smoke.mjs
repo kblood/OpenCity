@@ -261,6 +261,10 @@ async function drive() {
   }
   await page.keyboard.press('f');
   await wait(id => window.__opencityTest.player().car === id, id);
+  // The drive, and its frame budget, starts at the seat latch: since B1 the entry is a walk-in clip of about 3.5 s, and keys
+  // pressed before the latch drive nothing. Timed from 350 ms after the F, the budget took in the clip's first second, where a
+  // 50-66 ms task (5090, both worlds) was the only frame over 50 ms in the run.
+  await wait(() => window.__c2SeatedAt != null);
   await delay(350);
   await page.evaluate(() => {
     let last = performance.now();
