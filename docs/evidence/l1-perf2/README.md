@@ -164,3 +164,39 @@ master, so the lane did not cause it. It is listed as a follow-up. The player-ca
 MINIMAL with its own camera.
 
 ## Gates
+
+All gates ran on lane head `1600d9fd` (origin/master merged in, GameSystems lock `f4251dd`), through
+`gpu-run.mjs --lane=l1-perf2`, one job at a time, with timeouts unchanged. They ran on the farm's RTX 5090 runner unless
+noted.
+
+| Gate | Result |
+|---|---|
+| Unit suite (`node --test --test-concurrency=3`) | 612 / 612 pass |
+| `tools/sync.mjs --check` | 0 problems |
+| C8 shops | pass (5090). On DESKTOP-4CE4B1R it fails at its 16 s `ready()` wait; that limit was not raised. |
+| C16 wardrobe | pass on HIGH, MEDIUM, LOW, MINIMAL |
+| W2 store | pass |
+| W2 weapons | pass |
+| B9 buildings | pass (all tiers, garage + plaza doors) |
+| B10 business, legacy world | pass |
+| B10 business, real world | pass |
+| `l1-player-car-smoke`, legacy world | pass on all 4 tiers: 59–67 km/h, LOD 0, drawn 0 m from the car |
+| `l1-player-car-smoke --world=real` | pass on all 4 tiers: 66–67 km/h, LOD 0, drawn 0 m from the car |
+| `npm run gate` (gate-smoke, both worlds) | not run yet. The farm job (5090) was cancelled from outside the lane twice while queued (exit 130, never started). The resubmit on DESKTOP-4CE4B1R (`gpu-run --local`) is waiting in the shared local GPU lock queue. |
+
+The player-car chase shots from the smoke (`shots/player-car-legacy-high.jpg`, `shots/player-car-legacy-minimal.jpg`) show the driven car under the camera at speed,
+and the HIGH shot shows people walking.
+
+## Follow-ups (not in this lane)
+
+- **Per-frame program lookups in the vehicle batches (for the A8 / draw-1 lane).** The probe's `--programs` mode finds
+  26 vehicle-batch materials (interiors, lenses, plates) whose program cache key is computed once every frame. Three's
+  `getProgram` / `getParameters` cost about 2 % of a MEDIUM frame. The stored render state of those materials does not
+  change between draws, so the trigger is in the `batches.js` pools. To reproduce:
+  `node scripts/l1-perf-probe.mjs --programs` (output in `profiles/program-lookups-medium.log`,
+  `profiles/callers-medium.log`). Not fixed here.
+- **MINIMAL drive chase camera at road level (older than this lane).** At the end of the bench drive capture on
+  MINIMAL, the chase camera sits at road level and the player's car is out of frame. Master shows the same, so this
+  lane did not cause it. The player-car smoke's own camera on MINIMAL is fine.
+- **The remaining distance to the perf target** is GPU and draw-count growth since 63b5ca2 (car LOD models, far field,
+  water tiles). See "Where the rest of the gap is" above.
