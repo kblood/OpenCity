@@ -244,22 +244,25 @@ async function runFreshLoad(tier, saved) {
   check(`${tier} fresh-session streaming centres on the car`, true, settled.streaming);
 }
 
-/** Wanted chase: a two-star report beside a car parked on the drive street (the 'vehicle' scenario's road start, a street in both
- * worlds), then drive away in it. While police have the car in sight the last-seen point must follow the car (not the door it
- * entered by, not the crime scene). */
+/** Wanted chase: a car parked on the drive street (the 'vehicle' scenario's road start, a street in both worlds), a two-star report
+ * made once the player sits in it, then drive away in it. While police have the car in sight the last-seen point must follow the car
+ * (not the door it entered by, not the crime scene). */
 async function runChase(tier) {
   await start(tier, { ambient: true });
   const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
-  // setWanted, not run('wanted-level'): a scenario run resets the fixtures first, which took the car away and put the player back
-  // on the spawn, so F found no car and the chase never started.
-  await page.evaluate(() => window.__opencityTest.setWanted(2));
-  await wait(() => window.__opencity.player.getPose().grounded);
   await delay(300);
   const door = await sample(`${tier} chase at the door`);
   await page.keyboard.press('f');
   await wait(car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 20000, car);
+  // The report is made with the player in the car, so the witnesses describe the car. (Police match the vehicle description since
+  // 140d7a86: a report made on foot at the door describes no car, and a unit then only knows the player's car from under 7 m or by
+  // watching the entry, so the chase reported nothing to pursue.) setWanted, not run('wanted-level'): a scenario run resets the
+  // fixtures first, which takes the car away. The 2 s after a report count as pursuit without a sighting; the drive starts after
+  // them, so every pursuit row below is a unit that has the car in sight.
+  await page.evaluate(() => window.__opencityTest.setWanted(2));
+  await delay(2500);
   const rows = [];
   let tick = 0;
   const covered = await driveFar(car, DRIVE, {

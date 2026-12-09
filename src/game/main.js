@@ -536,7 +536,8 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
-    const waterChanged = water?.tick(now) ?? false;
+    // The waves' idle redraw is ambient motion: a debug ambient=off fixture holds still (the water still draws with every other frame).
+    const waterChanged = (water?.tick(now) ?? false) && ambientEnabled;
     const activityChanged = activities?.tick(now, !spectator && (input.locked || gamepad?.using), QUALITY_NAMES[level]);
 
     if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
@@ -551,7 +552,7 @@ async function start() {
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
       animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(animals?.visualActivity) || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
-      : Math.max(combat.idleHz, life.idleHz, water?.idleHz ?? 0);
+      : Math.max(combat.idleHz, life.idleHz, ambientEnabled ? water?.idleHz ?? 0 : 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged || waterChanged;
     if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||

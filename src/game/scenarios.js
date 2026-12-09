@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
+import { blocked as kerbBlocked } from '../vendor/extensions/parking/curb.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
@@ -30,6 +31,8 @@ export function realDrivingStart(city) {
 
 // Where the traffic-car fixture tries to start its car on the lane by the yard (fractions of the lane), first to last.
 const LINE_OF_FIRE_STARTS = [0.53, 0.42, 0.64, 0.31, 0.2, 0.75, 0.1];
+// The parking exclusion owner the traffic-car fixture keeps its kerb clear with (a loading zone, as the economy's home bay is).
+const LINE_OF_FIRE_KERB = 'scenario-line-of-fire';
 
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
@@ -110,6 +113,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     fixtureIds.clear();
     trafficIds.clear();
     lifeTest.wanted(0);
+    vehicles.parking.unregisterExclusions(LINE_OF_FIRE_KERB);
     hooks.clearEmergency();
     hooks.resetPeople();
     hooks.combat.reset();
@@ -383,18 +387,22 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
       vehicleModel(modelId);
       if (role === 'police') lifeTest.wanted(1);
-      // The shooter stands 4.7 m off the car's left (its FL side). Start the car where nothing stands between that spot (or the chase
-      // camera behind it) and the FL tire over the next 16 m it drives: a real street's kerb is lined with parked cars and posts.
-      let car, pose, out;
+      // The shooter stands 4.7 m off the car's FL side, which is its kerb. Since T2 that kerb is lined with parked cars, so the
+      // fixture keeps the kerb beside the next 20 m of the car's path clear (a parking exclusion, as a loading zone is: the parking
+      // layer retires those cars on its next scan) and starts the car where nothing else (a lamp, a post, another car) stands
+      // between that spot, or the chase camera behind it, and the FL tire over the 16 m it drives.
+      let car, pose, out, kerb;
       for (const along of LINE_OF_FIRE_STARTS) {
         if (car) { lifeTest.remove(car); trafficIds.delete(car); }
         car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId, along });
         trafficIds.add(car);
         pose = hooks.vehicles.read(car);
         out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
-        if (lineOfFire(car, pose, out)) break;
+        kerb = kerbCorridor(pose, out);
+        if (lineOfFire(car, pose, out, kerb)) break;
         if (along === LINE_OF_FIRE_STARTS.at(-1)) throw new Error('No start on the lane by the yard has a clear line of fire to its kerb');
       }
+      vehicles.parking.registerExclusions(LINE_OF_FIRE_KERB, kerb);
       const [px, py, pz] = new Vector3().fromArray(pose.position).addScaledVector(out, 4.7).toArray();
       const floor = physics.raycast([px, py + 1, pz], [px, py - 1, pz], { mask: COLLISION.city });
       const shootFrom = floor?.point ?? [px, py, pz];
@@ -408,11 +416,25 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   };
 
   // Clear 2D lines from the shooter's spot and from the chase camera 4 m behind it to the FL tire as the car drives 0-16 m on.
-  function lineOfFire(id, pose, out) {
+  // Exclusion circles along the kerb between the car's path and the shooter, from 4 m behind the car to 20 m ahead of it.
+  function kerbCorridor(pose, out) {
+    const [cx, , cz] = pose.position;
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+    const circles = [];
+    for (let d = -4; d <= 20; d += 2) circles.push({ x: cx + ahead.x * d + out.x * 2.8, z: cz + ahead.z * d + out.z * 2.8, r: 1.6, fit: true });
+    return circles;
+  }
+
+  function lineOfFire(id, pose, out, kerb) {
     const [cx, , cz] = pose.position;
     const ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
     const band = box => box.center[1] - box.size[1] / 2 < 2.6 && box.center[1] + box.size[1] / 2 > 0.2;
-    const cars = vehicles.combatCars.filter(car => car.id !== id && car.position).map(car => ({ center: car.position,
+    // a parked car on a kerb slot the corridor excludes is retired by the parking layer before the shot
+    const cleared = carId => {
+      const slot = vehicles.parking.manages(carId) && vehicles.parking.slotOf(carId);
+      return Boolean(slot) && slot.kind === 'curb' && kerbBlocked(slot, kerb);
+    };
+    const cars = vehicles.combatCars.filter(car => car.id !== id && car.position && !cleared(car.id)).map(car => ({ center: car.position,
       size: vehicleModel(car.modelId ?? DEFAULT_MODEL).definition.dimensionsM, orientation: car.quaternion }));
     const obstacles = [...solids().filter(band), ...cars];
     const from = [4.7, 8.7].map(metres => [cx + out.x * metres, cz + out.z * metres]);

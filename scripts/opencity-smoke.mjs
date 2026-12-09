@@ -166,6 +166,9 @@ async function smokeLife(base) {
   const open = async tier => {
     await page.goto(new URL(`?quality=${tier}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
+    // A page without ?test=1 gates its entry button behind the activation warm-up (1a3a411b): wait for it as the main flow
+    // does, or the click lands on a disabled button and pointer lock never comes.
+    await page.evaluate(() => window.__opencity.waitForActivation());
     await page.click('#capture');
     await waitFor(() => window.__opencity.getState().pointerLocked);
   };
@@ -411,8 +414,9 @@ async function smoke() {
   report.checks.push('Production build loaded with CharacterCreator and HIGH selected by query');
   await page.evaluate(() => window.__opencity.waitForActivation());
   for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) await captureTier(tier, tier === 'HIGH');
-  assert.ok(report.tiers.HIGH.calls > report.tiers.MINIMAL.calls);
-  assert.ok(report.tiers.HIGH.triangles > report.tiers.MINIMAL.triangles);
+  const drawn = JSON.stringify(Object.fromEntries(Object.entries(report.tiers).map(([tier, t]) => [tier, { calls: t.calls, triangles: t.triangles }])));
+  assert.ok(report.tiers.HIGH.calls > report.tiers.MINIMAL.calls, `HIGH draws more calls than MINIMAL: ${drawn}`);
+  assert.ok(report.tiers.HIGH.triangles > report.tiers.MINIMAL.triangles, `HIGH draws more triangles than MINIMAL: ${drawn}`);
   report.checks.push('Q switched all tiers at runtime and idle physics stayed stopped');
 
   const resourceBaseline = (await state()).memory;
