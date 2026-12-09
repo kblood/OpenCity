@@ -72,11 +72,12 @@ async function bus(tier) {
   await frames(40);
   await sleep(1500);
   await shot(`${tier}-1-at-stop`);
-  // SMOKE-FIX: the next bus due here is brought to the stop (the rider's fast travel, transit.summon, as the gate does): waiting out the
-  // timetable on four tiers took up to 280 s a tier and the run hit the 330 s matrix limit. The bus still has to drive in, stop at the
-  // post and open (the board prompt); boarding, the ride, E and F below are unchanged.
+  // SMOKE-FIX: the next AI bus due here is skipped ahead to its arrival at this stop (transit.summon, the same fast travel the rider's E
+  // uses; gate-smoke does the same): waiting out the timetable took up to 280 s a tier, four tiers, and the run hit the matrix limit.
+  // The timetable itself is unit-tested (tests/transit*.test.js); here the bus must still dwell at the post and offer boarding (the
+  // board prompt), and boarding, the ride, E and F below are unchanged.
   let waited = 0;
-  await check(`${tier}: the next bus pulls in and the board prompt appears`, async () => {
+  await check(`${tier}: the next bus due reaches the stop and the board prompt appears`, async () => {
     const start = Date.now();
     const summoned = await page.evaluate(id => window.__opencityTest.transit.summon(id), stopId);
     assert.ok(summoned, `no bus line due at ${stopId}`);
