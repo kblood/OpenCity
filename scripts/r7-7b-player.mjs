@@ -4,6 +4,7 @@
 //
 //   node scripts/gpu-run.mjs --lane=r7-7b -- node scripts/r7-7b-player.mjs
 //   node scripts/gpu-run.mjs --lane=r7-7b -- node scripts/r7-7b-player.mjs --tiers minimal --hours 22
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -19,7 +20,7 @@ import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,22' },
-  'existing-dist': { type: 'boolean' }, sweep: { type: 'boolean' }, port: { type: 'string', default: '5777' }, query: { type: 'string' },
+  'existing-dist': { type: 'boolean' }, sweep: { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5777)) }, query: { type: 'string' },
   out: { type: 'string', default: 'test-results/r7-7b/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');

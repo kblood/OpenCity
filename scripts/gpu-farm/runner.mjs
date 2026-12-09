@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -295,7 +295,7 @@ async function runJob(job) {
     if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
     const steps = validateSteps(job.steps, {}, repoId);
     for (const step of steps) {
-      for (const file of step.kind === 'vite' ? [] : [step.argv[0], step.blend].filter(Boolean)) {
+      for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
         if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
       }
       if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
@@ -390,6 +390,8 @@ async function runJob(job) {
           return isPath && info.results.some(root => value.startsWith(`${root}/`) || value === root) ? arg.slice(0, at) + join(work, value) : arg;
         };
         const args = step.argv.map((arg, i) => rooted(arg, step.argv[i - 1]));
+        const logAt = args.indexOf('-logFile');
+        if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
         exitCode = await run([player, ...args], { env, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));

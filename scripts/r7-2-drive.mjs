@@ -4,6 +4,7 @@
 // and a JSON report (lane per AI car at each junction, signal obedience) go to --out.
 //
 //   node scripts/gpu-run.mjs --lane=r7-2 -- node scripts/r7-2-drive.mjs --tiers MINIMAL,LOW,MEDIUM,HIGH
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -17,7 +18,7 @@ import './lib/polling-floor.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: { tiers: { type: 'string', default: 'MINIMAL,LOW,MEDIUM,HIGH' }, out: { type: 'string', default: 'test-results/r7-2/drive' },
-  port: { type: 'string', default: '5762' }, width: { type: 'string', default: '1280' }, height: { type: 'string', default: '720' },
+  port: { type: 'string', default: String(slotPort(5762)) }, width: { type: 'string', default: '1280' }, height: { type: 'string', default: '720' },
   probe: { type: 'boolean', default: false }, only: { type: 'string', default: '' }, trace: { type: 'boolean', default: false } } }).values;
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const outDir = resolve(root, options.out);

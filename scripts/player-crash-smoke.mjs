@@ -188,7 +188,7 @@ async function boot() {
 // A parked car side-on on the plaza; the player's car 22 m off, nose towards its doors. The target stands at dz -2: at dz +4 (the old spot)
 // its tail ran through the market kiosk's wall, so the cannon world threw it into the floor (32 m/s impact, wrecked and sunk 0.4 m before
 // the first key press) and Jolt shoved it out of the kiosk.
-async function parkedCase(speedKmh, { modelId = 'aster_sedan', targetModel = 'vireo_coupe', name = 'parked', aimX = 0, targetYaw = Math.PI / 2 } = {}) {
+async function parkedCase(speedKmh, { modelId = 'mote_hatch', targetModel = 'vireo_coupe', name = 'parked', aimX = 0, targetYaw = Math.PI / 2 } = {}) {
   const run = { case: name, speedKmh };
   report.runs.push(run);
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
@@ -368,7 +368,7 @@ async function wallCase(speedKmh, attempt = 0) {
     return null;
   }, plaza, attempt);
   assert.ok(line, 'no wall north of the plaza');
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
   await takeCar(mine);
   await frames(10);
   await shot(`${name}-before`, run);
@@ -397,7 +397,7 @@ async function trafficCase(speedKmh) {
   const trafficAt = arg('trafficAt');
   let setup, traffic, mine;
   for (let attempt = 0; attempt < (needKmh ? 8 : 1); attempt++) {
-    setup = await T('run', 'traffic-crash', { role: 'victim', gap, speed: trafficSpeed, testModel: 'aster_sedan',
+    setup = await T('run', 'traffic-crash', { role: 'victim', gap, speed: trafficSpeed, testModel: 'mote_hatch',
       ...(trafficAt ? { at: trafficAt === 'highway' ? 'highway' : trafficAt.split(':').map(Number) } : {}) });
     ({ traffic, other: mine } = setup);
     await takeCar(mine);
@@ -453,7 +453,7 @@ async function trafficCase(speedKmh) {
 async function reverseCase() {
   const run = { case: 'reverse' };
   report.runs.push(run);
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
   await takeCar(mine);
   await hold('KeyW', true);
   const until = Date.now() + 8000;
@@ -490,7 +490,7 @@ async function reverseCase() {
   assert.ok(run.braked && run.reversed && run.wBraked && run.forwardAgain, 'S brake/reverse or W brake failed');
 }
 
-// The player's own Aster from every side, on foot and seated: is the roof drawn? Also records the live body mesh (roof vertices,
+// The player's own Mote from every side, on foot and seated: is the roof drawn? Also records the live body mesh (roof vertices,
 // material, visibility) so a missing roof can be told apart from a camera or material problem.
 async function roofInfo(id) {
   return page.evaluate(id => {
@@ -519,7 +519,7 @@ async function roofInfo(id) {
 async function roofCase() {
   const run = { case: 'roof' };
   report.runs.push(run);
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [0, -24], yaw: 0 }], watch: [-5, -27] });
   await T('approachSeat', mine, 'driver');
   await frames(12);
   run.onFoot = await roofInfo(mine);
@@ -576,7 +576,7 @@ async function roofCase() {
 async function roofAllCase() {
   const run = { case: 'roof-all' };
   report.runs.push(run);
-  const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+  const models = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
   for (const group of [models.slice(0, 3), models.slice(3)]) {
     const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [(i - (group.length - 1) / 2) * 5.5, -6], yaw: 0 })),
       watch: [0, -18] });
@@ -601,7 +601,7 @@ const scenarios = {
   // Aimed 1.9 m off the parked car's middle, along its length: the player's front corner meets the target's corner.
   corner: speed => parkedCase(speed, { name: 'corner', aimX: 1.9 }),
   // Every catalog model as both rammer and target (with `--damageRig=off` this proves the generic crumple on each model).
-  ...Object.fromEntries(['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].map(model => [`model-${model}`,
+  ...Object.fromEntries(['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'].map(model => [`model-${model}`,
     speed => parkedCase(speed, { modelId: model, targetModel: model, name: `model-${model}` })])),
   // Ambient traffic can cross the line to the wall (seen on HIGH): retry on the next line, up to three lines.
   wall: async speed => {

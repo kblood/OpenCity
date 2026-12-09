@@ -4,6 +4,8 @@ import * as THREE from 'three';
 function createActivationStage(renderer, scene, camera) {
   const stage = new THREE.Scene();
   stage.fog = scene.fog;
+  // The environment map is part of every standard material's program (LOOK-1): compile with the scene's own, whatever it is now.
+  Object.defineProperty(stage, 'environment', { get: () => scene.environment, set() {} });
   scene.traverseVisible(light => {
     if (!light.isLight) return;
     const copy = light.clone();

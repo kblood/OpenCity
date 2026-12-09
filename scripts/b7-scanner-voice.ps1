@@ -7,7 +7,7 @@ $words = [ordered]@{
     black = 'black'; white = 'white'; gray = 'gray'; red = 'red';
     tan = 'tan'; orange = 'orange'; yellow = 'yellow'; green = 'green';
     teal = 'teal'; blue = 'blue'; purple = 'purple';
-    aster_sedan = 'Aster Sedan'; vireo_coupe = 'Vireo Coupay'; mote_hatch = 'Mote Hatch';
+    vireo_coupe = 'Vireo Coupay'; mote_hatch = 'Mote Hatch';
     halden_suv = 'Halden S U V'; tolvan_box = 'Tolvan box truck';
     north = 'north'; east = 'east'; south = 'south'; west = 'west';
     lost = 'Vehicle description no longer matches. Search the last sighting.';

@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -228,7 +229,7 @@ const unlock = await acquireBuildLock(root);
 try {
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: process.env.OPENCITY_REPLAY_BUILD ? { outDir: process.env.OPENCITY_REPLAY_BUILD } : undefined,
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_REPLAY_PORT ?? 5593), strictPort: true } });
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_REPLAY_PORT ?? slotPort(5593)), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
@@ -251,7 +252,7 @@ try {
     }, plaza);
     assert.ok(line, 'No wall north of the plaza');
     const { cars: [car] } = await call('run', 'vehicle-crash', {
-      cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29],
+      cars: [{ modelId: 'mote_hatch', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29],
     });
     await takeCar(car);
     const impact = await drive(car, 'concrete', [plaza[0] + line.dx, 0, plaza[2] + line.wall + 5]);
@@ -262,7 +263,7 @@ try {
   if (parts.has('traffic')) await checkPart('traffic', async () => {
     await boot();
     await snap('default-traffic-city');
-    const { traffic, other: car } = await call('run', 'traffic-crash', { role: 'victim', gap: 34, speed: 8, testModel: 'aster_sedan' });
+    const { traffic, other: car } = await call('run', 'traffic-crash', { role: 'victim', gap: 34, speed: 8, testModel: 'mote_hatch' });
     await takeCar(car);
     const impact = await drive(car, traffic, (await call('car', traffic)).position);
     await replayCase('traffic', car, impact, traffic);

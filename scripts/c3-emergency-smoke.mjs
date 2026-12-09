@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -28,7 +29,7 @@ let server, browser, page;
 try {
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5593), strictPort: true } });
+    preview: { host: '127.0.0.1', port: slotPort(5593), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],

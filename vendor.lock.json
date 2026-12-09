@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1"
+      "commit": "1443124c7ceed4da86885a02489abacaf19c018a"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -76,17 +76,18 @@
       }
     },
     "character-cc": {
-      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
+      "commit": "6c1b7cb56fdbe71a74df454cc7e35082ff2281c8",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "3d26d54f25b83792ecc5a9d336055e8ed2afc82c0a4cb1c8816cc39c41d9ea7c",
-        "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
+        "avatar.js": "54c5dbec847cef2363feb1ad0b0ceffaf0c26e59c50c88449923bdc87861582d",
+        "clothing.js": "79b18ed8cb11924c7b48b98671572a7ed6f3d2153dc6b0e4c5b29e216bfab364",
         "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
         "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
-        "index.js": "29c0cc4f5abe04d80609a57e7f95626cec5a711d201a2edfe11ccc10022d3e2a",
-        "lifecycle.js": "c73019e71cc015aad50034af763d446759da1123563511ba44ebeb5cb103faf6",
+        "index.js": "c7f8ec60ccf2ab4f18bb31ee7c7beb1e8bd1694b3dbee7ea91a21daea43ff975",
+        "lifecycle.js": "f7b0a1600903e7f71b74536669f181878bcf80994c5de507bacd0ed57794f061",
         "look.js": "2219247dcd1bdb319ad9dc3814f13b14dd58c382eadf8d161a056550651eb68e",
         "materials.js": "ce327fad6915b98ccde8a8c94de2e45fe809e0eb63c4c0d5a95741656d1325bf",
+        "share.js": "216781566087f8d0a0ddec7414f9f2c044bc3f20e95cd1909655735b252d50a2",
         "shell.js": "1d34856f1c8a312cd887cdf576a729295805762d303a29b04bb6c0110fe2af62",
         "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b",
         "wardrobe.js": "e82e18ed39b55d0fc680c270b700302e4104cf1808d10896b865024414a175df"
@@ -151,7 +152,7 @@
       }
     },
     "vehicle": {
-      "commit": "8c90d46218d1d8b8dad45872c7862fb7358adde9",
+      "commit": "dc9367fa12f80f8da66dd9c19e11a67758a51614",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
@@ -161,7 +162,7 @@
         "index.js": "17b5ab8adf3d160cc6b872426b5d62d5ddad471232b9832c4e638bfa91e59cd2",
         "physics.js": "15e22eed683fc130e7cf8c9ef471f179c58991b7cade0b36fba33d9dcccad70b",
         "schema3.js": "47f71d0f7219de8a9fc0e5fc57db7ef1e7f7f1a5965d4198d278c3f36d2eb9cd",
-        "visuals.js": "9a499b3f5bf04c9d590664064a2a557154c0391f00f629d069511a92582ffa35"
+        "visuals.js": "0844b3310f0d661da2cb555011f3bbaea407a7dfa2b6fae57e10bb895b96f961"
       }
     },
     "vehicle-dynamics": {
@@ -263,9 +264,9 @@
       }
     },
     "vehicle-render": {
-      "commit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f",
       "files": {
-        "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
+        "batches.js": "a2d4cf23c8cecc00aaf29e81d043e6b46938975cf0969c1a0c9931731b41479b",
         "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
         "city-bus-vehicle.js": "a1adae0c36150ad9082a51b980c6854de2c8219f7ad9818376ca8ee5a2cc20b1",
         "city-bus.js": "834c1f964175214b1e054eae1a8192526a1d9d95a6b0a267225261e01b0817f5",
@@ -273,7 +274,7 @@
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
         "glass.js": "ee8f3c01d37111c160b86b49c7679ca739cb13be8ddc220c84feabcebde26cec",
-        "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
+        "impostors.js": "75b1d7fbbe79d20e439e90ff4aeccc28900ec30d5eb2a36006bc127122134bf7",
         "index.js": "fba32891c5190097ddd03cc0371b13a793d4fff8ceb1edd17602d77a87416d57",
         "lamp-batches.js": "b81f9774c49cb0792727f0e452a9f74bd44585055be06f7ac9bc6eb89d20cc21",
         "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
@@ -636,6 +637,16 @@
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
     },
+    "sky": {
+      "commit": "1443124c7ceed4da86885a02489abacaf19c018a",
+      "files": {
+        "README.md": "f2f27d4cfa25066b72a9e9acab81364a148d2a326cc5891a00dea33047a11f69",
+        "core.js": "66e1ac628c0d59d112856f33d8cc8fd127b629358b00eb9b6b07d396fd66afd2",
+        "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
+        "three-dome.js": "cf970b2a664f4b8d8dc29bae90be30f1b3b99e1fb9810b2d81511ee8daf8c8fd",
+        "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
+      }
+    },
     "stream-jobs": {
       "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
       "files": {
@@ -646,10 +657,8 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "ad85f74fad8837626676e68df60e7c39edfd64af",
+      "commit": "2ce39dfb17fdaa60d8840387d624454f4fa7259b",
       "files": {
-        "aster_sedan.glb": "879bc67e965c820aac462c9f98ca3af6455f773c40b6e8de4ecb3cb098ecc1a4",
-        "aster_sedan_low.glb": "19ec987229ddd8c807ed3a58fe25ed001e9a7e11e34fe1ece0e324e8c5eb312d",
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
         "vireo_coupe_lod2.glb": "e97fb426bbcb2f2925645cd0cf8ccc013a3d8e1defbc262116045e12ecfef5c4",
@@ -666,11 +675,8 @@
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "ad85f74fad8837626676e68df60e7c39edfd64af",
+      "commit": "2ce39dfb17fdaa60d8840387d624454f4fa7259b",
       "files": {
-        "aster_sedan.anchors.json": "6e70262d072ff4d4d3c9f1a99a61bca1c27a0a66f52a3b9d2e4b4ff2ce361c04",
-        "aster_sedan.seats.json": "c7ba2340a8295caea9a9ffe9bfb0fa8a5817619a57f3b6b20f3b3836f3b25f3a",
-        "aster_sedan.vehicle.json": "8f8434d7a7e9260ab974ed56a86c6389a4857721ba4754c6d7a39a052a9d8a71",
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
         "halden_suv.vehicle.json": "2b347dae34869eb1a6e8518e307ea324289fe9ee67b5bebf12d8f574e5745b5f",

@@ -507,6 +507,9 @@ async function start() {
     if (farField) applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance, farHaze);
     else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
+    // LOOK-1: the sky dome over the haze (hidden under water, where the water's fog is the view) and its environment bake.
+    if (timeWeather.skyDome) timeWeather.skyDome.mesh.visible = !water?.underwater;
+    timeWeather.drawSky(now / 1000);
     cityView.setWeather(timeWeather);
     streetTrees?.setWeather(timeWeather);
     streetTrees?.update(position.x, position.z);
@@ -518,9 +521,9 @@ async function start() {
       // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
       // The sky band only over the far-field haze (not under the water's own fog).
       farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark,
-        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null });
-      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
-      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
+        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null, skyDome: Boolean(timeWeather.skyDome?.mesh.visible) });
+      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / timeWeather.sunNoon));
+      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / timeWeather.sunNoon,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });
       nearCull.update(camera, settings.distance + 9);
       cityView.setAerial(farField.uniforms.farAerial.value.x);

@@ -313,7 +313,7 @@ test('scratches survive a dynamics capture and restore, and a bad record is drop
   const { vehicleModel } = await import('../src/game/vehicles/catalog.js');
   const core = createVehicleSystem();
   const dynamics = createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal' });
-  core.add('c1', { definition: vehicleModel('aster_sedan').definition });
+  core.add('c1', { definition: vehicleModel('mote_hatch').definition });
   dynamics.add('c1');
   const seen = [];
   const stroke = makeStroke(0, [0.9, 0.7, 1], [0.9, 0.7, -0.5], [1, 0, 0], 0.04, 0.9, 99);
@@ -553,7 +553,7 @@ test('a car rubbing a wall leaves one long scrape along its slide, not a single 
   const core = createVehicleSystem({ emit() {} });
   const dynamics = createVehicleDynamicsSystem({ vehicle: core, physics: physics.adapter, stepPhysics: dt => physics.adapter.stepFixed(dt),
     isPedestrian: () => false, scrapeEvents: true, emit: (name, payload) => events.push([name, payload]) });
-  const { definition } = vehicleModel('aster_sedan');
+  const { definition } = vehicleModel('mote_hatch');
   core.add('car', { definition });
   dynamics.add('car', { tier: 'medium', tuning: bodyTuning(definition), group: COLLISION.vehicle, mask: -1,
     motion: { position: [0, 0.3, 0], quaternion: [0, 0, 0, 1], linear: [0, 0, 14], angular: [0, 0, 0] } });

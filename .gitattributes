@@ -1,0 +1,3 @@
+# Store text as LF in the repo and check it out as LF on every OS, so Windows editors cannot
+# turn whole files into CRLF diffs. Binary files are detected automatically.
+* text=auto eol=lf
