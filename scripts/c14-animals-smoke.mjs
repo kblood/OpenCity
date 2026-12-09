@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
@@ -82,7 +83,10 @@ const watch = tab => {
 };
 
 async function boot(quality, query = '') {
-  await release();
+  // Let go of the keys on the old page, but never wait on it: after a renderer crash keyboard.up throws or hangs, and
+  // the next tier still needs its fresh page. The held keys belong to the old page's keyboard either way.
+  if (page && !page.isClosed() && held.size) await Promise.race([release(), delay(2000)]).catch(() => {});
+  held.clear();
   page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);

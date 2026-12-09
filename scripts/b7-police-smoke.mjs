@@ -359,7 +359,7 @@ for (const tier of tiers) {
         await writeFile(resolve(out, bench ? 'bench.json' : 'report.json'), JSON.stringify(report, null, 2) + '\n');
       }
     }
-    await page.close();
+    await page?.close(); // no page when no case ran in this tier (a --cases list that skips them all)
   } finally {
     clearTimeout(deadline);
     try { await browser?.close(); } finally { try { await server?.close(); } finally { release(); } }

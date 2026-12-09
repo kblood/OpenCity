@@ -100,9 +100,16 @@ test('a fresh callback handed to an imported smoke, and an accepted load, are no
   assert.deepEqual(lines(`
 export async function smokeThing({ page, fresh }) {
   await page.goto(a);
-  if (fresh) page = await fresh();
+  page = await fresh();
   await page.goto(b);
 }`), []);
+  // without the callback the second load would reuse the page: the smoke must require it, not skip it
+  assert.deepEqual(lines(`
+export async function smokeThing({ page, fresh }) {
+  await page.goto(a);
+  if (fresh) page = await fresh();
+  await page.goto(b);
+}`), [5]);
   assert.deepEqual(lines(`
 await page.goto(a);
 // fresh-page: ok the tab was replaced by the helper above
@@ -122,6 +129,88 @@ for (const tier of tiers) {
   await page.goto(url(tier));
   await page.close();
 }`), []);
+});
+
+test('a fresh page that may not run is looked through, unless every arm opens one', () => {
+  assert.deepEqual(lines(`
+let page;
+for (const tier of tiers) {
+  if (tier === 'HIGH') page = await freshPage(browser, page);
+  await page.goto(url(tier));
+}`), [5]);
+  assert.deepEqual(lines(`
+await page.goto(a);
+if (isolated) page = await freshPage(browser, page, { context }); else page = await freshPage(browser, page);
+await page.goto(b);`), []);
+  // a call that only looks like a fresh page is not one: fresh() and freshPage() are
+  assert.deepEqual(lines(`
+await page.goto(a);
+await freshCar();
+await page.goto(b);`), [4]);
+  // if (loads++): a fresh page on every load but the first, which runs on the page the script opened for it
+  assert.deepEqual(lines(`
+let loads = 0;
+async function boot(quality) {
+  if (loads++) page = await freshPage(browser, page);
+  await page.goto(url(quality));
+}
+page = await freshPage(browser, null);
+await boot('medium');
+await boot('low');`), []);
+});
+
+test('a retry loop that leaves on success, and the arms of a switch, are not a second load', () => {
+  assert.deepEqual(lines(`
+for (let attempt = 0; attempt < 3; attempt++) {
+  try { await page.goto(url); break; } catch (error) { last = error; }
+}`), []);
+  assert.deepEqual(lines(`
+for (let attempt = 0; attempt < 3; attempt++) {
+  await page.goto(url);
+  if (await ready()) break;
+}`), [3]);
+  assert.deepEqual(lines(`
+page = await browser.newPage();
+switch (mode) {
+  case 'a': await page.goto(a); break;
+  case 'b':
+  case 'c': await page.goto(b); break;
+  default: await page.goto(c);
+}`), []);
+  assert.deepEqual(lines(`
+page = await browser.newPage();
+switch (mode) {
+  case 'a': await page.goto(a);
+  case 'b': await page.goto(b); break;
+}`), [5]);
+});
+
+test('a helper that hands its new tab to the caller leaves the closing to the caller (ast0-shots)', () => {
+  const helper = `
+async function open(tier) {
+  const page = await browser.newPage();
+  await page.goto(url(tier));
+  return { page, wait };
+}`;
+  assert.deepEqual(lines(`${helper}
+for (const tier of tiers) {
+  const { page } = await open(tier);
+  await shots(page);
+  await page.close();
+}`), []);
+  assert.deepEqual(lines(`${helper}
+for (const tier of tiers) {
+  const { page } = await open(tier);
+  await shots(page);
+}`), [3]);
+  // a function that returns something else about the page still has to close it itself
+  assert.deepEqual(lines(`
+async function boot(quality) {
+  page = await browser.newPage();
+  await page.goto(url(quality));
+  return page.$eval('#quality', element => element.textContent);
+}
+for (const tier of tiers) await boot(tier);`), [3]);
 });
 
 test('a smoke imported from another script is followed', () => {

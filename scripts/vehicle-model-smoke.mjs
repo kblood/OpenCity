@@ -29,9 +29,10 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     return Math.hypot(...car.linear) < 0.35 && Math.hypot(...car.angular) < 0.4;
   }, id);
 
-  let loads = 0;
+  // one game load per page (docs/GPU_FARM.md, the C16 pattern): every load starts on a page from the caller's fresh()
+  if (typeof fresh !== 'function') throw new Error('smokeVehicleModels needs a fresh() callback that returns a new page');
   const open = async () => {
-    if (fresh && loads++) page = await fresh(); // one game load per page (docs/GPU_FARM.md, the C16 pattern)
+    page = await fresh();
     await page.goto(new URL('?test=1&debug=1&quality=minimal&world=' + WORLD, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });

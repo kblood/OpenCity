@@ -9,13 +9,20 @@
 // The check reads one script's source and follows the page through it, in source order, per named function:
 //   - a load is `<page>.goto(...)` or `<page>.reload(...)`, where <page> is an identifier that says page or tab
 //     (window.__opencityTest.goto is a teleport, not a load);
-//   - a fresh page is `freshPage(...)`, `.newPage(...)`, `.launch(...)` (a new browser), or a call to a `fresh...`
-//     callback the script was handed (an imported smoke's `fresh` option);
+//   - a fresh page is `freshPage(...)`, `.newPage(...)`, `.launch(...)` (a new browser), or a call to `fresh(...)`, the
+//     callback an imported smoke is handed (any other `fresh...` name is just a call);
 //   - a call to a function of the same file counts as what that function does to the page: it may load on the page it
 //     was given (`uses`), start from a fresh page (`fresh`), and leave a loaded or a fresh page behind;
 //   - a load (or a call that uses the page) whose nearest earlier event is another load is a violation, and so is one in
-//     a loop (`for`, `while`, `.map`, `.forEach`, ...) with no fresh page between two passes. Branches of one `if` never
-//     see each other. A function that uses its page is followed to every place that calls it.
+//     a loop (`for`, `while`, `.map`, `.forEach`, ...) with no fresh page between two passes. Arms of one `if`, `?:` or
+//     `switch` (when each arm ends in break/return/throw) never see each other. A fresh page in an arm that may not run
+//     (`if (tier === 'HIGH') page = await freshPage(...)`, `if (fresh) ...`) is looked through, unless every arm of that
+//     statement opens one; `if (loads++) page = await freshPage(...)` (every load but the first) counts as fresh. A
+//     retry loop whose pass leaves with an unconditional `break` or `return` after the load does not reload. A function
+//     that uses its page is followed to every place that calls it;
+//   - a `.newPage()` in a loop or in a function called more than once must have a `.close(` (or freshPage) in that loop or
+//     function; when the function hands the new tab back (`return page`, `return { page, ... }`), its callers must.
+// It does not follow dynamic dispatch (`cases[name]()`, a function passed as a value): such a load is not seen.
 // `// fresh-page: ok <why>` on a load's line, or on the line above it, accepts that load (a load on a page the script
 // knows is new, which the check cannot see). It is heuristic on purpose: it reads tokens, not a full syntax tree, so a
 // load it misses is still possible; a load it flags wrongly is accepted with the comment.
@@ -148,6 +155,7 @@ export function structure(src, { imported = [] } = {}) {
   const at = index => tokens[index] ?? { t: 'eof', v: '' };
   const is = (index, v) => at(index).t === 'p' && at(index).v === v;
   const kw = (index, v) => at(index).t === 'id' && at(index).v === v;
+  const inside = (range, index) => index >= range.start && index <= range.end;
 
   // The last token index of the statement that starts at `index`.
   function statementEnd(index) {
@@ -199,7 +207,8 @@ export function structure(src, { imported = [] } = {}) {
 
   const functions = []; // { name, start, end } (body token range)
   const loops = []; // { start, end }
-  const branches = []; // { id, branch, start, end }
+  const branches = []; // { id, branch, arms, start, end }: `arms` is how many ways the statement can go
+  const switches = []; // { start, end } (body ranges, for `break`)
   let ifId = 0;
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
@@ -236,8 +245,14 @@ export function structure(src, { imported = [] } = {}) {
       const id = ++ifId;
       const start0 = match[i + 1] + 1;
       const end0 = statementEnd(start0);
-      branches.push({ id, branch: 0, start: start0, end: end0 });
-      if (kw(end0 + 1, 'else')) branches.push({ id, branch: 1, start: end0 + 2, end: statementEnd(end0 + 2) });
+      // `if (loads++) page = await freshPage(...)`: a fresh page on every pass but the first, which loads on the page the
+      // script opened for it. Read as an unconditional fresh page.
+      const counter = match[i + 1] === i + 4 && at(i + 2).t === 'id' && is(i + 3, '++');
+      if (!counter || kw(end0 + 1, 'else')) branches.push({ id, branch: 0, arms: 2, start: start0, end: end0 });
+      if (kw(end0 + 1, 'else')) branches.push({ id, branch: 1, arms: 2, start: end0 + 2, end: statementEnd(end0 + 2) });
+    } else if (token.t === 'id' && token.v === 'switch' && is(i + 1, '(') && !is(i - 1, '.') && is(match[i + 1] + 1, '{')) {
+      const open = match[i + 1] + 1;
+      switches.push({ start: open + 1, end: match[open] - 1 });
     } else if (token.t === 'p' && token.v === '?' && !is(i - 1, '?')) {
       // cond ? a : b — the two arms never both run
       let depth = 0;
@@ -248,13 +263,43 @@ export function structure(src, { imported = [] } = {}) {
         if (t.v === '?') depth++;
         if (t.v === ':' && depth-- === 0) {
           const id = ++ifId;
-          branches.push({ id, branch: 0, start: i + 1, end: j - 1 });
-          branches.push({ id, branch: 1, start: j + 1, end: expressionEnd(j + 1) });
+          branches.push({ id, branch: 0, arms: 2, start: i + 1, end: j - 1 });
+          branches.push({ id, branch: 1, arms: 2, start: j + 1, end: expressionEnd(j + 1) });
           break;
         }
         if ([';', ',', ')', ']', '}'].includes(t.v)) break;
       }
     }
+  }
+
+  // The arms of a switch run one at a time when each ends in break, return, throw or continue. A switch with an arm that
+  // falls through into the next one is left alone: its arms are not exclusive.
+  const nested = (range, k) => functions.some(fn => fn.start > range.start && inside(fn, k))
+    || loops.some(loop => loop.start > range.start && inside(loop, k)) || switches.some(sw => sw.start > range.start && inside(sw, k));
+  for (const sw of switches) {
+    const labels = [];
+    for (let j = sw.start; j <= sw.end; j++) {
+      const t = tokens[j];
+      if (t.t === 'p' && '([{'.includes(t.v) && match[j] > j) { j = match[j]; continue; }
+      if (t.t !== 'id' || !(t.v === 'case' || (t.v === 'default' && is(j + 1, ':')))) continue;
+      let colon = j + 1;
+      while (colon <= sw.end && !is(colon, ':')) colon = at(colon).t === 'p' && '([{'.includes(at(colon).v) && match[colon] > colon ? match[colon] + 1 : colon + 1;
+      labels.push({ label: j, body: colon + 1, isDefault: t.v === 'default' });
+      j = colon;
+    }
+    const arms = [];
+    labels.forEach((label, k) => {
+      const end = (labels[k + 1]?.label ?? sw.end + 1) - 1;
+      if (end < label.body) { if (labels[k + 1]) labels[k + 1].isDefault ||= label.isDefault; return; } // `case a: case b:`
+      arms.push({ start: label.body, end, isDefault: label.isDefault });
+    });
+    const ends = arm => tokens.slice(arm.start, arm.end + 1).some((t, k) => t.t === 'id'
+      && (['break', 'continue'].includes(t.v) ? !nested(sw, arm.start + k)
+        : ['return', 'throw'].includes(t.v) && !functions.some(fn => fn.start > sw.start && inside(fn, arm.start + k))));
+    if (arms.length < 2 || !arms.slice(0, -1).every(ends)) continue;
+    const id = ++ifId;
+    const total = arms.length + (arms.some(arm => arm.isDefault) ? 0 : 1);
+    arms.forEach((arm, k) => branches.push({ id, branch: k, arms: total, start: arm.start, end: arm.end }));
   }
 
   const names = new Set([...functions.filter(fn => fn.name).map(fn => fn.name), ...imported]);
@@ -269,14 +314,14 @@ export function structure(src, { imported = [] } = {}) {
     if (member && (token.v === 'goto' || token.v === 'reload') && is(i + 1, '(') && receiver.t === 'id'
       && PAGE_NAME.test(receiver.v) && !(at(i + 2).t === 'str' && /^(about|data):/.test(at(i + 2).v))) {
       events.push({ kind: 'load', index: i, line: token.line, text: `${receiver.v}.${token.v}`, accepted: accepted(token.line) });
-    } else if (is(i + 1, '(') && ((!member && (token.v === 'freshPage' || (/^fresh/i.test(token.v) && !names.has(token.v))))
+    } else if (is(i + 1, '(') && ((!member && (token.v === 'freshPage' || (token.v === 'fresh' && !names.has(token.v))))
       || (member && (token.v === 'newPage' || token.v === 'launch')))) {
       events.push({ kind: 'fresh', index: i, line: token.line, text: token.v, accepted: accepted(token.line) });
     } else if (!member && is(i + 1, '(') && names.has(token.v) && !kw(i - 1, 'function') && !is(match[i + 1] + 1, '{')) {
       events.push({ kind: 'call', index: i, line: token.line, text: token.v, callee: token.v, accepted: accepted(token.line) });
     }
   }
-  return { tokens, functions, loops, branches, events };
+  return { tokens, functions, loops, branches, switches, events };
 }
 
 /**
@@ -293,9 +338,10 @@ export function summarize(src, { imported = new Map() } = {}) {
 }
 
 function analyze(src, imported) {
-  const { tokens, functions, loops, branches, events } = structure(src, { imported: [...imported.keys()] });
+  const { tokens, functions, loops, branches, switches, events } = structure(src, { imported: [...imported.keys()] });
   const top = { name: '<top>', start: 0, end: tokens.length - 1 };
   const inside = (range, index) => index >= range.start && index <= range.end;
+  const inNestedFunction = (range, index) => functions.some(fn => fn.start > range.start && inside(fn, index));
   // The innermost named function that holds a token; anonymous functions belong to the function around them.
   const ownerOf = index => functions.filter(fn => fn.name && inside(fn, index))
     .reduce((best, fn) => (!best || fn.start > best.start ? fn : best), null) ?? top;
@@ -303,11 +349,15 @@ function analyze(src, imported) {
   for (const branch of branches) {
     branch.exits = tokens.slice(branch.start, branch.end + 1).some((token, k) => token.t === 'id'
       && (token.v === 'return' || token.v === 'throw' || (token.v === 'exit' && tokens[branch.start + k - 2]?.v === 'process'))
-      && !functions.some(fn => fn.start > branch.start && inside(fn, branch.start + k)));
+      && !inNestedFunction(branch, branch.start + k));
   }
   // Two events that can never both run, in this order: `a` earlier, `b` later.
   const exclusive = (a, b) => branches.some(x => inside(x, a) && (
     (x.exits && !inside(x, b)) || branches.some(y => y.id === x.id && y.branch !== x.branch && inside(y, b))));
+  // The innermost arm (of an if, a ?: or a switch) that holds `index` but not `target`: on the way to `target` it may
+  // not have run.
+  const armOf = (index, target) => branches.filter(x => inside(x, index) && !inside(x, target))
+    .reduce((best, x) => (!best || x.start > best.start ? x : best), null);
   for (const event of events) {
     event.owner = ownerOf(event.index);
     event.loops = loops.filter(loop => inside(loop, event.index) && loop.start > event.owner.start)
@@ -323,55 +373,82 @@ function analyze(src, imported) {
     if (event.kind === 'fresh') return { entry: 'fresh', exit: 'fresh' };
     return summary.get(event.callee) ?? { entry: 'none', exit: 'none' };
   };
+  const active = event => effect(event).entry !== 'none' || effect(event).exit !== 'none';
+
+  // The event that left the page as it is at token `target`, looking back over `list` at the events before token `from`
+  // and from token `lo` on. A fresh page in an arm that may not run on the way (`if (tier === 'HIGH') page = await
+  // freshPage(...)`) is looked through, unless every arm of that statement opens one; a load there counts.
+  function lastBefore(list, from, lo, target, { skipExclusive = true } = {}) {
+    const covered = new Map();
+    for (let j = list.length - 1; j >= 0; j--) {
+      const before = list[j];
+      if (before.index >= from || before.index < lo) continue;
+      if (skipExclusive && exclusive(before.index, target)) continue;
+      const { exit } = effect(before);
+      if (exit === 'none') continue;
+      if (exit === 'fresh') {
+        const arm = armOf(before.index, target);
+        if (arm) {
+          const seen = (covered.get(arm.id) ?? new Set()).add(arm.branch);
+          covered.set(arm.id, seen);
+          if (seen.size < arm.arms) continue;
+        }
+      }
+      return before;
+    }
+    return null;
+  }
+
   const eventsOf = fn => events.filter(event => event.owner === fn);
   for (let round = 0; round < 8; round++) {
     let changed = false;
     for (const [name, fns] of owners) {
-      const own = fns.flatMap(eventsOf).filter(event => effect(event).entry !== 'none' || effect(event).exit !== 'none');
-      const first = own.find(event => effect(event).entry !== 'none');
-      const last = [...own].reverse().find(event => effect(event).exit !== 'none');
-      const next = { entry: first ? effect(first).entry : 'none', exit: last ? effect(last).exit : 'none' };
+      const own = fns.flatMap(eventsOf).filter(active).sort((a, b) => a.index - b.index);
+      const end = Math.max(...fns.map(fn => fn.end)) + 1;
+      // It uses the page it was given when a load (or a call that loads) can run before any fresh page of its own.
+      const uses = own.some(event => effect(event).entry === 'uses' && !lastBefore(own, event.index, -1, event.index));
+      const last = lastBefore(own, end, -1, end, { skipExclusive: false });
+      const next = { entry: uses ? 'uses' : own.some(event => effect(event).entry === 'fresh') ? 'fresh' : 'none',
+        exit: last ? effect(last).exit : 'none' };
       const prev = summary.get(name);
       if (!prev || prev.entry !== next.entry || prev.exit !== next.exit) { summary.set(name, next); changed = true; }
     }
     if (!changed) break;
   }
 
+  // A pass of `loop` that got past `event` leaves the loop: an unconditional `break` (or `return`) after it, as in a
+  // retry loop `for (...) { try { await page.goto(url); break; } catch {} }`. The next pass only follows a load that threw.
+  const leavesLoop = (loop, event) => tokens.some((token, k) => k > event.index && inside(loop, k) && token.t === 'id'
+    && (token.v === 'return' || (token.v === 'break' && !is(k + 1, 'id')
+      && !loops.some(inner => inner.start > loop.start && inside(inner, k)) && !switches.some(sw => sw.start > loop.start && inside(sw, k))))
+    && !inNestedFunction(loop, k) && !branches.some(x => inside(x, k) && !inside(x, event.index)));
+  function is(k, v) { return v === 'id' ? tokens[k]?.t === 'id' : tokens[k]?.t === 'p' && tokens[k].v === v; }
+
   const violations = [];
-  const flag = (event, reason) => { if (!event.accepted) violations.push({ line: event.line, text: event.text, reason }); };
+  const flagged = new Set();
+  const flag = (event, reason) => {
+    if (event.accepted || flagged.has(event)) return;
+    flagged.add(event);
+    violations.push({ line: event.line, text: event.text, reason });
+  };
   const scopes = [top, ...functions.filter(fn => fn.name)];
   for (const scope of scopes) {
-    const own = events.filter(event => event.owner === scope && (effect(event).entry !== 'none' || effect(event).exit !== 'none'));
-    for (const [k, event] of own.entries()) {
+    const own = events.filter(event => event.owner === scope && active(event));
+    for (const event of own) {
       if (effect(event).entry !== 'uses') continue;
-      // The nearest earlier event in this function that can run before this one.
       const loop = event.loops[0];
-      let found = null;
-      for (let j = k - 1; j >= 0; j--) {
-        const before = own[j];
-        if (exclusive(before.index, event.index)) continue;
-        if (loop && !inside(loop, before.index)) break;
-        if (effect(before).exit === 'none') continue;
-        found = before;
-        break;
-      }
-      if (!found && loop) {
-        // The pass before: the last event of the loop body, which may be this one.
-        const tail = [...own].reverse().find(after => inside(loop, after.index) && after.index >= event.index
-          && effect(after).exit !== 'none' && !exclusive(after.index, event.index));
+      let found = lastBefore(own, event.index, loop ? loop.start : -1, event.index);
+      if (!found && loop && !leavesLoop(loop, event)) {
+        // The pass before: what the rest of the loop body leaves the page as, which may be this very load.
+        const tail = lastBefore(own, loop.end + 1, event.index, event.index);
         if (tail && effect(tail).exit === 'loaded') {
           flag(event, tail === event ? `loads the game again on every pass of a loop (line ${tokens[loop.start]?.line}) without a fresh page`
             : `loads on the page the loop's last pass loaded (line ${tail.line})`);
           continue;
         }
         if (tail) continue;
-        for (let j = k - 1; j >= 0; j--) {
-          const before = own[j];
-          if (inside(loop, before.index) || exclusive(before.index, event.index) || effect(before).exit === 'none') continue;
-          found = before;
-          break;
-        }
       }
+      if (!found && loop) found = lastBefore(own, loop.start, -1, event.index);
       if (found && effect(found).exit === 'loaded') {
         flag(event, `loads the game on the page that line ${found.line} (${found.text}) already loaded`);
       }
@@ -381,13 +458,44 @@ function analyze(src, imported) {
   // A new tab per load that never closes the old one piles the loads up in one browser all the same.
   const closes = tokens.map((token, k) => (token.t === 'id' && token.v === 'close' && ['.', '?.'].includes(tokens[k - 1]?.v)
     && tokens[k + 1]?.v === '(') || (token.t === 'id' && token.v === 'freshPage') ? k : -1).filter(k => k >= 0);
-  const repeats = fn => fn !== top && events.some(call => call.kind === 'call' && call.callee === fn.name && (call.loops.length
-    || events.filter(other => other.kind === 'call' && other.callee === fn.name).length > 1));
+  const callsOf = fn => events.filter(call => call.kind === 'call' && call.callee === fn.name);
+  const repeats = fn => fn !== top && callsOf(fn).some(call => call.loops.length || callsOf(fn).length > 1);
+  // Whether the function that opened a tab hands it to its caller: `return page`, `return { page, ... }`, or an arrow
+  // whose expression body is the newPage call. `name` is what the new tab was assigned to (`const page = await ...`).
+  const handsOut = (fn, event) => {
+    if (fn === top) return false;
+    if (!is(fn.start, '{')) return true;
+    let j = event.index - 3;
+    if (tokens[j]?.t === 'id' && tokens[j].v === 'await') j--;
+    const name = is(j, '=') && tokens[j - 1]?.t === 'id' ? tokens[j - 1].v : null;
+    if (!name) return false;
+    return tokens.some((token, k) => inside(fn, k) && token.t === 'id' && token.v === 'return' && !inNestedFunction(fn, k)
+      && returned(k + 1).some(r => tokens[r].t === 'id' && tokens[r].v === name && !is(r + 1, '.') && !is(r + 1, '?.') && !is(r - 1, '.')));
+  };
+  // The token indexes of a `return` statement's expression, nested brackets included, up to the end of the statement.
+  function returned(start) {
+    const out = [];
+    let depth = 0;
+    for (let k = start; k < tokens.length; k++) {
+      const token = tokens[k];
+      if (token.t === 'p' && '([{'.includes(token.v)) depth++;
+      else if (token.t === 'p' && ')]}'.includes(token.v)) { if (depth-- === 0) break; }
+      else if (depth === 0 && token.t === 'p' && token.v === ';') break;
+      else if (depth === 0 && k > start && token.line > tokens[k - 1].line && !(tokens[k - 1].t === 'p')) break;
+      out.push(k);
+    }
+    return out;
+  }
+  const keptOpen = scope => Boolean(scope) && loadsIn(scope) && !closes.some(k => inside(scope, k));
   for (const event of events) {
     if (event.kind !== 'fresh' || event.text !== 'newPage') continue;
-    const scope = event.loops[0] ?? (repeats(event.owner) ? event.owner : null);
-    if (!scope || !loadsIn(scope)) continue;
-    if (!closes.some(k => inside(scope, k))) flag(event, 'opens a new tab for every load and never closes the old one');
+    const reason = 'opens a new tab for every load and never closes the old one';
+    if (!event.loops[0] && handsOut(event.owner, event)) {
+      // The callers own the tab: each must close it (or replace it with freshPage) in the loop or function that repeats.
+      if (callsOf(event.owner).some(call => keptOpen(call.loops[0] ?? (repeats(call.owner) ? call.owner : null)))) flag(event, reason);
+      continue;
+    }
+    if (keptOpen(event.loops[0] ?? (repeats(event.owner) ? event.owner : null))) flag(event, reason);
   }
   return { violations: violations.sort((a, b) => a.line - b.line), summary };
 
