@@ -23,7 +23,7 @@ export function createBusLayer({ traffic, maps }) {
   }
 
   function create(run, at, speed) {
-    const car = traffic.spawn(at.edge, at.s, { role: 'bus', id: `bus:${run.id}`, modelId: 'tolvan_box', speed: Math.max(0, speed), goal: at.edge });
+    const car = traffic.spawn(at.edge, at.s, { role: 'bus', id: `bus:${run.id}`, modelId: 'city_bus', speed: Math.max(0, speed), goal: at.edge });
     if (!car) return false;
     car.proxyBox = PROXY;
     buses.set(run.id, { run, car, key: null, lastSpeed: 0, braking: false });
@@ -122,6 +122,21 @@ export function createBusLayer({ traffic, maps }) {
     return heroes.get(run.id)?.() ?? null;
   }
 
+  /**
+   * A place on the street for a new bus at `at` ({ edge, s }), clear of the traffic there: the place itself when no car is
+   * within a bus length (`gap`, centre to centre), else that far back along the edge, up to three times (a bus still dwelling
+   * at the stop keeps it, the new one pulls up behind). The new bus's centre stays `start` metres into its edge, off the
+   * junction behind it. null when the edge has no clear room.
+   */
+  function clearPlace(at, { gap = 13.5, start = 6 } = {}) {
+    for (let back = 0; back <= 3 * gap; back += gap) {
+      const s = at.s - back;
+      if (s < start && back) return null;
+      if (![...traffic.cars].some(other => other.edge === at.edge && Math.abs(other.s - s) < gap)) return back ? { ...at, s } : at;
+    }
+    return null;
+  }
+
   /** The player takes this run: its traffic car (if any) goes away and none is made again. */
   function reserve(run, provider) {
     reserved.add(run.id);
@@ -130,5 +145,5 @@ export function createBusLayer({ traffic, maps }) {
   }
   function release(run) { reserved.delete(run.id); heroes.delete(run.id); }
 
-  return { buses, heroes, get stuck() { return stuck; }, hooks, poseOf, reserve, release, sync, relocate, placeOf, bind(next) { core = next; }, dispose() { for (const bus of buses.values()) traffic.remove(bus.car.id, 'transit'); buses.clear(); } };
+  return { buses, heroes, get stuck() { return stuck; }, hooks, poseOf, clearPlace, reserve, release, sync, relocate, placeOf, bind(next) { core = next; }, dispose() { for (const bus of buses.values()) traffic.remove(bus.car.id, 'transit'); buses.clear(); } };
 }
