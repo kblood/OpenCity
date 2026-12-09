@@ -57,6 +57,18 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // Physical stops in progress, keyed by suspect car: { kind, units: Map(unitId -> plan), contactAt, state, damaged }.
   const maneuvers = new Map(), history = [], refusals = {};
   const poseOf = car => ({ x: car.pose.x, z: car.pose.z, yaw: car.pose.yaw, speed: Math.max(0, car.speed) });
+  // The closest other traffic car within 7 m of a unit (where it sits in the unit's frame), for a unit that stops short.
+  const nearestOther = (unit, suspectId) => {
+    let best = null;
+    for (const car of traffic.cars) {
+      if (car === unit || car.id === suspectId) continue;
+      const d = dist(car.pose, unit.pose);
+      if (d < 7 && (!best || d < best.d)) best = { d, car };
+    }
+    if (!best) return null;
+    const rel = inFrame(poseOf(unit), poseOf(best.car));
+    return { id: best.car.id, along: +rel.along.toFixed(2), across: +rel.across.toFixed(2), physics: best.car.physics ?? null, proxy: Boolean(best.car.proxy) };
+  };
 
   function endManeuver(suspectId) {
     const m = maneuvers.get(suspectId);
@@ -75,6 +87,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       return null;
     }
     const now = time();
+    plan.steps = (plan.steps ?? 0) + 1;
     if (m.contactAt !== null && plan.contactAt === null) plan.contactAt = m.contactAt;
     const step = m.kind === 'pit' ? pitGoal(plan, poseOf(unit), poseOf(suspect), now) : boxGoal(plan, poseOf(unit), poseOf(suspect), now);
     if (m.kind === 'pit') {
@@ -423,8 +436,15 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       return true;
     },
     // Test probe: the stops attempted so far and why others could not start.
+    // Each unit's plan phase and where it sits in the suspect's frame tell a stop that never closes in from one that never commits.
     maneuverReport: () => ({ refusals: { ...refusals }, attempts: history.map(m => ({ kind: m.kind, suspect: m.suspectId, units: [...m.units.keys()],
-      state: m.state, contact: m.contactAt !== null, since: m.since })) }),
+      state: m.state, contact: m.contactAt !== null, since: m.since, plans: [...m.units].map(([id, plan]) => {
+        const unit = traffic.get(id), suspect = traffic.get(m.suspectId);
+        const rel = unit && suspect ? inFrame(poseOf(suspect), poseOf(unit)) : null;
+        return { id, phase: plan.phase, steps: plan.steps ?? 0, along: rel && +rel.along.toFixed(2), across: rel && +rel.across.toFixed(2), physics: Boolean(unit?.physics),
+          speed: unit && +unit.speed.toFixed(2), suspectSpeed: suspect && +suspect.speed.toFixed(2), motion: unit?.telemetryMotion ?? null,
+          blocker: unit ? nearestOther(unit, m.suspectId) : null };
+      }) })) }),
     maneuverState(suspectId) {
       const m = maneuvers.get(suspectId);
       return m && { kind: m.kind, state: m.state, contact: m.contactAt !== null, elapsed: time() - m.since };

@@ -521,12 +521,25 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       // Test hooks for the physical PIT: `stagePit` puts a police car just inside PIT range behind a rolling civilian and
       // returns both ids (null while no car qualifies); `startPit` hands them to the stop controller, which
       // then drives the unit into the car's rear quarter exactly as it does for a pursuit.
+      // The unit's slot (8 m back, 1 m to the left) and its run up the suspect's left side must be free of other traffic: a car
+      // already following the suspect would sit inside the new body (a rail car's stand-in collider does not give way), and the
+      // unit then stays wedged behind it instead of reaching the quarter.
       stagePit(minSpeed = 6) {
+        const clear = car => {
+          const { sin, cos } = Math, fx = sin(car.pose.yaw), fz = cos(car.pose.yaw), rx = cos(car.pose.yaw), rz = -sin(car.pose.yaw);
+          for (const other of traffic.cars) {
+            if (other === car) continue;
+            const dx = other.pose.x - car.pose.x, dz = other.pose.z - car.pose.z;
+            const along = dx * fx + dz * fz, across = dx * rx + dz * rz;
+            if (along > -14 && along < 3 && across > -4.2 && across < 1.6) return false;
+          }
+          return true;
+        };
         for (const car of traffic.cars) {
           if (car.role !== 'civilian' || car.criminal || car.stationary || car.abandoning || !car.physics || car.speed < minSpeed || car.s < 12) continue;
           if (vehicleModel(trafficModel(car)).definition.dynamics.massKg >= HEAVY_KG) continue;
           const lane = traffic.network.byId.get(car.edge);
-          if (lane?.kind !== 'lane' || lane.length - car.s < 14) continue;
+          if (lane?.kind !== 'lane' || lane.length - car.s < 14 || !clear(car)) continue;
           const unit = traffic.spawn(car.edge, car.s - 8, { role: 'police', speed: car.speed, lateral: 1 });
           if (!unit) continue;
           traffic.setPriority(unit.id, true);

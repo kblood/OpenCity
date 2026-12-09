@@ -282,15 +282,19 @@ const scenarios = {
         await clear(staged);
         continue;
       }
+      const trace = [];
       for (let n = 0; n < 90; n++) {
         proof = await probe(staged);
+        if (n % 4 === 0) trace.push(proof.attempt?.plans?.[0]);
         if (proof.attempt?.contact && proof.damaged.length >= 2) break;
         if (proof.attempt?.state === 'failed') break;
         await sleep(500);
       }
       if (proof.attempt?.contact) break;
-      failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact`);
-      console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}`);
+      // Where the unit sat in the suspect's frame (phase, along, across, speeds) every 2 s: a unit stuck behind tells a different
+      // story from one that never committed beside the quarter.
+      failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact (last ${JSON.stringify(proof.attempt?.plans)})`);
+      console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}; unit trace ${JSON.stringify(trace)}`);
       await clear(staged);
     }
     assert.ok(proof?.attempt?.contact, `pit: ${failures.join('; ')}`);
