@@ -95,6 +95,11 @@ async function teleport(pose) {
   await waitFor(() => window.__opencity.getState().player.grounded);
 }
 
+// Settled: no frame since `before`, and no impostor bake or far-people program link still running between frames (each draws
+// a frame when it lands, so a quiet stretch during one is not the end).
+const settledSince = (before, now) => now.frames === before.frames && !now.vehicles?.impostorsBaking &&
+  !(now.combat?.pedestrians?.farLinking > 0);
+
 async function captureTier(tier, first) {
   const old = await state();
   if (!first) await page.keyboard.press('q');
@@ -105,13 +110,13 @@ async function captureTier(tier, first) {
   await waitFor(() => window.__opencity.getState().player.grounded);
   await delay(350);
   // A switch rebakes the far-car impostors a bake turn apart (about a second for the four models), and the game draws the
-  // frame that hands the cars to them once they are in: the idle window is the first 750 ms with no frame, within the wait
-  // timeout. (A fixed 350 ms ended before the bakes, which then went unseen: far cars stayed meshes, kerb slots empty.)
+  // frame that hands the cars to them once they are in: the idle window is the first 750 ms with no frame and nothing baking,
+  // within the wait timeout. (A fixed 350 ms ended before the bakes, which then went unseen: far cars stayed meshes.)
   let baseline = await state(), sample;
   for (const until = Date.now() + waitTimeout; ;) {
     await delay(750);
     sample = await state();
-    if (sample.frames === baseline.frames || Date.now() > until) break;
+    if (settledSince(baseline, sample) || Date.now() > until) break;
     baseline = sample;
   }
   assert.ok(sample.calls > 0 && sample.triangles > 0);
@@ -205,13 +210,21 @@ async function smokeLife(base, fresh) {
 
   async function measureFlow() {
     await open('low');
-    // The junctions around the start: within 70 m on the legacy grid (seven of them). The real world's blocks are ~150 m, so its
-    // nearest junctions are 76 m out and a fixed 70 m held none, and the wait below could never be met: past 70 m the radius
-    // reaches the nearest ring.
-    const away = at => Math.hypot(at.x - spawnX, at.z - spawnZ);
-    const radius = Math.max(70, 1.4 * Math.min(...city.laneGraph.intersections.map(away)));
-    const intersections = city.laneGraph.intersections.filter(at => away(at) < radius);
-    assert.ok(intersections.length, `a junction near the start (${radius.toFixed(0)} m)`);
+    // The junctions within 70 m of where the player stands: the start on the legacy grid (seven of them). The real world's start
+    // is mid-block, its nearest junctions 76 m out, past where LOW keeps its traffic (TRAFFIC_QUALITY.LOW.outer, 80 m), so no
+    // car came through them in a minute; there the player stands at the walk anchor with the most junctions within 70 m (a bus
+    // stop, its nearest junction 28 m away).
+    const near = ([x, , z]) => city.laneGraph.intersections.filter(at => Math.hypot(at.x - x, at.z - z) < 70);
+    let stand = city.spawns.player;
+    if (!near(stand.position).length) {
+      stand = Object.values(city.anchors).filter(anchor => anchor.kind === 'walk')
+        .reduce((best, anchor) => near(anchor.position).length > near(best.position).length ? anchor : best);
+      await teleport({ position: stand.position, yaw: stand.yaw });
+    }
+    const intersections = near(stand.position);
+    const away = at => Math.hypot(at.x - stand.position[0], at.z - stand.position[2]);
+    const radius = 70;
+    assert.ok(intersections.length, `a junction within 70 m of a walk anchor (${stand.name ?? 'the start'})`);
     // Initial spawn and a signal cycle can consume most of the first window. Measure established flow.
     await page.waitForFunction(ids => {
       const { throughput } = window.__opencity.life.getState();
@@ -326,8 +339,12 @@ async function smokeLife(base, fresh) {
       const id = window.__lifeEvents['police:dispatched']?.id;
       if (window.__lifeEvents['police:arrived']) return clearInterval(timer);
       const unit = id && window.__opencity.life.getState().cars.find(car => car.id === id);
+      // with the cars within 25 m of it: id, edge, s, speed
+      const others = unit ? window.__opencity.life.getState().cars.filter(car => car.id !== id &&
+        Math.hypot(car.position[0] - unit.position[0], car.position[2] - unit.position[2]) < 25)
+        .map(car => [car.id, car.edge, +car.s.toFixed(1), +car.speed.toFixed(1)]) : [];
       if (unit) window.__unitTrack.push([Math.round(performance.now() / 100) / 10, ...unit.position.map(v => +v.toFixed(1)),
-        +unit.speed.toFixed(1), unit.edge, +unit.s.toFixed(1)]);
+        +unit.speed.toFixed(1), unit.edge, +unit.s.toFixed(1), others]);
     }, 2000);
   });
   // The responding unit obeys the 44.5 s signal cycle. In the hardware
@@ -348,7 +365,7 @@ async function smokeLife(base, fresh) {
         parked: round(parked.map(({ id, position, tier, speed }) => ({ id, position, tier, speed }))),
         player: window.__opencity.player.getPose().position };
     });
-    throw new Error(`${error.message}: no police unit arrived ${JSON.stringify(why).slice(0, 6000)}`, { cause: error });
+    throw new Error(`${error.message}: no police unit arrived ${JSON.stringify(why).slice(0, 12000)}`, { cause: error });
   });
   await page.evaluate(() => {
     const game = window.__opencity;
@@ -506,12 +523,13 @@ async function smoke() {
   await teleport(city.spawns.player);
   // Compare once the game is idle again, as the baseline was (captureTier): a switch rebakes the far-car impostors in the
   // background, and the snapshot one frame after the last switch caught their batches gone.
-  for (let previous = (await state()).frames, until = Date.now() + waitTimeout; ;) {
+  for (let previous = await state(), until = Date.now() + waitTimeout; ;) {
     await delay(750);
-    const { frames } = await state();
-    if (frames === previous) break;
-    assert.ok(Date.now() < until, `the game kept rendering after the tier switches (woken by ${(await state()).wake?.join(', ')})`);
-    previous = frames;
+    const now = await state();
+    if (settledSince(previous, now)) break;
+    assert.ok(Date.now() < until, `the game kept rendering after the tier switches (woken by ${now.wake?.join(', ')}; impostor bakes ` +
+      `${now.vehicles?.impostorsBaking}, far-people links ${now.combat?.pedestrians?.farLinking})`);
+    previous = now;
   }
   const repeatedResources = (await state()).memory;
   const groups = await inventory();

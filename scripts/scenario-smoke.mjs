@@ -169,9 +169,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   });
   for (const [role, key, amount] of [['civilian', '1', 0.28], ['police', '2', 0.52]]) {
     await capture();
-    // The gun is drawn and up before the car comes. A police car that finds a one-star suspect on foot beside it stops and its
+    // The gun is drawn before the car comes. A police car that finds a one-star suspect on foot beside it stops and its
     // officer walks up and makes the arrest (economy: arrestEligible), and the arrest clears the aim: drawn after the setup,
-    // the draw lost that race (the police shot never fired, aiming false, wanted back to clear).
+    // the draw lost that race (the police shot never fired, aiming false, wanted back to clear). The setup's reset respawns the
+    // player, which clears the held aim but not the drawn gun, so the aim is taken again after it.
     await page.keyboard.press(key);
     if (role === 'police') await page.keyboard.press('b');
     await page.mouse.down({ button: 'right' });
@@ -179,6 +180,8 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       await waitFor(() => !document.querySelector('#crosshair').hidden && window.__opencity.combat.getState().readyToFire &&
         (window.__opencity.combat.getState().weaponPose?.ready ?? true));
       const target = await setup('traffic-car', { role });
+      await page.mouse.up({ button: 'right' });
+      await page.mouse.down({ button: 'right' });
       const { speed: startMps, driver } = await carState(target.car);
       assert.ok(driver && startMps > 0.5);
       if (role === 'police') {
