@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createWeatherSystem, createWeatherEnvironment, createPrecipitation, createWetSurfaces } from '../vendor/extensions/weather/index.js';
+import { skyBandTop } from '../vendor/extensions/far-field/index.js';
 import { LIGHTING_PRESETS, createSkyDome, createSkyEnvironment, skyFeatures, skyIrradiance, skyLighting } from '../vendor/extensions/sky/index.js';
 
 // OpenCity's day clock and its use of the GameSystems weather extension (C13, docs/C13_WEATHER_NOTES.md). The clock, sun, moon and
@@ -247,6 +248,8 @@ export function createTimeWeather({ scene, renderer, hemisphere, sun, params, no
       skyState.sky = sky.colour;
       skyState.horizon = horizon;
       skyState.time = time;
+      // The haze reaches the sky colour where the far-field band would (lower at night, over the city's glow).
+      skyState.bandTop = skyBandTop(1 - smooth(direction.y, -0.10, 0.18));
       dome.update(skyState);
       if (!skyEnv) return false;
       envIrradiance = skyIrradiance({ zenith: sky.zenith, sky: sky.colour, horizon, cloud: dome.uniforms.skyCloudLit.value }, skyState.cloudCover);
