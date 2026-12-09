@@ -1,0 +1,13 @@
+{
+  "source": "GameSystems/extensions/onboarding",
+  "gameSystemsCommit": "75b8f2550788291814a1ea373e4f26fb8b75258b",
+  "extensionCommit": "dc8846774e822e2c5956303fe90808291a638bec",
+  "files": {
+    "card.js": "db08e8d03b78b80d91d65b700adfbbf781386e1da401c674d66c02b6d2490726",
+    "hints.js": "8f70527e37294e8730d6385b5ad7ed676fa823ee09ef8433e1f516cba69f835b",
+    "index.js": "b4b2a9637f3f7f387bbb892517cc05ef2f6b5529f6127e1e3e37d460fe92cf99",
+    "keys.js": "02202722ca1a93608bd3837883280b84db1449fbd336ce79f5fa19ca0ff22441",
+    "sheet.js": "eefcc6c5b78d54e8f67572878266f8777935f42547b877b301ad01b2c009b147",
+    "style.js": "a515e1c0817f435beee856030cfe58b92d4d105593b4cde7b520a0ecff914d77"
+  }
+}
