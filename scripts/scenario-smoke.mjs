@@ -315,9 +315,13 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       await trackScenarioEvents();
       await capture();
     }
+    // B11: a driver who sees a runner floors it or rolls on, a hash of the car id (SHAKE_CHANCE). This case takes the
+    // driver who rolls on; the floor-it escape is b11-moving-car-smoke's.
+    if (variant === 'moving') await page.evaluate(() => window.__opencityTest.jackReaction('coast'));
     const { car, initialSpeed } = await setup('carjack', { variant });
     assert.equal((await carState(car)).driver, variant !== 'locked');
     assert.equal((await carState(car)).locked, variant === 'locked');
+    const speedAtF = (await carState(car)).speed;
     await page.keyboard.press('f');
     try {
       await waitFor(id => window.__opencityTest.player().car === id, car);
@@ -350,7 +354,21 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       assert.ok(ejection?.driverId, `Expected an ejected ${variant} driver`);
       assert.equal(ejection.police, variant === 'police');
       assert.equal(ejection.fight, variant === 'fighting');
-      if (variant === 'moving') assert.ok(initialSpeed > 1 && Math.abs(ejection.speed) < 0.5);
+      if (variant === 'moving') {
+        // Before B11 (d9272d1d) every carjack waited for the car to stop (CARJACK_STOPPED) before the pull, so the eject
+        // came at under 0.5 m/s. Now a car still rolling at F is jacked on the run: the driver takes the foot off and the
+        // car coasts on until the attacker has the wheel. A car that stood at F (a light, a car ahead) still gets the
+        // stopped B1 pull-out.
+        const entry = await page.evaluate(() => window.__scenarioEvents.entry);
+        const detail = JSON.stringify({ initialSpeed, speedAtF, entry, ejectSpeed: ejection.speed });
+        assert.ok(initialSpeed > 1, `The moving carjack car should start rolling: ${detail}`);
+        assert.equal(entry?.id, car, `The carjack should start on the scenario car: ${detail}`);
+        assert.equal(entry.moving, Math.abs(speedAtF) > 0.5, `A car rolling at F is jacked on the run, a stopped one is not: ${detail}`);
+        if (entry.moving) assert.ok(Math.abs(ejection.speed) <= Math.abs(speedAtF) + 0.1,
+          `The driver pulled out on the run rolls on without braking or flooring it: ${detail}`);
+        else assert.ok(Math.abs(ejection.speed) < 0.5, `A stopped carjack ejects at a standstill: ${detail}`);
+        await page.evaluate(() => window.__opencityTest.jackReaction(null));
+      }
       if (variant === 'passenger') {
         assert.ok(ejection.passengerId);
         assert.notEqual(ejection.passengerId, ejection.driverId);
@@ -377,8 +395,19 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const waiting = await page.evaluate(id => window.__opencityTest.person(id), walk.id);
   assert.deepEqual(waiting.position, walk.from);
   assert.equal(waiting.crossing, null);
-  await page.waitForFunction(id => window.__opencityTest.crossing(id).start,
-    { polling: 120, timeout: 55_000 }, walk.intersection);
+  try {
+    await page.waitForFunction(id => window.__opencityTest.crossing(id).start,
+      { polling: 120, timeout: 55_000 }, walk.intersection);
+  } catch (error) {
+    // why the walker never stepped off: the phase it saw, the cars in the junction and its own state
+    const stuck = await page.evaluate(({ id, intersection }) => {
+      const test = window.__opencityTest, now = test.crossing(intersection);
+      return { ...now, person: test.person(id), cars: now.traffic.map(car => { try { const state = test.car(car);
+        return { id: car, speed: state?.speed, position: state?.position, driver: state?.driver }; } catch { return { id: car }; } }) };
+    }, { id: walk.id, intersection: walk.intersection });
+    error.message += ` (no crossing started: ${JSON.stringify({ walk, stuck })})`;
+    throw error;
+  }
   const crossing = await page.evaluate(id => window.__opencityTest.crossing(id), walk.intersection);
   assert.deepEqual(crossing.start, { id: walk.id, intersection: walk.intersection, phase: {
     green: null, pedestrian: true, remaining: crossing.start.phase.remaining,
