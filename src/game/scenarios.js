@@ -450,6 +450,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return setups[name](options);
       },
       reset,
+      // Report crimes for `stars` at the player's position, keeping the fixtures (the 'wanted-level' scenario resets them first).
+      setWanted: stars => lifeTest.wanted(length(stars, 0, 5)),
       // Give a placed car speed along +z (the scratch smoke's launched scrape); not a scenario, because run() resets the fixtures first.
       scratchLaunch({ car, speedKmh = 40, drift = 0.35 }) {
         const pose = hooks.vehicles.read(car);

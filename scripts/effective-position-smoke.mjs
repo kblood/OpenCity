@@ -158,7 +158,7 @@ async function runTier(tier) {
   const covered = await driveFar(car, DRIVE, {
     async onTick(done, c) {
       if (!saved && done >= DRIVE * 0.6) {
-        saved = await sample(`${tier} mid-drive save point`, { done });
+        saved = await sample(`${tier} mid-drive save point`, { done, speed: c.speed });
         await page.keyboard.press('k');
         await delay(150);
         await snap(`${tier}-drive-chase`);
@@ -222,17 +222,23 @@ async function runTier(tier) {
 async function runFreshLoad(tier, saved) {
   await start(tier);
   const before = await sample(`${tier} fresh session before load`);
+  const steps = () => page.evaluate(() => window.__opencity.getDriveState().steps);
+  const pressedAt = await steps();
   await page.keyboard.press('l');
   await wait(() => window.__opencityTest.player().car !== null, 10000).catch(() => {});
   await delay(120);
-  const first = await sample(`${tier} fresh load +0.1 s`);
+  const first = await sample(`${tier} fresh load +0.1 s`, { steps: await steps() });
+  // The save was made at speed and the load restores that motion, so the car coasts on from the save point until this sample: at
+  // most its saved speed times the game time since L (physics steps, 1/120 s each), plus the few metres it ran between the saved
+  // sample and the K press. (This was a flat 40 m, about 1.7 s of coasting at 24 m/s, which a slower fresh tab overran.)
+  const coast = (saved.speed ?? 0) * (first.steps - pressedAt) / 120;
   await wait(() => window.__opencityTest.player().transfer?.kind === 'seated', 8000).catch(() => {});
   await delay(1500);
   const settled = await sample(`${tier} fresh load +1.6 s`);
   await snap(`${tier}-fresh-load`);
   await minimapShot(`${tier}-minimap-fresh-load`);
   check(`${tier} fresh-session load seats the player in the car`, Boolean(first.carId) && settled.carId === first.carId, { first, settled });
-  check(`${tier} fresh-session load puts the car at the save point`, first.car && first.car[2] >= saved.car[2] - 2 && first.car[2] < saved.car[2] + 40, { first, saved });
+  check(`${tier} fresh-session load puts the car at the save point`, first.car && first.car[2] >= saved.car[2] - 2 && first.car[2] < saved.car[2] + coast + 8, { first, saved, coast });
   check(`${tier} fresh-session car stays on the ground (its tile streamed in)`, settled.car && settled.car[1] > -1 && settled.car[1] < 2, settled);
   check(`${tier} fresh-session HUD position is the car, not the spawn point`, near(settled.hud, settled.car, 2) && flat(settled.hud, before.hud) > 30, { before, settled });
   check(`${tier} fresh-session streaming centres on the car`, true, settled.streaming);
@@ -246,7 +252,9 @@ async function runChase(tier) {
   const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
-  await page.evaluate(() => window.__opencityTest.run('wanted-level', { stars: 2 }));
+  // setWanted, not run('wanted-level'): a scenario run resets the fixtures first, which took the car away and put the player back
+  // on the spawn, so F found no car and the chase never started.
+  await page.evaluate(() => window.__opencityTest.setWanted(2));
   await wait(() => window.__opencity.player.getPose().grounded);
   await delay(300);
   const door = await sample(`${tier} chase at the door`);
