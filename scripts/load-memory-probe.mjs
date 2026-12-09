@@ -92,28 +92,63 @@ try {
   await cdp.send('HeapProfiler.collectGarbage').catch(() => {});
   const inPage = await page.evaluate(() => {
     const state = window.__opencity.getState();
-    // Bytes held by skinned meshes in the scene (vertex attributes vs morph attributes), counted once per geometry.
+    // Where the memory sits: every geometry and texture reachable from the scene, counted once each.
     const seen = new Set(); let skinned = 0, attrBytes = 0, morphBytes = 0, morphTargets = 0;
+    const kinds = {}; const textures = new Map();
+    const bucket = name => (kinds[name] ??= { objects: 0, geometries: 0, attrMb: 0, morphMb: 0, morphTextureMb: 0, instanceMb: 0 });
+    const addTexture = texture => {
+      if (!texture?.isTexture || textures.has(texture)) return;
+      const image = texture.image; let bytes = 0, heap = false;
+      if (image?.data?.byteLength) { bytes = image.data.byteLength; heap = true; }
+      else if (image?.width && image?.height) bytes = image.width * image.height * 4 * (texture.isCubeTexture ? 6 : 1);
+      textures.set(texture, { bytes, heap, kind: image?.constructor?.name ?? 'none' });
+    };
     window.__opencity.scene.traverse(object => {
-      if (!object.isSkinnedMesh) return;
-      skinned++;
+      if (!object.geometry) return;
+      const kind = object.isSkinnedMesh ? 'skinned' : object.isInstancedMesh ? 'instanced' : object.isMesh ? 'mesh' : 'other';
+      const row = bucket(kind); row.objects++;
+      if (object.isSkinnedMesh) skinned++;
+      if (object.isInstancedMesh) row.instanceMb += (object.instanceMatrix?.array?.byteLength ?? 0) / 1048576;
+      for (const material of [object.material].flat()) for (const value of Object.values(material ?? {})) addTexture(value);
       const geometry = object.geometry;
       if (seen.has(geometry)) return;
-      seen.add(geometry);
-      for (const attribute of Object.values(geometry.attributes)) attrBytes += attribute.array?.byteLength ?? 0;
-      for (const list of Object.values(geometry.morphAttributes ?? {})) {
-        morphTargets += list.length;
-        for (const attribute of list) morphBytes += attribute.array?.byteLength ?? 0;
+      seen.add(geometry); row.geometries++;
+      let bytes = geometry.index?.array?.byteLength ?? 0;
+      for (const attribute of Object.values(geometry.attributes)) bytes += attribute.array?.byteLength ?? 0;
+      row.attrMb += bytes / 1048576;
+      if (object.isSkinnedMesh) attrBytes += bytes;
+      const morph = geometry.morphAttributes ?? {};
+      const count = morph.position?.length ?? morph.normal?.length ?? 0;
+      let mb = 0;
+      for (const list of Object.values(morph)) for (const attribute of list) mb += (attribute.array?.byteLength ?? 0);
+      row.morphMb += mb / 1048576;
+      if (object.isSkinnedMesh) { morphBytes += mb; morphTargets += count; }
+      // three.js keeps a float RGBA DataArrayTexture per morphed geometry (one texel per vertex per target per
+      // vector: position, normal, colour) and the Float32Array behind it stays on the JS heap.
+      if (count) {
+        const vectors = (morph.position ? 1 : 0) + (morph.normal ? 1 : 0) + (morph.color ? 1 : 0);
+        row.morphTextureMb += geometry.attributes.position.count * count * vectors * 16 / 1048576;
       }
     });
+    const texRows = [...textures.values()];
+    const sumMb = list => list.reduce((total, item) => total + item.bytes, 0) / 1048576;
+    const byImage = {};
+    for (const item of texRows) { const r = (byImage[item.kind] ??= { count: 0, mb: 0 }); r.count++; r.mb += item.bytes / 1048576; }
+    for (const row of Object.values(kinds)) for (const key of Object.keys(row)) if (key.endsWith('Mb')) row[key] = Math.round(row[key] * 10) / 10;
+    for (const row of Object.values(byImage)) row.mb = Math.round(row.mb);
+    const composition = { kinds, sceneGeometries: seen.size, sceneTextures: textures.size,
+      textureMb: Math.round(sumMb(texRows)), textureHeapMb: Math.round(sumMb(texRows.filter(item => item.heap))), byImage };
     return { usedJSHeapSize: performance.memory?.usedJSHeapSize ?? 0, totalJSHeapSize: performance.memory?.totalJSHeapSize ?? 0,
       rendererMemory: state.memory, skinned: { meshes: skinned, geometries: seen.size, attributeMb: attrBytes / 1048576,
-        morphMb: morphBytes / 1048576, morphTargets } };
+        morphMb: morphBytes / 1048576, morphTargets }, composition };
   });
   report.heap = { usedMbBeforeGc: Math.round(heapNow / 1048576), usedMb: Math.round(inPage.usedJSHeapSize / 1048576),
     totalMb: Math.round(inPage.totalJSHeapSize / 1048576) };
   report.rendererMemory = inPage.rendererMemory;
   report.skinned = inPage.skinned;
+  report.composition = inPage.composition;
+  // V8's own split: how much of the heap is typed-array / wasm backing stores rather than JS objects.
+  report.heapUsage = await cdp.send('Runtime.getHeapUsage').catch(() => null);
   const peak = key => Math.max(...report.samples.map(item => item[key]));
   report.peak = { totalPrivateMb: peak('totalPrivateMb'), totalWorkingMb: peak('totalWorkingMb'),
     rendererPrivateMb: peak('rendererPrivateMb'), gpuPrivateMb: peak('gpuPrivateMb') };
@@ -123,7 +158,7 @@ try {
   report.passed = report.errors.length === 0 && report.overBudget.length === 0;
   if (!report.passed && !process.argv.includes('--report-only')) process.exitCode = 1;
   console.log('load-memory', name, JSON.stringify({ renderer: report.renderer, quality: report.quality, peak: report.peak, heap: report.heap,
-    rendererMemory: report.rendererMemory, skinned: report.skinned }));
+    rendererMemory: report.rendererMemory, skinned: report.skinned, composition: report.composition, heapUsage: report.heapUsage }));
 } catch (error) {
   report.errors.push(String(error.stack ?? error));
   console.error(error);
