@@ -161,6 +161,12 @@ async function conversation() {
 async function follow() {
   await ensureLock('follow');
   // Find a walker and follow them with real keys (W), turning the view toward a point behind them.
+  // SMOKE-FIX: from the spawn's pavement. Walkers keep to the sidewalk walk graph, which in the real world passes no nearer
+  // than 31 m to the plaza-centre stage, so no walker came within 40 m of the plaza ("follow: found a walker"). The legacy
+  // spawn is a sidewalk 17 m from the plaza block; the crowd is seeded round it in both worlds.
+  const spawn = await ev(() => window.__opencityTest.anchor('spawn'));
+  await teleport(spawn.position, spawn.yaw);
+  await sleep(1500);
   let target = null;
   for (let attempt = 0; attempt < 12 && !target; attempt++) {
     target = (await people(40)).find(a => !a.police && a.mode === 'wander' && a.speed > 0.6 && a.d > 4);
@@ -265,6 +271,7 @@ async function carYell() {
   const car = state.vehicles?.cars?.[0];
   if (!car) { check(false, 'car yell: a car to drive'); return; }
   await ev(id => window.__opencityTest.approachSeat(id, 'driver'), car.id);
+  const door = await pose();
   await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15000 }).catch(() => {});
   await key('KeyF');
   await page.waitForFunction(id => window.__opencity.getDriveState().car?.id === id, { timeout: 15000 }, car.id);
@@ -274,7 +281,11 @@ async function carYell() {
   await sleep(1400);
   await page.keyboard.up('KeyW');
   await key('Space', 900);
-  const shots = [];
+  // SMOKE-FIX: a pedestrian stands where the player got in, a few metres behind the car (a yell reaches 14 m). Whether a
+  // walker or another car's driver happened to be in range of car 0 was chance: legacy passed once and failed once with
+  // nobody there.
+  const [bystander] = await ev(spots => window.__opencityTest.meleeTargets(spots), [[door[0], door[1] - 0.9, door[2]]]);
+  await sleep(600);
   for (const [code, name] of [['Digit4', 'greet'], ['Digit6', 'insult'], ['Digit6', 'insult2'], ['Digit5', 'compliment']]) {
     await key(code);
     await sleep(1300);
@@ -283,7 +294,8 @@ async function carYell() {
   }
   const debug = await social();
   const yells = debug.interactions.filter(x => x.verb && x.inVehicle);
-  report.scenarios.carYell = { yells, log: await since(t), shots };
+  const at = await pose();
+  report.scenarios.carYell = { yells, log: await since(t), shots, bystander, bystanderDistance: +Math.hypot(at[0] - door[0], at[2] - door[2]).toFixed(1) };
   check(yells.length >= 4, 'car yell: every key yelled from the car');
   check(yells.some(x => x.target), 'car yell: a pedestrian or driver within range answered');
   await key('KeyF');
