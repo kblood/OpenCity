@@ -78,6 +78,10 @@ async function ensureLock(where) {
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { timeout: 5000 }).catch(() => {});
   await sleep(400);
 }
+// SMOKE-FIX: the stage is the `plaza-centre` anchor (city/anchors.js). `__opencityTest.plaza()` is the legacy plaza block centre
+// and, in the real world, the player's spawn on a downtown kerb: there the conversing pair (6 m off it) stood in the
+// carriageway. In the legacy world the anchor is the same point.
+const stage = () => ev(() => window.__opencityTest.anchor('plaza-centre').position);
 async function people(radius = 30) {
   const p = await pose();
   const list = await ev(() => window.__opencityTest.pedestrians().actors.filter(a => a.visible && !a.expired && a.health > 0));
@@ -85,7 +89,7 @@ async function people(radius = 30) {
 }
 
 async function verbs(tier, full) {
-  const plaza = await ev(() => window.__opencityTest.plaza());
+  const plaza = await stage();
   await teleport(plaza, 0);
   const spots = [[plaza[0], plaza[1], plaza[2] + 2.4], [plaza[0] + 2.6, plaza[1], plaza[2] + 1.6], [plaza[0] - 2.6, plaza[1], plaza[2] + 1.6]];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), spots);
@@ -112,7 +116,7 @@ async function verbs(tier, full) {
 
 async function conversation() {
   await ensureLock('conversation');
-  const plaza = await ev(() => window.__opencityTest.plaza());
+  const plaza = await stage();
   const a = [plaza[0] + 6, plaza[1], plaza[2] - 6], b = [plaza[0] + 7.3, plaza[1], plaza[2] - 6];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), [a, b]);
   await ev(ids => window.__opencityTest.social.converse(ids[0], ids[1]), ids);
@@ -209,7 +213,7 @@ async function armedWalk() {
     }
     const t = await time();
     // Walk along the plaza through people with real keys.
-    const plaza = await ev(() => window.__opencityTest.plaza());
+    const plaza = await stage();
     await teleport([plaza[0] - 14, plaza[1], plaza[2]], Math.PI / 2);
     await page.keyboard.down('KeyW');
     await sleep(6500);
