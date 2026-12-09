@@ -5,8 +5,10 @@
 import { fileURLToPath } from 'node:url';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { exitWith } from './gpu-farm/config.mjs';
+import { splitSteps } from './gpu-farm/core.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
-import { runHygienic } from './lib/job-hygiene.mjs';
+import { classifyJob } from './lib/job-class.mjs';
+import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const split = process.argv.indexOf('--');
@@ -27,8 +29,15 @@ async function main() {
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
   if (!process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1') { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   // Its own temp folder, the lock adopted by the job (held even if this wrapper is killed), and whatever the command left
-  // running stopped before the lock is released (scripts/lib/job-hygiene.mjs).
-  const { code } = await runHygienic(command, { cwd: root, lockRoot: root, release, env: { OPENCITY_LOCK_HELD: '1' }, shell: process.platform === 'win32' });
+  // running stopped before the lock is released (scripts/lib/job-hygiene.mjs). A job that is not exclusive is sampled and
+  // guarded (one process past 32 GB private or free commit under 6 GB stops it: the C16 case); OPENCITY_PEAKS=0 turns it off.
+  let cls = 'exclusive';
+  try { cls = classifyJob(splitSteps(command), { root }).class; } catch { /* unreadable: exclusive, unmeasured */ }
+  const measure = shouldMeasure(command, { cls });
+  const { code, peaks, guard } = await runHygienic(command, { cwd: root, lockRoot: root, release, measure, cls, env: { OPENCITY_LOCK_HELD: '1' },
+    shell: process.platform === 'win32' });
+  if (peaks) console.error(`[lock] peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
+  if (guard) console.error(`[lock] the guard stopped the command: ${guard.reason}`);
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return code;
 }

@@ -26,11 +26,15 @@ export const raiseClass = (computed, requested) => (requested ? stricter(compute
 
 // gpu-run's bench pattern (benches are pinned to this PC there); anything it matches is exclusive here too.
 export const BENCH = /bench|soak|scratch-ab|[-_]ab[-_.]|profile/i;
-// Timing-sensitive scripts the BENCH pattern does not catch, or catches only by accident of their name.
-export const EXCLUSIVE_SCRIPTS = new Set(['m1e-perf', 'r4-5-hitch', 'p1-player-lag', 'p1-ab', 'r7-7b-player', 'r7-5-bench', 'b9-capture-smoke',
-  'scratch-smoke', 'b11-moving-car-smoke', 'look-perf-ab', 'r43-load-bench', 'bus1-bench', 'opencity-gpu-bench', 'r4-1-perf-ab']);
+// Timing-sensitive scripts the BENCH pattern does not catch, or catches only by accident of their name. Every name is a
+// file in scripts/ (tests/job-class.test.js checks that).
+export const EXCLUSIVE_SCRIPTS = new Set(['r4-5-hitch', 'p1-player-lag', 'p1-ab', 'r7-7b-player', 'r7-5-bench', 'b9-capture-smoke',
+  'scratch-smoke', 'b11-moving-car-smoke', 'bus1-bench', 'opencity-gpu-bench', 'r4-1-perf-ab',
+  'a7g-hitch', 'l1-perf-probe', 'l1-boot-time', 't1-transit-scale']);
+// Name shapes of timing scripts (frame-interval hitches, frame-cost probes, boot timing, scale benches).
+export const TIMING = /hitch|perf-probe|boot-time|-scale$/i;
 // Memory probes measure the whole machine: alone on a small machine (they would read the neighbours' memory).
-export const MEMORY_PROBES = new Set(['load-memory-probe', 'r3-mem-probe', 'd2-live-load']);
+export const MEMORY_PROBES = new Set(['load-memory-probe']);
 // Functional smokes that also report frame numbers: they may share a machine, but those numbers are then flagged.
 export const HYBRID_SCRIPTS = /^(c13-|c14-|c15-|c16-|c9-|t1-|opencity-smoke$|v2-social)/;
 // Scripts that never open a browser.
@@ -50,10 +54,26 @@ const kindOf = step => {
   return 'node';
 };
 
-/** The scripts/<x>.mjs a step names: its own script, any `scripts/<y>.mjs` argument, and world-matrix's --scripts= list. */
-function stepScripts(step) {
+/** The command `npm run <name>` runs, from root's package.json; null when it cannot be read. */
+export function npmScriptCommand(step, root) {
+  const words = argvOf(step);
+  const at = words.findIndex(word => word === 'run' || word === 'run-script');
+  const name = at >= 0 ? words[at + 1] : (words[1] === 'test' || words[1] === 'start' ? words[1] : null);
+  if (!name || !root) return null;
+  try { return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.[name] ?? null; } catch { return null; }
+}
+
+/**
+ * The scripts/<x>.mjs a step names: its own script, any `scripts/<y>.mjs` argument, world-matrix's --scripts= list, and
+ * for `npm run <name>` the scripts that package.json entry names (with `root`).
+ */
+function stepScripts(step, root = null) {
   const words = argvOf(step);
   const kind = kindOf(step);
+  if (kind === 'npm') {
+    const text = npmScriptCommand(step, root);
+    return text ? [...new Set([...String(text).matchAll(/scripts\/[\w.-]+\.mjs/g)].map(match => match[0]))] : [];
+  }
   if (kind !== 'node') return [];
   const found = [];
   const [first, ...rest] = Array.isArray(step) ? words.slice(1) : words;
@@ -86,14 +106,14 @@ export function jobScripts(steps = [], { root = null, depth = 2 } = {}) {
       visit(`scripts/${match[1]}.mjs`, level + 1);
     }
   };
-  for (const step of steps) for (const script of stepScripts(step)) visit(script, 0);
+  for (const step of steps) for (const script of stepScripts(step, root)) visit(script, 0);
   return [...seen];
 }
 
 /** One script's class. `machine` ({ vramMb, ramMb }) decides whether a memory probe has to run alone. */
 export function scriptClass(path, machine = {}) {
   const name = scriptName(path);
-  if (EXCLUSIVE_SCRIPTS.has(name) || BENCH.test(name)) return 'exclusive';
+  if (EXCLUSIVE_SCRIPTS.has(name) || BENCH.test(name) || TIMING.test(name)) return 'exclusive';
   if (MEMORY_PROBES.has(name)) {
     const small = !(machine.vramMb >= 16_000) || !(machine.ramMb >= 24_000);
     return small ? 'exclusive' : 'gpu';
@@ -121,7 +141,11 @@ export function classifyJob(steps = [], { exclusive = false, root = null, machin
     else if (kind === 'npm') raise('gpu', `npm step ${words.join(' ')}`);
     else if (kind === 'node' && !stepScripts(step).length) raise('gpu', `node step without a script: ${words.join(' ')}`);
     if (words.some(word => EXCLUSIVE_FLAG.test(word))) raise('exclusive', `flag in ${words.join(' ')}`);
-    if (kind === 'node' && BENCH.test(words.join(' '))) raise('exclusive', `bench pattern in ${words.join(' ')}`);
+    if ((kind === 'node' || kind === 'npm') && BENCH.test(words.join(' '))) raise('exclusive', `bench pattern in ${words.join(' ')}`);
+    if (kind === 'npm') {
+      const text = npmScriptCommand(step, root);
+      if (text && (BENCH.test(text) || text.split(/\s+/).some(word => EXCLUSIVE_FLAG.test(word)))) raise('exclusive', `npm script runs ${text}`);
+    }
   }
   const scripts = jobScripts(steps, { root });
   for (const script of scripts) {
@@ -194,11 +218,13 @@ export const MIN_SAMPLES = 3;
 export const learnedValue = p95 => Math.round(Math.max(p95 * 1.25, p95 + 800));
 
 /**
- * The cost of a job: learned from `learned` (a costs.json `keys` map: key -> { samples: [{ vramMb, commitMb }] }) when the
- * key has at least 3 samples (the last 20 count), else the seed. Returns { vramMb, commitMb, source: 'learned'|'seed', n }.
+ * The cost of a job: learned from `learned` (a costs.json `keys` map: key -> { samples: [{ vramMb, commitMb, ranAlone }] })
+ * when the key has at least 3 samples that ran alone (the last 20 count), else the seed. A sample taken while the job
+ * shared the machine is left out: under VRAM oversubscription a process's dedicated usage moves to shared, so it reads low.
+ * Returns { vramMb, commitMb, source: 'learned'|'seed', n }.
  */
 export function costFor(key, learned = {}, { cls = 'gpu', script = String(key).split('|')[0], os = String(key).split('|')[3] ?? process.platform } = {}) {
-  const samples = (learned?.[key]?.samples ?? []).slice(-20);
+  const samples = (learned?.[key]?.samples ?? []).filter(sample => sample?.ranAlone !== false).slice(-20);
   if (samples.length >= MIN_SAMPLES) {
     const vram = percentile(samples.map(sample => sample.vramMb), 0.95);
     const commit = percentile(samples.map(sample => sample.commitMb), 0.95);

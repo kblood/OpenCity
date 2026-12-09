@@ -77,12 +77,14 @@ test('jobPorts over several scripts; unknown when a server port cannot be read',
   assert.equal(jobPorts(['scripts/no-such-script.mjs'], { root }).unknown, true);
 });
 
-test('slotPort: slot 0 unchanged, slot k adds 10000 × k, OPENCITY_SMOKE_PORT wins', () => {
+test('slotPort: slot 0 unchanged, slot k adds 10000 × k, OPENCITY_SMOKE_PORT wins in slot 0 only', () => {
   assert.equal(slotPort(5564, {}), 5564);
   assert.equal(slotPort(5564, { OPENCITY_SLOT: '0' }), 5564);
   assert.equal(slotPort(5564, { OPENCITY_SLOT: '1' }), 15_564);
   assert.equal(slotPort(5564, { OPENCITY_SLOT: '3' }), 35_564);
-  assert.equal(slotPort(5564, { OPENCITY_SLOT: '2', OPENCITY_SMOKE_PORT: '5643' }), 5643);
+  assert.equal(slotPort(5564, { OPENCITY_SMOKE_PORT: '5643' }), 5643);
+  assert.equal(slotPort(5564, { OPENCITY_SLOT: '0', OPENCITY_SMOKE_PORT: '5643' }), 5643);
+  assert.equal(slotPort(5564, { OPENCITY_SLOT: '2', OPENCITY_SMOKE_PORT: '5643' }), 25_564, 'ignored in slots 1-3: every slot would bind one port');
   assert.equal(slotPort(5564, { OPENCITY_SMOKE_PORT: '' }), 5564);
   assert.throws(() => slotIndex({ OPENCITY_SLOT: '4' }), /0\.\.3/);
   assert.throws(() => slotIndex({ OPENCITY_SLOT: 'x' }), /0\.\.3/);

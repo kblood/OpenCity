@@ -45,8 +45,8 @@ import {
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
 import { appendCosts, loadCosts } from './lib/costs.mjs';
-import { describeJob } from './lib/job-class.mjs';
-import { runHygienic } from './lib/job-hygiene.mjs';
+import { costFor, describeJob } from './lib/job-class.mjs';
+import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
 import { jobPorts } from './lib/job-ports.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -73,33 +73,43 @@ function localVendor(root, repo) {
 /**
  * Runs the command here, holding (or already inside) the build lock, exactly as with-build-lock does, plus the job hygiene
  * of scripts/lib/job-hygiene.mjs (own temp folder, leftovers swept before the lock is released) and, when this process
- * holds the lock itself, the job tree's peak VRAM / commit / GPU spill (scripts/lib/peaks.mjs; OPENCITY_PEAKS=0 turns it off).
+ * holds the lock itself, the job tree's peak VRAM / commit / GPU spill and the guard's solo floors (scripts/lib/peaks.mjs;
+ * OPENCITY_PEAKS=0 turns both off). An exclusive job (a bench, an A/B pair, a probe) is never sampled: the sampler's
+ * process and GPU-counter queries every 1.5 s would show up in its frame times.
  */
-async function runLocal(command, root, release, { id = null, lockRoot = root } = {}) {
+async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive' } = {}) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
   const holder = !process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1';
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
   if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
-  const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure: holder && process.env.OPENCITY_PEAKS !== '0',
+  const measure = shouldMeasure(command, { cls });
+  const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure, cls,
     env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32' });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
-  return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks };
+  return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
 }
 
 /**
  * What a scheduler needs to know about a job: class (raise-only with --exclusive), world, ports (null when unknown),
  * slotSafe (every port moves with OPENCITY_SLOT), the cost key and cost (learned from costs.json, else the seed).
+ * costKey is OS-free (script|world|tier) and cost has one entry per runner OS ({ win32, linux }): a broker admitting the
+ * job on a Linux runner must not use this Windows client's numbers. localCostKey is this machine's key (local learning).
  */
 export function schedulingFacts(steps, { root, repo = 'opencity', tier = null, exclusive = false, env = process.env, learned = loadCosts().keys } = {}) {
   try {
     const described = describeJob(steps, { env, tier, exclusive, root: repo === 'opencity' ? root : null, learned });
     const scan = repo === 'opencity' && described.scripts.length ? jobPorts(described.scripts, { root }) : { ports: [], unknown: false, aware: true };
+    const base = described.key.split('|').slice(0, 3).join('|');
+    const cost = Object.fromEntries(['win32', 'linux'].map(os => {
+      const each = costFor(`${base}|${os}`, learned, { cls: described.class, script: described.script, os });
+      return [os, { vramMb: each.vramMb, commitMb: each.commitMb, source: each.source }];
+    }));
     return { class: described.class, reason: described.reasons.at(-1) ?? null, world: described.world, ports: scan.unknown ? null : scan.ports,
-      slotSafe: Boolean(scan.aware), costKey: described.key, cost: { vramMb: described.cost.vramMb, commitMb: described.cost.commitMb, source: described.cost.source } };
+      slotSafe: Boolean(scan.aware), costKey: base, localCostKey: described.key, cost };
   } catch (error) {
     // Never in the way of a run: an unreadable job is exclusive, with unknown ports.
-    return { class: 'exclusive', reason: `not classified: ${error.message}`, world: 'legacy', ports: null, slotSafe: false, costKey: null, cost: null };
+    return { class: 'exclusive', reason: `not classified: ${error.message}`, world: 'legacy', ports: null, slotSafe: false, costKey: null, localCostKey: null, cost: null };
   }
 }
 
@@ -382,9 +392,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   let id = newId();
   const record = async (code, durationMs, peaks = null) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
-      class: sched.class, world: sched.world, costKey: sched.costKey, peaks, finished: new Date().toISOString() };
-    if (peaks && code === 0 && sched.costKey) {
-      appendCosts(undefined, [{ key: sched.costKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
+      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, finished: new Date().toISOString() };
+    if (peaks && code === 0 && sched.localCostKey) {
+      appendCosts(undefined, [{ key: sched.localCostKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
         ranAlone: true, code, source: 'gpu-run --local' } }]);
     }
     try {
@@ -398,7 +408,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
   const local = async release => {
-    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot });
+    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class });
     if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
     await record(code, durationMs, peaks);
     return code;

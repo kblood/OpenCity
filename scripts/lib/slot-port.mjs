@@ -1,7 +1,8 @@
 // Farm scheduling, stage 1: the port a smoke's preview server listens on, per slot. Two jobs that run at the same time
 // on one machine must not both bind 5564: slot k (OPENCITY_SLOT, 0..3, set by the slot pool) shifts every migrated
 // default by 10000 × k. Slot 0, and a machine that never sets OPENCITY_SLOT, keep today's ports exactly.
-// OPENCITY_SMOKE_PORT still wins, as it did for the smokes that read it.
+// OPENCITY_SMOKE_PORT still wins in slot 0 (and with no slot), as it did for the smokes that read it; in slots 1-3 it is
+// ignored, or every slot would bind the one port (the slot pool also drops it from a job's env).
 //   import { slotPort } from './lib/slot-port.mjs';
 //   preview: { host: '127.0.0.1', port: slotPort(5564), strictPort: true }
 export const SLOT_STRIDE = 10_000;
@@ -16,11 +17,12 @@ export function slotIndex(env = process.env) {
   return slot;
 }
 
-/** `def` shifted to this process's slot, or OPENCITY_SMOKE_PORT when that is set. */
+/** `def` shifted to this process's slot, or OPENCITY_SMOKE_PORT when that is set and the slot is 0. */
 export function slotPort(def, env = process.env) {
+  const slot = slotIndex(env);
   const override = Number(env?.OPENCITY_SMOKE_PORT);
-  if (Number.isInteger(override) && override > 0 && override < 65_536) return override;
-  return Number(def) + SLOT_STRIDE * slotIndex(env);
+  if (slot === 0 && Number.isInteger(override) && override > 0 && override < 65_536) return override;
+  return Number(def) + SLOT_STRIDE * slot;
 }
 
 /** The port `def` becomes in slot `slot` (what a scheduler compares; no env involved). */

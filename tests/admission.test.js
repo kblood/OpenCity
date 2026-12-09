@@ -62,10 +62,11 @@ test('a job alone on the machine starts even when its strict seed does not fit (
 });
 
 test('free memory takes the larger of live usage and baseline plus reserved costs', () => {
-  const running = [{ cost: { vramMb: 3000, commitMb: 10_000 } }];
+  const running = [{ cost: { vramMb: 3000, commitMb: 10_000 }, usage: { vramMb: 500, commitMb: 1000 } }];
   const reserved = freeMemory({ ...TI, idleVramMb: 2000, vramUsedMb: 2500, running }, { ...TI_CAP, maxVramPercent: 100 });
   assert.equal(reserved.vramFreeMb, 12_288 - 5000 - 1500, 'reserved cost wins while the job is still loading');
-  const live = freeMemory({ ...TI, idleVramMb: 2000, vramUsedMb: 9000, running }, { ...TI_CAP, maxVramPercent: 100 });
+  const grown = [{ ...running[0], usage: { vramMb: 7000, commitMb: 1000 } }];
+  const live = freeMemory({ ...TI, idleVramMb: 2000, vramUsedMb: 9000, running: grown }, { ...TI_CAP, maxVramPercent: 100 });
   assert.equal(live.vramFreeMb, 12_288 - 9000 - 1500, 'live usage wins once the job grew past its cost');
 });
 
@@ -131,4 +132,31 @@ test('choosing k for the trial from measured peaks', () => {
   assert.equal(chooseConcurrent(jobs, { vramBudgetMb: 20_000, commitBudgetMb: 30_000, maxK: 2 }).length, 2);
   assert.equal(chooseConcurrent(jobs, { vramBudgetMb: 20_000, commitBudgetMb: 7000 }).length, 1);
   assert.equal(SEEDS.gpu.win32.vramMb, 11_500);
+});
+
+test('memory another program takes after the baseline counts, while a running job still holds its full cost', () => {
+  // Idle 1500 MB; job A costs 5000 MB but uses 1000 MB while loading; another program takes 3000 MB. Live: 5500 MB.
+  const machine = { ...TI, idleVramMb: 1500, vramUsedMb: 5500, running: [{ id: 'A', class: 'gpu', cost: { vramMb: 5000, commitMb: 0 },
+    usage: { vramMb: 1000, commitMb: 0 }, ports: [1], script: 'a', slot: 'gpu' }], now: 1e12, lastStartAt: 0 };
+  const cap = { ...TI_CAP, slots: { gpu: 2, cpu: 0 }, maxVramPercent: 100, staggerMs: 0 };
+  assert.equal(freeMemory(machine, cap).vramFreeMb, 12_288 - (4500 + 5000) - 1500);
+  const verdict = fits(job('gpu', { cost: { vramMb: 4000, commitMb: 0 } }), machine, cap);
+  assert.equal(verdict.ok, false, 'B (4000 MB) would put about 13.5 GB on a 12 GB card');
+  // A job past its cost counts as what it uses.
+  const grown = { ...machine, vramUsedMb: 9000, running: [{ ...machine.running[0], usage: { vramMb: 7500, commitMb: 0 } }] };
+  assert.equal(freeMemory(grown, cap).vramFreeMb, 12_288 - (1500 + 7500) - 1500);
+});
+
+test('a head job that does not fit is backfilled past only for headWaitMs, then the machine drains for it', () => {
+  const small = job('gpu', { cost: { vramMb: 1000, commitMb: 1000 } });
+  const big = job('gpu', { cost: { vramMb: 9000, commitMb: 1000 }, queuedAt: 0 });
+  const running = [{ ...job('gpu', { cost: { vramMb: 3000, commitMb: 1000 } }), slot: 'gpu', startedAt: 0 }];
+  const machine = { ...TI, running, lastStartAt: 0, gpuQuietMs: 60_000 };
+  const cap = { ...TI_CAP, slots: { gpu: 3, cpu: 0 }, staggerMs: 0, maxVramPercent: 100 };
+  assert.equal(pickNext([big, small], { ...machine, now: 60_000 }, cap).job, small, 'backfill while the head is young');
+  const late = pickNext([big, small], { ...machine, now: 300_000 }, cap);
+  assert.equal(late.job, null);
+  assert.equal(late.drain, true);
+  assert.match(late.reason, /waited 300 s/);
+  assert.equal(pickNext([{ ...big, queuedAt: undefined }, small], { ...machine, now: 1e12 }, cap).job, small, 'no queuedAt: never ages');
 });

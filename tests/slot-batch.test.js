@@ -1,11 +1,11 @@
 // scripts/slot-batch.mjs with fake `node -e` jobs and an injected sampler: no Chrome, no GPU, no lock.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { checkManifest, decide, runBatch } from '../scripts/slot-batch.mjs';
+import { checkManifest, concurrentCost, decide, pauseReason, runBatch } from '../scripts/slot-batch.mjs';
 import { SlotPool } from '../scripts/lib/slot-pool.mjs';
 
 delete process.env.OPENCITY_LOCK_ROOT;
@@ -82,9 +82,11 @@ test('k < 2 is recorded as "does not fit" and the batch stops there', async () =
 
 test('the hold cap skips the phases that would run past it', async () => {
   const root = fresh();
-  const report = await runBatch({ ...options(root), maxHoldMin: 0.02, manifest: { jobs: [sleeper('a', 900), sleeper('b', 900)] } },
+  const report = await runBatch({ ...options(root), maxHoldMin: 0.04, minStartMs: 500, manifest: { jobs: [sleeper('a', 2000), sleeper('b', 900)] } },
     { sampleOnce: fakeSampler(), sweep: noSweep, log: () => {} });
   assert.equal(report.phases[0].skipped, null);
+  assert.equal(report.phases[0].jobs[0].code, 0);
+  assert.match(report.phases[0].jobs[1].skipped, /hold cap/, 'no job starts once the hold (build and baseline included) has run out');
   assert.match(report.phases[1].skipped, /hold cap/);
   assert.match(report.phases[2].skipped, /hold cap/);
   rmSync(root, { recursive: true, force: true });
@@ -156,4 +158,45 @@ test('decide: GO, CPU-BOUND and NO-GO from phase figures', () => {
   assert.deepEqual(decide(mismatch).mismatched, ['a']);
   assert.equal(decide({ k: 1, guard: [], phases: [] }).verdict, 'DOES-NOT-FIT');
   assert.equal(decide({ k: null, guard: [], phases: [{ kind: 'serial', makespanMs: 1, jobs: [] }] }).verdict, 'INCOMPLETE');
+});
+
+test('the concurrent cost comes from a serial run only when that run was a full, clean load', () => {
+  const job = { seedCost: { vramMb: 11_500, commitMb: 20_000, source: 'seed' } };
+  const peaks = { vramMb: 3000, commitMb: 6000, samples: 20 };
+  assert.deepEqual(concurrentCost(job, { code: 0, peaks }), { vramMb: 3800, commitMb: 7500, source: 'serial peak' });
+  for (const bad of [{ code: 1, peaks }, { code: 0, peaks: { ...peaks, samples: 0 } }, { code: 137, peaks, guard: { reason: 'x' } },
+    { code: 124, peaks, capped: true }, undefined]) {
+    const cost = concurrentCost(job, bad);
+    assert.deepEqual([cost.vramMb, cost.commitMb], [11_500, 20_000], JSON.stringify(bad));
+  }
+});
+
+test('refuses to run as a farm job; PAUSE holds new starts', async () => {
+  const root = fresh();
+  await assert.rejects(runBatch({ ...options(root), env: { ...HELD, OPENCITY_FARM_JOB: 'j1' }, manifest: { jobs: [sleeper('a')] } },
+    { sampleOnce: fakeSampler(), sweep: noSweep }), /farm job/);
+  const file = join(root, 'PAUSE');
+  writeFileSync(file, JSON.stringify({ by: 'bench', until: new Date(Date.now() + 60_000).toISOString() }));
+  assert.match(pauseReason(file), /paused by bench/);
+  writeFileSync(file, JSON.stringify({ until: new Date(Date.now() - 1000).toISOString() }));
+  assert.equal(pauseReason(file), null, 'a lapsed pause');
+  assert.equal(pauseReason(join(root, 'none')), null);
+  let pausedFor = 2;
+  const t0 = Date.now();
+  const report = await runBatch({ ...options(root), phases: ['serial'], manifest: { jobs: [sleeper('a', 100)] } },
+    { sampleOnce: fakeSampler(), sweep: noSweep, log: () => {}, pauseReason: () => (pausedFor-- > 0 ? 'paused by test' : null) });
+  assert.equal(report.phases[0].jobs[0].code, 0);
+  assert.ok(Date.now() - t0 >= 400, 'waited out the pause');
+  rmSync(root, { recursive: true, force: true });
+});
+
+test('the pool drops OPENCITY_SMOKE_PORT, so slots never share one fixed port', async () => {
+  const root = fresh();
+  const pool = new SlotPool({ tempBase: root, sweep: noSweep, guard: null });
+  const out = join(root, 'port.json');
+  const handle = pool.start({ id: 'p', argv: ['node', '-e', `require('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.env.OPENCITY_SMOKE_PORT ?? null))`],
+    cwd: root, slot: 1, env: { OPENCITY_SMOKE_PORT: '5564' } });
+  await handle.done;
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')), null);
+  rmSync(root, { recursive: true, force: true });
 });

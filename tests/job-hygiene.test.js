@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pruneTempDirs, runHygienic, sweepLeftovers } from '../scripts/lib/job-hygiene.mjs';
+import { pruneTempDirs, runHygienic, runsSlotBatch, shouldMeasure, sweepLeftovers } from '../scripts/lib/job-hygiene.mjs';
 
 delete process.env.OPENCITY_LOCK_ROOT;
 const fresh = () => mkdtempSync(join(tmpdir(), 'job-hygiene-'));
@@ -77,4 +77,47 @@ test('runHygienic stops an orphan the command left behind, and nothing else', { 
     outsider.kill();
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
+});
+
+test('sweepLeftovers with `seen`: only pids the job was seen with, and what descends from them (pid reuse)', () => {
+  const procs = [
+    { pid: 50, ppid: 1, started: 30_000 }, //    the job's pid, recycled by a new process after the job exited
+    { pid: 51, ppid: 50, started: 15_000 }, //   the job's orphaned chrome (seen while the job ran)
+    { pid: 52, ppid: 51, started: 16_000 }, //   chrome's gpu process (started after the last sample)
+    { pid: 55, ppid: 50, started: 31_000 }, //   a child of the recycled process: not the job's
+    { pid: 56, ppid: 55, started: 31_500 }, //   and its child
+  ];
+  const stopped = [];
+  const result = sweepLeftovers(50, 10_000, { list: () => procs, stop: pid => stopped.push(pid), seen: new Set([50, 51]) });
+  assert.deepEqual(result.sort(), [51, 52]);
+  assert.deepEqual(sweepLeftovers(50, 10_000, { list: () => procs, stop: () => {}, seen: new Set([50, 51]), exempt: [51, 52] }), []);
+  assert.deepEqual(sweepLeftovers(50, 10_000, { list: () => procs, stop: () => {} }).sort(), [51, 52, 55, 56], 'without seen: the old scope');
+});
+
+test('who is measured and guarded: holders of the lock, not exclusive jobs, not slot-batch, not with OPENCITY_PEAKS=0', () => {
+  const smoke = ['node', 'scripts/gate-smoke.mjs'];
+  assert.equal(shouldMeasure(smoke, { cls: 'gpu', env: {} }), true);
+  assert.equal(shouldMeasure(smoke, { cls: 'exclusive', env: {} }), false, 'a bench never shares the CPU with the sampler');
+  assert.equal(shouldMeasure(smoke, { cls: 'gpu', env: { OPENCITY_LOCK_HELD: '1' } }), false);
+  assert.equal(shouldMeasure(smoke, { cls: 'gpu', env: { OPENCITY_FARM_JOB: 'j1' } }), false);
+  assert.equal(shouldMeasure(smoke, { cls: 'gpu', env: { OPENCITY_PEAKS: '0' } }), false);
+  assert.equal(runsSlotBatch(['node', 'scripts\\slot-batch.mjs', '--x']), true);
+  assert.equal(shouldMeasure(['node', 'scripts/slot-batch.mjs'], { cls: 'gpu', env: {} }), false);
+});
+
+test('runHygienic with measure: the solo guard stops the job past its floor (exit 137)', async () => {
+  const root = fresh();
+  const stopped = [];
+  let tick = null;
+  const sampler = ({ onSample }) => { tick = onSample; return { pid: null, track() {}, stop() {} }; };
+  const run = runHygienic([process.execPath, '-e', 'setTimeout(() => {}, 1500)'], { cwd: root, lockRoot: root, measure: true, cls: 'gpu', log: () => {},
+    sampler, sweep: () => [], stdio: 'ignore', platform: 'win32',
+    stop: pid => { stopped.push(pid); try { process.kill(pid); } catch { /* gone */ } } });
+  await new Promise(done => setTimeout(done, 300));
+  tick({ t: Date.now(), commitFreeMb: 4000, procs: [], gpu: new Map() });
+  const result = await run;
+  assert.equal(result.code, 137);
+  assert.match(result.guard.reason, /free commit 4000 MB/);
+  assert.equal(stopped.length, 1);
+  rmSync(root, { recursive: true, force: true });
 });

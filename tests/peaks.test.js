@@ -94,7 +94,7 @@ test('a job alone is stopped only at the solo floors', () => {
   assert.equal(guardCheck(sample({ commitFreeMb: 5000 }), alone(sample()), {}, { platform: 'win32' }).victim, 'B');
   // One process of the job past 32 GB private (C16's Chrome GPU process hit 41 GB).
   const c16 = sample({ procs: PROCS.map(proc => (proc.pid === 31 ? { ...proc, privateMb: 41_000 } : proc)) });
-  assert.match(guardCheck(c16, alone(c16), {}, { platform: 'win32' }).reason, /process 31 holds 41000 MB/);
+  assert.match(guardCheck(c16, alone(c16), {}, { platform: 'win32' }).reason, /process 31 of B holds 41000 MB/);
   // An unrelated process that large is not the job's business.
   assert.equal(guardCheck(sample(), [running(sample())[0]], {}, { platform: 'win32' }), null);
   // Linux: MemAvailable and the VRAM % rule (the Mint hang).
@@ -131,4 +131,31 @@ test('the sampler with an injected source: ticks, tracks roots, stops, survives 
   assert.deepEqual(seen.at(-1).roots, [{ pid: 42, since: 7 }]);
   assert.deepEqual(errors, ['flaky']);
   assert.equal(sampler.latest(), seen.at(-1));
+});
+
+test('the guard stops the job that owns the offending process, not the youngest, and never one already stopping', () => {
+  // Older job A's Chrome (21) grows past 32 GB while B runs too: A is the victim.
+  const c16 = sample({ procs: PROCS.map(proc => (proc.pid === 21 ? { ...proc, privateMb: 41_000 } : proc)) });
+  const jobs = running(c16);
+  const breach = guardCheck(c16, jobs, {}, { platform: 'win32' });
+  assert.equal(breach.victim, 'A');
+  assert.match(breach.reason, /process 21 of A holds 41000 MB/);
+  // A spill: the job with the most shared usage (A: 2400 MB) goes, even when it is the older one.
+  const spill = sample({ gpu: new Map([[21, { dedicatedMb: 2500, sharedMb: 2400 }], [31, { dedicatedMb: 5000, sharedMb: 100 }]]) });
+  assert.equal(guardCheck(spill, running(spill), {}, { platform: 'win32' }).victim, 'A');
+  // B is already being stopped (its exit is pending): a fresh breach names A, and with nobody else left nothing is named.
+  const lowCommit = sample({ gpu: new Map(), commitFreeMb: 10_000 });
+  const stopping = running(lowCommit).map(job => (job.id === 'B' ? { ...job, stopping: true } : job));
+  assert.equal(guardCheck(lowCommit, stopping, {}, { platform: 'win32' }).victim, 'A');
+  assert.equal(guardCheck(lowCommit, stopping.map(job => ({ ...job, stopping: true })), {}, { platform: 'win32' }), null);
+});
+
+test('the tracker remembers the pids its tree had while the root lived (the sweep scope)', () => {
+  const tracker = new PeakTracker(30, 3000);
+  tracker.add(sample());
+  assert.deepEqual([...tracker.seen].sort(), [30, 31]);
+  // The root's pid recycled by a process started long after the job: nothing new is remembered.
+  tracker.add(sample({ procs: [...PROCS.filter(proc => proc.pid !== 30), { pid: 30, ppid: 1, started: 60_000, privateMb: 1, cpuMs: 0 },
+    { pid: 33, ppid: 30, started: 61_000, privateMb: 1, cpuMs: 0 }] }));
+  assert.deepEqual([...tracker.seen].sort(), [30, 31]);
 });

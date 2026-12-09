@@ -771,8 +771,10 @@ test('gpu-run sends scheduling facts with a job: class (raise-only), world, port
   assert.equal(gate.world, 'both');
   assert.deepEqual(gate.ports, [5787]);
   assert.equal(gate.slotSafe, true);
-  assert.match(gate.costKey, /^gate-smoke\|both\|MEDIUM\|/);
-  assert.equal(gate.cost.source, 'seed');
+  assert.equal(gate.costKey, 'gate-smoke|both|MEDIUM', 'the cost key sent to the broker names no OS');
+  assert.match(gate.localCostKey, /^gate-smoke\|both\|MEDIUM\|(win32|linux|darwin)$/);
+  assert.deepEqual([gate.cost.win32.source, gate.cost.linux.source], ['seed', 'seed']);
+  assert.deepEqual([gate.cost.win32.commitMb, gate.cost.linux.commitMb], [20_000, 6000], 'one cost per runner OS');
   assert.equal(schedulingFacts([['node', 'scripts/gate-smoke.mjs']], { root, exclusive: true, learned: {}, env: {} }).class, 'exclusive');
   assert.equal(schedulingFacts([['node', 'scripts/r4-5-hitch.mjs']], { root, learned: {}, env: {} }).class, 'exclusive');
   const literal = schedulingFacts([['node', 'scripts/c15-water-smoke.mjs']], { root, learned: {}, env: {} });

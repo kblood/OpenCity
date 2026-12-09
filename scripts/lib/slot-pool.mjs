@@ -4,7 +4,8 @@
 //   - the child pid is recorded; after the child exits its start-time-scoped leftovers are swept and the temp folder goes;
 //   - on exit, an uncaught error or a signal, every recorded child tree is stopped (killTreeSync), so a crashed host
 //     cannot leak smokes past the lock;
-//   - the guard (scripts/lib/peaks.mjs guardCheck) runs on every sample and stops the youngest job on a breach;
+//   - the guard (scripts/lib/peaks.mjs guardCheck) runs on every sample and stops the job causing a breach (else the
+//     youngest); a job already being stopped is not picked again;
 //   - concurrentWith records which jobs overlapped in time (symmetric).
 import { spawn } from 'node:child_process';
 import { closeSync, mkdirSync, openSync } from 'node:fs';
@@ -68,6 +69,11 @@ export class SlotPool {
   start(job) {
     const tmp = jobTempDir(this.tempBase, `${job.id}-${Date.now().toString(36)}`);
     const env = { ...process.env, ...job.env, ...tempEnv(tmp), OPENCITY_SLOT: String(job.slot ?? 0), OPENCITY_SMOKE_GPU: '1' };
+    // A fixed port override would put every slot on one port (the port scan assumes slotPort-shifted defaults).
+    if (env.OPENCITY_SMOKE_PORT !== undefined) {
+      this.log(`${job.id}: ignoring OPENCITY_SMOKE_PORT=${env.OPENCITY_SMOKE_PORT} (ports come from the slot)`);
+      delete env.OPENCITY_SMOKE_PORT;
+    }
     const [command, ...args] = job.argv[0] === 'node' ? [process.execPath, ...job.argv.slice(1)] : job.argv;
     let fd = 'ignore';
     if (job.logFile) { mkdirSync(dirname(job.logFile), { recursive: true }); fd = openSync(job.logFile, 'a'); }
@@ -91,7 +97,10 @@ export class SlotPool {
         if (settled) return;
         settled = true;
         clearTimeout(cap);
-        const leftovers = child.pid ? this.sweep(child.pid, startedAt) : [];
+        // Scoped to the pids this job's tree was seen with, and never a pid another running job owns (pid reuse).
+        const others = [...this.running.values()].filter(other => other !== handle)
+          .flatMap(other => [other.child.pid, ...(other.usage?.pids ?? []), ...other.tracker.seen]);
+        const leftovers = child.pid ? this.sweep(child.pid, startedAt, { seen: handle.tracker.seen, exempt: [...others, ...(this.sampler?.pid ? [this.sampler.pid] : [])] }) : [];
         if (leftovers.length) this.log(`${job.id}: stopped ${leftovers.length} process(es) it left running`);
         removeQuietly(tmp);
         this.sampler?.untrack?.(child.pid);
@@ -117,14 +126,14 @@ export class SlotPool {
     for (const handle of this.running.values()) {
       if (handle.child.exitCode !== null) continue;
       handle.usage = handle.tracker.add(sample);
-      jobs.push({ id: handle.id, class: handle.class, startedAt: handle.startedAt, usage: handle.usage });
+      jobs.push({ id: handle.id, class: handle.class, startedAt: handle.startedAt, usage: handle.usage, stopping: Boolean(handle.guard || handle.capped) });
     }
     try { this.onSampleHook(sample, jobs); } catch { /* reporting only */ }
     if (this.guard === null || !jobs.length) return null;
     const breach = guardCheck(sample, jobs, this.guard, { platform: this.platform });
     if (!breach) return null;
     const victim = this.running.get(breach.victim);
-    if (!victim || victim.guard) return null;
+    if (!victim || victim.guard) return null; // guardCheck never names a job that is already stopping
     victim.guard = { reason: breach.reason, at: Date.now(), runningWith: jobs.map(job => job.id).filter(id => id !== victim.id) };
     this.log(`GUARD: ${breach.reason}; stopping ${victim.id} (pid ${victim.child.pid})`);
     try { this.killTree(victim.child.pid); } catch { /* best effort */ }

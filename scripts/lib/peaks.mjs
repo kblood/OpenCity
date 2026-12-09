@@ -119,10 +119,12 @@ export const DEFAULT_GUARD = { commitFreeMinMb: 12_000, soloCommitFreeMinMb: 600
   soloProcessPrivateMaxMb: 32_000, minAvailableMb: 3072, maxVramPercent: 85 };
 
 /**
- * Whether the machine is in danger, and which job to stop. `jobs`: [{ id, class, startedAt, usage }] running now.
- * Several jobs: the concurrent floors (commit, GPU spill, VRAM headroom) and the solo ones apply, and the youngest
- * non-exclusive job is the victim. One job: only the solo floors (low commit, one process past 32 GB private, Linux
- * MemAvailable and VRAM %) stop it. That is the C16 protection even when jobs run one at a time.
+ * Whether the machine is in danger, and which job to stop. `jobs`: [{ id, class, startedAt, usage, stopping? }] running now.
+ * Several jobs: the concurrent floors (commit, GPU spill, VRAM headroom) and the solo ones apply. One job: only the solo
+ * floors (low commit, one process past 32 GB private, Linux MemAvailable and VRAM %) stop it.
+ * The victim is the job that causes the breach when that can be told: the owner of a process past the private-bytes cap,
+ * else the job with the most GPU shared usage for a spill; otherwise the youngest non-exclusive job. A job already being
+ * stopped (`stopping`) is never chosen again, so a second offender is not shielded while the first one's exit is pending.
  * Returns null or { reason, victim }.
  */
 export function guardCheck(sample, jobs, guard = {}, { platform = process.platform } = {}) {
@@ -130,14 +132,17 @@ export function guardCheck(sample, jobs, guard = {}, { platform = process.platfo
   const g = { ...DEFAULT_GUARD, ...guard };
   const solo = jobs.length === 1;
   const reasons = [];
+  let culprit = null;
   if (num(sample.commitFreeMb) !== null && platform === 'win32') {
     if (sample.commitFreeMb < g.soloCommitFreeMinMb) reasons.push(`free commit ${sample.commitFreeMb} MB < ${g.soloCommitFreeMinMb} MB`);
     else if (!solo && sample.commitFreeMb < g.commitFreeMinMb) reasons.push(`free commit ${sample.commitFreeMb} MB < ${g.commitFreeMinMb} MB`);
   }
   for (const proc of sample.procs ?? []) {
-    if (proc.privateMb > g.soloProcessPrivateMaxMb && jobs.some(job => job.usage?.pids?.includes(proc.pid))) {
-      reasons.push(`process ${proc.pid} holds ${Math.round(proc.privateMb)} MB private`);
-    }
+    if (!(proc.privateMb > g.soloProcessPrivateMaxMb)) continue;
+    const owner = jobs.find(job => !job.stopping && job.usage?.pids?.includes(proc.pid)) ?? jobs.find(job => job.usage?.pids?.includes(proc.pid));
+    if (!owner) continue;
+    reasons.push(`process ${proc.pid} of ${owner.id} holds ${Math.round(proc.privateMb)} MB private`);
+    if (!owner.stopping && (!culprit || proc.privateMb > culprit.mb)) culprit = { id: owner.id, mb: proc.privateMb };
   }
   if (platform !== 'win32' && num(sample.ramAvailableMb) !== null && sample.ramAvailableMb < g.minAvailableMb) {
     reasons.push(`MemAvailable ${sample.ramAvailableMb} MB < ${g.minAvailableMb} MB`);
@@ -147,14 +152,23 @@ export function guardCheck(sample, jobs, guard = {}, { platform = process.platfo
   }
   if (!solo) {
     const shared = jobs.reduce((sum, job) => sum + (job.usage?.sharedMb ?? 0), 0);
-    if (shared > g.gpuSharedMaxMb) reasons.push(`job trees' GPU shared usage ${shared} MB > ${g.gpuSharedMaxMb} MB (VRAM spilling)`);
+    if (shared > g.gpuSharedMaxMb) {
+      reasons.push(`job trees' GPU shared usage ${shared} MB > ${g.gpuSharedMaxMb} MB (VRAM spilling)`);
+      // The biggest spiller, preferring a shareable job (an exclusive one should not be sharing, and is spared if it can be).
+      const bySpill = list => list.filter(job => !job.stopping && (job.usage?.sharedMb ?? 0) > 0).sort((a, b) => b.usage.sharedMb - a.usage.sharedMb)[0];
+      const spiller = bySpill(jobs.filter(job => job.class !== 'exclusive')) ?? bySpill(jobs);
+      if (!culprit && spiller && (spiller.usage?.sharedMb ?? 0) > 0) culprit = { id: spiller.id };
+    }
     if (num(sample.vramUsedMb) !== null && sample.vramTotalMb && sample.vramUsedMb > sample.vramTotalMb - g.vramHeadroomMb) {
       reasons.push(`VRAM ${sample.vramUsedMb}/${sample.vramTotalMb} MB inside the ${g.vramHeadroomMb} MB headroom`);
     }
   }
   if (!reasons.length) return null;
-  const candidates = jobs.filter(job => solo || job.class !== 'exclusive');
-  const victim = [...(candidates.length ? candidates : jobs)].sort((a, b) => b.startedAt - a.startedAt)[0];
+  if (culprit) return { reason: reasons.join('; '), victim: culprit.id };
+  const live = jobs.filter(job => !job.stopping);
+  if (!live.length) return null;
+  const candidates = live.filter(job => live.length === 1 || job.class !== 'exclusive');
+  const victim = [...(candidates.length ? candidates : live)].sort((a, b) => b.startedAt - a.startedAt)[0];
   return { reason: reasons.join('; '), victim: victim.id };
 }
 
@@ -308,11 +322,15 @@ export class PeakTracker {
     this.peaks = { vramMb: 0, sharedMb: 0, commitMb: 0, samples: 0 };
     this.cpu = null;
     this.last = null;
+    this.seen = new Set(); // every pid seen in the tree while the root was alive (the leftover sweep's scope)
   }
 
   add(sample) {
     const usage = jobUsage(sample, this.rootPid, this.sinceMs);
     this.last = usage;
+    // Only while the root is still the job's own process (a recycled pid starts well after the job did).
+    const root = (sample?.procs ?? []).find(proc => proc.pid === this.rootPid);
+    if (root && !(root.started > (this.sinceMs ?? 0) + 10_000)) for (const pid of usage.pids) this.seen.add(pid);
     this.peaks.samples += 1;
     this.peaks.vramMb = Math.max(this.peaks.vramMb, usage.vramMb);
     this.peaks.sharedMb = Math.max(this.peaks.sharedMb, usage.sharedMb);

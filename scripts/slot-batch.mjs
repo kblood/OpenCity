@@ -6,13 +6,16 @@
 //   node scripts/gpu-run.mjs --local --lane=farm-slots -- node scripts/slot-batch.mjs --manifest=test-results/slot-trial/manifest.json \
 //     --phases=serial,concurrent,serial --slots=3 --out=test-results/slot-trial --max-hold-min=14
 //
-// It refuses to start outside the lock (OPENCITY_LOCK_HELD must be 1). Options:
-//   --manifest=<json>        { env: {...}, jobs: [{ id, argv: [...], env?, class?, exclusive?, cost? }] }; {dist} and {out} are replaced
-//                            ({out} is <out>/<phase>, so every phase writes its own folders)
+// It refuses to start outside this PC's lock (OPENCITY_LOCK_HELD must be 1) and inside a farm job (OPENCITY_FARM_JOB):
+// a runner claims one job, and this would start several Chromes under it. Between starts it honours
+// ~/.opencity/gpu-farm/PAUSE (no new job while it is there). Options:
+//   --manifest=<json>        { env: {...}, jobs: [{ id, argv: [...], env?, class?, exclusive?, cost? }] }; {dist}, {out} and {phase}
+//                            are replaced ({out} is <out>/<phase>, so every phase writes its own folders)
 //   --phases=serial,concurrent,serial
 //   --slots=3                at most this many jobs at once in a concurrent phase
 //   --out=<dir>              slot-batch.json, samples.ndjson, per-job logs, the phases' out dirs, the shared dist
-//   --max-hold-min=14        phases that would run past this are skipped (the lock rule is 15 min per hold)
+//   --max-hold-min=14        the whole hold, build included: no job starts once it has passed, a job's cap is cut to what
+//                            is left of it, and a phase that cannot finish in time is skipped (the lock rule is 15 min per hold)
 //   --stagger-ms=45000       the gap between starts unless the previous job's VRAM has plateaued
 //   --reserve-vram=1500 --reserve-commit=24000   kept free on top of the jobs' costs (MB)
 //   --guard-commit-free=16000                    the concurrent free-commit floor (C16 margin on this PC)
@@ -21,7 +24,7 @@
 //   --job-cap-min=10         a job running longer is stopped (exit 124)
 //   --costs=<file>           learned costs (default ~/.opencity/gpu-farm/costs.json); peaks are appended
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -34,12 +37,35 @@ import { DEFAULT_GUARD, MachineTracker, startSampler } from './lib/peaks.mjs';
 import { freeSlotIndex, logPath, SlotPool } from './lib/slot-pool.mjs';
 import { portInSlot } from './lib/slot-port.mjs';
 import { lockBase } from './build-lock.mjs';
+import { farmHome } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
 
+/** Why no job may start now: ~/.opencity/gpu-farm/PAUSE (as the runner reads it), else null. */
+export function pauseReason(file = join(farmHome(), 'gpu-farm', 'PAUSE'), now = Date.now()) {
+  if (!existsSync(file)) return null;
+  let info = {};
+  try { info = JSON.parse(readFileSync(file, 'utf8') || '{}'); } catch { info = {}; }
+  let until = Date.parse(info.until ?? '');
+  if (!until) { try { until = statSync(file).mtimeMs + 3 * 3600_000; } catch { return null; } }
+  return now > until ? null : `paused${info.by ? ` by ${info.by}` : ''} until ${new Date(until).toISOString()}`;
+}
+
+/**
+ * The cost of a job in the concurrent phase from its first serial run: that run's peaks only when it is a trustworthy
+ * measure of a full load (exit 0, sampled, neither capped nor stopped by the guard); otherwise the seed / table cost.
+ * A run that died early (a port in use, a crash) peaked low and would be admitted as nearly free.
+ */
+export function concurrentCost(job, serialResult) {
+  const peaks = serialResult?.peaks;
+  const trusted = serialResult && serialResult.code === 0 && peaks?.samples > 0 && !serialResult.guard && !serialResult.capped;
+  if (!trusted) return { ...job.seedCost, source: `${job.seedCost?.source ?? 'seed'} (serial run ${serialResult ? `exit ${serialResult.code}` : 'missing'})` };
+  return { vramMb: costFromPeak(peaks.vramMb), commitMb: costFromPeak(peaks.commitMb), source: 'serial peak' };
+}
+
 // ---------------------------------------------------------------- manifest
 const fwd = path => path.split('\\').join('/');
-const fill = (text, vars) => String(text).replace(/\{(dist|out)\}/g, (_, name) => vars[name]);
+const fill = (text, vars) => String(text).replace(/\{(dist|out|phase)\}/g, (_, name) => vars[name] ?? `{${name}}`);
 
 /** Validates a manifest and returns its jobs with ids, scripts and out dirs checked. Throws on duplicates. */
 export function checkManifest(manifest, { phaseOut = '{out}' } = {}) {
@@ -60,7 +86,7 @@ export function checkManifest(manifest, { phaseOut = '{out}' } = {}) {
     for (const word of job.argv.map(String)) {
       const out = /^--out=(.+)$/.exec(word)?.[1];
       if (!out) continue;
-      const key = fwd(fill(out, { out: phaseOut, dist: '{dist}' })).replace(/\/+$/, '');
+      const key = fwd(fill(out, { out: phaseOut, dist: '{dist}', phase: '{phase}' })).replace(/\/+$/, '');
       if (outs.has(key)) throw new Error(`manifest: ${job.id} and ${outs.get(key)} write the same out dir ${out}`);
       outs.set(key, job.id);
     }
@@ -121,6 +147,8 @@ export async function runBatch(options, deps = {}) {
   if (env.OPENCITY_LOCK_HELD !== '1') {
     throw new Error('slot-batch runs only under the lock: node scripts/gpu-run.mjs --local -- node scripts/slot-batch.mjs ...');
   }
+  if (env.OPENCITY_FARM_JOB) throw new Error('slot-batch does not run as a farm job (a runner claims one job, not several Chromes); use gpu-run --local on this PC');
+  const paused = deps.pauseReason ?? (() => pauseReason());
   const log = deps.log ?? (message => console.error(`[slot-batch] ${message}`));
   const root = resolve(options.root ?? here);
   const outRel = fwd(isAbsolute(options.out) ? relative(root, options.out) : options.out).replace(/\/+$/, '');
@@ -224,6 +252,19 @@ export async function runBatch(options, deps = {}) {
 
     const counts = {};
     let stopAll = false;
+    // The hold cap covers everything from the start of the batch (build and baseline included).
+    const left = () => started + holdMs - Date.now();
+    const MIN_START_MS = Number(options.minStartMs ?? 60_000); // no job starts with less of the hold left
+    // Waits while ~/.opencity/gpu-farm/PAUSE asks the farm to keep off; false when the hold ran out meanwhile.
+    const waitUnpaused = async () => {
+      let said = false;
+      for (let why = paused(); why; why = paused()) {
+        if (left() < MIN_START_MS) return false;
+        if (!said) { log(`${why}: no new job starts`); said = true; }
+        await delay(Math.min(5000, Math.max(250, left() / 10)));
+      }
+      return left() >= MIN_START_MS;
+    };
     for (const kind of phases) {
       counts[kind] = (counts[kind] ?? 0) + 1;
       const name = `${kind === 'serial' ? 's' : 'c'}${counts[kind]}`;
@@ -235,13 +276,19 @@ export async function runBatch(options, deps = {}) {
       if (elapsed >= holdMs) { phase.skipped = `hold cap ${holdMs / 60_000} min reached`; continue; }
       if (kind === 'serial' && lastSerial && elapsed + lastSerial.makespanMs > holdMs) { phase.skipped = `would pass the ${holdMs / 60_000} min hold cap`; continue; }
       const phaseOut = `${outRel}/${name}`;
-      const spec = job => ({ id: job.id, argv: job.argv.map(word => fill(word, { dist, out: phaseOut })), cwd: root, class: job.class, capMs: jobCapMs,
-        env: { ...sharedEnv, ...Object.fromEntries(Object.entries(job.env ?? {}).map(([key, value]) => [key, fill(value, { dist, out: phaseOut })])) },
+      const vars = { dist, out: phaseOut, phase: name };
+      const spec = job => ({ id: job.id, argv: job.argv.map(word => fill(word, vars)), cwd: root, class: job.class, capMs: Math.max(1000, Math.min(jobCapMs, left())),
+        env: { ...Object.fromEntries(Object.entries(manifest.env ?? {}).map(([key, value]) => [key, fill(value, vars)])),
+          ...Object.fromEntries(Object.entries(job.env ?? {}).map(([key, value]) => [key, fill(value, vars)])) },
         logFile: logPath(join(out, 'logs', name), job.id), meta: { phase: name, key: job.key, hybrid: job.hybrid } });
       phaseTracker = new MachineTracker();
       const t0 = Date.now();
       if (kind === 'serial') {
         for (const job of planned) {
+          if (!(await waitUnpaused())) {
+            phase.jobs.push({ id: job.id, code: null, skipped: `hold cap ${holdMs / 60_000} min: under ${MIN_START_MS / 1000} s left` });
+            continue;
+          }
           const handle = pool.start({ ...spec(job), slot: 0 });
           phase.jobs.push(await handle.done);
           save();
@@ -249,13 +296,16 @@ export async function runBatch(options, deps = {}) {
       } else {
         // k: how many fit together, from the serial peaks (learned) or from the cost table.
         const s1 = report.phases.find(each => each.kind === 'serial' && each.jobs.length);
-        const costed = planned.map(job => {
-          const measured = s1?.jobs.find(result => result.id === job.id)?.peaks;
-          const cost = measured ? { vramMb: costFromPeak(measured.vramMb), commitMb: costFromPeak(measured.commitMb), source: 'serial peak' } : job.seedCost;
-          return { ...job, cost };
-        });
-        const vramBudgetMb = (report.baseline.vramTotalMb ?? 0) - (report.baseline.vramUsedMb ?? 0) - reserve.vramMb;
-        const commitBudgetMb = (report.baseline.commitFreeMb ?? 0) - reserve.commitMb;
+        const costed = planned.map(job => ({ ...job, cost: concurrentCost(job, s1?.jobs.find(result => result.id === job.id)) }));
+        // The longest serial run: a concurrent phase lasts at least that long.
+        const longest = Math.max(0, ...(s1?.jobs ?? []).map(result => result.wallMs ?? 0));
+        if (longest && left() < longest + MIN_START_MS) { phase.skipped = `would pass the ${holdMs / 60_000} min hold cap`; save(); continue; }
+        // Budgets from the machine as it is now (other programs may have grown since the baseline), else the baseline.
+        const now0 = sampler.latest() ?? {};
+        const vramUsedNow = Number.isFinite(now0.vramUsedMb) ? Math.max(now0.vramUsedMb, report.baseline.vramUsedMb ?? 0) : report.baseline.vramUsedMb ?? 0;
+        const commitFreeNow = Number.isFinite(now0.commitFreeMb) ? Math.min(now0.commitFreeMb, report.baseline.commitFreeMb ?? Infinity) : report.baseline.commitFreeMb ?? 0;
+        const vramBudgetMb = (now0.vramTotalMb ?? report.baseline.vramTotalMb ?? 0) - vramUsedNow - reserve.vramMb;
+        const commitBudgetMb = commitFreeNow - reserve.commitMb;
         const chosen = chooseConcurrent(costed.filter(job => job.class !== 'exclusive'), { vramBudgetMb, commitBudgetMb, maxK: slots });
         report.k = chosen.length;
         report.chosen = { ids: chosen.map(job => job.id), vramBudgetMb, commitBudgetMb, costs: Object.fromEntries(costed.map(job => [job.id, job.cost])) };
@@ -271,14 +321,23 @@ export async function runBatch(options, deps = {}) {
             for (const job of queue.splice(0)) phase.jobs.push({ id: job.id, code: null, skipped: 'guard trip ended the phase' });
             breachesAtStart = pool.breaches.length;
           }
-          if (queue.length) {
+          if (queue.length && left() < MIN_START_MS) {
+            log(`hold cap: ${queue.length} job(s) not started`);
+            for (const job of queue.splice(0)) phase.jobs.push({ id: job.id, code: null, skipped: `hold cap ${holdMs / 60_000} min` });
+          }
+          const pauseNow = queue.length ? paused() : null;
+          if (pauseNow && !pool.running.size) { await waitUnpaused(); continue; }
+          if (queue.length && !pauseNow) {
             const sample = sampler.latest() ?? {};
             const now = Date.now();
             const tenAgo = vramHistory.find(entry => entry.t >= now - 10_000);
-            const runningJobs = [...pool.running.values()].map(handle => ({ ...live.get(handle.id), slot: 'gpu', startedAt: handle.startedAt }));
+            const runningJobs = [...pool.running.values()].map(handle => ({ ...live.get(handle.id), slot: 'gpu', startedAt: handle.startedAt,
+              usage: handle.usage ? { vramMb: handle.usage.vramMb, commitMb: handle.usage.commitMb } : null }));
+            const jobsVram = runningJobs.reduce((sum, job) => sum + (job.usage?.vramMb ?? 0), 0);
+            const foreignVramMb = Number.isFinite(sample.vramUsedMb) ? Math.max(0, sample.vramUsedMb - (report.baseline.vramUsedMb ?? 0) - jobsVram) : 0;
             const state = { now, running: runningJobs, lastStartAt, pausedUntil,
               vramRiseMb: tenAgo && sample.vramUsedMb !== undefined && sample.vramUsedMb !== null ? sample.vramUsedMb - tenAgo.mb : null,
-              gpuUtil: sample.gpuUtil ?? null, gpuQuietMs: now - gpuBusyAt, foreignVramMb: 0,
+              gpuUtil: sample.gpuUtil ?? null, gpuQuietMs: now - gpuBusyAt, foreignVramMb,
               vramTotalMb: sample.vramTotalMb ?? report.baseline.vramTotalMb, vramUsedMb: sample.vramUsedMb ?? null, idleVramMb: report.baseline.vramUsedMb ?? 0,
               commitLimitMb: sample.commitLimitMb ?? report.baseline.commitLimitMb, commitUsedMb: sample.commitUsedMb ?? null, idleCommitMb: report.baseline.commitUsedMb ?? 0 };
             const candidates = queue.map(job => {

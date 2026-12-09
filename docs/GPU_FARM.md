@@ -318,8 +318,9 @@ side by side inside a single `.build-lock` hold on this PC.
   their source.
 - **Raise only.** A class can be raised and never lowered. A job whose class cannot be worked out counts as `exclusive`.
 - **Always exclusive.** These jobs are `exclusive` and run alone:
-  - benches (`bench|soak|scratch-ab|-ab-|profile`);
-  - the hitch and frame-time scripts in `EXCLUSIVE_SCRIPTS`;
+  - benches (`bench|soak|scratch-ab|-ab-|profile`), also behind `npm run <name>` (the package.json entry is followed);
+  - the hitch, frame-cost, boot-time and scale scripts in `EXCLUSIVE_SCRIPTS` and the `TIMING` name pattern
+    (`hitch|perf-probe|boot-time|-scale`);
   - memory probes, on machines with little RAM;
   - anything given `gpu-run --exclusive`.
 - **Hybrids.** Scripts that are part CPU and part GPU are marked `hybrid`. Their timings are not trusted when they shared
@@ -328,7 +329,8 @@ side by side inside a single `.build-lock` hold on this PC.
 **What gpu-run sends now.** Each job spec carries:
 - `class`, `world` and `ports`;
 - `slotSafe`, which is true when every port the job opens moves with `OPENCITY_SLOT`;
-- `cost` and `costKey`.
+- `costKey` (`script|world|tier`, no OS) and `cost`, one entry per runner OS (`{ win32, linux }`), so a broker never
+  admits a job on Mint with this PC's Windows numbers.
 
 Today's broker ignores these fields. `gpu-run --local` also records them, with the job's peaks, in
 `test-results/gpu-farm/<job>.json`.
@@ -342,24 +344,32 @@ Today's broker ignores these fields. `gpu-run --local` also records them, with t
 | cpu | 0 / 2000 | 0 / 2000 |
 
 - **Learning.** Peaks of successful jobs are appended to `~/.opencity/gpu-farm/costs.json`, keeping the last 20 per key.
-  From 3 samples on, the cost is `max(p95 x 1.25, p95 + 800)`.
-- **Turning it off.** Set `OPENCITY_PEAKS=0` to stop `gpu-run --local` measuring.
+  Only samples taken while the job ran alone count (`ranAlone`): a shared run under VRAM pressure reads low. From 3 such
+  samples on, the cost is `max(p95 x 1.25, p95 + 800)`.
+- **Who is measured.** `gpu-run --local` and `with-build-lock` sample a job they hold the lock for, unless it is
+  `exclusive` (a bench must not share the CPU with the sampler's queries every 1.5 s) or it is slot-batch (it samples
+  itself). Set `OPENCITY_PEAKS=0` to turn measuring and the guard off.
 
 **Admission** (`scripts/lib/admission.mjs`, used by slot-batch only for now). A job starts only when all of these hold:
 - **Memory.**
   - Its cost fits in free VRAM and free commit, after the reserve (1500 MB VRAM, 24000 MB commit).
-  - Free memory is worked out from whichever is larger: the live usage, or the baseline plus the costs of the running jobs.
+  - Used memory is the larger of: the baseline plus the costs of the running jobs; or the live usage with each running
+    job's actual usage swapped for `max(cost, actual)`. So memory another program took after the baseline counts, and a
+    job that is still loading holds its whole cost.
   - VRAM is kept below `maxVramPercent` (85).
   - A job alone on an empty machine is admitted even when its seed cost does not fit, unless another program holds
     1500 MB or more of VRAM. That is the old yield rule.
 - **Ports.** No overlap with a running job. A job whose ports are unknown starts only on an empty machine.
 - **Exclusive and solo jobs** wait for the machine to drain.
+- **No starvation.** Smaller jobs may start past a head job that does not fit for 5 minutes (`headWaitMs`); after that
+  the machine drains for the head.
 - **Same script.** One script never runs twice at once in one checkout.
 - **Staggering.** Starts are 45 s apart, unless VRAM has plateaued: it rose less than 200 MB, and at least 10 s have
   passed since the last start.
 
 **Ports per slot.** `slotPort(def)` in `scripts/lib/slot-port.mjs` returns `def + 10000 x OPENCITY_SLOT` (slots 0-3).
-`OPENCITY_SMOKE_PORT` still wins. With no slot set, every port is the same as before.
+`OPENCITY_SMOKE_PORT` still wins in slot 0 only; in slots 1-3 it is ignored, and the slot pool drops it from every job's
+env (one fixed port in every slot would collide). With no slot set, every port is the same as before.
 - **Migrated.** 27 smokes use `slotPort` now.
 - **Scanning.** `scripts/lib/job-ports.mjs` reads a script's ports from its source, following imports two levels deep.
   A smoke that opens a fixed port without `slotPort` is not `slotSafe`, and slot-batch refuses to run it next to
@@ -373,10 +383,18 @@ Today's broker ignores these fields. `gpu-run --local` also records them, with t
   afterwards. Folders older than 24 h are pruned.
 - **Sweep.** After the job exits and *before* the lock is released, leftover descendants of that job are killed by pid
   (Chrome helpers that outlived their parent). It only uses pids recorded under the job, never a command-line pattern.
+  When the job was sampled, only pids seen in its tree while it ran (and their descendants) are swept, and never a pid
+  another running job owns: Windows may hand the dead job's pid to a new process.
 
 **The guard** (`scripts/lib/peaks.mjs`). It samples about every 1.5 s. On Windows this is one PowerShell child that reads
 nvidia-smi, the commit charge, per-process private bytes and GPU process memory. On Linux it reads `/proc` and sysfs.
-- **Several jobs running.** The youngest non-exclusive job is stopped (exit 137) when any of these happen:
+- **Who is stopped.** The job that causes the breach when that can be told (the owner of a process past 32 GB private;
+  the job with the most GPU shared usage for a spill), otherwise the youngest non-exclusive job. A job already being
+  stopped is not picked again.
+- **Where it runs.** slot-batch, and `gpu-run --local` / `with-build-lock` for every job they measure (see "Who is
+  measured"). An exclusive job run locally is not guarded. Stage 2's runner must run it before it admits a job whose
+  cost does not fit.
+- **Several jobs running.** A job is stopped (exit 137) when any of these happen:
   - free commit falls below 12000 MB (slot-batch uses 16000 MB);
   - the jobs' GPU shared memory goes past 2048 MB;
   - VRAM headroom falls below 300 MB.
@@ -387,10 +405,16 @@ nvidia-smi, the commit charge, per-process private bytes and GPU process memory.
 
 **slot-batch.** It runs one manifest as serial, concurrent, serial, and measures each phase. The second serial phase
 controls for warm-up drift.
-- **Inside the lock.** It runs only inside the lock (`OPENCITY_LOCK_HELD=1`), so start it through `gpu-run --local`.
+- **Inside the lock.** It runs only inside this PC's lock (`OPENCITY_LOCK_HELD=1`), so start it through `gpu-run --local`
+  or `with-build-lock`. It refuses to run as a farm job (`OPENCITY_FARM_JOB`), and starts nothing while
+  `~/.opencity/gpu-farm/PAUSE` is there.
+- **Costs for k.** A job's first serial run sets its concurrent cost only when it exited 0, was sampled, and was neither
+  capped nor stopped by the guard. Otherwise its seed or table cost is used. The budgets come from the machine as it is
+  when the concurrent phase starts.
 - **Phases and k.** It builds one shared dist first. After the first serial phase it works out from the measured peaks
   how many jobs (`k`) fit at once. With `k < 2` it stops and reports `DOES-NOT-FIT`.
-- **Phases past the cap.** A phase that would run past `--max-hold-min` (14) is skipped.
+- **The hold cap.** `--max-hold-min` (14) covers the whole hold, build included. No job starts with less than a minute
+  of it left, a job's cap is cut to what is left, and a phase that cannot finish in time is skipped.
 - **Output.** It writes `slot-batch.json`, `samples.ndjson` and per-job logs under `--out`, and it appends the peaks it
   learned to the cost table.
 
@@ -399,9 +423,12 @@ node scripts/gpu-run.mjs --local --lane=farm-slots -- node scripts/slot-batch.mj
 ```
 
 A manifest is `{ "env": {...}, "jobs": [{ "id", "argv": [...], "env"?, "class"?, "exclusive"?, "cost"? }] }`.
-- **Placeholders.** `{dist}` and `{out}` in `argv` are replaced. `{out}` is `<out>/<phase>`.
+- **Placeholders.** `{dist}`, `{out}` and `{phase}` in `argv` and `env` are replaced. `{out}` is `<out>/<phase>`.
 - **Duplicates refused.** Two jobs with the same id, script or `--out` folder are refused.
-- **Trial set.** Three slot-safe smokes: gate, c1-missions and c14-animals, each with `--dist={dist} --out={out}/<id>`.
+- **Trial set.** Three slot-safe smokes that take `--dist` and `--out`: gate-smoke (`--world=legacy --existing-dist`),
+  c14-animals-smoke (`--player --tiers=medium,low`) and bus1-shots (`--dist={dist} --existing-dist --tiers=medium`). Do
+  not use c1-missions as it is: it reads every argument as a case name, ignores `--dist` and `--out`, and runs its own
+  `vite build` into `dist/` unless `OPENCITY_SMOKE_BUILD` is set.
 
 **Verdict.**
 

@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
-  classifyJob, classOf, costFor, costKey, describeJob, jobWorld, learnedValue, raiseClass, scriptClass, seedCost, stricter,
+  classifyJob, classOf, costFor, costKey, describeJob, EXCLUSIVE_SCRIPTS, jobWorld, MEMORY_PROBES, learnedValue, raiseClass, scriptClass, seedCost, stricter,
 } from '../scripts/lib/job-class.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const node = (script, ...args) => ['node', `scripts/${script}.mjs`, ...args];
 
 test('the exclusive list: perf, hitch, lag, capture and moving-car smokes run alone', () => {
-  for (const name of ['m1e-perf', 'r4-5-hitch', 'p1-player-lag', 'p1-ab', 'r7-7b-player', 'r7-5-bench', 'b9-capture-smoke', 'scratch-smoke',
-    'b11-moving-car-smoke', 'look-perf-ab', 'r43-load-bench', 'bus1-bench', 'opencity-gpu-bench', 'r4-1-perf-ab']) {
+  for (const name of ['r4-5-hitch', 'p1-player-lag', 'p1-ab', 'r7-7b-player', 'r7-5-bench', 'b9-capture-smoke', 'scratch-smoke',
+    'b11-moving-car-smoke', 'bus1-bench', 'opencity-gpu-bench', 'r4-1-perf-ab', 'a7g-hitch', 'l1-perf-probe', 'l1-boot-time', 't1-transit-scale']) {
     assert.equal(classifyJob([node(name)]).class, 'exclusive', name);
   }
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  for (const name of [...EXCLUSIVE_SCRIPTS, ...MEMORY_PROBES]) assert.ok(existsSync(join(root, 'scripts', `${name}.mjs`)), `${name} is a script`);
   // The bench pattern gpu-run pins benches with catches the rest.
   for (const name of ['bus2-bench', 'opencity-soak', 'scratch-ab', 'm1c-ab', 't2-profile', 'a7f-draw-profile']) {
     assert.equal(classifyJob([node(name)]).class, 'exclusive', name);
@@ -116,4 +120,22 @@ test('describeJob keys the cost by script, world, tier and OS', () => {
   assert.equal(job.class, 'gpu');
   assert.equal(job.cost.source, 'seed');
   assert.equal(describeJob([['npx', 'vite', 'build']], { os: 'linux', env: {} }).key, 'vite-build|legacy|ANY|linux');
+});
+
+test('npm steps: the package.json script is followed, and a bench behind `npm run` is exclusive', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  assert.equal(classifyJob([['npm', 'run', 't6a:c:benchmark']], { root }).class, 'exclusive');
+  assert.equal(classifyJob([['npm', 'run', 't6a:c:benchmark']]).class, 'exclusive', 'by its name even without a checkout');
+  assert.equal(classifyJob([['npm', 'run', 'city-loop:soak']], { root }).class, 'exclusive');
+  assert.deepEqual(classifyJob([['npm', 'run', 't6a:c:benchmark']], { root }).scripts, ['scripts/opencity-gpu-bench.mjs']);
+  assert.equal(classifyJob([['npm', 'run', 'build']], { root }).class, 'cpu');
+});
+
+test('learned costs use only samples that ran alone', () => {
+  const key = costKey({ script: 'x', world: 'legacy', tier: 'MEDIUM', os: 'win32' });
+  const alone = [3000, 3100, 3200].map(vramMb => ({ vramMb, commitMb: 5000, ranAlone: true }));
+  const shared = [500, 600, 700, 800].map(vramMb => ({ vramMb, commitMb: 1000, ranAlone: false }));
+  const cost = costFor(key, { [key]: { samples: [...alone, ...shared] } }, { cls: 'gpu' });
+  assert.deepEqual([cost.source, cost.n, cost.vramMb], ['learned', 3, learnedValue(3200)]);
+  assert.equal(costFor(key, { [key]: { samples: shared } }, { cls: 'gpu' }).source, 'seed');
 });

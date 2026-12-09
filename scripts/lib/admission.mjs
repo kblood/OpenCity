@@ -4,14 +4,20 @@
 //   no new admission while: draining | updatePending | paused (after a guard trip) | an exclusive job is running
 //   exclusive: only when nothing runs, exclusiveOk, nothing foreign holds the GPU, and GPU utilisation < 10 % for 10 s
 //   otherwise: a free slot of the right kind (cpu or gpu; blender uses a gpu slot; a cpu job may also take a free gpu slot)
-//     vramFree   = total − max(liveUsed,   idleBaseline + Σ cost.vram(running))   − reserve.vram
-//     commitFree = limit − max(liveCommit, idleBaseline + Σ cost.commit(running)) − reserve.commit
+//     used       = max(idleBaseline + Σ cost(running),  live − Σ actual(running) + Σ max(cost, actual)(running))
+//     vramFree   = total − used.vram   − reserve.vram;   commitFree = limit − used.commit − reserve.commit
+//     (live − Σ actual is the idle desktop plus whatever other programs took since the baseline; a running job counts as
+//     its cost until it has grown past it)
 //     the cost fits both
 //     its ports do not overlap any running job's ports; unknown ports only start on an empty machine
 //     the same script is not already running in this checkout
 //     the last start was ≥ staggerMs ago, or the previous job's VRAM has plateaued (< plateauMb over the last 10 s)
 // A job alone on the machine is admitted even when its (deliberately strict) seed cost does not fit, unless something
-// foreign holds the GPU: that is today's one-at-a-time behaviour, protected by the guard's solo floors.
+// foreign holds the GPU: that is today's one-at-a-time behaviour. Whoever runs the job must then run the guard's solo
+// floors (job-hygiene runHygienic with `measure`, or the slot pool); the stage-2 runner has to do the same before it
+// uses this.
+// Backfill past a head job that does not fit is allowed for headWaitMs (5 min); after that the machine drains for it, so
+// a big job (or an exclusive one behind it) is not starved by a stream of small ones.
 import { classOf } from './job-class.mjs';
 import { portsOverlap } from './job-ports.mjs';
 
@@ -19,6 +25,7 @@ export const DEFAULT_CAPACITY = {
   slots: { gpu: 1, cpu: 0 }, // = today
   reserve: { vramMb: 1500, commitMb: 24_000, ramMb: 3072 },
   exclusiveOk: true, staggerMs: 45_000, plateauMb: 200, quietMs: 10_000, quietUtil: 10, yieldVramMb: 1500, maxVramPercent: 85,
+  headWaitMs: 300_000,
 };
 
 /** capacity merged over the defaults (one level deep for slots and reserve). */
@@ -29,24 +36,31 @@ export function capacityOf(capacity = {}) {
 
 const known = value => typeof value === 'number' && Number.isFinite(value);
 const costOf = job => ({ vramMb: job?.cost?.vramMb ?? 0, commitMb: job?.cost?.commitMb ?? 0 });
+const usageOf = job => ({ vramMb: known(job?.usage?.vramMb) ? job.usage.vramMb : 0, commitMb: known(job?.usage?.commitMb) ? job.usage.commitMb : 0 });
 
 /**
- * Free VRAM and commit on a machine, by the plan's formula. `machine`:
- *   { vramTotalMb, vramUsedMb, idleVramMb, commitLimitMb, commitUsedMb, idleCommitMb, running: [job] }
- * Unknown live values fall back to baseline + Σ cost. Returns { vramFreeMb, commitFreeMb } (null when the total is unknown).
+ * Free VRAM and commit on a machine, by the formula above. `machine`:
+ *   { vramTotalMb, vramUsedMb, idleVramMb, commitLimitMb, commitUsedMb, idleCommitMb, running: [job + { usage? }] }
+ * job.usage ({ vramMb, commitMb }) is what the job's tree uses now (0 when unknown). Unknown live values fall back to
+ * baseline + Σ cost. Returns { vramFreeMb, commitFreeMb } (null when the total is unknown).
  */
 export function freeMemory(machine, capacity = {}) {
   const cap = capacityOf(capacity);
   const running = machine.running ?? [];
   const sum = key => running.reduce((total, job) => total + costOf(job)[key], 0);
+  const actual = key => running.reduce((total, job) => total + usageOf(job)[key], 0);
+  const held = key => running.reduce((total, job) => total + Math.max(costOf(job)[key], usageOf(job)[key]), 0);
+  // Live usage with each running job's actual share swapped for max(cost, actual): memory other programs took after the
+  // baseline is counted, and a job that has not reached its cost yet still holds it.
+  const liveHeld = (live, key) => (known(live) ? Math.max(0, live - actual(key)) + held(key) : 0);
   // The VRAM reserve is at least what the 85 % rule leaves free: the rest would spill into system RAM.
   const vramReserve = known(machine.vramTotalMb) && cap.maxVramPercent > 0 && cap.maxVramPercent < 100
     ? Math.max(cap.reserve.vramMb, machine.vramTotalMb * (1 - cap.maxVramPercent / 100)) : cap.reserve.vramMb;
   const vramFreeMb = known(machine.vramTotalMb)
-    ? machine.vramTotalMb - Math.max(known(machine.vramUsedMb) ? machine.vramUsedMb : 0, (machine.idleVramMb ?? 0) + sum('vramMb')) - vramReserve
+    ? machine.vramTotalMb - Math.max(liveHeld(machine.vramUsedMb, 'vramMb'), (machine.idleVramMb ?? 0) + sum('vramMb')) - vramReserve
     : null;
   const commitFreeMb = known(machine.commitLimitMb)
-    ? machine.commitLimitMb - Math.max(known(machine.commitUsedMb) ? machine.commitUsedMb : 0, (machine.idleCommitMb ?? 0) + sum('commitMb')) - cap.reserve.commitMb
+    ? machine.commitLimitMb - Math.max(liveHeld(machine.commitUsedMb, 'commitMb'), (machine.idleCommitMb ?? 0) + sum('commitMb')) - cap.reserve.commitMb
     : null;
   return { vramFreeMb: vramFreeMb === null ? null : Math.round(vramFreeMb), commitFreeMb: commitFreeMb === null ? null : Math.round(commitFreeMb) };
 }
@@ -113,11 +127,14 @@ export function fits(job, machine, capacity = {}) {
 
 /**
  * The next job to start from `queue` (oldest first), or none. An exclusive or solo job at the head drains the machine:
- * nothing else starts until it has run. Otherwise the first job that fits starts (backfill).
+ * nothing else starts until it has run. Otherwise the first job that fits starts (backfill), until the head has waited
+ * `headWaitMs` (job.queuedAt; a job without one never ages): then the machine drains for the head.
  * Returns { job, slot } | { job: null, drain: bool, reason }.
  */
 export function pickNext(queue, machine, capacity = {}) {
   if (!queue.length) return { job: null, drain: false, reason: 'queue empty' };
+  const cap = capacityOf(capacity);
+  const now = machine.now ?? Date.now();
   const head = queue[0];
   if ((classOf(head) === 'exclusive' || head.solo) && (machine.running ?? []).length) {
     return { job: null, drain: true, reason: `draining for ${classOf(head) === 'exclusive' ? 'exclusive' : 'solo'} job ${head.id}` };
@@ -127,6 +144,9 @@ export function pickNext(queue, machine, capacity = {}) {
     const verdict = fits(job, machine, capacity);
     if (verdict.ok) return { job, slot: verdict.slot };
     first ??= verdict.reason;
+    if (job === head && known(head.queuedAt) && cap.headWaitMs > 0 && now - head.queuedAt >= cap.headWaitMs) {
+      return { job: null, drain: true, reason: `head job ${head.id} waited ${Math.round((now - head.queuedAt) / 1000)} s (${verdict.reason}); no backfill` };
+    }
     // An exclusive job further back never jumps an earlier one, and is never started while others run.
   }
   return { job: null, drain: false, reason: first };
