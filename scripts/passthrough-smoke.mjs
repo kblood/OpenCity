@@ -23,7 +23,9 @@ import { WORLD } from './lib/world.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const flag = name => process.argv.includes(`--${name}`);
-const tiers = arg('tiers', 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
+// OPENCITY_PASSTHROUGH_TIERS picks the tiers when the run comes through world-matrix (which passes only --world): 80 trials over all four
+// tiers run longer than one matrix step may.
+const tiers = arg('tiers', process.env.OPENCITY_PASSTHROUGH_TIERS ?? 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
 const physicsList = arg('physics', 'jolt').split(',');
 const speeds = arg('speeds', '30,60').split(',').map(Number);
 const attempts = Number(arg('attempts', '3'));
