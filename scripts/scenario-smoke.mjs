@@ -183,15 +183,16 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     await page.keyboard.press(key);
     if (role === 'police') await page.keyboard.press('b');
     await page.mouse.down({ button: 'right' });
-    let target;
+    let target, startMps;
     try {
       await waitFor(() => !document.querySelector('#crosshair').hidden && window.__opencity.combat.getState().readyToFire &&
         (window.__opencity.combat.getState().weaponPose?.ready ?? true));
       target = await setup('traffic-car', { role });
       await page.mouse.up({ button: 'right' });
       await page.mouse.down({ button: 'right' });
-      const { speed: startMps, driver } = await carState(target.car);
-      assert.ok(driver && startMps > 0.5);
+      const start = await carState(target.car);
+      startMps = start.speed;
+      assert.ok(start.driver && startMps > 0.5);
       if (role === 'police') {
         const wanted = await page.evaluate(() => window.__opencityTest.wanted());
         assert.equal(wanted.state, 'pursuit');
