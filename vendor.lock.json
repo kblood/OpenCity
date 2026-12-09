@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "d69d4e9d1ad0dcf7d206702aaa09a41c013ac6de"
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -647,7 +647,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "8e4e43f2c863851062f0b1d0f0e13ccf738ce1e4",
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -661,14 +661,14 @@
         "tolvan_box.glb": "ec43debf0ce7f45f80c580da3834eed0fd11088259483f22fe3b6be24f491659",
         "tolvan_box_lod1.glb": "ad1a836423a45b0d01240e9731f3e88b17258cd25abdbbdff48f6f912285cdce",
         "tolvan_box_lod2.glb": "2ebbe69a493ba2bf91d94d7ff9dd7e56687ebb13afa04f384df864cb845b310b",
-        "linden_saloon.glb": "d96ced1825ea839f9b3579a1bb6f8f47b6d1b9ff6a9876bb53d57c9f8fefa4ba",
-        "linden_saloon_lod1.glb": "f84012ea709ff6b9f7d5d19a2492942b3f94ba0ace0c7a56f7a6e2fc300b04ae",
-        "linden_saloon_lod2.glb": "b98b6f968c9e95b420ab7c86c5ef06770c5d7c66b83605afa02695268822f2f6"
+        "linden_saloon.glb": "42d2f70246a4f649c56e07e4cfa546aa44dea6e07a1edfe45b0e23b0fb4817a4",
+        "linden_saloon_lod1.glb": "abd99ab7de8dfd3f8cfef21d8f67622c10d2d23c0be7f49ee0090af314a68582",
+        "linden_saloon_lod2.glb": "6b666098f78da7015acf2fd7c05fddef05bc9e6e3c83394ce662ca30dfdac958"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "8e4e43f2c863851062f0b1d0f0e13ccf738ce1e4",
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
