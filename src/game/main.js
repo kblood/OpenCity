@@ -33,6 +33,7 @@ import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
+import { hudContext } from './navigation/context.js';
 import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
@@ -417,20 +418,21 @@ async function start() {
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
     setHudHidden(elements['drive-hud'], !vehicles.driver);
-    const hideInteraction = aiming || combat.dead;
+    // one place decides what the player can reach: on foot only, never while riding a bus or train, aiming or dead
+    const context = hudContext({ driver: Boolean(vehicles.driver), inCar: Boolean(drive), ridingTransit: Boolean(transit?.riding), aiming, dead: combat.dead, hud });
     onboarding?.update(now, {
-      mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
-      nearby: hud.nearby, passenger: hud.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      mode: context.mode, armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
+      nearby: context.nearby, passenger: context.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: context.hidePrompt, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });
     // at most one car line: with an F prompt up, the passenger seat is folded into it ('enter') or not on offer
-    setHudHidden(elements['seat-prompt'], !hud.passenger || Boolean(hud.nearby) || hideInteraction);
-    if (hud.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${hud.passenger.replace('-', ' ')} seat)`);
-    setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
-    if (hud.panel) setHudText(elements['panel-action'], hud.panel[0].toUpperCase() + hud.panel.slice(1));
-    setHudHidden(elements['cargo-prompt'], !hud.cargo || hideInteraction);
-    if (hud.cargo) setHudText(elements['cargo-load'], `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`);
+    setHudHidden(elements['seat-prompt'], !context.passenger || Boolean(context.nearby));
+    if (context.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${context.passenger.replace('-', ' ')} seat)`);
+    setHudHidden(elements['panel-prompt'], !context.panel);
+    if (context.panel) setHudText(elements['panel-action'], context.panel[0].toUpperCase() + context.panel.slice(1));
+    setHudHidden(elements['cargo-prompt'], !context.cargo);
+    if (context.cargo) setHudText(elements['cargo-load'], `${context.cargo.items.length} stored · ${context.cargo.massKg.toFixed(2)} kg`);
     setHudHidden(elements['passenger-prompt'], !drive || vehicles.driver);
     const wanted = life.wanted;
     if (elements.wanted.dataset.state !== wanted.state) elements.wanted.dataset.state = wanted.state;
