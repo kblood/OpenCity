@@ -180,3 +180,29 @@ test('a kerb-step contact with the player on foot is the player\'s hit, and an a
   assert.equal(footMover(person, { position: [0, 0.4, 0], velocity: [0, -2, 0], yaw: 0, grounded: false }), null);
   assert.equal(footMover(person, { position: [0, 0.1, 0], velocity: [0, 0, 0], yaw: 0, grounded: true }), person);
 });
+
+test('the props host lets the props armed round a mover go once nobody can hit anything', async t => {
+  const { createProps } = await import('../src/game/props/index.js');
+  const { generateCity } = await import('../src/game/city/generate.js');
+  const city = generateCity({ seed: 1704, expanded: false });
+  const adapter = await createPhysics({ backend: 'jolt', fixedStep: STEP, allowSleep: true, friction: 0.65, restitution: 0 });
+  t.after(() => adapter.dispose());
+  const bin = (await import('../src/game/props/layout.js')).streetProps(city).props.find(prop => prop.kind === 'bin');
+  const pose = { position: [bin.x + 3, bin.y, bin.z], velocity: [1.5, 0, 0], yaw: 0, grounded: true };
+  const player = { active: true, getPose: () => pose };
+  const vehicles = { driving: false, target: { x: bin.x, z: bin.z }, propMovers: () => [] };
+  const props = createProps({ parent: new THREE.Group(), city, adapter, vehicles, player, tier: 'HIGH' });
+  t.after(() => props.dispose());
+  for (let i = 0; i < 30; i++) props.update(1 / 60);
+  assert.ok(props.stats().armed > 0, 'a walking player arms the props round them');
+  // The player stops: nothing can hit anything, and within a couple of seconds no prop is left armed.
+  player.active = false;
+  for (let i = 0; i < 180; i++) props.update(1 / 60);
+  assert.equal(props.stats().armed, 0);
+  // Idle from then on, the host does no work (the kit's rules are not run).
+  const calls = { count: 0 };
+  const update = props.smash.update;
+  props.smash.update = (...args) => { calls.count++; return update.apply(props.smash, args); };
+  for (let i = 0; i < 60; i++) props.update(1 / 60);
+  assert.equal(calls.count, 0);
+});

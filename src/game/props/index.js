@@ -13,6 +13,7 @@ import { createPropsView } from './view.js';
 export const PROP_GROUPS = Object.freeze({ solid: 1, hits: -1, debris: 32, debrisMask: 33 });
 const HALF_PERSON = 0.3;
 const MOVING = 0.6; // m/s: the kit's swept test ignores slower movers
+const DISARM_S = 2; // the kit drops an armed prop no mover has come near for 1.2 s, checked every 0.5 s
 
 /**
  * The player on foot as a smashables mover, filled from `pose` into `person` (reused), or null when the player cannot hit anything.
@@ -49,7 +50,7 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
     height: 1.8, massKg: 75 };
   const none = [];
   const observer = { x: 0, z: 0 };
-  let disposed = false, lastAwake = false;
+  let disposed = false, lastAwake = false, quiet = Infinity;
 
   function movers() {
     const list = vehicles.propMovers(observer, 40);
@@ -73,9 +74,13 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
       if (!enabled || disposed) return;
       const target = vehicles.target;
       observer.x = target.x; observer.z = target.z;
-      // Nobody can hit anything and nothing is moving: nothing to do (the common idle frame).
-      if (!smash.active && !vehicles.driving && !player.active && !view.jets) return;
-      smash.update(dt, vehicles.driving || player.active ? movers() : none);
+      const live = vehicles.driving || player.active;
+      quiet = live ? 0 : quiet + dt;
+      // Nobody can hit anything and nothing is moving: nothing to do (the common idle frame). For a moment after the last mover the
+      // rules still run with nobody listed, so the props armed round where it stopped get their bodies back out of the physics
+      // world; without it they stayed armed for as long as the player stood still (b8 real MINIMAL idle: 3 armed lamps).
+      if (!smash.active && !live && !view.jets && quiet > DISARM_S) return;
+      smash.update(dt, live ? movers() : none);
       view.update(dt, observer.x, observer.z);
     },
     /** Moves the loose meshes to their bodies. Call when rendering a frame. */
