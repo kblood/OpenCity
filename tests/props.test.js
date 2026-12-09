@@ -149,3 +149,31 @@ test('every kind has a sensible mass and bollards never break', () => {
   assert.equal(STREET_KINDS.bollard.knock.vehicle, Infinity);
   assert.ok(STREET_KINDS.lamp.massKg > STREET_KINDS.bin.massKg);
 });
+
+test('a kerb-step contact with the player on foot is the player\'s hit, and an airborne player knocks nothing by sweep', async t => {
+  const { footMover } = await import('../src/game/props/index.js');
+  const adapter = await createPhysics({ backend: 'jolt', fixedStep: STEP, allowSleep: true, friction: 0.65, restitution: 0 });
+  t.after(() => adapter.dispose());
+  let contact = null;
+  const physics = Object.create(adapter);
+  physics.onContact = cb => { contact = cb; return adapter.onContact(cb); };
+  const events = [];
+  const smash = createSmashables({ physics, emit: (name, detail) => events.push({ name, ...detail }), tier: 'HIGH', groups: GROUPS });
+  smash.add([{ id: 'bin-1', kind: 'bin', x: 0, y: 0.15, z: 0.6, yaw: 0, tile: 'a' }]);
+  const person = { id: 'player', kind: 'person', owner: 'player', position: [0, 0, 0], velocity: [0, 0, 0], yaw: 0, half: [0.3, 0.3],
+    height: 1.8, massKg: 75 };
+  // Stepping up the kerb: upward speed, so the player reads as airborne for the step, running straight at the bin.
+  const airborne = { position: [0, 0.1, 0], velocity: [0, 1.2, 5.5], yaw: 0, grounded: false };
+  smash.update(1 / 60, [footMover(person, airborne)]);
+  assert.equal(events.some(event => event.name === 'prop:smash'), false, 'the swept test leaves an airborne player alone');
+  assert.deepEqual(person.velocity, [0, 0, 0]);
+  // The player's body touches the bin: the contact names the player, and the player is in this frame's movers.
+  contact({ a: { userData: { smashable: 'bin-1' } }, b: { userData: { player: true } }, speed: 4, point: [0, 0.5, 0.4] });
+  smash.update(1 / 60, [footMover(person, airborne)]);
+  const hit = events.find(event => event.name === 'prop:smash');
+  assert.equal(hit?.id, 'bin-1');
+  assert.equal(hit.owner, 'player');
+  // Grounded again, the mover carries the walking speed for the swept test.
+  footMover(person, { ...airborne, grounded: true });
+  assert.deepEqual(person.velocity, [0, 0, 5.5]);
+});

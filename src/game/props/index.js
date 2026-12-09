@@ -13,6 +13,20 @@ import { createPropsView } from './view.js';
 export const PROP_GROUPS = Object.freeze({ solid: 1, hits: -1, debris: 32, debrisMask: 33 });
 const HALF_PERSON = 0.3;
 
+/**
+ * The player on foot as a smashables mover, filled from `pose` into `person` (reused). The player is listed on every frame on foot,
+ * grounded or not, so a body contact with a prop is credited to the player: the kit releases a contact whose mover is missing from
+ * the frame's list as an 'npc' hit, and stepping up a kerb (where bins and benches stand) reads as airborne for a step. Airborne,
+ * the mover carries no horizontal speed, so the swept test still never knocks a prop over mid-jump.
+ */
+export function footMover(person, pose) {
+  const carry = pose.grounded ? 1 : 0;
+  person.position[0] = pose.position[0]; person.position[1] = pose.position[1]; person.position[2] = pose.position[2];
+  person.velocity[0] = pose.velocity[0] * carry; person.velocity[1] = 0; person.velocity[2] = pose.velocity[2] * carry;
+  person.yaw = pose.yaw;
+  return person;
+}
+
 export function createProps({ parent, city, adapter, vehicles, player, emit = () => {}, cityView, tier = 'MEDIUM', enabled = true }) {
   const layout = streetProps(city);
   const kit = createKit();
@@ -34,15 +48,7 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
 
   function movers() {
     const list = vehicles.propMovers(observer, 40);
-    if (!vehicles.driving) {
-      const pose = player.getPose();
-      if (pose.grounded) {
-        person.position[0] = pose.position[0]; person.position[1] = pose.position[1]; person.position[2] = pose.position[2];
-        person.velocity[0] = pose.velocity[0]; person.velocity[1] = 0; person.velocity[2] = pose.velocity[2];
-        person.yaw = pose.yaw;
-        list.push(person);
-      }
-    }
+    if (!vehicles.driving) list.push(footMover(person, player.getPose()));
     return list;
   }
 
