@@ -70,10 +70,11 @@ async function stage(dz = 0) {
   await placeAt(page, 'fixture-yard', { dx: 0, dz: -2 + dz, yaw: 0 });
   await sleep(400);
   const p = await pose();
-  const spots = [[p[0] + 1.5, p[1] - 0.9, p[2] + 2.7], [p[0] - 2.3, p[1] - 0.9, p[2] + 4.2]];
+  const [, ground] = await yardAt(page, { dz: -2 + dz });   // the anchor's ground height (the pose is the eye/body height)
+  const spots = [[p[0] + 1.5, ground, p[2] + 2.7], [p[0] - 2.3, ground, p[2] + 4.2]];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), spots);
   await sleep(700);
-  await ev((position, yaw) => window.__opencity.player.teleport({ position, yaw }), [p[0], p[1] - 0.9, p[2]], 0);
+  await ev((position, yaw) => window.__opencity.player.teleport({ position, yaw }), [p[0], ground, p[2]], 0);
   await sleep(500);
   return ids;
 }
@@ -134,13 +135,18 @@ try {
   server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(options.port), strictPort: true } });
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
-    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
-  page.setDefaultTimeout(20000);
-  page.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
+    args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1280, height: 800 }, protocolTimeout: 300000 });
+  // A fresh tab per run: reloading the real world over and over in one tab ran it out of breath by the fourth load.
+  const fresh = async () => {
+    await page?.close().catch(() => {});
+    page = await browser.newPage();
+    page.setDefaultTimeout(20000);
+    page.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
+  };
   report.gpu = null;
   for (const tier of options.tiers.split(',')) {
     for (const time of options.times.split(',')) {
+      await fresh();
       await load(tier, HOURS[time]);
       report.gpu ??= await ev(() => { const c = document.createElement('canvas').getContext('webgl2'); const x = c?.getExtension('WEBGL_debug_renderer_info'); return x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; });
       await talk(tier, time);
