@@ -29,7 +29,10 @@ let work = baseWork; // the checkout of the job being run (OpenCity's, or <check
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
-const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio', 'public/facade-assets'];
+// Every gitignored dir tools/sync.mjs writes: the job's `git clean -x` keeps these, and a missing one triggers a restore. public/weapon-assets
+// was missing here, so every job after a lock's first ran without it and served index.html for weapon-assets/validation.json.
+const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/weapon-assets', 'public/animal-assets', 'public/gunshot-audio',
+  'public/facade-assets'];
 delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 
