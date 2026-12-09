@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { vehicleDamageRigs } from '../src/game/vehicles/damage-rigs.js';
+import { PARKING_WEIGHTS, vehicleModel } from '../src/game/vehicles/catalog.js';
+import { vehicleModelFile, vehicleVisualNodes } from '../src/vendor/extensions/vehicle/visuals.js';
 import { parseGlb } from '../tools/vehicle-rig/glb.mjs';
 import { clipTriangles } from '../tools/vehicle-rig/clip.mjs';
 
@@ -33,4 +35,18 @@ for (const [id, rig] of Object.entries(vehicleDamageRigs)) {
       }
     }
   });
+}
+
+// The runtime refuses a model level that lacks any node it looks up (createVehicleVisualLOD) and drives the car one level
+// coarser: every lamp channel, seat and cargo marker at LOD0. A car that loses one only shows it in the browser console.
+for (const [id] of PARKING_WEIGHTS) {
+  const { definition } = vehicleModel(id);
+  for (const lod of [0, 1, 2]) {
+    const file = new URL(vehicleModelFile(definition, lod), assets);
+    test(`${id} LOD${lod} carries every node the runtime looks up`, { skip: !existsSync(file) }, () => {
+      const names = new Set(parseGlb(readFileSync(file)).json.nodes.map(node => node.name));
+      const missing = vehicleVisualNodes(definition, lod).filter(name => !names.has(name));
+      assert.deepEqual(missing, [], `${id} LOD${lod} is missing ${missing.join(', ')}`);
+    });
+  }
 }
