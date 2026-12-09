@@ -2182,7 +2182,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     },
     debug() {
       return {
-        currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts,
+        currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts, impostorsBaking: Boolean(impostorWait),
         transfer: carEntry.debug(), npcScenes: [...npcScenes].map(([id, { scene, seat }]) => ({ id, seat, phase: scene.phase, landed: scene.landed, position: scene.position })), puppets: puppets ? { ready: puppets.ready, busy: puppets.busy } : null, npcRefusal,
         events: [...events], debris: models.debrisCount,
         cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, core: core.state(car.id) })),
