@@ -169,7 +169,7 @@ try {
         drive.dbg = { lane: [lane.x, lane.z], r0: [route[0].x, route[0].z], car: await page.evaluate(id => window.__opencityTest.car(id)?.position, near.id) };
         const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
         const hold = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await page.keyboard[down ? 'down' : 'up'](code); };
-        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0;
+        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0, stillTicks = 0;
         const trail = [];
         const ticks = Math.round(Number(options['drive-seconds']) / 0.2);
         for (let i = 0; i < ticks; i++) {
@@ -184,7 +184,7 @@ try {
           for (let k = i === 0 ? 0 : Math.max(0, hint - 5); k < (i === 0 ? route.length : Math.min(route.length, hint + 60)); k++) { const d = Math.hypot(route[k].x - px, route[k].z - pz); if (d < bestD) { bestD = d; best = k; } }
           hint = best;
           if (bestD > 7) { if (++off > 6) break; } else { off = 0; speeds.push(speed); }
-          if (options.trace && speed < 1 && bestD <= 7 && i % 5 === 0) (drive.trace ??= []).push(await page.evaluate(id => { const c = window.__opencityTest.car(id), p = c.position; const near = (window.__opencity.life.trafficProbe() ?? []).filter(q => Math.hypot(q.x - p[0], q.z - p[2]) < 40).sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2])).slice(0, 4).map(q => ({ id: q.id, k: q.kind, sp: +q.speed.toFixed(1), e: q.edge, sig: q.signal, g: q.green, grp: q.group, te: q.toEnd, held: q.held, w: q.waited, gate: q.gate, role: q.role, st: q.stationary, bl: q.blockers, dx: Math.round(q.x - p[0]), dz: Math.round(q.z - p[2]) })); return { x: +p[0].toFixed(1), z: +p[2].toFixed(1), junction: window.__opencity.life.signalProbe?.(p[0], p[2], 45) ?? null, near }; }, near.id).then(r => ({ t: +(i * 0.2).toFixed(1), ...r })).catch(() => null));
+          if (options.trace && speed < 1 && bestD <= 7 && i % 5 === 0) (drive.trace ??= []).push(await page.evaluate(([id, bot]) => { const c = window.__opencityTest.car(id), p = c.position; const near = (window.__opencity.life.trafficProbe() ?? []).filter(q => Math.hypot(q.x - p[0], q.z - p[2]) < 40).sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2])).slice(0, 4).map(q => ({ id: q.id, k: q.kind, sp: +q.speed.toFixed(1), e: q.edge, sig: q.signal, g: q.green, grp: q.group, te: q.toEnd, held: q.held, w: q.waited, gate: q.gate, role: q.role, st: q.stationary, bl: q.blockers, dx: Math.round(q.x - p[0]), dz: Math.round(q.z - p[2]) })); return { bot, x: +p[0].toFixed(1), z: +p[2].toFixed(1), junction: window.__opencity.life.signalProbe?.(p[0], p[2], 45) ?? null, near }; }, [near.id, { keys: Object.keys(keys).filter(k => keys[k]).join(""), h: +heading.toFixed(2), bd: +bestD.toFixed(1), brg: +Math.atan2(route[Math.min(route.length - 1, best + 3)].x - px, route[Math.min(route.length - 1, best + 3)].z - pz).toFixed(2), still: stillTicks }]).then(r => ({ t: +(i * 0.2).toFixed(1), ...r })).catch(() => null));
           let target = route[Math.min(route.length - 1, best + 1)], acc = 0;
           for (let k = best; k < route.length - 1 && acc < 6 + speed * 0.9; k++) { acc += Math.hypot(route[k + 1].x - route[k].x, route[k + 1].z - route[k].z); target = route[k + 1]; }
           let err = Math.atan2(target.x - px, target.z - pz) - heading;
@@ -192,7 +192,9 @@ try {
           await hold('KeyA', err > 0.07); await hold('KeyD', err < -0.07);
           // A turn is taken at a crawl: with a heading error past 0.9 rad the old rule let go of the throttle for good (the heading only updates
           // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
-          await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && Math.abs(err) < 1.9));
+          stillTicks = speed < 0.8 ? stillTicks + 1 : 0;
+          // Still for 2 s with the heading error past 1.9 rad: the heading estimate is stale (it only updates while moving), so creep on anyway.
+          await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && (Math.abs(err) < 1.9 || stillTicks > 10)));
           await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
           // Stuck on street furniture or a kerb (no car within 11 m in its path, throttle down, not 0.4 m further on in 5 s): back off and steer the other way
           // for 1.4 s, as a person would, then face the way of the route again (the reversing must not turn the heading estimate round). A car held
