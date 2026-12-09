@@ -4,7 +4,8 @@
 // Windows: PrivateBytes and WorkingSet per process. Linux: RSS (PrivateBytes is not available; RSS includes shared pages).
 // Writes test-results/load-memory/<name>.json (default <tier>[-<world>]). Real input is not used; the game just runs after boot.
 // Also records the JS heap after a full GC, renderer.info.memory and the skinned-mesh bytes in the scene (vertex data vs
-// morph targets), and fails over the tier's memory ceilings. --world=real, --params=<extra URL params>, --name=<report name>.
+// morph targets), and fails over the tier's memory ceilings. --world=real, --params=<extra URL params>, --name=<report name>,
+// --snapshot (heap snapshot + summary in <name>-heap.json).
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import { execFileSync } from 'node:child_process';
@@ -18,6 +19,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { overBudget } from './lib/memory-budget.mjs';
+import { summariseHeapSnapshot, takeHeapSnapshot } from './lib/heap-summary.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const option = (name, fallback) => process.argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
@@ -149,6 +151,8 @@ try {
   report.composition = inPage.composition;
   // V8's own split: how much of the heap is typed-array / wasm backing stores rather than JS objects.
   report.heapUsage = await cdp.send('Runtime.getHeapUsage').catch(() => null);
+  // --snapshot: a full V8 heap snapshot, summarised after the browser closes (bytes by constructor, biggest buffers' owners).
+  if (process.argv.includes('--snapshot')) await takeHeapSnapshot(cdp, resolve(out, `${name}.heapsnapshot`));
   const peak = key => Math.max(...report.samples.map(item => item[key]));
   report.peak = { totalPrivateMb: peak('totalPrivateMb'), totalWorkingMb: peak('totalWorkingMb'),
     rendererPrivateMb: peak('rendererPrivateMb'), gpuPrivateMb: peak('gpuPrivateMb') };
@@ -167,4 +171,9 @@ try {
   await writeFile(resolve(out, `${name}.json`), JSON.stringify(report, null, 2)).catch(() => {});
   await browser?.close().catch(() => {});
   await server?.close().catch(() => {});
+}
+if (process.argv.includes('--snapshot') && existsSync(resolve(out, `${name}.heapsnapshot`))) {
+  const summary = await summariseHeapSnapshot(resolve(out, `${name}.heapsnapshot`));
+  await writeFile(resolve(out, `${name}-heap.json`), JSON.stringify(summary, null, 2));
+  console.log('heap-summary', name, JSON.stringify({ totalMb: summary.totalMb, byConstructor: summary.byConstructor.slice(0, 15), largestBuffers: summary.largestBuffers.slice(0, 12) }));
 }
