@@ -5,6 +5,9 @@
 // Unity player builds come as artifacts: the client PUTs the zip to /artifacts/<sha256> (loopback only; the broker checks
 // the hash) and names it in the job; runners GET it from the same path and check the hash again. Artifacts no job has
 // used for 7 days are deleted.
+// Stage 2 (docs/GPU_FARM.md "Farm scheduling, stage 2"): runners with slots get admission on /claim; a runner gives a job
+// back with POST /jobs/<id>/release (a reservation window began; no attempt counted); a gate job is cancelled only with
+// its own ?lane=; /health shows each runner's running jobs and idleSince.
 // Security: submitting, cancelling, uploading artifacts and reading results is loopback-only. Runner calls are accepted from private LAN
 // addresses only, and every runner write is fenced by the claim token of the job it holds. With `secret` in the
 // config, every call must also send it. The broker never executes anything.
@@ -81,9 +84,11 @@ async function handle(req, res) {
     return send(res, 200, [...queue.jobs.values()].sort((a, b) => b.created - a.created).slice(0, 50).map(job => queue.view(job)));
   }
 
-  // Runner: claim the next eligible job, waiting up to 15 s for one (long poll).
+  // Runner: claim the next eligible job, waiting up to 15 s for one (long poll). A runner with slots also reports what it
+  // runs and its free memory, and gets admission (JobQueue.claim); `waiting` says why nothing started. `admission: 2` tells
+  // the runner this broker does admission and has /release (it claims a second job, or releases one, only then).
   if (req.method === 'POST' && url.pathname === '/claim') {
-    const runner = await readJson(req);
+    const runner = queue.normalizeRunner(await readJson(req));
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
     const until = Date.now() + Math.min(Number(runner.waitMs ?? 15_000), 25_000);
     for (;;) {
@@ -91,10 +96,11 @@ async function handle(req, res) {
       const job = queue.claim(runner);
       if (job) {
         mkdirSync(jobDir(job.id), { recursive: true });
-        appendFileSync(join(jobDir(job.id), 'log.txt'), `[farm] ${job.id} claimed by ${runner.machine} (${runner.gpu})\n`);
-        return send(res, 200, { job: { ...queue.view(job), token: job.token } });
+        const where = job.slot ? ` in a ${job.slot} slot (index ${job.slotIndex})` : '';
+        appendFileSync(join(jobDir(job.id), 'log.txt'), `[farm] ${job.id} claimed by ${runner.machine} (${runner.gpu})${where}\n`);
+        return send(res, 200, { job: { ...queue.view(job), token: job.token }, admission: 2 });
       }
-      if (Date.now() >= until || req.destroyed) return send(res, 200, { job: null });
+      if (Date.now() >= until || req.destroyed) return send(res, 200, { job: null, waiting: queue.runners.get(runner.machine)?.waiting ?? null, admission: 2 });
       await delay(500);
     }
   }
@@ -168,6 +174,9 @@ async function handle(req, res) {
     // Plain cancel only takes a job nobody claimed (the "this PC came free first" race); ?running=1 also stops a claimed
     // one (a client that is being killed).
     const running = url.searchParams.get('running') === '1';
+    // A gate is cancelled only by its own lane's client (gpu-run sends ?lane=).
+    const refusal = queue.cancelRefusal(job, url.searchParams.get('lane'));
+    if (refusal) return send(res, 403, { error: refusal, cancelled: false, job: queue.view(job) });
     const wasClaimed = job.status === 'claimed';
     const cancelled = queue.cancel(id, { running });
     if (cancelled && wasClaimed) appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} cancelled by its client; ${job.ranOn} stops it\n`);
@@ -176,8 +185,7 @@ async function handle(req, res) {
   if (req.method === 'POST' && parts[2] === 'finish-local') {
     if (!local || job.status !== 'local') return send(res, 403, { error: 'loopback, local jobs only' });
     const body = await readJson(req);
-    Object.assign(job, { exitCode: body.exitCode, finished: Date.now(), durationMs: body.durationMs ?? null });
-    queue.save();
+    queue.finishLocal(id, { exitCode: body.exitCode, durationMs: body.durationMs });
     return send(res, 200, queue.view(job));
   }
   if (req.method === 'GET' && parts[2] === 'log') {
@@ -221,6 +229,14 @@ async function handle(req, res) {
     await pipeline(req, createWriteStream(file));
     queue.beat(id, token);
     return send(res, 200, { ok: true });
+  }
+  // The runner gives the job back (a reservation window began on its machine): pending again, no attempt counted.
+  if (req.method === 'POST' && parts[2] === 'release') {
+    const body = await readJson(req);
+    const machine = job.claimedBy;
+    queue.release(id, token, typeof body.reason === 'string' ? body.reason : null);
+    appendFileSync(join(jobDir(id), 'log.txt'), `[farm] ${id} released by ${machine}${body.reason ? ` (${String(body.reason).slice(0, 200)})` : ''}; back in the queue\n`);
+    return send(res, 200, queue.view(job));
   }
   if (req.method === 'POST' && parts[2] === 'done') {
     const result = await readJson(req);

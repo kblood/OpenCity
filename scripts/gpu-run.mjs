@@ -39,8 +39,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, gpuMatches, jobTier, needsBrowser, playerPlatforms, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed,
-  validateSteps,
+  TIERS, gpuMatches, jobTier, playerPlatforms, repoFromUrl, repoInfo, rendererMismatch, renderersIn, routeTier, runnerTakes, safeResultPath, splitSteps,
+  tierAllowed, validateSteps,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
@@ -315,9 +315,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 2;
   }
   const tier = jobTier(steps, options.tier);
-  const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
-    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier) && (!platforms?.length || runner.unityPlayer === platforms[0])
-    && (runner.browser !== false || Boolean(machine) || !needsBrowser({ steps: normalized ?? steps }));
+  // The job as the broker routes it (core.runnerTakes): pins, Blender, players, tier (a browser job naming no tier and
+  // every gate need an uncapped runner), browser:false runners (cpu-class jobs may go there), GPU class.
+  const routed = () => ({ steps: normalized ?? [], machine, gpuClass, tier, class: sched?.class ?? null, lane,
+    artifact: artifact ?? (platforms?.length ? { platform: platforms[0] } : null) });
+  const fits = runner => (!blenderJob || runner.blender) && runnerTakes(routed(), runner);
   let remoteProblem = null;
   let normalized = null;
   try {
@@ -346,6 +348,13 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
   // Scheduling facts (docs/GPU_FARM.md "Slots, classes, admission"): sent with the job, ignored by today's broker.
   const sched = schedulingFacts(steps, { root, repo, tier, exclusive: Boolean(options.exclusive) });
+  // The lane names the snapshot branch and is sent with every cancel: the broker refuses to let another lane (or a client
+  // that does not say its lane) cancel a gate job.
+  const lane = String(options.lane ?? process.env.OPENCITY_GPU_FARM_LANE ?? (() => {
+    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(); return branch || basename(root); }
+    catch { return basename(root); }
+  })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
+  const laneQuery = `lane=${encodeURIComponent(lane)}`;
   log(`class ${sched.class}${sched.reason ? ` (${sched.reason})` : ''}, world ${sched.world}, ports ${sched.ports === null ? 'unknown' : sched.ports.join(',') || 'none'}`);
   const allowFallback = Boolean(options['allow-local-fallback']) || process.env.OPENCITY_GPU_FARM_ALLOW_LOCAL === '1';
   // A farm failure ends here unless the lane asked to fall back: lanes run many clients, and a silent fallback onto this
@@ -375,16 +384,17 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const localOk = !options.remote && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
     && tierAllowed(tier, config.maxTier);
   const runners = (broker?.runners ?? []).filter(fits);
-  const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(tier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
-  if (capped.length) log(`${tier}: not on ${capped.join(', ')}`);
+  const needTier = routeTier(routed());
+  const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(needTier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
+  if (capped.length) log(`${needTier}${tier ? '' : ' (no tier named, so any tier)'}: not on ${capped.join(', ')}`);
   const remoteOk = !options.local && broker && !remoteProblem && runners.length > 0;
   if (!remoteOk && options.remote) {
     log(`--remote: cannot leave this PC (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`);
     return 2;
   }
   if (!localOk && !remoteOk) {
-    log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${tier ? `tier ${tier}` : ''} has no live runner`
-      + `${capped.length ? ` (capped below ${tier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
+    log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${needTier ? `tier ${needTier}` : ''} has no live runner`
+      + `${capped.length ? ` (capped below ${needTier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
     return 2;
   }
 
@@ -399,7 +409,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     }
     try {
       if (broker) {
-        await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null } });
+        await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null,
+          costKey: sched.costKey } }); // the broker learns this run's time under its script (reservation windows)
         await call(config, `/jobs/${id}/finish-local`, { method: 'POST', body: { exitCode: code, durationMs } });
       }
       mkdirSync(join(root, records), { recursive: true });
@@ -423,10 +434,6 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
 
   // Remote (racing this PC's lock when this PC may run it too).
-  const lane = String(options.lane ?? process.env.OPENCITY_GPU_FARM_LANE ?? (() => {
-    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(); return branch || basename(root); }
-    catch { return basename(root); }
-  })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
   if (artifact) {
     try { await uploadArtifact(config, resolve(String(options.artifact)), artifact); }
     catch (error) { return farmFailed(error.message); }
@@ -443,7 +450,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     job = await submitJob(config, spec(), submit);
   } catch (error) {
     // The job may exist after all (a response lost on every attempt): make sure no runner picks it up.
-    await call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {});
+    await call(config, `/jobs/${id}/cancel?running=1&${laneQuery}`, { method: 'POST', timeout: 3000 }).catch(() => {});
     return farmFailed(error.message, cleanup);
   }
   log(`job ${id} queued: ${pushed.ref} @ ${pushed.sha.slice(0, 10)}${machine ? ` on ${machine}` : ''}${gpuClass ? ` gpu ${gpuClass}` : ''}`);
@@ -459,7 +466,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     finished = true;
     signalled = true;
     log(`${signal}: cancelling job ${id}`);
-    call(config, `/jobs/${id}/cancel?running=1`, { method: 'POST', timeout: 3000 }).catch(() => {}).finally(cleanup);
+    call(config, `/jobs/${id}/cancel?running=1&${laneQuery}`, { method: 'POST', timeout: 3000 }).catch(() => {}).finally(cleanup);
     exitWith(130, 15_000);
   };
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])];
@@ -486,12 +493,13 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   let pendingSince = Date.now();
   let resubmits = 0;
   let quietSince = 0;
+  let released = 0;
   for (;;) {
     // Poll every second; while the broker does not answer, back off to 2, 4, 8, then every 10 s.
     await delay(quiet ? Math.min(10_000, 1000 * 2 ** Math.min(quiet, 4)) : 1000);
     if (signalled) { abort.abort(); localRelease?.(); return 130; }
     if (localRelease) {
-      const { cancelled } = await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => ({ cancelled: false }));
+      const { cancelled } = await call(config, `/jobs/${id}/cancel?${laneQuery}`, { method: 'POST' }).catch(() => ({ cancelled: false }));
       if (cancelled) {
         log(`this PC's GPU came free first; running here`);
         cleanup();
@@ -525,11 +533,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       pendingSince = Date.now();
       continue;
     }
+    if ((job.releases ?? 0) > released) {
+      released = job.releases;
+      log(`${job.lastRelease?.by ?? 'the runner'} handed job ${id} back to the queue (${job.lastRelease?.reason ?? 'released'}); it waits for another runner`);
+      pendingSince = Date.now();
+    }
     if (job.status !== 'pending') abort.abort();
     else if (!localOk && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
       if (!health.runners.some(fits)) {
-        await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => {});
+        await call(config, `/jobs/${id}/cancel?${laneQuery}`, { method: 'POST' }).catch(() => {});
         log('no matching runner for 30 min; giving up');
         cleanup();
         return 1;

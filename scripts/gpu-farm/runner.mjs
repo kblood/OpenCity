@@ -1,4 +1,5 @@
-// R3 GPU farm runner: claims jobs from the broker and runs them on this machine's GPU, one at a time.
+// R3 GPU farm runner: claims jobs from the broker and runs them on this machine's GPU: one at a time by default, or
+// several at once with `slots: { gpu, cpu }` in its config (stage 2, see docs/GPU_FARM.md).
 //   node scripts/gpu-farm/supervise.mjs     (keeps this alive and up to date; see docs/GPU_FARM.md)
 //   node scripts/gpu-farm/runner.mjs        (one runner process; exits 75 when its own code changed upstream)
 // Per job: fetch the pushed gpu/... ref from origin (GitHub) into a separate checkout, check the sha, restore vendor
@@ -9,6 +10,13 @@
 // OpenCityUnity jobs (Unity player smokes) use `<checkout>-opencityunity` for results only: the player comes from the
 // job's artifact zip, downloaded from the broker, sha256-checked and unpacked once under ~/.opencity/gpu-farm/artifacts.
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
+// Stage 2 (slots): the runner reports its slots, running jobs, free VRAM / commit (sampled, scripts/lib/peaks.mjs) and an
+// upcoming reservation with every claim, and the broker runs admission (scripts/lib/admission.mjs) for it. Slot k > 0
+// has its own checkout (<checkout>-s<k>), OPENCITY_SLOT=k (ports shifted by scripts/lib/slot-port.mjs), its own temp dir,
+// and a leftover sweep scoped to the pids its sampler saw in that job's tree. Exclusive jobs run alone. Checkout, npm ci
+// and vendor restores take turns (one shared vendor cache); cpu jobs skip the build lock, the others share one hold.
+// Reservations (PAUSE with `from`): jobs expected to run past `from` are not offered; from `from` on, running jobs
+// go back to the queue at their next step boundary (POST /jobs/<id>/release, no attempt counted).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -18,18 +26,26 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  siblingUrl, tierName, validateSteps,
 } from './core.mjs';
-import { call, exitWith, farmHome, loadConfig } from './config.mjs';
+import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
+import { classOf } from '../lib/job-class.mjs';
+import { stopPid, sweepLeftovers } from '../lib/job-hygiene.mjs';
+import { DEFAULT_GUARD, guardCheck, PeakTracker, startSampler } from '../lib/peaks.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
-const home = join(farmHome(), 'gpu-farm');
+const home = runnerHome(config);
 const baseWork = resolve(config.checkout || join(home, 'work'));
-let work = baseWork; // the checkout of the job being run (OpenCity's, or <checkout>-<repo> for another repo)
+// A job's checkout: <checkout> for OpenCity in slot 0, <checkout>-<repo> for another repo, -s<k> for slot k > 0.
+const workDir = (repoId, index = 0) => `${baseWork}${index ? `-s${index}` : ''}${repoId === 'opencity' ? '' : `-${repoId}`}`;
+const SLOTS = normalizeSlots(config.slots);
+const SLOT_COUNT = SLOTS.gpu + SLOTS.cpu;
+const MULTI = SLOT_COUNT > 1;
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
@@ -40,7 +56,7 @@ delete process.env.OPENCITY_LOCK_ROOT;
 const say = message => console.log(`${new Date().toISOString()} runner: ${message}`);
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sha256 = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'none';
-const stamp = (name, value) => {
+const stamp = (work, name, value) => {
   const file = join(work, '.farm', name);
   if (value === undefined) return existsSync(file) ? readFileSync(file, 'utf8') : null;
   mkdirSync(join(work, '.farm'), { recursive: true });
@@ -87,6 +103,7 @@ const blender = blenderPath && existsSync(blenderPath)
 // busy, and only claim after `quietSeconds` of continuous quiet.
 const yieldConfig = { vramMb: 1500, util: 40, quietSeconds: 0, ...config.yield };
 let quietSince = Date.now();
+let foreignVramMb = null; // VRAM other programs held at the last idle check (admission's foreign GPU use)
 function yieldReason() {
   let apps, util;
   if (amd) {
@@ -97,6 +114,7 @@ function yieldReason() {
     apps = parseComputeApps(nvidia(['--query-compute-apps=pid,used_memory', '--format=csv,noheader,nounits']));
     util = Number(nvidia(['--query-gpu=utilization.gpu', '--format=csv,noheader,nounits']).trim().split(/\r?\n/)[0]) || 0;
   }
+  foreignVramMb = apps.reduce((sum, app) => sum + (Number(app.mb) || 0), 0);
   const reason = shouldYield({ apps, util }, { yieldVramMb: yieldConfig.vramMb, yieldUtil: yieldConfig.util });
   if (reason) { quietSince = Date.now(); return reason; }
   const quietFor = (Date.now() - quietSince) / 1000;
@@ -118,8 +136,6 @@ function chromePath() {
   writeFileSync(wrapper, chromeWrapper(config.chrome, args), { mode: 0o755 });
   return wrapper;
 }
-
-const killTree = child => killStepTree(child, { windows, dir: work });
 
 // Unity player builds this runner can run (config.unityPlayer: false turns them off). Only the matching platform.
 const unityPlayer = config.unityPlayer === false ? null : windows ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
@@ -180,7 +196,7 @@ async function fetchPlayer(artifact, note) {
 
 // Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
 // steps themselves wrote outside test-results/ comes back as an extra.
-function changedFiles() {
+function changedFiles(work) {
   const out = new Map();
   try {
     for (const line of git(work, 'status', '--porcelain', '-uall', '-z').split('\0').filter(Boolean)) {
@@ -193,158 +209,299 @@ function changedFiles() {
   return out;
 }
 
+// ---------------------------------------------------------------- slots, sampler, shared state
+// Jobs running now: id -> ctx { job, index (slot index), slot ('gpu' | 'cpu'), cls, startedAt, work, child, tracker, ... }.
+const running = new Map();
+let idleSince = Date.now(); // null while a job runs
+let lastNonCpuStart = 0; // admission's stagger: the last start of a job that is not cpu
+let brokerStage2 = false; // the broker answered /claim with `admission: 2` (it runs admission and has /release)
+const iso = ms => (ms ? new Date(ms).toISOString() : null);
+const nextFreeSlot = () => {
+  const used = new Set([...running.values()].map(ctx => ctx.index));
+  for (let index = 0; index < SLOT_COUNT; index += 1) if (!used.has(index)) return index;
+  return null;
+};
+
+// With several slots, one long-lived sampler (scripts/lib/peaks.mjs) measures every job's process tree, feeds the claim
+// report (free VRAM and commit) and runs the guard: when the machine is in danger it stops the job that causes it (or
+// the youngest), exit 137. One slot keeps the pre-stage-2 behaviour (no sampler; the Linux memory guard per job).
+const guardLimits = (() => {
+  const given = { ...DEFAULT_GUARD, ...(config.memoryGuard ?? {}), ...(config.guard ?? {}) };
+  if (!(given.maxVramPercent > 0)) given.maxVramPercent = 1000; // 0 = off, as in memoryGuardReason
+  if (!(given.minAvailableMb > 0)) given.minAvailableMb = 0;
+  return given;
+})();
+let idleSample = null; // the last sample taken with nothing running: admission's idle baseline
+const vramHistory = []; // [{ t, mb }] over the last 10 s: admission's plateau test
+const sampler = MULTI ? startSampler({ onSample: sample => {
+  if (!running.size) idleSample = sample;
+  if (Number.isFinite(sample.vramUsedMb)) {
+    vramHistory.push({ t: sample.t, mb: sample.vramUsedMb });
+    while (vramHistory.length && vramHistory[0].t < sample.t - 10_000) vramHistory.shift();
+  }
+  const jobs = [];
+  for (const ctx of running.values()) {
+    if (!ctx.tracker) continue;
+    ctx.usage = ctx.tracker.add(sample);
+    ctx.peak.vramMb = Math.max(ctx.peak.vramMb, ctx.usage.vramMb);
+    ctx.peak.commitMb = Math.max(ctx.peak.commitMb, ctx.usage.commitMb);
+    jobs.push({ id: ctx.job.id, class: ctx.cls, startedAt: ctx.startedAt, usage: ctx.usage, stopping: Boolean(ctx.guard) });
+  }
+  const breach = guardCheck(sample, jobs, guardLimits);
+  const victim = breach && running.get(breach.victim);
+  if (victim?.child && !victim.guard) {
+    victim.guard = breach.reason;
+    victim.note(`guard: ${breach.reason}; stopping this job's step and everything it started`);
+    say(`${victim.job.id}: guard: ${breach.reason}; stopping it`);
+    victim.child.memoryGuard = true;
+    try { victim.kill(victim.child); } catch (error) { victim.note(`could not stop the step: ${error.message}`); }
+  }
+}, onError: () => {} }) : null;
+
+/** What the broker's admission needs to know about this machine now (empty without a sampler: unknown, so one at a time). */
+function machineReport() {
+  const sample = sampler?.latest();
+  const state = { lastStartAgoMs: lastNonCpuStart ? Date.now() - lastNonCpuStart : null, foreignVramMb: running.size ? null : foreignVramMb };
+  if (!sample) return state;
+  const rise = vramHistory.length > 1 ? Math.max(0, vramHistory.at(-1).mb - Math.min(...vramHistory.map(each => each.mb))) : null;
+  return { ...state, vramTotalMb: sample.vramTotalMb, vramUsedMb: sample.vramUsedMb, commitLimitMb: sample.commitLimitMb, commitUsedMb: sample.commitUsedMb,
+    idleVramMb: idleSample?.vramUsedMb ?? null, idleCommitMb: idleSample?.commitUsedMb ?? null, vramRiseMb: rise };
+}
+const runningReport = () => [...running.values()].map(ctx => ({ id: ctx.job.id, class: ctx.cls, slot: ctx.slot, slotIndex: ctx.index,
+  startedAgoMs: Date.now() - ctx.startedAt, usage: ctx.usage ? { vramMb: ctx.usage.vramMb, commitMb: ctx.usage.commitMb } : null }));
+
+// Checkout, npm ci, vendor restore and player downloads take turns: the slots share one vendor cache and the network.
+let prepareTail = Promise.resolve();
+const prepareTurn = fn => { const turn = prepareTail.then(fn, fn); prepareTail = turn.catch(() => {}); return turn; };
+
+const abortable = (promise, signal) => (!signal ? promise : new Promise((done, fail) => {
+  if (signal.aborted) { fail(signal.reason ?? new Error('aborted')); return; }
+  const onAbort = () => fail(signal.reason ?? new Error('aborted'));
+  signal.addEventListener('abort', onAbort, { once: true });
+  promise.then(value => { signal.removeEventListener('abort', onAbort); done(value); }, error => { signal.removeEventListener('abort', onAbort); fail(error); });
+}));
+
+// The machine's build lock. One slot: per job, as before. Several slots: cpu jobs skip it; the others share one hold that
+// lasts while any of them runs (admission decides what runs together; the lock keeps local lanes off meanwhile). While
+// that shared hold is older than SHARED_LOCK_MAX_MS the runner starts no new job that needs it, so it drains and lets
+// local lanes in.
+const SHARED_LOCK_MAX_MS = 30 * 60_000;
+const shared = { count: 0, release: null, pending: null, since: null };
+const dropShared = () => {
+  shared.count -= 1;
+  if (shared.count === 0 && shared.release) { shared.release(); shared.release = null; shared.since = null; }
+};
+async function holdLock(ctx, signal) {
+  if (!MULTI) {
+    ctx.note(`waiting for the build lock at ${lockRoot}`);
+    const release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal }); // the log flusher keeps the claim alive
+    ctx.note('build lock held');
+    return release;
+  }
+  if (ctx.cls === 'cpu') { ctx.note('cpu job: runs without the build lock'); return () => {}; }
+  shared.count += 1;
+  try {
+    if (!shared.release) {
+      ctx.note(`waiting for the build lock at ${lockRoot}`);
+      shared.pending ??= acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000 }).then(release => {
+        if (shared.count === 0) { release(); return; } // every waiter gave up meanwhile
+        shared.release = release;
+        shared.since = Date.now();
+      }).finally(() => { shared.pending = null; });
+      await abortable(shared.pending, signal);
+      ctx.note('build lock held (shared by this runner\'s jobs)');
+    } else ctx.note('build lock already held by this runner; sharing it');
+  } catch (error) { dropShared(); throw error; }
+  let dropped = false;
+  return () => { if (!dropped) { dropped = true; dropShared(); } };
+}
+
+class Released extends Error {}
+
 // ---------------------------------------------------------------- one job
-async function runJob(job) {
-  const started = Date.now();
+async function runJob(ctx) {
+  const { job } = ctx;
+  const started = ctx.startedAt;
   const token = job.token;
   const q = `?token=${encodeURIComponent(token)}`;
   let buffer = '';
-  let lost = false;
-  let current = null;
-  const stop = new AbortController(); // the claim is gone (cancelled by its client, or reaped): stop waiting and running
   const out = text => { buffer += text; };
+  const note = message => out(`[farm ${config.machine}${MULTI ? ` slot ${ctx.index}` : ''}] ${message}\n`);
+  ctx.note = note;
+  const work = ctx.work;
+  // Stops a step's tree. Several slots on Windows: the recorded pid, then the leftovers descended from it that this job's
+  // sampler saw (never another slot's processes). Linux: the process group and what still runs in this slot's checkout.
+  ctx.kill = child => {
+    if (!MULTI || !windows) return killStepTree(child, { windows, dir: work });
+    if (child.exitCode === null && child.signalCode === null) stopPid(child.pid);
+    const others = [...running.values()].filter(other => other !== ctx).flatMap(other => [...(other.tracker?.seen ?? []), ...(other.usage?.pids ?? [])]);
+    return sweepLeftovers(child.pid, child.startedAt, { seen: ctx.tracker?.seen, exempt: [sampler?.pid, ...others].filter(Boolean) }).length;
+  };
   const flush = async () => {
     const chunk = buffer;
     buffer = '';
     try { await call(config, `/jobs/${job.id}/log${q}`, { method: 'POST', raw: chunk, headers: { 'content-type': 'text/plain' } }); }
     catch (error) {
       if (error.status === 409) {
-        if (!lost) say(`${job.id}: claim gone on the broker (cancelled by its client?); stopping it`);
-        lost = true;
-        stop.abort();
-        if (current) killTree(current);
+        if (!ctx.lost) say(`${job.id}: claim gone on the broker (cancelled by its client?); stopping it`);
+        ctx.lost = true;
+        ctx.stop.abort();
+        if (ctx.child) ctx.kill(ctx.child);
       }
       else buffer = chunk + buffer; // broker briefly away: keep the text and try again
     }
   };
   const flusher = setInterval(flush, 1500);
-  // RAM during the job (Linux): the lowest MemAvailable and the most swap in use, noted at the end of the log.
+  // RAM during the job (Linux, one slot): the lowest MemAvailable and the most swap in use, noted at the end of the log.
   // The memory guard stops the running step's whole tree when RAM runs low or the GPU's VRAM is nearly full (core.mjs
   // memoryGuardReason: what hung Mint on 2026-12-05). config.memoryGuard: { minAvailableMb, maxVramPercent }; 0 = off.
+  // With several slots the sampler's guard (above) does this for all of them.
   const memory = { minAvailableMb: null, maxSwapUsedMb: null, totalSwapMb: null, maxVramMb: null, guard: null };
   const sampleMemory = () => {
-    if (windows) return;
+    if (windows || MULTI) return;
     try {
       const { availableMb, swapUsedMb } = parseMeminfo(readFileSync('/proc/meminfo', 'utf8'));
       if (availableMb !== null) memory.minAvailableMb = Math.min(memory.minAvailableMb ?? Infinity, availableMb);
       if (swapUsedMb !== null) memory.maxSwapUsedMb = Math.max(memory.maxSwapUsedMb ?? 0, swapUsedMb);
       const vramUsedMb = amd ? amd.usedMb() : null;
       if (vramUsedMb !== null) memory.maxVramMb = Math.max(memory.maxVramMb ?? 0, vramUsedMb);
-      const reason = current && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb: amd?.totalMb ?? null }, config.memoryGuard);
+      const reason = ctx.child && !memory.guard && memoryGuardReason({ availableMb, vramUsedMb, vramTotalMb: amd?.totalMb ?? null }, config.memoryGuard);
       if (reason) {
         memory.guard = reason;
         note(`memory guard: ${reason}; stopping the step and everything it started`);
-        current.memoryGuard = true;
-        killTree(current);
+        ctx.child.memoryGuard = true;
+        ctx.kill(ctx.child);
       }
     } catch { /* no /proc */ }
   };
-  const sampler = setInterval(sampleMemory, 1000);
+  const memorySampler = setInterval(sampleMemory, 1000);
   sampleMemory();
   // Everything that must stop when this job ends, however it ends (see abandonJob).
-  let expired = false;
   const deadline = setTimeout(() => {
-    expired = true;
+    ctx.expired = true;
     note(`job cap ${Math.round(JOB_CAP_MS / 60_000)} min reached, stopping`);
-    stop.abort();
-    if (current) killTree(current);
+    ctx.stop.abort();
+    if (ctx.child) ctx.kill(ctx.child);
   }, JOB_CAP_MS);
-  active = { job, q, timers: [flusher, sampler, deadline], flush: () => flush() };
-  const note = message => out(`[farm ${config.machine}] ${message}\n`);
+  ctx.timers = [flusher, memorySampler, deadline];
+  ctx.flush = flush;
+  ctx.q = q;
   const repoId = job.repo ?? 'opencity';
   const info = repoInfo(repoId);
   const opencity = repoId === 'opencity';
-  work = opencity ? baseWork : `${baseWork}-${repoId}`;
   let player = null; // the unpacked Unity player for unity-player steps
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
   const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => runStep(argv, {
-    cwd, env, cap, label, windows, dir: work, out, note, kill: killTree,
+    cwd, env, cap, label, windows, dir: work, out, note, kill: ctx.kill,
     nice: !windows && Number(config.nice ?? (config.yield ? 10 : 0)),
-    onStart: child => { current = child; },
-    onEnd: () => { current = null; },
+    onStart: child => {
+      ctx.child = child;
+      if (sampler) { ctx.tracker = new PeakTracker(child.pid, child.startedAt); sampler.track(child.pid, child.startedAt); }
+    },
+    onEnd: () => {
+      if (sampler && ctx.child) sampler.untrack(ctx.child.pid);
+      ctx.child = null;
+      ctx.tracker = null;
+    },
   });
   const node = process.execPath;
   const npm = windows ? [process.env.ComSpec || 'cmd.exe', '/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['npm', 'ci', '--no-audit', '--no-fund'];
+  // A step boundary: a lost claim ends the job; a reservation that began hands it back to the queue.
+  const boundary = () => {
+    if (ctx.lost) throw new Error('claim lost');
+    if (ctx.expired) throw new Error(`the job cap of ${Math.round(JOB_CAP_MS / 60_000)} min was reached`);
+    if (ctx.releaseReason) throw new Released(ctx.releaseReason);
+  };
 
   let exitCode = 1;
   let error = null;
   let release = null;
+  let released = null;
   let vendor = null;
   let jobTmp = null;
   let before = new Map();
   try {
-    note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
+    note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`
+      + `${MULTI ? `; ${ctx.cls} job in a ${ctx.slot} slot (index ${ctx.index}, checkout ${work})` : ''}`);
     if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
-    // 1. Checkout: a separate clone; fetch the pushed ref from origin and insist on the exact sha.
-    if (!existsSync(join(work, '.git'))) {
-      mkdirSync(work, { recursive: true });
-      const origin = git(repo, 'remote', 'get-url', 'origin');
-      const url = opencity ? origin : config.repos?.[repoId] || siblingUrl(origin, repoId);
-      execFileSync('git', ['clone', '--no-checkout', '--quiet', url, work], { stdio: 'ignore' });
-    }
-    const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
-    if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
-    const fetched = git(work, 'rev-parse', 'FETCH_HEAD');
-    if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
-    git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
-    if (opencity) {
-      git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
-        ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
-    } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
-    if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
-    const steps = validateSteps(job.steps, {}, repoId);
-    for (const step of steps) {
-      for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
-        if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
-      }
-      if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
-      if (step.kind === 'unity-player' && step.platform !== unityPlayer) throw new Error(`this runner does not run ${step.platform} players`);
-    }
-    if (steps.some(step => step.kind === 'unity-player')) {
-      if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
-      player = await fetchPlayer(job.artifact, note);
-    }
-
-    // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
-    if (opencity) {
-      const pkgHash = sha256(join(work, 'package-lock.json'));
-      if (stamp('npm') !== pkgHash || !existsSync(join(work, 'node_modules'))) {
-        if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
-        stamp('npm', pkgHash);
-      }
-      // The vendor must be exactly what this commit's vendor.lock.json names. A lock that cannot be restored fails the job:
-      // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
-      // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
-      const vendorHash = sha256(join(work, 'vendor.lock.json'));
-      const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
-      let restored = false;
-      if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
-        stamp('vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
-        const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
-        if (code !== 0) {
-          throw new Error(`vendor.lock.json of ${job.sha.slice(0, 10)} cannot be restored (tools/fetch-vendor.mjs exit ${code}), so the `
-            + 'job does not run on an older vendor. Usually the lock pins a GameSystems commit that is not pushed or lacks an '
-            + 'extension the sync config needs: push GameSystems, run `npm run sync` and commit vendor.lock.json.');
+    boundary();
+    const steps = await prepareTurn(async () => {
+      boundary();
+      // 1. Checkout: a separate clone; fetch the pushed ref from origin and insist on the exact sha. A slot's first clone
+      // borrows the runner's own objects (--reference-if-able ... --dissociate), so it does not download the repo again.
+      if (!existsSync(join(work, '.git'))) {
+        mkdirSync(work, { recursive: true });
+        const origin = git(repo, 'remote', 'get-url', 'origin');
+        const url = opencity ? origin : config.repos?.[repoId] || siblingUrl(origin, repoId);
+        const reference = opencity ? ['--reference-if-able', repo, '--dissociate'] : [];
+        if (await run(['git', 'clone', '--no-checkout', '--quiet', ...reference, url, work], { cap: 10 * 60_000, cwd: dirname(work) }) !== 0) {
+          throw new Error(`git clone into ${work} failed`);
         }
-        stamp('vendor', vendorHash);
-        restored = true;
       }
-      // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
-      if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
-      let sources = {};
-      try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
-      vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
-        characterCreator: sources.CharacterCreator?.commit, srcVendor: tracksVendor ? 'lane' : 'lock', restored };
-      note(`vendor: lock ${vendorHash.slice(0, 12)}, GameSystems ${String(vendor.gameSystems).slice(0, 10)}; `
-        + `src/vendor from the ${tracksVendor ? 'lane snapshot' : 'lock'}; ${restored ? 'restored for this job' : 'already restored for this lock'}`);
-    }
+      const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
+      if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
+      const fetched = git(work, 'rev-parse', 'FETCH_HEAD');
+      if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
+      git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
+      if (opencity) {
+        git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
+          ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
+      } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
+      if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
+      const checked = validateSteps(job.steps, {}, repoId);
+      for (const step of checked) {
+        for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
+          if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
+        }
+        if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
+        if (step.kind === 'unity-player' && step.platform !== unityPlayer) throw new Error(`this runner does not run ${step.platform} players`);
+      }
+      if (checked.some(step => step.kind === 'unity-player')) {
+        if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
+        player = await fetchPlayer(job.artifact, note);
+      }
 
-    // 3. This machine's GPU lock, then the steps.
-    before = changedFiles();
-    note(`waiting for the build lock at ${lockRoot}`);
-    release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
-    note('build lock held');
+      // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
+      if (opencity) {
+        const pkgHash = sha256(join(work, 'package-lock.json'));
+        if (stamp(work, 'npm') !== pkgHash || !existsSync(join(work, 'node_modules'))) {
+          if (await run(npm, { cap: 10 * 60_000, label: 'npm ci' }) !== 0) throw new Error('npm ci failed');
+          stamp(work, 'npm', pkgHash);
+        }
+        // The vendor must be exactly what this commit's vendor.lock.json names. A lock that cannot be restored fails the job:
+        // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
+        // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
+        const vendorHash = sha256(join(work, 'vendor.lock.json'));
+        const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+        let restored = false;
+        if (stamp(work, 'vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+          stamp(work, 'vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
+          const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
+          if (code !== 0) {
+            throw new Error(`vendor.lock.json of ${job.sha.slice(0, 10)} cannot be restored (tools/fetch-vendor.mjs exit ${code}), so the `
+              + 'job does not run on an older vendor. Usually the lock pins a GameSystems commit that is not pushed or lacks an '
+              + 'extension the sync config needs: push GameSystems, run `npm run sync` and commit vendor.lock.json.');
+          }
+          stamp(work, 'vendor', vendorHash);
+          restored = true;
+        }
+        // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
+        if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
+        let sources = {};
+        try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
+        vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
+          characterCreator: sources.CharacterCreator?.commit, srcVendor: tracksVendor ? 'lane' : 'lock', restored };
+        note(`vendor: lock ${vendorHash.slice(0, 12)}, GameSystems ${String(vendor.gameSystems).slice(0, 10)}; `
+          + `src/vendor from the ${tracksVendor ? 'lane snapshot' : 'lock'}; ${restored ? 'restored for this job' : 'already restored for this lock'}`);
+      }
+      return checked;
+    });
+
+    // 3. This machine's GPU lock, then the steps. A reservation that begins while the job waits ends the wait.
+    boundary();
+    before = changedFiles(work);
+    release = await holdLock(ctx, AbortSignal.any([ctx.stop.signal, ctx.yieldCtl.signal]));
     // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
     // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
     // tmpfs.
@@ -353,6 +510,11 @@ async function runJob(job) {
     const env = { ...process.env, ...(config.env ?? {}), ...job.env, OPENCITY_LOCK_HELD: '1', OPENCITY_LOCK_ROOT: lockRoot,
       OPENCITY_SMOKE_GPU: '1', ...(tierName(config.maxTier) ? { OPENCITY_MAX_TIER: tierName(config.maxTier) } : {}), OPENCITY_FARM_JOB: job.id, OPENCITY_FARM_MACHINE: config.machine, OPENCITY_FARM_GPU: gpu,
       TMPDIR: jobTmp, TMP: jobTmp, TEMP: jobTmp };
+    if (MULTI) {
+      // Slot k shifts every slot-aware port by 10000 x k (scripts/lib/slot-port.mjs); a fixed smoke port would collide.
+      env.OPENCITY_SLOT = String(ctx.index);
+      if (ctx.index) delete env.OPENCITY_SMOKE_PORT;
+    }
     const chrome = chromePath();
     if (chrome) env.CHROME_PATH = chrome;
     const vite = join(work, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -364,8 +526,7 @@ async function runJob(job) {
     const builtFor = dir => existsSync(join(work, dir, '.farm-sha')) && readFileSync(join(work, dir, '.farm-sha'), 'utf8') === job.sha;
     exitCode = 0;
     for (const step of steps) {
-      if (lost) throw new Error('claim lost');
-      if (expired) throw new Error(`the job cap of ${Math.round(JOB_CAP_MS / 60_000)} min was reached`);
+      boundary();
       if (step.kind === 'blender') {
         const [script, ...args] = step.argv;
         // Blender resolves a plain relative output path against the drive root, not its cwd, so the script, the .blend and
@@ -413,13 +574,35 @@ async function runJob(job) {
       if (exitCode !== 0) break;
     }
     if (memory.guard) error = `memory guard stopped the job: ${memory.guard}`;
+    if (ctx.guard) error = `guard stopped the job: ${ctx.guard}`;
   } catch (caught) {
-    error = caught.message;
-    note(`error: ${error}`);
-    exitCode = exitCode || 1;
+    if (caught instanceof Released || (ctx.releaseReason && !ctx.lost && !ctx.expired)) released = ctx.releaseReason;
+    else {
+      error = caught.message;
+      note(`error: ${error}`);
+      exitCode = exitCode || 1;
+    }
   } finally {
     release?.();
     if (jobTmp) removeJobTmp(jobTmp, note);
+  }
+
+  if (released) {
+    // Back to the queue: no results, no attempt counted. The next runner (or this one after the window) starts it afresh.
+    for (const timer of ctx.timers) { clearInterval(timer); clearTimeout(timer); }
+    note(`released at a step boundary: ${released}; the job goes back to the queue`);
+    await flush();
+    try {
+      await call(config, `/jobs/${job.id}/release${q}`, { method: 'POST', body: { reason: released } });
+      say(`${job.id}: released back to the queue (${released})`);
+    } catch (caught) {
+      // An older broker has no /release: report the job failed so its client is not left waiting.
+      say(`${job.id}: release failed (${caught.message}); reporting it failed`);
+      await reportDone(job.id, q, { exitCode: 1, files: [], error: `released for a reservation, but the broker could not take it back: ${caught.message}`,
+        durationMs: Date.now() - started, vendor });
+    }
+    ctx.done = true;
+    return;
   }
 
   // 4. Results: everything the steps wrote under the repo's result roots (test-results/; renders/ and tests/out/), plus
@@ -439,33 +622,29 @@ async function runJob(job) {
   const walk = dir => existsSync(dir) && !existsSync(join(dir, '.farm-sha')) && !/^dist/.test(dir.split(/[\\/]/).pop())
     ? readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]) : [];
   try {
-    for (const root of lost ? [] : info.results) {
+    for (const root of ctx.lost ? [] : info.results) {
       for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
     }
-    for (const [rel, changed] of lost ? [] : changedFiles()) {
+    for (const [rel, changed] of ctx.lost ? [] : changedFiles(work)) {
       if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
       if (before.get(rel)?.mtime === changed.mtime) continue;
       await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
     }
   } catch (caught) { note(`collecting results failed: ${caught.message}`); error ??= `collecting results failed: ${caught.message}`; }
   if (Date.now() > uploadDeadline) note('result upload stopped after 10 min; the files uploaded so far are reported');
-  clearInterval(sampler);
+  clearInterval(memorySampler);
   clearTimeout(deadline);
   if (memory.minAvailableMb !== null) {
     note(`memory: lowest MemAvailable ${memory.minAvailableMb} MB, swap in use up to ${memory.maxSwapUsedMb ?? '?'} MB`
       + `${memory.maxVramMb !== null ? `, VRAM up to ${memory.maxVramMb} of ${amd.totalMb} MB` : ''}`);
   }
+  if (sampler) note(`peaks of this job's process trees: VRAM ${ctx.peak.vramMb} MB, commit ${ctx.peak.commitMb} MB`);
   note(`exit ${exitCode} after ${Math.round((Date.now() - started) / 1000)} s, ${files.length} result files`);
   clearInterval(flusher);
   await flush();
-  if (!lost) await reportDone(job.id, q, { exitCode, files, error, durationMs: Date.now() - started, vendor });
-  active = null;
+  if (!ctx.lost) await reportDone(job.id, q, { exitCode, files, error, durationMs: Date.now() - started, vendor });
+  ctx.done = true;
 }
-
-// The job in flight, so that whatever goes wrong inside runJob, the main loop can still stop its timers and tell the
-// broker (abandonJob). A runJob that threw used to leave its log flusher running: it kept heartbeating the claim, the
-// broker never requeued the job, and the client waited for ever.
-let active = null;
 
 async function reportDone(id, q, result) {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
@@ -478,14 +657,15 @@ async function reportDone(id, q, result) {
   }
 }
 
-async function abandonJob(caught) {
-  const job = active;
-  active = null;
-  if (!job) return;
-  for (const timer of job.timers) { clearInterval(timer); clearTimeout(timer); }
-  say(`${job.job.id}: the runner failed while running it (${caught.message}); reporting it failed`);
-  await job.flush().catch(() => {});
-  await reportDone(job.job.id, job.q, { exitCode: 1, files: [], error: `runner error: ${caught.message}` });
+// Whatever goes wrong inside runJob, its timers stop and the broker hears of it. A runJob that threw used to leave its
+// log flusher running: it kept heartbeating the claim, the broker never requeued the job, and the client waited for ever.
+async function abandonJob(ctx, caught) {
+  if (ctx.done) return;
+  ctx.done = true;
+  for (const timer of ctx.timers ?? []) { clearInterval(timer); clearTimeout(timer); }
+  say(`${ctx.job.id}: the runner failed while running it (${caught.message}); reporting it failed`);
+  await ctx.flush?.().catch(() => {});
+  await reportDone(ctx.job.id, `?token=${encodeURIComponent(ctx.job.token)}`, { exitCode: 1, files: [], error: `runner error: ${caught.message}` });
 }
 
 // A job's temp dir that could not be removed (Chrome still shutting down) is retried before the next job.
@@ -500,14 +680,18 @@ function sweepStaleTmp() {
 }
 
 // ---------------------------------------------------------------- main loop
+// Self-update: the runner exits 75 (the supervisor pulls and restarts it) when anything it runs changed on
+// origin/master: scripts/gpu-farm/** and every repo module those files import (scripts/lib/**, scripts/build-lock.mjs).
+// config.autoUpdate: false turns this off (a private test runner on a lane branch).
 let lastUpdateCheck = 0;
 function codeChanged() {
+  if (config.autoUpdate === false) return false;
   if (Date.now() - lastUpdateCheck < 5 * 60_000) return false;
   lastUpdateCheck = Date.now();
   try {
     git(repo, 'fetch', '--quiet', 'origin', 'master');
-    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs'],
-      { stdio: 'ignore' }).status === 1;
+    const watched = [...new Set(['scripts/gpu-farm', ...moduleClosure(repo, ['scripts/gpu-farm/runner.mjs', 'scripts/gpu-farm/supervise.mjs'])])];
+    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', ...watched], { stdio: 'ignore' }).status === 1;
   } catch { return false; }
 }
 
@@ -522,51 +706,133 @@ writeFileSync(join(home, 'runner.pid'), String(process.pid));
 // that is also somebody's desktop stays usable (governor.mjs). Linux steps run at `nice` instead.
 const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENCITY_CPU_PERCENT ?? config.cpuPercent) });
 if (governed) say(governed);
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}`
-  + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
-// PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The runner finishes the
-// job it is running, then claims nothing while ~/.opencity/gpu-farm/PAUSE exists. The file may hold JSON
-// {"by": "...", "until": "<ISO time>"}; without `until` a pause lapses 3 h after the file was last written, so a
-// forgotten file cannot stall the farm. status.json next to it says what the runner is doing (state, job, since),
-// so the other program can wait for a running farm job to finish before it starts measuring.
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${baseWork}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}`
+  + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`
+  + `; slots ${SLOTS.gpu} gpu + ${SLOTS.cpu} cpu${MULTI ? ' (sampler and guard on)' : ''}; home ${home}${config.autoUpdate === false ? '; no self-update' : ''}`);
+// PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The file may hold JSON
+// {"by": "...", "from": "<ISO time>", "until": "<ISO time>"} (scripts/gpu-farm/reserve.mjs writes it):
+//   - without `from`, a pause from now: the runner finishes what it runs, then claims nothing until `until` (without
+//     `until` a pause lapses 3 h after the file was last written, so a forgotten file cannot stall the farm);
+//   - with `from`, a reservation window: before `from` the broker offers only jobs expected (p90 of the script's learned
+//     run times) to end before it; from `from` the runner claims nothing and hands running jobs back to the queue at
+//     their next step boundary; at `until` (default `from` + 3 h) it is over.
+// status.json next to it says what the runner is doing: { state, job, jobs, running, slots, since, idleSince, pid,
+// reservation }; scripts/gpu-farm/wait-idle.mjs waits on it until no job runs.
 const pauseFile = join(home, 'PAUSE');
 const statusFile = join(home, 'status.json');
-const PAUSE_MAX_MS = 3 * 3600_000;
-function pauseReason() {
-  if (!existsSync(pauseFile)) return null;
+function readWindow() {
+  if (!existsSync(pauseFile)) return { state: 'none' };
   let info = {};
   try { info = JSON.parse(readFileSync(pauseFile, 'utf8') || '{}'); } catch { info = {}; }
-  const until = Date.parse(info.until ?? '') || statSync(pauseFile).mtimeMs + PAUSE_MAX_MS;
-  if (Date.now() > until) return null;
-  return `paused${info.by ? ` by ${info.by}` : ''} until ${new Date(until).toISOString()}`;
+  if (!info || typeof info !== 'object') info = {};
+  let mtimeMs = Date.now();
+  try { mtimeMs = statSync(pauseFile).mtimeMs; } catch { return { state: 'none' }; }
+  return pauseWindow(info, mtimeMs);
 }
-function writeStatus(state, job = null) {
-  try { writeFileSync(statusFile, JSON.stringify({ state, job, since: new Date().toISOString(), pid: process.pid }, null, 2)); } catch { /* next time */ }
-}
+let reserve = { state: 'none' };
 let lastState = '';
-for (;;) {
-  if (existsSync(stopFile)) { say('STOP file present, exiting'); exitWith(0); break; }
-  if (codeChanged()) { say('runner code changed on origin/master; exiting for the supervisor to update'); exitWith(75); break; }
-  const reason = pauseReason() ?? yieldReason();
-  const state = reason ? `yielding: ${reason}` : 'idle';
-  if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
+let stateSince = Date.now();
+function writeStatus(state = lastState) {
+  const jobs = [...running.keys()];
+  const reservation = reserve.state === 'none' ? null : { state: reserve.state, by: reserve.by ?? null, from: iso(reserve.from), until: iso(reserve.until) };
   try {
-    const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
-      yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
-    if (job) {
-      say(`claimed ${job.id} (${job.ref})`);
-      writeStatus('running', job.id);
-      sweepStaleTmp();
-      try { await runJob(job); }
-      catch (caught) { say(`${job.id}: ${caught.stack ?? caught.message}`); await abandonJob(caught); }
-      lastState = '';
-      continue;
+    writeFileSync(statusFile, JSON.stringify({ state: jobs.length ? 'running' : state || 'idle', job: jobs[0] ?? null, jobs, running: jobs.length,
+      slots: SLOTS, since: iso(stateSince), idleSince: jobs.length ? null : iso(idleSince), pid: process.pid, reservation }, null, 2));
+  } catch { /* next time */ }
+}
+function setState(state) {
+  if (state === lastState) return;
+  say(state);
+  lastState = state;
+  stateSince = Date.now();
+  writeStatus(state);
+}
+
+// Waits up to `ms`, or until a job ends.
+const wakers = new Set();
+const nap = ms => new Promise(done => {
+  const timer = setTimeout(finish, ms);
+  function finish() { clearTimeout(timer); wakers.delete(finish); done(); }
+  wakers.add(finish);
+});
+const wake = () => { for (const finish of [...wakers]) finish(); };
+
+function start(job, index) {
+  const cls = classOf(job);
+  const ctx = { job, index, cls, slot: job.slot ?? (cls === 'cpu' && SLOTS.cpu ? 'cpu' : 'gpu'), startedAt: Date.now(), work: workDir(job.repo ?? 'opencity', index),
+    child: null, tracker: null, usage: null, peak: { vramMb: 0, commitMb: 0 }, stop: new AbortController(), yieldCtl: new AbortController(),
+    releaseReason: null, lost: false, expired: false, guard: null, done: false, note: () => {} };
+  running.set(job.id, ctx);
+  idleSince = null;
+  if (cls !== 'cpu') lastNonCpuStart = ctx.startedAt;
+  say(`claimed ${job.id} (${job.ref})${MULTI ? `: ${cls} job, ${ctx.slot} slot ${index}; ${running.size} running` : ''}`);
+  setState('running');
+  writeStatus('running');
+  sweepStaleTmp();
+  runJob(ctx).catch(async caught => {
+    say(`${job.id}: ${caught.stack ?? caught.message}`);
+    await abandonJob(ctx, caught);
+  }).finally(() => {
+    running.delete(job.id);
+    if (!running.size) idleSince = Date.now();
+    lastState = '';
+    writeStatus('idle');
+    wake();
+  });
+}
+
+let draining = null; // 'stop' | 'update': claim nothing more, exit once the running jobs end
+idleSince = Date.now();
+for (;;) {
+  if (!draining && existsSync(stopFile)) { draining = 'stop'; say(`STOP file present; ${running.size ? `finishing ${running.size} job(s), then ` : ''}exiting`); }
+  if (!draining && codeChanged()) { draining = 'update'; say(`runner code changed on origin/master; ${running.size ? `finishing ${running.size} job(s), then ` : ''}exiting for the supervisor to update`); }
+  if (draining && !running.size) { exitWith(draining === 'stop' ? 0 : 75); break; }
+  const previous = reserve.state;
+  reserve = readWindow();
+  if (reserve.state !== previous) writeStatus();
+  // A reservation began: running jobs go back to the queue at their next step boundary (a broker without /release is
+  // older than this runner: its jobs then just finish, as under a plain pause).
+  if (reserve.state === 'active' && reserve.release && brokerStage2) {
+    for (const ctx of running.values()) {
+      if (ctx.releaseReason) continue;
+      ctx.releaseReason = reserve.reason;
+      ctx.note(`reservation: ${reserve.reason}; handing the job back at the next step boundary`);
+      say(`${ctx.job.id}: ${reserve.reason}; releasing it at the next step boundary`);
+      ctx.yieldCtl.abort();
     }
-    if (reason) await delay(10_000);
+  }
+  const blocked = draining ? `draining (${draining})` : reserve.state === 'active' ? reserve.reason : null;
+  const sharedTooLong = shared.since && Date.now() - shared.since > SHARED_LOCK_MAX_MS;
+  // Room for another job: a free slot, nothing exclusive running, and with jobs running only on a stage-2 broker (an
+  // older one does no admission), without a shared GPU to yield to, and not while a long shared lock hold drains.
+  const full = nextFreeSlot() === null || [...running.values()].some(ctx => ctx.cls === 'exclusive')
+    || (running.size > 0 && (!brokerStage2 || Boolean(config.yield) || sharedTooLong));
+  if (running.size && (full || blocked)) {
+    setState(blocked ? `running ${running.size}; ${blocked}` : 'running');
+    await nap(10_000);
+    continue;
+  }
+  const reason = blocked ?? (running.size ? null : yieldReason());
+  if (!running.size) setState(reason ? `yielding: ${reason}` : 'idle');
+  const index = nextFreeSlot();
+  try {
+    const answer = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      slots: SLOTS, nextSlot: index, running: runningReport(), state: machineReport(), capacity: config.admission ?? {},
+      reservedInMs: reserve.state === 'upcoming' ? reserve.inMs : null,
+      reservation: reserve.state === 'none' ? null : { by: reserve.by ?? null, from: iso(reserve.from), until: iso(reserve.until) },
+      idleSince: iso(idleSince), yielding: Boolean(reason), reason, waitMs: reason ? 0 : running.size ? 5000 : 15_000 } });
+    brokerStage2 = answer?.admission === 2;
+    if (answer?.job) { start(answer.job, index); continue; }
+    if (reason) await nap(10_000);
+    else if (running.size && answer?.waiting && lastState !== `running; waiting: ${answer.waiting}`) {
+      say(`admission: ${answer.waiting}`);
+      lastState = `running; waiting: ${answer.waiting}`;
+    }
   } catch (error) {
     if (lastState !== 'broker unreachable') say(`broker unreachable or claim failed: ${error.message}`);
     lastState = 'broker unreachable';
-    await delay(10_000);
+    await nap(10_000);
   }
 }
+sampler?.stop();

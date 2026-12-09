@@ -3,6 +3,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
+// Stage 2 scheduling: the broker runs the stage-1 admission (scripts/lib/admission.mjs) for runners that report slots.
+// These modules import core.mjs back; that cycle is safe because none of them calls into core at load time.
+import { capacityOf, pickNext } from '../lib/admission.mjs';
+import { CLASSES, classifyJob, classOf, percentile, primaryScript, seedCost, stricter } from '../lib/job-class.mjs';
+import { MAX_SLOTS, portInSlot } from '../lib/slot-port.mjs';
 
 export const DEFAULT_PORT = 47710;
 export const STEP_CAP_MS = 15 * 60_000; // the build-lock rule: at most 15 min per hold, per step
@@ -356,8 +361,11 @@ export function jobTier(steps = [], declared = null) {
   return TIERS[rank] ?? null;
 }
 
-/** Jobs that may open a browser: every node script step (smokes, captures, benches). Vite builds and Blender do not. */
-export const needsBrowser = job => (job?.steps ?? []).some(step => (Array.isArray(step) ? 'node' : step.kind ?? 'node') === 'node');
+/**
+ * Jobs that may open a browser: every node script step (smokes, captures, benches). Vite builds and Blender do not, and
+ * neither does a job of class `cpu` (the broker only keeps that class when the script names agree, see JobQueue.add).
+ */
+export const needsBrowser = job => job?.class !== 'cpu' && (job?.steps ?? []).some(step => (Array.isArray(step) ? 'node' : step.kind ?? 'node') === 'node');
 
 /** MemAvailable and used swap, in MB, from /proc/meminfo text; null fields when a line is missing. */
 export function parseMeminfo(text = '') {
@@ -425,6 +433,164 @@ export function chromeWrapper(chrome, chromeArgs = []) {
 /** Whether a runner capped at `maxTier` may take a job of `tier` (no cap, or no known tier: yes). */
 export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 
+// ---------------------------------------------------------------- stage 2: routing, gates, slots, reservations
+// Merge gates. A job of a gate lane (`gate`, `farm-gate`, or either with a suffix such as `gate-0.3`) is protected: a
+// pending one is never cancelled for client silence, only its own lane may cancel it, and it is claimed before older
+// jobs. A job that runs a script testing every tier (gate-smoke, world-matrix, farm-gate) needs an uncapped runner.
+export const GATE_LANE = /^(farm-)?gate([-_.][\w.-]*)?$/i;
+export const GATE_SCRIPTS = new Set(['scripts/gate-smoke.mjs', 'scripts/world-matrix.mjs', 'scripts/farm-gate.mjs']);
+export const isGateLane = lane => GATE_LANE.test(String(lane ?? ''));
+export const isGateJob = job => isGateLane(job?.lane);
+// A pending gate whose client has been silent this long is cancelled after all (a lane that died for good).
+export const GATE_PENDING_MAX_MS = 6 * 3600_000;
+
+/** The repo script a step runs (`scripts/x.mjs`), for argv arrays and normalised steps alike; null for other steps. */
+export function stepScript(step) {
+  if (Array.isArray(step)) {
+    const exe = String(step[0] ?? '').replace(/\\/g, '/').split('/').pop().toLowerCase();
+    return exe === 'node' || exe === 'node.exe' ? String(step[1] ?? '').replace(/\\/g, '/').replace(/^\.\//, '') : null;
+  }
+  return (step?.kind ?? 'node') === 'node' ? String(step?.argv?.[0] ?? '') : null;
+}
+
+/** Whether a job judges every tier: a gate lane, or a gate-smoke / world-matrix / farm-gate step. */
+export const testsAllTiers = job => isGateJob(job) || (job?.steps ?? []).some(step => GATE_SCRIPTS.has(stepScript(step)));
+
+/**
+ * The tier a runner must cover to take a job (tier-aware routing):
+ *   - a job that tests every tier (gates, world-matrix): HIGH, so only an uncapped (or HIGH) runner takes it;
+ *   - a job that names its tier (--tier=, --tiers=, --quality=, gpu-run --tier=): that tier;
+ *   - a browser job that names none: HIGH (it may render anything; a capped runner would quietly cap it with
+ *     OPENCITY_MAX_TIER and "pass" without testing the heavier tiers);
+ *   - anything else (builds, Blender, cpu-class scripts, Unity players without a tier): null, any runner.
+ * A job pinned to a runner (--machine=) is routed by the tier it names only, as before: that is how a capped runner
+ * qualifies.
+ */
+export function routeTier(job) {
+  const named = job?.tier ?? jobTier(job?.steps ?? []);
+  if (job?.machine) return named;
+  if (testsAllTiers(job)) return 'HIGH';
+  if (named) return named;
+  return needsBrowser(job) ? 'HIGH' : null;
+}
+
+/** Whether `runner` may take `job` at all (pins, Blender, players, tier, browser, GPU class), whatever its status. */
+export function runnerTakes(job, runner) {
+  if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
+  if (job.steps?.some(step => step?.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
+  // Unity player jobs go to runners that say they run players of that platform (older runners never do).
+  if (job.artifact && runner.unityPlayer !== job.artifact.platform) return false;
+  if (!tierAllowed(routeTier(job), runner.maxTier)) return false; // a runner capped below the job's tier never takes it
+  // A runner with `browser: false` takes builds, Blender and cpu jobs only, unless the job is pinned to it (how it is
+  // re-qualified).
+  if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
+  return gpuMatches(runner.gpu, job.gpuClass);
+}
+
+/**
+ * A runner's slots from its config: { gpu, cpu }, default { gpu: 1, cpu: 0 } (one job at a time, as before stage 2).
+ * At most MAX_SLOTS (4) in all, since slot k shifts ports by 10000 x k; cpu slots give way first.
+ */
+export function normalizeSlots(raw) {
+  const count = (value, fallback) => (Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : fallback);
+  let gpu = count(raw?.gpu, 1);
+  let cpu = count(raw?.cpu, 0);
+  if (gpu + cpu < 1) gpu = 1;
+  gpu = Math.min(gpu, MAX_SLOTS);
+  cpu = Math.min(cpu, MAX_SLOTS - gpu);
+  return { gpu, cpu };
+}
+
+/** The ports a job binds in slot `index`: slot-aware ones shifted; a job that is not slotSafe may keep some, so both. */
+export function jobPortsInSlot(job, index = 0) {
+  if (!Array.isArray(job?.ports)) return null;
+  if (!index) return job.ports;
+  const shifted = job.ports.map(port => portInSlot(port, index));
+  return job.slotSafe ? shifted : [...new Set([...job.ports, ...shifted])];
+}
+
+/** The cost of a job on a runner OS: what the client measured or seeded for that OS, else the class seed. */
+export function jobCostOn(job, os) {
+  const key = os === 'win32' ? 'win32' : 'linux';
+  const given = job?.cost?.[key];
+  if (given && Number.isFinite(given.vramMb) && Number.isFinite(given.commitMb)) return { vramMb: given.vramMb, commitMb: given.commitMb };
+  const { vramMb, commitMb } = seedCost(classOf(job), { script: durationKey(job), os: key === 'win32' ? 'win32' : 'linux' });
+  return { vramMb, commitMb };
+}
+
+/** What a job's run time is learned under: the script its cost key names, else its primary script. */
+export function durationKey(job) {
+  const fromKey = typeof job?.costKey === 'string' ? job.costKey.split('|')[0] : '';
+  if (fromKey) return fromKey;
+  try { return primaryScript((job?.steps ?? []).map(step => stepArgv(step))); } catch { return 'unknown'; }
+}
+
+// Reservation windows: without learned durations a job is expected to take this long per step.
+export const DEFAULT_STEP_MS = 10 * 60_000;
+export const DURATIONS_KEPT = 20;
+
+/**
+ * How long a job is expected to run, in ms: the p90 of its script's last 20 run times once there are 3, else the
+ * longest one seen plus half, else DEFAULT_STEP_MS per step. `durations` maps durationKey -> [ms].
+ */
+export function expectedMs(job, durations = {}) {
+  const samples = (durations?.[durationKey(job)] ?? []).filter(Number.isFinite).slice(-DURATIONS_KEPT);
+  if (samples.length >= 3) return percentile(samples, 0.9);
+  if (samples.length) return Math.round(Math.max(...samples) * 1.5);
+  return DEFAULT_STEP_MS * Math.max(1, job?.steps?.length ?? 1);
+}
+
+/**
+ * The PAUSE file as a window: `info` is its JSON ({ by, from, until }), `mtimeMs` when it was written.
+ *   - no `from`: a plain pause, active from now (until `until`, else 3 h after the file was written), running jobs finish;
+ *   - with `from`: a reservation. Before `from` it is `upcoming` (runners start only jobs expected to end in time); from
+ *     `from` it is `active`, runners claim nothing and release their running jobs at the next step boundary (`release`).
+ *     Without `until` it ends 3 h after `from`.
+ * Returns { state: 'none'|'upcoming'|'active', by, from, until, inMs, release, reason }.
+ */
+export const PAUSE_MAX_MS = 3 * 3600_000;
+export function pauseWindow(info, mtimeMs, now = Date.now()) {
+  if (!info) return { state: 'none' };
+  const by = typeof info.by === 'string' && info.by ? info.by.slice(0, 80) : null;
+  const from = Date.parse(info.from ?? '') || null;
+  const until = Date.parse(info.until ?? '') || (from ? from + PAUSE_MAX_MS : (mtimeMs ?? now) + PAUSE_MAX_MS);
+  const iso = ms => new Date(ms).toISOString();
+  if (now >= until) return { state: 'none', by, from, until };
+  if (from && now < from) {
+    return { state: 'upcoming', by, from, until, inMs: from - now, release: false,
+      reason: `reserved${by ? ` by ${by}` : ''} from ${iso(from)} until ${iso(until)}` };
+  }
+  return { state: 'active', by, from, until, inMs: 0, release: Boolean(from),
+    reason: `${from ? 'reserved' : 'paused'}${by ? ` by ${by}` : ''} until ${iso(until)}` };
+}
+
+/**
+ * When a reservation starts, from a CLI value: an ISO time, `now`, `+30m` / `+2h`, or `HH:MM` (today, or tomorrow when
+ * that has passed). Returns ms, or null when it cannot be read.
+ */
+export function parseWhen(text, now = Date.now()) {
+  const value = String(text ?? '').trim();
+  if (!value || value === 'now') return now;
+  const rel = /^\+(\d+(?:\.\d+)?)\s*(s|m|min|h)?$/i.exec(value);
+  if (rel) return now + Number(rel[1]) * ({ s: 1000, h: 3600_000 }[String(rel[2] ?? 'm').toLowerCase()] ?? 60_000);
+  const clock = /^(\d{1,2}):(\d{2})$/.exec(value);
+  if (clock) {
+    const at = new Date(now);
+    at.setHours(Number(clock[1]), Number(clock[2]), 0, 0);
+    if (at.getTime() <= now) at.setDate(at.getDate() + 1);
+    return at.getTime();
+  }
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Whether a runner's status.json says it runs nothing (`alive`: is its pid still running). Old files have no `jobs`. */
+export function statusIdle(status, alive = true) {
+  if (!status || !alive) return true;
+  if (Array.isArray(status.jobs)) return status.jobs.length === 0;
+  return status.state !== 'running';
+}
+
 /** The WebGL renderer strings the smokes logged ("renderer":"ANGLE (...)"), deduplicated. What Chrome really drew on. */
 export function renderersIn(logText = '') {
   return [...new Set([...String(logText).matchAll(/"renderer"\s*:\s*"((?:[^"\\]|\\.)*)"/g)].map(match => match[1]))];
@@ -460,9 +626,29 @@ export function parseComputeApps(text) {
 }
 
 // ---------------------------------------------------------------- queue
+/** A client's scheduling facts made safe to keep: numbers in range, known shapes, nothing else. */
+const finiteMb = value => (Number.isFinite(value) && value >= 0 && value <= 1e7 ? Math.round(value) : null);
+function cleanCost(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = {};
+  for (const os of ['win32', 'linux']) {
+    const vramMb = finiteMb(raw[os]?.vramMb);
+    const commitMb = finiteMb(raw[os]?.commitMb);
+    if (vramMb !== null && commitMb !== null) out[os] = { vramMb, commitMb };
+  }
+  return Object.keys(out).length ? out : null;
+}
+const cleanPorts = ports => (Array.isArray(ports) && ports.length <= 64 && ports.every(port => Number.isInteger(port) && port > 0 && port < 65_536) ? [...ports] : null);
+const cleanText = (text, max = 200) => (typeof text === 'string' && text.length <= max && /^[\w|.,:@%+=/-]*$/.test(text) ? text : null);
+
 /**
  * The broker's job table. Jobs: pending -> claimed -> done|failed, or pending -> cancelled, or `local` (a run the client
- * did on its own GPU, recorded so --same-machine-as can point at it). Claims are fenced by a random token.
+ * did on its own GPU, recorded so --same-machine-as can point at it). Claims are fenced by a random token. A claimed job
+ * can also be released back to pending by its runner (a reservation window began), which counts no attempt.
+ *
+ * Stage 2: a runner that reports `slots` gets admission (scripts/lib/admission.mjs pickNext) over the jobs it may take,
+ * with the free VRAM / commit, running jobs and ports it reports; an older runner (no `slots`) gets the oldest eligible
+ * job as before. Gate jobs come first in either case.
  */
 export class JobQueue {
   constructor({ file, now = () => Date.now() } = {}) {
@@ -470,12 +656,14 @@ export class JobQueue {
     this.now = now;
     this.jobs = new Map();
     this.runners = new Map();
+    this.durations = {}; // durationKey -> [ms] of finished runs (reservation windows)
     if (file && existsSync(file)) {
       try {
         const state = JSON.parse(readFileSync(file, 'utf8'));
         for (const job of state.jobs ?? []) this.jobs.set(job.id, job);
         // Known runners survive a restart too, so one that never comes back is still noticed (staleRunners).
         for (const runner of state.runners ?? []) if (runner?.machine) this.runners.set(runner.machine, runner);
+        if (state.durations && typeof state.durations === 'object') this.durations = state.durations;
       } catch { /* a torn state file only loses history */ }
     }
     // After a broker restart every live client gets a full grace period to poll again.
@@ -486,7 +674,7 @@ export class JobQueue {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });
     const temp = `${this.file}.${process.pid}.tmp`;
-    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()], runners: [...this.runners.values()] }));
+    writeFileSync(temp, JSON.stringify({ jobs: [...this.jobs.values()], runners: [...this.runners.values()], durations: this.durations }));
     renameSync(temp, this.file);
   }
 
@@ -512,11 +700,18 @@ export class JobQueue {
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
       attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null, artifact: null,
+      // Scheduling facts from the client (stage 1 gpu-run sends them; older clients do not, and their jobs count as
+      // exclusive with unknown ports: they run alone on a runner with several slots).
+      class: null, ports: cleanPorts(spec.ports), slotSafe: spec.slotSafe === true, cost: cleanCost(spec.cost),
+      costKey: cleanText(spec.costKey), world: cleanText(spec.world, 20),
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
       job.steps = validateSteps(job.steps, {}, job.repo);
       job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
+      // The class: the client's (it follows wrapper scripts in its checkout), never lighter than what the script names
+      // alone say here. No class from the client: null, which admission treats as exclusive.
+      if (CLASSES.includes(spec.class)) job.class = stricter(spec.class, classifyJob(job.steps.map(step => stepArgv(step))).class);
       const platforms = playerPlatforms(job.steps);
       if (platforms.length > 1) throw new Error(`one player build per job (steps need ${platforms.join(' and ')})`);
       if (platforms.length) {
@@ -532,25 +727,115 @@ export class JobQueue {
 
   eligible(job, runner) {
     if (job.status !== 'pending') return false;
-    if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
-    if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
-    // Unity player jobs go to runners that say they run players of that platform (older runners never do).
-    if (job.artifact && runner.unityPlayer !== job.artifact.platform) return false;
-    if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
-    // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
-    if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
-    return gpuMatches(runner.gpu, job.gpuClass);
+    if (!runnerTakes(job, runner)) return false;
+    // A reservation is coming on that runner: only a job expected to end before it starts.
+    if (Number.isFinite(runner.reservedAt) && this.now() + this.expectedMs(job) > runner.reservedAt) return false;
+    return true;
   }
 
-  /** Atomic within the broker process: the first eligible pending job (oldest first) becomes claimed by `runner`. */
-  claim(runner) {
+  /** How long `job` is expected to run (expectedMs over the learned run times). */
+  expectedMs(job) { return expectedMs(job, this.durations); }
+
+  /** Learns a finished run's time under its script (the last DURATIONS_KEPT per script). */
+  learnDuration(job, durationMs) {
+    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+    const key = durationKey(job);
+    this.durations[key] = [...(this.durations[key] ?? []), Math.round(durationMs)].slice(-DURATIONS_KEPT);
+  }
+
+  /**
+   * A claim request's runner with its relative times made absolute once (the long poll calls claim() repeatedly with it):
+   * `state.lastStartAgoMs` -> `lastStartAt`, `reservedInMs` -> `reservedAt`, each running job's `startedAgoMs` -> `startedAt`.
+   */
+  normalizeRunner(runner) {
+    if (runner?.receivedAt) return runner;
+    const now = this.now();
+    const ago = ms => (Number.isFinite(ms) && ms >= 0 ? now - ms : null);
+    const out = { ...runner, receivedAt: now };
+    if (runner?.slots) out.slots = normalizeSlots(runner.slots);
+    out.reservedAt = Number.isFinite(runner?.reservedInMs) && runner.reservedInMs >= 0 ? now + runner.reservedInMs : null;
+    if (runner?.state && typeof runner.state === 'object') out.lastStartAt = ago(runner.state.lastStartAgoMs);
+    if (Array.isArray(runner?.running)) {
+      out.running = runner.running.slice(0, MAX_SLOTS).map(each => ({ ...each, startedAt: ago(each?.startedAgoMs) ?? now }));
+    }
+    return out;
+  }
+
+  /** A job as admission sees it on `runner`, in slot `index`. */
+  admissionJob(job, runner, index = 0) {
+    return { id: job.id, class: classOf(job), cost: jobCostOn(job, runner.platform), ports: jobPortsInSlot(job, index),
+      script: durationKey(job), checkout: `${job.repo ?? 'opencity'}#${index}`, queuedAt: job.created };
+  }
+
+  /** The machine `runner` reported, as admission reads it: its running jobs (trusted fields from the queue) and memory. */
+  machineState(runner) {
+    const now = this.now();
+    const state = runner.state && typeof runner.state === 'object' ? runner.state : {};
+    const num = value => (Number.isFinite(value) ? value : null);
+    const running = (runner.running ?? []).filter(each => each && typeof each.id === 'string').map(each => {
+      const known = this.jobs.get(each.id);
+      const index = Number.isInteger(each.slotIndex) ? each.slotIndex : 0;
+      const base = known ? this.admissionJob(known, runner, index)
+        : { id: each.id, class: CLASSES.includes(each.class) ? each.class : 'exclusive', cost: { vramMb: 0, commitMb: 0 }, ports: null };
+      const usage = each.usage && typeof each.usage === 'object' ? { vramMb: num(each.usage.vramMb), commitMb: num(each.usage.commitMb) } : null;
+      return { ...base, slot: ['gpu', 'cpu'].includes(each.slot) ? each.slot : undefined, startedAt: each.startedAt ?? now, usage };
+    });
+    return { now, running, lastStartAt: runner.lastStartAt ?? 0, vramRiseMb: num(state.vramRiseMb), foreignVramMb: num(state.foreignVramMb) ?? 0,
+      vramTotalMb: num(state.vramTotalMb), vramUsedMb: num(state.vramUsedMb), idleVramMb: num(state.idleVramMb),
+      commitLimitMb: num(state.commitLimitMb), commitUsedMb: num(state.commitUsedMb), idleCommitMb: num(state.idleCommitMb) };
+  }
+
+  /** Admission settings for a runner: its slots, plus the overrides it sends (`admission` in its config). */
+  capacityFor(runner) {
+    const given = runner.capacity && typeof runner.capacity === 'object' ? runner.capacity : {};
+    const pick = Object.fromEntries(['staggerMs', 'plateauMb', 'quietMs', 'quietUtil', 'yieldVramMb', 'maxVramPercent', 'headWaitMs']
+      .filter(key => Number.isFinite(given[key]) && given[key] >= 0).map(key => [key, given[key]]));
+    const reserve = Object.fromEntries(['vramMb', 'commitMb', 'ramMb'].filter(key => Number.isFinite(given.reserve?.[key]) && given.reserve[key] >= 0)
+      .map(key => [key, given.reserve[key]]));
+    return capacityOf({ ...pick, reserve, exclusiveOk: given.exclusiveOk !== false, slots: normalizeSlots(runner.slots) });
+  }
+
+  /**
+   * Atomic within the broker process: the next job `runner` may take becomes claimed by it, or null. Gates first, then
+   * oldest first. A runner that reports `slots` gets admission (it may be running jobs already); `runner.waiting` then
+   * says why nothing started. The claimed job carries `slot` ('gpu' | 'cpu') and `slotIndex` for such a runner.
+   */
+  claim(raw) {
+    const runner = this.normalizeRunner(raw);
     this.seen(runner);
     if (runner.yielding) return null;
-    const job = [...this.jobs.values()].filter(candidate => this.eligible(candidate, runner)).sort((a, b) => a.created - b.created)[0];
-    if (!job) return null;
+    const candidates = [...this.jobs.values()].filter(candidate => this.eligible(candidate, runner))
+      .sort((a, b) => (Number(isGateJob(b)) - Number(isGateJob(a))) || (a.created - b.created));
+    if (!candidates.length) { this.runners.get(runner.machine).waiting = null; return null; }
+    let job = candidates[0];
+    let slot = null;
+    let slotIndex = null;
+    if (runner.slots) {
+      slotIndex = Number.isInteger(runner.nextSlot) && runner.nextSlot >= 0 && runner.nextSlot < MAX_SLOTS ? runner.nextSlot : 0;
+      const decision = pickNext(candidates.map(each => this.admissionJob(each, runner, slotIndex)), this.machineState(runner), this.capacityFor(runner));
+      this.runners.get(runner.machine).waiting = decision.job ? null : decision.reason ?? null;
+      if (!decision.job) return null;
+      job = this.jobs.get(decision.job.id);
+      slot = decision.slot;
+    }
     Object.assign(job, { status: 'claimed', claimedBy: runner.machine, ranOn: runner.machine, gpu: runner.gpu,
-      driver: runner.driver ?? null, token: randomUUID(), claimedAt: this.now(), lastBeat: this.now() });
+      driver: runner.driver ?? null, token: randomUUID(), claimedAt: this.now(), lastBeat: this.now(), slot, slotIndex });
     job.attempts += 1;
+    this.save();
+    return job;
+  }
+
+  /**
+   * The runner gives a claimed job back (a reservation window began on its machine): it is pending again, at its old
+   * place in the queue, and the attempt does not count. Returns the job, or null when `token` is not its claim.
+   */
+  release(id, token, reason = null) {
+    const job = this.owned(id, token);
+    if (!job) return null;
+    const by = job.claimedBy;
+    Object.assign(job, { status: 'pending', token: null, claimedBy: null, ranOn: null, slot: null, slotIndex: null,
+      releases: (job.releases ?? 0) + 1, lastRelease: { at: this.now(), by, reason: typeof reason === 'string' ? reason.slice(0, 300) : null } });
+    job.attempts = Math.max(0, job.attempts - 1);
     this.save();
     return job;
   }
@@ -568,7 +853,7 @@ export class JobQueue {
       // A runner busy with a long job does not ask for work, so its job's heartbeat is what keeps it live. Without
       // this the 5090 dropped off /runners during a 10-minute bench and gpu-run said "no matching runner is live".
       const runner = this.runners.get(job.claimedBy);
-      if (runner) Object.assign(runner, { lastSeen: this.now(), busy: job.id });
+      if (runner) Object.assign(runner, { lastSeen: this.now(), busy: job.id, idleSince: null });
       else this.runners.set(job.claimedBy, { machine: job.claimedBy, gpu: job.gpu, driver: job.driver, busy: job.id, lastSeen: this.now() });
     }
     return job;
@@ -579,8 +864,28 @@ export class JobQueue {
     if (!job) return null;
     Object.assign(job, { status: result.exitCode === 0 ? 'done' : 'failed', finished: this.now(), exitCode: result.exitCode,
       files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null, vendor: vendorInfo(result.vendor) });
+    this.learnDuration(job, job.durationMs);
     this.save();
     return job;
+  }
+
+  /** A run the client did on this PC has ended (status `local`): its exit code and time, learned like a farm run. */
+  finishLocal(id, { exitCode, durationMs } = {}) {
+    const job = this.jobs.get(id);
+    if (!job || job.status !== 'local') return null;
+    Object.assign(job, { exitCode, finished: this.now(), durationMs: Number.isFinite(durationMs) ? durationMs : null });
+    this.learnDuration(job, job.durationMs);
+    this.save();
+    return job;
+  }
+
+  /**
+   * Why a client may not cancel `job`, or null. A gate job (lane gate / farm-gate) is cancelled only by a client of
+   * its own lane: another lane's client, or one that does not say its lane (older clients), is refused.
+   */
+  cancelRefusal(job, lane) {
+    if (!job || !isGateJob(job)) return null;
+    return lane && String(lane) === String(job.lane) ? null : `job ${job.id} is a ${job.lane} gate; only its own lane may cancel it`;
   }
 
   /**
@@ -607,9 +912,19 @@ export class JobQueue {
     this.runners.set(runner.machine, { ...runner, lastSeen: this.now() });
   }
 
+  /**
+   * A runner as /health and /runners show it: what it reported (without its bulky claim state), the jobs it holds now
+   * (`running`), `idleSince` (null while it runs something) and why admission started nothing (`waiting`).
+   */
+  runnerView(runner) {
+    const { state: _state, capacity: _capacity, running: _running, receivedAt: _received, waitMs: _wait, ...rest } = runner;
+    const running = [...this.jobs.values()].filter(job => job.status === 'claimed' && job.claimedBy === runner.machine).map(job => job.id);
+    return { ...rest, running, idle: running.length === 0, idleSince: running.length ? null : runner.idleSince ?? null };
+  }
+
   /** Runners that asked for work, or heartbeat a job (`busy`: its id), in the last 30 s. */
   liveRunners() {
-    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < RUNNER_LIVE_MS);
+    return [...this.runners.values()].filter(runner => this.now() - runner.lastSeen < RUNNER_LIVE_MS).map(runner => this.runnerView(runner));
   }
 
   /** Runners not heard from for `ms` (default 2 min): stopped, crashed, rebooted or cut off. Forgotten after a week. */
@@ -638,7 +953,11 @@ export class JobQueue {
       this.stallCount = (this.stallCount ?? 0) + 1;
     }
     for (const job of this.jobs.values()) {
-      if (['pending', 'claimed'].includes(job.status) && this.now() - (job.clientSeen ?? this.now()) > CLIENT_STALE_MS) {
+      const silentFor = this.now() - (job.clientSeen ?? this.now());
+      // A queued gate keeps its place while its client is silent (a stalled PC, a lane that restarts its client), up to
+      // GATE_PENDING_MAX_MS; once claimed it is treated like any job.
+      const keptGate = job.status === 'pending' && isGateJob(job) && silentFor <= GATE_PENDING_MAX_MS;
+      if (['pending', 'claimed'].includes(job.status) && silentFor > CLIENT_STALE_MS && !keptGate) {
         this.cancel(job.id, { running: true, reason: `its client stopped polling (${Math.round(CLIENT_STALE_MS / 1000)} s)` });
         changed = true;
         continue;

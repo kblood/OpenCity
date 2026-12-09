@@ -19,12 +19,43 @@
 //                 under that much free RAM, or whose GPU fills past that share of VRAM, is stopped (core.memoryGuardReason).
 //   cpuPercent    Windows: CPU cap for the runner and its jobs, percent of all cores (default 50; 100 = no cap, 0 = no
 //                 cap and normal priority). OPENCITY_CPU_PERCENT overrides it. See governor.mjs.
+//   slots         { gpu, cpu }: how many jobs the runner runs at once (default { gpu: 1, cpu: 0 }, one at a time). A cpu
+//                 job may also take a free gpu slot; exclusive jobs run alone. See docs/GPU_FARM.md "stage 2".
+//   admission     overrides for scripts/lib/admission.mjs on this runner: { reserve: { vramMb, commitMb }, staggerMs, ... }.
+//   home          the runner's state folder (PAUSE, STOP, status.json, runner.pid, job-tmp; default ~/.opencity/gpu-farm).
+//   autoUpdate    false: never exit 75 for a code change on origin/master (a private test runner on a lane branch).
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, posix, resolve } from 'node:path';
 import { DEFAULT_PORT } from './core.mjs';
 
 export const farmHome = () => join(homedir(), '.opencity');
+/** The runner's state folder: `home` in its config, else ~/.opencity/gpu-farm. */
+export const runnerHome = config => resolve(config?.home || join(farmHome(), 'gpu-farm'));
+
+/**
+ * Every repo file the given entry modules load through relative imports (static `import`/`export ... from` and
+ * `import('...')` with a literal path), as repo-relative POSIX paths, entries included. The runner exits for an update
+ * when any of them changed on origin/master: scripts/lib/** modules too, not only scripts/gpu-farm/**.
+ */
+export function moduleClosure(root, entries, read = file => readFileSync(file, 'utf8')) {
+  const seen = new Set();
+  const missing = new Set();
+  const visit = rel => {
+    if (seen.has(rel) || missing.has(rel)) return;
+    let text = '';
+    try { text = read(join(root, ...rel.split('/'))); } catch { missing.add(rel); return; } // e.g. a path in a comment
+    seen.add(rel);
+    const specs = [...text.matchAll(/(?:^|[;\s])(?:import|export)\s[^;'"`]*?from\s*['"](\.{1,2}\/[^'"]+)['"]|(?:^|[;\s])import\s*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)]
+      .map(match => match[1] ?? match[2] ?? match[3]);
+    for (const spec of specs) {
+      const next = posix.normalize(posix.join(posix.dirname(rel), spec));
+      if (!next.startsWith('..')) visit(next);
+    }
+  };
+  for (const entry of entries) visit(entry.replace(/\\/g, '/'));
+  return [...seen].sort();
+}
 
 // Ends the process with `code` without calling process.exit() now. On Windows, process.exit() shortly after a fetch()
 // can abort Node inside libuv (`Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)`, src\win\async.c) and exit 127
