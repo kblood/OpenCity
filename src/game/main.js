@@ -224,6 +224,9 @@ async function start() {
   let fpsFrames = 0;
   let fps = 0;
   let renders = 0;
+  // Debug: what made the last frame render (getState().wake), so a smoke that finds an idle page still drawing can say why.
+  let wakeReasons = [];
+  const debugWake = params.get('debug') === '1';
   let steps = 0;
   let onFrame = frame;
   let unprofiledFrame;
@@ -553,6 +556,13 @@ async function start() {
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged || waterChanged;
     if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
         animalsChanged || movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
+      if (debugWake) {
+        wakeReasons = Object.entries({ forceRender, dirty, maintenance, lifeChanged, economyChanged, businessChanged, combatChanged,
+          activityChanged, animalsChanged, movedOnFoot, movedInVehicle, active, orbitSettling: orbit.settling, simulate,
+          lifeVisual: life.visualActivity, pedestriansVisual: combat.pedestrians.visualActivity, weatherAnimating: timeWeather.animating,
+          playerIdle: !legacyRender && animatePlayerIdle(), vehicleOrbit: vehicleOrbit.animating, propsVisual: props.visualActivity,
+          animalsVisual: animals?.visualActivity, transit: transit?.active, legacyRender }).filter(([, on]) => on).map(([name]) => name);
+      }
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     recordingTime = undefined;
@@ -1120,6 +1130,7 @@ async function start() {
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
               sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },
             pointerLocked: document.pointerLockElement === renderer.domElement,
+            wake: wakeReasons,
           };
         },
       };

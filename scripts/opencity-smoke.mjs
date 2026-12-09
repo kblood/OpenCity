@@ -53,7 +53,8 @@ const staticBodies = persistent + postBodies + layout.chunks.filter(tile => tile
 // business doorway (business/index.js; the businesses run on the B10 lot slots).
 const siteDoors = (city.buildingSites ?? []).reduce((n, site) => n + (site.doors?.length ?? 0), 0);
 const shutters = (city.businessLots?.slots ?? []).filter(slot => slot.entrances?.[0]).length;
-const fixedBodies = staticBodies + activityCourses(city).jumps.length + siteDoors + shutters;
+// The real world mounts no activities (main.js: legacy only), so it has no stunt-ramp bodies.
+const fixedBodies = staticBodies + (city.real ? 0 : activityCourses(city).jumps.length) + siteDoors + shutters;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 // The start's heading (legacy faces -z, real +z): walking checks measure metres along it, not along a world axis.
 const spawnYaw = city.spawns.player.yaw ?? 0;
@@ -112,7 +113,7 @@ async function captureTier(tier, first) {
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);
-  assert.equal(sample.frames - baseline.frames, 0, 'idle rendering must stop in the static fixture');
+  assert.equal(sample.frames - baseline.frames, 0, `idle rendering must stop in the static fixture (last frame woken by ${sample.wake?.join(', ')})`);
   if (tier === 'HIGH' || tier === 'MEDIUM') assert.ok(sample.shadowDraw?.calls > 0, 'include the shadow-map refresh in the report');
   else assert.equal(sample.shadowDraw, null);
   report.tiers[tier] = {
