@@ -15,7 +15,7 @@ import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { homedir, hostname } from 'node:os';
 import { createHash } from 'node:crypto';
-import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -63,6 +63,20 @@ async function readJson(req, limit = 1 << 20) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
+/**
+ * Owner holds: ~/.opencity/gpu-farm/broker/hold.json is {"<machine>": {"by": "...", "until": "<ISO>"|null}}.
+ * A held machine gets no new job from this broker (its running job finishes). Read on every claim, so editing the
+ * file takes effect without a restart. A hold whose until has passed is ignored.
+ */
+export function heldMachine(machine, file = join(homedir(), '.opencity', 'gpu-farm', 'broker', 'hold.json'), now = Date.now()) {
+  let holds;
+  try { holds = JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+  const hold = holds?.[machine];
+  if (!hold) return null;
+  if (hold.until && Date.parse(hold.until) <= now) return null;
+  return { by: hold.by ?? 'owner', until: hold.until ?? null };
+}
+
 async function handle(req, res) {
   const url = new URL(req.url, 'http://broker');
   const address = req.socket.remoteAddress;
@@ -90,6 +104,11 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/claim') {
     const runner = queue.normalizeRunner(await readJson(req));
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
+    const hold = heldMachine(runner.machine);
+    if (hold) {
+      await delay(Math.min(Number(runner.waitMs ?? 15_000), 25_000));
+      return send(res, 200, { job: null, held: hold, admission: 2 });
+    }
     const until = Date.now() + Math.min(Number(runner.waitMs ?? 15_000), 25_000);
     for (;;) {
       reap();

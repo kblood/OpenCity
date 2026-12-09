@@ -11,13 +11,12 @@ import * as AG from '../../vendor/extensions/anim-graph/index.js';
 import { prepareRig } from '../../vendor/extensions/avatar/rigdata.js';
 import { CLIPS, makeContext } from '../../vendor/extensions/avatar/clips.js';
 import { createVehicleAnchors } from '../../vendor/extensions/vehicle/anchors.js';
-import aster from '../../vendor/vehicles/aster_sedan.anchors.json' with { type: 'json' };
 import vireo from '../../vendor/vehicles/vireo_coupe.anchors.json' with { type: 'json' };
 import mote from '../../vendor/vehicles/mote_hatch.anchors.json' with { type: 'json' };
 import halden from '../../vendor/vehicles/halden_suv.anchors.json' with { type: 'json' };
 import tolvan from '../../vendor/vehicles/tolvan_box.anchors.json' with { type: 'json' };
 
-const DOCUMENTS = { aster_sedan: aster, vireo_coupe: vireo, mote_hatch: mote, halden_suv: halden, tolvan_box: tolvan };
+const DOCUMENTS = { vireo_coupe: vireo, mote_hatch: mote, halden_suv: halden, tolvan_box: tolvan };
 const anchorCache = new Map();
 
 /** Interaction anchors of a vehicle model (null for a model without an anchors sidecar). */

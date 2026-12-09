@@ -1,7 +1,7 @@
 // A7g: reproduce and attribute the long frame intervals seen in the B7 uncapped bench.
 //   OPENCITY_SMOKE_GPU=1 node scripts/a7g-hitch.mjs --build=test-results/a7g/dist-control --out=test-results/a7g/x \
 //     --scenario=b7|long --tiers=HIGH,MEDIUM [--runs=1] [--trace-gl] [--cpu-profile] [--weather=rain] [--hour=22]
-// b7: the B7 bench fixture exactly (fresh page per heat level, stage an Aster at [-2.8, .025, -107], sit, set heat,
+// b7: the B7 bench fixture exactly (fresh page per heat level, stage an Mote at [-2.8, .025, -107], sit, set heat,
 //     hold W for 8 s). long: a fresh page, night and rain by default, and a real-key drive round the ring highway
 //     past every district (held W, A/D steering from the lane line), 75 s by default.
 // Every interval over 50 ms is written out with the frames around it, so a stall can be told from a cadence wait.
@@ -62,8 +62,8 @@ async function sit(id) {
   await wait(id => { const p = window.__opencityTest.player(); return p.car === id && (!p.transfer || p.transfer.kind === 'seated'); }, 14000, id);
 }
 async function stage(position, yaw = 0) {
-  await fixture('run', 'vehicle', { modelId: 'aster_sedan' });
-  const car = await fixture('spawnCar', position, { yaw, paint: '#2d4664', modelId: 'aster_sedan' });
+  await fixture('run', 'vehicle', { modelId: 'mote_hatch' });
+  const car = await fixture('spawnCar', position, { yaw, paint: '#2d4664', modelId: 'mote_hatch' });
   await sit(car);
   return car;
 }

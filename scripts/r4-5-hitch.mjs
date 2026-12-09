@@ -248,7 +248,7 @@ try {
         // As the player: a car set down at the start of the drive, F to get in, then the drive with real keys.
         const [p0, p1] = [points[0], points[3]];
         const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-        car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'aster_sedan', paint: '#2d4664' }), p0.x, p0.z, yaw);
+        car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'mote_hatch', paint: '#2d4664' }), p0.x, p0.z, yaw);
         await delay(600);
         await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
         await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15_000, polling: 50 });
