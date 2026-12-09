@@ -44,9 +44,14 @@ The smoke counts the game's frames for 2 s before the talk and 2 s during it. Th
 
 When nobody is talking, the social job idles at 0 Hz.
 
+## Gate
+
+`npm run gate` (farm job `jmxfsgpwu076e`, RTX 3080 Ti) passed 16 of 16 in both worlds: boot, walk, drive, shop buy, bus, wanted and chase, swim, no page errors.
+
 ## Unit tests
 
 - **GameSystems.** `webxr-demo/tests/social-dialogue.test.js`: 10 tests, the dialogue rules.
+- **Full suite.** OpenCity `node --test --test-concurrency=3`: 631 of 631 pass.
 - **OpenCity.** `tests/social-talk.test.js` (7 tests: the talk flow, effects, refusal, walking off, the D-pad, the controls, the tiers, voice-pack coverage) and `tests/voice-pack.test.js`.
 
 See `docs/V1_TALK_NOTES.md` for the design and the voice pack.
