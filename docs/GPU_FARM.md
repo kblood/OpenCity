@@ -448,6 +448,7 @@ phase, so there is no concurrent number:
   and the machine's commit rose from 75 GB to 91 GB in about 25 s (the job tree: 28 GB and growing, 10.1 GB VRAM,
   1.5 GB spilled). The trial's own watchdog stopped it at 81 % commit. That is the C16 pattern: a second game load in
   one Chrome.
+  Fixed on 2026-12-09: every boot now gets a fresh page (see "A smoke that loads the game more than once" below).
 - **Verdict for the 3080 Ti: DOES-NOT-FIT for game loads.** One game load fills the 12 GB card, so k = 1. On this PC
   the only safe parallelism is one gpu job plus cpu work beside it (builds, `node --test`, farm probes). Concurrent
   game loads belong on the 5090 (32 GB). The 5090 trial is still to run.
@@ -639,6 +640,21 @@ loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `o
 - **Fixed on 2026-12-09** (24 scripts): a7f-closeups, b1, b2, b3b, b4, b5, b7, b8, b9-buildings, c7, c8, c9, c13, c14,
   c16-wardrobe, effective-position, m1c-ab, opencity-smoke (with vehicle-model-smoke), r7-7a-player, t1, v2, vehicle-crash
   and w1-weapon-captures.
+- **Measured on 2026-12-09** on the 3080 Ti PC, `gpu-run --local`, one job at a time. The job steps were c14
+  `--player --tiers=medium,low`, c13 `--shots --tiers=medium,low --weathers=clear,rain` and b8
+  `--tiers=medium,low --kinds=lamp,hydrant`, before (origin/master 051c7bdd) and after the fix. Chrome commit is the
+  automation Chrome's private bytes, sampled every 2 s:
+
+  | Step | Before: Chrome peak | After: Chrome peak | Before / after |
+  | --- | --- | --- | --- |
+  | c14 (2 loads) | 36.8 GB, LOW piled on MEDIUM's 19 GB | 24.3 GB; fell to 2.7 GB when MEDIUM's page closed | passed / passed |
+  | c13 (4 loads) | 41.2 GB at the third load, then the job guard stopped it (one process at 32 GB private) | 21.2 GB | stopped / passed |
+  | b8 (2 loads) | 37.1 GB | 19.2 GB | passed / passed |
+
+  The job-hygiene peaks record (`test-results/gpu-farm/<job>.json`, the whole job tree) showed the same. The before job
+  (c14 + c13, stopped by the guard) peaked at 40.8 GB commit and 10.4 GB VRAM, and the before job for b8 alone at
+  37.3 GB. The after job ran all three steps to exit 0 with a 24.4 GB peak and 10.3 GB VRAM. Machine commit peaked at
+  84.7 / 89.6 / 84.9 GB before, against 74.2 / 69.1 / 67.3 GB after.
 
 ## Pieces
 
