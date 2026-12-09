@@ -21,6 +21,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
@@ -366,7 +367,7 @@ try {
   page.setDefaultTimeout(30_000);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  const url = new URL('?test=1&debug=1&seed=1704&quality=high', server.resolvedUrls.local[0]);
+  const url = new URL('?test=1&debug=1&seed=1704&quality=high&world=' + WORLD, server.resolvedUrls.local[0]);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href);
   await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100 });

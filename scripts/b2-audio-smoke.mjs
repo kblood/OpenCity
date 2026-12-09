@@ -6,6 +6,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const release = await acquireBuildLock(process.cwd());
 const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio';
@@ -108,7 +109,7 @@ try {
   await graphSession.send('WebAudio.enable');
   page.on('pageerror', error => report.errors.push(error.message));
   const open = async (query = '', checkSettings = false) => {
-    await page.goto(new URL('?test=1&debug=1&seed=1704' + query, server.resolvedUrls.local[0]).href);
+    await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + query, server.resolvedUrls.local[0]).href);
     await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     assert.equal((await read()).unlocked, false);
     if (checkSettings) {

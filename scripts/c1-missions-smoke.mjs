@@ -8,6 +8,7 @@ import './lib/polling-floor.mjs';
 import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -37,7 +38,7 @@ try {
   };
   let page = await freshPage(browser, null, watch);
   let loads = 0;
-  const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM', server.resolvedUrls.local[0]);
+  const url = new URL('?test=1&debug=1&seed=1704&quality=MEDIUM&world=' + WORLD, server.resolvedUrls.local[0]);
   const locked = () => page.waitForFunction(() => Boolean(document.pointerLockElement));
   async function boot({ emptyStreets = false } = {}) {
     const start = new URL(url);

@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { Quaternion, Vector3 } from 'three';
 import { RESPONSE_FUSE } from '../src/game/emergency/config.js';
+import { WORLD } from './lib/world.mjs';
 
 import { capTiers } from './lib/tier-cap.mjs';
 
 export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000, fresh }) {
   const tiers = capTiers(['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']); // a capped machine starts at its own top tier
-  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&test=1`, base).href, { waitUntil: 'load' });
+  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&test=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(() => window.__opencityTest.moneyFixture.grantWeapon('tern'));
   const combat = report.combat = { tiers: {} };
@@ -37,8 +38,8 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   // Use the open plaza and hold one student still while the aim camera settles. A regular would walk up and fight a
   // player who aims at them, and the archetype of a staged person depends on how often that slot was recycled.
   const stagedIds = await page.evaluate(() => {
-    window.__opencity.player.teleport({ position: [22, .16, 16.8], yaw: 0 });
-    return [window.__opencityTest.moneyFixture.person([22, .16, 20.8], 1)];
+    window.__opencity.player.teleport({ position: window.__opencityTest.yard([22, .16, 16.8]), yaw: 0 });   // R7-8b: fixture-yard offsets
+    return [window.__opencityTest.moneyFixture.person(window.__opencityTest.yard([22, .16, 20.8]), 1)];
   });
   const [targetId] = stagedIds;
   await waitFor(id => window.__opencity.player.getPose().grounded && window.__opencityTest.person(id)?.visible, targetId);
@@ -192,7 +193,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
   if (fresh) page = await fresh(); // a new tab for the second load
-  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1`, base).href, { waitUntil: 'load' });
+  await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(({ seed, id }) => {
     const key = `opencity:quicksave:${seed}`;

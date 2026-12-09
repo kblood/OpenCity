@@ -112,11 +112,16 @@ export const registrableSlots = sites => sites.flatMap(site => (site.businesses 
  * is deterministic, so is the answer). Returns `{ resolved: { requestId: slotId }, unresolved: [{ id, why }] }`.
  */
 export function resolveBusinessRequests(sites, requests = BUSINESS_REQUESTS) {
-  const slots = registrableSlots(sites), taken = new Set(), resolved = {}, unresolved = [];
+  const slots = registrableSlots(sites), taken = new Set(), resolved = {}, unresolved = [], fuelCourts = new Set();
   for (const request of requests) {
-    const slot = slots.find(s => s.type === request.type && !taken.has(s.id));
+    // R7-8b: a request for anything but fuel prefers a slot outside the building of a fuel request already answered. Nearly every real convenience
+    // store is a fuel court's shop, so "the corner store" used to be gas-1's own store: one building answering both, which a stick-up and a pump
+    // fire test then fought over. It still falls back to the shared building when no other slot of the type exists.
+    const free = slots.filter(s => s.type === request.type && !taken.has(s.id));
+    const slot = request.type === 'fuel' ? free[0] : free.find(s => !fuelCourts.has(s.building)) ?? free[0];
     if (!slot) { unresolved.push({ id: request.id, why: `no ${request.type} slot` }); continue; }
     taken.add(slot.id);
+    if (slot.type === 'fuel') fuelCourts.add(slot.building);
     resolved[request.id] = slot.id;
   }
   return { resolved, unresolved };

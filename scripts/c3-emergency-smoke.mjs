@@ -10,6 +10,7 @@ import { freshPage } from './lib/fresh-page.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/c3-emergency');
@@ -62,7 +63,7 @@ try {
   };
   const picture = name => page.screenshot({ path: resolve(out, name + '.png') });
   async function boot(tier, ambient = true) {
-    const url = new URL('?test=1&debug=1', server.resolvedUrls.local[0]);
+    const url = new URL('?test=1&debug=1&world=' + WORLD, server.resolvedUrls.local[0]);
     if (tier !== 'MEDIUM') url.searchParams.set('quality', tier.toLowerCase());
     if (tier !== 'MEDIUM' || !ambient) url.searchParams.set('activationWarmup', 'off');
     if (!ambient) url.searchParams.set('ambient', 'off');

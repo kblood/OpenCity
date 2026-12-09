@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
+import { WORLD } from './lib/world.mjs';
 
 export async function smokeScenarios({ page, waitFor, report, base, startupTimeout = 36_000, fresh }) {
   const setup = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
@@ -19,7 +20,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   let loads = 0;
   const open = async tier => {
     if (fresh && loads++) page = await fresh(); // one document per tab
-    await page.goto(new URL(`?test=1&debug=1&quality=${tier}`, base).href, { waitUntil: 'load' });
+    await page.goto(new URL(`?test=1&debug=1&quality=${tier}&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });
   };

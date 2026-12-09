@@ -11,8 +11,9 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
-const options = parseArgs({ options: { 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
+const options = parseArgs({ options: { world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
   only: { type: 'string' }, port: { type: 'string', default: '5571' } } }).values;
 const root = process.cwd();
 const out = resolve(root, 'test-results/v2');
@@ -48,7 +49,7 @@ const since = async t => (await social()).log.filter(entry => entry.t >= t);
 const time = () => ev(() => window.__opencityTest.social.stats().time);
 
 async function load(tier, extra = '') {
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}${extra}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}${extra}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: 60000 });
   await page.mouse.move(640, 400);
   await page.click('#capture');

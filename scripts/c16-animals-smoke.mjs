@@ -21,6 +21,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { freshPage } from './smoke-page.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -118,7 +119,7 @@ async function boot(quality, query = '') {
   page = await freshPage(browser, page);
   page.on('pageerror', error => report.errors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
-  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=legacy${query}`, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
   PLAZA = await page.evaluate(() => window.__opencityTest.anchor('fixture-yard').position);

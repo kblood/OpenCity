@@ -35,7 +35,14 @@ get('status').textContent = [summary.passed ? 'PASS' : 'FAIL', summary.tier, 'se
 const ctx = get('map').getContext('2d');
 const scale = 720 / (edge * 2);
 const coord = value => (value + edge) * scale;
+// R7-8b: the real world is not a grid. Water holes, block slabs and street rectangles are given as [x0, z0, x1, z1]; the legacy city gives its grid lines.
+const rect = ([x0, z0, x1, z1]) => ctx.fillRect(coord(x0), coord(z0), (x1 - x0) * scale, (z1 - z0) * scale);
+ctx.fillStyle = '#1f3a4a';
+for (const r of data.water ?? []) rect(r);
+ctx.fillStyle = '#3a4651';
+for (const r of data.slabs ?? []) rect(r);
 ctx.fillStyle = '#303d49';
+for (const r of data.streets ?? []) rect(r);
 for (const road of roads) {
   const start = coord(roads[0] - width / 2), extent = (roads.at(-1) - roads[0] + width) * scale;
   ctx.fillRect(coord(road - width / 2), start, width * scale, extent);

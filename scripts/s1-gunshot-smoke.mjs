@@ -17,6 +17,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const arg = (name, fallback) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const out = arg('out', 'test-results/s1-smoke');
@@ -189,7 +190,7 @@ try {
     if (message.type() === 'error' || /audio|gunshot|decode/i.test(message.text())) report.console.push(`${message.type()}: ${message.text()}`);
   });
   page.on('requestfailed', request => { if (request.url().includes('gunshot')) report.errors.push('request failed ' + request.url()); });
-  await page.goto(new URL('?test=1&debug=1&seed=1704&ambient=off', server.resolvedUrls.local[0]).href);
+  await page.goto(new URL('?test=1&debug=1&seed=1704&ambient=off&world=' + WORLD, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.audioStats().gunshots?.ready);

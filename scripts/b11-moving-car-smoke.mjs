@@ -19,6 +19,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { freshPage } from './smoke-page.mjs';
 import { THRESHOLDS } from '../src/game/vehicles/moving-transfer.js';
+import { WORLD } from './lib/world.mjs';
 
 const root = process.cwd();
 const AMBIENT = process.argv.includes('--ambient');
@@ -84,13 +85,13 @@ async function composeStrip(name, frames) {
 async function start(tier) {
   // parking=off: the carjack fixture spawns its NPC car on a kerb lane, and a street-parked car that fills a slot ahead
   // of it after the teleport stops it dead (farm run 5); street parking has its own smoke
-  const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704', parking: 'off' });
+  const params = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', parking: 'off' });
   if (!AMBIENT) params.set('ambient', 'off');
   if (tier) params.set('quality', tier);
   page = await freshPage(browser, page);
   page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
   page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
-  await page.goto(new URL('?' + params, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL('?&world=' + WORLD + params, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest, { timeout: 60_000 });
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
