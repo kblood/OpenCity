@@ -114,8 +114,6 @@ runners were offline): 18 / 18 PASS in both worlds. Memory part, MEDIUM: legacy 
 - Unit tests after merging origin/master (with R4-1c's far-field test update): 649 / 649 pass
   (`node --test --test-concurrency=3`).
 - Real-world MINIMAL boot times out at 240 s, before and after this lane; seen in AST-0 too, under investigation.
-- M1-E (now on master) makes materials with their own onBeforeCompile / customProgramCacheKey unpooled, so the
-  vehicle pool count drops again with it; the 233 → 20 MB pool figure was measured before M1-E.
 - The real-world anchor `plaza-market` draws no full NPC rigs on any tier (before and after), so NPC variety is checked
   in the legacy world.
 - Follow-ups (not in this lane): real-city data as typed arrays or dropped after build (~280 MB); Jolt world sizing
