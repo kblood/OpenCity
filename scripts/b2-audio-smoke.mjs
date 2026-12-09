@@ -119,8 +119,16 @@ try {
   await graphSession.send('WebAudio.enable');
   page.on('pageerror', error => report.errors.push(error.message));
   const open = async (query = '', checkSettings = false) => {
+    const loading = Date.now();
     await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + query, server.resolvedUrls.local[0]).href);
-    await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
+    // Building the city is the page load, not an in-game wait: the real world's generation is CPU-bound and on a capped farm job it
+    // can take longer than the 25 s the in-game waits get, so the load gets the same budget the other smokes give it (and is reported).
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled, { timeout: 120_000 })
+      .catch(async error => {
+        const state = await page.evaluate(() => ({ frames: window.__opencity?.getFrameCount?.(), capture: document.querySelector('#capture')?.textContent?.trim() }));
+        throw new Error(`${error.message}: page never became playable ${JSON.stringify(state)}`, { cause: error });
+      });
+    (report.loadSeconds ??= []).push(Number(((Date.now() - loading) / 1000).toFixed(2)));
     assert.equal((await read()).unlocked, false);
     await page.click('#capture');
     await wait(() => Boolean(document.pointerLockElement)).catch(error => { throw new Error(`${error.message}: no pointer lock`, { cause: error }); });
