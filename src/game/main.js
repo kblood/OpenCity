@@ -674,8 +674,10 @@ async function start() {
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
-      if (transit?.job(code)) { dirty = true; wake(); return; }
+      // A shop counter in reach (its J prompt is the one on screen) before a bus shift from a stop up to 22 m away: the real world's
+      // Wren Flat garage desk stands by a bus stop, and J there started a shift instead of opening the garage.
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (transit?.job(code)) { dirty = true; wake(); return; }
       if (buildings?.action(code)) { dirty = true; wake(); return; }
       if (social?.action(code)) { dirty = true; wake(); return; }
       if (animals?.action(code)) { dirty = true; wake(); return; }

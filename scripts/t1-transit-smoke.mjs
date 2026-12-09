@@ -129,10 +129,15 @@ async function bus(tier) {
   await check(`${tier}: the bus leaves the stop and the player moves with it`, async () => {
     const a = (await state()).position;
     await wait(() => !/get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 60_000 });
-    await sleep(5000);
+    // SMOKE-FIX: the ride is sampled until the bus has carried the player 4 m (or 30 s, a red light and the queue in front of it), not
+    // once after a fixed 5 s: a summoned bus can pull out behind another bus held at the junction's red light (legacy low, b1-en: both
+    // buses and the cross traffic at 0 km/h), and the fixed sample then read 0 m though the ride went on at the green.
+    const started = Date.now();
+    await wait(([x, z]) => { const p = window.__opencity.player.getPose?.().position; return p && Math.hypot(p[0] - x, p[2] - z) > 4; },
+      { timeout: 30_000 }, [a[0], a[2]]).catch(() => {});
     const b = (await state()).position;
     const moved = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    assert.ok(moved > 4, `moved ${moved.toFixed(1)} m`);
+    assert.ok(moved > 4, `moved ${moved.toFixed(1)} m in ${((Date.now() - started) / 1000).toFixed(1)} s after the doors closed`);
     return { moved, hud: await hud() };
   });
   await shot(`${tier}-4-riding`);
