@@ -146,6 +146,9 @@ try {
     await page.evaluate(({ position, yaw }) => window.__opencity.player.teleport({ position, yaw }), { position: position(start), yaw });
     await delay(350);
     await page.keyboard.press('j');
+    await delay(400);
+    console.log(kind, 'after J:', JSON.stringify(await page.evaluate(() => ({ hud: document.querySelector('.activity-hud')?.textContent,
+      player: window.__opencityTest.player().position, frames: window.__opencity.getFrameCount() }))));
     await page.waitForFunction(id => Boolean(window.__opencityTest.car(id)), {}, id);
     await invoke('approachSeat', id, 'driver');
     await delay(300);
@@ -204,6 +207,9 @@ try {
       const state = window.__opencityTest.car(id);
       return Math.hypot(...state.linear) <= .5 && Math.hypot(...state.angular) <= .6;
     }, {}, car);
+    // B1: the carjack is an animated transfer and F is ignored until it ends (vehicles.toggle returns while carjack.state or
+    // carEntry.transferring is set); the player counts as in the car from its start, so wait for the seat as scenario-smoke does.
+    await page.waitForFunction(() => { const pose = window.__opencityTest.player(); return Boolean(pose.car) && (!pose.transfer || pose.transfer.kind === 'seated'); });
     await page.keyboard.press('f');
     await page.waitForFunction(() => window.__c3Retaliated);
     report.checks.push({ carjack: 'driver retaliated after zero-damage ejection' });
