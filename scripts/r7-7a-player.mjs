@@ -307,7 +307,7 @@ try {
           if (car.speed < 0.3) {
             const was = stationary.get(key);
             if (!was || Math.hypot(was.x - car.x, was.z - car.z) > 1) stationary.set(key, { x: car.x, z: car.z, since: t });
-            else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since) });
+            else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since), role: car.role, held: car.held, waited: car.waited, gate: car.gate, stationary: car.stationary, toEnd: car.toEnd, at: [car.x, car.z], blockers: car.blockers });
           } else stationary.delete(key);
         }
         for (const car of probe) prevProbe.set(car.id, { edge: car.edge, speed: car.speed, toEnd: car.toEnd, physics: car.physics });
