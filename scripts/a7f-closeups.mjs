@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mode = process.argv[2];
@@ -20,10 +21,11 @@ try {
   server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: 5632, strictPort: true } });
   browser = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true,
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 }, args: ['--enable-gpu', '--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=d3d11'] });
-  const page = await browser.newPage();
+  let page;
   const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
   for (const tier of ['high', 'medium']) {
+    // a page of its own per tier (docs/GPU_FARM.md, the C16 pattern)
+    page = await freshPage(browser, page, { setup: tab => tab.on('pageerror', error => errors.push(error.message)) });
     const url = new URL(server.resolvedUrls.local[0]);
     url.search = new URLSearchParams({ test: '1', debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', quality: tier, ambient: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });

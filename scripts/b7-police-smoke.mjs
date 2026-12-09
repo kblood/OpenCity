@@ -8,6 +8,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = process.cwd();
@@ -82,7 +83,14 @@ async function stage(position, yaw = 0, paint = '#2d4664', modelId = 'aster_seda
   await sit(car);
   return car;
 }
+const watchFor = tier => tab => {
+  tab.on('pageerror', error => report.errors.push({ tier, message: error.message }));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push({ tier, message: message.text() }); });
+};
+
+// Every start gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function start(tier, { ambient = true, hour = 21 } = {}) {
+  page = await freshPage(browser, page, { setup: watchFor(tier) });
   const query = new URLSearchParams({ test: '1', debug: '1', physics: 'jolt', quality: tier, seed: '1704', hour: '15',
     daySeconds: '1e10', ambient: ambient ? 'on' : 'off', ...(bench ? { perf: '1' } : {}) });
   await page.goto(new URL('?' + query, server.resolvedUrls.local[0]).href);
@@ -326,9 +334,7 @@ for (const tier of tiers) {
       args: chromeArgs({ uncapped: bench, extra: ['--use-angle=d3d11'] }),
       defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
     const results = report.tiers[tier] = {};
-    page = await browser.newPage();
-    page.on('pageerror', error => report.errors.push({ tier, message: error.message }));
-    page.on('console', message => { if (message.type() === 'error') report.errors.push({ tier, message: message.text() }); });
+    page = undefined; // start() opens one in this tier's browser
     let activeAmbient;
     const runs = bench ? [0, 4, 5].map(stars => [stars, () => benchmark(stars)]) : casesInOrder.map(name => [name, cases[name]]);
     for (const [name, run] of runs) {

@@ -11,11 +11,17 @@
 //
 // The new page opens in the old page's browser context (the default one the first time), so cookies, localStorage
 // and the HTTP cache carry over, as they did with one tab: smokes that reload to test a save still work. Pass
-// `{ context: await browser.createBrowserContext() }` for a fully separate profile instead.
+// `{ context: await browser.createBrowserContext() }` for a fully separate profile instead. Pass `{ setup }` to put the
+// script's listeners (pageerror, console, ...) and defaults on every new page, since they do not carry over.
+//
+// A second `page.goto` or `page.reload` on a page that already holds a game load is flagged by the static check in
+// scripts/lib/load-sites.mjs (tests/load-sites.test.js), the C16 pattern of docs/GPU_FARM.md.
 
 /** Close `old` (if any) and return a new page in its browser context, or in `options.context`. */
-export async function freshPage(browser, old, { context } = {}) {
-  const target = context ?? old?.browserContext() ?? browser.defaultBrowserContext();
+export async function freshPage(browser, old, { context, setup } = {}) {
+  const target = context ?? (old && !old.isClosed() ? old.browserContext() : null) ?? browser.defaultBrowserContext();
   if (old && !old.isClosed()) await old.close().catch(() => {});
-  return target.newPage();
+  const page = await target.newPage();
+  if (setup) await setup(page);
+  return page;
 }

@@ -4,7 +4,7 @@ import { WORLD } from './lib/world.mjs';
 
 const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 
-export async function smokeVehicleModels({ page, waitFor, report, base, startupTimeout = 36_000 }) {
+export async function smokeVehicleModels({ page, waitFor, report, base, startupTimeout = 36_000, fresh }) {
   const run = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
   const carState = id => page.evaluate(id => window.__opencityTest.car(id), id);
   const inventory = () => page.evaluate(() => window.__opencityTest.inventory());
@@ -29,7 +29,9 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     return Math.hypot(...car.linear) < 0.35 && Math.hypot(...car.angular) < 0.4;
   }, id);
 
+  let loads = 0;
   const open = async () => {
+    if (fresh && loads++) page = await fresh(); // one game load per page (docs/GPU_FARM.md, the C16 pattern)
     await page.goto(new URL('?test=1&debug=1&quality=minimal&world=' + WORLD, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });

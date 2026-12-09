@@ -19,6 +19,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -51,7 +52,24 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
+// Listeners and the WebAudio session of every new page.
+async function watch(tab) {
+  graph = undefined;
+  nodes.clear();
+  graphSession = await tab.target().createCDPSession();
+  graphSession.on('WebAudio.contextCreated', ({ context }) => { graph = context; });
+  graphSession.on('WebAudio.contextChanged', ({ context }) => { graph = context; });
+  graphSession.on('WebAudio.audioNodeCreated', ({ node }) => nodes.set(node.nodeId, node));
+  graphSession.on('WebAudio.audioNodeWillBeDestroyed', ({ nodeId }) => nodes.delete(nodeId));
+  await graphSession.send('WebAudio.enable');
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+}
+
+// Every boot (each bench run) gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md,
+// the C16 pattern).
 async function boot(query = '', quality = 'medium', setRadioSlider = false) {
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -355,15 +373,6 @@ try {
     args: chromeArgs({ uncapped: bench }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  graphSession = await page.target().createCDPSession();
-  graphSession.on('WebAudio.contextCreated', ({ context }) => { graph = context; });
-  graphSession.on('WebAudio.contextChanged', ({ context }) => { graph = context; });
-  graphSession.on('WebAudio.audioNodeCreated', ({ node }) => nodes.set(node.nodeId, node));
-  graphSession.on('WebAudio.audioNodeWillBeDestroyed', ({ nodeId }) => nodes.delete(nodeId));
-  await graphSession.send('WebAudio.enable');
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
   if (bench) await benchmark(); else await functional();
   report.passed = report.failures.length === 0 && report.errors.length === 0;

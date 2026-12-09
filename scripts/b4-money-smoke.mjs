@@ -7,6 +7,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -22,10 +23,13 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760 },
   });
-  page = await browser.newPage();
-  page.setDefaultTimeout(18000);
-  page.on('pageerror', error => console.error(error));
+  const watch = tab => {
+    tab.setDefaultTimeout(18000);
+    tab.on('pageerror', error => console.error(error));
+  };
+  // Every load gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
   async function load(tier, isolated = false) {
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + '&quality=' + tier + (isolated ? '&ambient=off' : ''), server.resolvedUrls.local[0]).href);
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0);
     await page.click('#capture');

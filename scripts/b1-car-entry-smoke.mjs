@@ -11,6 +11,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = process.cwd();
 const out = resolve(root, 'test-results/b1-car-entry');
@@ -40,7 +41,14 @@ async function press(key, shift = false) {
 }
 const events = type => page.evaluate(type => window.__b1.filter(e => e.type === type), type);
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
+};
+
+// Every start gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function start(tier, { ambient = false } = {}) {
+  page = await freshPage(browser, page, { setup: watch });
   const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704' });
   if (tier) params.set('quality', tier);
   if (!ambient) params.set('ambient', 'off');
@@ -143,9 +151,6 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
   await start('MEDIUM');
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');

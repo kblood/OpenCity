@@ -20,6 +20,7 @@ import puppeteer from 'puppeteer-core';
 import { build, preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import './lib/polling-floor.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { REAL_FRAME, generateRealCity } from '../src/game/city/real-city.js';
 import { lotSlots } from '../src/game/parking/city-slots.js';
 
@@ -104,11 +105,13 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 600_000, defaultViewport: { width, height }, args: chromeArgs() });
   for (const tier of tiers) for (const hour of hours) {
     const context = await browser.createBrowserContext();
-    const page = await context.newPage();
     const run = { tier, hour, drives: [], bus: null, soak: null, park: null, errors: [] };
-    page.on('pageerror', error => { run.errors.push(error.stack ?? error.message); console.log('  [pageerror]', (error.stack ?? error.message).slice(0, 600)); });
-    page.on('console', message => { if (message.type() === 'error') { run.errors.push(message.text()); console.log('  [console.error]', message.text().slice(0, 400)); } });
-    page.on('response', response => { if (response.status() >= 400) run.errors.push(`${response.status()} ${response.url()}`); });
+    const watch = tab => {
+      tab.on('pageerror', error => { run.errors.push(error.stack ?? error.message); console.log('  [pageerror]', (error.stack ?? error.message).slice(0, 600)); });
+      tab.on('console', message => { if (message.type() === 'error') { run.errors.push(message.text()); console.log('  [console.error]', message.text().slice(0, 400)); } });
+      tab.on('response', response => { if (response.status() >= 400) run.errors.push(`${response.status()} ${response.url()}`); });
+    };
+    let page = await freshPage(browser, null, { context, setup: watch });
     const url = new URL(server.resolvedUrls.local[0]);
     url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', quality: tier, hour: String(hour), daySeconds: '1e15', tips: 'off' });
     await page.goto(url.href, { waitUntil: 'load' });
@@ -123,7 +126,9 @@ try {
       console.log(tag, name);
       return file;
     };
-    const fresh = async () => { await page.keyboard.up('KeyW'); await page.reload({ waitUntil: 'load' }); await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 120_000); await page.evaluate(() => window.__opencity.waitForActivation()); await page.click('#capture'); await wait(() => document.pointerLockElement, 10_000); };
+    // A clean world between modes: a new page in the same context, not a reload, which would keep the old load alive in
+    // the tab (docs/GPU_FARM.md, the C16 pattern).
+    const fresh = async () => { await page.keyboard.up('KeyW'); const again = page.url(); page = await freshPage(browser, page, { setup: watch }); await page.goto(again, { waitUntil: 'load' }); await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0 && !document.getElementById('capture').disabled, 120_000); await page.evaluate(() => window.__opencity.waitForActivation()); await page.click('#capture'); await wait(() => document.pointerLockElement, 10_000); };
     const teleport = spot => page.evaluate(s => window.__opencity.player.teleport({ position: s.position, yaw: s.yaw }), spot);
     await teleport(spots[0][1]);
     await delay(2000);

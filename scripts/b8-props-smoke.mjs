@@ -16,6 +16,7 @@ import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -132,7 +133,14 @@ async function driveInto(id, prop, { limitS = 12, stopOnSmash = true } = {}) {
   return { peakKmh: round(peak, 1), contact, last };
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
+
+// Every tier gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function bootTier(tier) {
+  page = await freshPage(browser, page, { setup: watch });
   const url = new URL('?test=1&debug=1&ambient=off&world=' + WORLD, server.resolvedUrls.local[0]);
   url.searchParams.set('quality', tier);
   if (backend) url.searchParams.set('physics', backend);
@@ -374,9 +382,6 @@ try {
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   for (const tier of tiers) {
     shots = { tier, dir: tier, files: [], cases: [] };
     report.tiers.push(shots);

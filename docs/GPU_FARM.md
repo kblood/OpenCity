@@ -623,6 +623,22 @@ watching memory, then go on to the 10.
 from `scripts/smoke-page.mjs` before each `goto`. It closes the old page, which frees that load's memory, and opens a
 new one in the same browser context, so storage and the HTTP cache carry over as before. `w0-world-smoke.mjs` (four
 loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `open()`.
+- **Listeners.** `freshPage(browser, page, { setup })` runs `setup(page)` on the new page. Put the script's
+  `pageerror` / `console` / `response` listeners, `evaluateOnNewDocument` scripts and per-page CDP sessions there, since
+  none of them carry over to a new page. Keys held on the old page are gone too.
+- **A reload counts.** A save test that reloaded the page now opens a new page in the same context and goes to the same
+  URL (`page.url()`). The game keeps its saves and settings in `localStorage`, which the context keeps.
+- **Imported smokes.** `opencity-smoke.mjs` passes a `fresh` callback to the smokes it imports (combat, scenarios,
+  vehicle models), and each of them calls it before its second load.
+- **The check.** `tests/load-sites.test.js` runs `scripts/lib/load-sites.mjs` over every script under `scripts/`. It
+  fails on a `page.goto` or `page.reload` that can run on a page that already holds a game load, and on a new tab per load
+  that never closes the old one. It follows each named function to its callers (a `boot(tier)` called in a tier loop)
+  and into the smokes a script imports. Run it by hand with `node scripts/lib/load-sites.mjs`. It reads tokens, not a
+  syntax tree: branches of one `if`, ternaries and an `if` that returns or exits count as never running together, and
+  anything else it gets wrong is accepted with `// fresh-page: ok <why>` on or above the load.
+- **Fixed on 2026-12-09** (24 scripts): a7f-closeups, b1, b2, b3b, b4, b5, b7, b8, b9-buildings, c7, c8, c9, c13, c14,
+  c16-wardrobe, effective-position, m1c-ab, opencity-smoke (with vehicle-model-smoke), r7-7a-player, t1, v2, vehicle-crash
+  and w1-weapon-captures.
 
 ## Pieces
 
