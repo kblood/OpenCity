@@ -109,8 +109,8 @@ GATE_PLACEHOLDER
 
 ## Known / open
 
-- `tests/far-field.test.js` "R4-1b skyline … aviation lights" fails with GameSystems main's far-field change; it was
-  already failing for anyone locking GS main, and R4-1c's lane updates the test.
+- Unit tests after merging origin/master (with R4-1c's far-field test update): 649 / 649 pass
+  (`node --test --test-concurrency=3`).
 - Real-world MINIMAL boot times out at 240 s, before and after this lane; seen in AST-0 too, under investigation.
 - The real-world anchor `plaza-market` draws no full NPC rigs on any tier (before and after), so NPC variety is checked
   in the legacy world.
