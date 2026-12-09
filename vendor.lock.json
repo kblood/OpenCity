@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "b090f85ff58b95b99e314ba1f195c8846da9f2d7"
+      "commit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,7 +263,7 @@
       }
     },
     "vehicle-render": {
-      "commit": "1eb6a347bd6fbbad4b33a055aa55a37a1a0cb541",
+      "commit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
       "files": {
         "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
         "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
@@ -278,7 +278,7 @@
         "lamp-batches.js": "b81f9774c49cb0792727f0e452a9f74bd44585055be06f7ac9bc6eb89d20cc21",
         "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
         "pivots.js": "1501e6cefa5bc9a60892b4434344dde97d9a6307fb6ceafa62294f3c4d43305d",
-        "renderer.js": "002509a9690d3be90edcb50f9716be586b03de49ed99f7ecb7940c52f04ce414",
+        "renderer.js": "3437db317451749e18eb7eff9aa76a505ae2d91c934a10050bf6b75ab33ede9c",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
         "train-fleet.js": "f163e541bf5f921ada8783c03d71b74d5fd44b948646ef03a9d4de2617ec86a0",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
@@ -634,6 +634,12 @@
         "region.js": "2e23846db6756051d19310e9f2d31494e806335f595523f1bab5c80f4387296e",
         "runtime.js": "4beee639c21e4d1e3d26a24b72e3b96af7e8d745b18b25b4a0f96a97552c3b81",
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
+      }
+    },
+    "stream-jobs": {
+      "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+      "files": {
+        "index.js": "c4a4004f315b9b06be050c2881230c5a1afba65ea2cce2f89cc7ac4f8173e1bb"
       }
     }
   },
