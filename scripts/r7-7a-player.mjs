@@ -8,6 +8,7 @@
 // soak:  300 s of ambient traffic with the player moving between three districts; every junction entry and every stationary car is
 //        checked (red-light running, deadlock) from life.trafficProbe().
 // park:  walk the parking sources (kerb strips, lot fields, driveways, garage) and photograph parked cars.
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -26,7 +27,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
   spots: { type: 'string', default: 'downtown,midrise,suburb' }, modes: { type: 'string', default: 'drive,bus' },
-  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, port: { type: 'string', default: '5777' }, seconds: { type: 'string', default: '300' },
+  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, port: { type: 'string', default: String(slotPort(5777)) }, seconds: { type: 'string', default: '300' },
   out: { type: 'string', default: 'test-results/r7-7a/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');

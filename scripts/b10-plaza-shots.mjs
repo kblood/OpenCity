@@ -2,6 +2,7 @@
 //   B10_PLAZA_BUILD=<dist dir> B10_PLAZA_LABEL=before|after B10_PLAZA_TIERS=MEDIUM,LOW,MINIMAL,HIGH node scripts/b10-plaza-shots.mjs
 // Camera: the player is teleported to fixed offsets from the plaza centre (derived from the market's position) and the view is set explicitly,
 // so before and after frames share the same pose. Evidence goes to test-results/b10-business/plaza/<label>/<tier>-<view>.png.
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,7 +19,7 @@ const release = await acquireBuildLock(process.cwd());
 let server, browser;
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ build: { outDir: process.env.B10_PLAZA_BUILD ?? 'dist' }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5593), strictPort: true } });
+  server = await preview({ build: { outDir: process.env.B10_PLAZA_BUILD ?? 'dist' }, preview: { host: '127.0.0.1', port: slotPort(5593), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'], defaultViewport: { width: 1280, height: 800 } });
   const page = await browser.newPage();
   const errors = [];

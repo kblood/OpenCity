@@ -14,6 +14,7 @@
 //   memory  after the other parts: JS heap (after a full GC) and renderer.info.memory.textures within the tier's ceilings
 //           (scripts/lib/memory-budget.mjs, MEM-1). Over a ceiling the gate fails.
 // No coordinates here: every place is an anchor name (src/game/city/anchors.js). Exit 0 only when every check passed.
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -30,7 +31,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   world: { type: 'string', default: 'both' }, parts: { type: 'string', default: 'boot,walk,drive,shop,bus,wanted,swim,memory' },
   tier: { type: 'string', default: 'MEDIUM' }, hour: { type: 'string', default: '14' }, dist: { type: 'string', default: 'dist' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5787' }, out: { type: 'string', default: 'test-results/gate' },
+  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5787)) }, out: { type: 'string', default: 'test-results/gate' },
   'bus-wait': { type: 'string', default: '240' },
 } }).values;
 const worlds = options.world === 'both' ? ['legacy', 'real'] : [options.world];
@@ -128,7 +129,7 @@ async function runWorld(world) {
   };
 
   if (parts.has('drive')) await check('drive', async () => {
-    const id = await page.evaluate(() => window.__opencityTest.carAt('drive-midrise', { modelId: 'aster_sedan' }));
+    const id = await page.evaluate(() => window.__opencityTest.carAt('drive-midrise', { modelId: 'mote_hatch' }));
     await frames(20);
     await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
     await lock();

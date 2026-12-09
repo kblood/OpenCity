@@ -12,7 +12,7 @@ import { bodyTuning } from '../src/game/vehicles/collider-tuning.js';
 // browser). Both cars must stay level and must not overlap in plan by more than a crumple.
 const upright = q => 1 - 2 * (q[0] ** 2 + q[2] ** 2);
 const yawOf = ([qx, qy, qz, qw]) => Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2));
-const HALF = { aster_sedan: [0.99, 2.28], vireo_coupe: [0.94, 2.25], halden_suv: [0.97, 2.35] };
+const HALF = { mote_hatch: [0.85, 1.95], vireo_coupe: [0.94, 2.25], halden_suv: [0.97, 2.35] };
 const corners = (x, z, yaw, [hw, hl]) => {
   const s = Math.sin(yaw), c = Math.cos(yaw);
   return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]);
@@ -44,7 +44,7 @@ for (const backend of ['jolt', 'cannon']) {
             linear: [Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed], angular: [0, 0, 0] } });
         core.start?.(id);
       };
-      add('mine', 'aster_sedan', 0, 0, kmh / 3.6, 'high');
+      add('mine', 'mote_hatch', 0, 0, kmh / 3.6, 'high');
       add('target', targetModel, 40, Math.PI, 8, 'medium');
       core.setControls('mine', { throttle: 1, gear: 1, handbrake: false });
       core.setControls('target', { throttle: 0.2, gear: 1, handbrake: false });
@@ -52,7 +52,7 @@ for (const backend of ['jolt', 'cannon']) {
       for (let i = 0; i < 120 * 6; i++) {
         dynamics.step(FIXED_STEP);
         const mine = dynamics.state('mine'), target = dynamics.state('target');
-        const d = depth(corners(mine.position[0], mine.position[2], yawOf(mine.quaternion), HALF.aster_sedan),
+        const d = depth(corners(mine.position[0], mine.position[2], yawOf(mine.quaternion), HALF.mote_hatch),
           corners(target.position[0], target.position[2], yawOf(target.quaternion), HALF[targetModel]));
         worst = Math.max(worst, d);
         if (d > -0.5) {

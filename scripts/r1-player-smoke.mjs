@@ -3,6 +3,7 @@
 // Real input only (pointer capture, WASD, mouse, F, Y), except one fixture: `approachSeat` puts the player at a parked
 // car's driver door. Fails on any console/page error, a vendor capability error, or a step that does not happen.
 // Hardware GPU (ANGLE default). Screenshots are the chase camera; look at them before calling the run good.
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ const car = id => page.evaluate(id => window.__opencityTest.car(id), id);
 
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: 5393, strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: slotPort(5393), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'], defaultViewport: { width: 1280, height: 800 } });
   page = await browser.newPage();

@@ -6,6 +6,7 @@
 // Per tier and hour: start on a downtown sidewalk, click in, hold W down the street, turn with the mouse, walk on, then
 // sprint (Shift+W), and photograph what the chase camera shows after each leg. No camera override: these are the
 // frames a player sees. Pictures and a report (draw calls, facade stats, page errors) go to test-results/r7-4/player/.
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -21,7 +22,7 @@ import './lib/polling-floor.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
-  query: { type: 'string' }, 'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5762' },
+  query: { type: 'string' }, 'existing-dist': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5762)) },
   out: { type: 'string', default: 'test-results/r7-4/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');

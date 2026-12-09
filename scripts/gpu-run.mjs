@@ -16,6 +16,7 @@
 //                            (--tier=, --tiers=, --quality= in the command are read anyway); runners with a lower
 //                            maxTier never get the job
 //   --lane=<name>            names the pushed snapshot branch gpu/<lane>/<job> (default: branch or folder name)
+//   --exclusive              this job must run alone on its machine (raises the computed class; a job is never made lighter)
 // Remote runs need the farm (docs/GPU_FARM.md): the client snapshots this checkout's working tree (tracked changes,
 // untracked files under 20 MB, src/vendor) into a commit, pushes it to origin as gpu/<lane>/<id>, and deletes the
 // branch when the job is done. The command must be on the allow-list (node scripts/<x>.mjs, npx vite build, npm run
@@ -43,6 +44,10 @@ import {
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
+import { appendCosts, loadCosts } from './lib/costs.mjs';
+import { costFor, describeJob } from './lib/job-class.mjs';
+import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
+import { jobPorts } from './lib/job-ports.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const log = message => console.error(`[farm] ${message}`);
@@ -65,19 +70,47 @@ function localVendor(root, repo) {
     creatureKit: sources.CreatureKit?.commit ?? null, characterCreator: sources.CharacterCreator?.commit ?? null, srcVendor: 'checkout' };
 }
 
-/** Runs the command here, holding (or already inside) the build lock, exactly as with-build-lock does. */
-async function runLocal(command, root, release) {
+/**
+ * Runs the command here, holding (or already inside) the build lock, exactly as with-build-lock does, plus the job hygiene
+ * of scripts/lib/job-hygiene.mjs (own temp folder, leftovers swept before the lock is released) and, when this process
+ * holds the lock itself, the job tree's peak VRAM / commit / GPU spill and the guard's solo floors (scripts/lib/peaks.mjs;
+ * OPENCITY_PEAKS=0 turns both off). An exclusive job (a bench, an A/B pair, a probe) is never sampled: the sampler's
+ * process and GPU-counter queries every 1.5 s would show up in its frame times.
+ */
+async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive' } = {}) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
+  const holder = !process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1';
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
-  if (!process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1') { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
-  const child = spawn(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32', cwd: root,
-    env: { ...process.env, OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' } });
-  release.adopt?.(child); // the lock stays held while this job runs, even if this client is killed
-  const code = await new Promise(done => child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0))));
-  release();
+  if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
+  const measure = shouldMeasure(command, { cls });
+  const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure, cls,
+    env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32' });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
-  return { code, durationMs: Date.now() - started };
+  return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
+}
+
+/**
+ * What a scheduler needs to know about a job: class (raise-only with --exclusive), world, ports (null when unknown),
+ * slotSafe (every port moves with OPENCITY_SLOT), the cost key and cost (learned from costs.json, else the seed).
+ * costKey is OS-free (script|world|tier) and cost has one entry per runner OS ({ win32, linux }): a broker admitting the
+ * job on a Linux runner must not use this Windows client's numbers. localCostKey is this machine's key (local learning).
+ */
+export function schedulingFacts(steps, { root, repo = 'opencity', tier = null, exclusive = false, env = process.env, learned = loadCosts().keys } = {}) {
+  try {
+    const described = describeJob(steps, { env, tier, exclusive, root: repo === 'opencity' ? root : null, learned });
+    const scan = repo === 'opencity' && described.scripts.length ? jobPorts(described.scripts, { root }) : { ports: [], unknown: false, aware: true };
+    const base = described.key.split('|').slice(0, 3).join('|');
+    const cost = Object.fromEntries(['win32', 'linux'].map(os => {
+      const each = costFor(`${base}|${os}`, learned, { cls: described.class, script: described.script, os });
+      return [os, { vramMb: each.vramMb, commitMb: each.commitMb, source: each.source }];
+    }));
+    return { class: described.class, reason: described.reasons.at(-1) ?? null, world: described.world, ports: scan.unknown ? null : scan.ports,
+      slotSafe: Boolean(scan.aware), costKey: base, localCostKey: described.key, cost };
+  } catch (error) {
+    // Never in the way of a run: an unreadable job is exclusive, with unknown ports.
+    return { class: 'exclusive', reason: `not classified: ${error.message}`, world: 'legacy', ports: null, slotSafe: false, costKey: null, localCostKey: null, cost: null };
+  }
 }
 
 const startBroker = () => spawn(process.execPath, [join(here, 'scripts', 'gpu-farm', 'broker.mjs')],
@@ -311,6 +344,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     machine = me;
     log(`bench: pinned to ${me} so numbers stay comparable (--any-machine or --gpu-class=... to move it)`);
   }
+  // Scheduling facts (docs/GPU_FARM.md "Slots, classes, admission"): sent with the job, ignored by today's broker.
+  const sched = schedulingFacts(steps, { root, repo, tier, exclusive: Boolean(options.exclusive) });
+  log(`class ${sched.class}${sched.reason ? ` (${sched.reason})` : ''}, world ${sched.world}, ports ${sched.ports === null ? 'unknown' : sched.ports.join(',') || 'none'}`);
   const allowFallback = Boolean(options['allow-local-fallback']) || process.env.OPENCITY_GPU_FARM_ALLOW_LOCAL === '1';
   // A farm failure ends here unless the lane asked to fall back: lanes run many clients, and a silent fallback onto this
   // PC's lock turned W0's eleven submits into eleven extra waiters.
@@ -354,9 +390,13 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 
   const newId = () => `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   let id = newId();
-  const record = async (code, durationMs) => {
+  const record = async (code, durationMs, peaks = null) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
-      finished: new Date().toISOString() };
+      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, finished: new Date().toISOString() };
+    if (peaks && code === 0 && sched.localCostKey) {
+      appendCosts(undefined, [{ key: sched.localCostKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
+        ranAlone: true, code, source: 'gpu-run --local' } }]);
+    }
     try {
       if (broker) {
         await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null } });
@@ -368,8 +408,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
   const local = async release => {
-    const { code, durationMs } = await runLocal(command, root, release);
-    await record(code, durationMs);
+    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class });
+    if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
+    await record(code, durationMs, peaks);
     return code;
   };
 
@@ -396,7 +437,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
-  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact });
+  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact,
+    class: sched.class, world: sched.world, ports: sched.ports, slotSafe: sched.slotSafe, cost: sched.cost, costKey: sched.costKey });
   try {
     job = await submitJob(config, spec(), submit);
   } catch (error) {
@@ -542,7 +584,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { options, command } = parseArgs(process.argv.slice(2));
   if (!command.length) {
-    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] -- <command>');
+    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] [--exclusive] -- <command>');
     exitWith(2);
   } else {
     // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).

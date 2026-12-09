@@ -11,7 +11,7 @@ import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
 import { createCarMaterials } from './car-materials.js';
 import { PROCEDURAL } from './procedural.js';
-import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, canonicalModelId, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
@@ -1816,7 +1816,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       if (cars.some(({ state }) => Math.hypot(state.position[0] - position[0], state.position[2] - position[2]) < 3)) return null;
       let id;
       do id = `aster-${++serial}`; while (lookup.has(id));
-      const car = { id, position, yaw, modelId, paint, kept: true };
+      const car = { id, position, yaw, modelId: canonicalModelId(modelId), paint, kept: true };
       addCar(car, 'low');
       lookup.set(id, car);
       cars.push(car);

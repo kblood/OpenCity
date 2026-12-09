@@ -6,6 +6,7 @@
 // Also records the JS heap after a full GC, renderer.info.memory and the skinned-mesh bytes in the scene (vertex data vs
 // morph targets), and fails over the tier's memory ceilings. --world=real, --params=<extra URL params>, --name=<report name>,
 // --snapshot (heap snapshot + summary in <name>-heap.json), --gesture (click in, so audio unlocks and decodes).
+import { slotPort } from './lib/slot-port.mjs';
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import { execFileSync } from 'node:child_process';
@@ -62,7 +63,7 @@ let server, browser;
 const report = { tier, world, params: extraParams, seconds, platform: process.platform, samples: [], errors: [] };
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ root, build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 5394, strictPort: true } });
+  server = await preview({ root, build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: slotPort(5394), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: chromeArgs({ extra: ['--enable-precise-memory-info'] }), defaultViewport: { width: 1280, height: 800 } });
   const rootPid = browser.process().pid;

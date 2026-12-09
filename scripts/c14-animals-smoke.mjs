@@ -8,6 +8,7 @@
 // OPENCITY_SMOKE_GPU=1 node scripts/c14-animals-smoke.mjs [--player|--bench] [--dist=dist] [--out=test-results/c14/<mode>]
 //   --tiers=minimal,low,medium,high  --seconds=10
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -352,7 +353,7 @@ try {
   unlock = await acquireBuildLock(root, { timeoutMs: 120 * 60_000 });
   HOLD.start = Date.now();
   setTimeout(() => { report.failures.push({ name: 'hold', error: 'lock hold budget (14.5 min) spent' }); browser?.close(); }, HOLD.hard).unref();
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C14_PORT ?? 5564), strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C14_PORT ?? slotPort(5564)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 180_000,
     args: chromeArgs({ uncapped: mode === 'bench' }),

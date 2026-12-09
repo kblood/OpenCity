@@ -1,6 +1,7 @@
 // W2 gun store and workbench, driven with real input only: keyboard, mouse and clicks. State is read for assertions and
 // never changed through the arsenal. Fixtures are used only to teleport, grant cash, set the clock and set wanted stars.
 //   OPENCITY_LOCK_ROOT=C:/Devstuff/GameDev/OpenCity OPENCITY_SMOKE_GPU=1 OPENCITY_SMOKE_PORT=5583 node scripts/w2-store-smoke.mjs
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -29,7 +30,7 @@ try {
   await mkdir(out, { recursive: true });
   await mkdir(evidence, { recursive: true });
   server = await preview({ build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5583), strictPort: true } });
+    preview: { host: '127.0.0.1', port: slotPort(5583), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });

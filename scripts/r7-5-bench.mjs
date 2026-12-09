@@ -7,6 +7,7 @@
 // MEM-1: each row also records the JS heap after a full GC and renderer.info.memory, and the run FAILS (exit 1) when a row is
 // over its tier's memory ceilings (scripts/lib/memory-budget.mjs). --uncapped measures uncapped frame time (ABBA pairs with
 // gpu-run --same-machine-as); --shots keeps a chase-camera screenshot per row.
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -23,7 +24,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, seconds: { type: 'string', default: '12' },
   'existing-dist': { type: 'boolean' }, worlds: { type: 'string', default: 'legacy,real' }, uncapped: { type: 'boolean' },
-  shots: { type: 'boolean' }, 'report-only': { type: 'boolean' }, port: { type: 'string', default: '5776' }, out: { type: 'string', default: 'test-results/r7-5/bench' },
+  shots: { type: 'boolean' }, 'report-only': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5776)) }, out: { type: 'string', default: 'test-results/r7-5/bench' },
 } }).values;
 const out = resolve(root, options.out);
 const dist = resolve(root, 'node_modules/.cache/r7-5-dist');

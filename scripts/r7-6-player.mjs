@@ -7,6 +7,7 @@
 // Per tier and hour (14:00, 21:30): for each shop teleport to the pavement in front of its door, hold W until the shop prompt names
 // it, photograph the chase camera, press J, photograph the dialog, buy the first affordable item, leave. Then a chase-camera
 // shot at every other site (gas station, motel, parking garage, lock-ups, high street, a suburb lanai). Report: out/player.json.
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -24,7 +25,7 @@ import { PLAZA } from '../src/game/city/real-slots.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5776' }, 'no-shops': { type: 'boolean' },
+  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5776)) }, 'no-shops': { type: 'boolean' },
   out: { type: 'string', default: 'test-results/r7-6/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');

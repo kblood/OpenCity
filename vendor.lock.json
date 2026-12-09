@@ -649,8 +649,6 @@
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
       "commit": "ad85f74fad8837626676e68df60e7c39edfd64af",
       "files": {
-        "aster_sedan.glb": "879bc67e965c820aac462c9f98ca3af6455f773c40b6e8de4ecb3cb098ecc1a4",
-        "aster_sedan_low.glb": "19ec987229ddd8c807ed3a58fe25ed001e9a7e11e34fe1ece0e324e8c5eb312d",
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
         "vireo_coupe_lod2.glb": "e97fb426bbcb2f2925645cd0cf8ccc013a3d8e1defbc262116045e12ecfef5c4",
@@ -669,9 +667,6 @@
       "from": "GameSystems/export/vehicles",
       "commit": "ad85f74fad8837626676e68df60e7c39edfd64af",
       "files": {
-        "aster_sedan.anchors.json": "6e70262d072ff4d4d3c9f1a99a61bca1c27a0a66f52a3b9d2e4b4ff2ce361c04",
-        "aster_sedan.seats.json": "c7ba2340a8295caea9a9ffe9bfb0fa8a5817619a57f3b6b20f3b3836f3b25f3a",
-        "aster_sedan.vehicle.json": "8f8434d7a7e9260ab974ed56a86c6389a4857721ba4754c6d7a39a052a9d8a71",
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
         "halden_suv.vehicle.json": "2b347dae34869eb1a6e8518e307ea324289fe9ee67b5bebf12d8f574e5745b5f",

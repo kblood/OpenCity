@@ -15,6 +15,7 @@
 //
 // --shots <seconds>: a chase-camera screenshot every so many seconds (a separate pass: a screenshot stalls the frame, so a
 // run that takes them is not timed). Writes test-results/r4-5/hitch/<label>.json and prints one row per run.
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -32,7 +33,7 @@ import { generateRealCity } from '../src/game/city/real-city.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   label: { type: 'string', default: 'hitch' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' }, variants: { type: 'string', default: 'off,on' },
-  first: { type: 'string', default: '0' }, dist: { type: 'string' }, port: { type: 'string', default: '5781' }, speed: { type: 'string', default: '24' },
+  first: { type: 'string', default: '0' }, dist: { type: 'string' }, port: { type: 'string', default: String(slotPort(5781)) }, speed: { type: 'string', default: '24' },
   seconds: { type: 'string', default: '240' }, shots: { type: 'string', default: '0' }, out: { type: 'string', default: 'test-results/r4-5/hitch' },
   legs: { type: 'string', default: '' }, 'route-only': { type: 'boolean' }, extra: { type: 'string', default: '' }, width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
 } }).values;
@@ -247,7 +248,7 @@ try {
         // As the player: a car set down at the start of the drive, F to get in, then the drive with real keys.
         const [p0, p1] = [points[0], points[3]];
         const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
-        car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'aster_sedan', paint: '#2d4664' }), p0.x, p0.z, yaw);
+        car = await page.evaluate((x, z, yaw) => window.__opencityTest.spawnCar([x, 0.4, z], { yaw, modelId: 'mote_hatch', paint: '#2d4664' }), p0.x, p0.z, yaw);
         await delay(600);
         await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
         await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15_000, polling: 50 });

@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, preparePlayer, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
+import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -761,6 +762,26 @@ test('queue: a claim whose runner keeps heartbeating but never finishes is faile
   assert.equal(added.status, 'failed');
   assert.match(added.error, /ran over/);
   assert.equal(queue.finish('stuck', claimed.token, { exitCode: 0 }), null);
+});
+
+test('gpu-run sends scheduling facts with a job: class (raise-only), world, ports, slotSafe, cost', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const gate = schedulingFacts([['npx', 'vite', 'build'], ['node', 'scripts/gate-smoke.mjs', '--world=both', '--tier=medium']], { root, tier: 'MEDIUM', learned: {}, env: {} });
+  assert.equal(gate.class, 'gpu');
+  assert.equal(gate.world, 'both');
+  assert.deepEqual(gate.ports, [5787]);
+  assert.equal(gate.slotSafe, true);
+  assert.equal(gate.costKey, 'gate-smoke|both|MEDIUM', 'the cost key sent to the broker names no OS');
+  assert.match(gate.localCostKey, /^gate-smoke\|both\|MEDIUM\|(win32|linux|darwin)$/);
+  assert.deepEqual([gate.cost.win32.source, gate.cost.linux.source], ['seed', 'seed']);
+  assert.deepEqual([gate.cost.win32.commitMb, gate.cost.linux.commitMb], [20_000, 6000], 'one cost per runner OS');
+  assert.equal(schedulingFacts([['node', 'scripts/gate-smoke.mjs']], { root, exclusive: true, learned: {}, env: {} }).class, 'exclusive');
+  assert.equal(schedulingFacts([['node', 'scripts/r4-5-hitch.mjs']], { root, learned: {}, env: {} }).class, 'exclusive');
+  const literal = schedulingFacts([['node', 'scripts/c15-water-smoke.mjs']], { root, learned: {}, env: {} });
+  assert.deepEqual([literal.ports, literal.slotSafe], [[5561], false], 'a literal port is known but does not move with the slot');
+  const missing = schedulingFacts([['node', 'scripts/no-such-smoke.mjs']], { root, learned: {}, env: {} });
+  assert.equal(missing.ports, null, 'unknown ports');
+  assert.equal(schedulingFacts([['blender', '--python', 'scripts/x.py']], { root, repo: 'gamesystems', learned: {}, env: {} }).class, 'blender');
 });
 
 test('OpenCityUnity: a Unity player smoke with display, backend and log options, run from an artifact', () => {

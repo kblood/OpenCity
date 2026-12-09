@@ -5,6 +5,7 @@ import { createCheckpointSystem } from '../../vendor/extensions/checkpoint/index
 import { DEFAULT_MODEL, vehicleModel } from './catalog.js';
 import { DAMAGE_LABELS, hasChassisDamage } from './damage.js';
 import { EMPTY_PROGRESS } from '../activities/progress.js';
+import { normalizeRetiredVehicles, portCoreRecord, portDynamicsRecord } from './legacy-models.js';
 
 const triple = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 
@@ -70,7 +71,8 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
         ...(kerbSlots ? { parked: slotted.map(({ id, slot, lane, paint }) => ({ id, slot, lane, paint })) } : {}), pose: player.getPose(), interaction: seating,
         ...(inventory() ? { inventory: inventory().capture() } : {}) };
     },
-    prepareRestore(saved) {
+    prepareRestore(raw) {
+      const { saved, retired } = normalizeRetiredVehicles(raw);
       const { pose, interaction: state } = saved;
       if (saved.timeWeather !== undefined && (!Number.isFinite(saved.timeWeather?.hour) ||
           !['auto', 'clear', 'cloudy', 'overcast', 'rain', 'storm', 'fog', 'snow'].includes(saved.timeWeather.weather))) throw new Error('Invalid saved city weather');
@@ -137,8 +139,16 @@ export function createDrivingCheckpoint({ seed, core, dynamics, player, interact
             const remainingCore = beforeCore.vehicles.filter(car => !ids.has(car.id));
             const remainingDynamics = beforeDynamics.vehicles.filter(car => !ids.has(car.id))
               .map(car => ({ ...car, occupants: car.occupants.filter(([, person]) => person !== 'player') }));
-            corePlan = core.prepareRestore({ ...saved.core, vehicles: [...saved.core.vehicles, ...remainingCore] });
-            drivePlan = dynamics.prepareRestore({ ...saved.dynamics, vehicles: [...saved.dynamics.vehicles, ...remainingDynamics] });
+            let incomingCore = saved.core.vehicles, incomingDynamics = saved.dynamics.vehicles;
+            if (retired.size) {
+              // Cars of a retired model were just provisioned as the default model: carry their saved state onto those.
+              const freshCore = new Map(core.capture().vehicles.map(car => [car.id, car]));
+              const freshDynamics = new Map(dynamics.capture().vehicles.map(car => [car.id, car]));
+              incomingCore = incomingCore.map(car => retired.has(car.id) ? portCoreRecord(car, freshCore.get(car.id)) : car);
+              incomingDynamics = incomingDynamics.map(car => retired.has(car.id) ? portDynamicsRecord(car, freshDynamics.get(car.id)) : car);
+            }
+            corePlan = core.prepareRestore({ ...saved.core, vehicles: [...incomingCore, ...remainingCore] });
+            drivePlan = dynamics.prepareRestore({ ...saved.dynamics, vehicles: [...incomingDynamics, ...remainingDynamics] });
             for (const id of ids) {
               const mass = corePlan.state(id).cargo.reduce((sum, item) => sum + item.massKg, 0);
               if (Math.abs(mass - (drivePlan.state(id).cargoMassKg ?? 0)) > 1e-8) throw new Error('Saved cargo mass differs');
