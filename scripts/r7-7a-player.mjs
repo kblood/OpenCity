@@ -137,7 +137,8 @@ try {
       await delay(3500);
       // A kerb-parked car is boxed in by its own row, so the player takes a car put on the nearest long travel lane instead.
       const lane = drivePoint(spot);
-      const near = await page.evaluate(l => { const id = window.__opencityTest.spawnCar([l.x, 0.4, l.z], { yaw: l.yaw }); return { id, d: 0 }; }, lane).catch(e => { run.errors.push(String(e)); return null; });
+      const spawnNear = () => page.evaluate(l => { const id = window.__opencityTest.spawnCar([l.x, 0.4, l.z], { yaw: l.yaw }); return { id, d: 0 }; }, lane).catch(e => { run.errors.push(String(e)); return null; });
+      let near = await spawnNear();
       await page.evaluate(l => window.__opencity.player.teleport({ position: [l.x - Math.sin(l.yaw) * 3, 0.16, l.z - Math.cos(l.yaw) * 3], yaw: l.yaw }), lane);
       await delay(1500);
       const drive = { spot: name, car: near?.id ?? null, carDistance: null, lane: lane.edge, class: lane.class };
@@ -147,6 +148,20 @@ try {
         await page.keyboard.press('KeyF');
         await delay(1500);
         drive.entered = await page.evaluate(() => window.__opencity.getDriveState().car != null);
+        // The spawned car is an ordinary traffic car: when it has pulled away before the player reached it ("too fast to get in") the harness puts
+        // another on the lane, up to twice, so a race at the start is not counted as a held drive.
+        for (let attempt = 0; !drive.entered && attempt < 2; attempt++) {
+          await page.evaluate(id => window.__opencityTest.removeCar?.(id), near.id).catch(() => null);
+          near = await spawnNear() ?? near;
+          await page.evaluate(l => window.__opencity.player.teleport({ position: [l.x - Math.sin(l.yaw) * 3, 0.16, l.z - Math.cos(l.yaw) * 3], yaw: l.yaw }), lane);
+          await delay(1500);
+          await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), near.id);
+          await delay(500);
+          await page.keyboard.press('KeyF');
+          await delay(1500);
+          drive.entered = await page.evaluate(() => window.__opencity.getDriveState().car != null);
+          drive.car = near.id;
+        }
         await snap(`${name}-drive0`);
         const speeds = [];
         let from = await page.evaluate(id => window.__opencityTest.car(id)?.position ?? null, near.id);
@@ -154,7 +169,7 @@ try {
         drive.dbg = { lane: [lane.x, lane.z], r0: [route[0].x, route[0].z], car: await page.evaluate(id => window.__opencityTest.car(id)?.position, near.id) };
         const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
         const hold = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await page.keyboard[down ? 'down' : 'up'](code); };
-        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0;
+        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0, stall = 0;
         const ticks = Math.round(Number(options['drive-seconds']) / 0.2);
         for (let i = 0; i < ticks; i++) {
           await delay(150);
@@ -178,6 +193,17 @@ try {
           // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
           await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && Math.abs(err) < 1.9));
           await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
+          // Stuck on street furniture or a kerb at a corner (nothing ahead, throttle down, not moving): back off and steer the other way for
+          // 1.4 s, as a person would. A car held by a queue or a signal ahead never triggers it, so the hold counts only what traffic does.
+          stall = speed < 0.5 && keys.KeyW ? stall + 1 : 0;
+          if (stall > 14 && !(await page.evaluate(id => { const p = window.__opencityTest.car(id).position; return (window.__opencity.life.trafficProbe() ?? []).some(q => Math.hypot(q.x - p[0], q.z - p[2]) < 11); }, near.id).catch(() => true))) {
+            drive.recoveries = (drive.recoveries ?? 0) + 1;
+            for (const code of ['KeyW', 'KeyA', 'KeyD']) await hold(code, false);
+            await hold('KeyS', true); await hold(err > 0 ? 'KeyD' : 'KeyA', true);
+            await delay(1400);
+            for (const code of ['KeyS', 'KeyA', 'KeyD']) await hold(code, false);
+            stall = 0;
+          }
           if (i === Math.round(ticks * 0.4)) drive.shot = await snap(`${name}-drive`);
         }
         for (const code of Object.keys(keys)) await hold(code, false);

@@ -1,0 +1,19 @@
+{
+  "source": "GameSystems/extensions/ai",
+  "gameSystemsCommit": "80e72e054c9a69417af0ed8990f0a5466b507dae",
+  "extensionCommit": "921dce8c2600a8539093026f03720f04c2e0c434",
+  "files": {
+    "LICENSE-NOTES.md": "ea9e46e41a7ebe0c66675cc6f7c5b3fe264b41851cfebb4b77f1f035781edbfa",
+    "coordinator.js": "e4d00c9462eae1f3125bfc3168ce9630f4200ffdc7ccd408d0674ef712090fcb",
+    "guard.js": "d2ddb4273f84d696ba98b24b1a4c3d49342719eeb3953c6fc79c512e2e47dcf4",
+    "index.js": "25f0b89b45569a07870d6add96e79a371ab9b4decc23b44e8daf58999fbf837d",
+    "math.js": "907ec0e4fe121a9587055e7ce47a620094449d26912d3737b8234af17ef9e80e",
+    "nav.js": "a64e778b55d6d44b9d545e70e23de1eb2233662a0e87253b716b440a786de269",
+    "perception.js": "97562210c79eaf4992b20312c775ec3cbd375b8b54e02dc9ff6eeecb83a54912",
+    "steering.js": "6569bb4e89cf0825090da26ba4c4747a3c282722de9fa57c50326722f12918e4",
+    "three-adapters.js": "e55c50168b76b44cfe7664db5344ab0f268ecea4c267def5267587e548a768ff",
+    "utility.js": "ea5dbf464e0557d10ff2bd7e189a6307bbfa49bc59fdaa13c29742b7e827ee39",
+    "world.js": "aab9239e72ddef04af2246997b60182d7f0aedbacf7997e5ef7f4e4bdb6abe1f",
+    "zombie.js": "56fe9432d0a56ef1bd473b63f68166eb8ad34c257d3fa53a9f7cd8e8e09e4c51"
+  }
+}
