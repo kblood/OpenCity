@@ -11,13 +11,22 @@ R4-1b left the skyline review at a mean of 2.85, with these problems:
 R4-1c works on the water shader, the far sea colour and the night sky band. The method, rubric and shot spots are R4-1's
 (`../r4-1/README.md`, `../r4-1/RUBRIC.md`).
 
-## Status: not landed
+## Status: landed with one follow-up
 
-The coordinator stopped iterating toward 3.8 after round 2 and set three landing checks.
+**Open item: night diagonal water crack, pre-existing on master, more visible with the new night water; follow-up.**
+
+The coordinator stopped iterating toward 3.8 after round 2 and set three landing checks. Check 1 failed on the night
+crack. The coordinator accepted it as a follow-up and landed the lane, for three reasons:
+
+- master's night artefact, a brighter horizontal band across the bay, is worse than the lane's faint dashed diagonal;
+- by day the lane removes master's white fog band;
+- checks 2 and 3 pass.
+
+The 3.8 bar is not met, so R4-1 stays open in `docs/milestones/0.4.md`.
 
 | Check | Result |
 |---|---|
-| 1. No dashed water seams on any tier | **Fails at night.** See below. |
+| 1. No dashed water seams on any tier | **Fails at night.** Accepted as a follow-up; see below. |
 | 2. One blind A/B against `origin/master`: lane mean at least master's, no item more than 0.25 worse | Passes: 3.34 against 3.22, and no item is worse. |
 | 3. Perf ABBA on one machine, with no meaningful regression | Passes. See the perf section. |
 
@@ -34,7 +43,8 @@ missed.
 
 ## What changed
 
-All of it is in GameSystems (locked at `30f8f62`), plus one OpenCity zone value.
+All of it is in GameSystems (the lane's commits are in GameSystems main, locked at `663d19a`), plus one OpenCity zone
+value.
 
 - **`water/three-surface.js`.**
   - Fresnel keeps the wave slope far out (`farTilt`), which removes the pale band at the far edge.
@@ -101,8 +111,8 @@ Look at `before-after-real-high-waterfront.jpg` first, then `seam-night-real-hig
 
 ## Follow-ups (from the reviewers; not blockers for this lane)
 
-- The dashed diagonal seam on night water (check 1 above). It is a crack in the near water's tile grid: older than this
-  lane, but made visible by it.
+- Night diagonal water crack, pre-existing on master, more visible with the new night water; follow-up. It is a crack
+  in the near water's tile grid (check 1 above, `seam-night-real-high-waterfront.jpg`).
 - Night sea colour and stripes, with no reflections.
 - The near/far slab hand-off on the real rooftop.
 - Plain box massing.
