@@ -38,10 +38,8 @@ const SPEED = Number(arg('speed', '38'));
 // The still views are framed for a Halden-sized car. A bigger one (the Tolvan box truck, 3.1 x 7.6 m) put the eye inside its body,
 // so the offsets scale with the car's own width and length (never below the Halden framing).
 const FRAME_DIMS = [2.316, 1.731, 4.767];
-const scaleFor = model => {
-  const dims = JSON.parse(readFileSync(resolve(root, 'src/vendor/vehicles', `${model}.vehicle.json`), 'utf8')).dimensionsM;
-  return dims.map((value, i) => Math.max(1, value / FRAME_DIMS[i]));
-};
+const dimsOf = model => JSON.parse(readFileSync(resolve(root, 'src/vendor/vehicles', `${model}.vehicle.json`), 'utf8')).dimensionsM;
+const scaleFor = model => dimsOf(model).map((value, i) => Math.max(1, value / FRAME_DIMS[i]));
 const framed = (model, [x, y, z]) => { const [sx, , sz] = scaleFor(model); return [x * sx, y, z * sz]; };
 const RETRIES = Number(arg('retries', '1'));
 // --soft: report failures but exit 0, so a farm job's later steps still run (the report says what failed).
@@ -157,10 +155,24 @@ async function orbit(dx) {
 }
 
 // The still views of one hour (before the drive or after the crash).
-async function stills(run, phase, mine, target) {
+// Cars pick their mesh level from the player, not from the test camera: parked 30 m ahead for the drive, the target was a far
+// level (HIGH, MEDIUM) or an impostor (LOW, MINIMAL) in its street view, a pixel mosaic seen from 5 m. So it is set down just in
+// front of the player's car for its street view (the player's car hidden), at the level a car that close is drawn at in play,
+// and put back for the drive.
+async function stills(run, phase, mine, target, near) {
   if (phase === 'before') {
     await eyeView(run, 'street-mine', mine, framed(MINE, [2.7, 1.6, 4.1]), framed(MINE, [0, 0.75, 0.5]));
-    await eyeView(run, 'street-target', target, framed(TARGET, [-2.7, 1.6, -4.1]), framed(TARGET, [0, 0.75, -0.5]));
+    await T('placeCar', target, near.at, near.yaw);
+    // Its near mesh loads (and the impostor dithers out) over a few frames.
+    await wait(id => { const c = window.__opencityTest.car(id); return c?.lod !== 'impostor' && c?.visual?.inScene && c.visual.shown; }, 8000, target)
+      .catch(() => {});
+    await frames(20);
+    await settled(8000);
+    run.targetLod ??= {};
+    run.targetLod[run.hour] = (await car(target))?.lod ?? null;
+    await eyeView(run, 'street-target', target, framed(TARGET, [-2.7, 1.6, -4.1]), framed(TARGET, [0, 0.75, -0.5]), mine);
+    await T('placeCar', target, near.back, near.yaw);
+    await frames(10);
   } else {
     await eyeView(run, 'crash-mine', mine, framed(MINE, [2.4, 1.6, 4.0]), framed(MINE, [0, 0.6, 1.4]), target);
     await eyeView(run, 'crash-target', target, framed(TARGET, [-2.4, 1.6, -4.0]), framed(TARGET, [0, 0.6, -1.4]), mine);
@@ -176,7 +188,10 @@ async function session(tier, side) {
   const start = await car(mine);
   const yaw = yawOf(start.quaternion), fx = Math.sin(yaw), fz = Math.cos(yaw);
   const ahead = Number(arg('gap', '30'));
-  const target = await T('spawnCar', [start.position[0] + fx * ahead, start.position[1], start.position[2] + fz * ahead], { modelId: TARGET, yaw });
+  const back = [start.position[0] + fx * ahead, start.position[1], start.position[2] + fz * ahead];
+  const target = await T('spawnCar', back, { modelId: TARGET, yaw });
+  const gap = (dimsOf(MINE)[2] + dimsOf(TARGET)[2]) / 2 + 1;
+  const near = { at: [start.position[0] + fx * gap, start.position[1], start.position[2] + fz * gap], back, yaw };
   await frames(30);
   run.settledBefore = await settled();
   const warmPrograms = await programs();
@@ -184,7 +199,7 @@ async function session(tier, side) {
     run.hour = hour;
     await page.evaluate(hour => window.__opencity.weather.setHour(hour), hour);
     await frames(20);
-    await stills(run, 'before', mine, target);
+    await stills(run, 'before', mine, target, near);
   }
   run.hour = HOURS[0];
   await page.evaluate(hour => window.__opencity.weather.setHour(hour), HOURS[0]);
