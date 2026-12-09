@@ -11,6 +11,7 @@ import { buildingAhead, colliderBoxes } from './lib/spots.mjs';
 import { insideAny, surfaceAt } from '../src/game/city/anchors.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { PARKED_SLOT_POOL, districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { SIGNAL_POLE, signalPoles, streetProps } from '../src/game/props/layout.js';
 
 const release = await acquireBuildLock(process.cwd());
 // The parked crash needs 30 m of open ground from the rammer to the parked car. The legacy fixture yard's (0, 4) is now inside
@@ -26,7 +27,10 @@ const yawQuaternion = yaw => [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
 // Every kerb slot a car can stand in: the starting kerb cars are the pool's first ten, and the city refills the other pool slots
 // while the smoke runs (aster-15 and up stood in the wall run and the parked run on the 5090).
 const fixed = [...parkedCars(city, PARKED_SLOT_POOL), ...districtParking(city, PARKED_SLOT_POOL + 1)];
-const obstacles = [...solids, ...fixed.map(car => ({ center: car.position, size: [1.9, 1.5, 4.6], orientation: yawQuaternion(car.yaw ?? 0) }))];
+// The solid metal posts the physics adds (physics.js: bollards and signal poles) stand outside the tile colliders: a legacy wall run
+// that passed 1.3 m from signal-165 clipped it at 17.5 m/s and never reached the wall.
+const posts = [...streetProps(city).bollards, ...signalPoles(city).map(({ x, z }) => ({ center: [x, city.grid.curb + SIGNAL_POLE.collider[1] / 2, z], size: SIGNAL_POLE.collider }))];
+const obstacles = [...solids, ...posts, ...fixed.map(car => ({ center: car.position, size: [1.9, 1.5, 4.6], orientation: yawQuaternion(car.yaw ?? 0) }))];
 /**
  * The start nearest `from` with `ahead` metres of carriageway in front (and `behind` behind), `clearance` either side of the centre
  * line on road too, and no solid or kerb slot in the way. Road only: a run over the pavement met walking pedestrians and its kerb
