@@ -81,7 +81,9 @@ material slots are the carkit standard ones.
 
 - There are no badges, mascots, logos or real-brand names.
 - A's grille is a bell (wider at the foot, rounded shoulders), not a flat-topped temple. But tall polished vertical bars
-  in a polished frame are still the signature of well-known luxury marques. A is the riskier face.
+  in a polished frame are still the signature of well-known luxury marques. A is the riskier face. CAR-SCOUT
+  ([`CAR_SCOUT_2026-12.md`](../../../research/CAR_SCOUT_2026-12.md) §2.4) rejected the only original open-source
+  luxury saloon it found for the same reason.
 - B's horizontal blades are generic.
 
 ## Recommendation
