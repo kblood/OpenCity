@@ -123,7 +123,11 @@ try {
     await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     assert.equal((await read()).unlocked, false);
     await page.click('#capture');
-    await wait(() => Boolean(document.pointerLockElement) && window.__opencity.combat.audioStats().ready);
+    await wait(() => Boolean(document.pointerLockElement)).catch(error => { throw new Error(`${error.message}: no pointer lock`, { cause: error }); });
+    await wait(() => window.__opencity.combat.audioStats().ready).catch(async error => {
+      const { unlocked, ready, loadErrors, decoded } = await read();
+      throw new Error(`${error.message}: audio not ready ${JSON.stringify({ unlocked, ready, loadErrors, decoded })}`, { cause: error });
+    });
     if (checkSettings) {
       // The sound panel lives on the pause menu's Settings page (navigation/menu.js), no longer on the entry card.
       await page.keyboard.press('Escape');

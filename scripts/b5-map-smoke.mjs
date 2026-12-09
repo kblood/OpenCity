@@ -122,9 +122,53 @@ try {
         gear: car.gear, rpm: Math.round(car.rpm ?? 0), throttle: car.throttle, brake: car.brake, waypoint: Boolean(window.__opencity.navigation.waypoint()) });
     }, 500);
   });
+  // RT drives and LS steers along the GPS route, as a pad driver would. Since T2 a kerb car can stand in a slot on the route ahead
+  // (the legacy start's next kerb slot is 9 m on), so where one does the driver pulls out and keeps one lane (the lane graph's 2.65 m
+  // spacing) to the left of the route line; on a clear route the line itself. The old straight-ahead drive ran into that car.
+  report.padLane = await page.evaluate(spacing => {
+    const test = window.__opencityTest, route = window.__opencity.navigation.route(), car = window.__opencity.getDriveState().car;
+    const near = ([x, , z]) => Math.hypot(x - car.position[0], z - car.position[2]) < 1;
+    const parked = [...test.parking().cars.map(entry => entry.position), ...test.parked().kerb.map(id => test.car(id)?.position)]
+      .filter(position => position && !near(position));
+    const offRoute = ([x, , z]) => Math.min(...route.slice(1).map((b, i) => {
+      const a = route[i], dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+    }));
+    const blocking = parked.filter(position => offRoute(position) < 2.1);
+    const shift = blocking.length ? spacing : 0;
+    window.__b5Steer = setInterval(() => {
+      const drive = window.__opencity.getDriveState().car, points = window.__opencity.navigation.route();
+      if (!drive || points.length < 2) { window.virtualPad.axes[0] = 0; return; }
+      const [x, , z] = drive.position, [qx, qy, qz, qw] = drive.quaternion;
+      const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx));
+      // the point 8 m on along the (shifted) route from the point of it nearest the car
+      const lines = points.slice(1).map((b, i) => {
+        const a = points[i], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz) || 1;
+        const ox = dz / length * shift, oz = -dx / length * shift;   // left of the direction of travel
+        return { a: { x: a.x + ox, z: a.z + oz }, b: { x: b.x + ox, z: b.z + oz }, length };
+      });
+      let at = 0, best = Infinity, t0 = 0;
+      lines.forEach(({ a, b, length }, i) => {
+        const t = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (z - a.z) * (b.z - a.z)) / length ** 2));
+        const d = Math.hypot(a.x + (b.x - a.x) * t - x, a.z + (b.z - a.z) * t - z);
+        if (d < best) { best = d; at = i; t0 = t; }
+      });
+      let left = 8, target = lines.at(-1).b;
+      for (let i = at, t = t0; i < lines.length; i++, t = 0) {
+        const { a, b, length } = lines[i], rest = length * (1 - t);
+        if (rest >= left) { const u = t + left / length; target = { x: a.x + (b.x - a.x) * u, z: a.z + (b.z - a.z) * u }; break; }
+        left -= rest;
+      }
+      const error = Math.atan2(target.x - x, target.z - z) - yaw;
+      // LS right (+x) steers right, which turns the heading clockwise (yaw down)
+      window.virtualPad.axes[0] = Math.max(-1, Math.min(1, -Math.atan2(Math.sin(error), Math.cos(error)) * 2.5));
+    }, 50);
+    return { shift, blocking };
+  }, 2.65);
   await pressPad(7, 1);
   await wait(() => !window.__opencity.navigation.waypoint()).catch(() => {});
   await pressPad(7, 0);
+  await page.evaluate(() => { clearInterval(window.__b5Steer); window.virtualPad.axes[0] = 0; });
   report.padTrace = await page.evaluate(() => { clearInterval(window.__b5Timer); return window.__b5Trace; });
   await page.screenshot({ path: fileURLToPath(new URL('pad-drive.png', out)) });
   const end = await page.evaluate(() => window.__opencity.getDriveState().car.position);
