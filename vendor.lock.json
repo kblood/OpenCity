@@ -620,6 +620,12 @@
         "runtime.js": "a4528ae3bbab6435c08c7ad72c1fbc59fb020ae9fb69e8d78f9e797ba0f00cef",
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
+    },
+    "stream-jobs": {
+      "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+      "files": {
+        "index.js": "c4a4004f315b9b06be050c2881230c5a1afba65ea2cce2f89cc7ac4f8173e1bb"
+      }
     }
   },
   "copies": {
