@@ -265,6 +265,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Lenovo-HD620 (Linux Mint laptop) | Intel HD Graphics 620 iGPU (ANGLE on Vulkan, Mesa ANV) | Runner for smokes up to LOW (`maxTier`), builds and CPU-only checks; the weak reference machine for LOW and MINIMAL (below). No Blender. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
 --enable-features=Vulkan`. `HigherRendererMemoryLimit` was removed after the hang described below. Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
@@ -279,6 +280,41 @@ Two things here are not obvious:
 
 The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
 functional smokes only.
+
+**Lenovo-HD620 is the weak reference machine for LOW and MINIMAL (2026-12-09).** A laptop with no dedicated GPU: Intel
+Core i7-7600U (2 cores, 4 threads), 32 GB RAM, Intel HD Graphics 620 (Kaby Lake GT2) on Mesa 25.2.8, Linux Mint 22.3.
+It is the floor a LOW build must run on, for the browser now and for the Unity player later.
+- **Config.** `"maxTier": "LOW"`, `"browser": true`, `"nice": 10`, `"memoryGuard": { "minAvailableMb": 3072,
+  "maxVramPercent": 85 }`, `"chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"]`. Steps keep the farm's
+  caps (4 steps per job, 15 min per step). It has no Blender. It also takes CPU-only work: `node --test` and
+  `npm run sync -- --check` run there (626 of 627 tests pass in 76 s at `--test-concurrency=3`; the one failure,
+  `a holder that ends early ...` in `tests/build-lock.test.js`, fails the same way on GitHub's Linux CI).
+- **Node and Chrome live in the user's home.** Node 24 under `~/.local/opt/node24` (the distro's Node 18 is too old),
+  and Chrome for Testing from `npx @puppeteer/browsers install chrome@stable`, behind a `current` symlink. The unit's
+  `PATH` puts Node 24 first. No root was needed.
+- **Only ANGLE on Vulkan (ANV) gives headless Chrome a GPU here.** ANGLE GL/EGL, and the `--use-angle=d3d11` the
+  smokes hard-code, both leave the page with no WebGL context (`BindToCurrentSequence failed`). Chrome keeps the last
+  of a repeated switch, so the wrapper now drops the caller's own `--use-angle=...` when the config sets one (it drops
+  any caller `--key=...` the config also sets). Chrome reports `ANGLE (Intel, Vulkan 1.4.318 (Intel(R) HD Graphics 620
+  (KBL GT2) (0x00005916)), Intel open-source Mesa driver)`.
+- **The renderer check covers it.** `rendererMismatch` now takes three-digit model numbers (620), and a SwiftShader or
+  llvmpipe renderer is always a mismatch.
+- **Qualified** with seven pinned single-load `l1-player-car-smoke --world=real` runs in a row, MINIMAL and LOW
+  alternating, each 56–71 s, `rendererMismatch: false`, lowest MemAvailable about 15 GB.
+- **What it measures** (`opencity-gpu-bench --angles=vulkan --query=world=real`, vsynced, 1280×800, 20 s captures):
+
+  | Tier | Scenario | Renders / s | Frame p50 / p95 ms | GPU p50 / p95 ms |
+  |---|---|---:|---:|---:|
+  | LOW | idle | 37.8 | 16.7 / 50.0 | 24.0 / 24.9 |
+  | LOW | walk | 23.7 | 33.4 / 83.3 | 40.1 / 50.3 |
+  | LOW | drive | 31.7 | 33.3 / 66.6 | 28.5 / 30.0 |
+  | MINIMAL | walk | 30.1 | 33.3 / 66.6 | 30.7 / 39.7 |
+  | MINIMAL | drive | 45.2 | 16.7 / 49.9 | 19.5 / 20.4 |
+
+  The GPU is the limit: render submit is 12–19 ms of CPU p95 per frame. The MINIMAL runs logged a page error
+  (`Cannot read properties of undefined (reading 'isReady')`), and MINIMAL idle drew 8 frames in 20 s.
+- **Unpinned jobs.** A job that names no tier is not routed by tier, so a smoke that runs HIGH by default can land
+  here and be capped to LOW by `OPENCITY_MAX_TIER`. Pass `--tiers` or `gpu-run --tier=` when the tier matters.
 
 **Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
 `Runtime.callFunctionOn timed out`:
@@ -492,6 +528,7 @@ Known runners are kept in `state.json`, so a restarted broker still knows which 
 |---|---|---|---|
 | DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
 | Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
+| Lenovo-HD620 | the same `systemd --user` unit, with linger; it runs Node 24 from the home dir | the same | the same |
 
 Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
 
