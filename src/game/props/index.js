@@ -12,14 +12,19 @@ import { createPropsView } from './view.js';
 // Loose props live in their own collision group: they land on the city but never push a car or catch a wheel ray.
 export const PROP_GROUPS = Object.freeze({ solid: 1, hits: -1, debris: 32, debrisMask: 33 });
 const HALF_PERSON = 0.3;
+const MOVING = 0.6; // m/s: the kit's swept test ignores slower movers
 
 /**
- * The player on foot as a smashables mover, filled from `pose` into `person` (reused). The player is listed on every frame on foot,
- * grounded or not, so a body contact with a prop is credited to the player: the kit releases a contact whose mover is missing from
- * the frame's list as an 'npc' hit, and stepping up a kerb (where bins and benches stand) reads as airborne for a step. Airborne,
- * the mover carries no horizontal speed, so the swept test still never knocks a prop over mid-jump.
+ * The player on foot as a smashables mover, filled from `pose` into `person` (reused), or null when the player cannot hit anything.
+ * A grounded player is listed. So is an airborne one who is moving, so a body contact with a prop is credited to the player: the kit
+ * releases a contact whose mover is missing from the frame's list as an 'npc' hit, and stepping up a kerb (where bins and benches
+ * stand) reads as airborne for a step. Airborne, the mover carries no horizontal speed, so the swept test never knocks a prop over
+ * mid-jump. An airborne player at rest (a teleport or respawn settling onto the ground) is not listed: listing arms the props round
+ * the mover, and nothing disarms them once the player stands idle.
  */
 export function footMover(person, pose) {
+  const moving = Math.hypot(pose.velocity[0], pose.velocity[2]) >= MOVING;
+  if (!pose.grounded && !moving) return null;
   const carry = pose.grounded ? 1 : 0;
   person.position[0] = pose.position[0]; person.position[1] = pose.position[1]; person.position[2] = pose.position[2];
   person.velocity[0] = pose.velocity[0] * carry; person.velocity[1] = 0; person.velocity[2] = pose.velocity[2] * carry;
@@ -48,7 +53,10 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
 
   function movers() {
     const list = vehicles.propMovers(observer, 40);
-    if (!vehicles.driving) list.push(footMover(person, player.getPose()));
+    if (!vehicles.driving) {
+      const foot = footMover(person, player.getPose());
+      if (foot) list.push(foot);
+    }
     return list;
   }
 

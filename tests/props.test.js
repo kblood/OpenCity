@@ -176,4 +176,7 @@ test('a kerb-step contact with the player on foot is the player\'s hit, and an a
   // Grounded again, the mover carries the walking speed for the swept test.
   footMover(person, { ...airborne, grounded: true });
   assert.deepEqual(person.velocity, [0, 0, 5.5]);
+  // Settling after a teleport (airborne, at rest) lists nobody, so no props are armed round a player who then stands idle.
+  assert.equal(footMover(person, { position: [0, 0.4, 0], velocity: [0, -2, 0], yaw: 0, grounded: false }), null);
+  assert.equal(footMover(person, { position: [0, 0.1, 0], velocity: [0, 0, 0], yaw: 0, grounded: true }), person);
 });
