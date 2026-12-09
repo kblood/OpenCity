@@ -7,8 +7,10 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD, gameCity } from './lib/world.mjs';
-import { colliderBoxes, openRun } from './lib/spots.mjs';
+import { buildingAhead, colliderBoxes, openRun } from './lib/spots.mjs';
+import { insideAny, surfaceAt } from '../src/game/city/anchors.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
+import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 
 const release = await acquireBuildLock(process.cwd());
 // The parked crash needs 30 m of open ground from the rammer to the parked car. The legacy fixture yard's (0, 4) is now inside
@@ -17,9 +19,41 @@ const release = await acquireBuildLock(process.cwd());
 const city = await gameCity();
 const yard = city.anchors['fixture-yard'].position;
 const solids = [...colliderBoxes(city), ...(city.real && !city.economy ? [] : shopCollisionLayout(city).flatMap(shop => shop.boxes))];
-const [runX, runZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: solids, ahead: 36, behind: 3, radius: 30 });
+// The car scenarios load with ?parking=off: the street parking (T2) lines every kerb, and these runs (written for an empty street)
+// crossed its rows and rammed a parked car instead of their target. The legacy kerb cars stay with parking=off, so they are solids.
+const VEHICLE_QUERY = '&ambient=off&parking=off';
+const yawQuaternion = yaw => [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
+const fixed = [...parkedCars(city), ...districtParking(city, parkedCars(city).length + 1)];
+const obstacles = [...solids, ...fixed.map(car => ({ center: car.position, size: [1.9, 1.5, 4.6], orientation: yawQuaternion(car.yaw ?? 0) }))];
+const [runX, runZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: obstacles, ahead: 36, behind: 3, radius: 30 });
 const crashRun = { dx: runX - yard[0], dz: runZ - yard[2] };
-const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio';
+// The drive holds W for 4.6 s and then turns with the handbrake: 48 m of open road ahead (the legacy (0, -26) now runs into the
+// R7-6 shop row after 27 m).
+const [driveX, driveZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: obstacles, ahead: 48, behind: 3, radius: 30 });
+const driveRun = { dx: driveX - yard[0], dz: driveZ - yard[2] };
+// The wall crash needs a building at least 30 m straight ahead (first gear runs out near 10 m/s), with nothing else on the way:
+// the nearest such start to the yard's (0, -26), aimed at the building.
+function wallRun() {
+  const [fx, , fz] = [yard[0], 0, yard[2] - 26];
+  const offsets = [];
+  for (let dx = -40; dx <= 40; dx += 2) for (let dz = -40; dz <= 40; dz += 2) if (Math.hypot(dx, dz) <= 40) offsets.push([dx, dz]);
+  offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  for (const [dx, dz] of offsets) {
+    const x = fx + dx, z = fz + dz;
+    if (!['slab', 'road'].includes(surfaceAt(city, x, z)) || insideAny(obstacles, x, 0.3, z, 1.4, 1.6)) continue;
+    let building;
+    try { building = buildingAhead(city, [x, 0, z], { boxes: obstacles, min: 30, max: 90 }); } catch { continue; }
+    const distance = Math.hypot(building.x - x, building.z - z);
+    let face = 0;
+    while (face < distance && !(Math.abs(x + (building.x - x) * face / distance - building.x) < building.width / 2 &&
+      Math.abs(z + (building.z - z) * face / distance - building.z) < building.depth / 2)) face += 0.5;
+    if (face < 30) continue;
+    return { dx: x - yard[0], dz: z - yard[2], yaw: Math.atan2(building.x - x, building.z - z), face, building };
+  }
+  throw new Error('no start near the fixture yard with a building 30 m straight ahead');
+}
+const wall = wallRun();
+const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio' + (WORLD === 'legacy' ? '' : '-' + WORLD);
 let server, browser, page, graphSession, audioContext;
 const audioNodes = new Map();
 const report = { errors: [], failures: {}, traces: {}, tiers: {} };
@@ -49,14 +83,21 @@ async function enter(car) {
 async function ram(car, target) {
   await page.evaluate(({ car, target }) => {
     window.__b2Impact = null;
+    window.__b2Hits = [];
     window.__opencity.on('vehicle:impact', hit => {
       const other = hit.other?.userData;
+      if (hit.id === car) window.__b2Hits.push({ other: other?.vehicleId ?? other?.surface ?? null, speed: hit.speed });
       if (hit.id === car && (other?.vehicleId ?? other?.surface) === target) window.__b2Impact = hit.speed;
     });
   }, { car, target });
   await page.keyboard.down('w');
-  try { await wait(() => window.__b2Impact > 1.4); }
-  finally { await page.keyboard.up('w'); }
+  try {
+    await wait(() => window.__b2Impact > 1.4).catch(async error => {
+      const hits = await page.evaluate(() => window.__b2Hits.slice(0, 12));
+      const at = await page.evaluate(() => window.__opencity.getDriveState().car?.position);
+      throw new Error(`${error.message}: never hit ${target} above 1.4 m/s; hits ${JSON.stringify(hits)}; car at ${JSON.stringify(at)}`, { cause: error });
+    });
+  } finally { await page.keyboard.up('w'); }
   await delay(250);
 }
 
@@ -72,17 +113,19 @@ async function check(name, run) {
 async function capture(name, run, expected) {
   const beginning = (await read()).events.at(-1)?.time ?? 0;
   const samples = [], fired = new Map();
-  let running = true;
+  let running = true, seen = beginning;
   const track = (async () => {
     while (running) {
-      const { events, ...sample } = await page.evaluate(() => {
+      // every event since the last sample (the mixer keeps 100): a busy street fires more than 16 between two samples
+      const { events, ...sample } = await page.evaluate(seen => {
         const { rms, active, buses, voiceCap, events, audioTime, loopState } = window.__opencity.combat.audioStats();
         const car = window.__opencity.getDriveState().car;
-        return { t: performance.now(), audioTime, rms, active, buses, voiceCap, loopState, events: events.slice(-16),
+        return { t: performance.now(), audioTime, rms, active, buses, voiceCap, loopState, events: events.filter(event => event.time >= seen),
           rpm: car?.rpm, gear: car?.gear, speed: car?.speed };
-      });
+      }, seen);
       samples.push(sample);
       for (const event of events) if (event.time > beginning) fired.set(JSON.stringify(event), event);
+      if (events.length) seen = Math.max(seen, events.at(-1).time);
       await delay(55);
     }
   })();
@@ -187,10 +230,10 @@ try {
     assert.equal((await read()).muted, false);
   });
   await check('drive', async () => {
-    await open('&ambient=off');
+    await open(VEHICLE_QUERY);
     await capture('drive', async () => {
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [0, -26] }],
+        cars: [{ modelId: 'aster_sedan', at: [driveRun.dx, driveRun.dz] }],
       });
       await enter(car);
       await delay(350);
@@ -206,7 +249,7 @@ try {
     }, ['door_hinge_creak', 'engine', 'honk', 'skid']);
   });
   await check('parked-crash', async () => {
-    await open('&ambient=off');
+    await open(VEHICLE_QUERY);
     await capture('parked-crash', async () => {
       const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
         { modelId: 'vireo_coupe', at: [crashRun.dx, crashRun.dz + 30], yaw: Math.PI / 2 },
@@ -217,20 +260,11 @@ try {
     }, ['contact_metal_']);
   });
   await check('wall-crash', async () => {
-    await open('&ambient=off');
+    await open(VEHICLE_QUERY);
+    report.wallRun = wall;
     await capture('wall-crash', async () => {
-      const plaza = await scenario('plaza');
-      const line = await page.evaluate(([x, y, z]) => {
-        for (const dx of [0, 6, -6, 12, -12, 18, -18]) {
-          for (let dz = 30; dz < 140; dz += .5) {
-            if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return dx;
-          }
-        }
-        return null;
-      }, plaza);
-      assert.notEqual(line, null);
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [line, -26] }],
+        cars: [{ modelId: 'aster_sedan', at: [wall.dx, wall.dz], yaw: wall.yaw }],
       });
       await enter(car);
       await ram(car, 'concrete');

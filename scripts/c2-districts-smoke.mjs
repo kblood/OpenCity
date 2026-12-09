@@ -77,8 +77,11 @@ function stages() {
   for (const [i, id] of TOUR.entries()) {
     if (id !== 'highway') {
       const point = last = blockOf(id);
+      // A lane the game itself places in the district (districtAt, what the HUD names and `visited` reads): a street on the
+      // district's edge carries its tag but its traffic side can lie in the next cell (legacy Brindle Quay's i:2:6 to i:3:6).
       list.push({ name: DISTRICTS[id].name, district: id, point,
-        filter: edge => !edge.type && edge.district === id });
+        filter: edge => !edge.type && edge.district === id &&
+          [0.2, 0.5, 0.8].every(f => districtAt(city, sampleArc(edge, edge.length * f)) === id) });
       continue;
     }
     const before = last, after = districtBlock(TOUR[i + 1], last);
@@ -202,6 +205,9 @@ async function photos() {
 
 async function drive() {
   const { position, segments, end } = plan();
+  // A ?test=1 page opens its entry at once and runs the activation warm-up (shader links, facade links: main-thread tasks of
+  // 50-150 ms) in the background since A7h; the timed drive starts after it, as the opencity smoke's tier sampling does.
+  await page.evaluate(() => window.__opencity.waitForActivation());
   const id = await page.evaluate(at => {
     const fixture = window.__opencityTest;
     const id = fixture.spawnCar([at.x, 0.02, at.z], { yaw: at.yaw });
@@ -319,13 +325,16 @@ if (planOnly) {
   const slots = [...kerbSlots(city), ...lotSlots(city)].map(({ position: [x, , z], yaw, size: [w, l] }) =>
     ({ center: [x, 0.7, z], size: [w, 1.4, l], orientation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] }));
   let slotMetres = 0;
+  const districtMetres = {};
   for (const { a, b, size } of segments) {
     for (let t = 0; t < size; t++) {
       const x = a.x + (b.x - a.x) * t / size, z = a.z + (b.z - a.z) * t / size;
       if (insideAny(slots, x, 0.2, z, 1, 0.9)) slotMetres++;
+      const id = districtAt(city, { x, z });
+      districtMetres[id] = (districtMetres[id] ?? 0) + 1;
     }
   }
-  console.log(JSON.stringify({ world: WORLD, start: [position.x, position.z, position.yaw], metres: Math.round(end), slotMetres, stages: route }, null, 1));
+  console.log(JSON.stringify({ world: WORLD, start: [position.x, position.z, position.yaw], metres: Math.round(end), slotMetres, districtMetres, stages: route }, null, 1));
   process.exit(0);
 }
 
