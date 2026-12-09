@@ -177,12 +177,15 @@ async function pickProp(kind, skip) {
 }
 
 // SMOKE-FIX: the props near the plaza whose diagonal run-up (props.stage: 26 m along the street, 6.2 m out on the road) crosses no
-// parked car, each with the side it is clear on. The real streets park their kerbs nose to tail, so the run at the nearest lamp ended
-// in the parked row (peak 36 km/h on every tier and attempt, the lamp untouched), and the legacy lamps took four retries a tier.
+// parked car, each with the side it is clear on. The real streets park most of their kerbs, so the run at the nearest lamp ended in
+// the parked row (peak 36 km/h on every tier and attempt, the lamp untouched), and the legacy lamps took four retries a tier. A slot
+// counts as parked when the parking manager plans an occupant for it (its cars stream in only near the player, so the live cars alone
+// miss the row at a prop the player has not reached yet), and every live parked car counts where it stands.
 const RUN = 26, LATERAL = 6.2;
 async function clearStagings(kind, skip) {
   const plaza = await T('plaza');
-  const parked = (await T('parking')).cars.map(car => car.position).filter(Boolean);
+  const live = (await T('parking')).cars.map(car => car.position).filter(Boolean);
+  let parked = live;
   const clear = (prop, side) => {
     const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
     const sx = prop.x + nx * LATERAL + nz * RUN * side, sz = prop.z + nz * LATERAL - nx * RUN * side;
@@ -196,6 +199,8 @@ async function clearStagings(kind, skip) {
   for (let i = skip; found.length < 6 && i < skip + 40; i++) {
     const prop = await P('find', kind, [plaza[0], plaza[2]], { skip: i, minGap: 20 });
     if (!prop) break;
+    const slots = await T('parkingSlots', prop.x, prop.z, RUN + 8);
+    parked = [...live, ...slots.filter(slot => slot.occupant || slot.car).map(slot => slot.position)];
     for (const side of [1, -1]) if (clear(prop, side)) found.push({ prop, side });
   }
   return found;

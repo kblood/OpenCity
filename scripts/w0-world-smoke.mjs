@@ -109,6 +109,9 @@ async function run(page, tier, name, base, query) {
     await delay(900);
     result.fixed[view] = await shot(view);
   }
+  // SMOKE-FIX (speed): `again` is the reference loaded a second time for the fixed views' noise floor; the reference run itself walks
+  // and drives the same build and world, so `again` stops here (four game loads' worth of walking and driving fewer per legacy run).
+  if (name === 'again') { result.errors = errors; return result; }
   await page.evaluate(spawn => {
     window.__opencityTest.clearLookAt();
     window.__opencity.player.teleport({ position: spawn.position, yaw: spawn.yaw ?? 0 });
@@ -188,8 +191,8 @@ try {
         sections: r.world?.sections?.length ?? null, tilesBySection: r.world?.tilesBySection ?? null, rebases: r.world?.rebases ?? null,
         shots: Object.fromEntries(Object.entries(r.fixed).map(([view, shot]) => [view, shot.path])) };
       report.errors.push(...r.errors.map(e => `${tier} ${name}: ${e}`));
-      if (r.walked < 3) report.failures.push(`${tier} ${name}: walked only ${r.walked} m`);
-      if (r.drove < 5) report.failures.push(`${tier} ${name}: drove only ${r.drove} m`);
+      if (name !== 'again' && !(r.walked >= 3)) report.failures.push(`${tier} ${name}: walked only ${r.walked} m`);
+      if (name !== 'again' && !(r.drove >= 5)) report.failures.push(`${tier} ${name}: drove only ${r.drove} m`);
       if (name !== REFERENCE) {
         summary[name].diff = {};
         for (const view of Object.keys(r.fixed)) {

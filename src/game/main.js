@@ -670,7 +670,10 @@ async function start() {
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
     try {
-      if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
+      // F at a car's door (its "Get in" prompt is up, a metre or two away) is the car's, not a bus dwelling up to 16 m off: in the real
+      // world the Wren Flat bay is by the Central stop, and F there boarded the D1 instead of getting into the car at the bay.
+      const atCarDoor = code === 'KeyF' && !transit?.riding && !vehicles.driving && Boolean(vehicles.hud().nearby);
+      if (!atCarDoor && transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
