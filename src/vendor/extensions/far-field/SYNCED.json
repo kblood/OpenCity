@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/far-field",
+  "gameSystemsCommit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+  "extensionCommit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+  "files": {
+    "README.md": "c1b4b8d081fa055cd5237f9c0835cc5788f3ed54604342bffbb481ceb2e7a1da",
+    "fog.js": "885c2787cc7d1abaa35066e88e5c9b52402005602d67cabb32327b09355e5978",
+    "forms.js": "7f3584a39846744ab5911ecd0454d16b42c8f3ad2460afcd34f3a49141859577",
+    "index.js": "247e1453079c6bfdbf3ab9faa7ec3819a88f38a6ea8677dd974e77a9fec297d0",
+    "massing.js": "a1b5bc6052a4eed4cdc9066846b67941053be63d68ddfda46bb18d70e519cede",
+    "region.js": "2e23846db6756051d19310e9f2d31494e806335f595523f1bab5c80f4387296e",
+    "runtime.js": "4beee639c21e4d1e3d26a24b72e3b96af7e8d745b18b25b4a0f96a97552c3b81",
+    "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
+  }
+}

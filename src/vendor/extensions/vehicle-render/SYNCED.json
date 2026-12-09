@@ -1,0 +1,25 @@
+{
+  "source": "GameSystems/extensions/vehicle-render",
+  "gameSystemsCommit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+  "extensionCommit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+  "files": {
+    "batches.js": "a2d4cf23c8cecc00aaf29e81d043e6b46938975cf0969c1a0c9931731b41479b",
+    "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
+    "city-bus-vehicle.js": "a1adae0c36150ad9082a51b980c6854de2c8219f7ad9818376ca8ee5a2cc20b1",
+    "city-bus.js": "834c1f964175214b1e054eae1a8192526a1d9d95a6b0a267225261e01b0817f5",
+    "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
+    "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
+    "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
+    "glass.js": "ee8f3c01d37111c160b86b49c7679ca739cb13be8ddc220c84feabcebde26cec",
+    "impostors.js": "75b1d7fbbe79d20e439e90ff4aeccc28900ec30d5eb2a36006bc127122134bf7",
+    "index.js": "fba32891c5190097ddd03cc0371b13a793d4fff8ceb1edd17602d77a87416d57",
+    "lamp-batches.js": "b81f9774c49cb0792727f0e452a9f74bd44585055be06f7ac9bc6eb89d20cc21",
+    "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
+    "pivots.js": "1501e6cefa5bc9a60892b4434344dde97d9a6307fb6ceafa62294f3c4d43305d",
+    "renderer.js": "3437db317451749e18eb7eff9aa76a505ae2d91c934a10050bf6b75ab33ede9c",
+    "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
+    "train-fleet.js": "f163e541bf5f921ada8783c03d71b74d5fd44b948646ef03a9d4de2617ec86a0",
+    "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
+    "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
+  }
+}
