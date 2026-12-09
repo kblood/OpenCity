@@ -9,6 +9,7 @@ import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { WALK_SPEED } from '../src/game/player-speeds.js';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -100,17 +101,24 @@ try {
       await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed) < 1.25);
     } finally { await page.keyboard.up('s'); }
   }
+  // B10 gave sprinting a stamina meter (business kit vitals: 14 points/s drain, 9 points/s back, no sprint at 3 or less), so a held
+  // Shift sprints about 7 s and then alternates with walking; the 42 s a leg used to get assumed a sprint the whole way. A leg now gets
+  // the time to walk it plus 10 s, and logs how long it took.
   async function sprintTo(key, axis, coordinate, sign) {
+    const from = await page.evaluate(axis => window.__opencity.player.getPose().position[axis], axis);
+    const budget = (Math.abs(coordinate - from) / WALK_SPEED + 10) * 1000;
+    const started = Date.now();
     await page.keyboard.down('Shift');
     await page.keyboard.down(key);
     try {
       await page.waitForFunction(({ axis, coordinate, sign }) =>
         (window.__opencity.player.getPose().position[axis] - coordinate) * sign >= 0,
-      { timeout: 42000 }, { axis, coordinate, sign });
+      { timeout: budget }, { axis, coordinate, sign });
     } finally {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
-      console.log('sprint', key, axis ? 'z' : 'x', coordinate, 'stopped at', await page.evaluate(() => window.__opencity.player.getPose().position.map(v => +v.toFixed(2))));
+      console.log('sprint', key, axis ? 'z' : 'x', coordinate, 'stopped at', await page.evaluate(() => window.__opencity.player.getPose().position.map(v => +v.toFixed(2))),
+        'after', ((Date.now() - started) / 1000).toFixed(1), 's of', (budget / 1000).toFixed(1));
     }
   }
   async function pass(name, mission, count = 1) {
@@ -212,18 +220,15 @@ try {
   await attempt('courier-and-slots', async () => {
     await boot({ emptyStreets: true });
     const before = await cash();
-    // The route runs along the middle of the cross street (z -93, the road is z -102 to -90), not its pavement: the pavement line it used
-    // (z -88.5) has the corner signal poles (P1, z -89.4) and a lamp (z -89.75) within a capsule radius of where a sprint stops, and the
-    // walk back down the pickup street keeps 0.4 m off its poles and bins (x 6.6 to 6.86); a sprint overshoots its mark by up to a metre.
     for (let index = 0; index < 2; index++) {
       await call('Pax Reed');
       if (index) {
-        await sprintTo('w', 2, -93, -1);
-        await sprintTo('a', 0, 7.9, -1);
+        await sprintTo('w', 2, -88.5, -1);
+        await sprintTo('a', 0, 7.4, -1);
         await sprintTo('s', 2, 20, 1);
       }
       await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('courier drop'));
-      await sprintTo('w', 2, -93, -1);
+      await sprintTo('w', 2, -88.5, -1);
       await sprintTo('d', 0, 55.2, 1);
       await sprintTo('s', 2, -80, 1);
       await pass('courier-' + (index + 1), 'corner-courier', index + 1);
