@@ -1045,7 +1045,8 @@ async function start() {
           scenarios.api.approachSeat(car, 'driver');
           vehicles.toggle();
           if (vehicles.current?.id !== car) throw new Error('Could not enter the respray fixture car');
-          test.life.wanted(1, { x: zone.x + 29, y: .16, z: zone.z });
+          // Between the respray's shrunken search circle and the full one; both scale with city.policeScale (the real world's 2.2).
+          test.life.wanted(1, { x: zone.x + 29 * (city.policeScale ?? 1), y: .16, z: zone.z });
           wake();
         },
       };
