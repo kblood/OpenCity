@@ -610,13 +610,14 @@ async function smoke() {
     });
     const out = {};
     for (const kind of ['geometries', 'materials']) {
-      const groups = {};
+      // the dropped ones (out of the scene, never disposed) are the leak; the ones the scene holds are its current resources
+      const groups = { dropped: {}, held: {} };
       for (const [item, stack] of window.__leakBorn[kind]) {
-        const key = `${held[kind].has(item) ? 'in scene' : 'dropped'} ${item.type}:${item.name} ${stack}`;
-        groups[key] = (groups[key] ?? 0) + 1;
+        const group = groups[held[kind].has(item) ? 'held' : 'dropped'], key = `${item.type}:${item.name} ${stack}`;
+        group[key] = (group[key] ?? 0) + 1;
       }
-      out[kind] = { distinctInScene: held[kind].size,
-        undisposed: Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 12)) };
+      const top = (group, count) => Object.fromEntries(Object.entries(group).sort((a, b) => b[1] - a[1]).slice(0, count));
+      out[kind] = { distinctInScene: held[kind].size, dropped: top(groups.dropped, 12), held: top(groups.held, 6) };
     }
     return out;
   });
