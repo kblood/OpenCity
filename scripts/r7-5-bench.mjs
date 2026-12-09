@@ -3,6 +3,7 @@
 // frame times (rAF deltas), draw calls, triangles, JS heap and boot time.
 //
 //   node scripts/gpu-run.mjs --lane=r7-5 -- node scripts/r7-5-bench.mjs [--tiers high,medium,low,minimal] [--seconds 12]
+import { slotPort } from './lib/slot-port.mjs';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -17,7 +18,7 @@ import './lib/polling-floor.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, seconds: { type: 'string', default: '12' },
-  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: '5776' }, out: { type: 'string', default: 'test-results/r7-5/bench' },
+  'existing-dist': { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5776)) }, out: { type: 'string', default: 'test-results/r7-5/bench' },
 } }).values;
 const out = resolve(root, options.out);
 const dist = resolve(root, 'node_modules/.cache/r7-5-dist');

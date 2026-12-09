@@ -29,6 +29,11 @@ export function controlSections(bindings) {
       { keys: [k('KeyO')], action: 'Phone (jobs and contacts)' },
       { keys: [k('KeyH')], action: 'Eat something you carry' },
     ] },
+    { title: 'People', rows: [
+      { keys: [k('Digit4'), k('Digit5'), k('Digit6')], action: 'Greet / compliment / insult the person in front of you (from a car: call out or yell)' },
+      { keys: [k('Digit7')], action: 'Talk to the person in front of you, a clerk at the counter, or a fellow passenger; press again to end it' },
+      { keys: ['1', '2', '3', '4', '5', '6'], action: 'While talking: pick what to say (ask the way, news, small talk, flirt, threaten, ask for help)' },
+    ], note: 'How people answer depends on who they are, their mood, what they saw you do, a drawn weapon, your wanted level, the time and the weather.' },
     { title: 'Cars', rows: [
       { keys: [k('KeyF')], action: 'Get in a parked car' },
       { keys: [k('KeyF')], action: 'Steal a car: at the driver’s door, F pulls the driver out' },
@@ -45,7 +50,14 @@ export function controlSections(bindings) {
       { keys: [k('Comma'), k('Period')], action: 'Radio: previous / next station' },
       { keys: [k('KeyH')], action: 'Horn' },
       { keys: [k('KeyC')], action: 'Look back' },
+      { keys: [k('KeyB')], action: 'City bus: view from the driver seat' },
       { keys: [k('KeyF')], action: 'Get out (hold at speed to jump out)' },
+    ] },
+    { title: 'Bus and metro', rows: [
+      { keys: [k('KeyF')], action: 'Board the bus or train at a stop or platform (pays the fare); F again gets off at a stop' },
+      { keys: [k('KeyE')], action: 'Riding: skip to the next stop' },
+      { keys: [k('KeyF')], action: 'At a station gate: take the lift to the platform' },
+      { keys: [k('KeyJ')], action: 'At a stop or platform: drive a bus or train shift (J again ends it)' },
     ] },
     { title: 'Fighting', rows: [
       { keys: ['LMB'], action: 'Punch, or fire a weapon' },
@@ -75,10 +87,11 @@ export function controlSections(bindings) {
 
 export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick looks, LT aims or brakes, RT fires or accelerates, '
   + 'A jumps or handbrakes, X gets in or out (hold LB with X to ride as a passenger), Y reloads, LB switches weapon, '
-  + 'RB opens vehicle doors and panels, Menu pauses.';
+  + 'RB opens vehicle doors and panels, D-pad up talks to someone (up / down pick, right says it, left ends the talk), Menu pauses.';
 
 /**
- * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, or riding.
+ * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, a car passenger, or a
+ * rider on a bus or train (mode 'rider').
  * Only the keys that matter here; the rest live behind F1.
  */
 export function hintBar(bindings, { mode, armed, exit, transferring, weapon }) {
@@ -106,6 +119,13 @@ export function hintBar(bindings, { mode, armed, exit, transferring, weapon }) {
   ];
   if (mode === 'passenger') return [
     out,
+    help,
+  ];
+  // a seat on a bus or a train (transit): the ride's own keys, nothing on foot or for the cars outside
+  if (mode === 'rider') return [
+    { keys: [k('KeyE')], action: 'Next stop' },
+    { keys: [k('KeyF')], action: 'Get off at the stop' },
+    { keys: ['Mouse'], action: 'Look around' },
     help,
   ];
   return [

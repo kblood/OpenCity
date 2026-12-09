@@ -5,6 +5,7 @@
 // One chase-camera screenshot per tier. Writes test-results/l1-player-car/ (shots, report.json). Build first or set
 // OPENCITY_SMOKE_BUILD. Through the GPU farm only:
 //   node scripts/gpu-run.mjs --lane=l1 -- node scripts/l1-player-car-smoke.mjs [--tiers=HIGH,MEDIUM,LOW,MINIMAL] [--world=real]
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -72,7 +73,7 @@ try {
   assert.ok(chrome, 'Set CHROME_PATH to Chrome or Edge');
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: { outDir: build },
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5498), strictPort: true } });
+    preview: { host: '127.0.0.1', port: slotPort(5498), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--use-angle=d3d11'],
     defaultViewport: { width: 1280, height: 720, deviceScaleFactor: 1 } });
@@ -87,6 +88,7 @@ try {
           return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
         });
         assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
+        console.log(JSON.stringify({ renderer: report.renderer })); // gpu-run records it as the job's `renderers`
       }
       // As l1-lod-shots: the perf-drive lane (room to reach speed, on every world), F to get in, W to drive.
       const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: true }));

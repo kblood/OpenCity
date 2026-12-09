@@ -253,3 +253,28 @@ export function deferFacadePrograms(renderer, scene, camera, start) {
   };
   return Promise.resolve(start).then(() => renderer.compileAsync(proxies, camera, scene)).catch(error => console.warn('facade link', error)).then(restore);
 }
+
+/**
+ * R4-5: a root mounted after deferFacadePrograms swapped the boot meshes (a city tile the worker built later) would draw the
+ * facade material before its program is ready and link it inside that frame. Its facade meshes take the same plain stand-in
+ * until `linked` (deferFacadePrograms' promise) resolves; the stand-in shares the boot stand-ins' program, so it is ready.
+ */
+const lateStandIns = new Map();
+export function standInFacades(root, linked) {
+  const swaps = [];
+  root.traverse(object => {
+    const material = object.material;
+    if (!object.isMesh || Array.isArray(material) || !material?.userData?.facade) return;
+    let standIn = lateStandIns.get(material);
+    if (!standIn) {
+      standIn = material.clone();
+      delete standIn.userData.facade;
+      standIn.name = `${material.name || 'facade'} (linking)`;
+      lateStandIns.set(material, standIn);
+      Promise.resolve(linked).then(() => { lateStandIns.delete(material); Promise.resolve().then(() => standIn.dispose()); });
+    }
+    swaps.push({ mesh: object, original: material, standIn });
+    object.material = standIn;
+  });
+  if (swaps.length) Promise.resolve(linked).then(() => { for (const { mesh, original, standIn } of swaps) if (mesh.material === standIn) mesh.material = original; });
+}

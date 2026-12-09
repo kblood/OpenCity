@@ -1,0 +1,44 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "rough0",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});for(const o of W)o.material.uniforms.uRough.value=0;return W.length})()"
+      },
+      {
+       "name": "front",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});for(const o of W){o.material.uniforms.uRough.value=8;o.material.side=__opencity.THREE.FrontSide;o.material.needsUpdate=true};return W.length})()"
+      },
+      {
+       "name": "noskirt",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});for(const o of W){o.material.side=__opencity.THREE.DoubleSide;o.material.needsUpdate=true;const g=o.geometry,V=g.attributes.position.count,I=g.index.count,b=V-5-I/6,a=I/6-2*b;g.setDrawRange(0,6*a)};return W.length})()"
+      },
+      {
+       "name": "nowater",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});for(const o of W)o.visible=false;return W.length})()"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

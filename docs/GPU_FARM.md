@@ -184,6 +184,55 @@ The allow-list for GameSystems is Blender only:
 | refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
 | after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
 
+### OpenCityUnity player smokes (`unity-player` jobs)
+
+The Unity desktop client (`kblood/OpenCityUnity`) is built headlessly on this PC by its `tools/unity-run.mjs`, which
+leaves the player as a zip under `Builds/`. A smoke of that player runs through the same client from the OpenCityUnity
+checkout, with the zip as an **artifact**:
+
+```bash
+cd C:/Devstuff/GameDev/OpenCityUnity
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
+  OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 \
+  -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --frames 1200 --out test-results/smoke/high
+```
+
+- **The build never goes through git.**
+  - The client hashes the zip and uploads it to the broker (`PUT /artifacts/<sha256>`, loopback only). The broker
+    checks the hash and keeps an artifact for 7 days after its last use.
+  - The job names it as `artifact: { sha256, name, platform, bytes }`. The broker refuses a player job whose artifact
+    it does not hold.
+- **The snapshot** of the OpenCityUnity checkout is still pushed as `gpu/<lane>/<job>`, as for the other repos. The
+  runner checks it out in `<checkout>-opencityunity`, used only as the player's working directory and result root.
+- **Where it runs.**
+  - A runner that reports `unityPlayer: "win64"` takes it. Every Windows runner on this code does so; Linux runners
+    report `"linux64"`; `"unityPlayer": false` in a runner's config turns it off. Older runners never claim one.
+  - This PC runs it locally when its lock is free. The zip is unpacked once under
+    `~/.opencity/gpu-farm/artifacts/<sha256>/` and that `OpenCity.exe` runs in the checkout.
+- **On the runner.**
+  - It downloads the artifact, checks the sha256 and unpacks it once under `~/.opencity/gpu-farm/artifacts/<sha256>/`,
+    keeping the three most recently used builds.
+  - It runs the player under the build lock with the checkout as cwd. `-logFile` and `--out` paths under
+    `test-results/` become absolute.
+- **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
+  `test-results/gpu-farm/<job>.{json,log}`.
+- **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
+- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
+  desktop cannot render it.
+
+The allow-list for OpenCityUnity is the player only:
+
+| Part | Allowed |
+|---|---|
+| executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
+| options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
+| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+
+The Unity **editor** (imports, EditMode and PlayMode tests, builds) is not a farm job kind. It runs only on this PC,
+through OpenCityUnity's `tools/unity-run.mjs`: two editor slots under `C:/UnitySlots`, a FIFO semaphore and a 50 GB
+free-space guard. The editor needs this PC's Unity licence and its warm `Library` folders.
+
 ### Test CPU budget
 
 Browser tests must be cheap: this PC is shared by every lane, so a test that pins the CPU slows all of them. R6
@@ -258,6 +307,162 @@ Each `test-results/gpu-farm/<job>.json` records where a run happened: `machine`,
 model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WARNING and sets
 `rendererMismatch: true`. That is how a runner that silently fell back to another GPU shows up.
 
+### Slots, classes, admission (stage 1)
+
+Stage 1 lets the farm *measure* whether several jobs can share one machine. The broker and runners still run one GPU job
+per machine. The new code only reports facts. The one exception is `scripts/slot-batch.mjs`, which runs several smokes
+side by side inside a single `.build-lock` hold on this PC.
+
+**Job classes.** Every job gets a class: `cpu` < `blender` < `gpu` < `exclusive` (`scripts/lib/job-class.mjs`).
+- **How a class is set.** It comes from the scripts the job runs. `--scripts=` lists and wrapper scripts are followed to
+  their source.
+- **Raise only.** A class can be raised and never lowered. A job whose class cannot be worked out counts as `exclusive`.
+- **Always exclusive.** These jobs are `exclusive` and run alone:
+  - benches (`bench|soak|scratch-ab|-ab-|profile`), also behind `npm run <name>` (the package.json entry is followed);
+  - the hitch, frame-cost, boot-time and scale scripts in `EXCLUSIVE_SCRIPTS` and the `TIMING` name pattern
+    (`hitch|perf-probe|boot-time|-scale`);
+  - memory probes, on machines with little RAM;
+  - anything given `gpu-run --exclusive`.
+- **Hybrids.** Scripts that are part CPU and part GPU are marked `hybrid`. Their timings are not trusted when they shared
+  the machine.
+
+**What gpu-run sends now.** Each job spec carries:
+- `class`, `world` and `ports`;
+- `slotSafe`, which is true when every port the job opens moves with `OPENCITY_SLOT`;
+- `costKey` (`script|world|tier`, no OS) and `cost`, one entry per runner OS (`{ win32, linux }`), so a broker never
+  admits a job on Mint with this PC's Windows numbers.
+
+Today's broker ignores these fields. `gpu-run --local` also records them, with the job's peaks, in
+`test-results/gpu-farm/<job>.json`.
+
+**Costs.** The cost key is `script|world|tier|os`. Seed costs, in MB of VRAM / commit:
+
+| Class | Windows | Linux |
+|---|---|---|
+| gpu | 11500 / 20000 | 11500 / 6000 |
+| blender | 4000 / 4000 | 4000 / 4000 |
+| cpu | 0 / 2000 | 0 / 2000 |
+
+- **Learning.** Peaks of successful jobs are appended to `~/.opencity/gpu-farm/costs.json`, keeping the last 20 per key.
+  Only samples taken while the job ran alone count (`ranAlone`): a shared run under VRAM pressure reads low. From 3 such
+  samples on, the cost is `max(p95 x 1.25, p95 + 800)`.
+- **Who is measured.** `gpu-run --local` and `with-build-lock` sample a job they hold the lock for, unless it is
+  `exclusive` (a bench must not share the CPU with the sampler's queries every 1.5 s) or it is slot-batch (it samples
+  itself). Set `OPENCITY_PEAKS=0` to turn measuring and the guard off.
+
+**Admission** (`scripts/lib/admission.mjs`, used by slot-batch only for now). A job starts only when all of these hold:
+- **Memory.**
+  - Its cost fits in free VRAM and free commit, after the reserve (1500 MB VRAM, 24000 MB commit).
+  - Used memory is the larger of: the baseline plus the costs of the running jobs; or the live usage with each running
+    job's actual usage swapped for `max(cost, actual)`. So memory another program took after the baseline counts, and a
+    job that is still loading holds its whole cost.
+  - VRAM is kept below `maxVramPercent` (85).
+  - A job alone on an empty machine is admitted even when its seed cost does not fit, unless another program holds
+    1500 MB or more of VRAM. That is the old yield rule.
+- **Ports.** No overlap with a running job. A job whose ports are unknown starts only on an empty machine.
+- **Exclusive and solo jobs** wait for the machine to drain.
+- **No starvation.** Smaller jobs may start past a head job that does not fit for 5 minutes (`headWaitMs`); after that
+  the machine drains for the head.
+- **Same script.** One script never runs twice at once in one checkout.
+- **Staggering.** Starts are 45 s apart, unless VRAM has plateaued: it rose less than 200 MB, and at least 10 s have
+  passed since the last start.
+
+**Ports per slot.** `slotPort(def)` in `scripts/lib/slot-port.mjs` returns `def + 10000 x OPENCITY_SLOT` (slots 0-3).
+`OPENCITY_SMOKE_PORT` still wins in slot 0 only; in slots 1-3 it is ignored, and the slot pool drops it from every job's
+env (one fixed port in every slot would collide). With no slot set, every port is the same as before.
+- **Migrated.** 27 smokes use `slotPort` now.
+- **Scanning.** `scripts/lib/job-ports.mjs` reads a script's ports from its source, following imports two levels deep.
+  A smoke that opens a fixed port without `slotPort` is not `slotSafe`, and slot-batch refuses to run it next to
+  another job on that port.
+- **New smokes.** Write `port: slotPort(5xxx), strictPort: true`.
+- **Windows excluded ports.** Before a slot is used, its ports are checked against the Windows excluded port ranges
+  (`netsh int ipv4 show excludedportrange`).
+
+**Job hygiene** (`scripts/lib/job-hygiene.mjs`, used by `gpu-run --local` and `with-build-lock`):
+- **Own temp folder.** Each job gets `TMP` / `TEMP` / `TMPDIR` set to `.build-tmp/<id>` (gitignored), which is removed
+  afterwards. Folders older than 24 h are pruned.
+- **Sweep.** After the job exits and *before* the lock is released, leftover descendants of that job are killed by pid
+  (Chrome helpers that outlived their parent). It only uses pids recorded under the job, never a command-line pattern.
+  When the job was sampled, only pids seen in its tree while it ran (and their descendants) are swept, and never a pid
+  another running job owns: Windows may hand the dead job's pid to a new process.
+
+**The guard** (`scripts/lib/peaks.mjs`). It samples about every 1.5 s. On Windows this is one PowerShell child that reads
+nvidia-smi, the commit charge, per-process private bytes and GPU process memory. On Linux it reads `/proc` and sysfs.
+- **Who is stopped.** The job that causes the breach when that can be told (the owner of a process past 32 GB private;
+  the job with the most GPU shared usage for a spill), otherwise the youngest non-exclusive job. A job already being
+  stopped is not picked again.
+- **Where it runs.** slot-batch, and `gpu-run --local` / `with-build-lock` for every job they measure (see "Who is
+  measured"). An exclusive job run locally is not guarded. Stage 2's runner must run it before it admits a job whose
+  cost does not fit.
+- **Several jobs running.** A job is stopped (exit 137) when any of these happen:
+  - free commit falls below 12000 MB (slot-batch uses 16000 MB);
+  - the jobs' GPU shared memory goes past 2048 MB;
+  - VRAM headroom falls below 300 MB.
+- **One job running.** It is stopped when:
+  - free commit falls below 6000 MB;
+  - one of its processes goes past 32000 MB private (the C16 case);
+  - on Linux, MemAvailable falls below 3072 MB.
+
+**slot-batch.** It runs one manifest as serial, concurrent, serial, and measures each phase. The second serial phase
+controls for warm-up drift.
+- **Inside the lock.** It runs only inside this PC's lock (`OPENCITY_LOCK_HELD=1`), so start it through `gpu-run --local`
+  or `with-build-lock`. It refuses to run as a farm job (`OPENCITY_FARM_JOB`), and starts nothing while
+  `~/.opencity/gpu-farm/PAUSE` is there.
+- **Costs for k.** A job's first serial run sets its concurrent cost only when it exited 0, was sampled, and was neither
+  capped nor stopped by the guard. Otherwise its seed or table cost is used. The budgets come from the machine as it is
+  when the concurrent phase starts.
+- **Phases and k.** It builds one shared dist first. After the first serial phase it works out from the measured peaks
+  how many jobs (`k`) fit at once. With `k < 2` it stops and reports `DOES-NOT-FIT`.
+- **The hold cap.** `--max-hold-min` (14) covers the whole hold, build included. No job starts with less than a minute
+  of it left, a job's cap is cut to what is left, and a phase that cannot finish in time is skipped.
+- **Output.** It writes `slot-batch.json`, `samples.ndjson` and per-job logs under `--out`, and it appends the peaks it
+  learned to the cost table.
+
+```
+node scripts/gpu-run.mjs --local --lane=farm-slots -- node scripts/slot-batch.mjs --manifest=test-results/slot-trial/manifest.json --phases=serial,concurrent,serial --slots=3 --out=test-results/slot-trial --max-hold-min=14
+```
+
+A manifest is `{ "env": {...}, "jobs": [{ "id", "argv": [...], "env"?, "class"?, "exclusive"?, "cost"? }] }`.
+- **Placeholders.** `{dist}`, `{out}` and `{phase}` in `argv` and `env` are replaced. `{out}` is `<out>/<phase>`.
+- **Duplicates refused.** Two jobs with the same id, script or `--out` folder are refused.
+- **Trial set.** Three slot-safe smokes that take `--dist` and `--out`: gate-smoke (`--world=legacy --existing-dist`),
+  c14-animals-smoke (`--player --tiers=medium,low`) and bus1-shots (`--dist={dist} --existing-dist --tiers=medium`). Do
+  not use c1-missions as it is: it reads every argument as a case name, ignores `--dist` and `--out`, and runs its own
+  `vite build` into `dist/` unless `OPENCITY_SMOKE_BUILD` is set.
+
+**Verdict.**
+
+| Verdict | When |
+|---|---|
+| `GO` | All of these hold: concurrent is at least 1.3x faster than the serial mean; exit codes match serial; the guard never tripped; peak VRAM is at most 10700 MB; extra GPU spill is at most 512 MB; free commit stayed at or above 30000 MB. |
+| `CPU-BOUND` | The speedup is below 1.15x and the CPU sat at the governor's cap. |
+| `NO-GO` | Any other failure. |
+| `DOES-NOT-FIT` | `k < 2`. |
+| `INCOMPLETE` | A serial or the concurrent phase is missing. |
+
+**First trial (2026-12-09, this PC, RTX 3080 Ti 12 GB).** The set above, one lock hold. It stopped in the first serial
+phase, so there is no concurrent number:
+- **gate-smoke** (legacy, MEDIUM, boot/walk/drive/shop) passed alone in 102 s on the real GPU (ANGLE D3D11). Its tree
+  peaked at 9957 MB dedicated VRAM plus 2340 MB GPU shared (already spilling) and 19.1 GB commit.
+- **c14-animals-smoke** passed every MEDIUM check. Then its LOW pass loaded the game a second time in the same browser,
+  and the machine's commit rose from 75 GB to 91 GB in about 25 s (the job tree: 28 GB and growing, 10.1 GB VRAM,
+  1.5 GB spilled). The trial's own watchdog stopped it at 81 % commit. That is the C16 pattern: a second game load in
+  one Chrome.
+- **Verdict for the 3080 Ti: DOES-NOT-FIT for game loads.** One game load fills the 12 GB card, so k = 1. On this PC
+  the only safe parallelism is one gpu job plus cpu work beside it (builds, `node --test`, farm probes). Concurrent
+  game loads belong on the 5090 (32 GB). The 5090 trial is still to run.
+
+**Deploy and rollback.**
+- **The PR-1 rule.** Stage 1 (PR-1) does not touch the farm itself. This must print nothing:
+
+  ```
+  git diff --name-only origin/master...HEAD -- scripts/gpu-farm scripts/build-lock.mjs
+  ```
+
+  So merging it needs no broker or runner restart.
+- **Rollback.** To undo the scheduling, do not use slot-batch. Ports are unchanged unless `OPENCITY_SLOT` is set. When
+  stage 2 brings broker slots, `slots: { gpu: 1 }` in the runner config is the rollback.
+
 ## Machines
 
 | Machine | GPU | Role |
@@ -265,6 +470,7 @@ model number (5090, 7900, ...) is missing from a renderer, `gpu-run` prints a WA
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Lenovo-HD620 (Linux Mint laptop) | Intel HD Graphics 620 iGPU (ANGLE on Vulkan, Mesa ANV) | Runner for smokes up to LOW (`maxTier`), builds and CPU-only checks; the weak reference machine for LOW and MINIMAL (below). No Blender. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
 --enable-features=Vulkan`. `HigherRendererMemoryLimit` was removed after the hang described below. Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
@@ -279,6 +485,42 @@ Two things here are not obvious:
 
 The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
 functional smokes only.
+
+**Lenovo-HD620 is the weak reference machine for LOW and MINIMAL (2026-12-09).** A laptop with no dedicated GPU: Intel
+Core i7-7600U (2 cores, 4 threads), 32 GB RAM, Intel HD Graphics 620 (Kaby Lake GT2) on Mesa 25.2.8, Linux Mint 22.3.
+It is the floor a LOW build must run on, for the browser now and for the Unity player later.
+- **Config.** `"maxTier": "LOW"`, `"browser": false`, `"nice": 10`, `"memoryGuard": { "minAvailableMb": 3072,
+  "maxVramPercent": 85 }`, `"chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"]`. Steps keep the farm's
+  caps (4 steps per job, 15 min per step). It has no Blender. It also takes CPU-only work: `node --test` and
+  `npm run sync -- --check` run there (626 of 627 tests pass in 76 s at `--test-concurrency=3`; the one failure,
+  `a holder that ends early ...` in `tests/build-lock.test.js`, fails the same way on GitHub's Linux CI).
+- **Node and Chrome live in the user's home.** Node 24 under `~/.local/opt/node24` (the distro's Node 18 is too old),
+  and Chrome for Testing from `npx @puppeteer/browsers install chrome@stable`, behind a `current` symlink. The unit's
+  `PATH` puts Node 24 first. No root was needed.
+- **Only ANGLE on Vulkan (ANV) gives headless Chrome a GPU here.** ANGLE GL/EGL, and the `--use-angle=d3d11` the
+  smokes hard-code, both leave the page with no WebGL context (`BindToCurrentSequence failed`). Chrome keeps the last
+  of a repeated switch, so the wrapper now drops the caller's own `--use-angle=...` when the config sets one (it drops
+  any caller `--key=...` the config also sets). Chrome reports `ANGLE (Intel, Vulkan 1.4.318 (Intel(R) HD Graphics 620
+  (KBL GT2) (0x00005916)), Intel open-source Mesa driver)`.
+- **The renderer check covers it.** `rendererMismatch` now takes three-digit model numbers (620), and a SwiftShader or
+  llvmpipe renderer is always a mismatch.
+- **Qualified** with seven pinned single-load `l1-player-car-smoke --world=real` runs in a row, MINIMAL and LOW
+  alternating, each 56–71 s, `rendererMismatch: false`, lowest MemAvailable about 15 GB.
+- **What it measures** (`opencity-gpu-bench --angles=vulkan --query=world=real`, vsynced, 1280×800, 20 s captures):
+
+  | Tier | Scenario | Renders / s | Frame p50 / p95 ms | GPU p50 / p95 ms |
+  |---|---|---:|---:|---:|
+  | LOW | idle | 37.8 | 16.7 / 50.0 | 24.0 / 24.9 |
+  | LOW | walk | 23.7 | 33.4 / 83.3 | 40.1 / 50.3 |
+  | LOW | drive | 31.7 | 33.3 / 66.6 | 28.5 / 30.0 |
+  | MINIMAL | walk | 30.1 | 33.3 / 66.6 | 30.7 / 39.7 |
+  | MINIMAL | drive | 45.2 | 16.7 / 49.9 | 19.5 / 20.4 |
+
+  The GPU is the limit: render submit is 12–19 ms of CPU p95 per frame. The MINIMAL runs logged a page error
+  (`Cannot read properties of undefined (reading 'isReady')`), and MINIMAL idle drew 8 frames in 20 s.
+- **Pinned-only (`"browser": false`) until tier-aware routing lands.** A job that names no tier is not routed by tier,
+  so an untiered merge gate could land here, run capped to LOW by `OPENCITY_MAX_TIER`, and "pass" without testing
+  MEDIUM or HIGH. Until routing gives capped runners only jobs whose tier fits, use it with `--machine=Lenovo-HD620`.
 
 **Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
 `Runtime.callFunctionOn timed out`:
@@ -438,6 +680,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "cpuPercent": 50,                                                   // optional, Windows: CPU cap for the job tree (100 = none)
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
+  "unityPlayer": false,                                               // optional: no Unity player jobs on this runner
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
@@ -492,6 +735,7 @@ Known runners are kept in `state.json`, so a restarted broker still knows which 
 |---|---|---|---|
 | DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
 | Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
+| Lenovo-HD620 | the same `systemd --user` unit, with linger; it runs Node 24 from the home dir | the same | the same |
 
 Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
 
@@ -517,18 +761,19 @@ To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.openci
 
 - **The queue never carries a shell string.** A job is argv, checked against the allow-list by the client, again by
   the broker, and again by the runner before anything runs. Runners spawn without a shell. The only code a runner
-  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names. It
+  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names, or an
+  OpenCityUnity player build uploaded to the broker from this PC (loopback only) and checked by its sha256. It
   fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
   the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
   always starts with `--factory-startup`, so no local add-ons or startup files run.
 - **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
   variables** are limited to the prefixes listed under "Commands that can leave this PC".
-- **Broker access.** Submitting, cancelling and downloading results are loopback-only, so only processes on this PC
+- **Broker access.** Submitting, cancelling, uploading artifacts and downloading results are loopback-only, so only processes on this PC
   can queue work. Runner calls are accepted only from private and tailnet addresses. Every runner write (log, file,
   done) needs the claim token of a job that runner currently holds. With `secret` in the config, every call must
   also send `x-farm-secret`.
 - **Results** are written only under the repo's result roots in the requesting checkout: `test-results/` for
-  OpenCity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
+  OpenCity and OpenCityUnity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
   those roots is dropped by both the broker and the client.
 - **The repo** holds no IPs, user names or secrets; those live in each machine's `~/.opencity/gpu-farm.json`.
   Snapshot branches are public, like the rest of the repo, and are deleted when their job ends. CI ignores `gpu/**`.

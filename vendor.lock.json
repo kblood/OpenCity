@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "7d26d9485ea45ae80062afd5ca095b84a0ec3946"
+      "commit": "555a8ffaa635d8caa91e1851216fe699a093f2d5"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -76,17 +76,18 @@
       }
     },
     "character-cc": {
-      "commit": "dc8846774e822e2c5956303fe90808291a638bec",
+      "commit": "6c1b7cb56fdbe71a74df454cc7e35082ff2281c8",
       "files": {
         "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
-        "avatar.js": "3d26d54f25b83792ecc5a9d336055e8ed2afc82c0a4cb1c8816cc39c41d9ea7c",
-        "clothing.js": "c656fa8b8f722e4e86d193f32e02120a682cdba3b64a1269674575de4f63fed6",
+        "avatar.js": "54c5dbec847cef2363feb1ad0b0ceffaf0c26e59c50c88449923bdc87861582d",
+        "clothing.js": "79b18ed8cb11924c7b48b98671572a7ed6f3d2153dc6b0e4c5b29e216bfab364",
         "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
         "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
-        "index.js": "29c0cc4f5abe04d80609a57e7f95626cec5a711d201a2edfe11ccc10022d3e2a",
-        "lifecycle.js": "c73019e71cc015aad50034af763d446759da1123563511ba44ebeb5cb103faf6",
+        "index.js": "c7f8ec60ccf2ab4f18bb31ee7c7beb1e8bd1694b3dbee7ea91a21daea43ff975",
+        "lifecycle.js": "f7b0a1600903e7f71b74536669f181878bcf80994c5de507bacd0ed57794f061",
         "look.js": "2219247dcd1bdb319ad9dc3814f13b14dd58c382eadf8d161a056550651eb68e",
         "materials.js": "ce327fad6915b98ccde8a8c94de2e45fe809e0eb63c4c0d5a95741656d1325bf",
+        "share.js": "216781566087f8d0a0ddec7414f9f2c044bc3f20e95cd1909655735b252d50a2",
         "shell.js": "1d34856f1c8a312cd887cdf576a729295805762d303a29b04bb6c0110fe2af62",
         "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b",
         "wardrobe.js": "e82e18ed39b55d0fc680c270b700302e4104cf1808d10896b865024414a175df"
@@ -263,9 +264,9 @@
       }
     },
     "vehicle-render": {
-      "commit": "1eb6a347bd6fbbad4b33a055aa55a37a1a0cb541",
+      "commit": "555a8ffaa635d8caa91e1851216fe699a093f2d5",
       "files": {
-        "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
+        "batches.js": "a2d4cf23c8cecc00aaf29e81d043e6b46938975cf0969c1a0c9931731b41479b",
         "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
         "city-bus-vehicle.js": "a1adae0c36150ad9082a51b980c6854de2c8219f7ad9818376ca8ee5a2cc20b1",
         "city-bus.js": "834c1f964175214b1e054eae1a8192526a1d9d95a6b0a267225261e01b0817f5",
@@ -273,16 +274,31 @@
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
         "glass.js": "ee8f3c01d37111c160b86b49c7679ca739cb13be8ddc220c84feabcebde26cec",
-        "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
+        "impostors.js": "ecb20c92453d3ff4410804ec8ea28c2e1a081b40642a7f4fb7bdbbe50ced278e",
         "index.js": "fba32891c5190097ddd03cc0371b13a793d4fff8ceb1edd17602d77a87416d57",
         "lamp-batches.js": "b81f9774c49cb0792727f0e452a9f74bd44585055be06f7ac9bc6eb89d20cc21",
         "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
         "pivots.js": "1501e6cefa5bc9a60892b4434344dde97d9a6307fb6ceafa62294f3c4d43305d",
-        "renderer.js": "002509a9690d3be90edcb50f9716be586b03de49ed99f7ecb7940c52f04ce414",
+        "renderer.js": "3437db317451749e18eb7eff9aa76a505ae2d91c934a10050bf6b75ab33ede9c",
         "rig.js": "1a05ca5f547dd0791c42709e136b96c9d8e0b50599a3887a3469715ce5887017",
         "train-fleet.js": "f163e541bf5f921ada8783c03d71b74d5fd44b948646ef03a9d4de2617ec86a0",
         "warm.js": "747dd362048466148e186b25116656350a7da71d29c4b369d8a077080e9fee82",
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
+      }
+    },
+    "vehicle-materials": {
+      "commit": "b871f10589991435fc923832086f21bdfe025c9c",
+      "files": {
+        "ao-bake.js": "24839b6f02ce812812209cbbc0126c7efd10c40975e801bf392aacdc9f122afc",
+        "finishes.js": "8c85770e17de50e2d055dd3bcd99ec3a5edf504643d3c5a1abfa1d323b3d79b6",
+        "glass.js": "7db756aa095e5b21c0cd3b0859a4558e5705d065d96f26fd037e18c8dbc6182b",
+        "index.js": "58cda09f17e57730f9bb6a00d950fb3d736b5c26146c1215e50f9aff389945ed",
+        "livery.js": "eb3c4eb6a01405d55a5cd08a99857bfc1643b9fb79bd0d17ebf4391317b76e67",
+        "paint-material.js": "bf55076dfced747b261ead3ca1238f231dc9109094e5afb65e8ccc97eafdf707",
+        "tiers.js": "e6a5c64a5f7097e46eec6d010b2a121862120c2098340b3577b2c70c30dd00e0",
+        "uv1.js": "fcc5f3c62b2728fa3251577e01ba0d715b958c65bf254886d8c7b1bb61bde32d",
+        "wear-paint.js": "af78a7f83f63d212e3bccf0131307746297b3e61371d88976d1f2f0188141160",
+        "wear.js": "374c733247f891bebdc09389507bfd02ea8b64be736a75d17f293d7e0305c761"
       }
     },
     "anim-graph": {
@@ -629,6 +645,12 @@
         "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
         "three-dome.js": "4e17d51f36a8be5f7025458a3a982bfa49a8cbe87f45d246143ac41301b07f66",
         "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
+      }
+    },
+    "stream-jobs": {
+      "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+      "files": {
+        "index.js": "c4a4004f315b9b06be050c2881230c5a1afba65ea2cce2f89cc7ac4f8173e1bb"
       }
     }
   },

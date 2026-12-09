@@ -406,6 +406,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     return direction.dot(toClerk) > 0.992 && sees(camera.position.toArray(), target.toArray());
   }
 
+  const discounts = new Map();   // V1: business id -> { base markup, until (s) } while a clerk's goodwill lasts
   const api = {
     biz,
     ui,
@@ -413,6 +414,31 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
     setQuality(next) { tier = next; biz.setQuality(next); decor.setTier(next); },
     publishLocations() {
       for (const b of biz.list()) host.emit('map:marker', { id: 'biz-' + b.id, position: b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position, kind: b.type === 'bank' ? 'atm' : 'store' });
+    },
+    /** V1 talk: the clerk of the shop the player stands at (on foot, at the counter), or null. */
+    talkTarget() {
+      if (!located || vehicles.driving || !['shop', 'pawn', 'bank'].includes(located.kind)) return null;
+      const b = biz.get(located.id);
+      const clerk = b && biz.staff(b.id)[0];
+      if (!clerk || biz.status(b.id).state === 'robbed') return null;
+      return { id: b.id, bizId: b.id, name: `Clerk · ${b.name}`, position: clerk.position };
+    },
+    /** V1 talk: the named places a passer-by can send the player to: { id, name, type, x, z }. */
+    places() {
+      return biz.list().map(b => {
+        const p = b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position;
+        return p && { id: b.id, name: b.name, type: b.type, x: p[0], z: p[2] };
+      }).filter(Boolean);
+    },
+    /** V1 talk: a clerk who likes (or fears) the player lowers this shop's prices for a while. Uses the kit's markup. */
+    discount(id, factor, seconds) {
+      const b = biz.get(id);
+      if (!b || !(factor > 0 && factor < 1)) return false;
+      const was = discounts.get(id);
+      if (was) b.markup = was.base;
+      discounts.set(id, { base: b.markup, until: time + seconds });
+      b.markup = b.markup * factor;
+      return true;
     },
     getBlips() { return biz.list().map(b => { const p = b.slot.entrances?.[0]?.position ?? b.slot.interior?.center ?? b.slot.service?.[0]?.position; return { id: 'biz-' + b.id, kind: 'store', x: p[0], z: p[2] }; }); },
     /** J (the shop key), H (eat). Returns true when it consumed the key. */
@@ -448,6 +474,7 @@ export function createCityBusinesses({ scene, camera, city, physics, vehicles, c
         return false;
       }
       time += dt;
+      for (const [id, d] of discounts) if (time >= d.until) { const b = biz.get(id); if (b) b.markup = d.base; discounts.delete(id); }
       // active set
       if (time >= nextActive) {
         nextActive = time + 0.4;

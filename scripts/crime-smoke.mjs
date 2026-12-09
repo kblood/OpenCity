@@ -10,6 +10,7 @@
 // killed-foot        a mugger killed during the foot chase: `suspect-killed`
 // killed-car         a carjacker whose car is destroyed: `suspect-killed`
 // refill             a stolen parked car is replaced by a fresh one out of view; a quick-load restores the saved parked set
+import { slotPort } from './lib/slot-port.mjs';
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
@@ -359,7 +360,7 @@ try {
   for (const type of types) assert.ok(scenarios[type], `Unknown scenario ${type}`);
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: { outDir },
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? 5441), strictPort: true } });
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_CRIME_PORT ?? slotPort(5441)), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });

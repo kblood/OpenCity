@@ -1,0 +1,75 @@
+{
+  "label": "before",
+  "runs": [
+    {
+      "world": "legacy",
+      "tier": "medium",
+      "errors": [],
+      "stop": "b1-nw",
+      "hud": {
+        "prompt": "",
+        "seat": "",
+        "bar": "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls",
+        "driveHud": "",
+        "transit": "Downtown Loop - next: Market Square 13 s · E skip to the next stop"
+      },
+      "leak": [
+        "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls"
+      ],
+      "ok": false
+    },
+    {
+      "world": "legacy",
+      "tier": "low",
+      "errors": [],
+      "stop": "b2-s0",
+      "hud": {
+        "prompt": "",
+        "seat": "",
+        "bar": "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls",
+        "driveHud": "",
+        "transit": "Northgate - Southfield - Northgate F get off · E skip to the next stop"
+      },
+      "leak": [
+        "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls"
+      ],
+      "ok": false
+    },
+    {
+      "world": "real",
+      "tier": "medium",
+      "errors": [],
+      "stop": "d1-4",
+      "hud": {
+        "prompt": "F Steal car (pull the driver out)",
+        "seat": "",
+        "bar": "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls",
+        "driveHud": "",
+        "transit": "Downtown Circuit - next: Ledger Plaza 52 s · E skip to the next stop"
+      },
+      "leak": [
+        "F Steal car (pull the driver out)",
+        "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls"
+      ],
+      "ok": false
+    },
+    {
+      "world": "real",
+      "tier": "low",
+      "errors": [],
+      "stop": "r2-b2",
+      "hud": {
+        "prompt": "F Steal car (pull the driver out)",
+        "seat": "",
+        "bar": "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls",
+        "driveHud": "",
+        "transit": "North-South Arterial - next: Southfield 34 s · E skip to the next stop"
+      },
+      "leak": [
+        "F Steal car (pull the driver out)",
+        "W A S D Move Shift Sprint Space Jump LMB / RMB Punch / block 1 2 3 Weapons F1 All controls"
+      ],
+      "ok": false
+    }
+  ]
+}
