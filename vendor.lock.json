@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "b8cbb9b6383cbcb53e81122ba1c384e22ec86ca2"
+      "commit": "1eb6a347bd6fbbad4b33a055aa55a37a1a0cb541"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -263,7 +263,7 @@
       }
     },
     "vehicle-render": {
-      "commit": "8b4e80e56e05348cee1c3d27cfb676de145e39bd",
+      "commit": "1eb6a347bd6fbbad4b33a055aa55a37a1a0cb541",
       "files": {
         "batches.js": "1ccb1f85a249ec9516f535ebd7e365572afcc09d82d1e7ffc2c56b73954cad3f",
         "bus-fleet.js": "f580bae5ce2b2041f250b7c64849ca825f3745fed82c2fb151224cdc7b38f607",
@@ -272,9 +272,9 @@
         "dent-queue.js": "18037ee989a73dcfb4138505bae61f68654acbc2750e84d271d6296c02670a8e",
         "dents.js": "972cc45d9069d6698e61411da6a182a0bf38f1b21cb8d82e28bbeca4c0196286",
         "flags.js": "538b1bce5ba3ee4395d336a230d1f24cb900a3f2b2af00698b94254f90f88ae3",
-        "glass.js": "11a2b78c4fbb16e9650e8217cfbb604a11e17d275f025099a40a21bb4daccc11",
+        "glass.js": "ee8f3c01d37111c160b86b49c7679ca739cb13be8ddc220c84feabcebde26cec",
         "impostors.js": "f721e780711716bdf085956f78972de3c44f12b522447c4fd6c1522565c19d7a",
-        "index.js": "5c022ed2b5a8c5313e8c0a91351b8c267cfa1a2456268af1e2d76d603e577d7f",
+        "index.js": "fba32891c5190097ddd03cc0371b13a793d4fff8ceb1edd17602d77a87416d57",
         "lamp-batches.js": "b81f9774c49cb0792727f0e452a9f74bd44585055be06f7ac9bc6eb89d20cc21",
         "metro-train.js": "5241f5b247041209f46b4b316e60dd361484f84dbcb037e7f692c1179d9164e6",
         "pivots.js": "1501e6cefa5bc9a60892b4434344dde97d9a6307fb6ceafa62294f3c4d43305d",
@@ -286,14 +286,14 @@
       }
     },
     "vehicle-materials": {
-      "commit": "b8cbb9b6383cbcb53e81122ba1c384e22ec86ca2",
+      "commit": "1eb6a347bd6fbbad4b33a055aa55a37a1a0cb541",
       "files": {
         "ao-bake.js": "24839b6f02ce812812209cbbc0126c7efd10c40975e801bf392aacdc9f122afc",
         "finishes.js": "8c85770e17de50e2d055dd3bcd99ec3a5edf504643d3c5a1abfa1d323b3d79b6",
         "glass.js": "ebea5d068238d1441b71e246629ac97022031c1d7688381a5a0166fa8f5b94e7",
         "index.js": "58cda09f17e57730f9bb6a00d950fb3d736b5c26146c1215e50f9aff389945ed",
         "livery.js": "eb3c4eb6a01405d55a5cd08a99857bfc1643b9fb79bd0d17ebf4391317b76e67",
-        "paint-material.js": "97dfaf75cd93bff3db8fdfeb087273d34c4dfccc0a8d29ba59cafc0d1ae5d00c",
+        "paint-material.js": "bf55076dfced747b261ead3ca1238f231dc9109094e5afb65e8ccc97eafdf707",
         "tiers.js": "e6a5c64a5f7097e46eec6d010b2a121862120c2098340b3577b2c70c30dd00e0",
         "uv1.js": "fcc5f3c62b2728fa3251577e01ba0d715b958c65bf254886d8c7b1bb61bde32d",
         "wear-paint.js": "af78a7f83f63d212e3bccf0131307746297b3e61371d88976d1f2f0188141160",

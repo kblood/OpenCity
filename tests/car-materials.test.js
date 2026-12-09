@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createCarMaterials } from '../src/game/vehicles/car-materials.js';
+import { SKY_GLASS, setSkyGlass, skyGlassSky } from '../src/vendor/extensions/vehicle-render/index.js';
 
 // M1-E wiring: the vehicle-materials kit behind the vehicle renderer's hooks (docs/M1E_MATERIALS_NOTES.md).
 test('M1-E car materials: ?carMaterials=off is the old renderer, the tier follows the governor, the sky follows the hemisphere', () => {
@@ -23,16 +24,23 @@ test('M1-E car materials: ?carMaterials=off is the old renderer, the tier follow
     assert.equal(cars.materials.quality, tier);
   }
 
-  // At rest a frame asks for no redraw; a night sky (a new hemisphere colour) reaches the kit.
+  // At rest a frame asks for no redraw; a night sky (a new hemisphere colour) reaches the paint and the sky glass. The flat
+  // hemisphere sky reaches the metallic flakes at a reduced share (the milky veil of blind review 1).
   let skies = 0;
   const setSky = cars.materials.setSkyFromHemisphere;
-  cars.materials.setSkyFromHemisphere = light => { skies++; return setSky(light); };
+  const options = [];
+  cars.materials.setSkyFromHemisphere = (light, opts) => { skies++; options.push(opts); return setSky(light, opts); };
   cars.frame();
   cars.frame();
   assert.equal(skies, 1, 'an unchanged sky is not pushed again');
+  assert.ok(options[0]?.base > 0 && options[0].base < 1, 'the flakes mirror a reduced share of the flat sky');
+  const daySky = skyGlassSky().clone();
   hemisphere.color.set('#101830');
+  hemisphere.intensity = 0.42;
   cars.frame();
   assert.equal(skies, 2, 'the night sky reaches the paint');
+  assert.ok(skyGlassSky().r < daySky.r * 0.2 && Math.max(...skyGlassSky().toArray()) < 0.05, 'and darkens the windscreens');
   assert.equal(invalidated, 0, 'nothing to bake or upload: no extra frames');
   cars.dispose();
+  setSkyGlass(...SKY_GLASS.sky.split(',').map(Number));
 });

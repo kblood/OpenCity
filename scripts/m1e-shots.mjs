@@ -11,7 +11,7 @@
 //     [--sides=lane,off] [--mine=vireo_coupe] [--target=halden_suv] [--out=test-results/m1e/shots] [--soft] [--retries=1] [--no-warm]
 // Writes JPEGs and report.json to <out>/<world>/. Needs a dist/ build (or OPENCITY_SMOKE_BUILD).
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -35,6 +35,14 @@ const HOURS = arg('hours', '14,22').split(',').map(Number);
 const MINE = arg('mine', 'vireo_coupe');
 const TARGET = arg('target', 'halden_suv');
 const SPEED = Number(arg('speed', '38'));
+// The still views are framed for a Halden-sized car. A bigger one (the Tolvan box truck, 3.1 x 7.6 m) put the eye inside its body,
+// so the offsets scale with the car's own width and length (never below the Halden framing).
+const FRAME_DIMS = [2.316, 1.731, 4.767];
+const scaleFor = model => {
+  const dims = JSON.parse(readFileSync(resolve(root, 'src/vendor/vehicles', `${model}.vehicle.json`), 'utf8')).dimensionsM;
+  return dims.map((value, i) => Math.max(1, value / FRAME_DIMS[i]));
+};
+const framed = (model, [x, y, z]) => { const [sx, , sz] = scaleFor(model); return [x * sx, y, z * sz]; };
 const RETRIES = Number(arg('retries', '1'));
 // --soft: report failures but exit 0, so a farm job's later steps still run (the report says what failed).
 const SOFT = process.argv.includes('--soft');
@@ -151,11 +159,11 @@ async function orbit(dx) {
 // The still views of one hour (before the drive or after the crash).
 async function stills(run, phase, mine, target) {
   if (phase === 'before') {
-    await eyeView(run, 'street-mine', mine, [2.7, 1.6, 4.1], [0, 0.75, 0.5]);
-    await eyeView(run, 'street-target', target, [-2.7, 1.6, -4.1], [0, 0.75, -0.5]);
+    await eyeView(run, 'street-mine', mine, framed(MINE, [2.7, 1.6, 4.1]), framed(MINE, [0, 0.75, 0.5]));
+    await eyeView(run, 'street-target', target, framed(TARGET, [-2.7, 1.6, -4.1]), framed(TARGET, [0, 0.75, -0.5]));
   } else {
-    await eyeView(run, 'crash-mine', mine, [2.4, 1.6, 4.0], [0, 0.6, 1.4], target);
-    await eyeView(run, 'crash-target', target, [-2.4, 1.6, -4.0], [0, 0.6, -1.4], mine);
+    await eyeView(run, 'crash-mine', mine, framed(MINE, [2.4, 1.6, 4.0]), framed(MINE, [0, 0.6, 1.4]), target);
+    await eyeView(run, 'crash-target', target, framed(TARGET, [-2.4, 1.6, -4.0]), framed(TARGET, [0, 0.6, -1.4]), mine);
   }
 }
 
