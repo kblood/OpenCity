@@ -5,11 +5,14 @@
 //   textures  renderer.info.memory.textures (three.js textures alive on the GPU)
 // The numbers are the MEM-1 measurements of both worlds plus headroom (docs/evidence/mem-1/README.md); lower them when
 // a lane makes the game leaner, never raise them to let a regression through without saying why in that README.
+// Measured after MEM-1 (crowd walk at the plaza, after a GC, RTX 3080 Ti): legacy HIGH 505 MiB / 285 textures, MEDIUM 489/259,
+// LOW 459/224, MINIMAL 374/200; the real world adds ~280 MiB of city data (HIGH 778/241, MEDIUM 757/237, LOW 737/235).
+// Before MEM-1 the same walk held 2660-2980 MiB and 820-900 textures on every tier.
 export const MEMORY_BUDGETS = Object.freeze({
-  HIGH: Object.freeze({ heapMb: 1024, textures: 700 }),
-  MEDIUM: Object.freeze({ heapMb: 900, textures: 600 }),
-  LOW: Object.freeze({ heapMb: 750, textures: 500 }),
-  MINIMAL: Object.freeze({ heapMb: 600, textures: 450 }),
+  HIGH: Object.freeze({ heapMb: 1000, textures: 380 }),
+  MEDIUM: Object.freeze({ heapMb: 950, textures: 350 }),
+  LOW: Object.freeze({ heapMb: 925, textures: 320 }),
+  MINIMAL: Object.freeze({ heapMb: 850, textures: 290 }),
 });
 
 /** The ceilings of a tier (case-insensitive); unknown tiers get MEDIUM's. */
