@@ -123,8 +123,8 @@ try {
         playerCar = await page.evaluate(start => {
           const t = window.__opencityTest;
           const yaw = start.yaw, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-          // 3 m into the road from the sidewalk spawn (to its right), facing along the street.
-          const position = [start.position[0] - fz * 4.5, 0.6, start.position[2] + fx * 4.5];
+          // 7.5 m into the road (clear of the kerbside cars) from the sidewalk spawn (to its right), facing along the street.
+          const position = [start.position[0] - fz * 7.5, 0.6, start.position[2] + fx * 7.5];
           const id = t.spawnCar(position);
           t.placeCar(id, position, yaw);
           return id;
@@ -136,7 +136,7 @@ try {
         await wait(() => document.pointerLockElement, 10_000).catch(() => run.errors.push('no pointer lock'));
         await page.keyboard.press('KeyF');
         await wait(() => window.__opencityTest.player().car, 8000).catch(() => run.errors.push('the player did not get into the car'));
-        await page.evaluate(id => window.__opencityTest.followCar(id, [-2.9, 1.25, 4.4], [0, 0.75, 0.3]), playerCar);
+        await page.evaluate(id => window.__opencityTest.followCar(id, [1.6, 1.5, 6.2], [0, 0.7, 0.2]), playerCar);
         await snap(name);
         continue;
       }
