@@ -1,0 +1,168 @@
+[farm] bench: pinned to DESKTOP-4CE4B1R so numbers stay comparable (--any-machine or --gpu-class=... to move it)
+[lock] held, running: node scripts/l1-perf-probe.mjs --view walk --profile --uncapped --seconds 6 --callers getProgram,getParameters,compile,prepareMaterial --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-after-probe --label callers
+[lock] CPU governor: job tree capped at 50 % of 16 logical cores; node Idle, Chrome Idle
+(node:30544) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+frames 461 in 6.6 s
+total 2572 nodes, 1837 walked, 313 top-level
+   919 nodes    471 walked   23 roots  Scene
+   417 nodes    417 walked   64 roots  pedestrian-#
+   257 nodes    257 walked    1 roots  Businesses
+   176 nodes    176 walked    1 roots  Transit
+   144 nodes      0 walked  144 roots  Vehicle batches
+   104 nodes    104 walked    1 roots  WaterVisuals
+    81 nodes     81 walked    1 roots  City activities
+    80 nodes      0 walked    1 roots  City
+    70 nodes     70 walked    1 roots  On-foot player
+    70 nodes     70 walked    1 roots  CharacterModel
+    46 nodes      9 walked    1 roots  B# buildings
+    41 nodes     41 walked    1 roots  Selected weapon
+    37 nodes     37 walked    1 roots  animal:cat-#
+    23 nodes     23 walked    7 roots  Group
+    13 nodes      0 walked    1 roots  Street props
+CAR NODES
+    92  Object3D Steer_*
+    92  Object3D Wheel_*
+    44  Mesh Lamp_Head_*
+    44  Mesh Lamp_Indicator_*
+    34  Mesh Body_Mesh_*
+    30  Mesh Lamp_Tail_*
+    16  Group Lamp_Brake_*
+    16  Mesh Lamp_Brake_L_*
+    16  Mesh Lamp_Brake_R_*
+    16  Group Lamp_Indicator_*
+    16  Mesh Lamp_Indicator_RL_*
+    16  Mesh Lamp_Indicator_RR_*
+    16  Group Lamp_Reverse_*
+    16  Mesh Lamp_Reverse_L_*
+    16  Mesh Lamp_Reverse_R_*
+    16  Group Lamp_Tail_*
+    16  Mesh Lamp_Tail_L_*
+    16  Mesh Lamp_Tail_R_*
+    15  Object3D Body
+    15  Object3D Cargo
+    15  Mesh CargoVolume
+    15  Object3D Seat_driver
+    15  Object3D Seat_front-passenger
+    14  Mesh Lamp_Brake_*
+    14  Mesh Lamp_Reverse_*
+    14  Object3D Seat_rear-left
+    14  Object3D Seat_rear-right
+    12  Mesh Body_Interior_*
+    12  Object3D Door_*
+    10  Mesh Body_Cargo_*
+main scene per frame: 1 renders, 1 matrix updates, 1.09 ms in them
+SELF
+   846 ms  12.7 %  (program) :0
+   445 ms   6.7 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   259 ms   3.9 %  projectObject index-DfI3fNuP.js:16589
+   192 ms   2.9 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+   183 ms   2.8 %  setValue index-DfI3fNuP.js:11124
+   170 ms   2.6 %  update index-DfI3fNuP.js:10533
+   147 ms   2.2 %  multiplyMatrices index-DfI3fNuP.js:4103
+   139 ms   2.1 %  setValueV3f index-DfI3fNuP.js:10707
+   128 ms   1.9 %  setProgram index-DfI3fNuP.js:16821
+   122 ms   1.8 %  upload index-DfI3fNuP.js:11176
+   111 ms   1.7 %  update index-DfI3fNuP.js:10297
+   106 ms   1.6 %  refreshUniformsCommon index-DfI3fNuP.js:15595
+    97 ms   1.5 %  renderObject index-DfI3fNuP.js:16718
+    92 ms   1.4 %  setValueV1f index-DfI3fNuP.js:10687
+    81 ms   1.2 %  uniformMatrix4fv :0
+    81 ms   1.2 %  needsUpdate index-DfI3fNuP.js:9033
+    81 ms   1.2 %  bindVertexArray :0
+    65 ms   1.0 %  uniform3f :0
+    64 ms   1.0 %  setValueM4 index-DfI3fNuP.js:10773
+    62 ms   0.9 %  getParameters index-DfI3fNuP.js:11862
+    61 ms   0.9 %  intersectsObject index-DfI3fNuP.js:8020
+    61 ms   0.9 %  query index-DfI3fNuP.js:142647
+    58 ms   0.9 %  state index-DfI3fNuP.js:119137
+    55 ms   0.8 %  renderObjects index-DfI3fNuP.js:16707
+    55 ms   0.8 %  arraysEqual index-DfI3fNuP.js:10670
+    50 ms   0.7 %  setValue index-DfI3fNuP.js:11168
+    49 ms   0.7 %  render index-DfI3fNuP.js:124130
+    45 ms   0.7 %  refreshFogUniforms index-DfI3fNuP.js:15557
+    45 ms   0.7 %  getBindingState index-DfI3fNuP.js:8993
+    44 ms   0.7 %  markUniformsLightsNeedsUpdate index-DfI3fNuP.js:16963
+    42 ms   0.6 %  setup index-DfI3fNuP.js:8968
+    36 ms   0.5 %  flatten index-DfI3fNuP.js:10652
+    35 ms   0.5 %  (anon) perf-C93a96Cl.js:225
+    35 ms   0.5 %  update index-DfI3fNuP.js:8160
+    32 ms   0.5 %  refreshMaterialUniforms index-DfI3fNuP.js:15564
+    31 ms   0.5 %  nearby index-DfI3fNuP.js:131915
+    30 ms   0.5 %  getProgram index-DfI3fNuP.js:16734
+    29 ms   0.4 %  WebGLRenderer.render index-DfI3fNuP.js:16515
+    28 ms   0.4 %  a jolt-physics.wasm-compat-B4CUbluL.js:516
+    28 ms   0.4 %  rotate$1 index-DfI3fNuP.js:117366
+INCLUSIVE
+  6640 ms 100.0 %  (root) :0
+  5720 ms  86.1 %  (anon) perf-C93a96Cl.js:451
+  5710 ms  86.0 %  onFrame index-DfI3fNuP.js:184123
+  5701 ms  85.9 %  frame index-DfI3fNuP.js:183180
+  5028 ms  75.7 %  (anon) perf-C93a96Cl.js:225
+  4302 ms  64.8 %  render index-DfI3fNuP.js:183027
+  3917 ms  59.0 %  (anon) perf-C93a96Cl.js:381
+  3867 ms  58.2 %  WebGLRenderer.render index-DfI3fNuP.js:16515
+  2440 ms  36.7 %  renderScene index-DfI3fNuP.js:16633
+  2436 ms  36.7 %  renderObjects index-DfI3fNuP.js:16707
+  2379 ms  35.8 %  renderObject index-DfI3fNuP.js:16718
+  2199 ms  33.1 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+  1627 ms  24.5 %  setProgram index-DfI3fNuP.js:16821
+   846 ms  12.7 %  (program) :0
+   763 ms  11.5 %  upload index-DfI3fNuP.js:11176
+   681 ms  10.3 %  projectObject index-DfI3fNuP.js:16589
+   523 ms   7.9 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   417 ms   6.3 %  step index-DfI3fNuP.js:133630
+   411 ms   6.2 %  step index-DfI3fNuP.js:119428
+   406 ms   6.1 %  advance index-DfI3fNuP.js:118904
+   405 ms   6.1 %  setValue index-DfI3fNuP.js:11124
+   341 ms   5.1 %  update index-DfI3fNuP.js:10533
+   283 ms   4.3 %  setValue index-DfI3fNuP.js:11168
+   277 ms   4.2 %  setup index-DfI3fNuP.js:8968
+   231 ms   3.5 %  tick index-DfI3fNuP.js:158315
+   207 ms   3.1 %  setValueV3f index-DfI3fNuP.js:10707
+   174 ms   2.6 %  refreshMaterialUniforms index-DfI3fNuP.js:15564
+   173 ms   2.6 %  stepFixed index-DfI3fNuP.js:78454
+   172 ms   2.6 %  runStep index-DfI3fNuP.js:78550
+   166 ms   2.5 %  tick index-DfI3fNuP.js:142750
+   160 ms   2.4 %  tick index-DfI3fNuP.js:151890
+   156 ms   2.3 %  update index-DfI3fNuP.js:10297
+   149 ms   2.2 %  setValueM4 index-DfI3fNuP.js:10773
+   148 ms   2.2 %  substep index-DfI3fNuP.js:78507
+   147 ms   2.2 %  tick index-DfI3fNuP.js:146756
+   147 ms   2.2 %  refresh index-DfI3fNuP.js:132232
+   147 ms   2.2 %  multiplyMatrices index-DfI3fNuP.js:4103
+   134 ms   2.0 %  render index-DfI3fNuP.js:124130
+   132 ms   2.0 %  drawFar index-DfI3fNuP.js:145901
+   130 ms   2.0 %  stateOf index-DfI3fNuP.js:131032
+   129 ms   1.9 %  getProgram index-DfI3fNuP.js:16734
+   123 ms   1.9 %  using index-DfI3fNuP.js:77827
+   121 ms   1.8 %  state index-DfI3fNuP.js:119137
+   119 ms   1.8 %  tick index-DfI3fNuP.js:169569
+   112 ms   1.7 %  wasm-function[3607] 007b8c6a:1
+   111 ms   1.7 %  refreshUniformsCommon index-DfI3fNuP.js:15595
+   110 ms   1.7 %  raycast index-DfI3fNuP.js:78298
+   109 ms   1.6 %  renderPose index-DfI3fNuP.js:116357
+   104 ms   1.6 %  ensure index-DfI3fNuP.js:144549
+   104 ms   1.6 %  bake index-DfI3fNuP.js:144498
+   103 ms   1.5 %  update index-DfI3fNuP.js:112439
+   101 ms   1.5 %  wasm-function[3395] 007b8c6a:1
+   100 ms   1.5 %  setValueV1f index-DfI3fNuP.js:10687
+    97 ms   1.5 %  tick index-DfI3fNuP.js:176680
+    97 ms   1.5 %  withCaptureMaterials index-DfI3fNuP.js:76481
+    96 ms   1.5 %  bake index-DfI3fNuP.js:77013
+    96 ms   1.4 %  stepChassis index-DfI3fNuP.js:118472
+    94 ms   1.4 %  renderTiles index-DfI3fNuP.js:76574
+    94 ms   1.4 %  (anon) index-DfI3fNuP.js:77055
+    92 ms   1.4 %  (anon) index-DfI3fNuP.js:76605
+CALLERS getProgram
+   128 ms   1.9 %  setProgram index-DfI3fNuP.js:16821
+     1 ms   0.0 %  prepareMaterial index-DfI3fNuP.js:16429
+CALLERS getParameters
+    73 ms   1.1 %  getProgram index-DfI3fNuP.js:16734
+CALLERS compile
+CALLERS prepareMaterial
+     1 ms   0.0 %  (anon) index-DfI3fNuP.js:16459
+errors []
+[lock] released after 108 s
+[farm] job jmxdj4q3ve9d0 ran on DESKTOP-4CE4B1R (NVIDIA GeForce RTX 3080 Ti): exit 0
+exit 0

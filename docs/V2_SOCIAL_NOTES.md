@@ -51,8 +51,8 @@ Small hunks in `src/game/combat/pedestrians.js`, kept apart from the character w
 
 ## Audio and voices
 
-- **Voice packs.** A pack is `public/audio/voices/<voice>/<category>/<line>.opus` plus `manifest.json`, read by the GameSystems `loadVoiceManifest`. The real pack from lane V1 (`output/<voice>/<category>/<line>.opus` + manifest) drops into `public/audio/voices/` with no code change. Any manifest shape in `perception_social_barks.md` works, and sex, age and build are read from the voice ids when the manifest leaves them out.
-- **Placeholder pack.** `tools/voice-placeholders.py` makes 9 voices (f_young, f_adult, f_old, m_young, m_adult, m_adult_heavy, m_old, police_m, police_f) of procedural vowel babble with original caption text, 396 lines in about 0.7 MiB, CC0 (`LICENSE.txt`). Run `python tools/voice-placeholders.py` to remake it (needs numpy and soundfile).
+- **Voice packs.** A pack is `public/audio/voices/<voice>/<category>/<line>.opus` plus `manifest.json`, read by the GameSystems `loadVoiceManifest`. The real pack from lane V1 now lives there. Any manifest shape in `perception_social_barks.md` works, and sex, age and build are read from the voice ids when the manifest leaves them out.
+- **Voice pack.** Lane V1 replaced the old babble placeholder with real speech: 11 original Kokoro-82M voices (Apache-2.0, see `public/audio/voices/LICENSE.txt`), 1655 Opus lines in 6.73 MiB, covering every bark category above and the V1 talk lines. `tools/voices/generate.py` remakes it from `tools/voices/lines.json`; see `docs/V1_TALK_NOTES.md`. The placeholder script is gone.
 - **Voice choice.** `pickVoice` scores sex, age and build (taken from the pedestrian's look and silhouette width) and spreads look-alikes over near-equal voices. The choice is seeded per person, so a person keeps one voice. Officers use police-tagged voices.
 - **Playback.**
   - Barks play through `combat.voiceBus()`, a gain node in the sound mixer at master × voice volume that respects mute, so they need no AudioContext of their own.

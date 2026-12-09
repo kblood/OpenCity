@@ -2,6 +2,7 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
+import { installMatrixCache } from '../vendor/extensions/lod/matrix-cache.js';
 import { cityFromSettings, citySettings } from './city/tile-builder.js';
 import { createCityView } from './city/view.js';
 import { createJobPool } from '../vendor/extensions/stream-jobs/index.js';
@@ -22,6 +23,7 @@ import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSocialLayer } from './social/index.js';
+import { createTalkPlaces } from './social/places.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
@@ -108,6 +110,10 @@ async function start() {
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
+  // L1-perf2: the scene graph composes and multiplies only what moved, and a marked rig whose pose stands still keeps its
+  // bones and bone texture (lod matrix cache); ?matrixCache=off for A/B runs.
+  const matrixStats = params.get('debug') === '1' ? { visited: 0, composed: 0, multiplied: 0, held: 0 } : null;
+  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton, stats: matrixStats });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
@@ -830,6 +836,7 @@ async function start() {
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, renderer, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
+      quality: QUALITY_NAMES[level],
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
@@ -870,7 +877,11 @@ async function start() {
     // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
     if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
       subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
-      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href,
+      // V1: talking to one person (Digit7; docs/V1_TALK_NOTES.md). Effects go through existing systems only.
+      timeWeather, riding: () => Boolean(transit?.riding), keyLabel: code => keyLabel(preferences.bindings[code] ?? code),
+      talkHooks: createTalkPlaces({ city, navigation, wallet, message: vehicleMessage,
+        businesses: () => businesses, transit: () => transit, economy: () => economy }) });
     social?.setRain(() => timeWeather.rain);
     social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
@@ -1138,7 +1149,7 @@ async function start() {
       const streaming = () => ({ view: cityView.streaming, physics: physics.streaming, build: cityView.builds });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
-        scene, camera, THREE, weather: timeWeather,
+        scene, camera, THREE, weather: timeWeather, matrixStats,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
           // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
           get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },

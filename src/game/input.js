@@ -106,10 +106,15 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
     onKeyboard();
     const code = codeOf(event);
     if (code === 'KeyQ' && !event.repeat) onQuality();
-    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ', 'Digit4', 'Digit5', 'Digit6'].includes(code)) {
+    if (['KeyE', 'KeyF', 'KeyG', 'KeyJ', 'KeyO', 'KeyK', 'KeyL', 'KeyT', 'KeyX', 'KeyH', 'KeyM', 'KeyY', 'KeyV', 'KeyZ', 'Digit4', 'Digit5', 'Digit6', 'Digit7'].includes(code)) {
       // F is also read as held: holding it in a moving car bails out (B1)
       if (code === 'KeyF') keys.add(code);
       if (!event.repeat) onAction(code, event.shiftKey);
+      return;
+    }
+    // V1: in a seat (a car or a ride), 1-3 still reach the talk choices; combat ignores them while driving.
+    if (driving && ['Digit1', 'Digit2', 'Digit3'].includes(code)) {
+      if (!event.repeat) onAction(code);
       return;
     }
     // In a car, the sidestep and melee-target keys tune the radio (previous and next station); B switches a bus to the driver's view.
