@@ -7,10 +7,10 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD, gameCity } from './lib/world.mjs';
-import { buildingAhead, colliderBoxes, openRun } from './lib/spots.mjs';
+import { buildingAhead, colliderBoxes } from './lib/spots.mjs';
 import { insideAny, surfaceAt } from '../src/game/city/anchors.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
-import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { PARKED_SLOT_POOL, districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 
 const release = await acquireBuildLock(process.cwd());
 // The parked crash needs 30 m of open ground from the rammer to the parked car. The legacy fixture yard's (0, 4) is now inside
@@ -23,14 +23,42 @@ const solids = [...colliderBoxes(city), ...(city.real && !city.economy ? [] : sh
 // crossed its rows and rammed a parked car instead of their target. The legacy kerb cars stay with parking=off, so they are solids.
 const VEHICLE_QUERY = '&ambient=off&parking=off';
 const yawQuaternion = yaw => [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)];
-const fixed = [...parkedCars(city), ...districtParking(city, parkedCars(city).length + 1)];
+// Every kerb slot a car can stand in: the starting kerb cars are the pool's first ten, and the city refills the other pool slots
+// while the smoke runs (aster-15 and up stood in the wall run and the parked run on the 5090).
+const fixed = [...parkedCars(city, PARKED_SLOT_POOL), ...districtParking(city, PARKED_SLOT_POOL + 1)];
 const obstacles = [...solids, ...fixed.map(car => ({ center: car.position, size: [1.9, 1.5, 4.6], orientation: yawQuaternion(car.yaw ?? 0) }))];
-const [runX, runZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: obstacles, ahead: 36, behind: 3, radius: 30 });
-const crashRun = { dx: runX - yard[0], dz: runZ - yard[2] };
+/**
+ * The start nearest `from` with `ahead` metres of carriageway in front (and `behind` behind), `clearance` either side of the centre
+ * line on road too, and no solid or kerb slot in the way. Road only: a run over the pavement met walking pedestrians and its kerb
+ * (concrete) stopped or threw the car before it reached the parked target. Returns yard offsets and the heading.
+ */
+function roadRun(from, ahead, { behind = 3, radius = 40, clearance = 1.6 } = {}) {
+  const reach = radius + ahead + behind + 8;
+  const near = obstacles.filter(box => Math.abs(box.center[0] - from[0]) < reach + Math.max(box.size[0], box.size[2]) &&
+    Math.abs(box.center[2] - from[2]) < reach + Math.max(box.size[0], box.size[2]));
+  const offsets = [];
+  for (let dx = -radius; dx <= radius; dx++) for (let dz = -radius; dz <= radius; dz++) if (Math.hypot(dx, dz) <= radius) offsets.push([dx, dz]);
+  offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  const open = (x, z, yaw) => {
+    const [sx, sz] = [Math.sin(yaw), Math.cos(yaw)];
+    for (let d = -behind; d <= ahead; d += 0.5) {
+      const px = x + sx * d, pz = z + sz * d;
+      if ([-clearance, 0, clearance].some(side => surfaceAt(city, px + sz * side, pz - sx * side) !== 'road')) return false;
+      if (insideAny(near, px, 0.3, pz, 1.4, clearance)) return false;
+    }
+    return true;
+  };
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    for (const [dx, dz] of offsets) if (open(from[0] + dx, from[2] + dz, yaw)) return { dx: from[0] + dx - yard[0], dz: from[2] + dz - yard[2], yaw };
+  }
+  throw new Error(`no ${ahead} m road run within ${radius} m of ${from}`);
+}
+/** `metres` along the run's heading from its start, as yard offsets. */
+const along = (run, metres) => [run.dx + Math.sin(run.yaw) * metres, run.dz + Math.cos(run.yaw) * metres];
+const crashRun = roadRun([yard[0], 0, yard[2] - 26], 36);
 // The drive holds W for 4.6 s and then turns with the handbrake: 48 m of open road ahead (the legacy (0, -26) now runs into the
 // R7-6 shop row after 27 m).
-const [driveX, driveZ] = openRun(city, [yard[0], 0, yard[2] - 26], 0, { boxes: obstacles, ahead: 48, behind: 3, radius: 30 });
-const driveRun = { dx: driveX - yard[0], dz: driveZ - yard[2] };
+const driveRun = roadRun([yard[0], 0, yard[2] - 26], 48);
 // The wall crash needs a building at least 30 m straight ahead (first gear runs out near 10 m/s), with nothing else on the way:
 // the nearest such start to the yard's (0, -26), aimed at the building.
 function wallRun() {
@@ -254,7 +282,7 @@ try {
     await open(VEHICLE_QUERY);
     await capture('drive', async () => {
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [driveRun.dx, driveRun.dz] }],
+        cars: [{ modelId: 'aster_sedan', at: [driveRun.dx, driveRun.dz], yaw: driveRun.yaw }],
       });
       await enter(car);
       await delay(350);
@@ -273,8 +301,8 @@ try {
     await open(VEHICLE_QUERY);
     await capture('parked-crash', async () => {
       const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
-        { modelId: 'vireo_coupe', at: [crashRun.dx, crashRun.dz + 30], yaw: Math.PI / 2 },
-        { modelId: 'aster_sedan', at: [crashRun.dx, crashRun.dz + 2] },
+        { modelId: 'vireo_coupe', at: along(crashRun, 30), yaw: crashRun.yaw + Math.PI / 2 },
+        { modelId: 'aster_sedan', at: along(crashRun, 2), yaw: crashRun.yaw },
       ] });
       await enter(car);
       await ram(car, target);
@@ -310,7 +338,8 @@ try {
         window.__opencity.combat.aimAt([x, 2.1, z - 15]);
       });
       await page.mouse.down({ button: 'right' });
-      await wait(() => !document.getElementById('crosshair').hidden);
+      // The gun has to be up: a press during the draw is kept for only a second (combat tick).
+      await wait(() => !document.getElementById('crosshair').hidden && (window.__opencity.combat.getState().weaponPose?.ready ?? true));
       await page.mouse.click(640, 400);
       await page.mouse.up({ button: 'right' });
       await page.waitForFunction(() => window.__opencity.combat.audioStats().events.some(event => event.key === 'pursuit'),
