@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/stream-jobs",
+  "gameSystemsCommit": "21091656b89461a39170fa465331480c9b300b3a",
+  "extensionCommit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+  "files": {
+    "index.js": "c4a4004f315b9b06be050c2881230c5a1afba65ea2cce2f89cc7ac4f8173e1bb"
+  }
+}
