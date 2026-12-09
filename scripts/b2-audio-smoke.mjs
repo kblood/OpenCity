@@ -7,7 +7,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD, gameCity } from './lib/world.mjs';
-import { buildingAhead, colliderBoxes } from './lib/spots.mjs';
+import { buildingBoxes, colliderBoxes, segmentHitsBox } from './lib/spots.mjs';
 import { insideAny, surfaceAt } from '../src/game/city/anchors.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { PARKED_SLOT_POOL, districtParking, parkedCars } from '../src/game/vehicles/parking.js';
@@ -64,27 +64,44 @@ const crashRun = roadRun([yard[0], 0, yard[2] - 26], 36);
 // R7-6 shop row after 27 m).
 const driveRun = roadRun([yard[0], 0, yard[2] - 26], 48);
 // The wall crash needs a building at least 45 m straight ahead, with nothing else on the way: first gear now runs to 14 m/s
-// (5000 rpm), which takes about 30 m, so a 30 m run (legacy, 5090) hit the wall still in first and failed the gear-shift check:
-// the nearest such start to the yard's (0, -26), aimed at the building.
-const WALL_RUN = 45;
+// (5000 rpm), which takes about 30 m, so a 30 m run (legacy, 5090) hit the wall still in first and failed the gear-shift check.
+// The first 36 m stay on one surface too (a kerb is the edge of a tile's concrete slab box): the legacy run that went from road to
+// pavement at 9.5 m and back at 33 m met concrete twice on the way (contact_concrete_hard; 6.1 to 0.7 m/s, then 8.1 to 2.1 m/s,
+// 5090) and never got out of first (14 m/s, 5000 rpm). The run is the start nearest the yard's (0, -26) straight out from the middle of a
+// building's face (head on, so the car meets the wall square): searched face by face, as a point-by-point search for a building
+// ahead of every start took minutes on the legacy fixture.
+const WALL_RUN = 45, SHIFT_RUN = 36;
 function wallRun() {
-  const [fx, , fz] = [yard[0], 0, yard[2] - 26];
-  const offsets = [];
-  for (let dx = -40; dx <= 40; dx += 2) for (let dz = -40; dz <= 40; dz += 2) if (Math.hypot(dx, dz) <= 40) offsets.push([dx, dz]);
-  offsets.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-  for (const [dx, dz] of offsets) {
-    const x = fx + dx, z = fz + dz;
-    if (!['slab', 'road'].includes(surfaceAt(city, x, z)) || insideAny(obstacles, x, 0.3, z, 1.4, 1.6)) continue;
-    let building;
-    try { building = buildingAhead(city, [x, 0, z], { boxes: obstacles, min: WALL_RUN, max: 90 }); } catch { continue; }
-    const distance = Math.hypot(building.x - x, building.z - z);
-    let face = 0;
-    while (face < distance && !(Math.abs(x + (building.x - x) * face / distance - building.x) < building.width / 2 &&
-      Math.abs(z + (building.z - z) * face / distance - building.z) < building.depth / 2)) face += 0.5;
-    if (face < WALL_RUN) continue;
-    return { dx: x - yard[0], dz: z - yard[2], yaw: Math.atan2(building.x - x, building.z - z), face, building };
+  const from = [yard[0], yard[2] - 26];
+  const sites = buildingBoxes(city, []);
+  const blockers = [...obstacles, ...sites].filter(box => box.center[1] - box.size[1] / 2 < 1.4 && box.center[1] + box.size[1] / 2 > 0.3);
+  const buildings = [...solids, ...sites].filter(box => !box.orientation && box.size[0] > 4 && box.size[2] > 4 && box.size[1] > 4 &&
+    box.center[1] - box.size[1] / 2 < 0.5 && Math.hypot(box.center[0] - from[0], box.center[2] - from[1]) < 140);
+  let best = null;
+  for (const box of buildings) {
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const face = [box.center[0] + nx * box.size[0] / 2, box.center[2] + nz * box.size[2] / 2];
+      for (let run = WALL_RUN; run <= WALL_RUN + 12; run += 2) {
+        const x = face[0] + nx * run, z = face[1] + nz * run, away = Math.hypot(x - from[0], z - from[1]);
+        if (away > 60 || best && away >= best.away) continue;
+        const first = surfaceAt(city, x, z);
+        if (!['slab', 'road'].includes(first) || insideAny(obstacles, x, 0.3, z, 1.4, 1.6)) continue;
+        let open = true;
+        for (let d = 0.5; d < run - 1 && open; d += 0.5) {
+          const surface = surfaceAt(city, x - nx * d, z - nz * d);
+          open = d < SHIFT_RUN ? surface === first : ['slab', 'road'].includes(surface);
+        }
+        // the car's half width and a little: nothing but the target stands within 1.4 m of the line (1 m short of the face)
+        const end = [face[0] + nx, face[1] + nz];
+        if (open) open = !blockers.some(other => other !== box && segmentHitsBox([x, z], end, other, 1.4));
+        if (open) best = { away, x, z, yaw: Math.atan2(-nx, -nz), face: run, box };
+      }
+    }
   }
-  throw new Error(`no start near the fixture yard with a building ${WALL_RUN} m straight ahead`);
+  if (!best) throw new Error(`no building face near the fixture yard with ${WALL_RUN} m of open ground straight out from it, its first ${SHIFT_RUN} m on one surface`);
+  const { box } = best;
+  return { dx: best.x - yard[0], dz: best.z - yard[2], yaw: best.yaw, face: best.face,
+    building: { x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1] } };
 }
 const wall = wallRun();
 const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio' + (WORLD === 'legacy' ? '' : '-' + WORLD);
@@ -356,10 +373,46 @@ try {
       });
       await enter(car);
       await ram(car, 'concrete', { steerTo: [wall.building.x, wall.building.z] });
+      // what the car met on the way (surface or car, speed, where): a run that never shifts names its kerbs and bumps
+      report.wallRun.hits = await page.evaluate(() => window.__b2Hits);
     }, ['contact_concrete_']);
     assert.ok(report.traces['wall-crash'].samples.some(sample => sample.gear >= 2), 'gear shift');
     assert.ok(report.traces['wall-crash'].samples.some(sample => sample.rpm >= 3500), 'engine rev');
   });
+  // The siren ('pursuit') sounds once a dispatched unit is within 70 m (sound/city.js). The unit drives through the signals (the
+  // 44.5 s cycle; wanted units are not reckless), so a fixed 62 s allowed one red and the drive: real (5090) heard no siren in it.
+  // As the opencity smoke's arrival check: a unit must be dispatched, may stand still for at most one cycle (and 8 s) and must be in
+  // earshot within two cycles of driving and queueing.
+  const SIGNAL_CYCLE = 44.5;
+  async function siren() {
+    const started = Date.now();
+    let last = new Map(), movedAt = Date.now();
+    const why = () => page.evaluate(() => {
+      const round = value => JSON.parse(JSON.stringify(value ?? null, (key, item) => typeof item === 'number' ? +item.toFixed(1) : item));
+      const ids = (window.__b2Police['police:dispatched'] ?? []).map(unit => unit.id);
+      const cars = window.__opencity.life.getState().cars;
+      return round({ events: window.__b2Police, wanted: window.__b2Wanted, player: window.__opencity.player.getPose().position,
+        units: cars.filter(car => ids.includes(car.id)).map(({ id, edge, s, position, speed, stationary }) => ({ id, edge, s, position, speed, stationary })) });
+    });
+    for (;;) {
+      const { heard, units } = await page.evaluate(() => {
+        const ids = (window.__b2Police['police:dispatched'] ?? []).map(unit => unit.id);
+        return { heard: window.__opencity.combat.audioStats().events.some(event => event.key === 'pursuit'),
+          units: window.__opencity.life.getState().cars.filter(car => ids.includes(car.id)).map(car => [car.id, car.position]) };
+      });
+      if (heard) return;
+      for (const [id, position] of units) {
+        const before = last.get(id);
+        if (!before || Math.hypot(position[0] - before[0], position[2] - before[2]) > 0.5) { last.set(id, position); movedAt = Date.now(); }
+      }
+      const elapsed = Date.now() - started;
+      const fail = !units.length && !last.size && elapsed > 25_000 ? 'no police unit was dispatched'
+        : Date.now() - movedAt > (SIGNAL_CYCLE + 8) * 1000 ? 'every dispatched unit stood still for over a signal cycle'
+          : elapsed > (2 * SIGNAL_CYCLE + 30) * 1000 ? 'the units kept driving but no siren came within 70 m' : null;
+      if (fail) throw new Error(`${fail}: ${JSON.stringify(await why()).slice(0, 8000)}`);
+      await delay(500);
+    }
+  }
   await check('police', async () => {
     await open('&quality=high');
     // The S1 gunshot bank decodes after the unlock, apart from the sample bank 'ready' covers: a shot fired before it is
@@ -371,6 +424,10 @@ try {
       window.__b2Shots = 0;
       window.__opencity.on('wanted:state', change => window.__b2Wanted.push(change.state));
       window.__opencity.on('combat:shot', () => { window.__b2Shots++; });
+      window.__b2Police = {};
+      for (const event of ['wanted:reported', 'police:dispatched', 'police:arrived']) {
+        window.__opencity.on(event, detail => { (window.__b2Police[event] ??= []).push(detail); });
+      }
     });
     await capture('police', async () => {
       await page.keyboard.press('1');
@@ -387,8 +444,7 @@ try {
       // dropped the shot (15 / 30 left in the magazine) and the wanted level came from brandishing instead.
       await wait(() => window.__b2Shots > 0);
       await page.mouse.up({ button: 'right' });
-      await page.waitForFunction(() => window.__opencity.combat.audioStats().events.some(event => event.key === 'pursuit'),
-        { timeout: 62000 });
+      await siren();
       await delay(2500);
     }, ['shot', 'pursuit']);
     report.traces.police.wanted = await page.evaluate(() => window.__b2Wanted);
