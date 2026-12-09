@@ -285,6 +285,21 @@
         "wheel-nodes.js": "4c95f5b9600ebdeb8a58089cf34d6b2e50c4c99b0c366318b2823c4c949d7b09"
       }
     },
+    "vehicle-materials": {
+      "commit": "b871f10589991435fc923832086f21bdfe025c9c",
+      "files": {
+        "ao-bake.js": "24839b6f02ce812812209cbbc0126c7efd10c40975e801bf392aacdc9f122afc",
+        "finishes.js": "8c85770e17de50e2d055dd3bcd99ec3a5edf504643d3c5a1abfa1d323b3d79b6",
+        "glass.js": "7db756aa095e5b21c0cd3b0859a4558e5705d065d96f26fd037e18c8dbc6182b",
+        "index.js": "58cda09f17e57730f9bb6a00d950fb3d736b5c26146c1215e50f9aff389945ed",
+        "livery.js": "eb3c4eb6a01405d55a5cd08a99857bfc1643b9fb79bd0d17ebf4391317b76e67",
+        "paint-material.js": "bf55076dfced747b261ead3ca1238f231dc9109094e5afb65e8ccc97eafdf707",
+        "tiers.js": "e6a5c64a5f7097e46eec6d010b2a121862120c2098340b3577b2c70c30dd00e0",
+        "uv1.js": "fcc5f3c62b2728fa3251577e01ba0d715b958c65bf254886d8c7b1bb61bde32d",
+        "wear-paint.js": "af78a7f83f63d212e3bccf0131307746297b3e61371d88976d1f2f0188141160",
+        "wear.js": "374c733247f891bebdc09389507bfd02ea8b64be736a75d17f293d7e0305c761"
+      }
+    },
     "anim-graph": {
       "commit": "166e2273ee4edf6dcebff3963cc55dfbabef9e83",
       "files": {
@@ -619,6 +634,12 @@
         "region.js": "2e23846db6756051d19310e9f2d31494e806335f595523f1bab5c80f4387296e",
         "runtime.js": "4beee639c21e4d1e3d26a24b72e3b96af7e8d745b18b25b4a0f96a97552c3b81",
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
+      }
+    },
+    "stream-jobs": {
+      "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
+      "files": {
+        "index.js": "c4a4004f315b9b06be050c2881230c5a1afba65ea2cce2f89cc7ac4f8173e1bb"
       }
     }
   },

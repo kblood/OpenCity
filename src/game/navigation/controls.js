@@ -29,6 +29,11 @@ export function controlSections(bindings) {
       { keys: [k('KeyO')], action: 'Phone (jobs and contacts)' },
       { keys: [k('KeyH')], action: 'Eat something you carry' },
     ] },
+    { title: 'People', rows: [
+      { keys: [k('Digit4'), k('Digit5'), k('Digit6')], action: 'Greet / compliment / insult the person in front of you (from a car: call out or yell)' },
+      { keys: [k('Digit7')], action: 'Talk to the person in front of you, a clerk at the counter, or a fellow passenger; press again to end it' },
+      { keys: ['1', '2', '3', '4', '5', '6'], action: 'While talking: pick what to say (ask the way, news, small talk, flirt, threaten, ask for help)' },
+    ], note: 'How people answer depends on who they are, their mood, what they saw you do, a drawn weapon, your wanted level, the time and the weather.' },
     { title: 'Cars', rows: [
       { keys: [k('KeyF')], action: 'Get in a parked car' },
       { keys: [k('KeyF')], action: 'Steal a car: at the driver’s door, F pulls the driver out' },
@@ -82,7 +87,7 @@ export function controlSections(bindings) {
 
 export const GAMEPAD_NOTE = 'Gamepad: left stick moves or steers, right stick looks, LT aims or brakes, RT fires or accelerates, '
   + 'A jumps or handbrakes, X gets in or out (hold LB with X to ride as a passenger), Y reloads, LB switches weapon, '
-  + 'RB opens vehicle doors and panels, Menu pauses.';
+  + 'RB opens vehicle doors and panels, D-pad up talks to someone (up / down pick, right says it, left ends the talk), Menu pauses.';
 
 /**
  * The hint bar under the HUD, for what the player is doing right now: on foot (fists or a gun), driving, a car passenger, or a

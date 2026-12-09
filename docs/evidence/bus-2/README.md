@@ -215,7 +215,18 @@ controls bar. `bus2-ride-shots.mjs` boards a real bus at its stop, waits until i
 | `ride/real-medium-riding-before.jpg` | F Steal car (pull the driver out) | on-foot |
 | `ride/real-low-riding-before.jpg` | F Steal car (pull the driver out) | on-foot |
 
-The fix lands as a follow-up commit on master, after this lane merges, so the bench above stays on the lane as measured.
+**The fix** (b396eb64, on master after the lane merged, so the bench above stays as measured):
+- `src/game/navigation/context.js` (`hudContext`) decides the HUD mode and which car prompts may show, in one place: only a
+  player on foot can reach a car's door, seat, panel or boot. `main.js` takes the mode and every car prompt from it.
+- A transit rider gets mode `rider`: E next stop, F get off at the stop, look around (RB, X and RS on a pad).
+- The vehicles system refuses car actions from a transit seat (`toggle`, `recover`, panels, cargo), and `hud()` offers nothing.
+- The controls sheet (F1) gains a "Bus and metro" section.
+- `tests/transit-rider-hud.test.js`: 7 tests (modes, "too fast", remapped keys, on foot, aiming and dead, driver and car
+  passenger, the wiring).
+
+**After** (farm job `jmxfoxaltb353`, RTX 5090): every rider shows no car prompt and the bar
+"E Next stop · F Get off at the stop · Mouse Look around · F1 All controls" (`ride/*-riding-after.jpg`, `ride/ride-after.json`).
+The before shots ran on this PC's RTX 3080 Ti; the fix is HUD logic, so the machine does not matter here.
 
 ## Gaps
 - The replay draws nothing for a recorded `city_bus`: the procedural bus has no replay visual. Recording and playback skip its

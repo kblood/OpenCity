@@ -195,8 +195,10 @@ test('R4-1b skyline: towers cluster at the downtowns and stations, landmarks and
   // The Customs Tower is the tallest thing in Garrow; the mast carries its lights up.
   const tower = region.masses.filter(m => m.type === 'landmark' && Math.hypot(m.x - 300, m.z + 6900) < 40);
   assert.ok(Math.max(...tower.map(m => m.y1)) > LANDMARKS['garrow-tower'].height);
-  // GameSystems 7d26d94+: the fill itself places no free-standing beacon points; a tall building's top piece carries `beacon` instead.
-  assert.ok(region.beacons.length % 3 === 0 && region.beacons.length / 3 + region.masses.filter(m => m.beacon).length > 20, 'aviation lights on the tall towers');
+  // The fill's towers carry their aviation lights on their top piece (so a tier that drops the tower drops its light);
+  // region.beacons holds only the landmarks' masts.
+  assert.ok(region.masses.filter(m => m.beacon).length > 20, 'aviation lights on the tall towers');
+  assert.ok(region.beacons.length % 3 === 0);
   // The strand's beach lots get condo slabs.
   assert.ok(region.masses.some(m => m.type === 'condo' && m.x > 1500 && Math.abs(m.z) < 1500), 'condos on the Strand');
   // The real city's 107 m towers carry an aviation light each.
