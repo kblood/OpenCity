@@ -157,7 +157,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     }
   })();
   // Its bakes wait for start-up's first frames (releaseBakes): far people appear as their looks bake.
-  const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS });
+  const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS, onLinked: () => { changed = true; wake(); } });
   // Rigs further off draw generated mesh LODs of themselves (same skeleton and skin weights), one rig's build per frame.
   // Their first draw at a level links new programs (no morphs): linked off the frame first, against the scene's lights.
   const linkCamera = new THREE.PerspectiveCamera();
@@ -1688,7 +1688,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         footSlide: { samples: footSamples, meanMetersPerSecond: footTime ? footDistance / footTime : 0, maxMeters: maxFootSlide },
       }, guard: guards.stats(), officerWeapons: officerWeapons.stats(),
         bodies: actors.filter(actor => actor.body).length,
-        ragdolls: actors.filter(actor => actor.reactor?.ragdollActive).length, visible: visible.length,
+        ragdolls: actors.filter(actor => actor.reactor?.ragdollActive).length, visible: visible.length, farLinking: farPeople.linking,
         detailed: visible.filter(actor => actor.near).length,
         actors: actors.map(actor => ({ id: actor.id, position: actor.root.position.toArray(),
           simPosition: asArray(actor.agent.position), health: actor.health, speed: actor.groundSpeed, clipSpeed: actor.clipSpeed,
