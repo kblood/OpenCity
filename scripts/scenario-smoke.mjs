@@ -151,6 +151,12 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const flat = await setup('traffic-flat');
   assert.equal((await carState(flat.car)).tires.FL.state, 'flat');
   await waitFor(id => !window.__opencityTest.car(id)?.driver, flat.car);
+  await page.evaluate(() => {
+    window.__carLog = [];
+    for (const type of ['vehicle:removed', 'traffic:despawned']) {
+      window.__opencity.on(type, detail => window.__carLog.push({ type, id: detail?.id, reason: detail?.reason, frame: window.__opencity.getFrameCount() }));
+    }
+  });
   for (const [role, key, amount] of [['civilian', '1', 0.28], ['police', '2', 0.52]]) {
     await capture();
     const target = await setup('traffic-car', { role });
@@ -168,7 +174,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       const frames = await page.evaluate(id => {
         window.__opencityTest.trackWheel(id, 'FL');
         return window.__opencity.getFrameCount();
-      }, target.car);
+      }, target.car).catch(async error => {
+        const log = await page.evaluate(id => ({ frame: window.__opencity.getFrameCount(), events: window.__carLog.filter(event => event.id === id) }), target.car);
+        throw new Error(`${error.message}: the ${role} target ${target.car} is gone ${JSON.stringify(log)}`, { cause: error });
+      });
       await waitFor(frames => window.__opencity.getFrameCount() > frames &&
         !document.querySelector('#crosshair').hidden, frames);
       for (let attempt = 0; attempt < 4; attempt++) {

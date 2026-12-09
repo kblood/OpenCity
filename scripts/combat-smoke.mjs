@@ -195,14 +195,22 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   if (fresh) page = await fresh(); // a new tab for the second load
   await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
-  await page.evaluate(({ seed, id }) => {
+  const struck = await page.waitForFunction(() => {
+    const live = window.__opencity.combat.getState().pedestrians.actors
+      .filter(actor => actor.visible && !actor.expired && !actor.police && !actor.fleeing && actor.reaction === 'standing' && actor.health > 0);
+    return live.length ? live[0].id : false;
+  }, { polling: 120, timeout: 20_000 }).then(handle => handle.jsonValue()).catch(async error => {
+    const people = await page.evaluate(() => window.__opencity.combat.getState().pedestrians.actors.slice(0, 6));
+    throw new Error(`${error.message}: no live ambient pedestrian ${JSON.stringify(people)}`, { cause: error });
+  });
+  const launch = await page.evaluate(({ seed, id, struck }) => {
     const key = `opencity:quicksave:${seed}`;
     const original = localStorage.getItem(key);
     const press = code => window.dispatchEvent(new KeyboardEvent('keydown', { code }));
     try {
       press('KeyK');
       const saved = JSON.parse(localStorage.getItem(key));
-      const actor = window.__opencity.combat.getState().pedestrians.actors[0];
+      const actor = window.__opencity.combat.getState().pedestrians.actors.find(actor => actor.id === struck);
       const [x, y, z] = actor.position;
       const { pose, dynamics } = saved.state.driving;
       const car = dynamics.vehicles.find(car => car.id === id);
@@ -215,12 +223,20 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
       window.__opencity.on('combat:pedestrian-hit', event => { if (event.cause === 'car') window.__carHit = event; });
       localStorage.setItem(key, JSON.stringify(saved));
       press('KeyL');
+      return { actor: actor.id, at: actor.position, car: car.motion.position, quaternion: car.motion.quaternion ?? null };
     } finally {
       if (original === null) localStorage.removeItem(key);
       else localStorage.setItem(key, original);
     }
-  }, { seed: city.seed, id: car.id });
-  await waitFor(() => window.__carHit);
+  }, { seed: city.seed, id: car.id, struck });
+  await waitFor(() => window.__carHit).catch(async error => {
+    const now = await page.evaluate(({ id, struck }) => ({
+      actor: window.__opencity.combat.getState().pedestrians.actors.find(actor => actor.id === struck),
+      car: window.__opencity.getState().vehicles.cars.find(car => car.id === id),
+      player: window.__opencity.getState().player.position,
+    }), { id: car.id, struck });
+    throw new Error(`${error.message}: the rolling car never hit ${JSON.stringify({ launch, now })}`, { cause: error });
+  });
   combat.carHit = await page.evaluate(() => window.__carHit);
   assert.equal(combat.carHit.reaction, 'downed');
   await waitFor(() => window.__opencity.combat.getState().pedestrians.ragdolls > 0);

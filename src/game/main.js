@@ -231,6 +231,10 @@ async function start() {
   let onFrame = frame;
   let unprofiledFrame;
   let shadowDraw = null;
+  // The draws of the last game frame, taken right after it renders. renderer.info is not reset between frames
+  // (autoReset is off for the shadow pass), so off-frame renders such as impostor bakes (renderTiles) add to it
+  // after the frame: read live, a quality switch in the real world reported 26-60 k "calls" for a frame of a few hundred.
+  let frameDraw = { calls: 0, triangles: 0 };
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
   const shadowDirection = new THREE.Vector3();
   let sunShadowLive = false;
@@ -473,6 +477,7 @@ async function start() {
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     renderer.render(scene, camera);
+    frameDraw = drawStats();
     if (!renders) performance.measure('OpenCity first frame', { start: 0, end: performance.now() });
     if (refresh) shadowDraw = drawStats();
     dirty = false;
@@ -563,6 +568,7 @@ async function start() {
           lifeVisual: life.visualActivity, pedestriansVisual: combat.pedestrians.visualActivity, weatherAnimating: timeWeather.animating,
           playerIdle: !legacyRender && animatePlayerIdle(), vehicleOrbit: vehicleOrbit.animating, propsVisual: props.visualActivity,
           animalsVisual: animals?.visualActivity, transit: transit?.active, legacyRender }).filter(([, on]) => on).map(([name]) => name);
+        if (combatChanged) wakeReasons.push(...combat.wokeBy.map(part => `combat.${part}`));
       }
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
@@ -1127,7 +1133,7 @@ async function start() {
             combat: combat.stats(),
             traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size, programs: renderer.info.programs?.length },
-            ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
+            ...frameDraw, shadowDraw, visibleChunks: cityView.visibleChunks,
             streaming: streaming(),
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
               sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },

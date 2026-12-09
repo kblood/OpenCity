@@ -113,7 +113,7 @@ async function captureTier(tier, first) {
   assert.equal(sample.steps - baseline.steps, 0, 'idle physics must stop');
   assert.equal(sample.vehicles.rays - baseline.vehicles.rays, 0, 'parked suspension must idle with the world');
   assert.equal(sample.camera.sweeps, 0);
-  assert.equal(sample.frames - baseline.frames, 0, `idle rendering must stop in the static fixture (last frame woken by ${sample.wake?.join(', ')})`);
+  assert.equal(sample.frames - baseline.frames, 0, `idle rendering must stop in the static fixture (${tier}: last frame woken by ${sample.wake?.join(', ')})`);
   if (tier === 'HIGH' || tier === 'MEDIUM') assert.ok(sample.shadowDraw?.calls > 0, 'include the shadow-map refresh in the report');
   else assert.equal(sample.shadowDraw, null);
   report.tiers[tier] = {

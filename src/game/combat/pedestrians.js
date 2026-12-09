@@ -27,6 +27,7 @@ import { createRigLODs, rigLevel } from '../people/rig-lod.js';
 import { COMBAT_QUALITY } from './quality.js';
 
 const CORPSE_SECONDS = 7;
+const PED_WAKE = Object.freeze({ changed: 1, fight: 2, expired: 4, motion: 8, reaction: 16, far: 32 });
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
 // People are CharacterCreator rigs close up and yaw-ring impostors photographed from those rigs further out
@@ -203,6 +204,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   const ambient = actors.filter(actor => !actor.reserved);
   const visible = [], simulated = [], local = [];
   let visibleMotion = false;
+  let wokeBy = 0;
   const steer = { agents: [], player: { active: false }, nav: null, tickDt: 0.05 };
   const prevObserver = new THREE.Vector3(Infinity, Infinity, Infinity);
   const blocked = (a, b) => physics.raycast(asArray(a), asArray(b), { mask: COLLISION.city });
@@ -1571,7 +1573,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       return direct.map(actor => ({ id: actor.id, delay: 1.15 + actor.rng.next() * 0.9 }));
     },
     tick(now, dt, inView) {
-      let dirty = changed;
+      let woke = changed ? PED_WAKE.changed : 0;
       changed = false;
       for (const actor of fighters) {
         if (!meleeEnabled() || actor.agent.dead || actor.demandHeld ||
@@ -1580,7 +1582,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           endFight(actor);
           continue;
         }
-        dirty = actor.fighter.update(dt) || dirty;
+        if (actor.fighter.update(dt)) woke |= PED_WAKE.fight;
       }
       for (const actor of actors) {
         if (actor.protected && !actor.guard && !actor.fixture && !actor.scripted && !actor.injury && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
@@ -1589,7 +1591,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         }
         if (actor.expired || actor.deathAt > now) continue;
         expire(actor);
-        dirty = true;
+        woke |= PED_WAKE.expired;
       }
       if (!context?.active) moving = false;
       visibleMotion = false;
@@ -1605,7 +1607,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
             actor.renderSpeed = actor.clipSpeed = 0;
             if (actor.near) actor.animator.reset();
           }
-          dirty ||= inView ? visibleMotion : moving;
+          if (inView ? visibleMotion : moving) woke |= PED_WAKE.motion;
         } else {
           actor.renderSpeed = actor.clipSpeed = 0;
         }
@@ -1642,11 +1644,14 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           actor.animator.reset();
           if (actor.injury) showInjury(actor);
         }
-        dirty ||= actor.visible;
+        if (actor.visible) woke |= PED_WAKE.reaction;
       }
-      dirty = drawFar(dt) || dirty;
-      return dirty;
+      if (drawFar(dt)) woke |= PED_WAKE.far;
+      if (woke) wokeBy = woke;
+      return woke !== 0;
     },
+    /** The parts that woke the last tick that asked for a frame, by name (a debug readout). */
+    get wokeBy() { return Object.keys(PED_WAKE).filter(name => wokeBy & PED_WAKE[name]); },
     trace(from, to) {
       let hit = null;
       for (const actor of visible) {
