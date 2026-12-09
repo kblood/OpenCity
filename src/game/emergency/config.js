@@ -10,6 +10,8 @@ export const serviceRole = role => Object.hasOwn(SERVICES, role);
 export const serviceForVehicle = id => serviceIds.get(id);
 export const pointOf = ([x, y, z]) => ({ x, y, z });
 export const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// No other car may stand this close (centre to centre) to a depot's service bay when it issues its vehicle.
+export const SERVICE_BAY_CLEARANCE = 5;
 
 /** The real city's sites: the rescue depot's door and the road in front of it, and calls spread over the downtown and mid-rise streets. */
 function realEmergencySites(city) {
@@ -49,4 +51,20 @@ export function emergencySites(city) {
       id, x: hx - city.grid.sidewalk / 2 - 2.1, y: hy, z: hz,
     })),
   };
+}
+
+/**
+ * The depots' service bays as no-parking circles: the bay lies in the kerb lane, where street parking would otherwise put a car
+ * and leave the depot answering J with "The service bay is blocked." Empty for a city without depot sites (the 6x6 test map).
+ */
+export function serviceBayExclusions(city) {
+  const sited = city.real && city.policeStations
+    ? city.policeStations.some(s => s.id === 'rescue-central' || s.kind === 'rescue')
+    : Boolean(city.grid && city.spawns?.hospitals?.length);
+  if (!sited) return [];
+  const sites = emergencySites(city);
+  return Object.keys(SERVICES).map(kind => {
+    const [x, , z] = sites[kind].bay;
+    return { x, z, r: SERVICE_BAY_CLEARANCE, source: 'service-bay' };
+  });
 }

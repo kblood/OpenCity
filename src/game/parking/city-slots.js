@@ -1,6 +1,7 @@
 // OpenCity's own slot sources, built from the city plan: parallel parking on the kerb side of every through lane, nose-in
 // bays on the industrial aprons, and the driveways of the suburban houses. Pure and deterministic (city in, same list out).
 import { districtAt } from '../city/districts.js';
+import { serviceBayExclusions } from '../emergency/config.js';
 import { streetProps } from '../props/layout.js';
 import { bayRow, curbRun } from '../../vendor/extensions/parking/index.js';
 import { realLotSlots } from './real-slots.js';
@@ -20,7 +21,7 @@ const laneEdges = city => {
     .map(edge => ({ edge, start: nodes.get(edge.from), end: nodes.get(edge.to) }));
 };
 
-/** Circles and rectangles the city itself keeps clear: hydrants and the suburban driveway mouths. */
+/** Circles and rectangles the city itself keeps clear: hydrants, the suburban driveway mouths and the depots' service bays. */
 export function cityExclusions(city) {
   const list = [];
   // The real profile has no street furniture yet (R7-5 brings it): only the grid city lists hydrants.
@@ -32,6 +33,7 @@ export function cityExclusions(city) {
       list.push({ min: [x - DRIVEWAY_HALF_WIDTH, z - 4.2], max: [x + DRIVEWAY_HALF_WIDTH, z + 4.2], source: 'driveway' });
     }
   }
+  list.push(...serviceBayExclusions(city));
   return list;
 }
 
