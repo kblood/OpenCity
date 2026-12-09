@@ -1,0 +1,8 @@
+{
+  "source": "GameSystems/extensions/static-instances",
+  "gameSystemsCommit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81",
+  "extensionCommit": "73243e5fd32dd1c4cac0f521230c0838e3f21c81",
+  "files": {
+    "index.js": "3d588f592dcbbf274b165da8fd604f5ae0c7c9382ec2be9f7fc4e3e94c356ebc"
+  }
+}
