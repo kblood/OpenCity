@@ -182,7 +182,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     } finally { await page.mouse.up({ button: 'right' }); }
     const damaged = await carState(target.car);
     const lastShot = await page.evaluate(() => window.__opencity.combat.getState().lastShot);
-    assert.equal(damaged.tires.FL.damage, amount, `Expected a round to puncture the ${role} tire: ${JSON.stringify(lastShot)}`);
+    assert.equal(damaged.tires.FL.damage, amount, `Expected a round to puncture the ${role} tire: ${JSON.stringify(lastShot)} from ${JSON.stringify(target.shootFrom)} at ${JSON.stringify(damaged.position)}`);
     assert.equal(damaged.health, 1, 'a tire shot leaves chassis health intact');
     await page.keyboard.press('k');
     const savedTire = (await carState(target.car)).tires.FL;

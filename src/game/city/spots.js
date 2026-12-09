@@ -40,6 +40,28 @@ export function buildingBoxes(city, boxes = colliderBoxes(city)) {
   return [...solids, ...sites];
 }
 
+/**
+ * Does the ground-plan segment from [fx, fz] to [tx, tz] cross a box (centre, size, optional yaw-only `orientation`, the same boxes
+ * insideAny reads), grown by `margin` metres? Heights are the caller's: pass only the boxes that stand in the line's height band.
+ */
+export function segmentHitsBox([fx, fz], [tx, tz], { center: [cx, , cz], size: [w, , d], orientation }, margin = 0) {
+  let c = 1, s = 0;
+  if (orientation) {
+    const [qx, qy, qz, qw] = orientation;
+    const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx));
+    c = Math.cos(yaw); s = Math.sin(yaw);
+  }
+  const local = (x, z) => [(x - cx) * c - (z - cz) * s, (x - cx) * s + (z - cz) * c];
+  const [ax, az] = local(fx, fz), [bx, bz] = local(tx, tz);
+  let t0 = 0, t1 = 1;
+  for (const [p, q] of [[ax - bx, ax + w / 2 + margin], [bx - ax, w / 2 + margin - ax], [az - bz, az + d / 2 + margin], [bz - az, d / 2 + margin - az]]) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; } else { if (t < t0) return false; if (t < t1) t1 = t; }
+  }
+  return true;
+}
+
 /** The building box a point is inside, or null. */
 export const buildingBoxAt = (boxes, [x, y, z]) => boxes.find(box => insideAny([box], x, y, z, 0, 0)) ?? null;
 

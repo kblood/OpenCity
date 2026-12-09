@@ -3,8 +3,8 @@ import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
-import { surfaceAt } from './city/anchors.js';
-import { buildingBoxAt, buildingBoxes, colliderBoxes, openRun, wallFacingEast } from './city/spots.js';
+import { insideAny, surfaceAt } from './city/anchors.js';
+import { buildingBoxAt, buildingBoxes, colliderBoxes, openRun, segmentHitsBox, wallFacingEast } from './city/spots.js';
 import { shopCollisionLayout } from './economy/locations.js';
 
 const length = (value, min, max) => {
@@ -27,6 +27,9 @@ export function realDrivingStart(city) {
   if (!best) throw new Error('This city has no straight +z street for the drive start');
   return best;
 }
+
+// Where the traffic-car fixture tries to start its car on the lane by the yard (fractions of the lane), first to last.
+const LINE_OF_FIRE_STARTS = [0.53, 0.42, 0.64, 0.31, 0.2, 0.75, 0.1];
 
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
@@ -91,9 +94,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   function tip(id, orientation) {
     if (!['roof', 'side'].includes(orientation)) throw new RangeError('Expected roof or side');
     const angle = orientation === 'roof' ? Math.PI : Math.PI / 2;
-    const [x, y, z] = hooks.vehicles.read(id).position;
+    const { position: [x, y, z], quaternion } = hooks.vehicles.read(id);
+    // Roll the car about its own length, keeping its heading: a car tipped on a lane still lies along that lane. (A bare world-Z roll
+    // turned a lane car crosswise, onto the legacy kerb lamp beside it, where recovery rightly found no clear spot.)
+    const roll = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
     hooks.vehicles.pose(id, { position: [x, y + (orientation === 'roof' ? 1.39 : 1.02), z],
-      quaternion: [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+      quaternion: new Quaternion().fromArray(quaternion).multiply(roll).toArray(), linear: [0, 0, 0], angular: [0, 0, 0] });
   }
 
   function reset() {
@@ -377,10 +383,18 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
       vehicleModel(modelId);
       if (role === 'police') lifeTest.wanted(1);
-      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId });
-      trafficIds.add(car);
-      const pose = hooks.vehicles.read(car);
-      const out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      // The shooter stands 4.7 m off the car's left (its FL side). Start the car where nothing stands between that spot (or the chase
+      // camera behind it) and the FL tire over the next 16 m it drives: a real street's kerb is lined with parked cars and posts.
+      let car, pose, out;
+      for (const along of LINE_OF_FIRE_STARTS) {
+        if (car) { lifeTest.remove(car); trafficIds.delete(car); }
+        car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId, along });
+        trafficIds.add(car);
+        pose = hooks.vehicles.read(car);
+        out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+        if (lineOfFire(car, pose, out)) break;
+        if (along === LINE_OF_FIRE_STARTS.at(-1)) throw new Error('No start on the lane by the yard has a clear line of fire to its kerb');
+      }
       const [px, py, pz] = new Vector3().fromArray(pose.position).addScaledVector(out, 4.7).toArray();
       const floor = physics.raycast([px, py + 1, pz], [px, py - 1, pz], { mask: COLLISION.city });
       const shootFrom = floor?.point ?? [px, py, pz];
@@ -392,6 +406,23 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return setups['traffic-car']({ flat: true, wheel, modelId });
     },
   };
+
+  // Clear 2D lines from the shooter's spot and from the chase camera 4 m behind it to the FL tire as the car drives 0-16 m on.
+  function lineOfFire(id, pose, out) {
+    const [cx, , cz] = pose.position;
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+    const band = box => box.center[1] - box.size[1] / 2 < 2.6 && box.center[1] + box.size[1] / 2 > 0.2;
+    const cars = vehicles.combatCars.filter(car => car.id !== id && car.position).map(car => ({ center: car.position,
+      size: vehicleModel(car.modelId ?? DEFAULT_MODEL).definition.dimensionsM, orientation: car.quaternion }));
+    const obstacles = [...solids().filter(band), ...cars];
+    const from = [4.7, 8.7].map(metres => [cx + out.x * metres, cz + out.z * metres]);
+    if (solids().some(box => band(box) && insideAny([box], from[0][0], 0.5, from[0][1], 1.5, 0.6))) return false;
+    for (let d = 0; d <= 16; d += 2) {
+      const tire = [cx + ahead.x * (d + 1.4) + out.x * 0.9, cz + ahead.z * (d + 1.4) + out.z * 0.9];
+      if (from.some(start => obstacles.some(box => segmentHitsBox(start, tire, box, 0.15)))) return false;
+    }
+    return true;
+  }
 
   function effects() {
     const state = combat.stats();

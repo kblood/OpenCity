@@ -5,7 +5,7 @@ import test from 'node:test';
 import { generateRealCity } from '../src/game/city/real-city.js';
 import { generateLegacyWorld } from '../src/game/city/legacy-world.js';
 import { surfaceAt } from '../src/game/city/anchors.js';
-import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, openRun, wallFacingEast } from '../src/game/city/spots.js';
+import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, openRun, segmentHitsBox, wallFacingEast } from '../src/game/city/spots.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { insideAny } from '../src/game/city/anchors.js';
@@ -74,3 +74,17 @@ for (const [world, city] of Object.entries(worlds)) {
     else assert.ok(insideAny(boxes, yard[0], 0.3, yard[2] + 2, 1.4, 1.2), 'the legacy yard centre faces the plaza shop row');
   });
 }
+
+test('spots: segmentHitsBox crosses axis-aligned and yawed boxes, with a margin', () => {
+  const box = { center: [0, 0, 0], size: [2, 1, 4] };
+  assert.equal(segmentHitsBox([-5, 0], [5, 0], box), true);
+  assert.equal(segmentHitsBox([-5, 3], [5, 3], box), false);
+  assert.equal(segmentHitsBox([-5, 2.1], [5, 2.1], box, 0.2), true, 'the margin grows the box');
+  assert.equal(segmentHitsBox([3, 3], [5, 5], box), false, 'a segment that stops short');
+  assert.equal(segmentHitsBox([0.5, 0.5], [0.6, 0.6], box), true, 'a segment inside');
+  // a car-sized box turned a quarter: 4 m along x, 2 m along z
+  const turned = { ...box, orientation: [0, Math.sin(Math.PI / 4), 0, Math.cos(Math.PI / 4)] };
+  assert.equal(segmentHitsBox([-5, 1.5], [5, 1.5], turned), false);
+  assert.equal(segmentHitsBox([1.5, -5], [1.5, 5], turned), true);
+  for (const [x, z] of [[1.9, 0.9], [-1.9, -0.9], [0, 0]]) assert.equal(insideAny([turned], x, 0, z, 0, 0), true, 'the same frame as insideAny');
+});
