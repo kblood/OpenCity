@@ -3,6 +3,7 @@ import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
+import { findRunway } from './runway.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
@@ -11,7 +12,7 @@ const length = (value, min, max) => {
 
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
-export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
+export function createTestScenarios({ hooks, city, physics, collision, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
   // R7-5: the real city has no plaza; fixtures are placed round the player's start.
   const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
   const ground = city.grid.curb;
@@ -21,7 +22,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
-  let benchmark, view, siteWalls;
+  let benchmark, view;
   // R7-8b: the real city has no plaza street grid and no Outer Reach. Its long straight is the north-south arterial (1.2 km of road
   // with no building on it), and its northbound lanes head +z like the legacy legs below: [inner lane x, outer lane x].
   const arterial = city.real ? city.laneGraph.edges
@@ -599,18 +600,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return buildings.find(building => y >= ground && y <= ground + building.height &&
           Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
       },
-      // R7-8b: a building or a building site's solid wall at a point (bumper height, 1 to 1.5 m up). The real city has no block
-      // buildings (all its buildings are sites), so a smoke that looks for a wall to drive into asks this instead of buildingAt.
-      structureAt([x, y, z]) {
-        const building = buildings.find(item => Math.abs(x - item.x) < item.width / 2 && Math.abs(z - item.z) < item.depth / 2);
-        if (building) return { kind: 'building', x: building.x, z: building.z };
-        siteWalls ??= (city.buildingSites ?? []).flatMap(site => site.boxes.filter(box => box.solid &&
-          box.at[1] - box.size[1] / 2 < ground + 1.5 && box.at[1] + box.size[1] / 2 > ground + 1).map(box => ({ site: site.id, box })));
-        const hit = siteWalls.find(({ box: { at: [bx, , bz], size: [w, , d], yaw = 0 } }) => {
-          const dx = x - bx, dz = z - bz, c = Math.cos(yaw), s = Math.sin(yaw);
-          return Math.abs(dx * c - dz * s) < w / 2 && Math.abs(dx * s + dz * c) < d / 2;
-        });
-        return hit ? { kind: 'site', site: hit.site, x: hit.box.at[0], z: hit.box.at[2] } : null;
+      // R7-8b: a straight run out of the yard for the crash smokes, from the static collision layout and the street props, the
+      // same way in both worlds (src/game/runway.js): `{ kind: 'park' }` for a run-up into a parked car on pavement, `{ kind: 'wall' }`
+      // for a run-up into a building wall. Yard offsets along the line, like the fixtures take.
+      runway(options = {}) {
+        if (!collision) throw new Error('No collision layout for the runway search');
+        return findRunway(city, collision, { yard: [x, z], ground, ...(props ? { props: props.layout.props } : {}), ...options });
       },
       buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
       wheelPoint,
