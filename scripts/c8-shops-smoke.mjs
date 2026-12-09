@@ -295,6 +295,15 @@ try {
   await delay(350);
   await snap('wren-reloaded');
   await fixture('clearLookAt');
+  // What the pause menu does around this Escape, for the failure report (real r8: it was never seen open).
+  await page.evaluate(() => {
+    const menu = document.querySelector('.pause-menu'), log = window.__pauseLog = [], at = () => Math.round(performance.now());
+    new MutationObserver(() => log.push(`${menu.open ? 'open' : 'closed'} ${at()}`)).observe(menu, { attributes: true, attributeFilter: ['open'] });
+    menu.addEventListener('cancel', () => log.push(`cancel ${at()}`), true);
+    window.addEventListener('keydown', event => {
+      if (event.code === 'Escape') log.push(`Escape ${at()} lock=${Boolean(document.pointerLockElement)} focus=${document.hasFocus()}`);
+    }, true);
+  });
   await act('Escape');
   await page.waitForSelector('.pause-menu[open]');
   await snap('pause-map');
@@ -361,6 +370,7 @@ try {
       focus: document.activeElement && (document.activeElement.closest('dialog')?.className ?? `${document.activeElement.tagName}#${document.activeElement.id}`),
       hasFocus: document.hasFocus(), pointerLock: document.pointerLockElement?.tagName ?? null,
       dialogs: [...document.querySelectorAll('dialog')].map(dialog => `${dialog.className}:${dialog.open ? 'open' : 'closed'}`),
+      pauseLog: window.__pauseLog,
     })).catch(() => undefined);
     await page.screenshot({ path: out + '/failed.png' }).catch(() => {});
   }
