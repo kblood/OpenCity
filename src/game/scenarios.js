@@ -505,7 +505,11 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           return { car, start, yaw, target: [prop.x, prop.z] };
         },
         // What stands in the way of the run `stage` would set up: static city (trees, bollards, poles, walls) that rays along the car's
-        // middle and both sides meet short of the prop, and the other props within the car's reach of that line. Empty: a clean run.
+        // middle and both sides meet short of the prop, and the props on that line that stop a car or stand in for the target: a
+        // bollard (it never breaks) and one of the prop's own kind (a legacy fence stands in a row of three, 2.55 m apart along the
+        // very line the run takes). A lamp, bin or bench on the way is not counted: the car breaks through it and still arrives (b8
+        // real drove such runs at hydrant-17, bin-6 and bench-44 without a retry). An armed prop's body is looked through, by the
+        // same rule. Empty: a clean run.
         runUp(id, { run = 24, lateral = 6.2, side = 1, halfWidth = 1.1 } = {}) {
           const prop = props.layout.props.find(item => item.id === id);
           if (!prop) throw new Error('Unknown prop');
@@ -516,11 +520,18 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           const blocked = [];
           for (const offset of [-halfWidth, 0, halfWidth]) {
             const ox = sx - uz * offset, oz = sz + ux * offset;
-            const hit = physics.raycast([ox, 0.7, oz], [ox + ux * end, 0.7, oz + uz * end], { mask: COLLISION.city });
-            if (hit) blocked.push({ kind: 'static', point: hit.point.map(value => Math.round(value * 100) / 100) });
+            for (let from = 0, tries = 0; from < end && tries < 6; tries++) {
+              const hit = physics.raycast([ox + ux * from, 0.7, oz + uz * from], [ox + ux * end, 0.7, oz + uz * end], { mask: COLLISION.city });
+              if (!hit) break;
+              if (hit.handle?.userData?.smashable === undefined) {
+                blocked.push({ kind: 'static', point: hit.point.map(value => Math.round(value * 100) / 100) });
+                break;
+              }
+              from += hit.distanceM + 0.8; // past the armed prop (the widest is a 1.8 m bench seen end on)
+            }
           }
           for (const other of props.layout.props) {
-            if (other.id === id) continue;
+            if (other.id === id || (other.kind !== 'bollard' && other.kind !== prop.kind)) continue;
             const t = Math.max(0, Math.min(end, (other.x - sx) * ux + (other.z - sz) * uz));
             if (Math.hypot(other.x - sx - ux * t, other.z - sz - uz * t) < halfWidth + 0.6) blocked.push({ kind: other.kind, id: other.id });
           }
