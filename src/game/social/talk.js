@@ -222,7 +222,7 @@ export function createTalk(deps) {
     const current = talk;
     stats.ended[reason] = (stats.ended[reason] ?? 0) + 1;
     remember({ t: deps.clock(), talk: 'end', reason, with: current.rec.label });
-    if (goodbye) deps.sayPlayer(goodbye, 'talk:bye');
+    if (goodbye) { deps.sayPlayer(goodbye, 'talk:bye'); current.you = goodbye; current.them = '…'; }
     current.closing = true;
     current.rec.talking = false;
     current.rec.busyUntil = deps.clock() + 4;
