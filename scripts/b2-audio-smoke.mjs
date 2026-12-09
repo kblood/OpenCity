@@ -120,7 +120,12 @@ async function enter(car) {
   await page.keyboard.press('f');
   await wait(id => window.__opencity.getDriveState().car?.id === id && window.__b2Seated === id, car);
 }
-async function ram(car, target) {
+/**
+ * Holds W into `target` (a car id or a surface). With `steerTo` ([x, z], world) the driver keeps the nose on that point with A and
+ * D, as a player does: the legacy wall run crosses 24 m of pavement at a slant, and its kerb and a walking pedestrian (a 3.3 m/s
+ * hit at 9 m, 5090) turned the car 12 degrees off a held-straight line, past the wall and off the map's edge.
+ */
+async function ram(car, target, { steerTo = null } = {}) {
   await page.evaluate(({ car, target }) => {
     window.__b2Impact = null;
     window.__b2Hits = [];
@@ -132,6 +137,30 @@ async function ram(car, target) {
     });
   }, { car, target });
   await page.keyboard.down('w');
+  let steering = Boolean(steerTo), held = null;
+  const steer = (async () => {
+    while (steering) {
+      const pose = await page.evaluate(() => {
+        const car = window.__opencity.getDriveState().car;
+        return car && { position: car.position, quaternion: car.quaternion };
+      }).catch(() => null);
+      let key = null;
+      if (pose) {
+        const [x, , z] = pose.position, [qx, qy, qz, qw] = pose.quaternion;
+        const yaw = Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qy * qy + qx * qx));
+        const error = Math.atan2(steerTo[0] - x, steerTo[1] - z) - yaw, wrapped = Math.atan2(Math.sin(error), Math.cos(error));
+        // A turns left: the heading turns anticlockwise seen from above (yaw up, yaw = atan2(x, z))
+        key = wrapped > 0.03 ? 'a' : wrapped < -0.03 ? 'd' : null;
+      }
+      if (key !== held) {
+        if (held) await page.keyboard.up(held);
+        if (key) await page.keyboard.down(key);
+        held = key;
+      }
+      await delay(60);
+    }
+    if (held) await page.keyboard.up(held);
+  })();
   try {
     await wait(() => window.__b2Impact > 1.4).catch(async error => {
       const hits = await page.evaluate(() => window.__b2Hits.slice(0, 12));
@@ -152,7 +181,11 @@ async function ram(car, target) {
       throw new Error(`${error.message}: never hit ${target} above 1.4 m/s; hits ${JSON.stringify(hits)}; car at ${JSON.stringify(at)}; `
         + `near ${JSON.stringify(near)}`, { cause: error });
     });
-  } finally { await page.keyboard.up('w'); }
+  } finally {
+    steering = false;
+    await steer;
+    await page.keyboard.up('w');
+  }
   await delay(250);
 }
 
@@ -322,7 +355,7 @@ try {
         cars: [{ modelId: 'aster_sedan', at: [wall.dx, wall.dz], yaw: wall.yaw }],
       });
       await enter(car);
-      await ram(car, 'concrete');
+      await ram(car, 'concrete', { steerTo: [wall.building.x, wall.building.z] });
     }, ['contact_concrete_']);
     assert.ok(report.traces['wall-crash'].samples.some(sample => sample.gear >= 2), 'gear shift');
     assert.ok(report.traces['wall-crash'].samples.some(sample => sample.rpm >= 3500), 'engine rev');
@@ -335,7 +368,9 @@ try {
     await wait(() => window.__opencity.combat.getState().pedestrians.actors.length >= 4);
     await page.evaluate(() => {
       window.__b2Wanted = [];
+      window.__b2Shots = 0;
       window.__opencity.on('wanted:state', change => window.__b2Wanted.push(change.state));
+      window.__opencity.on('combat:shot', () => { window.__b2Shots++; });
     });
     await capture('police', async () => {
       await page.keyboard.press('1');
@@ -347,6 +382,10 @@ try {
       // The gun has to be up: a press during the draw is kept for only a second (combat tick).
       await wait(() => !document.getElementById('crosshair').hidden && (window.__opencity.combat.getState().weaponPose?.ready ?? true));
       await page.mouse.click(640, 400);
+      // Aim stays up until the shot leaves: the press is latched for the next combat frame, and releasing the right button
+      // clears it (input.js). Released straight after the click, a frame slower than the two CDP events (real world, 5090)
+      // dropped the shot (15 / 30 left in the magazine) and the wanted level came from brandishing instead.
+      await wait(() => window.__b2Shots > 0);
       await page.mouse.up({ button: 'right' });
       await page.waitForFunction(() => window.__opencity.combat.audioStats().events.some(event => event.key === 'pursuit'),
         { timeout: 62000 });
