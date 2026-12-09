@@ -5,6 +5,7 @@
 // One chase-camera screenshot per tier. Writes test-results/l1-player-car/ (shots, report.json). Build first or set
 // OPENCITY_SMOKE_BUILD. Through the GPU farm only:
 //   node scripts/gpu-run.mjs --lane=l1 -- node scripts/l1-player-car-smoke.mjs [--tiers=HIGH,MEDIUM,LOW,MINIMAL] [--world=real]
+//     [--model=linden_saloon]   (the car to drive; default the catalog's default car)
 import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -22,13 +23,14 @@ const arg = name => process.argv.find(value => value.startsWith(`--${name}=`))?.
 const out = resolve(root, arg('out') ?? 'test-results/l1-player-car');
 const build = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
 const TIERS = (arg('tiers') ?? 'HIGH,MEDIUM,LOW,MINIMAL').split(',');
+const MODEL = arg('model');
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(existsSync);
 const release = await acquireBuildLock(root);
-const report = { tiers: {}, errors: [], passed: false };
+const report = { model: MODEL ?? 'default', tiers: {}, errors: [], passed: false };
 let server, browser, page;
 const wait = (fn, timeout = 15000, ...args) => page.waitForFunction(fn, { timeout, polling: 50 }, ...args);
 
@@ -91,7 +93,7 @@ try {
         console.log(JSON.stringify({ renderer: report.renderer })); // gpu-run records it as the job's `renderers`
       }
       // As l1-lod-shots: the perf-drive lane (room to reach speed, on every world), F to get in, W to drive.
-      const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: true }));
+      const { car } = await page.evaluate(model => window.__opencityTest.run('vehicle', { road: true, ...(model ? { modelId: model } : {}) }), MODEL);
       const frame0 = await page.evaluate(() => window.__opencity.getFrameCount());
       await wait(target => window.__opencity.getFrameCount() > target, 30_000, frame0 + 20);
       await delay(600);
