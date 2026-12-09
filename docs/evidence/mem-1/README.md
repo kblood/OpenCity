@@ -98,7 +98,9 @@ textures than the idle walk: 345–353, MINIMAL 298) plus headroom, far under th
 `tests/memory-budget.test.js` checks the old load fails on every tier. Lower a ceiling when a lane makes the game
 leaner; never raise one without saying why here.
 
-GATE_PLACEHOLDER
+`npm run gate` on the master merge (a9a21393, `farm-gate.mjs --lane=mem1`, ran on DESKTOP-4CE4B1R because the farm
+runners were offline): 18 / 18 PASS in both worlds. Memory part, MEDIUM: legacy heap 512 MiB / 258 textures, real
+794 MiB / 289 textures (ceiling 950 / 440).
 
 ## Tools added
 
@@ -112,6 +114,8 @@ GATE_PLACEHOLDER
 - Unit tests after merging origin/master (with R4-1c's far-field test update): 649 / 649 pass
   (`node --test --test-concurrency=3`).
 - Real-world MINIMAL boot times out at 240 s, before and after this lane; seen in AST-0 too, under investigation.
+- M1-E (now on master) makes materials with their own onBeforeCompile / customProgramCacheKey unpooled, so the
+  vehicle pool count drops again with it; the 233 → 20 MB pool figure was measured before M1-E.
 - The real-world anchor `plaza-market` draws no full NPC rigs on any tier (before and after), so NPC variety is checked
   in the legacy world.
 - Follow-ups (not in this lane): real-city data as typed arrays or dropped after build (~280 MB); Jolt world sizing
