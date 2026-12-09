@@ -169,7 +169,8 @@ try {
         drive.dbg = { lane: [lane.x, lane.z], r0: [route[0].x, route[0].z], car: await page.evaluate(id => window.__opencityTest.car(id)?.position, near.id) };
         const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
         const hold = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await page.keyboard[down ? 'down' : 'up'](code); };
-        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0, stall = 0;
+        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0;
+        const trail = [];
         const ticks = Math.round(Number(options['drive-seconds']) / 0.2);
         for (let i = 0; i < ticks; i++) {
           await delay(150);
@@ -193,16 +194,20 @@ try {
           // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
           await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && Math.abs(err) < 1.9));
           await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
-          // Stuck on street furniture or a kerb at a corner (nothing ahead, throttle down, not moving): back off and steer the other way for
-          // 1.4 s, as a person would. A car held by a queue or a signal ahead never triggers it, so the hold counts only what traffic does.
-          stall = speed < 0.5 && keys.KeyW ? stall + 1 : 0;
-          if (stall > 14 && !(await page.evaluate(id => { const p = window.__opencityTest.car(id).position; return (window.__opencity.life.trafficProbe() ?? []).some(q => Math.hypot(q.x - p[0], q.z - p[2]) < 11); }, near.id).catch(() => true))) {
+          // Stuck on street furniture or a kerb (nothing within 11 m, throttle down, not 0.4 m further on in 5 s): back off and steer the other way
+          // for 1.4 s, as a person would, then face the way of the route again (the reversing must not turn the heading estimate round). A car held
+          // by a queue or a signal ahead has a car within 11 m, so the hold counts only what traffic does.
+          trail.push([px, pz]);
+          if (i >= 40 && keys.KeyW && Math.hypot(px - trail[i - 25][0], pz - trail[i - 25][1]) < 0.4 &&
+              !(await page.evaluate(id => { const p = window.__opencityTest.car(id).position; return (window.__opencity.life.trafficProbe() ?? []).some(q => Math.hypot(q.x - p[0], q.z - p[2]) < 11); }, near.id).catch(() => true))) {
             drive.recoveries = (drive.recoveries ?? 0) + 1;
             for (const code of ['KeyW', 'KeyA', 'KeyD']) await hold(code, false);
             await hold('KeyS', true); await hold(err > 0 ? 'KeyD' : 'KeyA', true);
             await delay(1400);
             for (const code of ['KeyS', 'KeyA', 'KeyD']) await hold(code, false);
-            stall = 0;
+            heading = Math.atan2(route[Math.min(route.length - 1, best + 1)].x - route[best].x, route[Math.min(route.length - 1, best + 1)].z - route[best].z);
+            prev = null;
+            trail.length = 0; for (let k = 0; k <= i; k++) trail.push([px, pz]);
           }
           if (i === Math.round(ticks * 0.4)) drive.shot = await snap(`${name}-drive`);
         }
