@@ -1,0 +1,9 @@
+{
+  "source": "GameSystems/extensions/garages",
+  "gameSystemsCommit": "cbd0dc832c149b992cf0e0ba1965a5c18e7c448f",
+  "extensionCommit": "cbd0dc832c149b992cf0e0ba1965a5c18e7c448f",
+  "files": {
+    "README.md": "ce17b07d11c5fec6dc58b3cd26154f2cdeefe6e6b9c317e140438fffefa798d7",
+    "index.js": "f31d840fb2e674935dcc6f16effd4315e6844168dd46e396874e22991af578a2"
+  }
+}
