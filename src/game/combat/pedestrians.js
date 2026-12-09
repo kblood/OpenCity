@@ -27,7 +27,7 @@ import { createRigLODs, rigLevel } from '../people/rig-lod.js';
 import { COMBAT_QUALITY } from './quality.js';
 
 const CORPSE_SECONDS = 7;
-const PED_WAKE = Object.freeze({ changed: 1, fight: 2, expired: 4, motion: 8, reaction: 16, far: 32, rigs: 64 });
+const PED_WAKE = Object.freeze({ changed: 1, fight: 2, expired: 4, motion: 8, reaction: 16, far: 32 });
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
 // People are CharacterCreator rigs close up and yaw-ring impostors photographed from those rigs further out
@@ -140,7 +140,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   const rigs = loaded.map((result, i) => makeRig(result.value, rigCast(i), `pedestrian-rig-${i + 1}`, i >= AMBIENT_SLOTS));
   const pool = rigs.filter((_, i) => i < AMBIENT_SLOTS);
   let disposed = false;
-  let startup = true, freshRigs = 0, rigsPending = false;
+  let startup = true, freshRigs = 0;
   // The spare rigs load after start-up's first frames (releaseBakes): a rig's first draw builds and uploads its morph
   // textures, and eight more of them in the first frame held it for seconds.
   let releaseSpares;
@@ -539,10 +539,6 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       if (actor.character && !actor.reserved && !actor.wantsRig && calm(actor) && actor.farFade >= 1) detachRig(actor);
     }
     for (const { actor } of live) if (actor.wantsRig && !actor.character) ensureRig(actor, observer, { paced: !actor.needsRig });
-    // A pass hands out one rig not drawn before. While someone near still waits with a rig free, the next pass has to run: in a
-    // still scene the passes stopped there, so a tier switch handed out one more rig each time and the near people filled in
-    // one switch at a time (the smoke's 24 switches grew 13-15 meshes and materials per cycle).
-    rigsPending = live.some(({ actor }) => actor.wantsRig && !actor.character) && pool.some(entry => !entry.holder);
     for (const { actor, distance, loaded } of live) {
       const wasNear = actor.near;
       actor.near = Boolean(actor.character) && actor.visible;
@@ -915,7 +911,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   let farDrawn = -1;
   function drawFar(dt) {
     const step = dt / PERSON_FADE_SECONDS;
-    let fading = false;
+    let fading = false, handBack = false;
     farPeople.begin();
     for (const actor of visible) {
       if (actor.expired || !actor.root.visible || actor.agent.dead) continue;
@@ -938,6 +934,10 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         actor.farFade = target ? Math.min(1, actor.farFade + step) : Math.max(0, actor.farFade - step);
         fading = true;
       }
+      // Faded in over a rig it no longer wants: the rig goes back on the next LOD pass. In a still scene no pass was due, so
+      // the person kept the rig under the impostor (both drawn) and, after a tier switch, held it into the next tier (the
+      // smoke's 24 switches ended with eight people at MINIMAL holding rigs from HIGH).
+      if (target === 1 && actor.character && actor.farFade >= 1) handBack = true;
       if (actor.farFade <= 0) continue;
       const { x, y, z } = actor.root.position;
       farPeople.add(key, x, y, z, actor.root.rotation.y, actor.farWalked, actor.farMoving, actor.farFade);
@@ -945,7 +945,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     const count = farPeople.finish();
     const changedCount = count !== farDrawn;
     farDrawn = count;
-    return fading || changedCount || (moving && count > 0);
+    if (handBack && context) context.refresh = true;
+    return fading || handBack || changedCount || (moving && count > 0);
   }
 
   const unregister = scheduler.register('pedestrians', {
@@ -954,7 +955,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     update(dt, now) {
       prevObserver.copy(context.observer);
       chooseLOD(context.observer, now);
-      context.refresh = rigsPending;
+      context.refresh = false;
       moving = context.active && simulated.length > 0;
       if (context.active && guards.agents.length && dt) {
         guards.update(dt, { head: { ...context.observer, y: context.observer.y + 1.55 } });
@@ -1651,7 +1652,6 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         if (actor.visible) woke |= PED_WAKE.reaction;
       }
       if (drawFar(dt)) woke |= PED_WAKE.far;
-      if (rigsPending) woke |= PED_WAKE.rigs;
       if (woke) wokeBy = woke;
       return woke !== 0;
     },
