@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { createBusFleet, createTrainFleet } from '../../vendor/extensions/vehicle-render/index.js';
 import { createShelterPanes } from '../../vendor/extensions/transit/shelter-view.js';
+import { skipHidden } from '../../vendor/extensions/lod/matrix-cache.js';
 import { visualLOD } from '../vehicles/parking.js';
 import { proceduralCars } from '../vehicles/procedural.js';
 import { QUALITY } from '../quality.js';
@@ -48,6 +49,7 @@ export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer,
   const root = new THREE.Group();
   root.name = 'Transit';
   scene.add(root);
+  skipHidden(root); // L1-perf2: hidden buses, trains and panes are not walked by the matrix pass until shown
   const live = new Map();
   const shadows = QUALITY[tier]?.shadows ?? false;
   const fleet = createBusFleet({ parent: root, shadows });

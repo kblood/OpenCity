@@ -1,0 +1,42 @@
+{
+ "high-drive": [
+  "after",
+  "master"
+ ],
+ "high-drive-meandiff": 29.4757763671875,
+ "medium-drive": [
+  "after",
+  "master"
+ ],
+ "medium-drive-meandiff": 20.0388486328125,
+ "low-drive": [
+  "after",
+  "master"
+ ],
+ "low-drive-meandiff": 13.4082138671875,
+ "minimal-drive": [
+  "after",
+  "master"
+ ],
+ "minimal-drive-meandiff": 64.7387509765625,
+ "high-crowd": [
+  "master",
+  "after"
+ ],
+ "high-crowd-meandiff": 0.555083984375,
+ "medium-crowd": [
+  "after",
+  "master"
+ ],
+ "medium-crowd-meandiff": 0.4413779296875,
+ "low-crowd": [
+  "after",
+  "master"
+ ],
+ "low-crowd-meandiff": 0.4025830078125,
+ "minimal-crowd": [
+  "master",
+  "after"
+ ],
+ "minimal-crowd-meandiff": 0.4755498046875
+}
