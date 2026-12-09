@@ -1,0 +1,23 @@
+{
+  "source": "GameSystems/extensions/world-layout",
+  "gameSystemsCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "extensionCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "files": {
+    "blocks.js": "507f46b1fe203fba5b08e16f1dc1a8bb661858466e32459387e4067f10c7865c",
+    "editor.html": "5ecead79d4bafc8085094ada22a8cb0fbba19e378a8c516aac9830a16ae02efe",
+    "editor.js": "acff4a05dad94628cf8f37e1e843c3c57f09b8b00c68f6ce0c67b15460641ffc",
+    "geometry.js": "5e72454fa2cc859f99f0b4ac801fb764e5522372a9d9bd368299e0ee1561a863",
+    "grid.js": "b39d8751e7e148f9c8df148d7a2fe699ef0a42a8cb7c585d466c36492a4a7245",
+    "hash.js": "05c17448bde23702eef56910dc395d277855053e32531c28499f64e1872e0e34",
+    "index.js": "8d7841cb8b8294d2166612d5a5713c1e5982796e68d60228ec37480361f50ce6",
+    "lanes.js": "562f8376cd00c2f5c953cd8e24a1c0e4e399b60bf56ebee3a3829af9abbf3b39",
+    "layout.js": "c0c7f3159cc31357eecbbed16b459253d84c3503a0d37aeef902757f88581f43",
+    "origin.js": "369f972381710e75cedb439d31cad01c6b76f80b068efbc1975b85b1282fdaeb",
+    "profiles.js": "e5709c25b679414088001c2109ff22541e9dbd752ece5ed03ea8f963acdca869",
+    "sample.js": "ecd8acc4603511e06d325033481d5465013c719f1271f8d87728cacdc284c3b9",
+    "schema.js": "cffac7c8f73ce37be5082c673d014d328878e403ac9770a110017a2dc78e6864",
+    "sections.js": "26cbc7c9ae5a47e211f31f6cf67d3019d20afb266468f9ce6a6fa4ac0b8ac93f",
+    "streets.js": "aeef47e5d144bd1d2649519fb68e7652047e7c621ee6153fe9a5f00b9e62f0a0",
+    "validate.js": "0a34315697d8881a64447c5a3f9fd2622998c881aa4507c53e6d141285626359"
+  }
+}
