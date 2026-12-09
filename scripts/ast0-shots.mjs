@@ -21,7 +21,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const { values: options } = parseArgs({ options: {
   mode: { type: 'string', default: 'lineup' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
   hours: { type: 'string', default: '14,23' }, worlds: { type: 'string', default: 'legacy,real' },
-  out: { type: 'string', default: 'test-results/ast0' }, port: { type: 'string', default: '5791' },
+  out: { type: 'string', default: 'test-results/ast0' }, 'free-clock': { type: 'boolean', default: false }, port: { type: 'string', default: '5791' },
 } });
 const MODELS = ['tolvan_box', 'vireo_coupe', 'mote_hatch', 'halden_suv'];
 const SLOT_X = [24, 38, 52, 10]; // free yard spots next to the plaza; 66 is inside a wall
@@ -37,7 +37,9 @@ async function open(world, tier, hour) {
   page.on('pageerror', error => report.errors.push(`${world} ${tier}: ${error.message}`));
   const wait = (fn, timeout = 60_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
   const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', debug: '1', world, quality: tier, hour: String(hour), daySeconds: '1e15', tips: 'off', seed: '1704' });
+  // real world + MINIMAL never reaches 30 frames with the frozen clock (hour + daySeconds=1e15 + tips=off), on master too; --free-clock drops them
+  url.search = new URLSearchParams(options['free-clock'] ? { test: '1', debug: '1', world, quality: tier, seed: '1704' }
+    : { test: '1', debug: '1', world, quality: tier, hour: String(hour), daySeconds: '1e15', tips: 'off', seed: '1704' });
   await page.goto(url.href, { waitUntil: 'load' });
   await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled, 240_000);
   await page.evaluate(() => window.__opencity.waitForActivation());
