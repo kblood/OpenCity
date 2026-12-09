@@ -282,8 +282,8 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
       const line = core.line(run.line);
       const upcoming = run.phase === 'move' ? line.profile.stops[run.next] : run.cur;
       const name = upcoming ? core.stop(upcoming.id).name : '';
-      if (run.phase === 'dwell') show(`${line.name} - ${core.stop(run.cur.id).name}`, 'F  get off   ·   E  skip to the next stop');
-      else show(`${line.name} - next: ${name}`, `${minutes(core.etaTo(run, run.next))}   ·   E  skip to the next stop`);
+      if (run.phase === 'dwell') show(`${line.name} - ${core.stop(run.cur.id).name}`, 'F  get off   ·   E  skip to the next stop   ·   7  talk');
+      else show(`${line.name} - next: ${name}`, `${minutes(core.etaTo(run, run.next))}   ·   E  skip to the next stop   ·   7  talk`);
       return;
     }
     if (now < nextPrompt) return;
@@ -422,6 +422,12 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
     render(now) { visuals.flush(now); },
     get cabin() { return cabin(); },
     get riding() { return riding; },
+    /** V1 talk: a fellow passenger while the player rides (one per run), or null. */
+    talkPassenger() {
+      if (!riding) return null;
+      const id = riding.run?.id ?? riding.run?.index ?? 'ride';
+      return { id: `${riding.mode ?? 'bus'}-${id}`, name: 'Passenger', position: vehicles.target.toArray() };
+    },
     get active() { return Boolean(riding) || items.length > 0; },
     stats: () => ({ ...core.stats, buses: buses.size, stuck: layer.stuck, drawn: visuals.count, people: passengers.count, riding: riding?.run.id ?? null, shift: shifts.active, tickMs: +cost.toFixed(3), tickMaxMs: +costMax.toFixed(3) }),
     debug: () => ({
