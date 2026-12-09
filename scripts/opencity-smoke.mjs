@@ -579,7 +579,7 @@ async function smoke() {
   await page.evaluate(() => {
     const { THREE } = window.__opencity;
     const born = window.__leakBorn = { geometries: new Map(), materials: new Map() };
-    const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 8).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
+    const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 10).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
     const track = (proto, method, list) => {
       const original = proto[method];
       proto[method] = function (...args) { if (!list.has(this)) list.set(this, where()); return original.apply(this, args); };
