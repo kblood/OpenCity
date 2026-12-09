@@ -222,6 +222,11 @@ async function armedWalk() {
     const t = await time();
     // Walk along the plaza through people with real keys.
     const plaza = await stage();
+    // SMOKE-FIX: two people stand beside the walk (on the open -z side, clear of the legacy plaza row 1.6 m past the anchor).
+    // The walk used to pass whoever was left on the plaza, in practice the conversing pair from the conversation scenario; the
+    // car yell's bystander now takes one of those fixture slots, and walkers keep 17 m (legacy) to 31 m (real) off the plaza.
+    await ev(spots => window.__opencityTest.meleeTargets(spots), [[plaza[0] - 10, plaza[1], plaza[2] - 2.2], [plaza[0] - 6, plaza[1], plaza[2] - 3.4]]);
+    await sleep(400);
     await teleport([plaza[0] - 14, plaza[1], plaza[2]], Math.PI / 2);
     await page.keyboard.down('KeyW');
     await sleep(6500);
