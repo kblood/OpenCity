@@ -24,7 +24,8 @@ const cases = arg('cases', 'parked,corner,wall,traffic,truck,reverse').split(','
 const speeds = arg('speeds', '40,70').split(',').map(Number);
 const quality = arg('quality', '');
 const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
-const tag = arg('tag', [quality || 'default', backend || 'jolt'].join('-'));
+// R7-8b: a real-world run gets its own folder (world-matrix runs both worlds; the second report used to overwrite the first).
+const tag = arg('tag', [quality || 'default', backend || 'jolt', ...(WORLD === 'legacy' ? [] : [WORLD])].join('-'));
 const out = resolve(root, 'test-results/player-crash', tag);
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const visualMode = arg('carVisual');
@@ -43,7 +44,15 @@ const wait = (predicate, ...args) => page.waitForFunction(predicate, { polling: 
   .catch(error => { throw new Error(`${error.message} waiting for ${String(predicate).slice(0, 90)}`); });
 // On a failed case: where the player and their car are, and a screenshot.
 async function failure(name, error) {
-  const state = await page.evaluate(() => { const p = window.__opencityTest.player(); return { car: p.car, entry: p.entry, message: p.message, position: p.position?.map(v => Math.round(v * 10) / 10), dead: p.dead }; }).catch(e => e.message);
+  // What stood within 9 m of the player when it failed (parked, fixture and traffic cars): a run stopped short names what stopped it.
+  const state = await page.evaluate(() => {
+    const p = window.__opencityTest.player(), O = window.__opencity, at = p.position ?? [0, 0, 0];
+    const r = v => Math.round(v * 10) / 10, near = ([x, , z]) => Math.hypot(x - at[0], z - at[2]) < 9;
+    const traffic = new Set(O.life.getState().cars.map(c => c.id));
+    const nearby = [...O.getState().vehicles.cars.filter(c => c.id !== p.car && !traffic.has(c.id) && near(c.position)).map(c => `${c.id}/${c.modelId}@${r(c.position[0])},${r(c.position[2])}`),
+      ...O.life.getState().cars.filter(c => near(c.position)).map(c => `${c.id}/traffic@${r(c.position[0])},${r(c.position[2])}`)];
+    return { car: p.car, entry: p.entry, message: p.message, position: p.position?.map(r), dead: p.dead, nearby };
+  }).catch(e => e.message);
   await page.screenshot({ path: resolve(out, `${name}-FAILED.png`) }).catch(() => {});
   return `${error.message} | player ${JSON.stringify(state)}`;
 }
