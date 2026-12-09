@@ -514,7 +514,7 @@ async function start() {
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     social?.frame(now / 1000);
-    transit?.tick(now / 1000);
+    transit?.tick(now / 1000, { ambient: ambientEnabled });
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting, { arrested: Boolean(economy?.arresting) });
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
@@ -833,7 +833,8 @@ async function start() {
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
     // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
-    if (params.get('animals') !== 'off' && (!real || realWorld)) animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+    // ?debug=1&ambient=off (the ambient-free fixture) has no ambient animals either, as it has no traffic or pedestrians.
+    if (params.get('animals') !== 'off' && ambientEnabled && (!real || realWorld)) animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
       parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
       aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
       hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
