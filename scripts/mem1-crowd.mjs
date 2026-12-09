@@ -52,6 +52,28 @@ try {
     await delay(Number(options.settle) * 1000);
     const shot = resolve(out, `${options.world}-${tier.toLowerCase()}-crowd.jpg`);
     await page.screenshot({ path: shot, quality: 85 });
+    // A second chase-cam shot turned towards the nearest drawn NPCs (yaw only: the player stays where the walk left them), so
+    // the faces, hair and clothes of the crowd are in frame.
+    const faced = await page.evaluate(() => {
+      const { scene, player } = window.__opencity;
+      const mine = new Set(); player.character?.root.traverse(object => mine.add(object));
+      const pose = player.getPose(), at = pose.position;
+      const shown = object => { for (let o = object; o; o = o.parent) if (!o.visible) return false; return true; };
+      const near = [];
+      scene.traverse(object => {
+        if (!object.isSkinnedMesh || object.name !== 'Body' || mine.has(object) || !shown(object)) return;
+        const p = object.getWorldPosition(new window.__opencity.THREE.Vector3());
+        const d = Math.hypot(p.x - at[0], p.z - at[2]);
+        if (d > 1.5 && d < 30) near.push({ d, x: p.x, z: p.z });
+      });
+      near.sort((a, b) => a.d - b.d);
+      const pick = near.slice(0, 3);
+      if (!pick.length) return 0;
+      const x = pick.reduce((t, p) => t + p.x, 0) / pick.length - at[0], z = pick.reduce((t, p) => t + p.z, 0) / pick.length - at[2];
+      player.teleport({ position: at, yaw: Math.atan2(x, z) });
+      return pick.length;
+    });
+    if (faced) { await delay(1500); await page.screenshot({ path: shot.replace('-crowd.jpg', '-npcs.jpg'), quality: 85 }); }
     const crowd = await page.evaluate(() => {
       const { scene } = window.__opencity;
       const player = window.__opencity.player.character;
@@ -105,7 +127,9 @@ try {
     });
     const memory = await measureMemory(page);
     const failures = [...overBudget(tier, memory)];
-    if (crowd.drawnRigs < 3) failures.push(`only ${crowd.drawnRigs} NPC rigs drawn at the plaza`);
+    // MINIMAL draws only the nearest couple of rigs in full (the rest are impostors), so it needs one, the others three.
+    const minRigs = tier === 'MINIMAL' ? 1 : 3;
+    if (crowd.drawnRigs < minRigs) failures.push(`only ${crowd.drawnRigs} NPC rigs drawn at the plaza`);
     if (crowd.drawnRigs >= 3 && (crowd.skins < 2 || crowd.outfits < 2)) failures.push(`no variety: ${crowd.skins} skins, ${crowd.outfits} outfits`);
     if (crowd.npcMorphMeshes) failures.push(`${crowd.npcMorphMeshes} NPC meshes still carry morph targets`);
     if (sliders.after.morph === sliders.before.morph) failures.push(`slider ${sliders.id} did not move the player's morphs`);
