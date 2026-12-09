@@ -1027,7 +1027,6 @@ async function start() {
     await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
       [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
     await waterWarm;
-    tilesMayPrepare();
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -1045,6 +1044,9 @@ async function start() {
         wake();
       }
     };
+    // R4-3: the tiles outside the first frame (R4-5) are prepared once the entry button is open, not while the loading screen waits:
+    // their uploads and links shared the main thread and the GPU process with the warm-up (17 s of it at the gate).
+    if (!gateEntry) tilesMayPrepare();
     if (gateEntry) {
       elements.capture.textContent = 'Preparing graphics…';
       loadingGate = gateFrameMs > 0;
@@ -1266,6 +1268,7 @@ async function start() {
         // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
         Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
           if (!events.signal.aborted) openEntry();
+          tilesMayPrepare();
         });
       }
     }
