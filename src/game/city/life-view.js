@@ -228,7 +228,8 @@ export async function createLifeView({ scene, renderer, vehicles, city, assetsUR
         // Mesh LODs, then the car's impostor (a moving one too: it is placed every frame). Emergency cars keep their
         // mesh for the light bar. The model is dropped once the impostor has dithered in over it, and not made again
         // while the car stays an impostor.
-        const level = visualLOD(distance, quality, { currentLOD: levels.get(car.id), limit: draw });
+        const level = visualLOD(distance, quality, { currentLOD: levels.get(car.id), limit: draw,
+          marked: vehicles.marked?.(physical) ?? false });
         levels.set(car.id, level);
         const key = `traffic:${car.id}`;
         const far = level === 'impostor' && carImpostors && !physical && !serviceRole(car.role) &&

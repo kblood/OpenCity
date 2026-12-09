@@ -84,6 +84,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   timeWeather, activities, onReplayDamage, compile, quality: startQuality }) {
   // M1-E paint, wear, grime, glass and crash marks (car-materials.js); without a renderer (tests) the cars keep the plain materials.
   const carMaterials = renderer ? createCarMaterials({ scene, renderer, quality: startQuality, invalidate }) : null;
+  // Paint marks drawn by the car materials live in the full mesh's wear atlas: a marked car keeps that mesh to the middle range
+  // (parking.js visualLOD). The plain scratch system draws on every level, so without the materials nothing changes.
+  const marked = state => Boolean(carMaterials) && state?.scratches?.length > 0;
   const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile,
     materialHooks: carMaterials?.hooks });
   // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
@@ -1613,6 +1616,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return { x, y, z, yaw: heading(car.state.quaternion), speed: car.state.speed };
     },
     trafficState: id => lookup.get(id)?.state,
+    // Whether a car state's paint marks need its full mesh (visualLOD `marked`).
+    marked,
     trafficCore: id => lookup.has(id) ? core.state(id) : null,
     controlTraffic(actor, controls) {
       if (!lookup.get(actor.id)?.ambient || carjack.state?.id === actor.id) return;
@@ -2014,7 +2019,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         // Past the physics tiles a car keeps no body work, but it is still drawn (as its impostor) to the draw distance.
         const loaded = occupied || city.isLoaded?.({ x, z }) !== false;
         const next = vehicleLOD({ distance, quality, occupied, parked: Boolean(car.parkedSlot),
-          moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier, currentLOD: car.lodLevel });
+          moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier, currentLOD: car.lodLevel,
+          marked: marked(car.state) });
         if (!loaded) next.tier = 'minimal';
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
