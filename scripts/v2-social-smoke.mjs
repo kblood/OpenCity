@@ -120,7 +120,10 @@ async function conversation() {
   const a = [plaza[0] + 6, plaza[1], plaza[2] - 6], b = [plaza[0] + 7.3, plaza[1], plaza[2] - 6];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), [a, b]);
   await ev(ids => window.__opencityTest.social.converse(ids[0], ids[1]), ids);
-  await teleport([plaza[0] + 6.6, plaza[1], plaza[2] + 6], Math.PI);
+  // SMOKE-FIX: the walk up starts 12 m short of the pair on the open plaza side (-z) and heads +z. From the old start, 12 m on
+  // the +z side, the player stood inside the plaza row (its shopfront is 1.6 m past the anchor in the legacy world) and
+  // walked into the glass, 8 m short of the pair, so "mind your business" never came.
+  await teleport([plaza[0] + 6.6, plaza[1], plaza[2] - 18], 0);
   await sleep(1200);
   const far = await snap('conversation-far');
   // Walk up with real keys until within earshot and close; then stand there.
@@ -128,7 +131,7 @@ async function conversation() {
   const t0 = Date.now();
   while (Date.now() - t0 < 9000) {
     const p = await pose();
-    if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[2] - (a[2] + 1)) < 2.6) break;
+    if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[2] - (a[2] - 1)) < 2.6) break;
     await sleep(80);
   }
   await page.keyboard.up('KeyW');
