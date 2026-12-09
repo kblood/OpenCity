@@ -183,6 +183,7 @@ try {
           let best = hint, bestD = Infinity;
           for (let k = i === 0 ? 0 : Math.max(0, hint - 5); k < (i === 0 ? route.length : Math.min(route.length, hint + 60)); k++) { const d = Math.hypot(route[k].x - px, route[k].z - pz); if (d < bestD) { bestD = d; best = k; } }
           hint = best;
+          if (i % 5 === 0) { const nan = await page.evaluate(() => (window.__opencity.life?.trafficProbe?.() ?? []).filter(q => !Number.isFinite(q.x) || !Number.isFinite(q.z) || !Number.isFinite(q.speed) || !Number.isFinite(q.toEnd)).map(q => ({ id: q.id, edge: q.edge, kind: q.kind, speed: q.speed, x: q.x, z: q.z, toEnd: q.toEnd, physics: q.physics })).slice(0, 3)).catch(() => []); if (nan.length) (drive.nan ??= []).push({ t: +(i * 0.2).toFixed(1), nan }); }
           if (bestD > 7) { if (++off > 6) break; } else { off = 0; speeds.push(speed); }
           if (options.trace && speed < 1 && bestD <= 7 && i % 5 === 0) (drive.trace ??= []).push(await page.evaluate(([id, bot]) => { const c = window.__opencityTest.car(id), p = c.position; const near = (window.__opencity.life.trafficProbe() ?? []).filter(q => Math.hypot(q.x - p[0], q.z - p[2]) < 40).sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2])).slice(0, 4).map(q => ({ id: q.id, k: q.kind, sp: +q.speed.toFixed(1), e: q.edge, sig: q.signal, g: q.green, grp: q.group, te: q.toEnd, held: q.held, w: q.waited, gate: q.gate, role: q.role, st: q.stationary, bl: q.blockers, dx: Math.round(q.x - p[0]), dz: Math.round(q.z - p[2]) })); return { bot, x: +p[0].toFixed(1), z: +p[2].toFixed(1), junction: window.__opencity.life.signalProbe?.(p[0], p[2], 45) ?? null, near }; }, [near.id, { keys: Object.keys(keys).filter(k => keys[k]).join(""), h: +heading.toFixed(2), bd: +bestD.toFixed(1), brg: +Math.atan2(route[Math.min(route.length - 1, best + 3)].x - px, route[Math.min(route.length - 1, best + 3)].z - pz).toFixed(2), still: stillTicks }]).then(r => ({ t: +(i * 0.2).toFixed(1), ...r })).catch(() => null));
           let target = route[Math.min(route.length - 1, best + 1)], acc = 0;
@@ -295,6 +296,7 @@ try {
         if (Math.floor(t / (seconds / 3)) !== leg) { leg = Math.min(2, Math.floor(t / (seconds / 3))); await teleport(route[leg]); }
         const probe = await page.evaluate(() => window.__opencity.life?.trafficProbe?.() ?? []);
         soak.maxSimultaneous = Math.max(soak.maxSimultaneous, probe.length);
+        for (const q of probe) if (!Number.isFinite(q.x) || !Number.isFinite(q.z) || !Number.isFinite(q.speed) || !Number.isFinite(q.toEnd)) (soak.nan ??= []).push({ t: Math.round(t), id: q.id, edge: q.edge, kind: q.kind, speed: q.speed, x: q.x, z: q.z, toEnd: q.toEnd, physics: q.physics });
         for (const car of probe) {
           if (car.kind === 'connector' && car.signal && !seen.has(`${car.id}|${car.intersection}`)) {
             seen.set(`${car.id}|${car.intersection}`, true);
