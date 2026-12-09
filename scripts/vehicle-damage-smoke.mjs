@@ -10,6 +10,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { waitForBoot } from './lib/boot.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/opencity-damage');
@@ -62,7 +63,7 @@ async function smoke() {
   const url = new URL('?test=1&debug=1&ambient=off&quality=high&world=' + WORLD, server.resolvedUrls.local[0]);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
   await page.goto(url.href);
-  await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await waitForBoot(page);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   const { cars } = await fixture('vehicle-damage');
