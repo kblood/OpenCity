@@ -57,6 +57,15 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // Physical stops in progress, keyed by suspect car: { kind, units: Map(unitId -> plan), contactAt, state, damaged }.
   const maneuvers = new Map(), history = [], refusals = {};
   const poseOf = car => ({ x: car.pose.x, z: car.pose.z, yaw: car.pose.yaw, speed: Math.max(0, car.speed) });
+  // What the unit's vehicle core and body are doing: engine, the controls it was last given, its physics tier and attitude.
+  const driveOf = id => {
+    const core = vehicles.trafficCore?.(id), state = vehicles.trafficState?.(id);
+    if (!core) return null;
+    const c = core.controls ?? {}, q = state?.quaternion;
+    return { running: core.running, throttle: +(c.throttle ?? 0).toFixed(2), brake: +(c.brake ?? 0).toFixed(2), handbrake: Boolean(c.handbrake),
+      steer: +(c.steer ?? 0).toFixed(2), gear: c.gear, tier: state?.tier ?? null, y: state && +state.position[1].toFixed(2),
+      up: q ? +(1 - 2 * (q[0] ** 2 + q[2] ** 2)).toFixed(2) : null, fuel: core.fuel?.amountL, stop: core.lastStop ?? null };
+  };
   // The closest other traffic car within 7 m of a unit (where it sits in the unit's frame), for a unit that stops short.
   const nearestOther = (unit, suspectId) => {
     let best = null;
@@ -117,6 +126,15 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // The contact of a stop: the first touch between a unit and the suspect starts the push and scrapes both cars, lightly and by
   // mass (the contact is gentle enough that the physics alone reports no damage).
   function maneuverContact(detail) {
+    // A unit's other knocks (a kerb, a pole, a parked car) go to the test report: a unit that stops short shows what holds it.
+    for (const m of maneuvers.values()) {
+      const plan = m.units.get(detail.id), unit = plan && traffic.get(detail.id);
+      if (!unit || detail.other?.userData?.vehicleId === m.suspectId) continue;
+      const rel = detail.point ? inFrame(poseOf(unit), { x: detail.point[0], z: detail.point[2] }) : null;
+      plan.knocks = [...(plan.knocks ?? []).slice(-3), { t: +(time() - m.since).toFixed(1), speed: +(detail.speed ?? 0).toFixed(2),
+        other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? detail.surface ?? detail.other?.userData?.kind ?? 'static',
+        along: rel && +rel.along.toFixed(2), across: rel && +rel.across.toFixed(2) }];
+    }
     const other = detail.other?.userData?.vehicleId;
     if (!other) return;
     const m = maneuvers.get(detail.id)?.units.has(other) ? maneuvers.get(detail.id) : maneuvers.get(other)?.units.has(detail.id) ? maneuvers.get(other) : null;
@@ -443,7 +461,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
         const rel = unit && suspect ? inFrame(poseOf(suspect), poseOf(unit)) : null;
         return { id, phase: plan.phase, steps: plan.steps ?? 0, along: rel && +rel.along.toFixed(2), across: rel && +rel.across.toFixed(2), physics: Boolean(unit?.physics),
           speed: unit && +unit.speed.toFixed(2), suspectSpeed: suspect && +suspect.speed.toFixed(2), motion: unit?.telemetryMotion ?? null,
-          blocker: unit ? nearestOther(unit, m.suspectId) : null };
+          blocker: unit ? nearestOther(unit, m.suspectId) : null, drive: unit ? driveOf(unit.id) : null, knocks: plan.knocks ?? [] };
       }) })) }),
     maneuverState(suspectId) {
       const m = maneuvers.get(suspectId);
