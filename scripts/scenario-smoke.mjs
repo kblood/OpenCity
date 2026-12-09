@@ -88,7 +88,11 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   await waitFor(id => {
     const { quaternion: [x, , z], ambient } = window.__opencityTest.car(id);
     return ambient && 1 - 2 * (x * x + z * z) > 0.95;
-  }, ai.car);
+  }, ai.car).catch(async error => {
+    const car = await carState(ai.car);
+    throw new Error(`${error.message}: the civilian never righted the tipped car ${JSON.stringify(car && { ambient: car.ambient,
+      driver: car.driver, quaternion: car.quaternion, position: car.position, speed: car.speed, running: car.running })}`, { cause: error });
+  });
   report.checks.push('Player exited an overturned Aster and both player and civilian recovery righted cars');
 
   const seated = await setup('seated-death');
@@ -165,18 +169,23 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   });
   for (const [role, key, amount] of [['civilian', '1', 0.28], ['police', '2', 0.52]]) {
     await capture();
-    const target = await setup('traffic-car', { role });
-    const { speed: startMps, driver } = await carState(target.car);
-    assert.ok(driver && startMps > 0.5);
-    if (role === 'police') {
-      const wanted = await page.evaluate(() => window.__opencityTest.wanted());
-      assert.equal(wanted.state, 'pursuit');
-      assert.ok(wanted.units >= 1);
-    }
+    // The gun is drawn and up before the car comes. A police car that finds a one-star suspect on foot beside it stops and its
+    // officer walks up and makes the arrest (economy: arrestEligible), and the arrest clears the aim: drawn after the setup,
+    // the draw lost that race (the police shot never fired, aiming false, wanted back to clear).
     await page.keyboard.press(key);
     if (role === 'police') await page.keyboard.press('b');
     await page.mouse.down({ button: 'right' });
     try {
+      await waitFor(() => !document.querySelector('#crosshair').hidden && window.__opencity.combat.getState().readyToFire &&
+        (window.__opencity.combat.getState().weaponPose?.ready ?? true));
+      const target = await setup('traffic-car', { role });
+      const { speed: startMps, driver } = await carState(target.car);
+      assert.ok(driver && startMps > 0.5);
+      if (role === 'police') {
+        const wanted = await page.evaluate(() => window.__opencityTest.wanted());
+        assert.equal(wanted.state, 'pursuit');
+        assert.ok(wanted.units >= 1);
+      }
       const frames = await page.evaluate(id => {
         window.__opencityTest.trackWheel(id, 'FL');
         return window.__opencity.getFrameCount();

@@ -209,7 +209,15 @@ async function smokeLife(base, fresh) {
     await page.waitForFunction(ids => {
       const { throughput } = window.__opencity.life.getState();
       return ids.some(id => (throughput[id] ?? 0) > 0);
-    }, { polling: 120, timeout: 60_000 }, intersections.map(({ id }) => id));
+    }, { polling: 120, timeout: 60_000 }, intersections.map(({ id }) => id)).catch(async error => {
+      // which junctions carried traffic instead, and how far they are from the start
+      const { throughput, active, completed } = await page.evaluate(() => window.__opencity.life.getState());
+      const at = new Map(city.laneGraph.intersections.map(junction => [junction.id, junction]));
+      const busiest = Object.entries(throughput).sort((a, b) => b[1] - a[1]).slice(0, 8)
+        .map(([id, count]) => ({ id, count, away: at.has(id) ? +away(at.get(id)).toFixed(0) : null }));
+      throw new Error(`${error.message}: no junction within ${radius.toFixed(0)} m of the start (${intersections.map(({ id }) => id).join(', ')}) ` +
+        `passed a car: ${JSON.stringify({ active, completed, busiest })}`, { cause: error });
+    });
     const start = await page.evaluate(() => window.__opencity.life.getState());
     const progress = [start];
     for (let i = 0; i < 3; i++) {
@@ -304,6 +312,17 @@ async function smokeLife(base, fresh) {
   await waitCity(() => window.__lifeEvents['wanted:reported']?.type === 'gunshot' &&
     window.__opencity.life.getState().wanted.stars >= 1);
   await capture('wanted');
+  // The unit's track every 2 s, for a unit that never arrives (where it stopped, and since when).
+  await page.evaluate(() => {
+    window.__unitTrack = [];
+    const timer = setInterval(() => {
+      const id = window.__lifeEvents['police:dispatched']?.id;
+      if (window.__lifeEvents['police:arrived']) return clearInterval(timer);
+      const unit = id && window.__opencity.life.getState().cars.find(car => car.id === id);
+      if (unit) window.__unitTrack.push([Math.round(performance.now() / 100) / 10, ...unit.position.map(v => +v.toFixed(1)),
+        +unit.speed.toFixed(1), unit.edge, +unit.s.toFixed(1)]);
+    }, 2000);
+  });
   // The responding unit obeys the 44.5 s signal cycle. In the hardware
   // reproduction it reached the stop line but its green started after 36 s.
   await page.waitForFunction(() => window.__lifeEvents['police:arrived'], { polling: 120, timeout: 50_000 }).catch(async error => {
@@ -312,10 +331,17 @@ async function smokeLife(base, fresh) {
       const life = window.__opencity.life.getState();
       const id = window.__lifeEvents['police:dispatched']?.id;
       const unit = life.cars.find(car => car.id === id);
-      return { events: window.__lifeEvents, wanted: life.wanted, unit: unit && JSON.parse(JSON.stringify(unit, (key, value) =>
-        typeof value === 'number' ? +value.toFixed(2) : value)), player: window.__opencity.player.getPose().position };
+      const round = value => JSON.parse(JSON.stringify(value, (key, item) => typeof item === 'number' ? +item.toFixed(2) : item));
+      const near = unit ? life.cars.filter(car => car.id !== id &&
+        Math.hypot(car.position[0] - unit.position[0], car.position[2] - unit.position[2]) < 30) : [];
+      const parked = unit ? window.__opencity.getState().vehicles.cars.filter(car =>
+        Math.hypot(car.position[0] - unit.position[0], car.position[2] - unit.position[2]) < 15) : [];
+      return { events: window.__lifeEvents, wanted: life.wanted, unit: unit && round(unit), track: window.__unitTrack,
+        near: round(near.map(({ id, role, edge, s, position, speed, stationary, physics }) => ({ id, role, edge, s, position, speed, stationary, physics }))),
+        parked: round(parked.map(({ id, position, tier, speed }) => ({ id, position, tier, speed }))),
+        player: window.__opencity.player.getPose().position };
     });
-    throw new Error(`${error.message}: no police unit arrived ${JSON.stringify(why).slice(0, 3000)}`, { cause: error });
+    throw new Error(`${error.message}: no police unit arrived ${JSON.stringify(why).slice(0, 6000)}`, { cause: error });
   });
   await page.evaluate(() => {
     const game = window.__opencity;
