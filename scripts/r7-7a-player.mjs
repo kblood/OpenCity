@@ -194,12 +194,12 @@ try {
           // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
           await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && Math.abs(err) < 1.9));
           await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
-          // Stuck on street furniture or a kerb (nothing within 11 m, throttle down, not 0.4 m further on in 5 s): back off and steer the other way
+          // Stuck on street furniture or a kerb (no car within 11 m in its path, throttle down, not 0.4 m further on in 5 s): back off and steer the other way
           // for 1.4 s, as a person would, then face the way of the route again (the reversing must not turn the heading estimate round). A car held
           // by a queue or a signal ahead has a car within 11 m, so the hold counts only what traffic does.
           trail.push([px, pz]);
           if (i >= 40 && keys.KeyW && Math.hypot(px - trail[i - 25][0], pz - trail[i - 25][1]) < 0.4 &&
-              !(await page.evaluate(id => { const p = window.__opencityTest.car(id).position; return (window.__opencity.life.trafficProbe() ?? []).some(q => Math.hypot(q.x - p[0], q.z - p[2]) < 11); }, near.id).catch(() => true))) {
+              !(await page.evaluate(([id, h]) => { const p = window.__opencityTest.car(id).position, sx = Math.sin(h), sz = Math.cos(h); return (window.__opencity.life.trafficProbe() ?? []).some(q => { const ax = q.x - p[0], az = q.z - p[2], f = ax * sx + az * sz; return f > 0 && f < 11 && Math.abs(ax * sz - az * sx) < 3.5; }); }, [near.id, heading]).catch(() => true))) {
             drive.recoveries = (drive.recoveries ?? 0) + 1;
             for (const code of ['KeyW', 'KeyA', 'KeyD']) await hold(code, false);
             await hold('KeyS', true); await hold(err > 0 ? 'KeyD' : 'KeyA', true);
