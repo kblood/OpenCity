@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/vehicle-dynamics",
+  "gameSystemsCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "extensionCommit": "663d19adf2d8d783c21a7c0badd80d2d633d75e1",
+  "files": {
+    "damage.js": "7fd24130c72b3c38e0efdfaff0ff4d9781019af99ec4b9eb3aa3fceaa3ea0ffe",
+    "index.js": "024d44b92a7357eeeb53037cdad53288812a0b4c1302ccc8aabd864d1c1d0a97",
+    "math.js": "8d2d8c65ddef5a45cefd92f5ad5ea2065362ff9190f50a94d65c50d950f8cc6f",
+    "scratch-marks.js": "80c29cc9a16b305a1aa9e8ecba1b9b70e8242a68a8816da27c56fb06f8b5f304",
+    "seats.js": "572a253c4d7b8dbcd80e78c8543e55063acb3c044a5e797ef9ce82ce3e557d06",
+    "solver.js": "7427c44b7a83719d4ad7d3d7c3f9ecac46f388f6bcc80045181c874c9b3b11de",
+    "tires.js": "199af94113b528f3141abb7991a80f4b90c6cc824089c90ab06ba87b2897a9db",
+    "tuning.js": "68ea01f22954a591015b6214f6e8dfba82edb1b61e7651188e6b0b088d770b5e"
+  }
+}
