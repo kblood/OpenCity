@@ -78,6 +78,21 @@ async function captureMelee(name, move, at) {
   await snap(name);
 }
 
+// Resolves once the page has drawn `span` ms of frames none longer than 50 ms. The first draw of each people rig LOD with body
+// morphs builds its morph texture on the main thread (three.js morph targets: 250-360 ms tasks on the 5090), and a rig drawn
+// for the first time right after a load or a fixture spawn stalls input for that long.
+const steady = (span = 1000) => page.evaluate(span => new Promise((done, fail) => {
+  const give = setTimeout(() => fail(new Error('frames never settled under 50 ms')), 20_000);
+  let last = null, since = null;
+  const tick = now => {
+    if (last !== null && now - last > 50) since = now;
+    since ??= now;
+    last = now;
+    if (now - since >= span) { clearTimeout(give); done(); } else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}), span);
+
 async function sideCamera(id, side = 1) {
   await page.evaluate((id, side) => {
     const [x, y, z] = window.__opencity.player.getPose().position;
@@ -260,6 +275,8 @@ try {
   await register('weapons', 'firearm switch interrupts swing; whip and reload preserve ammo', async () => {
     await start('MEDIUM');
     const id = await place(3);
+    // The switch has to reach the game inside the jab's first 145 ms, so the swing waits until the fixture's rig has drawn.
+    await steady();
     // The jab opens its contact window 145 ms after its swing event. Seen from the test process (the 100 ms polling floor
     // plus a round trip), the swing is often reported after it has already landed, so the switch key (Digit1, a real
     // keydown on the window as the input layer reads it) is sent inside the page as its own task right after the swing
