@@ -247,6 +247,17 @@ async function drive() {
     fixture.approachSeat(id, 'driver');
     return id;
   }, position);
+  // --profile starts sampling before the F: Profiler.start is itself a main-thread stall (a 114 ms task with no samples when it
+  // started at the drive), and the drive's first long task comes from the seat latch about a second after the entry.
+  let profiler = null;
+  if (profileSeconds) {
+    profiler = await page.target().createCDPSession();
+    await profiler.send('Profiler.enable');
+    await profiler.send('Profiler.setSamplingInterval', { interval: 250 });
+    await profiler.send('Profiler.start');
+    profiler.startedAt = await page.evaluate(() => performance.now());
+    await delay(500);
+  }
   await page.keyboard.press('f');
   await wait(id => window.__opencityTest.player().car === id, id);
   await delay(350);
@@ -276,14 +287,6 @@ async function drive() {
     }
     requestAnimationFrame(frame);
   });
-  let profiler = null;
-  if (profileSeconds) {
-    profiler = await page.target().createCDPSession();
-    await profiler.send('Profiler.enable');
-    await profiler.send('Profiler.setSamplingInterval', { interval: 250 });
-    await profiler.send('Profiler.start');
-    profiler.startedAt = await page.evaluate(() => performance.now());
-  }
   const started = Date.now();
   let latest = started, lastAdvance = started, checkedDistance = 0, cursor = 0, progress = 0, checkpoint;
   report.drive.push({ at: 0, ...await state() });
