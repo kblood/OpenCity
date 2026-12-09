@@ -1,0 +1,20 @@
+{
+  "source": "GameSystems/extensions/character-cc",
+  "gameSystemsCommit": "1443124c7ceed4da86885a02489abacaf19c018a",
+  "extensionCommit": "1443124c7ceed4da86885a02489abacaf19c018a",
+  "files": {
+    "LICENSE-NOTES.md": "3f8f1d65ee674fd443630f126cfa277973332630d9c04b6f1b6326a9f0c06b0c",
+    "avatar.js": "54c5dbec847cef2363feb1ad0b0ceffaf0c26e59c50c88449923bdc87861582d",
+    "clothing.js": "79b18ed8cb11924c7b48b98671572a7ed6f3d2153dc6b0e4c5b29e216bfab364",
+    "face.js": "801d92b27e9bd041d020af93d84b7bc15e3b58ffe995b2b7f6a816bfd111e7e1",
+    "fit.js": "d22df4b4301660e42c17c734f3217b5e1002823439ffdee4fd19b91daa34ba42",
+    "index.js": "c7f8ec60ccf2ab4f18bb31ee7c7beb1e8bd1694b3dbee7ea91a21daea43ff975",
+    "lifecycle.js": "f7b0a1600903e7f71b74536669f181878bcf80994c5de507bacd0ed57794f061",
+    "look.js": "2219247dcd1bdb319ad9dc3814f13b14dd58c382eadf8d161a056550651eb68e",
+    "materials.js": "ce327fad6915b98ccde8a8c94de2e45fe809e0eb63c4c0d5a95741656d1325bf",
+    "share.js": "216781566087f8d0a0ddec7414f9f2c044bc3f20e95cd1909655735b252d50a2",
+    "shell.js": "1d34856f1c8a312cd887cdf576a729295805762d303a29b04bb6c0110fe2af62",
+    "sync_cc.mjs": "5407822140c537b08792aabb8b3fd67870d91b284cc768c031192e629cf6630b",
+    "wardrobe.js": "e82e18ed39b55d0fc680c270b700302e4104cf1808d10896b865024414a175df"
+  }
+}
