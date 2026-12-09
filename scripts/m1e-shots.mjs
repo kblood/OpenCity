@@ -8,7 +8,7 @@
 // then the hour is set to night and every view is taken again. `--sides=lane,off` shoots each tier twice: `off` adds
 // `?carMaterials=off` (the cars as before M1-E, same build), the control side of the blind A/B.
 //   node scripts/gpu-run.mjs --lane=m1e -- npx vite build '&&' node scripts/m1e-shots.mjs --tiers=HIGH,MEDIUM [--world=real]
-//     [--sides=lane,off] [--mine=vireo_coupe] [--target=halden_suv] [--out=test-results/m1e/shots] [--soft]
+//     [--sides=lane,off] [--mine=vireo_coupe] [--target=halden_suv] [--out=test-results/m1e/shots] [--soft] [--retries=1] [--no-warm]
 // Writes JPEGs and report.json to <out>/<world>/. Needs a dist/ build (or OPENCITY_SMOKE_BUILD).
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -35,6 +35,7 @@ const HOURS = arg('hours', '14,22').split(',').map(Number);
 const MINE = arg('mine', 'vireo_coupe');
 const TARGET = arg('target', 'halden_suv');
 const SPEED = Number(arg('speed', '38'));
+const RETRIES = Number(arg('retries', '1'));
 // --soft: report failures but exit 0, so a farm job's later steps still run (the report says what failed).
 const SOFT = process.argv.includes('--soft');
 const chrome = process.env.CHROME_PATH || [
@@ -228,15 +229,26 @@ try {
     preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_SMOKE_PORT ?? 5497), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: chromeArgs(), defaultViewport: { width: 1280, height: 720, deviceScaleFactor: 1 } });
+  // A throwaway first boot: the first page of a fresh browser drew a hazier frame (the first run of every legacy job read ~15
+  // levels brighter on sky, road and car alike), which would land on one side of the A/B.
+  if (!process.argv.includes('--no-warm')) {
+    await boot(TIERS[0], SIDES[0], HOURS[0]).catch(error => report.errors.push(`warm-up: ${error.message}`));
+    await frames(60).catch(() => {});
+  }
   for (const tier of TIERS) {
     for (const side of SIDES) {
-      try { await session(tier, side); } catch (error) {
-        report.errors.push(`${tier}/${side}: ${error.message}`);
-        console.log(`FAIL ${world} ${tier} ${side}: ${error.message}`);
+      // One retry: the drive steers by feel, and a traffic car can cut in between the two cars on the denser tiers.
+      for (let attempt = 1; attempt <= RETRIES + 1; attempt++) {
+        try { await session(tier, side); break; } catch (error) {
+          report.errors.push(`${tier}/${side} attempt ${attempt}: ${error.message}`);
+          console.log(`FAIL ${world} ${tier} ${side} (attempt ${attempt}): ${error.message}`);
+          const failed = report.runs.at(-1);
+          if (failed && failed.tier === tier && failed.side === side) failed.attempt = attempt;
+        }
       }
     }
   }
-  report.passed = report.runs.length > 0 && report.runs.every(run => run.passed);
+  report.passed = TIERS.every(tier => SIDES.every(side => report.runs.some(run => run.tier === tier && run.side === side && run.passed)));
 } catch (error) {
   report.error = error.stack || error.message;
   console.log('FAIL', error.message);

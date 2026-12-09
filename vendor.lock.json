@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "8b4e80e56e05348cee1c3d27cfb676de145e39bd"
+      "commit": "b8cbb9b6383cbcb53e81122ba1c384e22ec86ca2"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -286,12 +286,12 @@
       }
     },
     "vehicle-materials": {
-      "commit": "fac53c597fe6acc92f376b3c0b274be2ffff70a4",
+      "commit": "b8cbb9b6383cbcb53e81122ba1c384e22ec86ca2",
       "files": {
         "ao-bake.js": "24839b6f02ce812812209cbbc0126c7efd10c40975e801bf392aacdc9f122afc",
         "finishes.js": "8c85770e17de50e2d055dd3bcd99ec3a5edf504643d3c5a1abfa1d323b3d79b6",
         "glass.js": "ebea5d068238d1441b71e246629ac97022031c1d7688381a5a0166fa8f5b94e7",
-        "index.js": "6c0f9aa439bb316a4f4b480e1633931bfeda99723a9bf9215dca4b44254d3388",
+        "index.js": "58cda09f17e57730f9bb6a00d950fb3d736b5c26146c1215e50f9aff389945ed",
         "livery.js": "eb3c4eb6a01405d55a5cd08a99857bfc1643b9fb79bd0d17ebf4391317b76e67",
         "paint-material.js": "97dfaf75cd93bff3db8fdfeb087273d34c4dfccc0a8d29ba59cafc0d1ae5d00c",
         "tiers.js": "e6a5c64a5f7097e46eec6d010b2a121862120c2098340b3577b2c70c30dd00e0",
