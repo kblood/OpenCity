@@ -7,6 +7,8 @@ import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 
 import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
 import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
 import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
+import skarv from '../../vendor/vehicles/skarv_gt.vehicle.json' with { type: 'json' };
+import skarvSeats from '../../vendor/vehicles/skarv_gt.seats.json' with { type: 'json' };
 import { cityBusVehicle } from '../../vendor/extensions/vehicle-render/index.js';
 import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
 import { SERVICES } from '../emergency/config.js';
@@ -26,6 +28,7 @@ const models = [
   [mote, moteSeats, 'Mote Hatch'],
   [halden, haldenSeats, 'Halden SUV'],
   [tolvan, tolvanSeats, 'Tolvan Box Truck'],
+  [skarv, skarvSeats, 'Skarv GT'],
 ];
 // BUS-2: the 12 m city bus is built in code (GameSystems vehicle-render): its definition and seats come from the same measurements
 // the bus fleet draws, and the bus fleet draws it (vehicles/procedural.js). The transit driver's shift uses it.
@@ -40,9 +43,15 @@ const TRAFFIC_PROFILES = {
     idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) },
   tolvan_box: { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
     idm: Object.freeze({ timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 }) },
+  // The mid-engine sports car (carkit Skarv GT) drives a little over the pace, pulls away and brakes harder, follows
+  // closer and changes lanes more readily than the family cars.
+  skarv_gt: { wheelbase: 2.68, maxSteer: 0.46, politeness: 0.18, paceScale: 1.1,
+    idm: Object.freeze({ timeGap: 0.95, minGap: 1.7, acceleration: 2.9, braking: 3.8, exponent: 4 }) },
 };
 // Fuel leak points that differ from the car layout (the truck's tank hangs on the right frame rail).
 const LEAKS = { tolvan_box: [0.8, 0.42, 0.55] };
+// Engine points (smoke, fire) that are not under the bonnet: the Skarv GT's V8 sits behind the cabin, under its glass cover.
+const ENGINES = { skarv_gt: [0, 0.72, -0.96] };
 
 const catalog = new Map(models.map(([raw, layout, label]) => {
   const definition = loadVehicleDefinition(raw, layout);
@@ -65,7 +74,7 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
           [Math.sign(pivot[0]) * (width / 2 + 0.4), 0, pivot[2]]);
       return [id, point];
     })),
-    engine: [hoodX, hoodY - (definition.schema === 1 ? 0.10 : 0.08), length * 0.31],
+    engine: ENGINES[definition.id] ?? [hoodX, hoodY - (definition.schema === 1 ? 0.10 : 0.08), length * 0.31],
     leak: LEAKS[definition.id] ?? (definition.schema === 1 ? [0.57, 0.34, -1.42] : [width * 0.24, 0.34, -length * 0.30]),
     traffic: Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 1, ...TRAFFIC_PROFILES[definition.id] }),
     roofHeight: definition.schema === 1 ? 1.53 : height,
@@ -74,15 +83,24 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
   }];
 }));
 
-const TRAFFIC = [['mote_hatch', 48], ['vireo_coupe', 28], ['halden_suv', 17], ['tolvan_box', 7]];
+// Sports cars (the Skarv GT) are a few per cent of traffic: most downtown and on the highway, fewest at the docks.
+const TRAFFIC = [['mote_hatch', 46], ['vireo_coupe', 27], ['halden_suv', 17], ['tolvan_box', 7], ['skarv_gt', 3]];
 const DISTRICT_TRAFFIC = {
-  suburbs: [['mote_hatch', 52], ['vireo_coupe', 20], ['halden_suv', 24], ['tolvan_box', 4]],
+  downtown: [['mote_hatch', 44], ['vireo_coupe', 27], ['halden_suv', 17], ['tolvan_box', 6], ['skarv_gt', 6]],
+  suburbs: [['mote_hatch', 51], ['vireo_coupe', 19], ['halden_suv', 24], ['tolvan_box', 4], ['skarv_gt', 2]],
   docks: [['tolvan_box', 56], ['halden_suv', 22], ['mote_hatch', 14], ['vireo_coupe', 8]],
   industrial: [['tolvan_box', 38], ['halden_suv', 27], ['mote_hatch', 22], ['vireo_coupe', 13]],
-  park: [['mote_hatch', 55], ['vireo_coupe', 33], ['halden_suv', 12]],
-  highway: [['vireo_coupe', 30], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 26]],
+  park: [['mote_hatch', 53], ['vireo_coupe', 32], ['halden_suv', 12], ['skarv_gt', 3]],
+  highway: [['vireo_coupe', 28], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 23], ['skarv_gt', 5]],
 };
-export const PARKING_WEIGHTS = [['mote_hatch', 48], ['vireo_coupe', 24], ['halden_suv', 21], ['tolvan_box', 7]];
+export const PARKING_WEIGHTS = [['mote_hatch', 47], ['vireo_coupe', 24], ['halden_suv', 21], ['tolvan_box', 7], ['skarv_gt', 1]];
+// Wealthy districts park more sports cars at the kerb and in the lots: downtown (in the real world the core and the mid-rise
+// blocks both record as downtown), where the parking kit already fits the most alarms.
+const DISTRICT_PARKING = {
+  downtown: [['mote_hatch', 40], ['vireo_coupe', 26], ['halden_suv', 21], ['tolvan_box', 5], ['skarv_gt', 8]],
+};
+/** The parked-car weights for a slot's district (the city-wide table where the district has none). */
+export const parkingWeights = district => DISTRICT_PARKING[district] ?? PARKING_WEIGHTS;
 
 export function chooseModel(table, roll) {
   let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);

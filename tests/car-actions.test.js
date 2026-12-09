@@ -8,7 +8,7 @@ import { anchorSeat, createCarActor, createPuppetPool, ROLE_CLIPS, roleOf, vehic
 import { createCarEntry, toWorld } from '../src/game/vehicles/car-entry.js';
 import { createCarjack } from '../src/systems/traffic/carjack.js';
 
-const MODELS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const MODELS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box', 'skarv_gt'];
 const sidecar = JSON.parse(readFileSync(new URL('../public/avatar-assets/base_body.joints.json', import.meta.url), 'utf8'));
 const heads = headsFromSidecar(sidecar);
 const seats = id => JSON.parse(readFileSync(new URL(`../src/vendor/vehicles/${id}.seats.json`, import.meta.url), 'utf8')).seats;
@@ -355,7 +355,7 @@ test('rear occupants: fixtures override, ambient cars derive one only on four-do
     }
     counts[modelId] = rear;
   }
-  for (const id of ['vireo_coupe', 'mote_hatch', 'tolvan_box']) assert.equal(counts[id], 0, id);
+  for (const id of ['vireo_coupe', 'mote_hatch', 'tolvan_box', 'skarv_gt']) assert.equal(counts[id], 0, id);
   for (const id of ['halden_suv']) assert.ok(counts[id] > 100 && counts[id] < 220, `${id} ${counts[id]}`);
 });
 

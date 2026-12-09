@@ -11,7 +11,7 @@ import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
 import { createCarMaterials } from './car-materials.js';
 import { PROCEDURAL } from './procedural.js';
-import { DEFAULT_MODEL, PARKING_WEIGHTS, canonicalModelId, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, canonicalModelId, chooseModel, parkingPaints, parkingWeights, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
@@ -1242,7 +1242,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
 
   // Street parking (src/game/parking): the manager turns slots near the viewer into real cars through this host.
   let parkClock = 0;
-  const parkingPick = random => ({ modelId: chooseModel(PARKING_WEIGHTS.filter(([id]) => id !== 'tolvan_box'), random()),
+  // The slot's district picks the table: wealthy districts park more sports cars (catalog parkingWeights).
+  const parkingPick = (random, slot) => ({ modelId: chooseModel(parkingWeights(slot?.district).filter(([id]) => id !== 'tolvan_box'), random()),
     paint: parkingPaints(random)[0] });
   const parking = createParking({
     seed: city.seed,
