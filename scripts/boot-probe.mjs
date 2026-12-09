@@ -12,7 +12,7 @@ import './lib/polling-floor.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { values: o } = parseArgs({ options: { world: { type: 'string', default: 'real' }, tier: { type: 'string', default: 'MINIMAL' },
-  timeout: { type: 'string', default: '240000' }, port: { type: 'string', default: '5793' } } });
+  timeout: { type: 'string', default: '240000' }, extra: { type: 'string', default: '' }, port: { type: 'string', default: '5793' } } });
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 requireGpu('The boot probe');
@@ -27,7 +27,7 @@ try {
   page.on('pageerror', e => log.push(`+${Math.round((Date.now() - started) / 1000)}s PAGEERROR ${String(e.message).slice(0, 240)}`));
   page.on('requestfailed', r => failed.push(`${r.url().slice(-80)} ${r.failure()?.errorText}`));
   const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', debug: '1', world: o.world, quality: o.tier, seed: '1704' });
+  url.search = new URLSearchParams({ test: '1', debug: '1', world: o.world, quality: o.tier, seed: '1704', ...Object.fromEntries(new URLSearchParams(o.extra)) });
   await page.goto(url.href, { waitUntil: 'load' });
   try {
     await page.waitForFunction(() => window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled, { timeout: Number(o.timeout), polling: 100 });
