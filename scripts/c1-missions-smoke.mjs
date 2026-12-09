@@ -45,8 +45,12 @@ try {
     const start = new URL(url);
     if (emptyStreets) start.searchParams.set('ambient', 'off');
     if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
+    const started = Date.now();
     await page.goto(start.href);
-    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2);
+    // The first frames wait for every shader program to compile: the same 45 s boot budget as c3 (the 25 s step default is too short
+    // for a cold load on the 3080 Ti farm machine).
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2, { timeout: 45000 });
+    console.log('boot', loads, Date.now() - started, 'ms');
     await page.click('#capture');
     await locked();
   }
@@ -106,6 +110,7 @@ try {
     } finally {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
+      console.log('sprint', key, axis ? 'z' : 'x', coordinate, 'stopped at', await page.evaluate(() => window.__opencity.player.getPose().position.map(v => +v.toFixed(2))));
     }
   }
   async function pass(name, mission, count = 1) {
@@ -207,15 +212,18 @@ try {
   await attempt('courier-and-slots', async () => {
     await boot({ emptyStreets: true });
     const before = await cash();
+    // The route runs along the middle of the cross street (z -93, the road is z -102 to -90), not its pavement: the pavement line it used
+    // (z -88.5) has the corner signal poles (P1, z -89.4) and a lamp (z -89.75) within a capsule radius of where a sprint stops, and the
+    // walk back down the pickup street keeps 0.4 m off its poles and bins (x 6.6 to 6.86); a sprint overshoots its mark by up to a metre.
     for (let index = 0; index < 2; index++) {
       await call('Pax Reed');
       if (index) {
-        await sprintTo('w', 2, -88.5, -1);
-        await sprintTo('a', 0, 7.4, -1);
+        await sprintTo('w', 2, -93, -1);
+        await sprintTo('a', 0, 7.9, -1);
         await sprintTo('s', 2, 20, 1);
       }
       await page.waitForFunction(() => document.querySelector('.mission-hud').textContent.includes('courier drop'));
-      await sprintTo('w', 2, -88.5, -1);
+      await sprintTo('w', 2, -93, -1);
       await sprintTo('d', 0, 55.2, 1);
       await sprintTo('s', 2, -80, 1);
       await pass('courier-' + (index + 1), 'corner-courier', index + 1);
