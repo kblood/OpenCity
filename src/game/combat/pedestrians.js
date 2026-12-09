@@ -908,7 +908,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
 
   // Far people: each visible person without a rig, or whose rig is handing over, is their impostor. The impostor dithers
   // in over a rig before the rig is let go and out when a rig takes over. Looks are baked on demand, a few per frame.
-  let farDrawn = -1;
+  let farDrawn = -1, farSettling = false;
   function drawFar(dt) {
     const step = dt / PERSON_FADE_SECONDS;
     let fading = false, handBack = false;
@@ -946,6 +946,10 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     const changedCount = count !== farDrawn;
     farDrawn = count;
     if (handBack && context) context.refresh = true;
+    // A fade or a hand-back runs frame by frame (combat.continuous): returned only as a change, it drew one frame and the next
+    // came with the idle wake 2.5 s on, so in a still scene a fade took seconds and the settle between two wakes saw rigs a
+    // tier switch had left under their impostors (the smoke's leak compare: four people at MINIMAL holding HIGH rigs).
+    farSettling = fading || (handBack && Boolean(context));
     return fading || handBack || changedCount || (moving && count > 0);
   }
 
@@ -1676,6 +1680,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     get visualActivity() { return visibleMotion; },
     get physical() { return visible.some(actor => actor.reactor?.ragdollActive); },
     get reacting() { return visible.some(actor => actor.reactor && actor.reactor.state !== 'standing'); },
+    /** An impostor fading in or out, or a rig waiting to be handed back under its impostor: draw the next frame too. */
+    get farSettling() { return farSettling; },
     stats(now) {
       const active = ambient.filter(actor => !actor.expired && !actor.agent.dead && !actor.fixture);
       const drawn = active.filter(actor => actor.visible);
@@ -1697,7 +1703,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           visible: actor.visible && !actor.expired, near: actor.near, expired: actor.expired,
           fleeing: !actor.agent.dead && actor.fleeUntil > now, mode: actor.mode, police: Boolean(actor.guard),
           reaction: actor.reactor?.state ?? 'standing', melee: actor.fighter?.action?.kind ?? null,
-          blocking: actor.fighter?.blocking ?? false })),
+          blocking: actor.fighter?.blocking ?? false, rig: Boolean(actor.character), impostor: actor.farFade ?? 0,
+          crossing: actor.crossing ?? null })),
       };
     },
     dispose() {

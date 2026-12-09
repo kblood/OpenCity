@@ -644,7 +644,7 @@ export async function createCombat({ camera, renderer, city, scene, assetsURL, s
     get reloading() { return Boolean(selected && arsenal.state(selected)?.snapshot().reloadAt != null); },
     get physical() { return pedestrians.physical; },
     get continuous() {
-      return api.aiming || melee.active || pedestrians.melee.active || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting ||
+      return api.aiming || melee.active || pedestrians.melee.active || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting || pedestrians.farSettling ||
         fire.active || fxRunning || now < hitUntil || view.active || throwables.active || deviceLive ||
         (gore?.stats().particles ?? 0) > 0;
     },
