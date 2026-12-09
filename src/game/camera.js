@@ -130,6 +130,25 @@ export function createFollowCamera(camera, layout) {
   let prevYaw, prevPitch, prevBoom, prevAim, prevLift, safe = 0, distance = 0, sweeps = 0, fullLength = 0;
   let chaseSpeed = 0;
   let reset = true;
+  let cabin = null, prevCabin = null;
+
+  // A camera inside a vehicle (a bus or train passenger) stays inside its cabin: `cabin` is { x, y, z, yaw, min, max } with the box
+  // in the vehicle's frame (x across, z along). Returns how far the ray from the pivot runs before it leaves the box, or Infinity
+  // when the pivot is not inside it (then nothing is clamped).
+  function cabinReach() {
+    if (!cabin) return Infinity;
+    const cos = Math.cos(cabin.yaw), sin = Math.sin(cabin.yaw);
+    const wx = pivot.x - cabin.x, wz = pivot.z - cabin.z;
+    const p = [wx * cos - wz * sin, pivot.y - cabin.y, wx * sin + wz * cos];
+    const d = [ray.direction.x * cos - ray.direction.z * sin, ray.direction.y, ray.direction.x * sin + ray.direction.z * cos];
+    let reach = Infinity;
+    for (let i = 0; i < 3; i++) {
+      if (p[i] < cabin.min[i] || p[i] > cabin.max[i]) return Infinity;
+      if (d[i] > 1e-6) reach = Math.min(reach, (cabin.max[i] - p[i]) / d[i]);
+      else if (d[i] < -1e-6) reach = Math.min(reach, (cabin.min[i] - p[i]) / d[i]);
+    }
+    return Math.max(0.12, reach - 0.12);
+  }
 
   function sweep() {
     let nearest = fullLength;
@@ -151,7 +170,7 @@ export function createFollowCamera(camera, layout) {
       if (box.containsPoint(pivot)) return 0.12;
       if (ray.intersectBox(box, hit)) nearest = Math.min(nearest, hit.distanceTo(pivot));
     }
-    return Math.max(0.12, nearest - 0.025);
+    return Math.min(Math.max(0.12, nearest - 0.025), cabinReach());
   }
 
   return {
@@ -164,7 +183,10 @@ export function createFollowCamera(camera, layout) {
         camera.updateProjectionMatrix();
       }
       const boom = drive ? (6.7 + 3.2 * chaseSpeed) * (framing?.boom ?? 1) : aim ? 2.45 : BOOM;
-      const changed = reset || previous.distanceToSquared(position) > 0.000001 ||
+      cabin = framing?.cabin ?? null;
+      const cabinMoved = cabin !== prevCabin && (!cabin || !prevCabin || cabin.x !== prevCabin.x || cabin.z !== prevCabin.z || cabin.yaw !== prevCabin.yaw);
+      prevCabin = cabin;
+      const changed = reset || previous.distanceToSquared(position) > 0.000001 || cabinMoved ||
         yaw !== prevYaw || pitch !== prevPitch || aim !== prevAim || Math.abs(boom - prevBoom) > 0.001 || prevLift !== framing?.lift;
       const settling = distance < safe - 0.005;
       sweeps = 0;

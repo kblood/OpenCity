@@ -23,17 +23,23 @@
 // GameSystems Blender jobs work the same way from a GameSystems checkout (or with an absolute --python path into one):
 //   node <OpenCity>/scripts/gpu-run.mjs -- blender --factory-startup -b --python scripts/carkit_build.py -- --vehicle p1_sedan
 // Renders come back under renders/ and tests/out/; the build lock stays OpenCity's (OPENCITY_LOCK_ROOT, else this checkout).
+// OpenCityUnity player smokes run a built player that travels as a zip artifact, never through git:
+//   node <OpenCity>/scripts/gpu-run.mjs --artifact=Builds/win64-<sha>.zip -- OpenCity.exe -screen-width 2560 \
+//     -screen-height 1440 -logFile test-results/smoke/player.log -- --smoke --tier=HIGH --out test-results/smoke
+// The zip goes to the broker (PUT /artifacts/<sha256>); a runner downloads, checks and unpacks it. On this PC the zip is
+// unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, gpuMatches, jobTier, needsBrowser, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed, validateSteps,
+  TIERS, gpuMatches, jobTier, needsBrowser, playerPlatforms, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed,
+  validateSteps,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
@@ -200,6 +206,54 @@ function snapshot(root, lane, id) {
   } finally { rmSync(index, { force: true }); }
 }
 
+const sha256File = file => new Promise((done, fail) => {
+  const hash = createHash('sha256');
+  createReadStream(file).on('data', chunk => hash.update(chunk)).on('error', fail).on('end', () => done(hash.digest('hex')));
+});
+const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
+// Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
+const TAR = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+const findPlayer = (dir, name, depth = 0) => {
+  if (existsSync(join(dir, name))) return join(dir, name);
+  if (depth >= 2) return null;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.endsWith('_Data') || entry.name.startsWith('.')) continue;
+    const found = findPlayer(join(dir, entry.name), name, depth + 1);
+    if (found) return found;
+  }
+  return null;
+};
+
+/**
+ * A Unity player job's build: the zip's sha256 and size, and (for a run on this PC) the player unpacked under
+ * ~/.opencity/gpu-farm/artifacts/<sha256>. `platform` is what the steps run (win64, linux64).
+ */
+export async function preparePlayer(zip, platform, { unpack = process.platform === (platform === 'win64' ? 'win32' : 'linux') } = {}) {
+  if (!existsSync(zip) || !/\.zip$/i.test(zip)) throw new Error(`--artifact=${zip}: not a .zip file`);
+  const sha256 = await sha256File(zip);
+  const artifact = { sha256, name: basename(zip).replace(/[^\w.-]/g, '_'), platform, bytes: statSync(zip).size };
+  if (!unpack) return { artifact, exe: null };
+  const dir = join(homedir(), '.opencity', 'gpu-farm', 'artifacts', sha256);
+  if (!existsSync(join(dir, '.ok'))) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const result = spawnSync(TAR, ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    if (result.status !== 0) throw new Error(`unpacking ${zip} failed: ${(result.stderr || '').trim().slice(0, 300)}`);
+  }
+  writeFileSync(join(dir, '.ok'), new Date().toISOString());
+  const exe = findPlayer(dir, PLAYER_NAMES[platform]);
+  if (!exe) throw new Error(`no ${PLAYER_NAMES[platform]} in ${zip}`);
+  return { artifact, exe };
+}
+
+/** Uploads an artifact to the broker (content-addressed; a known one is not stored twice). */
+async function uploadArtifact(config, zip, artifact) {
+  const response = await fetch(`${config.broker}/artifacts/${artifact.sha256}`, { method: 'PUT', body: createReadStream(zip), duplex: 'half',
+    headers: { 'content-type': 'application/zip', 'content-length': String(artifact.bytes), ...(config.secret ? { 'x-farm-secret': config.secret } : {}) },
+    signal: AbortSignal.timeout(20 * 60_000) });
+  if (!response.ok) throw new Error(`artifact upload: ${response.status} ${(await response.text()).slice(0, 200)}`);
+}
+
 function parseArgs(argv) {
   const split = argv.indexOf('--');
   const options = {};
@@ -229,7 +283,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
   const tier = jobTier(steps, options.tier);
   const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
-    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier)
+    && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier) && (!platforms?.length || runner.unityPlayer === platforms[0])
     && (runner.browser !== false || Boolean(machine) || !needsBrowser({ steps: normalized ?? steps }));
   let remoteProblem = null;
   let normalized = null;
@@ -237,6 +291,18 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     const pkg = repo === 'opencity' ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) : {};
     normalized = validateSteps(steps, pkg.scripts, repo);
   } catch (error) { remoteProblem = error.message; }
+  // A Unity player job: its build comes from --artifact (unpacked here for a local run; uploaded for a remote one).
+  const platforms = normalized ? playerPlatforms(normalized) : [];
+  let artifact = null;
+  if (platforms.length === 1 && options.artifact) {
+    try {
+      const prepared = await preparePlayer(resolve(String(options.artifact)), platforms[0]);
+      artifact = prepared.artifact;
+      if (prepared.exe) command = command.map((word, i) => (i === 0 ? prepared.exe : word));
+      log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
+    } catch (error) { log(error.message); return 2; }
+  } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
+  else if (options.artifact) { log('--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
   let machine = options.machine ?? process.env.OPENCITY_GPU_FARM_MACHINE ?? null;
   const gpuClass = options['gpu-class'] ?? process.env.OPENCITY_GPU_FARM_GPU_CLASS ?? null;
   const sameAs = options['same-machine-as'] ?? null;
@@ -269,7 +335,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     if (!machine) { log(`--same-machine-as=${sameAs}: that job has not run yet`); return 2; }
   }
   const { gpu, driver } = localGpu();
-  const localOk = !options.remote && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
+  const localPlatform = process.platform === 'win32' ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
+  const localOk = !options.remote && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
     && tierAllowed(tier, config.maxTier);
   const runners = (broker?.runners ?? []).filter(fits);
   const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(tier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
@@ -319,13 +386,17 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(); return branch || basename(root); }
     catch { return basename(root); }
   })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
+  if (artifact) {
+    try { await uploadArtifact(config, resolve(String(options.artifact)), artifact); }
+    catch (error) { return farmFailed(error.message); }
+  }
   let pushed;
   try { pushed = snapshot(root, lane, id); }
   catch (error) { return farmFailed(`snapshot push failed (${error.message.split('\n')[0]})`); }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
-  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier });
+  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact });
   try {
     job = await submitJob(config, spec(), submit);
   } catch (error) {

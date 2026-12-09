@@ -61,11 +61,13 @@ export const CLIENT_STALE_MS = 5 * 60_000;
 export const REAP_STALL_MS = 60_000;
 
 // ---------------------------------------------------------------- repos
-// The farm runs commits of two repos. Each has its own step shapes, result roots (what may come back) and the folder
-// the client writes its job records to (gitignored in that repo).
+// The farm runs commits of three repos. Each has its own step shapes, result roots (what may come back) and the folder
+// the client writes its job records to (gitignored in that repo). OpenCityUnity jobs run a Unity player build that comes
+// with the job as a zip artifact (never through git); the commit only gives them a checkout to write results into.
 export const REPOS = {
   opencity: { name: 'OpenCity', results: ['test-results'], records: 'test-results/gpu-farm' },
   gamesystems: { name: 'GameSystems', results: ['renders', 'tests/out'], records: 'tests/out/gpu-farm' },
+  opencityunity: { name: 'OpenCityUnity', results: ['test-results'], records: 'test-results/gpu-farm' },
 };
 export const repoInfo = repo => {
   const info = REPOS[repo ?? 'opencity'];
@@ -89,12 +91,24 @@ export const siblingUrl = (originUrl, repo) => String(originUrl).trim().replace(
 //   GameSystems:
 //     blender [--factory-startup] [-b] [file.blend] --python <scripts/...py | tools/blender/...py> [-- args]
 //                                         the runner always adds --factory-startup -b --python-exit-code 1
+//   OpenCityUnity:
+//     [path/]OpenCity.exe | OpenCity.x86_64 [player options] -- --smoke [args]
+//                                         the player from the job's artifact zip (sha256-checked); player options are
+//                                         -screen-width/-screen-height N, -screen-fullscreen 0|1, -window-mode
+//                                         exclusive|windowed|borderless, -force-d3d12|-force-d3d11|-force-vulkan and
+//                                         -logFile <test-results/...>; the args after -- must include --smoke
 const SCRIPT = /^scripts\/[A-Za-z0-9][\w.-]*\.mjs$/;
 const BLENDER_SCRIPT = /^(scripts|tools\/blender)\/([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.py$/;
 const BLEND_FILE = /^([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.blend$/;
 const BLENDER_FLAGS = new Set(['--factory-startup', '-b', '--background', '-noaudio']);
 const WRAPPERS = new Set(['scripts/with-build-lock.mjs', 'scripts/a7g-locked.mjs', 'scripts/gpu-run.mjs']);
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
+const PLAYER_EXE = { 'opencity.exe': 'win64', 'opencity.x86_64': 'linux64' };
+const PLAYER_FLAGS = new Set(['-force-d3d12', '-force-d3d11', '-force-vulkan']);
+const PLAYER_VALUES = {
+  '-screen-width': /^\d{3,4}$/, '-screen-height': /^\d{3,4}$/, '-screen-fullscreen': /^[01]$/,
+  '-window-mode': /^(exclusive|windowed|borderless)$/, '-logFile': /^test-results\/([\w.-]+\/)*[\w.-]+\.(log|txt)$/,
+};
 const ENV_KEY = /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)[A-Z0-9_]*$/;
 const ENV_BLOCK = new Set(['OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM', 'OPENCITY_GPU_FARM_URL',
   'OPENCITY_GPU_FARM_SECRET', 'OPENCITY_GPU_FARM_CONFIG']);
@@ -113,7 +127,9 @@ export function argProblem(arg) {
  * Normalises one step's argv to a runnable shape, or throws with the reason. `pkgScripts` is package.json "scripts" (for
  * `npm run`). Accepts `node`, `node.exe` or an absolute node path as argv[0] so a lane can pass process.execPath.
  * Returns { kind: 'node'|'vite'|'blender', argv } where argv starts at the script (node, blender) or at `build` (vite);
- * a blender step may also carry `blend`, the .blend file Blender opens first. `repo` picks the allowed shapes.
+ * a blender step may also carry `blend`, the .blend file Blender opens first. A `unity-player` step's argv is the player's
+ * args (the executable comes from the job's artifact) and `platform` says which build it needs (win64, linux64).
+ * `repo` picks the allowed shapes.
  */
 export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
   if (!Array.isArray(argv) || !argv.length) throw new Error('empty step');
@@ -125,6 +141,11 @@ export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
       throw new Error(`not allowed on the farm for GameSystems: ${argv.join(' ')} (blender ... --python scripts/<name>.py -- args)`);
     }
     return normalizeBlender(rest);
+  }
+  if (repo === 'opencityunity') {
+    const platform = PLAYER_EXE[exe];
+    if (!platform) throw new Error(`not allowed on the farm for OpenCityUnity: ${argv.join(' ')} (OpenCity.exe [player options] -- --smoke ...)`);
+    return { kind: 'unity-player', platform, argv: normalizePlayerArgs(rest) };
   }
   if (exe === 'node' || exe === 'node.exe') {
     let [script, ...args] = rest;
@@ -185,10 +206,57 @@ function normalizeBlender(words) {
   return blend ? { kind: 'blender', argv: [script, ...args], blend } : { kind: 'blender', argv: [script, ...args] };
 }
 
+/** A Unity player's args: a few display/backend/log options, then `--` and the smoke harness's args (--smoke required). */
+function normalizePlayerArgs(words) {
+  const cut = words.indexOf('--');
+  if (cut < 0) throw new Error('a Unity player step needs `-- --smoke ...` (the smoke harness args)');
+  const head = words.slice(0, cut).map(String);
+  const out = [];
+  for (let i = 0; i < head.length; i += 1) {
+    const word = head[i];
+    if (PLAYER_FLAGS.has(word)) { out.push(word); continue; }
+    const pattern = PLAYER_VALUES[word];
+    const value = String(head[i + 1] ?? '').replace(/\\/g, '/');
+    if (!pattern) throw new Error(`player option not allowed on the farm: ${word} (${[...PLAYER_FLAGS, ...Object.keys(PLAYER_VALUES)].join(', ')})`);
+    if (!pattern.test(value) || value.split('/').includes('..')) throw new Error(`bad value for ${word}: ${JSON.stringify(head[i + 1] ?? '')}`);
+    out.push(word, value);
+    i += 1;
+  }
+  const smoke = [];
+  const tail = words.slice(cut + 1).map(String);
+  for (let i = 0; i < tail.length; i += 1) {
+    const problem = argProblem(tail[i]);
+    if (problem) throw new Error(problem);
+    // `--tier X` becomes `--tier=X`, the form jobTier reads, so the broker always routes the job by its tier.
+    if (tail[i] === '--tier' && tail[i + 1] !== undefined && !tail[i + 1].startsWith('--')) {
+      const problemValue = argProblem(tail[i + 1]);
+      if (problemValue) throw new Error(problemValue);
+      smoke.push(`--tier=${tail[i + 1]}`);
+      i += 1;
+    } else smoke.push(tail[i]);
+  }
+  if (!smoke.includes('--smoke')) throw new Error('a Unity player step must run the smoke harness (--smoke after --)');
+  return [...out, '--', ...smoke];
+}
+
+/** The build platforms (win64, linux64) a job's Unity player steps need; empty for other jobs. */
+export const playerPlatforms = (steps = []) => [...new Set(steps.filter(step => step?.kind === 'unity-player').map(step => step.platform))];
+
+/** A job's player artifact as the client declares it: { sha256, name, platform, bytes }, or null when malformed. */
+export function artifactInfo(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(raw.sha256)) return null;
+  if (!Object.values(PLAYER_EXE).includes(raw.platform)) return null;
+  const name = typeof raw.name === 'string' && /^[\w.-]{1,120}\.zip$/.test(raw.name) ? raw.name : `${raw.sha256.slice(0, 12)}.zip`;
+  const bytes = Number.isSafeInteger(raw.bytes) && raw.bytes > 0 ? raw.bytes : null;
+  return { sha256: raw.sha256, name, platform: raw.platform, bytes };
+}
+
 /** The command line a normalised step stands for (what normalizeStep accepts again). */
 export function stepArgv(step) {
   if (!step?.argv) return step;
   if (step.kind === 'vite') return ['npx', 'vite', ...step.argv];
+  if (step.kind === 'unity-player') return [step.platform === 'linux64' ? 'OpenCity.x86_64' : 'OpenCity.exe', ...step.argv];
   if (step.kind === 'blender') {
     const [script, ...args] = step.argv;
     return ['blender', ...(step.blend ? [step.blend] : []), '--python', script, '--', ...args];
@@ -331,7 +399,9 @@ export function memoryGuardReason(sample = {}, { minAvailableMb = 3072, maxVramP
  * The /bin/sh wrapper a Linux runner points CHROME_PATH at, so `chromeArgs` from its config reach every Chrome a smoke
  * launches. Chrome keeps only the LAST --enable-features / --disable-features switch, and Puppeteer always passes both
  * after ours, so those two lists are merged into the caller's switches (or appended when the caller has none) instead
- * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's.
+ * of being put in front, where they were silently dropped. Every other arg goes in front of the caller's, and a
+ * `--key=value` of ours also drops the caller's own `--key=...`: Chrome keeps the last one, and the smokes hard-code
+ * `--use-angle=d3d11`, which on Linux leaves no WebGL at all (the Lenovo iGPU runner needs `--use-angle=vulkan`).
  */
 export function chromeWrapper(chrome, chromeArgs = []) {
   const quote = text => `'${String(text).replace(/'/g, "'\\''")}'`;
@@ -345,10 +415,12 @@ export function chromeWrapper(chrome, chromeArgs = []) {
   }
   const lines = ['#!/bin/sh'];
   const merged = [...lists].filter(([, values]) => values.length).map(([flag, values]) => ({ flag, name: flag.slice(2).replace('-', '_'), values }));
-  if (merged.length) {
+  const ours = [...new Set(plain.map(arg => /^(--[A-Za-z0-9][\w-]*)=/.exec(arg)?.[1]).filter(Boolean))];
+  if (merged.length || ours.length) {
     for (const { name, values } of merged) lines.push(`${name}=${quote(values.join(','))}`, `${name}_seen=`);
     lines.push('for a in "$@"; do', '  shift', '  case "$a" in');
     for (const { flag, name } of merged) lines.push(`    ${flag}=*) a="$a,$${name}"; ${name}_seen=1 ;;`);
+    if (ours.length) lines.push(`    ${ours.map(flag => `${flag}=*`).join('|')}) continue ;;`);
     lines.push('  esac', '  set -- "$@" "$a"', 'done');
     for (const { flag, name } of merged) lines.push(`[ -n "$${name}_seen" ] || set -- "$@" "${flag}=$${name}"`);
   }
@@ -365,13 +437,14 @@ export function renderersIn(logText = '') {
 }
 
 /**
- * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, ...)
- * with each renderer; null when it cannot tell (no renderer logged, or a label without a model number).
+ * Does the runner's GPU label disagree with what Chrome rendered on? Compares the label's model number (5090, 7900, and
+ * three-digit iGPU ones such as Intel HD Graphics 620) with each renderer. A software renderer (SwiftShader, llvmpipe)
+ * is always a mismatch. null when it cannot tell (no renderer logged, or a label without a model number).
  */
 export function rendererMismatch(gpuLabel, renderers) {
-  const model = /\b(\d{4})\b/.exec(gpuLabel ?? '')?.[1];
-  if (!model || !renderers.length) return null;
-  const off = renderers.filter(renderer => !renderer.includes(model));
+  const model = /\b(\d{3,4})\b/.exec(gpuLabel ?? '')?.[1];
+  const software = renderer => /swiftshader|llvmpipe|softpipe|basic render/i.test(renderer);
+  const off = renderers.filter(renderer => software(renderer) || (model && !renderer.includes(model)));
   return off.length ? off : null;
 }
 
@@ -444,12 +517,19 @@ export class JobQueue {
       id, status: spec.status ?? 'pending', created: this.now(), lane: spec.lane ?? null, repo: spec.repo ?? 'opencity',
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
-      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null,
+      attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null, artifact: null,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
       job.steps = validateSteps(job.steps, {}, job.repo);
       job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
+      const platforms = playerPlatforms(job.steps);
+      if (platforms.length > 1) throw new Error(`one player build per job (steps need ${platforms.join(' and ')})`);
+      if (platforms.length) {
+        job.artifact = artifactInfo(spec.artifact);
+        if (!job.artifact) throw new Error('a Unity player job needs its build as an artifact (gpu-run --artifact=<zip>)');
+        if (job.artifact.platform !== platforms[0]) throw new Error(`the artifact is a ${job.artifact.platform} build, the steps run ${platforms[0]}`);
+      }
     }
     this.jobs.set(id, job);
     this.save();
@@ -460,6 +540,8 @@ export class JobQueue {
     if (job.status !== 'pending') return false;
     if (job.machine && job.machine.toLowerCase() !== String(runner.machine).toLowerCase()) return false;
     if (job.steps?.some(step => step.kind === 'blender') && !runner.blender) return false; // runners say if they have Blender
+    // Unity player jobs go to runners that say they run players of that platform (older runners never do).
+    if (job.artifact && runner.unityPlayer !== job.artifact.platform) return false;
     if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
     // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
     if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
