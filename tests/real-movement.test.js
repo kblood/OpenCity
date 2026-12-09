@@ -158,6 +158,16 @@ test('R7-7a: the legacy signal cycle is untouched; real plans favour the arteria
     for (let t = 0; t < 120; t += 0.1) seen.add(signalPhase(t, 0, plan).green);
     assert.ok(seen.has('x') && seen.has('z:-1') && seen.has(null));
   }
+  // every plan has its pedestrian interval (WALK), all-red, once a cycle
+  for (const plan of [undefined, major, minor, even]) {
+    const walks = [];
+    for (let t = 0; t < 140; t += 0.05) {
+      const phase = signalPhase(t, 0, plan);
+      if (phase.pedestrian) assert.equal(phase.green, null, 'WALK only while every vehicle group is red');
+      if (phase.pedestrian && !signalPhase(t - 0.05, 0, plan).pedestrian) walks.push(t);
+    }
+    assert.ok(walks.length >= 2, `pedestrians get a WALK every cycle (${plan ? 'real' : 'legacy'} plan): ${walks}`);
+  }
   // green wave: junctions along the arterial are staggered by the drive time between them
   const at = x => ({ x, z: 0 });
   assert.notEqual(signalOffset(at(0), major), signalOffset(at(160), major));
