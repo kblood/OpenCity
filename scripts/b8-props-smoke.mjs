@@ -180,7 +180,9 @@ async function pickProp(kind, skip) {
 // parked car, each with the side it is clear on. The real streets park most of their kerbs, so the run at the nearest lamp ended in
 // the parked row (peak 36 km/h on every tier and attempt, the lamp untouched), and the legacy lamps took four retries a tier. A slot
 // counts as parked when the parking manager plans an occupant for it (its cars stream in only near the player, so the live cars alone
-// miss the row at a prop the player has not reached yet), and every live parked car counts where it stands.
+// miss the row at a prop the player has not reached yet), and every live parked car counts where it stands. The run must also miss
+// the static city (trees, bollards, poles) and the other props (props.runUp): a legacy fence stands in a row of three, 2.55 m apart
+// along the very line the run takes, so from the row's side the car met a neighbour and the target fence took four retries a tier.
 const RUN = 26, LATERAL = 6.2;
 async function clearStagings(kind, skip) {
   const plaza = await T('plaza');
@@ -201,7 +203,11 @@ async function clearStagings(kind, skip) {
     if (!prop) break;
     const slots = await T('parkingSlots', prop.x, prop.z, RUN + 8);
     parked = [...live, ...slots.filter(slot => slot.occupant || slot.car).map(slot => slot.position)];
-    for (const side of [1, -1]) if (clear(prop, side)) found.push({ prop, side });
+    for (const side of [1, -1]) {
+      if (!clear(prop, side)) continue;
+      const { blocked } = await P('runUp', prop.id, { run: RUN, lateral: LATERAL, side });
+      if (!blocked.length) found.push({ prop, side });
+    }
   }
   return found;
 }

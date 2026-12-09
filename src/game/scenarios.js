@@ -504,6 +504,28 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           wake();
           return { car, start, yaw, target: [prop.x, prop.z] };
         },
+        // What stands in the way of the run `stage` would set up: static city (trees, bollards, poles, walls) that rays along the car's
+        // middle and both sides meet short of the prop, and the other props within the car's reach of that line. Empty: a clean run.
+        runUp(id, { run = 24, lateral = 6.2, side = 1, halfWidth = 1.1 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          if (!prop) throw new Error('Unknown prop');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const sx = prop.x + nx * lateral + nz * run * side, sz = prop.z + nz * lateral - nx * run * side;
+          const dx = prop.x - sx, dz = prop.z - sz, length = Math.hypot(dx, dz);
+          const ux = dx / length, uz = dz / length, end = length - 2; // stops short of the prop's own body (a fence is 2.4 m long)
+          const blocked = [];
+          for (const offset of [-halfWidth, 0, halfWidth]) {
+            const ox = sx - uz * offset, oz = sz + ux * offset;
+            const hit = physics.raycast([ox, 0.7, oz], [ox + ux * end, 0.7, oz + uz * end], { mask: COLLISION.city });
+            if (hit) blocked.push({ kind: 'static', point: hit.point.map(value => Math.round(value * 100) / 100) });
+          }
+          for (const other of props.layout.props) {
+            if (other.id === id) continue;
+            const t = Math.max(0, Math.min(end, (other.x - sx) * ux + (other.z - sz) * uz));
+            if (Math.hypot(other.x - sx - ux * t, other.z - sz - uz * t) < halfWidth + 0.6) blocked.push({ kind: other.kind, id: other.id });
+          }
+          return { start: [sx, sz], blocked };
+        },
         // Stands the player `distance` metres from the prop on the road side, facing it.
         stand(id, { distance = 7, side = 0 } = {}) {
           const prop = props.layout.props.find(item => item.id === id);
