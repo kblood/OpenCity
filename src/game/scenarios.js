@@ -37,6 +37,13 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
   // northbound lane from its south end, 1.1 km of straight road for a 60+ km/h run.
   const highwayStart = () => arterial ? [arterial[0], 0.05, -540] : [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
 
+  // A test car set rolling on the driving leg meets only what the test puts there: the leg's lanes close to traffic for `ahead` metres
+  // (+z) until the next scenario. R7-8b: on the real arterial's kerb lane a bus dwelling at its stop 20 m ahead stopped b11's rolling
+  // car before the player reached its door (HIGH).
+  function clearLeg(start, ahead = 45) {
+    return clearYard([start, [start[0], start[1], start[2] + ahead]], 4, { closeRoads: true });
+  }
+
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
   }
@@ -159,6 +166,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
       if (road === 'highway' && !city.highway && !arterial) throw new Error('This city has no highway');
+      if (road && road !== 'highway') clearLeg(drivingStart);
       const car = road === 'highway' ? spawn(highwayStart(), { modelId, yaw: 0 }) :
         road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
       approach(car, driver.id);
@@ -184,6 +192,7 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
       vehicleModel(modelId);
       if (!Number.isFinite(speed) || speed < 0 || speed > 12) throw new RangeError('Expected a speed from 0 to 12 m/s');
       if (!Number.isFinite(behind) || behind < 0 || behind > 30) throw new RangeError('Expected 0 to 30 metres behind');
+      clearLeg(drivingStart);
       const car = spawn(drivingStart, { modelId, yaw: 0 });
       const { entry, exit } = hooks.vehicles.entry(car, seat);
       const out = Math.sign(exit[0] - entry[0]) || -1;
