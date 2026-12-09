@@ -4,7 +4,7 @@ Lane goal: reach the renders/s target on HIGH, MEDIUM and LOW, measured on one m
 target is at most 15 % below the baseline. The lane works by cutting the per-frame CPU cost of live car and character scene
 graphs (matrices, skeletons, scene walk), with no visible change.
 
-**Result: the target is not met.**
+**Result: the −15 % vs baseline target is not met.** The lane is +3–18 % vs master and −23–43 % vs 63b5ca2:
 - Against master d12a68d3, the lane gains +15 % on HIGH, +3 % on MEDIUM and +18 % on LOW.
 - Against 63b5ca2, it is still −23 % on HIGH, −42 % on MEDIUM and −43 % on LOW.
 - Most of what is left of the gap is outside the rig CPU cost; see "Where the rest of the gap is".
@@ -48,10 +48,10 @@ in). They are on GameSystems main and locked here at 489ae34.
   `combat/pedestrians.js`). The player's own rig is not touched.
 - People rigs (`combat/pedestrians.js`) and parked-car driver rigs (`city/life-view.js`) are `markRig` and `hideBones`.
 - `transit/visuals.js`:
-  - The 'Transit' root is `skipHidden`, so the hidden cabins and shells are not walked.
-  - Placeholder train cars and cabins draw one merged mesh per material. The merged geometry is cached per shape, and
-    the signs share one material per line.
-  - Buses are BUS-1's instanced fleet from master and are not changed.
+  - The 'Transit' root is `skipHidden`, so hidden vehicles and panes are not walked.
+  - During the lane, the placeholder train cars and cabins drew one merged mesh per material (transit draws 44 → 23 in
+    the profiles below). BUS-2 on master has since replaced them with the instanced metro fleet, so the final merge
+    takes master's fleets and drops that merge. Buses and trains are master's instanced fleets, unchanged.
 - `scripts/l1-perf-probe.mjs`:
   - `--graphcost` prints the cache counters.
   - New `--programs` mode lists the materials whose program is looked up again in a frame, with their users and the
@@ -165,13 +165,15 @@ MINIMAL with its own camera.
 
 ## Gates
 
-All gates ran on lane head `1600d9fd` (origin/master merged in, GameSystems lock `f4251dd`), through
+The gates below ran on lane head `1600d9fd` (origin/master merged in, GameSystems lock `f4251dd`). After the last
+master merge (`2ddf96b2`: R4-5, R4-1c, BUS-2; GameSystems lock `663d19a`, which contains `f4251dd`; conflicts in
+`main.js` and `transit/visuals.js`), the unit suite and `npm run gate` ran again (see the table). All ran through
 `gpu-run.mjs --lane=l1-perf2`, one job at a time, with timeouts unchanged. They ran on the farm's RTX 5090 runner unless
 noted.
 
 | Gate | Result |
 |---|---|
-| Unit suite (`node --test --test-concurrency=3`) | 612 / 612 pass |
+| Unit suite (`node --test --test-concurrency=3`) | 612 / 612 pass; 626 / 626 after the final merge |
 | `tools/sync.mjs --check` | 0 problems |
 | C8 shops | pass (5090). On DESKTOP-4CE4B1R it fails at its 16 s `ready()` wait; that limit was not raised. |
 | C16 wardrobe | pass on HIGH, MEDIUM, LOW, MINIMAL |
@@ -182,7 +184,7 @@ noted.
 | B10 business, real world | pass |
 | `l1-player-car-smoke`, legacy world | pass on all 4 tiers: 59–67 km/h, LOD 0, drawn 0 m from the car |
 | `l1-player-car-smoke --world=real` | pass on all 4 tiers: 66–67 km/h, LOD 0, drawn 0 m from the car |
-| `npm run gate` (gate-smoke, both worlds) | not run yet. The farm job (5090) was cancelled from outside the lane twice while queued (exit 130, never started). The resubmit on DESKTOP-4CE4B1R (`gpu-run --local`) is waiting in the shared local GPU lock queue. |
+| `npm run gate` (gate-smoke, both worlds) | 16 / 16 pass on `1ceaf17f` (farm job jmxfw0ick8c8f, DESKTOP-4CE4B1R; two earlier 5090 submissions were cancelled from outside the lane while queued and resubmitted once) and again 16 / 16 pass on the final merge `2ddf96b2` (job jmxfz5hjl7259, DESKTOP-4CE4B1R) |
 
 The player-car chase shots from the smoke (`shots/player-car-legacy-high.jpg`, `shots/player-car-legacy-minimal.jpg`) show the driven car under the camera at speed,
 and the HIGH shot shows people walking.
