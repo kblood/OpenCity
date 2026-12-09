@@ -27,7 +27,7 @@ try {
   page.on('pageerror', e => log.push(`+${Math.round((Date.now() - started) / 1000)}s PAGEERROR ${String(e.message).slice(0, 240)}`));
   page.on('requestfailed', r => failed.push(`${r.url().slice(-80)} ${r.failure()?.errorText}`));
   const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', debug: '1', world: o.world, quality: o.tier, seed: '1704', ...Object.fromEntries(new URLSearchParams(o.extra)) });
+  url.search = new URLSearchParams({ test: '1', debug: '1', world: o.world, quality: o.tier, seed: '1704', ...Object.fromEntries(new URLSearchParams(o.extra.replaceAll(',', '&'))) });
   await page.goto(url.href, { waitUntil: 'load' });
   try {
     await page.waitForFunction(() => window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled, { timeout: Number(o.timeout), polling: 100 });
