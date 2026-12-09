@@ -1,0 +1,92 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "skirtred",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('gl_FragColor = vec4(col, alpha);','gl_FragColor = vec4(col, alpha); if (vSkirt > 0.0) gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "backmag",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('bool fromBelow =','if (!gl_FrontFacing) { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); return; }\n  bool fromBelow =');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "nofartilt",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('float farTilt = 0.1','float farTilt = 0.0 * 0.1');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "nogrey",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('T = mix(T, vec3(transmit), vMurk * 0.85);','');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "reset",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;;if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "skirtred",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('gl_FragColor = vec4(col, alpha);','gl_FragColor = vec4(col, alpha); if (vSkirt > 0.0) gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "backmag",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('bool fromBelow =','if (!gl_FrontFacing) { gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0); return; }\n  bool fromBelow =');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "nofartilt",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('float farTilt = 0.1','float farTilt = 0.0 * 0.1');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "nogrey",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;s=s.replace('T = mix(T, vec3(transmit), vMurk * 0.85);','');if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      },
+      {
+       "name": "reset",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.isMesh&&o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const M=[...new Set(W.map(o=>o.material))];for(const m of M){if(!m.userData.fs0)m.userData.fs0=m.fragmentShader;}let n=0;for(const m of M){let s=m.userData.fs0;;if(s!==m.userData.fs0)n++;m.fragmentShader=s;m.needsUpdate=true;}return {mats:M.length,patched:n}})()"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
