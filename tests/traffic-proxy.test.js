@@ -34,7 +34,7 @@ function depth(A, B) {
 
 for (const backend of ['jolt', 'cannon']) {
   for (const [label, modelId, speed, hz, closing] of [
-    ['an oncoming car at 60 km/h', 'aster_sedan', 8, 10, 17],
+    ['an oncoming car at 60 km/h', 'mote_hatch', 8, 10, 17],
     ['a stopped car at 60 km/h', 'mote_hatch', 0, 10, 17],
     ['a slow truck rear-ended at 60 km/h', 'tolvan_box', 4, 7, 17],
   ]) {
@@ -49,8 +49,8 @@ for (const backend of ['jolt', 'cannon']) {
       const target = railCar('traffic-1', modelId, 0, 0, oncoming ? Math.PI : 0, speed);
       target.pose.z = 40;
       assert.ok(proxies.add(target));
-      // The player's car: a dynamic box of an Aster's chassis, driven straight at it.
-      const [pw, ph, pl] = vehicleModel('aster_sedan').definition.dynamics.chassisSizeM;
+      // The player's car: a dynamic box of an Mote's chassis, driven straight at it.
+      const [pw, ph, pl] = vehicleModel('mote_hatch').definition.dynamics.chassisSizeM;
       const car = adapter.addBody({ type: 'box', size: [pw, ph, pl] }, 1500, { position: [0, 0.7, 0] },
         { group: COLLISION.vehicle, mask: ALL & ~COLLISION.player, linearDamping: 0, friction: 0, velocity: [0, 0, closing] });
       // The oncoming car drives toward the player (-z); the others drive away (+z, with the player catching up).
@@ -81,7 +81,7 @@ test('the proxy follows its car, is removed with it and costs nothing when the c
   const { adapter } = physics;
   const before = adapter.bodyCount;
   const proxies = createTrafficProxies({ physics: adapter });
-  const car = railCar('traffic-2', 'aster_sedan', 5, 20, 0, 6);
+  const car = railCar('traffic-2', 'mote_hatch', 5, 20, 0, 6);
   proxies.add(car);
   proxies.add(car);
   assert.equal(proxies.count, 1);
@@ -91,7 +91,7 @@ test('the proxy follows its car, is removed with it and costs nothing when the c
     adapter.stepFixed(FIXED_STEP);
   }
   const body = adapter.pose(proxies.body('traffic-2'));
-  assert.ok(Math.abs(body.position[2] - (car.pose.z + vehicleModel('aster_sedan').definition.dynamics.chassisOffsetM[2])) < 0.5,
+  assert.ok(Math.abs(body.position[2] - (car.pose.z + vehicleModel('mote_hatch').definition.dynamics.chassisOffsetM[2])) < 0.5,
     'the proxy trails its car by well under a metre');
   proxies.remove('traffic-2');
   assert.equal(proxies.count, 0);

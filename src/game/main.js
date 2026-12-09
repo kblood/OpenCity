@@ -2,10 +2,10 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
-import { DEFAULT_SEED } from './city/generate.js';
-import { generateLegacyWorld } from './city/legacy-world.js';
-import { generateRealCity } from './city/real-city.js';
+import { installMatrixCache } from '../vendor/extensions/lod/matrix-cache.js';
+import { cityFromSettings, citySettings } from './city/tile-builder.js';
 import { createCityView } from './city/view.js';
+import { createJobPool } from '../vendor/extensions/stream-jobs/index.js';
 import { applyFarFog, createCityFarField, createNearCull } from './city/far-field.js';
 import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
@@ -23,11 +23,12 @@ import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSocialLayer } from './social/index.js';
+import { createTalkPlaces } from './social/places.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { createQualityGovernor, initialTier, pixelRatioFor } from './auto-quality.js';
-import { deferFacadePrograms, prepareRoot, warmActivation, warmCityTiles } from './activation.js';
+import { deferFacadePrograms, prepareRoot, standInFacades, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
@@ -73,7 +74,7 @@ physicsSetting.addEventListener('change', () => {
   url.searchParams.delete('physics');
   location.assign(url);
 });
-const seed = Number(params.get('seed') ?? DEFAULT_SEED);
+const seed = Number(params.get('seed') ?? NaN);
 const events = new AbortController();
 const SKY = '#b7c9cd';
 
@@ -88,21 +89,31 @@ async function start() {
   const preferences = loadSettings();
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
-  const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, transit, missions, activities and
   // the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7a port them. R7-7b turned water, animals,
-  // police, the map and the sound zones back on.
-  const real = params.get('world') === 'real';
-  // R7-7b: the real world systems (water, stations, trees, alleys, zones) are on; ?realWorld=off is the R7-5 city, for A/B runs.
-  const realWorld = real && params.get('realWorld') !== 'off';
-  const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off', world: realWorld })
-    // R7-8: the legacy world (B9 sites, B10 shop lots, plaza storefronts) is built in one place, with its anchors, for the game and the tests.
-    : generateLegacyWorld({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap, buildings: params.get('buildings') !== 'off' });
+  // police, the map and the sound zones back on; ?realWorld=off is the R7-5 city, for A/B runs.
+  // R4-5: the switches are plain data (city/tile-builder.js) so the tile workers generate this same city from them.
+  const worldSettings = citySettings(params, { seed });
+  const { real, realWorld } = worldSettings;
+  const city = cityFromSettings(worldSettings);
+  // R4-5: the city's tiles are built by a worker (city/tile-worker.js) while the rest boots; ?tileWorker=off builds them here,
+  // all at once, as before. One worker: it generates its own copy of the city first, then builds the tiles nearest the spawn.
+  const tileBuilds = params.get('tileWorker') !== 'off' && typeof Worker === 'function' && worldSettings.expanded ? createJobPool({
+    size: Math.max(1, Math.min(4, Number(params.get('tileWorkers')) || 1)),
+    spawn: () => new Worker(new URL('./city/tile-worker.js', import.meta.url), { type: 'module' }),
+    init: { ...worldSettings, seed: city.seed, separateRoofs: params.get('test') === '1' && params.get('cityRoofBatch') === 'off',
+      facades: params.get('facades') !== 'off' },
+    onError: error => console.warn('city: tile worker failed', error),
+  }) : null;
   // R7-6: the real city places its own sites and shops (real-city.js, from the slot requests in real-slots.js), so buildings are on there too.
   const buildingsOn = params.get('buildings') !== 'off';
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
+  // L1-perf2: the scene graph composes and multiplies only what moved, and a marked rig whose pose stands still keeps its
+  // bones and bone texture (lod matrix cache); ?matrixCache=off for A/B runs.
+  const matrixStats = params.get('debug') === '1' ? { visited: 0, composed: 0, multiplied: 0, held: 0 } : null;
+  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton, stats: matrixStats });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
@@ -153,8 +164,22 @@ async function start() {
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
   // R7-7b-2: the real city's street trees are tree models (game/city/street-trees.js); ?trees=blocks keeps the old box crowns.
-  city.assetTrees = real && realWorld && params.get('trees') !== 'blocks';
-  const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  city.assetTrees = worldSettings.assetTrees;
+  // R4-5: a tile built after boot is uploaded between frames (activation.js prepareRoot) before it is drawn; until the facade
+  // program has linked it draws a plain stand-in, as the boot tiles do (deferFacadePrograms), so no frame links it.
+  let tileWake = null, tilesMayPrepare, facadesDone = false;
+  const tilePrepareGate = new Promise(resolve => { tilesMayPrepare = resolve; });
+  const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel], tileBuilds,
+    start: [city.spawns.player.position[0], city.spawns.player.position[2]],
+    // Every tile is built once (tiles are never rebuilt): then the worker and its copy of the city go.
+    onTileReady: () => { tileWake?.(); if (cityView.builds?.built === cityView.builds?.tiles) tileBuilds.terminate(); },
+    prepareTile: async group => {
+      await tilePrepareGate;
+      if (!facadesDone) standInFacades(group, facadesLinked);
+      await prepareRoot(renderer, scene, camera, group, events.signal);
+    } });
+  // The tiles the first frame draws (the start tier's stream reach around the spawn), awaited before the boot warm-up.
+  const nearTiles = cityView.prepareNear(city.spawns.player.position[0], city.spawns.player.position[2], QUALITY[QUALITY_NAMES[startLevel]].distance + 18);
   const streetTrees = city.assetTrees
     ? await createStreetTrees({ scene, city, renderer, tier: QUALITY_NAMES[startLevel], url: new URL('tree-assets/', document.baseURI).href, signal: events.signal })
     : null;
@@ -224,6 +249,7 @@ async function start() {
   // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
   // `dirty` and everything wake() reads exist: a small atlas (MINIMAL) can land during the physics preload above.
   cityView.facadesReady.then(stats => { if (stats) { dirty = true; wake(); } });
+  tileWake = () => { dirty = true; wake(); };
   let messageTimer = 0;
   let lastFrame, lastRender, fpsSince;
   let accumulator = 0;
@@ -810,6 +836,7 @@ async function start() {
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, renderer, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
+      quality: QUALITY_NAMES[level],
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
@@ -850,7 +877,11 @@ async function start() {
     // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
     if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
       subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
-      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href,
+      // V1: talking to one person (Digit7; docs/V1_TALK_NOTES.md). Effects go through existing systems only.
+      timeWeather, riding: () => Boolean(transit?.riding), keyLabel: code => keyLabel(preferences.bindings[code] ?? code),
+      talkHooks: createTalkPlaces({ city, navigation, wallet, message: vehicleMessage,
+        businesses: () => businesses, transit: () => transit, economy: () => economy }) });
     social?.setRain(() => timeWeather.rain);
     social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
@@ -958,6 +989,8 @@ async function start() {
       },
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
+    // R4-5: the worker built these while the rest booted; the stream draws them from the first frame on.
+    await bootStage('near tiles', () => nearTiles);
     await bootStage('host', () => host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier }));
     await timeWeather.attachHost(host);
     // The facade program links in the background (plain stand-ins draw meanwhile): it was the first frame's longest wait.
@@ -968,12 +1001,16 @@ async function start() {
     let startFacadeLink;
     const facadeStart = facadeLink === 'late' ? new Promise(resolve => { startFacadeLink = resolve; }) : undefined;
     if (facadeLink !== 'off') facadesLinked = deferFacadePrograms(renderer, scene, camera, facadeStart);
+    facadesLinked.then(() => { facadesDone = true; });
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
     await bootStage('water prewarm', () => water?.prewarm());
     if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
+    // R4-5: a mounted tile outside the first frame's reach was not in the scene for the facade swap above; it takes the stand-in too.
+    if (cityView.builds && !facadesDone) for (const root of cityView.warmRoots) if (!root.parent) standInFacades(root, facadesLinked);
     await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
       [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
+    tilesMayPrepare();
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -1109,10 +1146,10 @@ async function start() {
       };
     }
     if (params.get('debug') === '1') {
-      const streaming = () => ({ view: cityView.streaming, physics: physics.streaming });
+      const streaming = () => ({ view: cityView.streaming, physics: physics.streaming, build: cityView.builds });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
-        scene, camera, THREE, weather: timeWeather,
+        scene, camera, THREE, weather: timeWeather, matrixStats,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
           // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
           get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },

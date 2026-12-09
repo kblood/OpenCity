@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { generateCity } from '../src/game/city/generate.js';
 import { lane } from './t6a-a-runner.mjs';
 
-const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+const models = ['vireo_coupe', 'mote_hatch', 'halden_suv'];
 const tiers = { high: 4, medium: 3, low: 2, minimal: 1 };
 
 await lane('damage', async ({ open, test, enter, wait, shot, check }) => {

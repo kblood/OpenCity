@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -95,7 +96,7 @@ try {
   await mkdir(out, { recursive: true });
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-  server = await preview({ preview: { host: '127.0.0.1', port: 5525, strictPort: true } });
+  server = await preview({ preview: { host: '127.0.0.1', port: slotPort(5525), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'], defaultViewport: { width: 1280, height: 800 } });
   const session = await browser.target().createCDPSession();
@@ -162,7 +163,7 @@ try {
     await open('&ambient=off');
     await capture('drive', async () => {
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [0, -26] }],
+        cars: [{ modelId: 'mote_hatch', at: [0, -26] }],
       });
       await enter(car);
       await delay(350);
@@ -182,7 +183,7 @@ try {
     await capture('parked-crash', async () => {
       const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
         { modelId: 'vireo_coupe', at: [0, 4], yaw: Math.PI / 2 },
-        { modelId: 'aster_sedan', at: [0, -24] },
+        { modelId: 'mote_hatch', at: [0, -24] },
       ] });
       await enter(car);
       await ram(car, target);
@@ -202,7 +203,7 @@ try {
       }, plaza);
       assert.notEqual(line, null);
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [line, -26] }],
+        cars: [{ modelId: 'mote_hatch', at: [line, -26] }],
       });
       await enter(car);
       await ram(car, 'concrete');

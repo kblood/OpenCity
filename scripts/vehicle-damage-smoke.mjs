@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import assert from 'node:assert/strict';
@@ -27,7 +28,7 @@ async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to a Chrome or Edge executable');
   const outDir = process.env.OPENCITY_DAMAGE_BUILD ?? 'dist';
   assert.ok(existsSync(resolve(root, outDir, 'index.html')), 'Run npm run build first');
-  server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_DAMAGE_PORT ?? 5441), strictPort: true } });
+  server = await preview({ root, build: { outDir }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_DAMAGE_PORT ?? slotPort(5441)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: chromeArgs(),
@@ -194,9 +195,9 @@ async function smoke() {
 
   // Split bumpers, per-pane glass and per-lamp breakage on every model: the left flank takes one
   // head and one tail lamp, a frontal hit takes the front bumper and windshield, a rear hit the rest.
-  const rearGlass = { aster_sedan: 'Glass_Rear', vireo_coupe: 'Glass_Rear', mote_hatch: 'Glass_Hatch', halden_suv: 'Glass_Tailgate' };
+  const rearGlass = { vireo_coupe: 'Glass_Rear', mote_hatch: 'Glass_Hatch', halden_suv: 'Glass_Tailgate' };
   report.split = {};
-  for (const modelId of ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv']) {
+  for (const modelId of ['vireo_coupe', 'mote_hatch', 'halden_suv']) {
     const record = report.split[modelId] = {};
     // Damage subtracts health (a wreck ignores further hits), so each hit gets a fresh car.
     const fresh = async rear => {

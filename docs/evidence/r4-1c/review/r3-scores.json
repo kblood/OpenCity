@@ -1,0 +1,722 @@
+[
+ {
+  "pair": 1,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "notes": "A: far shore under the bridge is a thin flat strip of evenly lit boxes (checkerboard windows); sky and water have a strong purple cast but the water is clean. B: same flat lit strip under a brown sky; dotted dashed lines run diagonally across the water left and right of the pillar (centre-left of frame)."
+ },
+ {
+  "pair": 2,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: city runs out to trees, a downtown cluster and low hills with a gentle haze; mid-ground blocks are pale boxes but well spaced. B: same layout under a heavier blue-white wash that flattens contrast past the mid-ground, reading more like fog than distance."
+ },
+ {
+  "pair": 3,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: good continuation to hills and a far downtown cluster with mild haze; mid-ground blocks are plain pale boxes. B: nearly identical with a slightly bluer haze at the horizon; no artefacts seen."
+ },
+ {
+  "pair": 4,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 2,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: skyline sits on a bright white fog band at the waterline (upper third, full width), so the towers look cut off at the base; a faint lighter stripe crosses the water near the centre. B: skyline further back on a clean horizon line with a smooth water gradient; towers are simple boxes but varied in height."
+ },
+ {
+  "pair": 5,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: crisp, varied tower skyline across the bay with clean shorelines and a teal-to-blue water gradient. B: same scene with stronger haze; towers wash out to grey-white and the far water turns grey-blue, plausible but less distinct. Both: bright cyan sliver on the sand edge at left mid-frame."
+ },
+ {
+  "pair": 6,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: night city spreads to hazy hills at right under a warm urban-glow horizon; lights sparse and windows dim, street lights trace a few roads. B: same layout with a purple sky band and purple hills, less natural; lights equally sparse."
+ },
+ {
+  "pair": 7,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: lit tower skyline across dark water under a brown glow; rows of white dashes streak across the bay water (right half, below the skyline). B: same skyline with a purple sky, slightly more varied window lighting and clean dark water."
+ },
+ {
+  "pair": 8,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "notes": "A: far shore is a thin flat band of evenly lit boxes under the bridge; brown sky; dotted diagonal line across the water left of the pillar. B: same flat lit band with a purple sky and purple-tinted water, but the water is clean."
+ },
+ {
+  "pair": 9,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: far shore is a low strip of uniform grey boxes under the bridge; faint pale horizontal bands in the far water. B: same strip of boxes with a single pale band just below the skyline; otherwise similar."
+ },
+ {
+  "pair": 10,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: flat strip of grey boxes across the bay; water gradient mostly smooth with faint banding. B: same strip; a distinct white stripe runs across the far water just under the skyline (full width, upper third of the half)."
+ },
+ {
+  "pair": 11,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "notes": "A: thin lit strip of boxes under the bridge, brown sky; a dotted dashed line crosses the water diagonally left of the pillar. B: same lit strip with purple sky and water; water is clean."
+ },
+ {
+  "pair": 12,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: tall lit towers across the bay under a warm brown horizon; a dotted line runs diagonally across the water from lower left to centre. B: purple sky; a bright continuous horizontal seam line crosses the whole bay just below the horizon (upper third of the half), very visible."
+ },
+ {
+  "pair": 13,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: view is mostly blocked by the street canyon; the road vanishes into soft haze with trees, nothing wrong. B: identical; distance barely visible, no artefacts."
+ },
+ {
+  "pair": 14,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 2,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: varied tower skyline set back on a clean horizon, water fades smoothly to the far shore. B: skyline closer and larger but sits on a pale white fog band at the waterline (full width), and a lighter stripe crosses the water below it."
+ },
+ {
+  "pair": 15,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: night city spreads to the horizon under a warm glow; near tower has varied lit windows, far city lights sparse. B: same with a purple horizon band; lighting equally sparse."
+ },
+ {
+  "pair": 16,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: low strip of grey boxes across the bay, water with a soft pale band at the horizon. B: same strip with a brighter whitish glare band across the far water, smooth rather than a hard seam."
+ },
+ {
+  "pair": 17,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 2,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: larger skyline sitting on a white fog band at the waterline (full width), towers look cut off at the base. B: skyline set further back on a clean horizon line; smooth water gradient."
+ },
+ {
+  "pair": 18,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 2,
+   "SEAMS": 3
+  },
+  "notes": "A: thin lit strip of boxes under the bridge with strong purple sky and water. B: same strip under a brown sky; water mostly clean with faint streaks."
+ },
+ {
+  "pair": 19,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: lit towers and far-shore cluster across the bay under a purple sky; window lighting reasonably varied; water clean. B: same skyline under a brown glow; rows of white dashes streak across the dark water on the right half below the skyline."
+ },
+ {
+  "pair": 20,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: night city spreads to the horizon with sparse street lights and dim windows; purple horizon band. B: same view with a warmer pinkish urban-glow horizon and hazy hills at right; lighting equally sparse."
+ },
+ {
+  "pair": 21,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: lit skyline across the bay under a brown glow; left far-shore cluster fades to near-nothing; faint dashes in the water. B: purple sky, fuller far-shore cluster at left, but a scatter of red dots floats over the left cluster (upper-left of the half)."
+ },
+ {
+  "pair": 22,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: distance blocked by the street canyon; only a small slot under the skybridge shows hazed buildings, fine. B: identical view with marginally more haze in the slot; no artefacts."
+ },
+ {
+  "pair": 23,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: view down the avenue ends in a hazed tower, distance mostly blocked. B: identical; no differences or artefacts seen."
+ },
+ {
+  "pair": 24,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: varied tower skyline across the bay with a hazed far cluster at left and soft horizon. B: very similar, left cluster slightly crisper and water a more even blue; both clean."
+ },
+ {
+  "pair": 25,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: crisp varied skyline at LOW, smooth teal water to a clean shore. B: same with deeper blue water and the far shore set slightly back; bright cyan sliver on the sand edge at left mid-frame on both."
+ },
+ {
+  "pair": 26,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: far shore under the bridge is a flat strip of grey boxes; pale bands stripe the far water. B: same strip; water smoother with one pale band just below the skyline."
+ },
+ {
+  "pair": 27,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: city runs to green suburbs, hazy hills and sea at left with good aerial perspective; mid-ground blocks are plain pale boxes. B: similar with slightly more contrast in the far suburbs; sea strip at left is fine."
+ },
+ {
+  "pair": 28,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: clear view to downtown cluster, suburbs and sea with gentle haze. B: same scene washed out by a heavy blue-white haze from mid-distance on; reads foggier and flatter."
+ },
+ {
+  "pair": 29,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: varied skyline across the bay, denser far-shore cluster at left, clean water. B: same skyline from a slightly different spread, clean horizon; no artefacts on either."
+ },
+ {
+  "pair": 30,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: suburban street; distance mostly blocked, towers at right and hazed street end under a skybridge. B: identical, marginally hazier at the street end."
+ },
+ {
+  "pair": 31,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 2,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: skyline set back on a clean horizon, smooth water gradient. B: larger skyline sitting on a white fog band at the waterline, plus a bright pale stripe across the water just below it (upper third of the half)."
+ },
+ {
+  "pair": 32,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: lit skyline under a brown glow; rows of white dashes streak across the bay water on the right half. B: purple sky, clean water, fuller far-shore cluster, but a scatter of floating red dots over the far-left cluster."
+ },
+ {
+  "pair": 33,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: lit towers across the bay with a purple sky and purple-tinted water; faint banding near the horizon. B: brown sky, sparser and dimmer windows; water mostly clean."
+ },
+ {
+  "pair": 34,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: night city to the horizon with a warm glow and hazy hills; street lights trace a few roads, windows dim. B: same with a purple horizon band; lighting equally sparse."
+ },
+ {
+  "pair": 35,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: lit towers across the bay under a brown glow; faint dotted diagonal line across the water at centre-left. B: purple sky; a bright continuous horizontal seam line crosses the whole bay just below the horizon."
+ },
+ {
+  "pair": 36,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: purple sky; a bright horizontal seam line crosses the whole bay just below the horizon (upper third of the half). B: brown glow; a faint dotted diagonal line crosses the water from lower left toward the centre."
+ }
+]

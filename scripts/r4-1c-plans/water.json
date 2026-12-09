@@ -1,0 +1,110 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "params": "farField=off",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966
+     },
+     "eval": "(()=>{const c=__opencity.camera;const d=new __opencity.THREE.Vector3();c.getWorldDirection(d);const h=Math.hypot(d.x,d.z);const w=__opencity.water.world;const out=[];for(let s=10;s<=220;s+=6){const x=c.position.x+d.x/h*s,z=c.position.z+d.z/h*s;const b=w.bodyAt(x,z);out.push([s,Math.round(x),Math.round(z),b&&b.id,b?+w.getDepth(x,z).toFixed(2):null,b?+w.modulation(x,z,b.id).toFixed(2):null,+(w.murk?w.murk(x,z):0).toFixed(2)]);}return {pitchDeg:+(Math.asin(d.y)*57.3).toFixed(2),cam:c.position.toArray().map(v=>+v.toFixed(2)),rows:out};})()",
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "ramp",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uFilter.value.y=44;U.uFilter.value.z=138;return true})()"
+      },
+      {
+       "name": "rampnodetail",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.x=0;return true})()"
+      },
+      {
+       "name": "nodetailfine",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uFilter.value.y=56;U.uFilter.value.z=150;return true})()"
+      },
+      {
+       "name": "nofoam",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.x=3;U.uTier.value.y=0;return true})()"
+      },
+      {
+       "name": "norefr",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.y=1;U.uTier.value.w=0;return true})()"
+      },
+      {
+       "name": "nobed",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.w=1;__opencity.scene.traverse(o=>{if(o.name&&o.name.startsWith(\"Water bed\"))o.visible=false});return true})()"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "params": "farField=off",
+   "shots": [
+    {
+     "name": "roof",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2,
+      "walk": 250
+     },
+     "eval": "(()=>{const c=__opencity.camera;const d=new __opencity.THREE.Vector3();c.getWorldDirection(d);const h=Math.hypot(d.x,d.z);const w=__opencity.water.world;const out=[];for(let s=10;s<=220;s+=6){const x=c.position.x+d.x/h*s,z=c.position.z+d.z/h*s;const b=w.bodyAt(x,z);out.push([s,Math.round(x),Math.round(z),b&&b.id,b?+w.getDepth(x,z).toFixed(2):null,b?+w.modulation(x,z,b.id).toFixed(2):null,+(w.murk?w.murk(x,z):0).toFixed(2)]);}return {pitchDeg:+(Math.asin(d.y)*57.3).toFixed(2),cam:c.position.toArray().map(v=>+v.toFixed(2)),rows:out};})()",
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "norefr",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.w=0;return true})()"
+      },
+      {
+       "name": "nofoam",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.w=1;U.uTier.value.y=0;return true})()"
+      },
+      {
+       "name": "nobed",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;U.uTier.value.y=1;__opencity.scene.traverse(o=>{if(o.name&&o.name.startsWith(\"Water bed\"))o.visible=false});return true})()"
+      },
+      {
+       "name": "nowater",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith(\"Water(\"))W.push(o.material)});const U=W[0].uniforms;__opencity.scene.traverse(o=>{if(o.name&&o.name.startsWith(\"Water bed\"))o.visible=true});W.forEach(m=>m.visible=false);return true})()"
+      }
+     ]
+    },
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       240,
+       0.16,
+       0
+      ],
+      "yaw": 1.5707963267948966
+     },
+     "eval": "(()=>{const c=__opencity.camera;const d=new __opencity.THREE.Vector3();c.getWorldDirection(d);const h=Math.hypot(d.x,d.z);const w=__opencity.water.world;const out=[];for(let s=10;s<=220;s+=6){const x=c.position.x+d.x/h*s,z=c.position.z+d.z/h*s;const b=w.bodyAt(x,z);out.push([s,Math.round(x),Math.round(z),b&&b.id,b?+w.getDepth(x,z).toFixed(2):null,b?+w.modulation(x,z,b.id).toFixed(2):null,+(w.murk?w.murk(x,z):0).toFixed(2)]);}return {pitchDeg:+(Math.asin(d.y)*57.3).toFixed(2),cam:c.position.toArray().map(v=>+v.toFixed(2)),rows:out};})()",
+     "variants": [
+      {
+       "name": "base"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

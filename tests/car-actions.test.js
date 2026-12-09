@@ -8,7 +8,7 @@ import { anchorSeat, createCarActor, createPuppetPool, ROLE_CLIPS, roleOf, vehic
 import { createCarEntry, toWorld } from '../src/game/vehicles/car-entry.js';
 import { createCarjack } from '../src/systems/traffic/carjack.js';
 
-const MODELS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const MODELS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
 const sidecar = JSON.parse(readFileSync(new URL('../public/avatar-assets/base_body.joints.json', import.meta.url), 'utf8'));
 const heads = headsFromSidecar(sidecar);
 const seats = id => JSON.parse(readFileSync(new URL(`../src/vendor/vehicles/${id}.seats.json`, import.meta.url), 'utf8')).seats;
@@ -96,9 +96,9 @@ function fakePlayer(position = [0, 0, 0], facing = 0) {
 }
 
 test('player controller: walk up, enter with the door following the clip, seated loop, exit hand-off', () => {
-  const car = { position: [20, 0, 10], quaternion: yawQuaternion(Math.PI / 2), modelId: 'aster_sedan' };
+  const car = { position: [20, 0, 10], quaternion: yawQuaternion(Math.PI / 2), modelId: 'mote_hatch' };
   const doors = new Map();
-  const seat = anchorSeat('aster_sedan', 'driver');
+  const seat = anchorSeat('mote_hatch', 'driver');
   const approach = toWorld(car, seat.point('approach'));
   const player = fakePlayer([approach[0] - 1.2, 0, approach[2] + 0.8], 0);
   const markers = [];
@@ -107,7 +107,7 @@ test('player controller: walk up, enter with the door following the clip, seated
     player, carState: () => car, setDoor: (id, door, f) => doors.set(door, f), doorFraction: (id, door) => doors.get(door) ?? 0,
     onEvent: e => markers.push(e.name),
   });
-  assert.ok(entry.enter({ id: 'car', modelId: 'aster_sedan', entrySeat: 'driver', onSeated: () => seated++ }));
+  assert.ok(entry.enter({ id: 'car', modelId: 'mote_hatch', entrySeat: 'driver', onSeated: () => seated++ }));
   assert.equal(entry.phase, 'walk');
   let maxDoor = 0;
   for (let i = 0; i < 60 * 8 && !entry.seated; i++) { player.frame(); maxDoor = Math.max(maxDoor, doors.get('door_fl') ?? 0); }
@@ -120,7 +120,7 @@ test('player controller: walk up, enter with the door following the clip, seated
   assert.equal(entry.transferring, false);
 
   let handed = null;
-  assert.ok(entry.exit({ id: 'car', modelId: 'aster_sedan', seatId: 'driver', onDone: (at, yaw) => { handed = { at, yaw }; } }));
+  assert.ok(entry.exit({ id: 'car', modelId: 'mote_hatch', seatId: 'driver', onDone: (at, yaw) => { handed = { at, yaw }; } }));
   assert.equal(entry.transferring, true);
   for (let i = 0; i < 60 * 6 && !handed; i++) player.frame();
   assert.ok(handed, 'exit handed back');
@@ -189,7 +189,7 @@ function fakePool() {
 }
 
 test('police extraction: an officer puppet walks up and drags the seated player out (driver and passenger)', () => {
-  for (const [modelId, seatId] of [['aster_sedan', 'driver'], ['halden_suv', 'front-passenger'], ['tolvan_box', 'driver'], ['mote_hatch', 'rear-right']]) {
+  for (const [modelId, seatId] of [['mote_hatch', 'driver'], ['halden_suv', 'front-passenger'], ['tolvan_box', 'driver'], ['mote_hatch', 'rear-right']]) {
     const car = { position: [5, 0, -3], quaternion: yawQuaternion(0.4), modelId };
     const doors = new Map();
     const pool = fakePool();
@@ -247,13 +247,13 @@ test('player carjack: the pull waits for ready(), the puppet occupant lands outs
 });
 
 test('bail: the player swings out of a moving car, slides with its momentum and stops at a wall', () => {
-  const car = { position: [0, 0, 0], quaternion: IDENTITY, modelId: 'aster_sedan' };
+  const car = { position: [0, 0, 0], quaternion: IDENTITY, modelId: 'mote_hatch' };
   const player = fakePlayer();
   const entry = createCarEntry({ player, carState: () => car, setDoor() {}, doorFraction: () => 0 });
-  assert.ok(entry.seat({ id: 'car', modelId: 'aster_sedan', seatId: 'driver' }));
+  assert.ok(entry.seat({ id: 'car', modelId: 'mote_hatch', seatId: 'driver' }));
   player.frame();
   let done = null, door = null;
-  assert.ok(entry.bail({ id: 'car', modelId: 'aster_sedan', seatId: 'driver', velocity: [0, 0, 9],
+  assert.ok(entry.bail({ id: 'car', modelId: 'mote_hatch', seatId: 'driver', velocity: [0, 0, 9],
     slide: (a, b) => (b[2] > 12 ? 0 : 1), onDone: (at, yaw) => { done = { at, yaw }; } }));
   for (let i = 0; i < 60 * 8 && !done; i++) {
     car.position[2] += 9 / 60; // the car rolls on
@@ -281,7 +281,7 @@ function fakePool2() {
 
 test('NPC carjack scene: the thief puppet pulls the driver puppet out, lands it, then sits; gameplay hears both markers', async () => {
   const { createNpcCarjack } = await import('../src/game/vehicles/car-scenes.js');
-  for (const modelId of ['aster_sedan', 'tolvan_box', 'halden_suv']) {
+  for (const modelId of ['mote_hatch', 'tolvan_box', 'halden_suv']) {
     const car = { position: [-4, 0, 7], quaternion: yawQuaternion(2.2) };
     const seat = anchorSeat(modelId, 'driver');
     const exit = toWorld(car, seat.point('exitPoint'));
@@ -342,8 +342,8 @@ test('NPC carjack behaviour: an animated pull ejects at the landing point and se
 
 test('rear occupants: fixtures override, ambient cars derive one only on four-door models with a front passenger', async () => {
   const { trafficRear } = await import('../src/game/vehicles/catalog.js');
-  assert.equal(trafficRear({ id: 'traffic-1', role: 'civilian', passenger: true, rear: 'rear-left', modelId: 'aster_sedan' }), 'rear-left');
-  assert.equal(trafficRear({ id: 'traffic-1', role: 'civilian', passenger: true, rear: null, modelId: 'aster_sedan' }), null);
+  assert.equal(trafficRear({ id: 'traffic-1', role: 'civilian', passenger: true, rear: 'rear-left', modelId: 'halden_suv' }), 'rear-left');
+  assert.equal(trafficRear({ id: 'traffic-1', role: 'civilian', passenger: true, rear: null, modelId: 'halden_suv' }), null);
   const counts = {};
   for (const modelId of MODELS) {
     let rear = 0;
@@ -356,7 +356,7 @@ test('rear occupants: fixtures override, ambient cars derive one only on four-do
     counts[modelId] = rear;
   }
   for (const id of ['vireo_coupe', 'mote_hatch', 'tolvan_box']) assert.equal(counts[id], 0, id);
-  for (const id of ['aster_sedan', 'halden_suv']) assert.ok(counts[id] > 100 && counts[id] < 220, `${id} ${counts[id]}`);
+  for (const id of ['halden_suv']) assert.ok(counts[id] > 100 && counts[id] < 220, `${id} ${counts[id]}`);
 });
 
 test('player carjack of a rear occupant: the pull lands the passenger and the attacker stays on foot', () => {

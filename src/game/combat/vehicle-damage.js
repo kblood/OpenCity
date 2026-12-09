@@ -1,6 +1,6 @@
 import { DEFAULT_MODEL, vehicleModel } from '../vehicles/catalog.js';
 
-// The Aster's tank is under the rear seat, ahead of the rear bumper.
+// The tank is under the rear seat, ahead of the rear bumper (laid out on the former 2.28 x 1.56 x 4.82 m reference car).
 export function hitsFuelTank([x, y, z], modelId = DEFAULT_MODEL) {
   const [width, height, length] = vehicleModel(modelId).definition.dimensionsM;
   x *= 2.28 / width;

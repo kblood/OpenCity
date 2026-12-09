@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ALARM_SECONDS, MOVED_LIMIT, PARKING_TIERS, createParking } from '../../src/game/parking/index.js';
 import { curbRun } from '../../src/vendor/extensions/parking/index.js';
 
-const pick = random => ({ modelId: random() < 0.5 ? 'aster_sedan' : 'mote_hatch', paint: '#396c6b' });
+const pick = random => ({ modelId: random() < 0.5 ? 'vireo_coupe' : 'mote_hatch', paint: '#396c6b' });
 
 // A fake vehicle layer: cars are records, nothing else.
 function fakeHost() {
@@ -261,7 +261,7 @@ test('slots past the parking radius report their planned car for impostors, near
   const live = new Set(manager.liveCars().map(car => car.slot));
   for (const ghost of far) {
     assert.ok(ghost.distance <= 205 && !live.has(ghost.slot));
-    assert.ok(['aster_sedan', 'mote_hatch'].includes(ghost.modelId));
+    assert.ok(['vireo_coupe', 'mote_hatch'].includes(ghost.modelId));
     assert.equal(ghost.position.length, 3);
   }
   assert.ok(far.every(ghost => ghost.distance > PARKING_TIERS.HIGH.radius - 1e-6), 'slots inside the radius hold live cars');

@@ -113,7 +113,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.press('k');
   await waitFor(seed => localStorage.getItem(`opencity:quicksave:${seed}`) !== null, city.seed);
   const saved = current(await state());
-  report.checks.push('Walked into door reach, entered the Aster, animated the door and started the engine');
+  report.checks.push('Walked into door reach, entered the Mote, animated the door and started the engine');
 
   for (const tier of ['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']) {
     const previous = await state();
@@ -141,7 +141,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
       await page.keyboard.up('ArrowUp');
     }
     assert.ok(Math.abs(current(after).speed) > 0.55,
-      `${tier} Aster drove under throttle (speed ${current(after).speed} m/s after ${after.steps - before.steps} steps)`);
+      `${tier} Mote drove under throttle (speed ${current(after).speed} m/s after ${after.steps - before.steps} steps)`);
     assert.ok(after.camera.fov > before.camera.fov, 'chase FOV widens under acceleration');
     driving.tiers[tier] = {
       ...times, calls: after.calls, triangles: after.triangles, bodies: after.bodies,
@@ -244,7 +244,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   }, footSave);
   report.checks.push('Quick-loaded an on-foot checkpoint after walking away');
 
-  // P2 has no traffic AI. Start a rolling, unoccupied Aster from a real checkpoint
+  // P2 has no traffic AI. Start a rolling, unoccupied Mote from a real checkpoint
   // to exercise the same collision and player event path that traffic will use.
   await page.evaluate(({ seed, id }) => {
     const key = `opencity:quicksave:${seed}`;
@@ -269,5 +269,5 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   driving.pedestrianHit = await page.evaluate(() => window.__pedestrianHit);
   assert.equal(driving.pedestrianHit.id, id);
   assert.ok(Math.hypot(...(await state()).player.velocity) > 0.1);
-  report.checks.push('A rolling unoccupied Aster pushed the on-foot player and emitted the knock-down hook');
+  report.checks.push('A rolling unoccupied Mote pushed the on-foot player and emitted the knock-down hook');
 }

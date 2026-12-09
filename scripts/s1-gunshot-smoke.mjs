@@ -9,6 +9,7 @@
 // under 0 dBFS. It also records the JS cost of fire() and the audio-thread render capacity during the firefight.
 //
 //   node scripts/gpu-run.mjs -- node scripts/s1-gunshot-smoke.mjs [--tiers=MEDIUM,MINIMAL] [--out=test-results/s1-smoke]
+import { slotPort } from './lib/slot-port.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -22,7 +23,7 @@ import { WORLD } from './lib/world.mjs';
 const arg = (name, fallback) => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
 const out = arg('out', 'test-results/s1-smoke');
 const tiers = arg('tiers', 'MEDIUM,MINIMAL').split(',');
-const port = Number(process.env.OPENCITY_S1_SMOKE_PORT ?? 5583);
+const port = Number(process.env.OPENCITY_S1_SMOKE_PORT ?? slotPort(5583));
 const release = await acquireBuildLock(process.cwd());
 const report = { errors: [], console: [], tiers: {} };
 let server, browser, page;
