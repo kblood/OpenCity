@@ -1,0 +1,258 @@
+{
+ "schema": "gamesystems.vehicle-anchors.v1",
+ "asset": "aster_sedan",
+ "derived": "derive_anchors.mjs: door mesh bounds of aster_sedan.glb, door hinges of aster_sedan.vehicle.json, aster_sedan.seats.json, TUNING",
+ "doorMounted": [
+  "handle",
+  "innerHandle"
+ ],
+ "seats": {
+  "driver": {
+   "door": "door_fl",
+   "side": -1,
+   "role": "driver",
+   "hinge": [
+    -0.895,
+    0.89,
+    0.974
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": 1.18,
+   "handle": [
+    -0.93,
+    0.974,
+    -0.021
+   ],
+   "innerHandle": [
+    -0.805,
+    0.859,
+    0.53
+   ],
+   "sill": [
+    -0.815,
+    0.479,
+    0.2
+   ],
+   "floor": [
+    -0.45,
+    0.42,
+    0.65
+   ],
+   "seat": [
+    -0.43,
+    0.73,
+    0.15
+   ],
+   "roofEdge": [
+    -0.845,
+    1.481,
+    0.27
+   ],
+   "approach": [
+    -1.295,
+    0,
+    -0.421
+   ],
+   "approachYaw": 1.5707963267948966,
+   "exitPoint": [
+    -1.155,
+    0,
+    0.22
+   ],
+   "wheel": {
+    "center": [
+     -0.43,
+     0.99,
+     0.58
+    ],
+    "radius": 0.185,
+    "tilt": 0.42
+   },
+   "pedals": [
+    -0.43,
+    0.5,
+    0.93
+   ]
+  },
+  "front-passenger": {
+   "door": "door_fr",
+   "side": 1,
+   "role": "passenger",
+   "hinge": [
+    0.895,
+    0.89,
+    0.974
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": -1.18,
+   "handle": [
+    0.93,
+    0.973,
+    -0.021
+   ],
+   "innerHandle": [
+    0.805,
+    0.858,
+    0.53
+   ],
+   "sill": [
+    0.815,
+    0.479,
+    0.2
+   ],
+   "floor": [
+    0.45,
+    0.42,
+    0.65
+   ],
+   "seat": [
+    0.43,
+    0.73,
+    0.15
+   ],
+   "roofEdge": [
+    0.845,
+    1.48,
+    0.27
+   ],
+   "approach": [
+    1.295,
+    0,
+    -0.421
+   ],
+   "approachYaw": -1.5707963267948966,
+   "exitPoint": [
+    1.155,
+    0,
+    0.22
+   ],
+   "pedals": [
+    0.43,
+    0.5,
+    0.93
+   ]
+  },
+  "rear-left": {
+   "door": "door_rl",
+   "side": -1,
+   "role": "rear",
+   "hinge": [
+    -0.895,
+    0.89,
+    -0.164
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": 1.18,
+   "handle": [
+    -0.93,
+    0.974,
+    -1.001
+   ],
+   "innerHandle": [
+    -0.805,
+    0.859,
+    -0.464
+   ],
+   "sill": [
+    -0.815,
+    0.479,
+    -0.71
+   ],
+   "floor": [
+    -0.45,
+    0.42,
+    -0.26
+   ],
+   "seat": [
+    -0.43,
+    0.73,
+    -0.76
+   ],
+   "roofEdge": [
+    -0.845,
+    1.481,
+    -0.64
+   ],
+   "approach": [
+    -1.295,
+    0,
+    -1.401
+   ],
+   "approachYaw": 1.5707963267948966,
+   "exitPoint": [
+    -1.155,
+    0,
+    -0.69
+   ]
+  },
+  "rear-right": {
+   "door": "door_rr",
+   "side": 1,
+   "role": "rear",
+   "hinge": [
+    0.895,
+    0.89,
+    -0.164
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": -1.18,
+   "handle": [
+    0.93,
+    0.973,
+    -1.001
+   ],
+   "innerHandle": [
+    0.805,
+    0.858,
+    -0.464
+   ],
+   "sill": [
+    0.815,
+    0.479,
+    -0.71
+   ],
+   "floor": [
+    0.45,
+    0.42,
+    -0.26
+   ],
+   "seat": [
+    0.43,
+    0.73,
+    -0.76
+   ],
+   "roofEdge": [
+    0.845,
+    1.48,
+    -0.64
+   ],
+   "approach": [
+    1.295,
+    0,
+    -1.401
+   ],
+   "approachYaw": -1.5707963267948966,
+   "exitPoint": [
+    1.155,
+    0,
+    -0.69
+   ]
+  }
+ }
+}
