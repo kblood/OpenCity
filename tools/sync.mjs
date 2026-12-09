@@ -45,9 +45,9 @@ const GAMESYSTEMS_REPO = 'https://github.com/kblood/GameSystems.git';
 const CHARACTER_CREATOR_REPO = 'https://github.com/kblood/CharacterCreator.git';
 const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'audio', 'ai', 'hitreact',
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
-  'vehicle-render', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
+  'vehicle-render', 'vehicle-materials', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
   'weapons', 'gunshot-audio', 'onboarding', 'parking', 'transit', 'fauna', 'fauna-view', 'buildings', 'garages', 'water', 'facades', 'lod',
-  'impostors', 'far-field'];
+  'impostors', 'far-field', 'stream-jobs'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
 // without crumple.js is the old radial dent (goal A3); anim-graph and humanoid without the joint limits are pre-A6b.
 const REQUIRED_FILES = {

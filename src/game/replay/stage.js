@@ -157,7 +157,7 @@ function createCar(vehicles, scene, slot, quality, wake, hero, figures) {
     tires: Object.fromEntries(WHEEL_NAMES.map(wheel => [wheel, {}])),
   };
   const hubs = WHEEL_NAMES.map(() => ({ position: new Float32Array(3) }));
-  const core = { parts: Object.fromEntries(PANELS.get(slot.modelId).map(part => [part, { fraction: 0 }])), controls: {} };
+  const core = { parts: Object.fromEntries((PANELS.get(slot.modelId) ?? []).map(part => [part, { fraction: 0 }])), controls: {} };
   const drivers = [null, null];
   return { root, pose, paint, model, state, core, hubs, drivers, modelId: slot.modelId, color: slot.paint, hero,
     setOccupied(mask) {
@@ -211,7 +211,7 @@ function applyCar(car, a, b, t, damage) {
     state.wheels[i] = (a.wheelMask & (1 << i)) ? hub : undefined;
     for (let j = 0; j < 3; j++) hub.position[j] = b.wheelMask & (1 << i) ? mix(a.hubs[index + j], b.hubs[index + j], t) : a.hubs[index + j];
   }
-  const keys = PANELS.get(a.modelId);
+  const keys = PANELS.get(a.modelId) ?? []; // the procedural city bus has no panel list
   for (let i = 0; i < keys.length; i++) core.parts[keys[i]].fraction = mix(a.panels[i], b.panels[i], t);
   core.wheelAngle = a.wheelMask && b.wheelMask && Math.abs(b.roll - a.roll) < 14 ?
     mix(a.roll, b.roll, t) : angleMix(a.roll, b.roll, t);

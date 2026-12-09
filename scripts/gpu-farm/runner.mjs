@@ -6,11 +6,15 @@
 // run the allow-listed steps (each capped at 15 min), and upload test-results/ to the broker.
 // GameSystems jobs (Blender scripts) use a second checkout next to the first (`<checkout>-gamesystems`), skip the
 // npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
+// OpenCityUnity jobs (Unity player smokes) use `<checkout>-opencityunity` for results only: the player comes from the
+// job's artifact zip, downloaded from the broker, sha256-checked and unpacked once under ~/.opencity/gpu-farm/artifacts.
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -117,6 +121,63 @@ function chromePath() {
 
 const killTree = child => killStepTree(child, { windows, dir: work });
 
+// Unity player builds this runner can run (config.unityPlayer: false turns them off). Only the matching platform.
+const unityPlayer = config.unityPlayer === false ? null : windows ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
+const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
+const artifactsDir = join(home, 'artifacts');
+// Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
+const TAR = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
+
+/** Finds the player executable in an unpacked build (at the top or one or two folders down). */
+function findPlayer(dir, name, depth = 0) {
+  if (existsSync(join(dir, name))) return join(dir, name);
+  if (depth >= 2) return null;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.endsWith('_Data') || entry.name.startsWith('.')) continue;
+    const found = findPlayer(join(dir, entry.name), name, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * The job's player build, unpacked: downloaded from the broker once per sha256, checked, extracted (tar reads zips on
+ * Windows and with bsdtar; unzip elsewhere). Keeps the three most recently used builds. Returns the executable's path.
+ */
+async function fetchPlayer(artifact, note) {
+  const dir = join(artifactsDir, artifact.sha256);
+  const ok = join(dir, '.ok');
+  if (!existsSync(ok)) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const zip = join(artifactsDir, `${artifact.sha256}.zip.part`);
+    note(`fetching player build ${artifact.name} (${artifact.bytes ? `${Math.round(artifact.bytes / 2 ** 20)} MB` : 'size unknown'})`);
+    const response = await fetch(`${config.broker}/artifacts/${artifact.sha256}`, {
+      headers: config.secret ? { 'x-farm-secret': config.secret } : {}, signal: AbortSignal.timeout(20 * 60_000) });
+    if (!response.ok) throw new Error(`artifact ${artifact.sha256.slice(0, 12)}: broker said ${response.status}`);
+    const hash = createHash('sha256');
+    await pipeline(Readable.fromWeb(response.body), new Transform({ transform(chunk, _encoding, done) { hash.update(chunk); done(null, chunk); } }),
+      createWriteStream(zip));
+    const got = hash.digest('hex');
+    if (got !== artifact.sha256) { rmSync(zip, { force: true }); throw new Error(`artifact content is ${got.slice(0, 12)}, not ${artifact.sha256.slice(0, 12)}`); }
+    const unpack = windows || spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout?.includes('bsdtar')
+      ? spawnSync(windows ? TAR : 'tar', ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 })
+      : spawnSync('unzip', ['-q', '-o', zip, '-d', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    rmSync(zip, { force: true });
+    if (unpack.status !== 0) throw new Error(`unpacking the artifact failed: ${(unpack.stderr || unpack.error?.message || '').trim().slice(0, 300)}`);
+    writeFileSync(ok, new Date().toISOString());
+  } else writeFileSync(ok, new Date().toISOString()); // most recently used
+  const exe = findPlayer(dir, PLAYER_NAMES[artifact.platform]);
+  if (!exe) throw new Error(`no ${PLAYER_NAMES[artifact.platform]} in the artifact`);
+  if (!windows) spawnSync('chmod', ['+x', exe]);
+  // Keep the three most recently used builds.
+  const kept = readdirSync(artifactsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name))
+    .map(entry => ({ dir: join(artifactsDir, entry.name), used: existsSync(join(artifactsDir, entry.name, '.ok')) ? statSync(join(artifactsDir, entry.name, '.ok')).mtimeMs : 0 }))
+    .sort((a, b) => b.used - a.used);
+  for (const old of kept.slice(3)) if (old.dir !== dir) removeTree(old.dir);
+  return exe;
+}
+
 // Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
 // steps themselves wrote outside test-results/ comes back as an extra.
 function changedFiles() {
@@ -194,6 +255,7 @@ async function runJob(job) {
   const info = repoInfo(repoId);
   const opencity = repoId === 'opencity';
   work = opencity ? baseWork : `${baseWork}-${repoId}`;
+  let player = null; // the unpacked Unity player for unity-player steps
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
   const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => runStep(argv, {
@@ -233,10 +295,15 @@ async function runJob(job) {
     if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
     const steps = validateSteps(job.steps, {}, repoId);
     for (const step of steps) {
-      for (const file of step.kind === 'vite' ? [] : [step.argv[0], step.blend].filter(Boolean)) {
+      for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
         if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
       }
       if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
+      if (step.kind === 'unity-player' && step.platform !== unityPlayer) throw new Error(`this runner does not run ${step.platform} players`);
+    }
+    if (steps.some(step => step.kind === 'unity-player')) {
+      if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
+      player = await fetchPlayer(job.artifact, note);
     }
 
     // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
@@ -313,6 +380,19 @@ async function runJob(job) {
         exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [inWork(step.blend)] : []), '--python-exit-code', '1',
           '--python', inWork(script), '--', ...args.map(rooted)],
           { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+      } else if (step.kind === 'unity-player') {
+        // The player runs with the job checkout as its cwd; result-root paths (-logFile test-results/x, --out test-results/y)
+        // become absolute there, since a player resolves some paths against its own folder.
+        const rooted = (arg, previous) => {
+          const at = arg.startsWith('--') ? arg.indexOf('=') + 1 : 0;
+          const value = arg.slice(at);
+          const isPath = at > 0 || ['-logFile', '--out'].includes(previous);
+          return isPath && info.results.some(root => value.startsWith(`${root}/`) || value === root) ? arg.slice(0, at) + join(work, value) : arg;
+        };
+        const args = step.argv.map((arg, i) => rooted(arg, step.argv[i - 1]));
+        const logAt = args.indexOf('-logFile');
+        if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
+        exitCode = await run([player, ...args], { env, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
@@ -442,7 +522,7 @@ writeFileSync(join(home, 'runner.pid'), String(process.pid));
 // that is also somebody's desktop stays usable (governor.mjs). Linux steps run at `nice` instead.
 const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENCITY_CPU_PERCENT ?? config.cpuPercent) });
 if (governed) say(governed);
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}`
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}`
   + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
 // PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The runner finishes the
 // job it is running, then claims nothing while ~/.opencity/gpu-farm/PAUSE exists. The file may hold JSON
@@ -472,7 +552,7 @@ for (;;) {
   if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);

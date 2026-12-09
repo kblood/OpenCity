@@ -87,6 +87,7 @@ try {
           return info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
         });
         assert.ok(report.renderer && !/swiftshader|llvmpipe|basic render/i.test(report.renderer), report.renderer);
+        console.log(JSON.stringify({ renderer: report.renderer })); // gpu-run records it as the job's `renderers`
       }
       // As l1-lod-shots: the perf-drive lane (room to reach speed, on every world), F to get in, W to drive.
       const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { road: true }));

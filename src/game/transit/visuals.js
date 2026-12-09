@@ -1,14 +1,22 @@
-// Transit visuals. Buses are the GameSystems city bus (vehicle-render/city-bus.js and bus-fleet.js): a 12 m low-floor bus at real
-// size, drawn as instances with four levels of detail, doors that open at stops, turning wheels, lamps and a destination display
-// that shows the line and the end of the leg. Trains are still procedural boxes with a window band, wheels, lights and a sign.
+// Transit visuals, all GameSystems vehicle-render and transit-kit work drawn as instances:
+//   - buses: the 12 m low-floor city bus (city-bus.js, bus-fleet.js) with four levels of detail, doors that open at stops, turning
+//     wheels, lamps and a destination display. The bus the player drives (vehicles/procedural.js) is drawn by the same fleet;
+//   - trains: the 12 m metro car (metro-train.js, train-fleet.js): cabs at the ends of a train and gangways between its cars, sliding
+//     doors on the platform side, bogies, a pantograph, a lit saloon and a destination display; four levels of detail per car;
+//   - bus stops: the shelter glass, the lit map and advert panels, the stop flag and timetable (transit/shelter-view.js). The
+//     shelter's frame, roof and bench are city structures (structures.js), drawn with the city's boxes.
 // A game with its own models hands them in: models.bus(line, tier) / models.train(line, tier) -> { root, set(pose, state), dispose() }.
 import * as THREE from 'three';
-import { createBusFleet } from '../../vendor/extensions/vehicle-render/index.js';
+import { createBusFleet, createTrainFleet } from '../../vendor/extensions/vehicle-render/index.js';
+import { createShelterPanes } from '../../vendor/extensions/transit/shelter-view.js';
+import { skipHidden } from '../../vendor/extensions/lod/matrix-cache.js';
 import { visualLOD } from '../vehicles/parking.js';
+import { proceduralCars } from '../vehicles/procedural.js';
 import { QUALITY } from '../quality.js';
 
 // A bus is about 2.6 times a car's length: it keeps each mesh level this much farther than a car does (vehicles/parking.js CAR_LOD,
-// which L1-perf tunes per tier), and past the car's LOD2 range it draws its far level instead of an impostor.
+// which L1-perf tunes per tier), and past the car's LOD2 range it draws its far level instead of an impostor. A metro car is the
+// same 12 m and uses the same ranges, per car.
 export const BUS_LOD_SCALE = 1.6;
 export const busLevel = (distance, tier, current) => {
   const level = visualLOD(distance / BUS_LOD_SCALE, tier, { currentLOD: current === 3 ? 'impostor' : current, limit: Infinity });
@@ -16,181 +24,61 @@ export const busLevel = (distance, tier, current) => {
 };
 /** The display text of a bus run: the line and the last stop of the leg it is on. */
 export const busSign = (line, leg = 0) => ({ route: line.id, destination: line.legs?.[leg]?.stops?.at(-1)?.name ?? line.headsign ?? line.name });
+/** The display text the player's own bus shows: its shift's line, or out of service. */
+const OWN_SIGN = { route: '', destination: 'Not in service' };
+const OWN_ACCENT = '#2a7de1';
+// The platforms stand on the outer sides of the line and each leg runs on its right-hand track: the doors open on the right.
+const TRAIN_DOOR_SIDE = 'right';
 
-const materials = new Map();
-const material = (color, options = {}) => {
-  const key = color + JSON.stringify(options);
-  if (!materials.has(key)) materials.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...options }));
-  return materials.get(key);
-};
-const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
-const wheelGeometry = new THREE.CylinderGeometry(0.5, 0.5, 1, 14).rotateZ(Math.PI / 2);
-const signs = new Map();
-
-function signTexture(line) {
-  const key = line.id;
-  if (signs.has(key)) return signs.get(key);
-  if (typeof document === 'undefined') return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 64;
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#120a00'; g.fillRect(0, 0, 256, 64);
-  g.fillStyle = line.color; g.fillRect(0, 0, 70, 64);
-  g.fillStyle = '#ffffff'; g.font = 'bold 40px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
-  g.fillText(line.id, 35, 34);
-  g.fillStyle = '#ffb347'; g.font = 'bold 22px sans-serif'; g.textAlign = 'left';
-  g.fillText(line.name.slice(0, 15), 78, 34);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  signs.set(key, texture);
-  return texture;
-}
-
-function part(parent, color, x, y, z, sx, sy, sz, options) {
-  const mesh = new THREE.Mesh(boxGeometry, typeof color === 'string' ? material(color, options) : color);
-  mesh.position.set(x, y, z);
-  mesh.scale.set(sx, sy, sz);
-  mesh.castShadow = false;
-  parent.add(mesh);
-  return mesh;
-}
-
-/** A body segment of `length` m along +Z. `front`/`back`: which end faces the way of travel (nose, lights). */
-function body(parent, { length, width, height, floor, color, tier, front = true, back = true, doors = 2 }) {
-  const lower = floor + height * 0.42;
-  part(parent, color, 0, floor + height * 0.21, 0, width, height * 0.42, length);
-  part(parent, '#26323d', 0, floor + height * 0.66, 0, width + 0.02, height * 0.34, length - 0.5, { roughness: 0.25, metalness: 0.3 });
-  part(parent, '#d7dadd', 0, floor + height * 0.86, 0, width - 0.1, height * 0.16, length - 0.2);
-  if (tier === 'MINIMAL') return null;
-  const lights = {};
-  if (front) {
-    part(parent, '#26323d', 0, floor + height * 0.58, length / 2 + 0.005, width - 0.2, height * 0.5, 0.02, { roughness: 0.2, metalness: 0.3 });
-    if (tier !== 'LOW') {
-      lights.head = [-1, 1].map(side => part(parent, '#fff5cc', side * (width / 2 - 0.35), floor + height * 0.22, length / 2 + 0.02, 0.34, 0.2, 0.05, { emissive: '#fff0b0', emissiveIntensity: 0.15 }));
-    }
-  }
-  if (back && tier !== 'LOW') lights.tail = [-1, 1].map(side => part(parent, '#aa1111', side * (width / 2 - 0.3), floor + height * 0.22, -length / 2 - 0.02, 0.3, 0.16, 0.05, { emissive: '#ff2200', emissiveIntensity: 0.25 }));
-  if (tier === 'HIGH') {
-    // door seams on the right side (the kerb side), lit while the doors are open
-    lights.doors = [];
-    for (let i = 0; i < doors; i++) {
-      const z = length * (doors === 1 ? 0 : (i / (doors - 1) - 0.5) * 0.6);
-      lights.doors.push(part(parent, '#314048', width / 2 + 0.01, floor + height * 0.4, z, 0.03, height * 0.7, Math.min(1.5, length / (doors + 1) * 0.5), { emissive: '#40ff80', emissiveIntensity: 0 }));
-    }
-  }
-  void lower;
-  return lights;
-}
-
-function wheels(parent, { length, width, radius, tier, count = 3 }) {
-  if (tier === 'MINIMAL' || tier === 'LOW') return;
-  for (let i = 0; i < count; i++) {
-    const z = length * (count === 1 ? 0 : (i / (count - 1) - 0.5) * 0.72);
-    for (const side of [-1, 1]) {
-      const wheel = new THREE.Mesh(wheelGeometry, material('#14161a', { roughness: 0.9 }));
-      wheel.position.set(side * (width / 2 - 0.12), radius, z);
-      wheel.scale.set(0.3, radius * 2, radius * 2);
-      parent.add(wheel);
-    }
-  }
-}
-
-function sign(parent, line, x, y, z, width, tier, face = 1) {
-  if (tier === 'MINIMAL' || tier === 'LOW') return;
-  const texture = signTexture(line);
-  if (!texture) return;
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, width / 4), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }));
-  plane.position.set(x, y, z + 0.03 * face);
-  if (face < 0) plane.rotation.y = Math.PI;
-  parent.add(plane);
-}
-
-/** What a rider sees: the shell is hidden and a floor, waist-high walls, pillars and benches stand in its place (no roof, so the
- *  camera is never inside geometry). Real models bring their own interiors; this is the placeholder behind the same flag. */
-function cabin({ length, width, floor, color, benches }) {
-  const group = new THREE.Group();
-  group.visible = false;
-  part(group, '#3b4249', 0, floor - 0.05, 0, width, 0.12, length);
-  for (const side of [-1, 1]) {
-    part(group, color, side * (width / 2 - 0.04), floor + 0.5, 0, 0.08, 1.0, length);
-    part(group, '#26323d', side * (width / 2 - 0.04), floor + 1.08, 0, 0.06, 0.1, length);
-    for (let i = 0; i < 5; i++) part(group, '#d7dadd', side * (width / 2 - 0.05), floor + 1.15, length * (i / 4 - 0.5) * 0.92, 0.07, 2.0, 0.07);
-    if (benches) part(group, '#7a5b3a', side * (width / 2 - 0.4), floor + 0.45, 0, 0.5, 0.1, length * 0.8);
-  }
-  for (const end of [-1, 1]) part(group, color, 0, floor + 0.5, end * (length / 2 - 0.04), width, 1.0, 0.08);
-  return group;
-}
-
-/** A train of `cars` bodies; set() takes the car poses front car first. */
-export function createTrainVisual(line, tier = 'MEDIUM') {
-  const cars = line.vehicle.cars ?? 3;
-  const carLength = (line.vehicle.length ?? 27) / cars - 0.3;
-  const root = new THREE.Group();
-  root.name = `train:${line.id}`;
-  const bodies = [];
-  const lamps = [];
-  const insides = [];
-  for (let i = 0; i < cars; i++) {
-    const group = new THREE.Group();
-    group.rotation.order = 'YXZ';
-    const lights = body(group, { length: carLength, width: 2.8, height: 3.5, floor: 0.7, color: line.color, tier, front: i === 0, back: i === cars - 1, doors: 3 });
-    wheels(group, { length: carLength, width: 2.4, radius: 0.45, tier: tier === 'LOW' ? 'LOW' : 'MEDIUM', count: 2 });
-    if (i === 0) sign(group, line, 0, 3.7, carLength / 2 - 0.02, 1.9, tier);
-    if (i === cars - 1) sign(group, line, 0, 3.7, -carLength / 2 + 0.02, 1.9, tier, -1);
-    const inside = cabin({ length: carLength, width: 2.8, floor: 0.7, color: line.color, benches: true });
-    const shell = new THREE.Group();
-    while (group.children.length) shell.add(group.children[0]);
-    group.add(shell, inside);
-    root.add(group);
-    bodies.push(group);
-    lamps.push(lights);
-    insides.push({ shell, inside });
-  }
-  return {
-    root, kind: 'train', tier,
-    set(poses, { doors = false, lampsOn = false, ridden = false } = {}) {
-      bodies.forEach((group, i) => {
-        const here = ridden && i === poses.length >> 1;
-        insides[i].shell.visible = !here;
-        insides[i].inside.visible = here;
-        const pose = poses[Math.min(i, poses.length - 1)];
-        group.position.set(pose.x, pose.y ?? 0, pose.z);
-        group.rotation.set(pose.pitch ?? 0, pose.yaw, 0);
-        const lights = lamps[i];
-        if (lights?.doors) for (const door of lights.doors) door.material.emissiveIntensity = doors ? 1 : 0;
-        if (lights?.head) for (const lamp of lights.head) lamp.material.emissiveIntensity = lampsOn ? 1.8 : 0.3;
-      });
-    },
-    dispose() { root.removeFromParent(); },
-  };
-}
-
-export function createVehicleVisual(kind, line, tier, models) {
-  // a game with real models hands them in: models.bus(line, tier) / models.train(line, tier) -> { root, set, dispose }
-  return models?.[kind]?.(line, tier) ?? (kind === 'train' ? createTrainVisual(line, tier) : null);
+/** The vehicle-system state of the player's bus as a fleet pose: its body quaternion, the front door from the door part. */
+function ownBusPose(entry) {
+  const { state, coreState } = entry;
+  const [x, y, z] = state.position;
+  const [qx, qy, qz, qw] = state.quaternion;
+  const door = coreState?.parts?.door_fl?.fraction ?? 0;
+  const yaw = Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
+  return { x, y, z, yaw, quaternion: { x: qx, y: qy, z: qz, w: qw }, doors: door > 0.05, braking: (state.controls?.brake ?? 0) > 0.05 };
 }
 
 /**
- * Pooled drawing of runs: buses join the bus fleet when a run is first drawn and leave it when it stops being drawn; trains get a
- * visual each. `observer()` is where levels of detail are measured from (the camera); `beams` the headlight pools and spots.
+ * Pooled drawing of runs: buses join the bus fleet and trains the train fleet when a run is first drawn and leave when it stops
+ * being drawn. `observer()` is where levels of detail are measured from (the camera); `beams` the headlight pools and spots;
+ * `stops` the bus stop panes (structures.js stopPanes) for the shelter view.
  */
-export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer, beams }) {
+export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer, beams, stops = [] }) {
   const root = new THREE.Group();
   root.name = 'Transit';
   scene.add(root);
+  skipHidden(root); // L1-perf2: hidden buses, trains and panes are not walked by the matrix pass until shown
   const live = new Map();
-  const fleet = createBusFleet({ parent: root, shadows: QUALITY[tier]?.shadows ?? false });
-  const levels = new Map(); // run id -> the bus's level of detail
+  const shadows = QUALITY[tier]?.shadows ?? false;
+  const fleet = createBusFleet({ parent: root, shadows });
+  const trains = createTrainFleet({ parent: root, shadows });
+  const panes = createShelterPanes({ THREE, parent: root });
+  panes.add(stops);
+  const levels = new Map(); // run id (a train's car: run id + '/' + index) -> level of detail
+  const own = new Set(); // the player's buses in the bus fleet (procedural vehicle ids)
   const point = new THREE.Vector3(), forward = new THREE.Vector3();
   const [, lampY, lampZ] = fleet.spec.headlamp;
-  let quality = tier, last = null;
+  let quality = tier, last = null, night = false;
+  let ownLook = { accent: OWN_ACCENT, ...OWN_SIGN };
+
+  function beam(key, pose, eye) {
+    const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw);
+    forward.set(sin, 0, cos);
+    point.set(pose.x + sin * lampZ, (pose.y ?? 0) + lampY, pose.z + cos * lampZ);
+    beams.collectAt?.(key, point, forward, eye ?? point);
+  }
+
   return {
-    root, fleet,
-    get count() { return live.size + fleet.count; },
+    root, fleet, trains, panes,
+    get count() { return live.size + fleet.count + trains.count; },
+    get draws() { return fleet.draws + trains.draws + (panes.drawn ? 1 : 0); },
     setQuality(next) {
       if (next === quality) return;
       quality = next;
       fleet.setShadows(QUALITY[next]?.shadows ?? false);
+      trains.setShadows(QUALITY[next]?.shadows ?? false);
       for (const item of live.values()) item.dispose();
       live.clear();
     },
@@ -198,13 +86,13 @@ export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer,
     sync(items, { now, lampsOn = items[0]?.state.lampsOn ?? false } = {}) {
       const seen = new Set();
       const eye = observer?.();
-      const dt = last === null || now === undefined ? 0 : Math.min(0.25, Math.max(0, now - last));
-      if (now !== undefined) last = now;
+      night = lampsOn;
       fleet.setLights({ night: lampsOn });
+      trains.setLights({ night: lampsOn });
       for (const item of items) {
         const id = item.run.id;
         seen.add(id);
-        const custom = item.kind === 'bus' && models?.bus;
+        const custom = models?.[item.kind];
         if (item.kind === 'bus' && !custom) {
           const { pose, state, line } = item;
           const sign = busSign(line, item.run.leg);
@@ -213,27 +101,87 @@ export function createTransitVisuals({ scene, tier = 'MEDIUM', models, observer,
           const distance = eye ? Math.hypot(pose.x - eye.x, (pose.y ?? 0) - eye.y, pose.z - eye.z) : 0;
           const lod = state.ridden ? 0 : busLevel(distance, quality, levels.get(id));
           levels.set(id, lod);
-          fleet.set(id, { x: pose.x, y: pose.y ?? 0, z: pose.z, yaw: pose.yaw, pitch: pose.pitch ?? 0, lod, doors: state.doors, braking: state.braking, cutaway: state.ridden });
-          if (beams && lampsOn && lod < 3) {
-            const sin = Math.sin(pose.yaw), cos = Math.cos(pose.yaw);
-            forward.set(sin, 0, cos);
-            point.set(pose.x + sin * lampZ, (pose.y ?? 0) + lampY, pose.z + cos * lampZ);
-            beams.collectAt?.(`bus:${id}`, point, forward, eye ?? point);
-          }
+          fleet.set(id, { x: pose.x, y: pose.y ?? 0, z: pose.z, yaw: pose.yaw, pitch: pose.pitch ?? 0, lod, doors: state.doors, braking: state.braking });
+          if (beams && lampsOn && lod < 3) beam(`bus:${id}`, pose, eye);
+          continue;
+        }
+        if (item.kind === 'train' && !custom) {
+          const { poses, state, line } = item;
+          const sign = busSign(line, item.run.leg);
+          if (!trains.has(id)) trains.add(id, { cars: poses.length, accent: line.color, ...sign });
+          else trains.sign(id, sign.route, sign.destination);
+          const lods = poses.map((car, i) => {
+            const key = `${id}/${i}`;
+            const distance = eye ? Math.hypot(car.x - eye.x, (car.y ?? 0) - eye.y, car.z - eye.z) : 0;
+            const lod = state.ridden ? 0 : busLevel(distance, quality, levels.get(key));
+            levels.set(key, lod);
+            return lod;
+          });
+          levels.set(id, Math.min(...lods));
+          trains.set(id, { cars: poses, lods, doors: state.doors, doorSide: TRAIN_DOOR_SIDE });
           continue;
         }
         let visual = live.get(id);
         if (!visual) {
-          visual = createVehicleVisual(item.kind, item.line, quality, models);
+          visual = custom(item.line, quality);
           root.add(visual.root);
           live.set(id, visual);
         }
         visual.set(item.kind === 'train' ? item.poses : item.pose, item.state);
       }
       for (const [id, visual] of live) if (!seen.has(id)) { visual.dispose(); live.delete(id); }
-      for (const id of [...levels.keys()]) if (!seen.has(id)) { fleet.remove(id); levels.delete(id); }
-      fleet.update(dt);
+      for (const id of [...levels.keys()]) {
+        if (id.startsWith('own:')) continue;
+        const run = id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : id;
+        if (seen.has(run)) continue;
+        levels.delete(id);
+        fleet.remove(id);
+        trains.remove(id);
+      }
+      panes.update(eye, { night: lampsOn ? 1 : 0, sky: lampsOn ? 0.25 : 1 });
+      if (now === undefined) this.flush(undefined);
     },
-    dispose() { for (const visual of live.values()) visual.dispose(); live.clear(); fleet.dispose(); root.removeFromParent(); },
+    /**
+     * Places the buses the player drives (read from the vehicle system after it has drawn its cars this frame, so the body sits
+     * where the camera is following it) and advances doors and wheels of every bus and train. `now` in seconds.
+     */
+    flush(now) {
+      const dt = last === null || now === undefined ? 0 : Math.min(0.25, Math.max(0, now - last));
+      if (now !== undefined) last = now;
+      const eye = observer?.();
+      const present = new Set();
+      for (const entry of proceduralCars.values()) {
+        if (entry.modelId !== 'city_bus' || !entry.state?.position || !entry.root.parent) continue;
+        const key = `own:${entry.id}`;
+        present.add(key);
+        if (!fleet.has(key)) fleet.add(key, { ...ownLook });
+        const pose = ownBusPose(entry);
+        const distance = eye ? Math.hypot(pose.x - eye.x, pose.y - eye.y, pose.z - eye.z) : 0;
+        const lod = distance < 30 ? 0 : busLevel(distance, quality, levels.get(key));
+        levels.set(key, lod);
+        fleet.set(key, { ...pose, lod });
+        if (beams && night && lod < 3) beam(`bus:${key}`, pose, eye);
+      }
+      for (const key of own) if (!present.has(key)) { fleet.remove(key); levels.delete(key); }
+      own.clear();
+      for (const key of present) own.add(key);
+      fleet.update(dt);
+      trains.update(dt);
+    },
+    /** The player's bus shows a shift's line (its colour and display), or `null`: out of service. */
+    ownLine(line = null, leg = 0) {
+      const next = line ? { accent: line.color ?? OWN_ACCENT, ...busSign(line, leg) } : { accent: OWN_ACCENT, ...OWN_SIGN };
+      if (next.accent === ownLook.accent && next.route === ownLook.route && next.destination === ownLook.destination) return;
+      ownLook = next;
+      for (const key of own) fleet.add(key, ownLook);
+    },
+    dispose() {
+      for (const visual of live.values()) visual.dispose();
+      live.clear();
+      fleet.dispose();
+      trains.dispose();
+      panes.dispose();
+      root.removeFromParent();
+    },
   };
 }

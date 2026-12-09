@@ -1,0 +1,852 @@
+[farm] bench: pinned to DESKTOP-4CE4B1R so numbers stay comparable (--any-machine or --gpu-class=... to move it)
+[lock] held, running: node scripts/l1-perf-probe.mjs --view walk --profile --graphcost --uncapped --seconds 6 --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-master-probe --label master && node scripts/l1-perf-probe.mjs --view walk --profile --graphcost --uncapped --seconds 6 --port 5841 --tier MEDIUM --dist test-results/l1p2/dist-after-probe --label after && node scripts/l1-perf-probe.mjs --view walk --profile --graphcost --uncapped --seconds 6 --port 5841 --tier HIGH --dist test-results/l1p2/dist-master-probe --label master && node scripts/l1-perf-probe.mjs --view walk --profile --graphcost --uncapped --seconds 6 --port 5841 --tier HIGH --dist test-results/l1p2/dist-after-probe --label after
+[lock] CPU governor: job tree capped at 50 % of 16 logical cores; node Idle, Chrome Idle
+(node:4436) [DEP0190] DeprecationWarning: Passing args to a child process with shell option true can lead to security vulnerabilities, as the arguments are not escaped, only concatenated.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+frames 472 in 6.6 s
+total 2766 nodes, 1903 walked, 312 top-level
+   971 nodes    395 walked   23 roots  Scene
+   417 nodes    417 walked   64 roots  pedestrian-#
+   388 nodes    388 walked    1 roots  Transit
+   257 nodes    257 walked    1 roots  Businesses
+   144 nodes      0 walked  144 roots  Vehicle batches
+   104 nodes    104 walked    1 roots  WaterVisuals
+    81 nodes     81 walked    1 roots  City activities
+    80 nodes      0 walked    1 roots  City
+    70 nodes     70 walked    1 roots  On-foot player
+    46 nodes      9 walked    1 roots  B# buildings
+    41 nodes     41 walked    1 roots  Selected weapon
+    37 nodes     37 walked    1 roots  animal:cat-#
+    23 nodes     23 walked    7 roots  Group
+    13 nodes      0 walked    1 roots  Street props
+    13 nodes      0 walked    1 roots  Far field
+CAR NODES
+    92  Object3D Steer_*
+    92  Object3D Wheel_*
+    46  Mesh Lamp_Indicator_*
+    44  Mesh Lamp_Head_*
+    42  Mesh Body_Mesh_*
+    32  Mesh Lamp_Tail_*
+    16  Mesh Lamp_Brake_*
+    16  Mesh Lamp_Reverse_*
+    15  Object3D Body
+    15  Object3D Cargo
+    15  Mesh CargoVolume
+    15  Object3D Seat_driver
+    15  Object3D Seat_front-passenger
+    14  Object3D Seat_rear-left
+    14  Object3D Seat_rear-right
+    14  Group Lamp_Brake_*
+    14  Mesh Lamp_Brake_L_*
+    14  Mesh Lamp_Brake_R_*
+    14  Group Lamp_Indicator_*
+    14  Mesh Lamp_Indicator_RL_*
+    14  Mesh Lamp_Indicator_RR_*
+    14  Group Lamp_Reverse_*
+    14  Mesh Lamp_Reverse_L_*
+    14  Mesh Lamp_Reverse_R_*
+    14  Group Lamp_Tail_*
+    14  Mesh Lamp_Tail_L_*
+    14  Mesh Lamp_Tail_R_*
+    13  Mesh Door_FL_Mesh_*
+    13  Mesh Door_FR_Mesh_*
+    12  Mesh Body_Interior_*
+main scene per frame: 1 renders, 1 matrix updates, 1.37 ms in them
+SELF
+   853 ms  12.9 %  (program) :0
+   468 ms   7.1 %  updateMatrixWorld index-B9_c5HFY.js:4924
+   294 ms   4.4 %  projectObject index-B9_c5HFY.js:16589
+   264 ms   4.0 %  multiplyMatrices index-B9_c5HFY.js:4103
+   174 ms   2.6 %  setValue index-B9_c5HFY.js:11124
+   169 ms   2.5 %  update index-B9_c5HFY.js:10533
+   168 ms   2.5 %  WebGLRenderer.renderBufferDirect index-B9_c5HFY.js:16358
+   141 ms   2.1 %  setProgram index-B9_c5HFY.js:16821
+   133 ms   2.0 %  setValueV3f index-B9_c5HFY.js:10707
+   106 ms   1.6 %  update index-B9_c5HFY.js:10297
+    94 ms   1.4 %  renderObject index-B9_c5HFY.js:16718
+    93 ms   1.4 %  bindVertexArray :0
+    90 ms   1.4 %  upload index-B9_c5HFY.js:11176
+    86 ms   1.3 %  refreshUniformsCommon index-B9_c5HFY.js:15595
+    85 ms   1.3 %  setValueV1f index-B9_c5HFY.js:10687
+    64 ms   1.0 %  setValueM4 index-B9_c5HFY.js:10773
+    64 ms   1.0 %  getParameters index-B9_c5HFY.js:11862
+    64 ms   1.0 %  state index-B9_c5HFY.js:118960
+    60 ms   0.9 %  needsUpdate index-B9_c5HFY.js:9033
+    56 ms   0.8 %  arraysEqual index-B9_c5HFY.js:10670
+    55 ms   0.8 %  setValue index-B9_c5HFY.js:11168
+    54 ms   0.8 %  uniformMatrix4fv :0
+    53 ms   0.8 %  render index-B9_c5HFY.js:123910
+    53 ms   0.8 %  renderObjects index-B9_c5HFY.js:16707
+    51 ms   0.8 %  uniform3f :0
+    49 ms   0.7 %  query index-B9_c5HFY.js:142423
+    44 ms   0.7 %  flatten index-B9_c5HFY.js:10652
+    43 ms   0.6 %  refreshFogUniforms index-B9_c5HFY.js:15557
+    39 ms   0.6 %  markUniformsLightsNeedsUpdate index-B9_c5HFY.js:16963
+    38 ms   0.6 %  setup index-B9_c5HFY.js:8968
+    38 ms   0.6 %  getProgram index-B9_c5HFY.js:16734
+    36 ms   0.5 %  getBindingState index-B9_c5HFY.js:8993
+    34 ms   0.5 %  update index-B9_c5HFY.js:8160
+    33 ms   0.5 %  (anon) perf-C93a96Cl.js:225
+    31 ms   0.5 %  (garbage collector) :0
+    30 ms   0.5 %  uniform1fv :0
+    27 ms   0.4 %  frame index-B9_c5HFY.js:182899
+    26 ms   0.4 %  refreshUniformsPhysical index-B9_c5HFY.js:15726
+    25 ms   0.4 %  drawPool index-B9_c5HFY.js:123977
+    25 ms   0.4 %  applyMatrix4 index-B9_c5HFY.js:3614
+INCLUSIVE
+  6628 ms 100.0 %  (root) :0
+  5689 ms  85.8 %  (anon) perf-C93a96Cl.js:451
+  5681 ms  85.7 %  onFrame index-B9_c5HFY.js:183842
+  5675 ms  85.6 %  frame index-B9_c5HFY.js:182899
+  5084 ms  76.7 %  (anon) perf-C93a96Cl.js:225
+  4321 ms  65.2 %  render index-B9_c5HFY.js:182746
+  3901 ms  58.9 %  (anon) perf-C93a96Cl.js:381
+  3853 ms  58.1 %  WebGLRenderer.render index-B9_c5HFY.js:16515
+  2305 ms  34.8 %  renderScene index-B9_c5HFY.js:16633
+  2300 ms  34.7 %  renderObjects index-B9_c5HFY.js:16707
+  2247 ms  33.9 %  renderObject index-B9_c5HFY.js:16718
+  2070 ms  31.2 %  WebGLRenderer.renderBufferDirect index-B9_c5HFY.js:16358
+  1545 ms  23.3 %  setProgram index-B9_c5HFY.js:16821
+   853 ms  12.9 %  (program) :0
+   708 ms  10.7 %  projectObject index-B9_c5HFY.js:16589
+   683 ms  10.3 %  upload index-B9_c5HFY.js:11176
+   645 ms   9.7 %  updateMatrixWorld index-B9_c5HFY.js:4924
+   422 ms   6.4 %  step index-B9_c5HFY.js:133406
+   416 ms   6.3 %  step index-B9_c5HFY.js:119251
+   411 ms   6.2 %  advance index-B9_c5HFY.js:118727
+   390 ms   5.9 %  setValue index-B9_c5HFY.js:11124
+   364 ms   5.5 %  update index-B9_c5HFY.js:10533
+   308 ms   4.6 %  setValue index-B9_c5HFY.js:11168
+   264 ms   4.0 %  multiplyMatrices index-B9_c5HFY.js:4103
+   255 ms   3.9 %  setup index-B9_c5HFY.js:8968
+   245 ms   3.7 %  stepWorld index-B9_c5HFY.js:183270
+   216 ms   3.3 %  tick index-B9_c5HFY.js:158072
+   200 ms   3.0 %  stepFixed index-B9_c5HFY.js:78277
+   199 ms   3.0 %  runStep index-B9_c5HFY.js:78373
+   188 ms   2.8 %  (anon) perf-C93a96Cl.js:359
+   187 ms   2.8 %  setValueV3f index-B9_c5HFY.js:10707
+   180 ms   2.7 %  tick index-B9_c5HFY.js:151649
+   170 ms   2.6 %  substep index-B9_c5HFY.js:78330
+   166 ms   2.5 %  tick index-B9_c5HFY.js:146516
+   160 ms   2.4 %  setValueM4 index-B9_c5HFY.js:10773
+   160 ms   2.4 %  tick index-B9_c5HFY.js:142526
+   151 ms   2.3 %  refresh index-B9_c5HFY.js:132008
+   151 ms   2.3 %  drawFar index-B9_c5HFY.js:145661
+   149 ms   2.2 %  update index-B9_c5HFY.js:10297
+   146 ms   2.2 %  refreshMaterialUniforms index-B9_c5HFY.js:15564
+   143 ms   2.2 %  ensure index-B9_c5HFY.js:144325
+   141 ms   2.1 %  render index-B9_c5HFY.js:158129
+   139 ms   2.1 %  bake index-B9_c5HFY.js:144274
+   136 ms   2.1 %  bake index-B9_c5HFY.js:76836
+   136 ms   2.1 %  Jolt.$$.Step jolt-physics.wasm-compat-C0o-omxW.js:30513
+   135 ms   2.0 %  getProgram index-B9_c5HFY.js:16734
+   135 ms   2.0 %  wasm-function[3607] 007b8c6a:1
+   135 ms   2.0 %  withCaptureMaterials index-B9_c5HFY.js:76304
+   135 ms   2.0 %  render index-B9_c5HFY.js:156083
+   130 ms   2.0 %  stateOf index-B9_c5HFY.js:130808
+   129 ms   1.9 %  renderTiles index-B9_c5HFY.js:76397
+   129 ms   1.9 %  (anon) index-B9_c5HFY.js:76878
+   124 ms   1.9 %  state index-B9_c5HFY.js:118960
+   123 ms   1.9 %  render index-B9_c5HFY.js:123910
+   121 ms   1.8 %  wasm-function[3395] 007b8c6a:1
+   106 ms   1.6 %  renderPose index-B9_c5HFY.js:116180
+   102 ms   1.5 %  update index-B9_c5HFY.js:112262
+    97 ms   1.5 %  tick index-B9_c5HFY.js:169298
+    96 ms   1.5 %  using index-B9_c5HFY.js:77650
+    95 ms   1.4 %  refreshUniformsCommon index-B9_c5HFY.js:15595
+MATRIX UPDATES PER FRAME
+   933  Scene dirty
+   388  Transit dirty
+   257  Businesses dirty
+   144  Vehicle batches dirty
+   104  WaterVisuals dirty
+    81  City activities dirty
+    80  City dirty
+    70  On-foot player dirty
+    46  B# buildings dirty
+    41  Selected weapon dirty
+    37  animal:cat-# dirty
+    23  Group dirty
+    23  pedestrian-# dirty
+    13  Street props dirty
+    13  Far field dirty
+    11  City economy dirty
+     8  Object#D dirty
+     6  Mesh dirty
+     6  fauna-view dirty
+     5  SpotLight dirty
+     4  Weather precipitation dirty
+     4  Thrown grenade dirty
+     3  Ammo pickup dirty
+     2  PerspectiveCamera dirty
+     2  DirectionalLight dirty
+     2  Line dirty
+     2  fire-fx:light# dirty
+     2  Water bed bay dirty
+     2  PerspectiveCamera auto
+     1  HemisphereLight dirty
+VISIBLE NODES
+   799 visible    0 skinned  Scene
+   143 visible    0 skinned  Transit
+   102 visible    0 skinned  WaterVisuals
+    70 visible   13 skinned  On-foot player
+    47 visible    0 skinned  City
+    44 visible    0 skinned  Businesses
+    44 visible    0 skinned  Vehicle batches
+    34 visible    0 skinned  B# buildings
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    23 visible    0 skinned  pedestrian-#
+    12 visible    0 skinned  Street props
+    12 visible    0 skinned  Far field
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  SpotLight
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     2 visible    0 skinned  fauna-view
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+     1 visible    0 skinned  fire-fx:flames
+errors []
+frames 423 in 6.5 s
+total 2589 nodes, 1729 walked, 351 top-level
+   898 nodes    363 walked   23 roots  Scene
+   417 nodes    417 walked   64 roots  pedestrian-#
+   257 nodes    257 walked    1 roots  Businesses
+   182 nodes      0 walked  182 roots  Vehicle batches
+   176 nodes    176 walked    1 roots  Transit
+   104 nodes    104 walked    1 roots  WaterVisuals
+    81 nodes     81 walked    1 roots  City activities
+    80 nodes      0 walked    1 roots  City
+    70 nodes     70 walked    1 roots  On-foot player
+    70 nodes     70 walked    1 roots  CharacterModel
+    46 nodes      9 walked    1 roots  B# buildings
+    41 nodes     41 walked    1 roots  Selected weapon
+    37 nodes     37 walked    1 roots  animal:cat-#
+    23 nodes     23 walked    7 roots  Group
+    13 nodes      0 walked    1 roots  Street props
+CAR NODES
+    92  Object3D Steer_*
+    92  Object3D Wheel_*
+    44  Mesh Lamp_Indicator_*
+    42  Mesh Lamp_Head_*
+    30  Mesh Lamp_Tail_*
+    29  Mesh Body_Mesh_*
+    16  Group Lamp_Brake_*
+    16  Mesh Lamp_Brake_L_*
+    16  Mesh Lamp_Brake_R_*
+    16  Group Lamp_Indicator_*
+    16  Mesh Lamp_Indicator_RL_*
+    16  Mesh Lamp_Indicator_RR_*
+    16  Group Lamp_Reverse_*
+    16  Mesh Lamp_Reverse_L_*
+    16  Mesh Lamp_Reverse_R_*
+    16  Group Lamp_Tail_*
+    16  Mesh Lamp_Tail_L_*
+    16  Mesh Lamp_Tail_R_*
+    15  Object3D Body
+    15  Object3D Cargo
+    15  Mesh CargoVolume
+    15  Object3D Seat_driver
+    15  Object3D Seat_front-passenger
+    14  Mesh Lamp_Brake_*
+    14  Mesh Lamp_Reverse_*
+    13  Object3D Seat_rear-left
+    13  Object3D Seat_rear-right
+    12  Mesh Body_Interior_*
+    10  Mesh Body_Cargo_*
+    10  Object3D Door_*
+main scene per frame: 1 renders, 1 matrix updates, 1.04 ms in them
+SELF
+   736 ms  11.2 %  (program) :0
+   349 ms   5.3 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   286 ms   4.4 %  update index-DfI3fNuP.js:10533
+   273 ms   4.2 %  projectObject index-DfI3fNuP.js:16589
+   188 ms   2.9 %  setValue index-DfI3fNuP.js:11124
+   172 ms   2.6 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+   149 ms   2.3 %  setValueV3f index-DfI3fNuP.js:10707
+   145 ms   2.2 %  multiplyMatrices index-DfI3fNuP.js:4103
+   140 ms   2.1 %  setProgram index-DfI3fNuP.js:16821
+   122 ms   1.9 %  getParameters index-DfI3fNuP.js:11862
+   120 ms   1.8 %  upload index-DfI3fNuP.js:11176
+   115 ms   1.8 %  renderObject index-DfI3fNuP.js:16718
+   103 ms   1.6 %  refreshUniformsCommon index-DfI3fNuP.js:15595
+   101 ms   1.5 %  update index-DfI3fNuP.js:10297
+    85 ms   1.3 %  bindVertexArray :0
+    83 ms   1.3 %  setValueV1f index-DfI3fNuP.js:10687
+    76 ms   1.2 %  bufferData :0
+    74 ms   1.1 %  arraysEqual index-DfI3fNuP.js:10670
+    65 ms   1.0 %  needsUpdate index-DfI3fNuP.js:9033
+    64 ms   1.0 %  uniform3f :0
+    59 ms   0.9 %  setValueM4 index-DfI3fNuP.js:10773
+    55 ms   0.8 %  getProgram index-DfI3fNuP.js:16734
+    54 ms   0.8 %  setValue index-DfI3fNuP.js:11168
+    54 ms   0.8 %  render index-DfI3fNuP.js:124130
+    53 ms   0.8 %  markUniformsLightsNeedsUpdate index-DfI3fNuP.js:16963
+    52 ms   0.8 %  setup index-DfI3fNuP.js:8968
+    52 ms   0.8 %  flatten index-DfI3fNuP.js:10652
+    49 ms   0.7 %  uniform1fv :0
+    48 ms   0.7 %  query index-DfI3fNuP.js:142647
+    48 ms   0.7 %  state index-DfI3fNuP.js:119137
+    45 ms   0.7 %  uniformMatrix4fv :0
+    44 ms   0.7 %  renderObjects index-DfI3fNuP.js:16707
+    44 ms   0.7 %  update index-DfI3fNuP.js:8160
+    38 ms   0.6 %  refreshMaterialUniforms index-DfI3fNuP.js:15564
+    38 ms   0.6 %  a jolt-physics.wasm-compat-B4CUbluL.js:516
+    36 ms   0.5 %  refreshFogUniforms index-DfI3fNuP.js:15557
+    34 ms   0.5 %  drawPool index-DfI3fNuP.js:124197
+    31 ms   0.5 %  getBindingState index-DfI3fNuP.js:8993
+    31 ms   0.5 %  bindTexture :0
+    27 ms   0.4 %  texSubImage2D :0
+INCLUSIVE
+  6548 ms 100.0 %  (root) :0
+  5745 ms  87.7 %  (anon) perf-C93a96Cl.js:451
+  5740 ms  87.7 %  onFrame index-DfI3fNuP.js:184123
+  5736 ms  87.6 %  frame index-DfI3fNuP.js:183180
+  5234 ms  79.9 %  (anon) perf-C93a96Cl.js:225
+  4557 ms  69.6 %  render index-DfI3fNuP.js:183027
+  4223 ms  64.5 %  (anon) perf-C93a96Cl.js:381
+  4181 ms  63.8 %  WebGLRenderer.render index-DfI3fNuP.js:16515
+  2659 ms  40.6 %  renderScene index-DfI3fNuP.js:16633
+  2657 ms  40.6 %  renderObjects index-DfI3fNuP.js:16707
+  2612 ms  39.9 %  renderObject index-DfI3fNuP.js:16718
+  2417 ms  36.9 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+  1876 ms  28.6 %  setProgram index-DfI3fNuP.js:16821
+   886 ms  13.5 %  projectObject index-DfI3fNuP.js:16589
+   769 ms  11.7 %  upload index-DfI3fNuP.js:11176
+   736 ms  11.2 %  (program) :0
+   548 ms   8.4 %  update index-DfI3fNuP.js:10533
+   424 ms   6.5 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   407 ms   6.2 %  setValue index-DfI3fNuP.js:11124
+   388 ms   5.9 %  setValue index-DfI3fNuP.js:11168
+   387 ms   5.9 %  step index-DfI3fNuP.js:133630
+   383 ms   5.8 %  step index-DfI3fNuP.js:119428
+   381 ms   5.8 %  advance index-DfI3fNuP.js:118904
+   262 ms   4.0 %  setup index-DfI3fNuP.js:8968
+   226 ms   3.5 %  getProgram index-DfI3fNuP.js:16734
+   223 ms   3.4 %  update index-DfI3fNuP.js:10297
+   215 ms   3.3 %  setValueV3f index-DfI3fNuP.js:10707
+   197 ms   3.0 %  tick index-DfI3fNuP.js:158315
+   183 ms   2.8 %  runStep index-DfI3fNuP.js:78550
+   183 ms   2.8 %  stepFixed index-DfI3fNuP.js:78454
+   180 ms   2.7 %  refreshMaterialUniforms index-DfI3fNuP.js:15564
+   160 ms   2.5 %  setValueM4 index-DfI3fNuP.js:10773
+   155 ms   2.4 %  substep index-DfI3fNuP.js:78507
+   145 ms   2.2 %  multiplyMatrices index-DfI3fNuP.js:4103
+   142 ms   2.2 %  render index-DfI3fNuP.js:124130
+   141 ms   2.2 %  tick index-DfI3fNuP.js:142750
+   139 ms   2.1 %  tick index-DfI3fNuP.js:151890
+   139 ms   2.1 %  update index-DfI3fNuP.js:8160
+   134 ms   2.0 %  getParameters index-DfI3fNuP.js:11862
+   130 ms   2.0 %  tick index-DfI3fNuP.js:146756
+   127 ms   1.9 %  refresh index-DfI3fNuP.js:132232
+   124 ms   1.9 %  wasm-function[3607] 007b8c6a:1
+   117 ms   1.8 %  wasm-function[3395] 007b8c6a:1
+   117 ms   1.8 %  drawFar index-DfI3fNuP.js:145901
+   115 ms   1.8 %  setTexture2D index-DfI3fNuP.js:14120
+   114 ms   1.7 %  setValueT1 index-DfI3fNuP.js:10889
+   111 ms   1.7 %  stateOf index-DfI3fNuP.js:131032
+   110 ms   1.7 %  refreshUniformsCommon index-DfI3fNuP.js:15595
+   105 ms   1.6 %  state index-DfI3fNuP.js:119137
+   103 ms   1.6 %  using index-DfI3fNuP.js:77827
+    97 ms   1.5 %  ensure index-DfI3fNuP.js:144549
+    96 ms   1.5 %  bake index-DfI3fNuP.js:144498
+    93 ms   1.4 %  setValueV1f index-DfI3fNuP.js:10687
+    92 ms   1.4 %  bake index-DfI3fNuP.js:77013
+    91 ms   1.4 %  withCaptureMaterials index-DfI3fNuP.js:76481
+    89 ms   1.4 %  raycast index-DfI3fNuP.js:78298
+    87 ms   1.3 %  renderPose index-DfI3fNuP.js:116357
+    87 ms   1.3 %  bindVertexArrayObject index-DfI3fNuP.js:8987
+    87 ms   1.3 %  tick index-DfI3fNuP.js:169569
+    86 ms   1.3 %  renderTiles index-DfI3fNuP.js:76574
+MATRIX UPDATES PER FRAME
+  2087  cache visited
+    85  cache composed
+   293  cache multiplied
+     1  cache held
+   734  Scene auto
+   159  Businesses auto
+   126  Scene dirty
+   116  Transit auto
+    81  City activities auto
+    68  On-foot player dirty
+    52  pedestrian-# dirty
+    42  pedestrian-# auto
+    41  Selected weapon auto
+    37  animal:cat-# auto
+    23  Group auto
+     9  B# buildings auto
+     8  Object#D auto
+     8  City economy auto
+     6  Mesh auto
+     6  fauna-view auto
+     5  SpotLight auto
+     5  WaterVisuals auto
+     4  Weather precipitation auto
+     4  Thrown grenade auto
+     3  Ammo pickup auto
+     2  PerspectiveCamera dirty
+     2  DirectionalLight auto
+     2  City auto
+     2  Line auto
+     2  fire-fx:light# auto
+     2  Street props auto
+     2  On-foot player auto
+     2  PerspectiveCamera auto
+     1  HemisphereLight auto
+VISIBLE NODES
+   731 visible    0 skinned  Scene
+   102 visible    0 skinned  WaterVisuals
+    99 visible    0 skinned  Transit
+    82 visible    0 skinned  Vehicle batches
+    70 visible   13 skinned  On-foot player
+    47 visible    0 skinned  City
+    44 visible   10 skinned  pedestrian-#
+    44 visible    0 skinned  Businesses
+    34 visible    0 skinned  B# buildings
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    23 visible   13 skinned  CharacterModel
+    12 visible    0 skinned  Street props
+    12 visible    0 skinned  Far field
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  SpotLight
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     2 visible    0 skinned  fauna-view
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+errors []
+frames 366 in 6.6 s
+total 3447 nodes, 2252 walked, 332 top-level
+  1309 nodes    424 walked   38 roots  Scene
+   424 nodes    424 walked    1 roots  Transit
+   415 nodes    415 walked   64 roots  pedestrian-#
+   257 nodes    257 walked    1 roots  Businesses
+   212 nodes    212 walked    3 roots  CharacterModel
+   144 nodes      0 walked  144 roots  Vehicle batches
+   104 nodes    104 walked    1 roots  WaterVisuals
+    97 nodes      0 walked    1 roots  City
+    81 nodes     81 walked    1 roots  City activities
+    74 nodes     74 walked    2 roots  animal:cat-#
+    70 nodes     70 walked    1 roots  On-foot player
+    46 nodes      9 walked    1 roots  B# buildings
+    41 nodes     41 walked    1 roots  Selected weapon
+    37 nodes     37 walked    1 roots  animal:dog-#
+    23 nodes     23 walked    7 roots  Group
+CAR NODES
+   152  Object3D Steer_*
+   152  Object3D Wheel_*
+    80  Mesh Lamp_Indicator_*
+    74  Mesh Lamp_Head_*
+    60  Mesh Lamp_Tail_*
+    32  Mesh Lamp_Brake_*
+    32  Mesh Lamp_Reverse_*
+    30  Mesh Body_Interior_*
+    30  Mesh Body_Mesh_*
+    24  Object3D Body
+    24  Object3D Cargo
+    24  Mesh CargoVolume
+    24  Object3D Seat_driver
+    24  Object3D Seat_front-passenger
+    23  Object3D Seat_rear-left
+    23  Object3D Seat_rear-right
+    22  Mesh Body_Cargo_*
+    16  Group Lamp_Brake_*
+    16  Mesh Lamp_Brake_L_*
+    16  Mesh Lamp_Brake_R_*
+    16  Group Lamp_Indicator_*
+    16  Mesh Lamp_Indicator_RL_*
+    16  Mesh Lamp_Indicator_RR_*
+    16  Group Lamp_Reverse_*
+    16  Mesh Lamp_Reverse_L_*
+    16  Mesh Lamp_Reverse_R_*
+    16  Group Lamp_Tail_*
+    16  Mesh Lamp_Tail_L_*
+    16  Mesh Lamp_Tail_R_*
+    14  Object3D Aster_Sedan
+main scene per frame: 1 renders, 1 matrix updates, 2.34 ms in them
+SELF
+   806 ms  12.2 %  (program) :0
+   484 ms   7.3 %  updateMatrixWorld index-B9_c5HFY.js:4924
+   346 ms   5.2 %  multiplyMatrices index-B9_c5HFY.js:4103
+   332 ms   5.0 %  update index-B9_c5HFY.js:10533
+   243 ms   3.7 %  projectObject index-B9_c5HFY.js:16589
+   174 ms   2.6 %  setValue index-B9_c5HFY.js:11124
+   162 ms   2.5 %  setValueV3f index-B9_c5HFY.js:10707
+   158 ms   2.4 %  WebGLRenderer.renderBufferDirect index-B9_c5HFY.js:16358
+   118 ms   1.8 %  upload index-B9_c5HFY.js:11176
+   112 ms   1.7 %  setProgram index-B9_c5HFY.js:16821
+   106 ms   1.6 %  setValueV1f index-B9_c5HFY.js:10687
+    79 ms   1.2 %  renderObject index-B9_c5HFY.js:16718
+    71 ms   1.1 %  bindVertexArray :0
+    70 ms   1.1 %  refreshUniformsCommon index-B9_c5HFY.js:15595
+    70 ms   1.1 %  wasm-function[1] 0001da32:1
+    69 ms   1.0 %  setValueM4 index-B9_c5HFY.js:10773
+    60 ms   0.9 %  uniform3f :0
+    56 ms   0.8 %  uniform1fv :0
+    56 ms   0.8 %  arraysEqual index-B9_c5HFY.js:10670
+    52 ms   0.8 %  render index-B9_c5HFY.js:123910
+    52 ms   0.8 %  uniformMatrix4fv :0
+    52 ms   0.8 %  getParameters index-B9_c5HFY.js:11862
+    48 ms   0.7 %  setValue index-B9_c5HFY.js:11168
+    47 ms   0.7 %  refreshFogUniforms index-B9_c5HFY.js:15557
+    44 ms   0.7 %  query index-B9_c5HFY.js:142423
+    44 ms   0.7 %  needsUpdate index-B9_c5HFY.js:9033
+    42 ms   0.6 %  update index-B9_c5HFY.js:8160
+    42 ms   0.6 %  renderObjects index-B9_c5HFY.js:16707
+    41 ms   0.6 %  setup index-B9_c5HFY.js:8968
+    37 ms   0.6 %  flatten index-B9_c5HFY.js:10652
+    35 ms   0.5 %  bakeMorphs index-B9_c5HFY.js:123457
+    35 ms   0.5 %  markUniformsLightsNeedsUpdate index-B9_c5HFY.js:16963
+    33 ms   0.5 %  (garbage collector) :0
+    31 ms   0.5 %  (anon) perf-C93a96Cl.js:225
+    31 ms   0.5 %  rotate$1 index-B9_c5HFY.js:117189
+    31 ms   0.5 %  state index-B9_c5HFY.js:118960
+    29 ms   0.4 %  getProgram index-B9_c5HFY.js:16734
+    29 ms   0.4 %  (anon) index-B9_c5HFY.js:152522
+    25 ms   0.4 %  copyArray index-B9_c5HFY.js:10675
+    24 ms   0.4 %  bufferSubData :0
+INCLUSIVE
+  6615 ms 100.0 %  (root) :0
+  5695 ms  86.1 %  (anon) perf-C93a96Cl.js:451
+  5690 ms  86.0 %  onFrame index-B9_c5HFY.js:183842
+  5686 ms  85.9 %  frame index-B9_c5HFY.js:182899
+  5281 ms  79.8 %  (anon) perf-C93a96Cl.js:225
+  4215 ms  63.7 %  render index-B9_c5HFY.js:182746
+  3945 ms  59.6 %  (anon) perf-C93a96Cl.js:381
+  3903 ms  59.0 %  WebGLRenderer.render index-B9_c5HFY.js:16515
+  2227 ms  33.7 %  renderScene index-B9_c5HFY.js:16633
+  2224 ms  33.6 %  renderObjects index-B9_c5HFY.js:16707
+  2178 ms  32.9 %  renderObject index-B9_c5HFY.js:16718
+  2029 ms  30.7 %  WebGLRenderer.renderBufferDirect index-B9_c5HFY.js:16358
+  1569 ms  23.7 %  setProgram index-B9_c5HFY.js:16821
+   806 ms  12.2 %  (program) :0
+   773 ms  11.7 %  projectObject index-B9_c5HFY.js:16589
+   771 ms  11.7 %  upload index-B9_c5HFY.js:11176
+   741 ms  11.2 %  updateMatrixWorld index-B9_c5HFY.js:4924
+   484 ms   7.3 %  update index-B9_c5HFY.js:10533
+   437 ms   6.6 %  setValue index-B9_c5HFY.js:11124
+   433 ms   6.5 %  step index-B9_c5HFY.js:133406
+   430 ms   6.5 %  step index-B9_c5HFY.js:119251
+   428 ms   6.5 %  advance index-B9_c5HFY.js:118727
+   394 ms   6.0 %  tick index-B9_c5HFY.js:151649
+   385 ms   5.8 %  tick index-B9_c5HFY.js:146516
+   371 ms   5.6 %  drawFar index-B9_c5HFY.js:145661
+   346 ms   5.2 %  multiplyMatrices index-B9_c5HFY.js:4103
+   326 ms   4.9 %  setValue index-B9_c5HFY.js:11168
+   257 ms   3.9 %  tick index-B9_c5HFY.js:158072
+   224 ms   3.4 %  setValueV3f index-B9_c5HFY.js:10707
+   212 ms   3.2 %  tick index-B9_c5HFY.js:142526
+   208 ms   3.1 %  setup index-B9_c5HFY.js:8968
+   189 ms   2.9 %  stepChassis index-B9_c5HFY.js:118295
+   186 ms   2.8 %  set index-B9_c5HFY.js:144418
+   184 ms   2.8 %  levelsOf index-B9_c5HFY.js:144385
+   184 ms   2.8 %  geometryLODs$1 index-B9_c5HFY.js:123496
+   163 ms   2.5 %  ensure index-B9_c5HFY.js:144325
+   163 ms   2.5 %  bake index-B9_c5HFY.js:144274
+   161 ms   2.4 %  setValueM4 index-B9_c5HFY.js:10773
+   159 ms   2.4 %  bake index-B9_c5HFY.js:76836
+   157 ms   2.4 %  using index-B9_c5HFY.js:77650
+   157 ms   2.4 %  withCaptureMaterials index-B9_c5HFY.js:76304
+   154 ms   2.3 %  (anon) index-B9_c5HFY.js:76878
+   153 ms   2.3 %  renderTiles index-B9_c5HFY.js:76397
+   145 ms   2.2 %  raycast index-B9_c5HFY.js:78121
+   123 ms   1.9 %  refreshMaterialUniforms index-B9_c5HFY.js:15564
+   123 ms   1.9 %  sampleTires index-B9_c5HFY.js:118210
+   122 ms   1.8 %  runStep index-B9_c5HFY.js:78373
+   122 ms   1.8 %  stepFixed index-B9_c5HFY.js:78277
+   122 ms   1.8 %  (anon) index-B9_c5HFY.js:78130
+   121 ms   1.8 %  render index-B9_c5HFY.js:158129
+   117 ms   1.8 %  refresh index-B9_c5HFY.js:132008
+   115 ms   1.7 %  render index-B9_c5HFY.js:156083
+   113 ms   1.7 %  setValueV1f index-B9_c5HFY.js:10687
+   110 ms   1.7 %  wheelGeometry$1 index-B9_c5HFY.js:118134
+   108 ms   1.6 %  getProgram index-B9_c5HFY.js:16734
+   108 ms   1.6 %  js-to-wasm:iiii:i 0001da32:1
+   107 ms   1.6 %  (anon) index-B9_c5HFY.js:118178
+   101 ms   1.5 %  stateOf index-B9_c5HFY.js:130808
+   101 ms   1.5 %  render index-B9_c5HFY.js:123910
+   101 ms   1.5 %  sample index-B9_c5HFY.js:118146
+MATRIX UPDATES PER FRAME
+  1309  Scene dirty
+   424  Transit dirty
+   257  Businesses dirty
+   212  CharacterModel dirty
+   144  Vehicle batches dirty
+   110  pedestrian-# dirty
+   104  WaterVisuals dirty
+    97  City dirty
+    81  City activities dirty
+    74  animal:cat-# dirty
+    70  On-foot player dirty
+    46  B# buildings dirty
+    41  Selected weapon dirty
+    37  animal:dog-# dirty
+    23  Group dirty
+    19  Far field dirty
+    13  Street props dirty
+    11  City economy dirty
+     8  Object#D dirty
+     6  Mesh dirty
+     6  fauna-view dirty
+     5  SpotLight dirty
+     4  Weather precipitation dirty
+     4  Thrown grenade dirty
+     3  Ammo pickup dirty
+     3  PerspectiveCamera dirty
+     2  DirectionalLight dirty
+     2  Line dirty
+     2  fire-fx:light# dirty
+     2  Water bed bay dirty
+VISIBLE NODES
+  1128 visible    0 skinned  Scene
+   180 visible    0 skinned  Transit
+   106 visible   10 skinned  pedestrian-#
+   102 visible    0 skinned  WaterVisuals
+    83 visible    0 skinned  City
+    70 visible   13 skinned  On-foot player
+    64 visible    0 skinned  Vehicle batches
+    48 visible    0 skinned  Businesses
+    40 visible    0 skinned  B# buildings
+    35 visible    1 skinned  animal:dog-#
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    18 visible    0 skinned  Far field
+    12 visible    0 skinned  Street props
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     5 visible    0 skinned  SpotLight
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  fauna-view
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+errors []
+frames 453 in 6.6 s
+total 2949 nodes, 1899 walked, 297 top-level
+  1221 nodes    449 walked   37 roots  Scene
+   415 nodes    415 walked   64 roots  pedestrian-#
+   257 nodes    257 walked    1 roots  Businesses
+   188 nodes    188 walked    1 roots  Transit
+   112 nodes      0 walked  112 roots  Vehicle batches
+   104 nodes    104 walked    1 roots  WaterVisuals
+    97 nodes      0 walked    1 roots  City
+    81 nodes     81 walked    1 roots  City activities
+    74 nodes     74 walked    2 roots  animal:cat-#
+    70 nodes     70 walked    1 roots  On-foot player
+    70 nodes     70 walked    1 roots  CharacterModel
+    46 nodes      9 walked    1 roots  B# buildings
+    41 nodes     41 walked    1 roots  Selected weapon
+    37 nodes     37 walked    1 roots  animal:dog-#
+    23 nodes     23 walked    7 roots  Group
+CAR NODES
+   148  Object3D Steer_*
+   148  Object3D Wheel_*
+    80  Mesh Lamp_Indicator_*
+    74  Mesh Lamp_Head_*
+    62  Mesh Lamp_Tail_*
+    34  Mesh Lamp_Brake_*
+    34  Mesh Lamp_Reverse_*
+    33  Mesh Body_Interior_*
+    25  Mesh Body_Mesh_*
+    23  Object3D Body
+    23  Object3D Cargo
+    23  Mesh CargoVolume
+    23  Object3D Seat_driver
+    23  Object3D Seat_front-passenger
+    23  Object3D Seat_rear-left
+    23  Object3D Seat_rear-right
+    22  Mesh Body_Cargo_*
+    14  Object3D Aster_Sedan
+    14  Group VehicleChassisVisual
+    12  Group Lamp_Brake_*
+    12  Mesh Lamp_Brake_L_*
+    12  Mesh Lamp_Brake_R_*
+    12  Group Lamp_Indicator_*
+    12  Mesh Lamp_Indicator_RL_*
+    12  Mesh Lamp_Indicator_RR_*
+    12  Group Lamp_Reverse_*
+    12  Mesh Lamp_Reverse_L_*
+    12  Mesh Lamp_Reverse_R_*
+    12  Group Lamp_Tail_*
+    12  Mesh Lamp_Tail_L_*
+main scene per frame: 1 renders, 1 matrix updates, 1.43 ms in them
+SELF
+   796 ms  12.1 %  (program) :0
+   422 ms   6.4 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   213 ms   3.2 %  projectObject index-DfI3fNuP.js:16589
+   181 ms   2.7 %  setValue index-DfI3fNuP.js:11124
+   176 ms   2.7 %  update index-DfI3fNuP.js:10533
+   169 ms   2.6 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+   142 ms   2.2 %  setValueV3f index-DfI3fNuP.js:10707
+   133 ms   2.0 %  multiplyMatrices index-DfI3fNuP.js:4103
+   128 ms   1.9 %  setProgram index-DfI3fNuP.js:16821
+   120 ms   1.8 %  upload index-DfI3fNuP.js:11176
+   108 ms   1.6 %  setValueV1f index-DfI3fNuP.js:10687
+    91 ms   1.4 %  update index-DfI3fNuP.js:10297
+    91 ms   1.4 %  bindVertexArray :0
+    87 ms   1.3 %  renderObject index-DfI3fNuP.js:16718
+    74 ms   1.1 %  uniform3f :0
+    73 ms   1.1 %  refreshUniformsCommon index-DfI3fNuP.js:15595
+    72 ms   1.1 %  getParameters index-DfI3fNuP.js:11862
+    68 ms   1.0 %  setValueM4 index-DfI3fNuP.js:10773
+    68 ms   1.0 %  render index-DfI3fNuP.js:124130
+    61 ms   0.9 %  flatten index-DfI3fNuP.js:10652
+    58 ms   0.9 %  arraysEqual index-DfI3fNuP.js:10670
+    57 ms   0.9 %  uniformMatrix4fv :0
+    55 ms   0.8 %  replayPeople index-DfI3fNuP.js:146388
+    53 ms   0.8 %  needsUpdate index-DfI3fNuP.js:9033
+    50 ms   0.8 %  renderObjects index-DfI3fNuP.js:16707
+    46 ms   0.7 %  (garbage collector) :0
+    45 ms   0.7 %  markUniformsLightsNeedsUpdate index-DfI3fNuP.js:16963
+    45 ms   0.7 %  intersectsObject index-DfI3fNuP.js:8020
+    44 ms   0.7 %  setValue index-DfI3fNuP.js:11168
+    43 ms   0.7 %  setup index-DfI3fNuP.js:8968
+    42 ms   0.6 %  state index-DfI3fNuP.js:119137
+    42 ms   0.6 %  query index-DfI3fNuP.js:142647
+    35 ms   0.5 %  update index-DfI3fNuP.js:8160
+    34 ms   0.5 %  uniform1fv :0
+    33 ms   0.5 %  getBindingState index-DfI3fNuP.js:8993
+    33 ms   0.5 %  (anon) index-DfI3fNuP.js:152763
+    32 ms   0.5 %  getProgram index-DfI3fNuP.js:16734
+    32 ms   0.5 %  wasm-function[1] 0001da32:1
+    30 ms   0.5 %  a jolt-physics.wasm-compat-B4CUbluL.js:516
+    29 ms   0.4 %  refreshFogUniforms index-DfI3fNuP.js:15557
+INCLUSIVE
+  6589 ms 100.0 %  (root) :0
+  5669 ms  86.0 %  (anon) perf-C93a96Cl.js:451
+  5661 ms  85.9 %  onFrame index-DfI3fNuP.js:184123
+  5659 ms  85.9 %  frame index-DfI3fNuP.js:183180
+  5139 ms  78.0 %  (anon) perf-C93a96Cl.js:225
+  4153 ms  63.0 %  render index-DfI3fNuP.js:183027
+  3788 ms  57.5 %  (anon) perf-C93a96Cl.js:381
+  3745 ms  56.8 %  WebGLRenderer.render index-DfI3fNuP.js:16515
+  2415 ms  36.7 %  renderScene index-DfI3fNuP.js:16633
+  2411 ms  36.6 %  renderObjects index-DfI3fNuP.js:16707
+  2359 ms  35.8 %  renderObject index-DfI3fNuP.js:16718
+  2189 ms  33.2 %  WebGLRenderer.renderBufferDirect index-DfI3fNuP.js:16358
+  1648 ms  25.0 %  setProgram index-DfI3fNuP.js:16821
+   818 ms  12.4 %  upload index-DfI3fNuP.js:11176
+   796 ms  12.1 %  (program) :0
+   625 ms   9.5 %  projectObject index-DfI3fNuP.js:16589
+   488 ms   7.4 %  updateMatrixWorld index-DfI3fNuP.js:31461
+   482 ms   7.3 %  step index-DfI3fNuP.js:133630
+   481 ms   7.3 %  step index-DfI3fNuP.js:119428
+   475 ms   7.2 %  advance index-DfI3fNuP.js:118904
+   440 ms   6.7 %  setValue index-DfI3fNuP.js:11124
+   333 ms   5.1 %  update index-DfI3fNuP.js:10533
+   302 ms   4.6 %  tick index-DfI3fNuP.js:158315
+   289 ms   4.4 %  setValue index-DfI3fNuP.js:11168
+   258 ms   3.9 %  setup index-DfI3fNuP.js:8968
+   251 ms   3.8 %  tick index-DfI3fNuP.js:151890
+   241 ms   3.7 %  tick index-DfI3fNuP.js:146756
+   231 ms   3.5 %  tick index-DfI3fNuP.js:142750
+   219 ms   3.3 %  setValueV3f index-DfI3fNuP.js:10707
+   214 ms   3.2 %  drawFar index-DfI3fNuP.js:145901
+   213 ms   3.2 %  stepChassis index-DfI3fNuP.js:118472
+   183 ms   2.8 %  using index-DfI3fNuP.js:77827
+   167 ms   2.5 %  raycast index-DfI3fNuP.js:78298
+   159 ms   2.4 %  setValueM4 index-DfI3fNuP.js:10773
+   146 ms   2.2 %  render index-DfI3fNuP.js:124130
+   146 ms   2.2 %  sampleTires index-DfI3fNuP.js:118387
+   141 ms   2.1 %  refreshMaterialUniforms index-DfI3fNuP.js:15564
+   139 ms   2.1 %  wheelGeometry$1 index-DfI3fNuP.js:118311
+   137 ms   2.1 %  runStep index-DfI3fNuP.js:78550
+   137 ms   2.1 %  stepFixed index-DfI3fNuP.js:78454
+   137 ms   2.1 %  refresh index-DfI3fNuP.js:132232
+   135 ms   2.1 %  update index-DfI3fNuP.js:10297
+   134 ms   2.0 %  (anon) index-DfI3fNuP.js:118355
+   134 ms   2.0 %  getProgram index-DfI3fNuP.js:16734
+   133 ms   2.0 %  multiplyMatrices index-DfI3fNuP.js:4103
+   133 ms   2.0 %  (anon) index-DfI3fNuP.js:78307
+   128 ms   1.9 %  sample index-DfI3fNuP.js:118323
+   118 ms   1.8 %  stateOf index-DfI3fNuP.js:131032
+   116 ms   1.8 %  setValueV1f index-DfI3fNuP.js:10687
+   113 ms   1.7 %  bake index-DfI3fNuP.js:144498
+   113 ms   1.7 %  ensure index-DfI3fNuP.js:144549
+   111 ms   1.7 %  substep index-DfI3fNuP.js:78507
+   108 ms   1.6 %  state index-DfI3fNuP.js:119137
+   108 ms   1.6 %  bake index-DfI3fNuP.js:77013
+   107 ms   1.6 %  withCaptureMaterials index-DfI3fNuP.js:76481
+   103 ms   1.6 %  ray index-DfI3fNuP.js:118318
+   101 ms   1.5 %  renderTiles index-DfI3fNuP.js:76574
+   101 ms   1.5 %  (anon) index-DfI3fNuP.js:77055
+    98 ms   1.5 %  renderPose index-DfI3fNuP.js:116357
+    97 ms   1.5 %  Jolt.m9.CastRay jolt-physics.wasm-compat-B4CUbluL.js:23072
+MATRIX UPDATES PER FRAME
+  2504  cache visited
+   113  cache composed
+   219  cache multiplied
+     1  cache held
+  1201  Scene auto
+   159  Businesses auto
+   128  Transit auto
+    81  City activities auto
+    74  animal:cat-# auto
+    68  On-foot player dirty
+    58  pedestrian-# auto
+    52  pedestrian-# dirty
+    41  Selected weapon auto
+    36  animal:dog-# dirty
+    23  Group auto
+    21  Scene dirty
+     9  B# buildings auto
+     8  Object#D auto
+     8  City economy auto
+     6  Mesh auto
+     6  fauna-view auto
+     5  SpotLight auto
+     5  WaterVisuals auto
+     4  Weather precipitation auto
+     4  Thrown grenade auto
+     3  Ammo pickup auto
+     3  PerspectiveCamera dirty
+     2  DirectionalLight auto
+     2  City auto
+     2  Line auto
+     2  fire-fx:light# auto
+     2  Street props auto
+     2  On-foot player auto
+     2  PerspectiveCamera auto
+VISIBLE NODES
+  1053 visible    0 skinned  Scene
+   112 visible    0 skinned  Transit
+   102 visible    0 skinned  WaterVisuals
+    83 visible    0 skinned  City
+    70 visible   13 skinned  On-foot player
+    64 visible    0 skinned  Vehicle batches
+    60 visible   10 skinned  pedestrian-#
+    48 visible    0 skinned  Businesses
+    40 visible    0 skinned  B# buildings
+    35 visible    1 skinned  animal:dog-#
+    27 visible    0 skinned  City activities
+    23 visible    0 skinned  Group
+    18 visible    0 skinned  Far field
+    12 visible    0 skinned  Street props
+    10 visible    0 skinned  City economy
+     8 visible    0 skinned  Object#D
+     5 visible    0 skinned  SpotLight
+     4 visible    0 skinned  Mesh
+     3 visible    0 skinned  fauna-view
+     2 visible    0 skinned  DirectionalLight
+     2 visible    0 skinned  fire-fx:light#
+     2 visible    0 skinned  Water bed bay
+     1 visible    0 skinned  HemisphereLight
+     1 visible    0 skinned  AmbientLight
+     1 visible    0 skinned  fire-fx:scorches
+errors []
+[lock] released after 319 s
+[farm] job jmxdiogpq5644 ran on DESKTOP-4CE4B1R (NVIDIA GeForce RTX 3080 Ti): exit 0
+exit 0

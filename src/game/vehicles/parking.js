@@ -101,14 +101,18 @@ export function placeParked({ anchor: [x, y, z], yaw }, modelId) {
 /**
  * The level a car is drawn at: 0, 1 or 2 (mesh LODs), 'impostor', or null (beyond `limit`). `currentLOD` is the level
  * drawn now (a mesh level or 'impostor'); it is kept until the distance is `HOLD` past its boundary.
+ * `marked`: the car carries paint marks (scrapes, gouges) drawn by the car materials (vehicles/car-materials.js). They live in
+ * the full mesh's wear atlas, which the middle mesh has none of, so a marked car keeps its full mesh out to the middle mesh's
+ * range and then goes straight to the far level. On the balanced profile the middle mesh starts at 3.5-7 m: a crashed car's
+ * scrapes went as the player stepped back from it (M1-E blind review 2).
  */
-export function visualLOD(distance, quality, { occupied = false, currentLOD, limit } = {}) {
+export function visualLOD(distance, quality, { occupied = false, currentLOD, limit, marked = false } = {}) {
   if (occupied) return 0;
   const lod = CAR_LOD[quality] ?? CAR_LOD.HIGH;
   const view = limit ?? lod.view;
   if (distance >= view + (currentLOD != null ? view * HOLD * 0.5 : 0)) return null;
   const rank = currentLOD === 'impostor' ? 3 : currentLOD ?? -1;
-  const bounds = [lod.full, lod.lod1, lod.lod2];
+  const bounds = [marked ? lod.lod1 : lod.full, lod.lod1, lod.lod2];
   for (let level = 0; level < 3; level++) {
     // Moving out, the current level holds a little past its boundary; moving in, the next level waits as long.
     const edge = bounds[level] * (rank === level ? 1 + HOLD : rank > level ? 1 - HOLD : 1);
@@ -119,10 +123,10 @@ export function visualLOD(distance, quality, { occupied = false, currentLOD, lim
 
 // A street-parked car only needs a physics body where something can touch it soon: a moving car closes this in well under a second.
 const PARKED_NEAR = { HIGH: 30, MEDIUM: 24, LOW: 18, MINIMAL: 14 };
-export function vehicleLOD({ distance, quality, occupied, parked, moving, currentTier, currentLOD, limit }) {
+export function vehicleLOD({ distance, quality, occupied, parked, moving, currentTier, currentLOD, limit, marked = false }) {
   const reach = parked ? PARKED_NEAR[quality] ?? 24 : 35;
   const near = distance < (currentTier === 'minimal' ? reach * 0.8 : reach);
-  const mesh = visualLOD(distance, quality, { occupied, currentLOD, limit });
+  const mesh = visualLOD(distance, quality, { occupied, currentLOD, limit, marked });
   const tier = occupied ? (quality === 'HIGH' ? 'high' : 'medium') : moving || near ? 'low' : 'minimal';
   return { tier, mesh };
 }

@@ -25,7 +25,8 @@ export function createGamepad({ signal, onInput, onChange, onAction, onPause, on
     if (tap(9)) onPause();
     else if (!onMenu({ up: tap(12), down: tap(13), left: tap(14), right: tap(15),
       accept: tap(0), back: tap(1), clear: tap(2), panX: x, panY: y, zoom: ry, dt })) {
-      for (const [i, action] of [[2, 'KeyF'], [3, 'KeyR'], [4, 'SwitchWeapon'], [5, 'KeyE']]) {
+      // V1: the D-pad talks (up starts; while talking up/down pick, right says it, left ends).
+      for (const [i, action] of [[2, 'KeyF'], [3, 'KeyR'], [4, 'SwitchWeapon'], [5, 'KeyE'], [12, 'DpadUp'], [13, 'DpadDown'], [14, 'DpadLeft'], [15, 'DpadRight']]) {
         if (tap(i) && !(i === 4 && buttons[2])) onAction(action, i === 2 && buttons[4]);
       }
       onInput(rx * dt * .34, ry * dt * .34, state);
