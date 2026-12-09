@@ -556,6 +556,24 @@ async function smoke() {
       fresh: Object.fromEntries(Object.entries(fresh).sort((a, b) => b[1] - a[1]).slice(0, 25)) };
   });
   const baselineCensus = await census();
+  // Every geometry and material made from here on, with where it was made (the first setAttribute / setValues), until disposed: the
+  // ones still undisposed at the end that the scene no longer holds are the leak (the renderer keeps their buffers).
+  await page.evaluate(() => {
+    const { THREE } = window.__opencity;
+    const born = window.__leakBorn = { geometries: new Map(), materials: new Map() };
+    const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 8).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
+    const track = (proto, method, list) => {
+      const original = proto[method];
+      proto[method] = function (...args) { if (!list.has(this)) list.set(this, where()); return original.apply(this, args); };
+    };
+    track(THREE.BufferGeometry.prototype, 'setAttribute', born.geometries);
+    track(THREE.BufferGeometry.prototype, 'setIndex', born.geometries);
+    track(THREE.Material.prototype, 'setValues', born.materials);
+    for (const [proto, list] of [[THREE.BufferGeometry.prototype, born.geometries], [THREE.Material.prototype, born.materials]]) {
+      const dispose = proto.dispose;
+      proto.dispose = function () { list.delete(this); return dispose.call(this); };
+    }
+  });
   const cycles = [];
   for (let index = 0; index < 24; index++) {
     const previous = await state();
@@ -583,6 +601,25 @@ async function smoke() {
     .filter(name => JSON.stringify(baselineGroups[name]) !== JSON.stringify(groups[name]))
     .map(name => [name, { before: baselineGroups[name] ?? null, after: groups[name] ?? null }]));
   const afterCensus = await census();
+  afterCensus.born = await page.evaluate(() => {
+    const { scene } = window.__opencity;
+    const held = { geometries: new Set(), materials: new Set() };
+    scene.traverse(object => {
+      if (object.geometry) held.geometries.add(object.geometry);
+      for (const material of [object.material].flat()) if (material) held.materials.add(material);
+    });
+    const out = {};
+    for (const kind of ['geometries', 'materials']) {
+      const groups = {};
+      for (const [item, stack] of window.__leakBorn[kind]) {
+        const key = `${held[kind].has(item) ? 'in scene' : 'dropped'} ${item.type}:${item.name} ${stack}`;
+        groups[key] = (groups[key] ?? 0) + 1;
+      }
+      out[kind] = { distinctInScene: held[kind].size,
+        undisposed: Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 12)) };
+    }
+    return out;
+  });
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus } };
   assert.deepEqual(repeatedResources, resourceBaseline,
     `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
