@@ -101,6 +101,31 @@ test('gates: claimed first, never reaped for client silence (up to 6 h), cancell
   assert.equal(order.claim(slotted({ machine: 'B2' })).id, first.id);
 });
 
+test('gates run under a feature lane\'s name (farm-gate --lane=m1e) are protected too; world-matrix is only routed as one', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const older = queue.add(job({ lane: 'w5' }));
+  now += 1;
+  const gate = queue.add(job({ lane: 'm1e', steps: [['npx', 'vite', 'build'], ['node', 'scripts/gate-smoke.mjs', '--world=both']] }));
+  assert.equal(isGateJob(gate), true, 'npm run gate -- --lane=m1e submits vite build && gate-smoke under lane m1e');
+  assert.equal(isGateJob({ lane: 'bus-2', steps: [{ kind: 'node', argv: ['scripts/farm-gate.mjs'] }] }), true);
+  const matrix = { lane: 'w5', steps: [{ kind: 'node', argv: ['scripts/world-matrix.mjs'] }] };
+  assert.equal(isGateJob(matrix), false, 'world-matrix is a lane check: routed HIGH, not protected');
+  assert.equal(routeTier(matrix), 'HIGH');
+  assert.notEqual(queue.cancelRefusal(gate, 'w5'), null, 'another lane may not cancel it');
+  assert.equal(queue.cancelRefusal(gate, 'm1e'), null, 'its own lane may');
+  const pass = ms => { for (let t = 0; t < ms; t += 30_000) { now += 30_000; queue.reap(); } };
+  pass(CLIENT_STALE_MS + 60_000);
+  assert.equal(older.status, 'cancelled');
+  assert.equal(gate.status, 'pending', 'not reaped for client silence');
+  const order = new JobQueue({ now: () => now });
+  const first = order.add(job({ lane: 'w5' }));
+  now += 1;
+  const second = order.add(job({ lane: 'm1e', steps: [['node', 'scripts/gate-smoke.mjs']] }));
+  assert.equal(order.claim(big).id, second.id, 'claimed before the older job');
+  assert.equal(order.claim(big).id, first.id);
+});
+
 // ---------------------------------------------------------------- slots and admission
 test('slots: normalised, at most four in all, default one gpu slot', () => {
   assert.deepEqual(normalizeSlots(undefined), { gpu: 1, cpu: 0 });
@@ -283,6 +308,53 @@ test('reservations: a runner reserved soon is offered only jobs expected to end 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('reservations: failed runs and guard kills teach no run time (a fast failure would let a long job into a window)', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const failing = queue.add(job());
+  const claimed = queue.claim(big);
+  queue.finish(failing.id, claimed.token, { exitCode: 1, durationMs: 4000 });
+  assert.equal(queue.durations['r1-player-smoke'], undefined, 'a 4 s fetch failure is not a run time');
+  const killed = queue.add(job());
+  const second = queue.claim(big);
+  queue.finish(killed.id, second.token, { exitCode: 137, durationMs: 20_000 });
+  assert.equal(queue.durations['r1-player-smoke'], undefined, 'nor a guard kill');
+  const fixed = queue.add(job());
+  assert.equal(queue.expectedMs(fixed), DEFAULT_STEP_MS, 'still the 10 min default');
+  assert.equal(queue.claim({ ...big, reservedInMs: 60_000 }), null, 'so it is not offered a minute before a window');
+  const local = queue.add({ id: 'jlocal1', status: 'local', steps: [], lane: 'x' });
+  queue.finishLocal(local.id, { exitCode: 2, durationMs: 3000 });
+  assert.equal(Object.keys(queue.durations).length, 0, 'nor a failed local run');
+  const third = queue.claim({ ...big, reservedInMs: 30 * 60_000 });
+  queue.finish(third.id, third.token, { exitCode: 0, durationMs: 600_000 });
+  assert.deepEqual(queue.durations['r1-player-smoke'], [600_000], 'a run that exited 0 counts');
+});
+
+test('admission: a single-slot runner tolerating a small model (yield.vramMb 4000) still gets GPU jobs', () => {
+  const queue = new JobQueue();
+  const smoke = queue.add(job({ class: 'gpu', ports: [5173], slotSafe: true, tier: 'MEDIUM', steps: [['node', 'scripts/r1-player-smoke.mjs', '--tier=medium']] }));
+  // Mint: one slot, no sampler (memory unknown), Ollama holds 2.5 GB, its own yield threshold is 4000 MB.
+  const mintRunner = { ...mint, slots: { gpu: 1, cpu: 0 }, nextSlot: 0, running: [], state: { foreignVramMb: 2500 } };
+  assert.equal(queue.claim(mintRunner), null, 'with the default 1500 MB limit the broker refuses it');
+  assert.match(queue.runners.get('Mint').waiting, /VRAM/);
+  const claimed = queue.claim({ ...mintRunner, capacity: { yieldVramMb: 4000 } });
+  assert.equal(claimed?.id, smoke.id, 'the runner sends its own yield threshold, so the broker agrees with it');
+});
+
+test('admission: a gpu job still in checkout / npm ci counts as just started, so the stagger holds the next one', () => {
+  const queue = new JobQueue();
+  const first = queue.add(job({ class: 'gpu', ports: [5173], slotSafe: true }));
+  assert.equal(queue.claim(slotted({ slots: { gpu: 2, cpu: 0 } }))?.id, first.id);
+  const second = queue.add(job({ class: 'gpu', ports: [5173], slotSafe: true, steps: [['node', 'scripts/c14-animals-smoke.mjs']] }));
+  const runner = slotted({ slots: { gpu: 2, cpu: 0 }, nextSlot: 1,
+    running: [{ id: first.id, class: 'gpu', slot: 'gpu', slotIndex: 0, startedAgoMs: 120_000, usage: { vramMb: 0, commitMb: 0 } }],
+    state: { ...roomy, lastStartAgoMs: 0, vramRiseMb: 0 } });
+  assert.equal(queue.claim(runner), null, 'the first job has not loaded anything yet');
+  assert.match(queue.runners.get('Big').waiting, /stagger/);
+  const later = { ...runner, state: { ...roomy, lastStartAgoMs: 60_000, vramRiseMb: 0 } };
+  assert.equal(queue.claim(later)?.id, second.id, 'once its steps began and the stagger passed, the second one starts');
+});
+
 test('PAUSE windows: plain pause, upcoming and active reservations, and their end', () => {
   const now = Date.parse('2026-12-09T12:00:00Z');
   assert.equal(pauseWindow(null, now, now).state, 'none');
@@ -381,7 +453,21 @@ test('reserve.mjs writes the window, refuses another machine, shows and clears i
     assert.ok(Math.abs(Date.parse(pause.from) - Date.now() - 3600_000) < 60_000);
     assert.match(run([]).stdout, /upcoming: reserved by bench/);
     assert.equal(run(['--from=never']).status, 2);
-    assert.equal(run(['--clear']).status, 0);
+    // Someone else's live window is neither replaced nor cleared without --force.
+    const other = run(['--from=now', '--minutes=10', '--by=owner']);
+    assert.equal(other.status, 2, 'bench holds the window');
+    assert.match(other.stdout, /by bench/);
+    assert.equal(JSON.parse(readFileSync(join(dir, 'home', 'PAUSE'), 'utf8')).by, 'bench');
+    assert.equal(run(['--clear']).status, 2, '--clear by the default owner refuses bench\'s window');
+    assert.equal(run(['--from=+2h', '--minutes=30', '--by=bench']).status, 0, 'its owner may move it');
+    assert.equal(run(['--clear', '--by=bench']).status, 0);
+    assert.equal(existsSync(join(dir, 'home', 'PAUSE')), false);
+    // A plain PAUSE written by hand (no `by`) is the owner's: kept unless forced.
+    writeFileSync(join(dir, 'home', 'PAUSE'), '');
+    assert.equal(run(['--from=+1h', '--minutes=30', '--by=lane']).status, 2, 'a plain pause is not turned into an upcoming window');
+    assert.equal(readFileSync(join(dir, 'home', 'PAUSE'), 'utf8'), '');
+    assert.equal(run(['--clear']).status, 2);
+    assert.equal(run(['--clear', '--force']).status, 0);
     assert.equal(existsSync(join(dir, 'home', 'PAUSE')), false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

@@ -477,6 +477,16 @@ time, the same as before. N + M is at most 4 (slot k shifts ports by 10000 x k).
   live usage, start time), its free VRAM and commit (from the peaks sampler) and its `admission` overrides.
 - **Who decides.** The broker runs `scripts/lib/admission.mjs` for that runner. It hands out a job only when the job's
   cost fits beside the running ones, its ports do not overlap, and starts are staggered (cpu jobs are not staggered).
+  - **The stagger counts from the first step**, not from the claim. A job that is not cpu and is still in checkout,
+    `npm ci` or the lock wait is reported as just started, so a second job is not admitted before the first has
+    loaded anything.
+  - **Foreign VRAM.** The runner sends its own `yield.vramMb` as admission's `yieldVramMb` (an `admission` override in
+    its config still wins). A runner that tolerates a small model on its GPU (Mint: 4000 MB for Ollama) is then not
+    refused GPU jobs by the broker's 1500 MB default while it does not yield itself. Without that, a single-slot
+    runner, whose memory the broker cannot know (no sampler), got no gpu, blender or exclusive job while a 1.5-4 GB
+    model was loaded.
+  - **The runner logs why it waits.** The broker's `waiting` reason (`admission: ...`) goes to the runner log whenever
+    it changes, idle or not, as well as to `/health`.
 - **Exclusive jobs drain the runner.** While an exclusive job is first in line for a runner, the broker gives that
   runner nothing else, so its running jobs finish and the exclusive job then runs alone. The runner claims nothing
   more while an exclusive job runs.
@@ -484,16 +494,28 @@ time, the same as before. N + M is at most 4 (slot k shifts ports by 10000 x k).
   Chrome profile move with it), its own out and temp folders, and `OPENCITY_SMOKE_PORT` dropped. After a step the
   leftover sweep only kills pids seen in that job's tree, never a pid another job or the sampler owns.
 - **Prepare and lock.** Git, `npm ci` and the vendor restore of different slots run one at a time (they share the npm
-  cache and the GitHub fetch). cpu jobs skip the build lock. The other jobs share one lock hold; after 30 min the
-  runner starts no new job that needs it, so the hold ends.
+  cache and the GitHub fetch). The jobs share one lock hold, cpu jobs included: a local lane on the machine may hold the
+  lock for a benchmark, and a farm `node --test` or vite build beside it would skew its frame times. After 30 min of
+  one hold the runner starts no new job, so the hold ends. `"cpuSkipsLock": true` in a runner config lets cpu jobs run
+  without the lock, for a machine with no local lanes.
 - **When a runner stays at one job.** With an older broker (no `admission: 2` in its `/claim` answer), or when its
   config has `yield` (a desktop that is shared with other work), the runner runs one job at a time as before.
 - **cpu jobs while the GPU is busy.** A runner that yields the GPU (another program uses it) still takes cpu jobs into
   its cpu slots (`cpuOk`), never past an exclusive job that is first in line.
 - **Guard.** With more than one slot the runner samples the machine about every 1.5 s and stops a job (exit 137) when
   the guard in `scripts/lib/peaks.mjs` trips. Peaks of each job land in its log and in the cost table.
+  - A sample older than 10 s is not reported to the broker, so memory counts as unknown and nothing starts beside a
+    running job.
+  - A sampler silent for 30 s (its PowerShell child died, a WMI hang) is restarted and tracks the running jobs again.
+    Before, a dead sampler froze the memory report at its last values and the guard stopped running.
 - **Self-update** also watches the `scripts/lib/**` modules that the runner and the supervisor import, not only
   `scripts/gpu-farm/**`.
+  - **A failed pull.** When the supervisor's `git pull --ff-only` fails (local edits, no network), the runner skips its
+    update check for 30 min (`OPENCITY_GPU_FARM_UPDATE_AFTER`) and runs jobs on the code it has. It used to exit 75
+    at once, again and again, and claim nothing.
+  - **STOP.** The supervisor also looks for STOP in the runner's own `home` (its config), not only in
+    `~/.opencity/gpu-farm/`.
+  - The supervisor itself only runs new code once it is restarted. The runner picks up its changes on its own.
 
 **Tier-aware routing.** See "Quality tiers and runner caps": untiered browser jobs and gates go only to uncapped or
 HIGH runners, and cpu-class jobs go to any runner. `gpu-run` uses the same check (`runnerTakes`) for its "nowhere to
@@ -501,11 +523,16 @@ run" and pin messages.
 
 **Reservations.** `PAUSE` may hold `{ "by", "from", "until" }`.
 - **Before `from`** (`upcoming`), the runner starts only jobs whose expected run time ends before `from`. The expected
-  time is the p90 of the last 20 run times of the same scripts (1.5 x the longest with fewer than 3 samples, else 15
-  min per step).
+  time is the p90 of the last 20 run times of the same scripts (1.5 x the longest with fewer than 3 samples, else 10
+  min per step). Only runs that exited 0 are learned: a smoke that failed in 4 s would otherwise be offered a minute
+  before a window and, fixed, run 10 minutes into it.
 - **From `from`** (`active`), it claims nothing. Running jobs are handed back at their next step boundary with `POST
   /jobs/<id>/release`: the job goes back to the queue with no attempt counted, and its client prints "handed job ...
   back to the queue". An older broker (no `/release`) lets them finish instead.
+  - If the window is cleared, or ends, before that boundary, the job carries on.
+  - A job the broker matched against a claim sent before PAUSE was written is handed back unstarted. If the broker
+    cannot take it back (four tries), the runner does not run it either: nothing heartbeats its claim, so the broker
+    requeues it after 90 s.
 - **At `until`** the window ends and the runner claims again. Without `until` it ends 3 h after `from`.
 
 ```
@@ -518,11 +545,18 @@ node scripts/gpu-farm/wait-idle.mjs --timeout=20m                           # ex
 `reserve.mjs --machine=<name>` refuses (exit 2) on any other machine, so a script cannot book the wrong one. Both
 tools read the local runner's home (`OPENCITY_GPU_FARM_CONFIG` picks another config).
 
+`reserve.mjs` does not replace or clear a window that someone else wrote while it is active or upcoming. That includes
+a plain PAUSE written by hand, which has no `by`. It says whose window it is and exits 2. Pass `--by=<its owner>` to
+change your own window, or `--force` to override.
+
 **Idle notice.** `status.json` has `idleSince`, and the broker's `/health` lists `idle` and `idleSince` per runner.
 `wait-idle.mjs` returns once the local runner runs nothing (also when no runner is running there).
 
-**Gates are protected.** A pending `gate` or `farm-gate` job is never reaped when its client goes quiet, and another
-lane's client cannot cancel it (`403`). Gates are offered first in claim order.
+**Gates are protected.** A pending gate job is never reaped when its client goes quiet, and another lane's client
+cannot cancel it (`403`). Gates are offered first in claim order. A job is a gate when its lane is `gate`, `farm-gate`
+(or either with a suffix), or when a step runs `scripts/gate-smoke.mjs` or `scripts/farm-gate.mjs`. That covers
+`npm run gate -- --lane=m1e` and `farm-gate.mjs --lane=bus-2`, which submit under the feature lane's name. A
+`world-matrix` job is routed like a gate (it needs HIGH) but not protected.
 
 **Long-poll fix.** Before stage 2 the broker's `/claim` long poll ended at once on Node 24 (`req.destroyed` is true once
 the body has been read), so runners polled every few seconds instead of waiting. It now checks the socket.

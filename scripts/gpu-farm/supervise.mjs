@@ -9,7 +9,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSy
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { farmHome } from './config.mjs';
+import { farmHome, loadConfig, runnerHome } from './config.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const home = join(farmHome(), 'gpu-farm');
@@ -28,13 +28,30 @@ beat();
 setInterval(beat, 30_000);
 const say = message => appendFileSync(logFile, `${new Date().toISOString()} supervisor: ${message}\n`);
 
+// STOP: the runner reads it from its own home (`home` in its config, else ~/.opencity/gpu-farm), so the supervisor checks
+// that one too; otherwise a runner with its own home exits 0 on STOP and is restarted every 10 s.
+const stopFiles = () => {
+  let own = home;
+  try { own = runnerHome(loadConfig()); } catch { /* an unreadable config: the runner will not start either */ }
+  return [...new Set([join(home, 'STOP'), join(own, 'STOP')])];
+};
+// A failed pull leaves the code that is here; the runner would see origin/master differ and exit 75 at once, for ever.
+// So after a failed pull the runner skips its update check for UPDATE_HOLD_MS and runs jobs on this code meanwhile.
+const UPDATE_HOLD_MS = 30 * 60_000;
+
 for (;;) {
-  if (existsSync(join(home, 'STOP'))) { say('STOP file present, exiting'); process.exit(0); }
+  const stop = stopFiles().find(file => existsSync(file));
+  if (stop) { say(`STOP file present (${stop}), exiting`); process.exit(0); }
   if (existsSync(logFile) && statSync(logFile).size > 20 * 1024 * 1024) renameSync(logFile, `${logFile}.1`);
   const pull = spawnSync('git', ['-C', repo, 'pull', '--ff-only', '--quiet', 'origin', 'master'], { encoding: 'utf8' });
-  if (pull.status !== 0) say(`git pull failed (running the code that is here): ${pull.stderr.trim()}`);
+  const env = { ...process.env };
+  delete env.OPENCITY_GPU_FARM_UPDATE_AFTER;
+  if (pull.status !== 0) {
+    say(`git pull failed (running the code that is here; no update check for ${UPDATE_HOLD_MS / 60_000} min): ${pull.stderr.trim()}`);
+    env.OPENCITY_GPU_FARM_UPDATE_AFTER = String(Date.now() + UPDATE_HOLD_MS);
+  }
   const log = createWriteStream(logFile, { flags: 'a' });
-  const child = spawn(process.execPath, [join(repo, 'scripts', 'gpu-farm', 'runner.mjs')], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const child = spawn(process.execPath, [join(repo, 'scripts', 'gpu-farm', 'runner.mjs')], { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   child.stdout.pipe(log, { end: false });
   child.stderr.pipe(log, { end: false });
   const code = await new Promise(done => child.on('close', status => done(status)));

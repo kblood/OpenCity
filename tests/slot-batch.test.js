@@ -82,7 +82,10 @@ test('k < 2 is recorded as "does not fit" and the batch stops there', async () =
 
 test('the hold cap skips the phases that would run past it', async () => {
   const root = fresh();
-  const report = await runBatch({ ...options(root), maxHoldMin: 0.04, minStartMs: 500, manifest: { jobs: [sleeper('a', 2000), sleeper('b', 900)] } },
+  // Hold 6 s, no start with under 2.6 s left, a sleeps 3.5 s: a starts and fits with seconds to spare however slow the
+  // machine is (it used to be 2 s against 2.4 s and failed under a loaded full suite), b never starts after it, the
+  // concurrent phase cannot fit a 3.5 s run, and the second serial phase (elapsed + 3.5 s makespan) passes the cap.
+  const report = await runBatch({ ...options(root), maxHoldMin: 0.1, minStartMs: 2600, manifest: { jobs: [sleeper('a', 3500), sleeper('b', 900)] } },
     { sampleOnce: fakeSampler(), sweep: noSweep, log: () => {} });
   assert.equal(report.phases[0].skipped, null);
   assert.equal(report.phases[0].jobs[0].code, 0);

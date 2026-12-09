@@ -434,13 +434,17 @@ export function chromeWrapper(chrome, chromeArgs = []) {
 export const tierAllowed = (tier, maxTier) => tierRank(maxTier) < 0 || tierRank(tier) < 0 || tierRank(tier) <= tierRank(maxTier);
 
 // ---------------------------------------------------------------- stage 2: routing, gates, slots, reservations
-// Merge gates. A job of a gate lane (`gate`, `farm-gate`, or either with a suffix such as `gate-0.3`) is protected: a
-// pending one is never cancelled for client silence, only its own lane may cancel it, and it is claimed before older
-// jobs. A job that runs a script testing every tier (gate-smoke, world-matrix, farm-gate) needs an uncapped runner.
+// Merge gates. A gate job is protected: a pending one is never cancelled for client silence, only its own lane may
+// cancel it, and it is claimed before older jobs. A job is a gate when its lane is a gate lane (`gate`, `farm-gate`, or
+// either with a suffix such as `gate-0.3`), or when a step runs the gate itself (gate-smoke, farm-gate): `npm run gate --
+// --lane=m1e` and `farm-gate.mjs --lane=bus-2` submit under the feature lane's name. A job that runs a script testing
+// every tier (gate-smoke, world-matrix, farm-gate) needs an uncapped runner; world-matrix is routed like a gate but not
+// protected (it is a lane's own check, not a merge gate).
 export const GATE_LANE = /^(farm-)?gate([-_.][\w.-]*)?$/i;
 export const GATE_SCRIPTS = new Set(['scripts/gate-smoke.mjs', 'scripts/world-matrix.mjs', 'scripts/farm-gate.mjs']);
+export const GATE_RUN_SCRIPTS = new Set(['scripts/gate-smoke.mjs', 'scripts/farm-gate.mjs']);
 export const isGateLane = lane => GATE_LANE.test(String(lane ?? ''));
-export const isGateJob = job => isGateLane(job?.lane);
+export const isGateJob = job => isGateLane(job?.lane) || (job?.steps ?? []).some(step => GATE_RUN_SCRIPTS.has(stepScript(step)));
 // A pending gate whose client has been silent this long is cancelled after all (a lane that died for good).
 export const GATE_PENDING_MAX_MS = 6 * 3600_000;
 
@@ -749,9 +753,13 @@ export class JobQueue {
   /** How long `job` is expected to run (expectedMs over the learned run times). */
   expectedMs(job) { return expectedMs(job, this.durations); }
 
-  /** Learns a finished run's time under its script (the last DURATIONS_KEPT per script). */
-  learnDuration(job, durationMs) {
-    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+  /**
+   * Learns a finished run's time under its script (the last DURATIONS_KEPT per script). Only runs that exited 0 count: a
+   * smoke that failed fast (a fetch error, a guard kill) would teach a short time, and the fixed one, a single step that
+   * is never handed back, would then be offered just before a reservation and run into it.
+   */
+  learnDuration(job, durationMs, exitCode = 0) {
+    if (exitCode !== 0 || !Number.isFinite(durationMs) || durationMs <= 0) return;
     const key = durationKey(job);
     this.durations[key] = [...(this.durations[key] ?? []), Math.round(durationMs)].slice(-DURATIONS_KEPT);
   }
@@ -886,7 +894,7 @@ export class JobQueue {
     if (!job) return null;
     Object.assign(job, { status: result.exitCode === 0 ? 'done' : 'failed', finished: this.now(), exitCode: result.exitCode,
       files: result.files ?? [], error: result.error ?? null, durationMs: result.durationMs ?? null, vendor: vendorInfo(result.vendor) });
-    this.learnDuration(job, job.durationMs);
+    this.learnDuration(job, job.durationMs, job.exitCode);
     this.save();
     return job;
   }
@@ -896,7 +904,7 @@ export class JobQueue {
     const job = this.jobs.get(id);
     if (!job || job.status !== 'local') return null;
     Object.assign(job, { exitCode, finished: this.now(), durationMs: Number.isFinite(durationMs) ? durationMs : null });
-    this.learnDuration(job, job.durationMs);
+    this.learnDuration(job, job.durationMs, exitCode);
     this.save();
     return job;
   }

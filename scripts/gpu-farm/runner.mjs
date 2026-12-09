@@ -14,7 +14,8 @@
 // upcoming reservation with every claim, and the broker runs admission (scripts/lib/admission.mjs) for it. Slot k > 0
 // has its own checkout (<checkout>-s<k>), OPENCITY_SLOT=k (ports shifted by scripts/lib/slot-port.mjs), its own temp dir,
 // and a leftover sweep scoped to the pids its sampler saw in that job's tree. Exclusive jobs run alone. Checkout, npm ci
-// and vendor restores take turns (one shared vendor cache); cpu jobs skip the build lock, the others share one hold.
+// and vendor restores take turns (one shared vendor cache); the jobs share one build-lock hold (cpu jobs too, unless
+// the config sets cpuSkipsLock).
 // Reservations (PAUSE with `from`): jobs expected to run past `from` are not offered; from `from` on, running jobs
 // go back to the queue at their next step boundary (POST /jobs/<id>/release, no attempt counted).
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
@@ -217,7 +218,7 @@ async function changedFiles(work) {
 // Jobs running now: id -> ctx { job, index (slot index), slot ('gpu' | 'cpu'), cls, startedAt, work, child, tracker, ... }.
 const running = new Map();
 let idleSince = Date.now(); // null while a job runs
-let lastNonCpuStart = 0; // admission's stagger: the last start of a job that is not cpu
+let lastNonCpuStart = 0; // admission's stagger: when a job that is not cpu last began its steps (touched the GPU)
 let brokerStage2 = false; // the broker answered /claim with `admission: 2` (it runs admission and has /release)
 const iso = ms => (ms ? new Date(ms).toISOString() : null);
 const nextFreeSlot = () => {
@@ -237,7 +238,11 @@ const guardLimits = (() => {
 })();
 let idleSample = null; // the last sample taken with nothing running: admission's idle baseline
 const vramHistory = []; // [{ t, mb }] over the last 10 s: admission's plateau test
-const sampler = MULTI ? startSampler({ onSample: sample => {
+// A sample older than this is not reported: a sampler that died (its PowerShell child exited, a WMI hang) must not keep
+// feeding admission an old, idle picture while the guard has stopped running. It is restarted instead (checkSampler).
+const SAMPLE_STALE_MS = 10_000;
+const SAMPLER_RESTART_MS = 30_000;
+const startMachineSampler = () => startSampler({ onSample: sample => {
   if (!running.size) idleSample = sample;
   if (Number.isFinite(sample.vramUsedMb)) {
     vramHistory.push({ t: sample.t, mb: sample.vramUsedMb });
@@ -260,12 +265,36 @@ const sampler = MULTI ? startSampler({ onSample: sample => {
     victim.child.memoryGuard = true;
     try { victim.kill(victim.child); } catch (error) { victim.note(`could not stop the step: ${error.message}`); }
   }
-}, onError: () => {} }) : null;
-
-/** What the broker's admission needs to know about this machine now (empty without a sampler: unknown, so one at a time). */
-function machineReport() {
+}, onError: () => {} });
+let sampler = MULTI ? startMachineSampler() : null;
+let samplerSince = Date.now();
+const freshSample = () => {
   const sample = sampler?.latest();
-  const state = { lastStartAgoMs: lastNonCpuStart ? Date.now() - lastNonCpuStart : null, foreignVramMb: running.size ? null : foreignVramMb };
+  return sample && Date.now() - (Number.isFinite(sample.t) ? sample.t : 0) < SAMPLE_STALE_MS ? sample : null;
+};
+/** Restarts a sampler that has gone silent (at most every SAMPLER_RESTART_MS), tracking the running jobs' trees again. */
+function checkSampler() {
+  if (!sampler || Date.now() - samplerSince < SAMPLER_RESTART_MS) return;
+  const last = sampler.latest();
+  if (last && Date.now() - (Number.isFinite(last.t) ? last.t : 0) < SAMPLER_RESTART_MS) return; // slow, not dead
+  say(`the machine sampler has been silent ${last ? `for ${Math.round((Date.now() - last.t) / 1000)} s` : 'since it started'}; restarting it`);
+  try { sampler.stop(); } catch { /* already gone */ }
+  sampler = startMachineSampler();
+  samplerSince = Date.now();
+  vramHistory.length = 0;
+  for (const ctx of running.values()) if (ctx.child?.pid) sampler.track(ctx.child.pid, ctx.child.startedAt);
+}
+
+/**
+ * What the broker's admission needs to know about this machine now. Without a fresh sample (one slot, or a sampler
+ * that went silent) memory is unknown, so admission starts nothing beside a running job. A job that is not cpu and has
+ * not begun its steps yet (checkout, npm ci, the lock wait) counts as just started: its load is still to come, so the
+ * stagger holds the next one.
+ */
+function machineReport() {
+  const sample = freshSample();
+  const loading = [...running.values()].some(ctx => ctx.cls !== 'cpu' && !ctx.stepsAt);
+  const state = { lastStartAgoMs: loading ? 0 : lastNonCpuStart ? Date.now() - lastNonCpuStart : null, foreignVramMb: running.size ? null : foreignVramMb };
   if (!sample) return state;
   const rise = vramHistory.length > 1 ? Math.max(0, vramHistory.at(-1).mb - Math.min(...vramHistory.map(each => each.mb))) : null;
   return { ...state, vramTotalMb: sample.vramTotalMb, vramUsedMb: sample.vramUsedMb, commitLimitMb: sample.commitLimitMb, commitUsedMb: sample.commitUsedMb,
@@ -285,10 +314,12 @@ const abortable = (promise, signal) => (!signal ? promise : new Promise((done, f
   promise.then(value => { signal.removeEventListener('abort', onAbort); done(value); }, error => { signal.removeEventListener('abort', onAbort); fail(error); });
 }));
 
-// The machine's build lock. One slot: per job, as before. Several slots: cpu jobs skip it; the others share one hold that
-// lasts while any of them runs (admission decides what runs together; the lock keeps local lanes off meanwhile). While
-// that shared hold is older than SHARED_LOCK_MAX_MS the runner starts no new job that needs it, so it drains and lets
-// local lanes in.
+// The machine's build lock. One slot: per job, as before. Several slots: the jobs share one hold that lasts while any of
+// them runs (admission decides what runs together; the lock keeps local lanes off meanwhile). cpu jobs share it too: a
+// local lane on the machine may hold the lock for a benchmark, and a farm `node --test` or vite build beside it would
+// skew its frame times. `"cpuSkipsLock": true` in the config lets cpu jobs run without the lock, for a runner whose
+// machine has no local lanes. While the shared hold is older than SHARED_LOCK_MAX_MS the runner starts no new job, so it
+// drains and lets local lanes in.
 const SHARED_LOCK_MAX_MS = 30 * 60_000;
 const shared = { count: 0, release: null, pending: null, since: null };
 const dropShared = () => {
@@ -302,7 +333,7 @@ async function holdLock(ctx, signal) {
     ctx.note('build lock held');
     return release;
   }
-  if (ctx.cls === 'cpu') { ctx.note('cpu job: runs without the build lock'); return () => {}; }
+  if (ctx.cls === 'cpu' && config.cpuSkipsLock === true) { ctx.note('cpu job: runs without the build lock (cpuSkipsLock)'); return () => {}; }
   shared.count += 1;
   try {
     if (!shared.release) {
@@ -411,11 +442,19 @@ async function runJob(ctx) {
   });
   const node = process.execPath;
   const npm = windows ? [process.env.ComSpec || 'cmd.exe', '/d', '/s', '/c', 'npm ci --no-audit --no-fund'] : ['npm', 'ci', '--no-audit', '--no-fund'];
-  // A step boundary: a lost claim ends the job; a reservation that began hands it back to the queue.
+  // A step boundary: a lost claim ends the job; a reservation that began hands it back to the queue, unless it was
+  // cleared (reserve.mjs --clear) or ran out before this boundary: then the job carries on.
   const boundary = () => {
     if (ctx.lost) throw new Error('claim lost');
     if (ctx.expired) throw new Error(`the job cap of ${Math.round(JOB_CAP_MS / 60_000)} min was reached`);
-    if (ctx.releaseReason) throw new Released(ctx.releaseReason);
+    if (ctx.releaseReason) {
+      const window = readWindow();
+      if (window.state === 'active' && window.release) throw new Released(ctx.releaseReason);
+      note(`the reservation that was to take this job back is ${window.state === 'none' ? 'over or cleared' : 'no longer active'}; carrying on`);
+      say(`${job.id}: reservation gone before the step boundary; keeping the job`);
+      ctx.releaseReason = null;
+      ctx.yieldCtl = new AbortController();
+    }
   };
 
   let exitCode = 1;
@@ -505,7 +544,18 @@ async function runJob(ctx) {
     // 3. This machine's GPU lock, then the steps. A reservation that begins while the job waits ends the wait.
     boundary();
     before = await changedFiles(work);
-    release = await holdLock(ctx, AbortSignal.any([ctx.stop.signal, ctx.yieldCtl.signal]));
+    for (;;) {
+      try { release = await holdLock(ctx, AbortSignal.any([ctx.stop.signal, ctx.yieldCtl.signal])); break; }
+      catch (caught) {
+        // The wait ended because a reservation began: hand the job back, or wait on if the window is already gone.
+        if (!ctx.releaseReason || ctx.stop.signal.aborted) throw caught;
+        boundary();
+      }
+    }
+    // The job begins its steps here: for admission's stagger this is when its GPU load starts (not the claim, which
+    // is followed by checkout, npm ci and the lock wait).
+    ctx.stepsAt = Date.now();
+    if (ctx.cls !== 'cpu') lastNonCpuStart = ctx.stepsAt;
     // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
     // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
     // tmpfs.
@@ -690,6 +740,8 @@ function sweepStaleTmp() {
 let lastUpdateCheck = 0;
 function codeChanged() {
   if (config.autoUpdate === false) return false;
+  // The supervisor's pull failed (local edits, no network): do not exit for an update it cannot apply (supervise.mjs).
+  if (Date.now() < Number(process.env.OPENCITY_GPU_FARM_UPDATE_AFTER || 0)) return false;
   if (Date.now() - lastUpdateCheck < 5 * 60_000) return false;
   lastUpdateCheck = Date.now();
   try {
@@ -765,10 +817,9 @@ function start(job, index) {
   const cls = classOf(job);
   const ctx = { job, index, cls, slot: job.slot ?? (cls === 'cpu' && SLOTS.cpu ? 'cpu' : 'gpu'), startedAt: Date.now(), work: workDir(job.repo ?? 'opencity', index),
     child: null, tracker: null, usage: null, peak: { vramMb: 0, commitMb: 0 }, stop: new AbortController(), yieldCtl: new AbortController(),
-    releaseReason: null, lost: false, expired: false, guard: null, done: false, note: () => {} };
+    releaseReason: null, lost: false, expired: false, guard: null, done: false, stepsAt: null, note: () => {} };
   running.set(job.id, ctx);
   idleSince = null;
-  if (cls !== 'cpu') lastNonCpuStart = ctx.startedAt;
   say(`claimed ${job.id} (${job.ref})${MULTI ? `: ${cls} job, ${ctx.slot} slot ${index}; ${running.size} running` : ''}`);
   setState('running');
   writeStatus('running');
@@ -786,23 +837,35 @@ function start(job, index) {
 }
 
 // A job the broker matched against a claim sent before PAUSE was written (the long poll waits up to 15 s): give it back
-// at once, unstarted, with no attempt counted, so a reservation is kept however late it was written.
+// at once, unstarted, with no attempt counted, so a reservation is kept however late it was written. It never runs here:
+// when the broker cannot take it back, nothing heartbeats its claim, so the broker requeues it after RUNNER_STALE_MS.
 async function handBack(job, reason) {
   say(`${job.id}: ${reason}; handing it back unstarted`);
-  try {
-    await call(config, `/jobs/${job.id}/release?token=${encodeURIComponent(job.token)}`, { method: 'POST', body: { reason } });
-  } catch (error) {
-    say(`${job.id}: hand-back failed (${error.message}); running it`);
-    start(job, nextFreeSlot());
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    try {
+      await call(config, `/jobs/${job.id}/release?token=${encodeURIComponent(job.token)}`, { method: 'POST', body: { reason } });
+      return;
+    } catch (error) {
+      if (error.status === 409 || error.status === 404) { say(`${job.id}: the broker no longer has this claim (${error.status}); nothing to hand back`); return; }
+      say(`${job.id}: hand-back attempt ${attempt} failed (${error.message})`);
+      if (attempt < 4) await delay(1000 * 2 ** (attempt - 1));
+    }
   }
+  say(`${job.id}: could not hand it back; not running it either. Without heartbeats its claim lapses and the broker requeues it`);
 }
 
 let draining = null; // 'stop' | 'update': claim nothing more, exit once the running jobs end
+let lastWaiting = null; // the broker's last `waiting` (why admission started nothing), logged on change
+// Admission settings sent with every claim: the config's `admission` overrides, with the foreign-VRAM limit defaulting to
+// this runner's own yield threshold. Otherwise a runner that tolerates a small model on its GPU (Mint: yield.vramMb
+// 4000) would be refused every GPU job by the broker's default 1500 MB while it does not yield itself.
+const admissionCapacity = { yieldVramMb: yieldConfig.vramMb, ...(config.admission ?? {}) };
 idleSince = Date.now();
 for (;;) {
   if (!draining && existsSync(stopFile)) { draining = 'stop'; say(`STOP file present; ${running.size ? `finishing ${running.size} job(s), then ` : ''}exiting`); }
   if (!draining && codeChanged()) { draining = 'update'; say(`runner code changed on origin/master; ${running.size ? `finishing ${running.size} job(s), then ` : ''}exiting for the supervisor to update`); }
   if (draining && !running.size) { exitWith(draining === 'stop' ? 0 : 75); break; }
+  checkSampler();
   const previous = reserve.state;
   reserve = readWindow();
   if (reserve.state !== previous) writeStatus();
@@ -838,22 +901,27 @@ for (;;) {
   try {
     const answer = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
       machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
-      slots: SLOTS, nextSlot: index, running: runningReport(), state: machineReport(), capacity: config.admission ?? {},
+      slots: SLOTS, nextSlot: index, running: runningReport(), state: machineReport(), capacity: admissionCapacity,
       reservedInMs: reserve.state === 'upcoming' ? reserve.inMs : null,
       reservation: reserve.state === 'none' ? null : { by: reserve.by ?? null, from: iso(reserve.from), until: iso(reserve.until) },
       idleSince: iso(idleSince), yielding: Boolean(reason), cpuOk, reason, waitMs: reason && !cpuOk ? 0 : running.size ? 5000 : 15_000 } });
     brokerStage2 = answer?.admission === 2;
     if (answer?.job) {
+      lastWaiting = null;
       const late = brokerStage2 ? lateForWindow(answer.job, readWindow()) : null;
       if (late) await handBack(answer.job, late);
       else start(answer.job, index);
       continue;
     }
-    if (reason && !(cpuOk && brokerStage2)) await nap(10_000);
-    else if (running.size && answer?.waiting && lastState !== `running; waiting: ${answer.waiting}`) {
-      say(`admission: ${answer.waiting}`);
-      lastState = `running; waiting: ${answer.waiting}`;
+    // Why admission started nothing, logged when it changes (also while idle: a runner the broker keeps refusing, such
+    // as one whose memory is unknown and another program holds VRAM, must say so in its own log, not only in /health).
+    // Compared without its numbers ("stagger: last start 12 s ago"), so a reason is logged once, not every poll.
+    const waitingKey = answer?.waiting ? String(answer.waiting).replace(/\d+/g, '#') : null;
+    if (waitingKey !== lastWaiting) {
+      lastWaiting = waitingKey;
+      if (waitingKey) say(`admission: ${answer.waiting}`);
     }
+    if (reason && !(cpuOk && brokerStage2)) await nap(10_000);
   } catch (error) {
     if (lastState !== 'broker unreachable') say(`broker unreachable or claim failed: ${error.message}`);
     lastState = 'broker unreachable';

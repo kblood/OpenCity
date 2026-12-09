@@ -3,7 +3,9 @@
 //   node scripts/gpu-farm/reserve.mjs --from=21:00 --minutes=60 [--by=owner] [--machine=<name>]
 //   node scripts/gpu-farm/reserve.mjs --from=now --minutes=30       (starts now)
 //   node scripts/gpu-farm/reserve.mjs                                (shows the current window)
-//   node scripts/gpu-farm/reserve.mjs --clear                        (ends it)
+//   node scripts/gpu-farm/reserve.mjs --clear [--by=owner]           (ends it)
+// A window someone else wrote (another `by`, or a plain PAUSE written by hand, which has none) that is still active or
+// upcoming is neither replaced nor cleared: the command says whose it is and exits 2. --force does it anyway.
 // Writes the runner's PAUSE file (<home>/PAUSE, default ~/.opencity/gpu-farm/PAUSE) as { by, from, until }. Until
 // `from`, the broker offers this runner only jobs expected to end before it (p90 of the script's learned run times);
 // from `from`, the runner claims nothing and hands running jobs back to the queue at their next step boundary (no
@@ -33,6 +35,26 @@ if (machine && machine.toLowerCase() !== String(config.machine).toLowerCase()) {
   process.exit(2);
 }
 
+const force = flag('force');
+const by = (option('by') ?? 'owner').replace(/[^\w .@:-]+/g, '').slice(0, 80) || 'owner';
+
+/** The window in PAUSE while it is active or upcoming, else null. */
+function current() {
+  if (!existsSync(file)) return null;
+  let info = {};
+  try { info = JSON.parse(readFileSync(file, 'utf8') || '{}'); } catch { info = {}; }
+  const window = pauseWindow(info && typeof info === 'object' ? info : {}, statSync(file).mtimeMs);
+  return window.state === 'none' ? null : window;
+}
+/** Exits 2 when PAUSE holds someone else's live window and --force was not given. */
+function refuseOthers(what) {
+  const window = current();
+  if (!window || force || window.by === by) return;
+  say(`${file} holds ${window.state === 'active' ? 'an active' : 'an upcoming'} window ${window.by ? `by ${window.by}` : '(a plain PAUSE, no `by`)'}: `
+    + `${window.reason}. Not ${what} it; pass --by=<its owner>, or --force to ${what === 'clearing' ? 'clear' : 'replace'} it anyway.`);
+  process.exit(2);
+}
+
 function show() {
   if (!existsSync(file)) { say(`no window on ${config.machine} (${file} absent)`); return; }
   let info = {};
@@ -42,6 +64,7 @@ function show() {
 }
 
 if (flag('clear')) {
+  refuseOthers('clearing');
   rmSync(file, { force: true });
   say(`cleared ${file}`);
   process.exit(0);
@@ -60,7 +83,7 @@ if (option('until') !== undefined) {
   if (!(minutes > 0 && minutes <= 24 * 60)) { say(`--minutes=${option('minutes')}: expected 1..1440`); process.exit(2); }
   until = from + minutes * 60_000;
 }
-const by = (option('by') ?? 'owner').replace(/[^\w .@:-]+/g, '').slice(0, 80) || 'owner';
+refuseOthers('replacing');
 mkdirSync(home, { recursive: true });
 const body = { by, from: new Date(from).toISOString(), until: new Date(until).toISOString(), machine: config.machine, written: new Date(now).toISOString() };
 writeFileSync(file, `${JSON.stringify(body, null, 2)}\n`);
