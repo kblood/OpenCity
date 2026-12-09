@@ -43,9 +43,13 @@ const HALDEN = [regionBumpers('Body_Exterior', [
 // ---- Tolvan box truck: bumpers, mirrors, glass panes and lamps are authored as separate nodes ----
 const TOLVAN = [];
 
+// ---- Linden saloon (GameSystems carkit): panels are cut with real gaps, so the bumpers are their own nodes ----
+const CARKIT = [];
+
 export const vehicleSplitRules = {
   vireo_coupe: VIREO, vireo_coupe_lod1: VIREO_LOD, vireo_coupe_lod2: VIREO_LOD,
   mote_hatch: MOTE, mote_hatch_lod1: MOTE, mote_hatch_lod2: MOTE,
   halden_suv: HALDEN, halden_suv_lod1: HALDEN, halden_suv_lod2: HALDEN,
   tolvan_box: TOLVAN, tolvan_box_lod1: TOLVAN, tolvan_box_lod2: TOLVAN,
+  linden_saloon: CARKIT, linden_saloon_lod1: CARKIT, linden_saloon_lod2: CARKIT,
 };

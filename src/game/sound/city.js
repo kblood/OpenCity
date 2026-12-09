@@ -1,6 +1,7 @@
 import { createSound } from './mixer.js';
 import { createScanner } from './scanner.js';
 import { createRadio } from './radio.js';
+import { engineGain } from '../vehicles/catalog.js';
 import { createEnvironmentTracker, PROBE_RANGE } from '../../vendor/extensions/gunshot-audio/environment.js';
 
 const xyz = p => [p.x ?? p[0], p.y ?? p[1], p.z ?? p[2]];
@@ -200,7 +201,8 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
       const load = clamp(Math.abs(drive.driveForceN) / (truck ? 22000 : 10000), 0, 1);
       const damage = drive.engineDamage;
       const sputter = damage > .38 ? 1 - damage * .8 * Number(Math.sin(now * (damage > .72 ? 38 : 23)) > .45) : 1;
-      audio.loop('own-engine', truck ? 'truck' : 'engine', { gain: (.23 + load * .27) * sputter * (now < shiftUntil ? .44 : 1),
+      audio.loop('own-engine', truck ? 'truck' : 'engine', { gain: (.23 + load * .27) * sputter * (now < shiftUntil ? .44 : 1) *
+        engineGain(drive.modelId),
         rate: clamp(drive.rpm / (truck ? 720 : 820), .8, 7), priority: 6, ttl: 1.1 });
       const slip = drive.wheels.reduce((max, wheel) => wheel.grounded ?
         Math.max(max, Math.abs(wheel.slipAngle) * 1.3, Math.abs(wheel.slipRatio) * .75) : max, 0);
@@ -220,7 +222,7 @@ export function createCitySound({ host, city, player, blocked, probe, trace }) {
       distance(a[1].position, listener) - distance(b[1].position, listener)).slice(0, cap) : [];
     for (const [id, car] of nearby) {
       audio.loop(id, car.modelId === 'tolvan_box' || car.modelId === 'city_bus' ? 'truck' : 'engine', { position: car.position,
-        rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28, priority: 1, ttl: .52 });
+        rate: 1 + Math.abs(car.speed ?? 0) * .18, gain: .28 * engineGain(car.modelId), priority: 1, ttl: .52 });
     }
     if (siren && wallTime - siren.time < 1.65) {
       const elapsed = wallTime - siren.time;
