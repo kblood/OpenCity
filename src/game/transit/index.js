@@ -393,6 +393,12 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   const api = {
     core, net, visuals, stations, shifts, action, job, tick, setQuality, dispose,
     get riding() { return riding; },
+    /** V1 talk: a fellow passenger while the player rides (one per run), or null. */
+    talkPassenger() {
+      if (!riding) return null;
+      const id = riding.run?.id ?? riding.run?.index ?? 'ride';
+      return { id: `${riding.mode ?? 'bus'}-${id}`, name: 'Passenger', position: vehicles.target.toArray() };
+    },
     get active() { return Boolean(riding) || items.length > 0; },
     stats: () => ({ ...core.stats, buses: buses.size, stuck: layer.stuck, drawn: visuals.count, people: passengers.count, riding: riding?.run.id ?? null, shift: shifts.active, tickMs: +cost.toFixed(3), tickMaxMs: +costMax.toFixed(3) }),
     debug: () => ({

@@ -23,6 +23,7 @@ import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSocialLayer } from './social/index.js';
+import { createTalkPlaces } from './social/places.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
@@ -816,7 +817,11 @@ async function start() {
     // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
     if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
       subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
-      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href,
+      // V1: talking to one person (Digit7; docs/V1_TALK_NOTES.md). Effects go through existing systems only.
+      timeWeather, riding: () => Boolean(transit?.riding), keyLabel: code => keyLabel(preferences.bindings[code] ?? code),
+      talkHooks: createTalkPlaces({ city, navigation, wallet, message: vehicleMessage,
+        businesses: () => businesses, transit: () => transit, economy: () => economy }) });
     social?.setRain(() => timeWeather.rain);
     social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
