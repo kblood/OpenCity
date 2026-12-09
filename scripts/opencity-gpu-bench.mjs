@@ -233,7 +233,11 @@ async function benchmark(page, base, tier, scenario, backend, vehicleMode, cityM
   const device = await page.evaluate(() => window.__opencityPerf.snapshot().device);
   assert.ok(device.hardware && device.renderer, `Hardware WebGL2 required, got ${device.renderer}`);
   if (backend.angle !== 'default') assert.equal(device.backend?.toLowerCase(), backend.angle, `ANGLE fallback: ${device.renderer}`);
-  const adapter = backend.devices.find(item => item.deviceString && device.renderer.includes(item.deviceString));
+  // On Linux the inventory's string carries the Mesa version ("... Mesa driver-25.2.8)") and the renderer does not, so
+  // the PCI device id in the renderer ("(0x00005916)") identifies the adapter too.
+  const pciId = item => `(0x${Number(item.deviceId).toString(16).padStart(8, '0')})`;
+  const adapter = backend.devices.find(item => item.deviceString && device.renderer.includes(item.deviceString))
+    ?? backend.devices.find(item => item.deviceId && device.renderer.toLowerCase().includes(pciId(item)));
   assert.ok(adapter, `Chrome GPU inventory does not identify the WebGL renderer: ${device.renderer}`);
   backend.device = { ...device, name: adapter.deviceString, driver: adapter.driverVersion, driverVendor: adapter.driverVendor };
 

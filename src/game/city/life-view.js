@@ -9,6 +9,8 @@ import { visualLOD } from '../vehicles/parking.js';
 import { createFarPeople } from '../people/far-people.js';
 import { serviceRole } from '../emergency/config.js';
 import { signalPoles } from '../props/layout.js';
+import { markRig } from '../../vendor/extensions/lod/matrix-cache.js';
+import { hideBones } from '../../vendor/extensions/lod/hide-bones.js';
 
 const LAMP = { red: new THREE.Color('#f34438'), green: new THREE.Color('#40ef75'), left: new THREE.Color('#c6e949') };
 const BODY_LIMIT = { HIGH: 4, MEDIUM: 3, LOW: 2, MINIMAL: 1 };
@@ -92,6 +94,8 @@ export async function createLifeView({ scene, renderer, vehicles, city, assetsUR
   const drivers = result.map(({ value: character }, cast) => {
     const wardrobe = prepareRig(character, { hat: true });
     character.root.visible = false;
+    markRig(character.root); // a seated driver is posed once: held, carried by the car
+    hideBones(character.root);
     return { character, cast, wardrobe, offset: poseSeated(character, true), key: null, used: false };
   });
   // Looks per car and seat: { [seatId]: { look, role, key, casts } }.
