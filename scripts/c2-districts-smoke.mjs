@@ -41,6 +41,39 @@ const executablePath = process.env.CHROME_PATH || [
 const photosOnly = process.argv.includes('--photos-only');
 const planOnly = process.argv.includes('--plan-only');
 const ambient = process.argv.includes('--ambient');
+// --profile: a CPU profile of the drive's first seconds; each long task in it is reported with the functions that ran in it.
+const profileSeconds = process.argv.includes('--profile') ? 10 : 0;
+
+/** Stops the CPU profile and lists, per long task, the functions with the most samples in it (self) and the hottest stacks. */
+async function longTaskProfile(session, tasks) {
+  const { profile } = await session.send('Profiler.stop');
+  await session.detach().catch(() => {});
+  const nodes = new Map(profile.nodes.map(node => [node.id, node]));
+  const parent = new Map();
+  for (const node of profile.nodes) for (const child of node.children ?? []) parent.set(child, node.id);
+  const label = node => `${node.callFrame.functionName || '(anon)'} ${node.callFrame.url.split('/').pop()}:${node.callFrame.lineNumber + 1}`;
+  // profile time is in microseconds from its own origin; performance.now() at Profiler.start anchors it
+  const base = session.startedAt - profile.startTime / 1000;
+  let time = profile.startTime / 1000;
+  const samples = profile.samples.map((id, i) => ({ id, at: base + (time += profile.timeDeltas[i] / 1000) }));
+  return tasks.map(([start, duration]) => {
+    const inside = samples.filter(sample => sample.at >= start && sample.at <= start + duration);
+    const self = new Map(), stacks = new Map();
+    for (const { id } of inside) {
+      const leaf = nodes.get(id);
+      self.set(label(leaf), (self.get(label(leaf)) ?? 0) + 1);
+      const stack = [];
+      for (let at = id; at && stack.length < 9; at = parent.get(at)) {
+        const node = nodes.get(at);
+        if (node.callFrame.functionName !== '(root)') stack.push(label(node));
+      }
+      const key = stack.join(' < ');
+      stacks.set(key, (stacks.get(key) ?? 0) + 1);
+    }
+    const top = map => [...map].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    return { start, duration, samples: inside.length, self: top(self), stacks: top(stacks) };
+  });
+}
 const report = { world: WORLD, errors: [], assets: [], photos: [], checks: {}, visited: {}, labels: {}, drive: [] };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -243,6 +276,14 @@ async function drive() {
     }
     requestAnimationFrame(frame);
   });
+  let profiler = null;
+  if (profileSeconds) {
+    profiler = await page.target().createCDPSession();
+    await profiler.send('Profiler.enable');
+    await profiler.send('Profiler.setSamplingInterval', { interval: 250 });
+    await profiler.send('Profiler.start');
+    profiler.startedAt = await page.evaluate(() => performance.now());
+  }
   const started = Date.now();
   let latest = started, lastAdvance = started, checkedDistance = 0, cursor = 0, progress = 0, checkpoint;
   report.drive.push({ at: 0, ...await state() });
@@ -293,6 +334,10 @@ async function drive() {
     await setKey('d', angle < -0.048);
     await setKey('w', at.speed < speed - 0.25);
     await setKey('s', at.speed > speed + 1.15);
+    if (profiler && Date.now() - started > profileSeconds * 1000) {
+      report.profile = await longTaskProfile(profiler, await page.evaluate(() => window.__c2LongTasks));
+      profiler = null;
+    }
     await delay(38);
   }
   for (const key of keys.keys()) await setKey(key, false);
