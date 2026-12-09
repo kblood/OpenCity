@@ -184,6 +184,55 @@ The allow-list for GameSystems is Blender only:
 | refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
 | after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
 
+### OpenCityUnity player smokes (`unity-player` jobs)
+
+The Unity desktop client (`kblood/OpenCityUnity`) is built headlessly on this PC by its `tools/unity-run.mjs`, which
+leaves the player as a zip under `Builds/`. A smoke of that player runs through the same client from the OpenCityUnity
+checkout, with the zip as an **artifact**:
+
+```bash
+cd C:/Devstuff/GameDev/OpenCityUnity
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
+  OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 \
+  -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --frames 1200 --out test-results/smoke/high
+```
+
+- **The build never goes through git.**
+  - The client hashes the zip and uploads it to the broker (`PUT /artifacts/<sha256>`, loopback only). The broker
+    checks the hash and keeps an artifact for 7 days after its last use.
+  - The job names it as `artifact: { sha256, name, platform, bytes }`. The broker refuses a player job whose artifact
+    it does not hold.
+- **The snapshot** of the OpenCityUnity checkout is still pushed as `gpu/<lane>/<job>`, as for the other repos. The
+  runner checks it out in `<checkout>-opencityunity`, used only as the player's working directory and result root.
+- **Where it runs.**
+  - A runner that reports `unityPlayer: "win64"` takes it. Every Windows runner on this code does so; Linux runners
+    report `"linux64"`; `"unityPlayer": false` in a runner's config turns it off. Older runners never claim one.
+  - This PC runs it locally when its lock is free. The zip is unpacked once under
+    `~/.opencity/gpu-farm/artifacts/<sha256>/` and that `OpenCity.exe` runs in the checkout.
+- **On the runner.**
+  - It downloads the artifact, checks the sha256 and unpacks it once under `~/.opencity/gpu-farm/artifacts/<sha256>/`,
+    keeping the three most recently used builds.
+  - It runs the player under the build lock with the checkout as cwd. `-logFile` and `--out` paths under
+    `test-results/` become absolute.
+- **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
+  `test-results/gpu-farm/<job>.{json,log}`.
+- **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
+- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
+  desktop cannot render it.
+
+The allow-list for OpenCityUnity is the player only:
+
+| Part | Allowed |
+|---|---|
+| executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
+| options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
+| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+
+The Unity **editor** (imports, EditMode and PlayMode tests, builds) is not a farm job kind. It runs only on this PC,
+through OpenCityUnity's `tools/unity-run.mjs`: two editor slots under `C:/UnitySlots`, a FIFO semaphore and a 50 GB
+free-space guard. The editor needs this PC's Unity licence and its warm `Library` folders.
+
 ### Test CPU budget
 
 Browser tests must be cheap: this PC is shared by every lane, so a test that pins the CPU slows all of them. R6
@@ -384,6 +433,7 @@ Trial results are pending. No trial has run yet.
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
 | Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Lenovo-HD620 (Linux Mint laptop) | Intel HD Graphics 620 iGPU (ANGLE on Vulkan, Mesa ANV) | Runner for smokes up to LOW (`maxTier`), builds and CPU-only checks; the weak reference machine for LOW and MINIMAL (below). No Blender. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
 --enable-features=Vulkan`. `HigherRendererMemoryLimit` was removed after the hang described below. Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
@@ -398,6 +448,42 @@ Two things here are not obvious:
 
 The fallback is the iGPU: Mint keeps its old config as `~/.opencity/gpu-farm.json.igpu` (ANGLE GL/EGL), which suits
 functional smokes only.
+
+**Lenovo-HD620 is the weak reference machine for LOW and MINIMAL (2026-12-09).** A laptop with no dedicated GPU: Intel
+Core i7-7600U (2 cores, 4 threads), 32 GB RAM, Intel HD Graphics 620 (Kaby Lake GT2) on Mesa 25.2.8, Linux Mint 22.3.
+It is the floor a LOW build must run on, for the browser now and for the Unity player later.
+- **Config.** `"maxTier": "LOW"`, `"browser": false`, `"nice": 10`, `"memoryGuard": { "minAvailableMb": 3072,
+  "maxVramPercent": 85 }`, `"chromeArgs": ["--use-angle=vulkan", "--enable-features=Vulkan"]`. Steps keep the farm's
+  caps (4 steps per job, 15 min per step). It has no Blender. It also takes CPU-only work: `node --test` and
+  `npm run sync -- --check` run there (626 of 627 tests pass in 76 s at `--test-concurrency=3`; the one failure,
+  `a holder that ends early ...` in `tests/build-lock.test.js`, fails the same way on GitHub's Linux CI).
+- **Node and Chrome live in the user's home.** Node 24 under `~/.local/opt/node24` (the distro's Node 18 is too old),
+  and Chrome for Testing from `npx @puppeteer/browsers install chrome@stable`, behind a `current` symlink. The unit's
+  `PATH` puts Node 24 first. No root was needed.
+- **Only ANGLE on Vulkan (ANV) gives headless Chrome a GPU here.** ANGLE GL/EGL, and the `--use-angle=d3d11` the
+  smokes hard-code, both leave the page with no WebGL context (`BindToCurrentSequence failed`). Chrome keeps the last
+  of a repeated switch, so the wrapper now drops the caller's own `--use-angle=...` when the config sets one (it drops
+  any caller `--key=...` the config also sets). Chrome reports `ANGLE (Intel, Vulkan 1.4.318 (Intel(R) HD Graphics 620
+  (KBL GT2) (0x00005916)), Intel open-source Mesa driver)`.
+- **The renderer check covers it.** `rendererMismatch` now takes three-digit model numbers (620), and a SwiftShader or
+  llvmpipe renderer is always a mismatch.
+- **Qualified** with seven pinned single-load `l1-player-car-smoke --world=real` runs in a row, MINIMAL and LOW
+  alternating, each 56–71 s, `rendererMismatch: false`, lowest MemAvailable about 15 GB.
+- **What it measures** (`opencity-gpu-bench --angles=vulkan --query=world=real`, vsynced, 1280×800, 20 s captures):
+
+  | Tier | Scenario | Renders / s | Frame p50 / p95 ms | GPU p50 / p95 ms |
+  |---|---|---:|---:|---:|
+  | LOW | idle | 37.8 | 16.7 / 50.0 | 24.0 / 24.9 |
+  | LOW | walk | 23.7 | 33.4 / 83.3 | 40.1 / 50.3 |
+  | LOW | drive | 31.7 | 33.3 / 66.6 | 28.5 / 30.0 |
+  | MINIMAL | walk | 30.1 | 33.3 / 66.6 | 30.7 / 39.7 |
+  | MINIMAL | drive | 45.2 | 16.7 / 49.9 | 19.5 / 20.4 |
+
+  The GPU is the limit: render submit is 12–19 ms of CPU p95 per frame. The MINIMAL runs logged a page error
+  (`Cannot read properties of undefined (reading 'isReady')`), and MINIMAL idle drew 8 frames in 20 s.
+- **Pinned-only (`"browser": false`) until tier-aware routing lands.** A job that names no tier is not routed by tier,
+  so an untiered merge gate could land here, run capped to LOW by `OPENCITY_MAX_TIER`, and "pass" without testing
+  MEDIUM or HIGH. Until routing gives capped runners only jobs whose tier fits, use it with `--machine=Lenovo-HD620`.
 
 **Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
 `Runtime.callFunctionOn timed out`:
@@ -557,6 +643,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "cpuPercent": 50,                                                   // optional, Windows: CPU cap for the job tree (100 = none)
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
+  "unityPlayer": false,                                               // optional: no Unity player jobs on this runner
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
@@ -611,6 +698,7 @@ Known runners are kept in `state.json`, so a restarted broker still knows which 
 |---|---|---|---|
 | DESKTOP-N09QOSU | `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\opencity-gpu-runner.vbs` (hidden `node supervise.mjs`), and the scheduled task `OpenCity GPU runner watchdog`, which runs the same `.vbs` every 5 min | `Invoke-CimMethod Win32_Process Create` with the same command line, so it is outside any agent's process tree | `New-Item ~\.opencity\gpu-farm\STOP` (graceful: it finishes the current job), or kill the pids in `~\.opencity\gpu-farm\supervisor.pid` and `runner.pid`. Delete `STOP` and start it again to resume. |
 | Mint2026 | the `systemd --user` unit `opencity-gpu-runner.service` | `systemctl --user start opencity-gpu-runner` | `touch ~/.opencity/gpu-farm/STOP` (graceful), or `systemctl --user stop opencity-gpu-runner` (and `disable` to keep it off) |
+| Lenovo-HD620 | the same `systemd --user` unit, with linger; it runs Node 24 from the home dir | the same | the same |
 
 Logs are in `~/.opencity/gpu-farm/runner.log` on each runner.
 
@@ -636,18 +724,19 @@ To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.openci
 
 - **The queue never carries a shell string.** A job is argv, checked against the allow-list by the client, again by
   the broker, and again by the runner before anything runs. Runners spawn without a shell. The only code a runner
-  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names. It
+  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names, or an
+  OpenCityUnity player build uploaded to the broker from this PC (loopback only) and checked by its sha256. It
   fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
   the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
   always starts with `--factory-startup`, so no local add-ons or startup files run.
 - **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
   variables** are limited to the prefixes listed under "Commands that can leave this PC".
-- **Broker access.** Submitting, cancelling and downloading results are loopback-only, so only processes on this PC
+- **Broker access.** Submitting, cancelling, uploading artifacts and downloading results are loopback-only, so only processes on this PC
   can queue work. Runner calls are accepted only from private and tailnet addresses. Every runner write (log, file,
   done) needs the claim token of a job that runner currently holds. With `secret` in the config, every call must
   also send `x-farm-secret`.
 - **Results** are written only under the repo's result roots in the requesting checkout: `test-results/` for
-  OpenCity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
+  OpenCity and OpenCityUnity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
   those roots is dropped by both the broker and the client.
 - **The repo** holds no IPs, user names or secrets; those live in each machine's `~/.opencity/gpu-farm.json`.
   Snapshot branches are public, like the rest of the repo, and are deleted when their job ends. CI ignores `gpu/**`.

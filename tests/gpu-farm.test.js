@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url';
 import {
   JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
+  artifactInfo, playerPlatforms,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
+import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -779,4 +780,106 @@ test('gpu-run sends scheduling facts with a job: class (raise-only), world, port
   const missing = schedulingFacts([['node', 'scripts/no-such-smoke.mjs']], { root, learned: {}, env: {} });
   assert.equal(missing.ports, null, 'unknown ports');
   assert.equal(schedulingFacts([['blender', '--python', 'scripts/x.py']], { root, repo: 'gamesystems', learned: {}, env: {} }).class, 'blender');
+});
+
+test('OpenCityUnity: a Unity player smoke with display, backend and log options, run from an artifact', () => {
+  const player = ['C:\\x\\Builds\\win64\\OpenCity.exe', '-screen-fullscreen', '0', '-screen-width', '2560', '-screen-height', '1440',
+    '-force-d3d12', '-logFile', 'test-results/smoke/player.log', '--', '--smoke', '--tier', 'HIGH', '--frames', '1200', '--out', 'test-results/smoke'];
+  const step = normalizeStep(player, {}, 'opencityunity');
+  assert.deepEqual(step, { kind: 'unity-player', platform: 'win64', argv: ['-screen-fullscreen', '0', '-screen-width', '2560', '-screen-height', '1440',
+    '-force-d3d12', '-logFile', 'test-results/smoke/player.log', '--', '--smoke', '--tier=HIGH', '--frames', '1200', '--out', 'test-results/smoke'] });
+  assert.deepEqual(normalizeStep(stepArgv(step), {}, 'opencityunity'), step, 'what the broker and runner re-check');
+  assert.equal(jobTier([step]), 'HIGH', '--tier X becomes --tier=X, so the broker routes by tier');
+  assert.equal(needsBrowser({ steps: [step] }), false);
+  assert.deepEqual(playerPlatforms([step]), ['win64']);
+  assert.equal(normalizeStep(['OpenCity.x86_64', '--', '--smoke'], {}, 'opencityunity').platform, 'linux64');
+  const refused = [
+    ['Other.exe', '--', '--smoke'], ['OpenCity.exe', '--smoke'], ['OpenCity.exe', '--', '--frames', '10'],
+    ['OpenCity.exe', '-batchmode', '--', '--smoke'], ['OpenCity.exe', '-executeMethod', 'X', '--', '--smoke'],
+    ['OpenCity.exe', '-logFile', 'C:/Windows/x.log', '--', '--smoke'], ['OpenCity.exe', '-logFile', 'test-results/../x.log', '--', '--smoke'],
+    ['OpenCity.exe', '-logFile', 'src/x.log', '--', '--smoke'], ['OpenCity.exe', '-screen-width', 'big', '--', '--smoke'],
+    ['OpenCity.exe', '--', '--smoke', '--out', 'C:/Windows'], ['OpenCity.exe', '--', '--smoke', '$(id)'],
+    ['node', 'scripts/a.mjs'], ['blender', '--python', 'scripts/a.py'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv, {}, 'opencityunity'), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke'], {}, 'opencity'), 'OpenCity jobs never run players');
+  assert.equal(safeResultPath('test-results/smoke/shot.png', 'opencityunity'), 'test-results/smoke/shot.png');
+  assert.equal(safeResultPath('Builds/x.zip', 'opencityunity'), null);
+  assert.equal(repoFromUrl('https://github.com/someone/OpenCityUnity.git'), 'opencityunity');
+  assert.equal(siblingUrl('https://github.com/someone/OpenCity.git', 'opencityunity'), 'https://github.com/someone/OpenCityUnity.git');
+  assert.equal(artifactInfo({ sha256: 'f'.repeat(64), platform: 'win64', name: '../evil.zip', bytes: 5 }).name, `${'f'.repeat(12)}.zip`);
+  assert.equal(artifactInfo({ sha256: 'xyz', platform: 'win64' }), null);
+  assert.equal(artifactInfo({ sha256: 'f'.repeat(64), platform: 'macos' }), null);
+});
+
+test('queue: a player job needs its artifact and goes only to runners that run that platform', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const steps = [['OpenCity.exe', '-screen-width', '2560', '--', '--smoke', '--tier=MEDIUM']];
+  const artifact = { sha256: 'c'.repeat(64), platform: 'win64', name: 'win64.zip', bytes: 100 };
+  assert.throws(() => queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps }), /artifact/);
+  assert.throws(() => queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps, artifact: { ...artifact, platform: 'linux64' } }), /win64/);
+  assert.throws(() => queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', artifact,
+    steps: [['OpenCity.exe', '--', '--smoke'], ['OpenCity.x86_64', '--', '--smoke']] }), /one player build/);
+  const added = queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps, artifact });
+  assert.equal(added.tier, 'MEDIUM');
+  assert.deepEqual(added.artifact, artifact);
+  const smoke = queue.add(job()); // an OpenCity job carries no artifact
+  assert.equal(smoke.artifact, null);
+  now += 1;
+  const old = { machine: 'Old', gpu: 'NVIDIA GeForce RTX 5090' }; // a runner from before unity-player: never claims one
+  assert.equal(queue.claim(old).id, smoke.id);
+  assert.equal(queue.claim(old), null);
+  assert.equal(queue.claim({ machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', unityPlayer: 'linux64' }), null);
+  assert.equal(queue.claim({ machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090', unityPlayer: 'win64' }).id, added.id);
+});
+
+test('broker over HTTP: artifacts are content-addressed, uploaded from loopback, required before a player job', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-artifact-'));
+  const port = 47800 + Math.floor(Math.random() * 150);
+  const configFile = join(dir, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const base = `http://127.0.0.1:${port}`;
+  try {
+    for (let i = 0; i < 40; i += 1) { try { await fetch(base + '/health'); break; } catch { await delay(100); } }
+    const body = Buffer.from('PK fake player zip');
+    const { createHash } = await import('node:crypto');
+    const digest = createHash('sha256').update(body).digest('hex');
+    const spec = { ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps: [['OpenCity.exe', '--', '--smoke']],
+      artifact: { sha256: digest, platform: 'win64', name: 'b.zip', bytes: body.length } };
+    const submit = () => fetch(`${base}/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(spec) });
+    assert.equal((await submit()).status, 400, 'no job before its artifact is uploaded');
+    assert.equal((await fetch(`${base}/artifacts/${'0'.repeat(64)}`, { method: 'PUT', body })).status, 400, 'content must match the name');
+    assert.equal((await fetch(`${base}/artifacts/nothex`, { method: 'PUT', body })).status, 400);
+    assert.equal((await fetch(`${base}/artifacts/${digest}`, { method: 'PUT', body })).status, 200);
+    assert.equal((await fetch(`${base}/artifacts/${digest}`, { method: 'PUT', body })).status, 200, 'a known artifact again is fine');
+    assert.equal((await submit()).status, 200);
+    const got = await fetch(`${base}/artifacts/${digest}`);
+    assert.equal(Buffer.from(await got.arrayBuffer()).toString(), body.toString());
+    assert.equal((await fetch(`${base}/artifacts/${'e'.repeat(64)}`)).status, 404);
+  } finally {
+    broker.kill();
+    await new Promise(done => broker.once('exit', done));
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('gpu-run: --artifact hashes the zip and unpacks the player for a run on this PC', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-player-'));
+  try {
+    mkdirSync(join(dir, 'build', 'win64', 'OpenCity_Data'), { recursive: true });
+    writeFileSync(join(dir, 'build', 'win64', 'OpenCity.exe'), 'MZ');
+    const zip = join(dir, 'b.zip');
+    execFileSync(process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-a', '-c', '-f', zip, '-C', join(dir, 'build'), 'win64']);
+    const remote = await preparePlayer(zip, 'win64', { unpack: false });
+    assert.match(remote.artifact.sha256, /^[0-9a-f]{64}$/);
+    assert.equal(remote.exe, null);
+    if (process.platform === 'win32') {
+      const local = await preparePlayer(zip, 'win64');
+      assert.match(local.exe.replace(/\\/g, '/'), new RegExp(`artifacts/${remote.artifact.sha256}/win64/OpenCity\\.exe$`));
+      rmSync(join(local.exe, '..', '..'), { recursive: true, force: true });
+    }
+    await assert.rejects(preparePlayer(join(dir, 'missing.zip'), 'win64'), /not a \.zip/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
