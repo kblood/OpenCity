@@ -91,7 +91,7 @@ async function start(tier) {
   page = await freshPage(browser, page);
   page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
   page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
-  await page.goto(new URL('?&world=' + WORLD + params, server.resolvedUrls.local[0]).href);
+  await page.goto(new URL('?' + params, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest, { timeout: 60_000 });
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
