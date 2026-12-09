@@ -1,9 +1,10 @@
 // CAR-SPORT player check: the Skarv GT (or --model) as the player meets it, with real keys on every quality tier. Per tier: park
 // it on the perf-drive street at midday and photograph it close (front 3/4, rear 3/4, side, the cabin through the door glass),
-// get in (F), hold W to 60 km/h (time to 50 recorded), chase-camera shot at speed, steer, brake to a stop, get out (F); a parked
-// car is set in the lane ahead and driven into at ~40 km/h (the crash is the physics' own; front damage asserted) and the
-// crumpled nose photographed; then the clock goes to 22:00 for night shots (parked close-ups and a chase shot driving with the
-// lamps). Writes <out>/<tier>-*.png and report.json. Build first (or OPENCITY_SMOKE_BUILD). Through the GPU farm only:
+// get in (F), hold W to 60 km/h (time to 50 recorded), chase-camera shot at speed, steer, brake to a stop, get out (F); then a
+// fresh one parked in the lane with a parked car 34 m ahead, driven into from rest (the crash is the physics' own; front
+// damage asserted) and the crumpled nose photographed; then the clock goes to 22:00 for night shots (parked close-ups and a
+// chase shot driving with the lamps). Writes <out>/<tier>-*.png and report.json. Build first (or OPENCITY_SMOKE_BUILD).
+// Through the GPU farm only:
 //   node scripts/gpu-run.mjs --lane=car-sport -- node scripts/car-sport-smoke.mjs [--tiers=HIGH,MEDIUM,LOW,MINIMAL] [--world=real]
 //     [--model=skarv_gt] [--out=test-results/car-sport/<world>]
 import { slotPort } from './lib/slot-port.mjs';
@@ -154,35 +155,39 @@ try {
       await page.keyboard.press('KeyF');
       await until('on foot', car, () => !window.__opencityTest.player().car && !window.__opencityTest.player().transfer, 20_000);
 
-      // Crash: a parked car in the lane ahead, driven into with the keys.
-      const here = await read(car);
+      // Crash: a fresh car parked in the lane (the one just driven was left at whatever heading the turn gave it, and a
+      // target set along that heading stood in a shop front) and a parked car in the same lane 34 m ahead, driven into
+      // with the keys.
+      const { car: crash } = await T('run', 'vehicle', { modelId: model, road: true });
+      await frames(20);
+      const here = await read(crash);
       const f = forward(here.quaternion);
       const target = await T('spawnCar', [here.position[0] + f[0] * 34, here.position[1] + 0.1, here.position[2] + f[2] * 34],
         { modelId: 'mote_hatch', yaw: Math.atan2(f[0], f[2]) });
       await frames(10);
       await page.keyboard.press('KeyF');
-      await until('seated again', car, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 40_000);
+      await until('seated again', crash, car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 40_000);
       await page.keyboard.down('KeyW');
-      const before = await read(car);
-      await until('impact', car, (car, target) => {
+      const before = await read(crash);
+      await until('impact', crash, (car, target) => {
         const a = window.__opencityTest.car(car).position, b = window.__opencityTest.car(target).position;
         return Math.hypot(a[0] - b[0], a[2] - b[2]) < 4.6;
       }, 30_000, target);
-      result.impactKmh = +(await kmh(car)).toFixed(1);
+      result.impactKmh = +(await kmh(crash)).toFixed(1);
       await delay(150);
       await page.keyboard.up('KeyW');
       await delay(1500);
-      const after = await read(car);
+      const after = await read(crash);
       result.health = [before.health, after.health];
       result.zones = after.zones;
       assert.ok(result.impactKmh > 25, `${tier}: hit the parked car at ${result.impactKmh} km/h`);
       assert.ok(after.health < before.health || JSON.stringify(after.zones) !== JSON.stringify(before.zones),
         `${tier}: the crash damaged the car (${JSON.stringify(result.health)})`);
-      await T('followCar', car, [-2.4, 1.1, 4.2], [0, 0.5, 1.3]);
+      await T('followCar', crash, [-2.4, 1.1, 4.2], [0, 0.5, 1.3]);
       await shot(tier, 'crash-nose', result);
       await T('clearLookAt');
       await page.keyboard.press('KeyF');
-      await until('out after crash', car, () => !window.__opencityTest.player().car && !window.__opencityTest.player().transfer, 20_000);
+      await until('out after crash', crash, () => !window.__opencityTest.player().car && !window.__opencityTest.player().transfer, 20_000);
 
       // Night: a fresh car parked on the street, close-ups, then a chase shot driving with the lamps.
       await T('setEnvironment', { hour: 22, weather: 'clear' });
