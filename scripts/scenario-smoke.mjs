@@ -17,8 +17,9 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const exited = () => page.waitForFunction(() => { const pose = window.__opencityTest.player(); return pose.car === null && !pose.transfer; },
     { polling: 50, timeout: transferTimeout });
   let loads = 0;
-  const open = async tier => {
+  const open = async (tier, setup) => {
     if (fresh && loads++) page = await fresh(); // one document per tab
+    setup?.(page); // listeners that must see the load's own requests go on the tab that makes them
     await page.goto(new URL(`?test=1&debug=1&quality=${tier}&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });
@@ -156,6 +157,11 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     for (const type of ['vehicle:removed', 'traffic:despawned']) {
       window.__opencity.on(type, detail => window.__carLog.push({ type, id: detail?.id, reason: detail?.reason, frame: window.__opencity.getFrameCount() }));
     }
+    window.__scenarioPlayerLog = [];
+    for (const type of ['wanted:state', 'player:hurt', 'player:knock-down']) {
+      window.__opencity.on(type, detail => window.__scenarioPlayerLog.push({ type, state: detail?.state, cause: detail?.cause,
+        frame: window.__opencity.getFrameCount() }));
+    }
   });
   for (const [role, key, amount] of [['civilian', '1', 0.28], ['police', '2', 0.52]]) {
     await capture();
@@ -189,8 +195,12 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
         await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots).catch(async error => {
           const why = await page.evaluate(() => {
             const { selected, drawn, aiming, shots, readyToFire, weaponPose, weapons } = window.__opencity.combat.getState();
-            return { selected, drawn, aiming, shots, readyToFire, weaponPose: weaponPose && { ready: weaponPose.ready, state: weaponPose.state },
-              weapon: weapons.find(weapon => weapon.id === selected), pointerLocked: window.__opencity.getState().pointerLocked };
+            const { health, armor, dead } = window.__opencity.combat.getState();
+            return { selected, drawn, aiming: Boolean(aiming), aimHeld: Boolean(window.__opencity.combat.aiming), shots, readyToFire,
+              weaponPose: weaponPose && { ready: weaponPose.ready, state: weaponPose.state },
+              weapon: weapons.find(weapon => weapon.id === selected), pointerLocked: window.__opencity.getState().pointerLocked,
+              health, armor, dead, wanted: window.__opencityTest.wanted(), busted: document.querySelector('.wallet-busted')?.hidden === false,
+              events: window.__scenarioPlayerLog };
           });
           throw new Error(`${error.message}: the ${role} shot ${attempt + 1} never fired ${JSON.stringify(why)}`, { cause: error });
         });
@@ -377,10 +387,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const file = new URL(request.url()).pathname.split('/').at(-1);
     if (Object.hasOwn(requests, file)) requests[file]++;
   };
-  page.on('request', countRequests);
   const geometries = [];
   try {
-    await open('high');
+    // on the fresh tab of this load: a listener left on the previous tab counted none of its requests ([0, 0])
+    await open('high', tab => tab.on('request', countRequests));
     // Measure LOD reuse after the unrelated background uploads have settled.
     await page.evaluate(() => window.__opencity.waitForActivation());
     // the first parked car of the world the page loaded (generateCity() is only the legacy grid without its sites and lots)

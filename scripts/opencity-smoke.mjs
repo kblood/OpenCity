@@ -198,7 +198,13 @@ async function smokeLife(base, fresh) {
 
   async function measureFlow() {
     await open('low');
-    const intersections = city.laneGraph.intersections.filter(at => Math.hypot(at.x - spawnX, at.z - spawnZ) < 70);
+    // The junctions around the start: within 70 m on the legacy grid (seven of them). The real world's blocks are ~150 m, so its
+    // nearest junctions are 76 m out and a fixed 70 m held none, and the wait below could never be met: past 70 m the radius
+    // reaches the nearest ring.
+    const away = at => Math.hypot(at.x - spawnX, at.z - spawnZ);
+    const radius = Math.max(70, 1.4 * Math.min(...city.laneGraph.intersections.map(away)));
+    const intersections = city.laneGraph.intersections.filter(at => away(at) < radius);
+    assert.ok(intersections.length, `a junction near the start (${radius.toFixed(0)} m)`);
     // Initial spawn and a signal cycle can consume most of the first window. Measure established flow.
     await page.waitForFunction(ids => {
       const { throughput } = window.__opencity.life.getState();
@@ -300,7 +306,17 @@ async function smokeLife(base, fresh) {
   await capture('wanted');
   // The responding unit obeys the 44.5 s signal cycle. In the hardware
   // reproduction it reached the stop line but its green started after 36 s.
-  await page.waitForFunction(() => window.__lifeEvents['police:arrived'], { polling: 120, timeout: 50_000 });
+  await page.waitForFunction(() => window.__lifeEvents['police:arrived'], { polling: 120, timeout: 50_000 }).catch(async error => {
+    // where the responding unit is and what it is doing, for a unit that never arrived
+    const why = await page.evaluate(() => {
+      const life = window.__opencity.life.getState();
+      const id = window.__lifeEvents['police:dispatched']?.id;
+      const unit = life.cars.find(car => car.id === id);
+      return { events: window.__lifeEvents, wanted: life.wanted, unit: unit && JSON.parse(JSON.stringify(unit, (key, value) =>
+        typeof value === 'number' ? +value.toFixed(2) : value)), player: window.__opencity.player.getPose().position };
+    });
+    throw new Error(`${error.message}: no police unit arrived ${JSON.stringify(why).slice(0, 3000)}`, { cause: error });
+  });
   await page.evaluate(() => {
     const game = window.__opencity;
     const { id } = window.__lifeEvents['police:arrived'];
@@ -455,6 +471,15 @@ async function smoke() {
     if (index % 4 === 3) cycles.push((await state()).memory);
   }
   await teleport(city.spawns.player);
+  // Compare once the game is idle again, as the baseline was (captureTier): a switch rebakes the far-car impostors in the
+  // background, and the snapshot one frame after the last switch caught their batches gone.
+  for (let previous = (await state()).frames, until = Date.now() + waitTimeout; ;) {
+    await delay(750);
+    const { frames } = await state();
+    if (frames === previous) break;
+    assert.ok(Date.now() < until, `the game kept rendering after the tier switches (woken by ${(await state()).wake?.join(', ')})`);
+    previous = frames;
+  }
   const repeatedResources = (await state()).memory;
   const groups = await inventory();
   const grown = Object.fromEntries(Object.keys({ ...baselineGroups, ...groups })
