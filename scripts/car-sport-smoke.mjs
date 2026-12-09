@@ -31,12 +31,13 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
   '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
 ].find(existsSync);
-// Close-up cameras in the car's frame (x right, y up, z forward): eye, target.
+// Close-up cameras in the car's frame (x right, y up, z forward): eye, target. The side and cabin views look from the +x side:
+// the player waits at the door on the other side, and a cabin camera there stood inside the avatar's chest.
 const CLOSE = {
   front34: [[-3.4, 1.25, 3.9], [0, 0.55, 0.2]],
   rear34: [[3.3, 1.35, -4.0], [0, 0.6, -0.3]],
-  side: [[-5.6, 0.9, 0], [0, 0.6, 0]],
-  cabin: [[-1.75, 1.05, 0.15], [0.2, 0.62, 0.25]],
+  side: [[5.6, 0.9, 0], [0, 0.6, 0]],
+  cabin: [[1.75, 1.05, 0.15], [-0.2, 0.62, 0.25]],
 };
 const release = await acquireBuildLock(root);
 const report = { model, world, tiers: {}, errors: [], passed: false };
@@ -84,12 +85,21 @@ async function shot(tier, name, result) {
   await writeFile(resolve(out, file), await page.screenshot({ encoding: 'base64' }), 'base64');
   (result.shots ??= []).push(file);
 }
+const avatar = visible => page.evaluate(visible => {
+  const root = window.__opencity.player.character?.root;
+  if (root) root.visible = visible;
+}, visible);
 async function closeUps(tier, car, result, tag) {
-  for (const [name, [eye, at]] of Object.entries(CLOSE)) {
-    await T('followCar', car, eye, at);
-    await shot(tier, `${tag}-${name}`, result);
+  await avatar(false);                       // the car alone in its portraits
+  try {
+    for (const [name, [eye, at]] of Object.entries(CLOSE)) {
+      await T('followCar', car, eye, at);
+      await shot(tier, `${tag}-${name}`, result);
+    }
+  } finally {
+    await avatar(true);
+    await T('clearLookAt');
   }
-  await T('clearLookAt');
 }
 // The car's forward (+z in its frame) on the ground plane.
 const forward = q => {
