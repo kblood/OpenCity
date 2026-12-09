@@ -17,7 +17,8 @@
 // and vendor restores take turns (one shared vendor cache); cpu jobs skip the build lock, the others share one hold.
 // Reservations (PAUSE with `from`): jobs expected to run past `from` are not offered; from `from` on, running jobs
 // go back to the queue at their next step boundary (POST /jobs/<id>/release, no attempt counted).
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { Readable, Transform } from 'node:stream';
@@ -26,7 +27,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
   siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
@@ -55,6 +56,9 @@ delete process.env.OPENCITY_LOCK_ROOT;
 
 const say = message => console.log(`${new Date().toISOString()} runner: ${message}`);
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+// The same, off the event loop: with several slots a checkout of one job must not stall the others' log flushes and claims.
+const execFileAsync = promisify(execFile);
+const gitAsync = async (cwd, ...args) => (await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 256 * 2 ** 20, windowsHide: true })).stdout.trim();
 const sha256 = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'none';
 const stamp = (work, name, value) => {
   const file = join(work, '.farm', name);
@@ -196,10 +200,10 @@ async function fetchPlayer(artifact, note) {
 
 // Files git sees as new or modified (not ignored), with mtimes: taken before and after the steps, so only what the
 // steps themselves wrote outside test-results/ comes back as an extra.
-function changedFiles(work) {
+async function changedFiles(work) {
   const out = new Map();
   try {
-    for (const line of git(work, 'status', '--porcelain', '-uall', '-z').split('\0').filter(Boolean)) {
+    for (const line of (await gitAsync(work, 'status', '--porcelain', '-uall', '-z')).split('\0').filter(Boolean)) {
       if (/^.D|^D/.test(line)) continue;
       const rel = line.slice(3);
       if (VENDOR_DIRS.some(dir => rel.startsWith(`${dir}/`)) || rel.startsWith('.farm/') || /^dist[^/]*\//.test(rel)) continue;
@@ -441,13 +445,13 @@ async function runJob(ctx) {
       }
       const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
       if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
-      const fetched = git(work, 'rev-parse', 'FETCH_HEAD');
+      const fetched = await gitAsync(work, 'rev-parse', 'FETCH_HEAD');
       if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
-      git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
+      await gitAsync(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
       if (opencity) {
-        git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
+        await gitAsync(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
           ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
-      } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
+      } else await gitAsync(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
       if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
       const checked = validateSteps(job.steps, {}, repoId);
       for (const step of checked) {
@@ -473,7 +477,7 @@ async function runJob(ctx) {
         // running on the vendor an earlier job left here would test stale code (W0 on Mint: the lane's lock pinned a
         // GameSystems commit without the world-layout extension its sync config wanted, and the job ran on old assets).
         const vendorHash = sha256(join(work, 'vendor.lock.json'));
-        const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
+        const tracksVendor = (await gitAsync(work, 'ls-tree', '--name-only', job.sha, 'src/vendor')) !== '';
         let restored = false;
         if (stamp(work, 'vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
           stamp(work, 'vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
@@ -487,7 +491,7 @@ async function runJob(ctx) {
           restored = true;
         }
         // A snapshot that carries src/vendor (the lane's live GameSystems sync) wins over the locked vendor.
-        if (tracksVendor) git(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
+        if (tracksVendor) await gitAsync(work, 'checkout', '--quiet', '--force', job.sha, '--', 'src/vendor');
         let sources = {};
         try { sources = JSON.parse(readFileSync(join(work, 'vendor.lock.json'), 'utf8')).sources ?? {}; } catch { /* recorded as null */ }
         vendor = { lockSha256: vendorHash, gameSystems: sources.GameSystems?.commit, creatureKit: sources.CreatureKit?.commit,
@@ -500,7 +504,7 @@ async function runJob(ctx) {
 
     // 3. This machine's GPU lock, then the steps. A reservation that begins while the job waits ends the wait.
     boundary();
-    before = changedFiles(work);
+    before = await changedFiles(work);
     release = await holdLock(ctx, AbortSignal.any([ctx.stop.signal, ctx.yieldCtl.signal]));
     // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
     // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
@@ -625,7 +629,7 @@ async function runJob(ctx) {
     for (const root of ctx.lost ? [] : info.results) {
       for (const file of walk(join(work, root))) await upload(file, relative(work, file).split('\\').join('/'));
     }
-    for (const [rel, changed] of ctx.lost ? [] : changedFiles(work)) {
+    for (const [rel, changed] of ctx.lost ? [] : await changedFiles(work)) {
       if (info.results.some(root => rel.startsWith(`${root}/`)) || changed.size >= 20 * 1024 * 1024) continue;
       if (before.get(rel)?.mtime === changed.mtime) continue;
       await upload(join(work, rel), `${info.records}/${job.id}/extra/${rel}`);
@@ -781,6 +785,18 @@ function start(job, index) {
   });
 }
 
+// A job the broker matched against a claim sent before PAUSE was written (the long poll waits up to 15 s): give it back
+// at once, unstarted, with no attempt counted, so a reservation is kept however late it was written.
+async function handBack(job, reason) {
+  say(`${job.id}: ${reason}; handing it back unstarted`);
+  try {
+    await call(config, `/jobs/${job.id}/release?token=${encodeURIComponent(job.token)}`, { method: 'POST', body: { reason } });
+  } catch (error) {
+    say(`${job.id}: hand-back failed (${error.message}); running it`);
+    start(job, nextFreeSlot());
+  }
+}
+
 let draining = null; // 'stop' | 'update': claim nothing more, exit once the running jobs end
 idleSince = Date.now();
 for (;;) {
@@ -812,8 +828,12 @@ for (;;) {
     await nap(10_000);
     continue;
   }
-  const reason = blocked ?? (running.size ? null : yieldReason());
-  if (!running.size) setState(reason ? `yielding: ${reason}` : 'idle');
+  // Another program busy on the GPU: yield it. A runner with cpu slots still takes cpu jobs meanwhile (`cpuOk`): they
+  // never touch the GPU. While only cpu jobs run, the GPU check is still accurate (none of them is on the GPU).
+  const gpuWhy = blocked || [...running.values()].some(ctx => ctx.cls !== 'cpu') ? null : yieldReason();
+  const reason = blocked ?? gpuWhy;
+  const cpuOk = !blocked && Boolean(gpuWhy) && SLOTS.cpu > 0;
+  if (!running.size) setState(reason ? `yielding: ${reason}${cpuOk ? ' (cpu jobs only)' : ''}` : 'idle');
   const index = nextFreeSlot();
   try {
     const answer = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
@@ -821,10 +841,15 @@ for (;;) {
       slots: SLOTS, nextSlot: index, running: runningReport(), state: machineReport(), capacity: config.admission ?? {},
       reservedInMs: reserve.state === 'upcoming' ? reserve.inMs : null,
       reservation: reserve.state === 'none' ? null : { by: reserve.by ?? null, from: iso(reserve.from), until: iso(reserve.until) },
-      idleSince: iso(idleSince), yielding: Boolean(reason), reason, waitMs: reason ? 0 : running.size ? 5000 : 15_000 } });
+      idleSince: iso(idleSince), yielding: Boolean(reason), cpuOk, reason, waitMs: reason && !cpuOk ? 0 : running.size ? 5000 : 15_000 } });
     brokerStage2 = answer?.admission === 2;
-    if (answer?.job) { start(answer.job, index); continue; }
-    if (reason) await nap(10_000);
+    if (answer?.job) {
+      const late = brokerStage2 ? lateForWindow(answer.job, readWindow()) : null;
+      if (late) await handBack(answer.job, late);
+      else start(answer.job, index);
+      continue;
+    }
+    if (reason && !(cpuOk && brokerStage2)) await nap(10_000);
     else if (running.size && answer?.waiting && lastState !== `running; waiting: ${answer.waiting}`) {
       say(`admission: ${answer.waiting}`);
       lastState = `running; waiting: ${answer.waiting}`;

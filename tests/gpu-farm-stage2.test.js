@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import {
   CLIENT_STALE_MS, DEFAULT_STEP_MS, GATE_PENDING_MAX_MS, JobQueue, PAUSE_MAX_MS, expectedMs, isGateJob, jobPortsInSlot, normalizeSlots, parseWhen,
-  pauseWindow, routeTier, runnerTakes, statusIdle, testsAllTiers,
+  lateForWindow, pauseWindow, routeTier, runnerTakes, statusIdle, testsAllTiers,
 } from '../scripts/gpu-farm/core.mjs';
 import { moduleClosure } from '../scripts/gpu-farm/config.mjs';
 import { fits } from '../scripts/lib/admission.mjs';
@@ -204,6 +204,27 @@ test('compatibility: a runner from before stage 2 (no slots) claims oldest-first
   assert.equal(queue.liveRunners()[0].idle, false);
 });
 
+test('yield: a runner yielding its GPU takes only cpu jobs, and only when it says it may (cpuOk)', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const smoke = queue.add(job({ class: 'gpu' }));
+  now += 1;
+  const sleeper = queue.add(cpuJob());
+  assert.equal(queue.claim(slotted({ yielding: true, reason: 'GPU busy at 45%' })), null, 'an older runner yielding: nothing');
+  assert.equal(queue.claim(slotted({ yielding: true, cpuOk: true })).id, sleeper.id);
+  assert.equal(queue.claim(slotted({ yielding: true, cpuOk: true })), null, 'the smoke waits for the GPU');
+  assert.equal(smoke.status, 'pending');
+  // An exclusive head is not jumped by cpu jobs while the GPU is busy (the e2e run caught exactly this).
+  const drain = new JobQueue({ now: () => now });
+  const exclusive = drain.add(job({ class: 'exclusive', steps: [['node', 'scripts/farm-sleep-job.mjs']] }));
+  now += 1;
+  const behind = drain.add(cpuJob());
+  assert.equal(drain.claim(slotted({ yielding: true, cpuOk: true })), null);
+  assert.match(drain.runners.get('Big').waiting, /draining for exclusive/);
+  assert.equal(behind.status, 'pending');
+  assert.equal(drain.claim(slotted()).id, exclusive.id, 'once the GPU is quiet the exclusive job starts');
+});
+
 test('admission: a cpu job is not staggered; others are', () => {
   const machine = { now: 100_000, lastStartAt: 99_000, running: [{ id: 'x', class: 'gpu', slot: 'gpu', ports: [5564], cost: { vramMb: 0, commitMb: 0 } }], ...roomy };
   const cap = { slots: { gpu: 2, cpu: 1 } };
@@ -287,6 +308,26 @@ test('PAUSE windows: plain pause, upcoming and active reservations, and their en
   const clock = new Date(parseWhen('00:01', now));
   assert.ok(clock.getTime() > now && clock.getTime() - now <= 24 * 3600_000, 'HH:MM is the next such time');
   assert.equal(parseWhen('soon', now), null);
+});
+
+test('a job claimed on a poll sent before the reservation was written is handed back unstarted', () => {
+  const now = Date.parse('2026-12-09T12:00:00Z');
+  const upcoming = pauseWindow({ by: 'owner', from: '2026-12-09T12:00:20Z', until: '2026-12-09T13:00:00Z' }, now, now);
+  assert.match(lateForWindow({ expectedMs: 170_000 }, upcoming), /reserved by owner .*expected to run 170 s/);
+  assert.equal(lateForWindow({ expectedMs: 10_000 }, upcoming), null, 'a job that ends before `from` runs');
+  assert.equal(lateForWindow({}, upcoming), null, 'an older broker sends no expectedMs: the job runs');
+  const active = pauseWindow({ by: 'owner', from: '2026-12-09T11:59:00Z', until: '2026-12-09T13:00:00Z' }, now, now);
+  assert.match(lateForWindow({ expectedMs: 1000 }, active), /reserved by owner/);
+  assert.equal(lateForWindow({ expectedMs: 1000 }, pauseWindow(null, now, now)), null);
+  assert.equal(lateForWindow({ expectedMs: 1000 }, pauseWindow({ by: 'x' }, now, now)), 'paused by x until 2026-12-09T15:00:00.000Z',
+    'a plain pause written during the poll also gives the job back');
+
+  const queue = new JobQueue({ file: null });
+  const claimed = queue.add(cpuJob());
+  assert.equal(queue.claim(slotted()).id, claimed.id);
+  assert.ok(Number.isFinite(queue.expectedMs(claimed)), 'the broker sends this with the claim');
+  assert.equal(queue.release(claimed.id, claimed.token, 'reserved').status, 'pending');
+  assert.equal(claimed.attempts, 0, 'the hand-back counts no attempt');
 });
 
 test('idle notice: status.json with jobs is busy; none, a dead runner or an empty list is idle', () => {
@@ -397,6 +438,7 @@ test('broker over HTTP: admission marker, slot claims, release, gate cancel refu
     assert.equal(first.admission, 2);
     assert.equal(first.job.id, a.id);
     assert.equal(first.job.slot, 'cpu');
+    assert.ok(first.job.expectedMs > 0, 'the claim carries the expected run time (the runner re-checks a late reservation)');
     const second = (await post('/claim', { ...runner, nextSlot: 1, running: [{ id: a.id, class: 'cpu', slot: 'cpu', slotIndex: 0, startedAgoMs: 100 }] })).body;
     assert.equal(second.job.id, b.id);
     assert.equal(second.job.slotIndex, 1);
@@ -425,6 +467,11 @@ test('broker over HTTP: admission marker, slot claims, release, gate cancel refu
     const old = (await post('/claim', { machine: 'old', gpu: 'NVIDIA GeForce RTX 3080 Ti', waitMs: 0 })).body;
     assert.equal(old.job.id, b.id);
     assert.equal(old.job.slot, null);
+    // With nothing to claim, the long poll really waits (on Node 24 req.destroyed is true once the body is read; checking
+    // it ended every poll at once).
+    const started = Date.now();
+    assert.equal((await post('/claim', { machine: 'poller', gpu: 'g', waitMs: 1500 })).body.job, null);
+    assert.ok(Date.now() - started >= 1200, `the long poll waited ${Date.now() - started} ms`);
   } finally {
     broker.kill();
     await new Promise(done => broker.once('exit', done));

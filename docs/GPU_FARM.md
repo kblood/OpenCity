@@ -272,8 +272,12 @@ When you add a browser script, take its args from `chromeArgs()`, import `./lib/
 gets a job above that tier.
 - **Where the tier comes from.** The broker reads it from the job's arguments: `--tier=`, `--tiers=a,b` (the heaviest
   one counts) or `--quality=`. A `--tier=` given to `gpu-run` can raise it, never lower it.
-- **No tier named.** A job that names no tier is not routed by tier. If a smoke runs HIGH by default, pass `--tiers`
-  or `gpu-run --tier=HIGH`.
+- **No tier named (stage 2).** A browser job that names no tier counts as HIGH: it may render anything, and a capped
+  runner would quietly cap it with `OPENCITY_MAX_TIER`. So it goes only to a runner with no `maxTier` or `maxTier: HIGH`.
+  Jobs that need no browser (builds, `node --test`, cpu scripts, Blender) have no tier and go to any runner, including
+  `browser: false` ones. To let an untiered smoke run on a capped runner, name its tier (`--tiers=low`).
+- **Gates test every tier.** `gate`, `farm-gate` and `world-matrix` jobs need HIGH even when they name a lower tier.
+- **Pinned jobs** (`--machine=`) are routed by the tier they name only, so a capped runner can still be re-qualified.
 - **No runner fits.** `gpu-run` prints which runners are capped below the job. If no live runner can take the job, it
   says `nowhere to run` and exits 2.
 
@@ -463,6 +467,71 @@ phase, so there is no concurrent number:
 - **Rollback.** To undo the scheduling, do not use slot-batch. Ports are unchanged unless `OPENCITY_SLOT` is set. When
   stage 2 brings broker slots, `slots: { gpu: 1 }` in the runner config is the rollback.
 
+### Runner slots, routing, reservations (stage 2)
+
+Stage 2 lets one runner run several jobs at once and lets people book a machine ahead.
+
+**Slots.** A runner config may set `"slots": { "gpu": N, "cpu": M }`. The default `{ gpu: 1, cpu: 0 }` is one job at a
+time, the same as before. N + M is at most 4 (slot k shifts ports by 10000 x k). cpu slots give way first.
+- **What the runner reports.** Each `/claim` carries its slots, the next free slot, the jobs it runs (class, cost,
+  live usage, start time), its free VRAM and commit (from the peaks sampler) and its `admission` overrides.
+- **Who decides.** The broker runs `scripts/lib/admission.mjs` for that runner. It hands out a job only when the job's
+  cost fits beside the running ones, its ports do not overlap, and starts are staggered (cpu jobs are not staggered).
+- **Exclusive jobs drain the runner.** While an exclusive job is first in line for a runner, the broker gives that
+  runner nothing else, so its running jobs finish and the exclusive job then runs alone. The runner claims nothing
+  more while an exclusive job runs.
+- **Per-slot isolation.** Slot k (k > 0) gets its own checkout (`<checkout>-s<k>`), `OPENCITY_SLOT=k` (ports and the
+  Chrome profile move with it), its own out and temp folders, and `OPENCITY_SMOKE_PORT` dropped. After a step the
+  leftover sweep only kills pids seen in that job's tree, never a pid another job or the sampler owns.
+- **Prepare and lock.** Git, `npm ci` and the vendor restore of different slots run one at a time (they share the npm
+  cache and the GitHub fetch). cpu jobs skip the build lock. The other jobs share one lock hold; after 30 min the
+  runner starts no new job that needs it, so the hold ends.
+- **When a runner stays at one job.** With an older broker (no `admission: 2` in its `/claim` answer), or when its
+  config has `yield` (a desktop that is shared with other work), the runner runs one job at a time as before.
+- **cpu jobs while the GPU is busy.** A runner that yields the GPU (another program uses it) still takes cpu jobs into
+  its cpu slots (`cpuOk`), never past an exclusive job that is first in line.
+- **Guard.** With more than one slot the runner samples the machine about every 1.5 s and stops a job (exit 137) when
+  the guard in `scripts/lib/peaks.mjs` trips. Peaks of each job land in its log and in the cost table.
+- **Self-update** also watches the `scripts/lib/**` modules that the runner and the supervisor import, not only
+  `scripts/gpu-farm/**`.
+
+**Tier-aware routing.** See "Quality tiers and runner caps": untiered browser jobs and gates go only to uncapped or
+HIGH runners, and cpu-class jobs go to any runner. `gpu-run` uses the same check (`runnerTakes`) for its "nowhere to
+run" and pin messages.
+
+**Reservations.** `PAUSE` may hold `{ "by", "from", "until" }`.
+- **Before `from`** (`upcoming`), the runner starts only jobs whose expected run time ends before `from`. The expected
+  time is the p90 of the last 20 run times of the same scripts (1.5 x the longest with fewer than 3 samples, else 15
+  min per step).
+- **From `from`** (`active`), it claims nothing. Running jobs are handed back at their next step boundary with `POST
+  /jobs/<id>/release`: the job goes back to the queue with no attempt counted, and its client prints "handed job ...
+  back to the queue". An older broker (no `/release`) lets them finish instead.
+- **At `until`** the window ends and the runner claims again. Without `until` it ends 3 h after `from`.
+
+```
+node scripts/gpu-farm/reserve.mjs --from=now --minutes=60 --by=bench-lane   # also --from=14:30 / +30m / ISO, --until=
+node scripts/gpu-farm/reserve.mjs                                           # show the window
+node scripts/gpu-farm/reserve.mjs --clear
+node scripts/gpu-farm/wait-idle.mjs --timeout=20m                           # exit 0 when idle, 124 on timeout
+```
+
+`reserve.mjs --machine=<name>` refuses (exit 2) on any other machine, so a script cannot book the wrong one. Both
+tools read the local runner's home (`OPENCITY_GPU_FARM_CONFIG` picks another config).
+
+**Idle notice.** `status.json` has `idleSince`, and the broker's `/health` lists `idle` and `idleSince` per runner.
+`wait-idle.mjs` returns once the local runner runs nothing (also when no runner is running there).
+
+**Gates are protected.** A pending `gate` or `farm-gate` job is never reaped when its client goes quiet, and another
+lane's client cannot cancel it (`403`). Gates are offered first in claim order.
+
+**Long-poll fix.** Before stage 2 the broker's `/claim` long poll ended at once on Node 24 (`req.destroyed` is true once
+the body has been read), so runners polled every few seconds instead of waiting. It now checks the socket.
+
+**Compatibility.** Old runners (no `slots`) are treated as `{ gpu: 1, cpu: 0 }`. Old clients' jobs work as before; jobs
+without a class count as exclusive, so they never share a machine.
+
+**Rollback.** `slots: { gpu: 1, cpu: 0 }` (or no `slots`) in a runner config puts it back to one job at a time.
+
 ## Machines
 
 | Machine | GPU | Role |
@@ -518,9 +587,10 @@ It is the floor a LOW build must run on, for the browser now and for the Unity p
 
   The GPU is the limit: render submit is 12–19 ms of CPU p95 per frame. The MINIMAL runs logged a page error
   (`Cannot read properties of undefined (reading 'isReady')`), and MINIMAL idle drew 8 frames in 20 s.
-- **Pinned-only (`"browser": false`) until tier-aware routing lands.** A job that names no tier is not routed by tier,
-  so an untiered merge gate could land here, run capped to LOW by `OPENCITY_MAX_TIER`, and "pass" without testing
-  MEDIUM or HIGH. Until routing gives capped runners only jobs whose tier fits, use it with `--machine=Lenovo-HD620`.
+- **Pinned-only (`"browser": false`) for now.** Before stage 2 a job that named no tier was not routed by tier, so an
+  untiered merge gate could land here, run capped to LOW by `OPENCITY_MAX_TIER`, and "pass" without testing MEDIUM or
+  HIGH. Stage 2's tier-aware routing closes that (untiered browser jobs and gates need HIGH). Once stage 2 is deployed,
+  `"browser": false` can go; until then use it with `--machine=Lenovo-HD620`.
 
 **Mint takes MEDIUM at most (`"maxTier": "MEDIUM"`).** W0's HIGH run on Mint (job `jmxaleu4e5eca`) hung with
 `Runtime.callFunctionOn timed out`:
@@ -681,6 +751,10 @@ never asked for anything. A job that is already running is not interrupted; it i
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
   "unityPlayer": false,                                               // optional: no Unity player jobs on this runner
+  "slots": { "gpu": 1, "cpu": 0 },                                    // optional (stage 2): jobs at once; default one gpu slot
+  "admission": { "reserve": { "vramMb": 1500, "commitMb": 24000 }, "maxVramPercent": 85 }, // optional (stage 2): DEFAULT_CAPACITY overrides
+  "home": "<optional state folder; default ~/.opencity/gpu-farm (PAUSE, STOP, status.json, runner.log)>",
+  "autoUpdate": true,                                                 // optional: false = never restart on new runner code
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
@@ -747,12 +821,21 @@ supervisor that finds it exits, and the watchdog's next start exits too until `S
 **Pausing a runner for other work** (a benchmark or game test on the same PC). Unlike `STOP`, `PAUSE` keeps the
 runner up: it finishes the job it is running, then claims nothing while `~/.opencity/gpu-farm/PAUSE` exists. The file
 may hold `{"by": "<who>", "until": "<ISO time>"}`. Without `until` the pause lapses 3 h after the file was last written,
-so a forgotten file cannot stall the farm. `~/.opencity/gpu-farm/status.json` says what the runner is doing:
-`{"state": "idle" | "running" | "yielding: ...", "job", "since"}`. To measure without the farm in the way:
+so a forgotten file cannot stall the farm. With `from` it is a reservation window (stage 2, below).
+`~/.opencity/gpu-farm/status.json` says what the runner is doing:
 
-1. Write `PAUSE`.
-2. Wait until `status.json` no longer says `running` (the current job finishes, up to its 15 min step cap).
-3. Measure, then delete `PAUSE`.
+```jsonc
+{ "state": "idle" | "running" | "yielding: ..." | "reserved by ...",
+  "job": "<first running job id or null>", "jobs": ["<ids>"], "running": 2, "slots": { "gpu": 1, "cpu": 0 },
+  "since": "<ISO>", "idleSince": "<ISO, or null while a job runs>", "pid": 1234,
+  "reservation": { "state": "upcoming" | "active", "by", "from", "until" } | null }
+```
+
+To measure without the farm in the way:
+
+1. `node scripts/gpu-farm/reserve.mjs --from=now --minutes=60 --by=<who>` (or write `PAUSE` by hand).
+2. `node scripts/gpu-farm/wait-idle.mjs --timeout=20m` returns once the runner runs nothing.
+3. Measure, then `node scripts/gpu-farm/reserve.mjs --clear` (or delete `PAUSE`).
 
 To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.opencity/gpu-farm.json`, and start
 `scripts/gpu-farm/supervise.mjs` the same way.

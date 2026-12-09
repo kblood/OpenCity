@@ -565,6 +565,19 @@ export function pauseWindow(info, mtimeMs, now = Date.now()) {
 }
 
 /**
+ * Why a just-claimed job must go back unstarted because of the runner's window (`pauseWindow`), else null: the window
+ * is active, or it is upcoming and the job's `expectedMs` (sent by the broker with the claim) runs past its start. A
+ * job without `expectedMs` (an older broker) is kept.
+ */
+export function lateForWindow(job, window) {
+  if (window?.state === 'active') return window.reason;
+  if (window?.state === 'upcoming' && Number.isFinite(job?.expectedMs) && job.expectedMs > window.inMs) {
+    return `${window.reason}; it is expected to run ${Math.round(job.expectedMs / 1000)} s`;
+  }
+  return null;
+}
+
+/**
  * When a reservation starts, from a CLI value: an ISO time, `now`, `+30m` / `+2h`, or `HH:MM` (today, or tomorrow when
  * that has passed). Returns ms, or null when it cannot be read.
  */
@@ -803,9 +816,18 @@ export class JobQueue {
   claim(raw) {
     const runner = this.normalizeRunner(raw);
     this.seen(runner);
-    if (runner.yielding) return null;
-    const candidates = [...this.jobs.values()].filter(candidate => this.eligible(candidate, runner))
+    // A runner yielding its GPU to another program takes nothing, or only cpu-class jobs when it says so (`cpuOk`).
+    if (runner.yielding && !runner.cpuOk) return null;
+    let candidates = [...this.jobs.values()].filter(candidate => this.eligible(candidate, runner))
       .sort((a, b) => (Number(isGateJob(b)) - Number(isGateJob(a))) || (a.created - b.created));
+    if (runner.yielding && candidates.length) {
+      // An exclusive job at the head still drains the runner: cpu jobs do not jump it while the GPU is busy elsewhere.
+      if (classOf(candidates[0]) === 'exclusive') {
+        this.runners.get(runner.machine).waiting = `draining for exclusive job ${candidates[0].id} (GPU busy: ${runner.reason ?? 'yielding'})`;
+        return null;
+      }
+      candidates = candidates.filter(candidate => classOf(candidate) === 'cpu');
+    }
     if (!candidates.length) { this.runners.get(runner.machine).waiting = null; return null; }
     let job = candidates[0];
     let slot = null;

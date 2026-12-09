@@ -98,9 +98,12 @@ async function handle(req, res) {
         mkdirSync(jobDir(job.id), { recursive: true });
         const where = job.slot ? ` in a ${job.slot} slot (index ${job.slotIndex})` : '';
         appendFileSync(join(jobDir(job.id), 'log.txt'), `[farm] ${job.id} claimed by ${runner.machine} (${runner.gpu})${where}\n`);
-        return send(res, 200, { job: { ...queue.view(job), token: job.token }, admission: 2 });
+        // expectedMs lets the runner re-check a reservation written while this long poll was in flight.
+        return send(res, 200, { job: { ...queue.view(job), token: job.token, expectedMs: queue.expectedMs(job) }, admission: 2 });
       }
-      if (Date.now() >= until || req.destroyed) return send(res, 200, { job: null, waiting: queue.runners.get(runner.machine)?.waiting ?? null, admission: 2 });
+      // The socket, not req: on Node 24 req.destroyed is true as soon as the body has been read, which ended every long
+      // poll at once (runners polled about once a second instead of waiting up to 15 s).
+      if (Date.now() >= until || req.socket.destroyed) return send(res, 200, { job: null, waiting: queue.runners.get(runner.machine)?.waiting ?? null, admission: 2 });
       await delay(500);
     }
   }
