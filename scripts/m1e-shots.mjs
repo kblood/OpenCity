@@ -174,6 +174,14 @@ async function stills(run, phase, mine, target, near) {
     await T('placeCar', target, near.back, near.yaw);
     await frames(10);
   } else {
+    // The mesh level each car is drawn at after the crash and the paint marks it carries: a marked car keeps its full mesh
+    // (the marks' atlas) out to the middle range (vehicles/parking.js visualLOD).
+    run.after ??= {};
+    run.after[run.hour] = {};
+    for (const [role, id] of [['mine', mine], ['target', target]]) {
+      run.after[run.hour][role] = { lod: (await car(id))?.lod ?? null, recorded: (await car(id))?.scratches?.length ?? 0,
+        drawn: await T('scratchInfo', id).catch(() => null) };
+    }
     await eyeView(run, 'crash-mine', mine, framed(MINE, [2.4, 1.6, 4.0]), framed(MINE, [0, 0.6, 1.4]), target);
     await eyeView(run, 'crash-target', target, framed(TARGET, [-2.4, 1.6, -4.0]), framed(TARGET, [0, 0.6, -1.4]), mine);
   }
