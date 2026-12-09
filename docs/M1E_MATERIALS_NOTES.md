@@ -172,9 +172,10 @@ and AO bake, glass v2 and liveries. OpenCity wires it in `src/game/vehicles/car-
 - The hemisphere sky is one flat colour, so the metallic flakes mirror only 0.3 of it (`setSkyFromHemisphere(light, { base: 0.3 })`):
   at the kit's full share a pristine metallic body read 5-15 % lighter and milky, a haze with nothing in it (M1-E blind review 1,
   0.3 release). A sharp clear-coat reflection of a real sky needs LOOK-1's env map.
-- The raked panes (windscreen, back light) mirror the same hemisphere sky (`setSkyGlassFromHemisphere`, vehicle-render). They
-  mirrored a fixed daytime sky before, so at 22:00 a windscreen read 135/255 over a 15/255 body (blind review 1); now they go dark
-  with the sky. `?carMaterials=off` keeps the old fixed sky.
+- The raked panes (windscreen, back light) mirror the sky: time-weather's background colour (`setSkyGlass`, vehicle-render; the
+  hemisphere light when the background is not a colour). They mirrored a fixed daytime sky before, so at 22:00 a windscreen read
+  135/255 over a 15/255 body (blind review 1). Now they go as dark as the night sky, orange at dusk and grey under cloud. The
+  hemisphere is no stand-in at night: its 0.42 floor would still light them. `?carMaterials=off` keeps the old fixed sky.
 - `?carMaterials=off` draws the cars as before M1-E, for A/B runs (the crash smoke takes `--carMaterials=off`; the GPU bench takes
   `--query=carMaterials=off`).
 - The test hook `window.__opencityTest.vehicleMaterials()` returns the kit's stats plus `quality` and `busy` (the crash, scratch

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createVehicleMaterials } from '../../vendor/extensions/vehicle-materials/index.js';
-import { setSkyGlassFromHemisphere } from '../../vendor/extensions/vehicle-render/index.js';
+import { setSkyGlass, setSkyGlassFromHemisphere } from '../../vendor/extensions/vehicle-render/index.js';
 
 // M1-E: car paint finishes, UV1 wear lines, the grime and AO bake, glass v2 (laminated windscreens crack in place, tempered
 // panes burst, lamp covers break) and crash marks are the GameSystems vehicle-materials extension (docs/M1E_MATERIALS_NOTES.md).
@@ -10,8 +10,11 @@ import { setSkyGlassFromHemisphere } from '../../vendor/extensions/vehicle-rende
 // Reflections: when the scene has an environment map (scene.environment, the look lane's sky PMREM) the paint, chrome and glass
 // reflect it and the kit's analytic sky compiles out. Without one, the analytic sky follows the day/night hemisphere light.
 // That sky is one flat colour, so the metallic flakes mirror only `SKY_BASE` of it: at the kit's full share a pristine body read
-// 5-15 % lighter and milky in the first blind review. The raked panes mirror the same light, so a night windscreen goes dark with
-// the sky instead of staying a pale daytime sheet (both are uniform writes when the light changes).
+// 5-15 % lighter and milky in the first blind review. The raked panes (windscreen, back light) mirror the sky itself, the
+// background colour time-weather paints, so a night windscreen goes as dark as the night sky (a fixed daytime sky left it a
+// pale sheet at 22:00), dusk turns it orange and an overcast sky grey. The hemisphere light is no stand-in at night: its 0.42
+// floor keeps the street readable and would still light the panes. Without a colour background (a sky dome) they follow the
+// hemisphere. Both are uniform writes when the sky changes.
 //
 // `?carMaterials=off` draws the cars as before M1-E (the A/B side of the visual and frame-time gates); it returns null then.
 export function createCarMaterials({ scene, renderer, quality = 'MEDIUM', invalidate,
@@ -35,11 +38,13 @@ export function createCarMaterials({ scene, renderer, quality = 'MEDIUM', invali
       last = time;
       hemisphere ??= scene.children.find(child => child.isHemisphereLight) ?? null;
       if (hemisphere) {
-        const key = `${hemisphere.color.getHex()}|${hemisphere.groundColor.getHex()}|${hemisphere.intensity.toFixed(3)}`;
+        const background = scene.background?.isColor ? scene.background : null;
+        const key = `${hemisphere.color.getHex()}|${hemisphere.groundColor.getHex()}|${hemisphere.intensity.toFixed(3)}|${background?.getHex()}`;
         if (key !== sky) {
           sky = key;
           materials.setSkyFromHemisphere(hemisphere, { base: SKY_BASE });
-          setSkyGlassFromHemisphere(hemisphere);
+          if (background) setSkyGlass(background.r, background.g, background.b);
+          else setSkyGlassFromHemisphere(hemisphere);
         }
       }
       materials.update(renderer, dt);

@@ -40,6 +40,16 @@ test('M1-E car materials: ?carMaterials=off is the old renderer, the tier follow
   cars.frame();
   assert.equal(skies, 2, 'the night sky reaches the paint');
   assert.ok(skyGlassSky().r < daySky.r * 0.2 && Math.max(...skyGlassSky().toArray()) < 0.05, 'and darkens the windscreens');
+  // With a colour background (time-weather's sky) the panes mirror that sky: the hemisphere keeps a 0.42 floor at night that
+  // would still light them.
+  hemisphere.color.set('#e0eef0');
+  scene.background = new THREE.Color('#a8c9df');
+  cars.frame();
+  assert.deepEqual(skyGlassSky().toArray(), scene.background.toArray(), 'the day sky');
+  scene.background.set('#14213e');
+  cars.frame();
+  assert.equal(skies, 4, 'a sky change alone is pushed too');
+  assert.ok(Math.max(...skyGlassSky().toArray()) < 0.05, 'the night sky, not the hemisphere floor');
   assert.equal(invalidated, 0, 'nothing to bake or upload: no extra frames');
   cars.dispose();
   setSkyGlass(...SKY_GLASS.sky.split(',').map(Number));
