@@ -440,7 +440,17 @@ A manifest is `{ "env": {...}, "jobs": [{ "id", "argv": [...], "env"?, "class"?,
 | `DOES-NOT-FIT` | `k < 2`. |
 | `INCOMPLETE` | A serial or the concurrent phase is missing. |
 
-Trial results are pending. No trial has run yet.
+**First trial (2026-12-09, this PC, RTX 3080 Ti 12 GB).** The set above, one lock hold. It stopped in the first serial
+phase, so there is no concurrent number:
+- **gate-smoke** (legacy, MEDIUM, boot/walk/drive/shop) passed alone in 102 s on the real GPU (ANGLE D3D11). Its tree
+  peaked at 9957 MB dedicated VRAM plus 2340 MB GPU shared (already spilling) and 19.1 GB commit.
+- **c14-animals-smoke** passed every MEDIUM check. Then its LOW pass loaded the game a second time in the same browser,
+  and the machine's commit rose from 75 GB to 91 GB in about 25 s (the job tree: 28 GB and growing, 10.1 GB VRAM,
+  1.5 GB spilled). The trial's own watchdog stopped it at 81 % commit. That is the C16 pattern: a second game load in
+  one Chrome.
+- **Verdict for the 3080 Ti: DOES-NOT-FIT for game loads.** One game load fills the 12 GB card, so k = 1. On this PC
+  the only safe parallelism is one gpu job plus cpu work beside it (builds, `node --test`, farm probes). Concurrent
+  game loads belong on the 5090 (32 GB). The 5090 trial is still to run.
 
 **Deploy and rollback.**
 - **The PR-1 rule.** Stage 1 (PR-1) does not touch the farm itself. This must print nothing:
