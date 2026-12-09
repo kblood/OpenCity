@@ -1076,6 +1076,14 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         return car.id;
       },
       remove(id) { if (lookup.has(id)) forget(lookup.get(id)); },
+      /** Fixture yards: removes the city's own standing cars (kerb parking, refills, district cars) inside the box [minX, minZ, maxX, maxZ],
+       *  never the seated player's car, ambient traffic (the life module's) or an id in `keep`; the ids removed. */
+      clearArea([minX, minZ, maxX, maxZ], keep = []) {
+        const inside = ({ state }) => state && state.position[0] >= minX && state.position[0] <= maxX && state.position[2] >= minZ && state.position[2] <= maxZ;
+        const ids = cars.filter(car => !car.ambient && interaction.id !== car.id && !keep.includes(car.id) && inside(car)).map(car => car.id);
+        for (const id of ids) forget(lookup.get(id), 'scenario');
+        return ids;
+      },
       entry(id, seat = modelFor(id).driver.id) { return dynamics.seatPose(id, seat); },
       partPoint(id, part) {
         const { position: at, quaternion } = dynamics.state(id);

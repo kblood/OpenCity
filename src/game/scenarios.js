@@ -21,12 +21,19 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   const intervals = [];
   const buildings = city.blocks.flatMap(block => block.buildings);
   let lastFrame, tracking, crossingStart;
-  let benchmark, view;
-  // Short straight legs between junctions keep normal traffic in view without crossing its path.
-  const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
+  let benchmark, view, siteWalls;
+  // R7-8b: the real city has no plaza street grid and no Outer Reach. Its long straight is the north-south arterial (1.2 km of road
+  // with no building on it), and its northbound lanes head +z like the legacy legs below: [inner lane x, outer lane x].
+  const arterial = city.real ? city.laneGraph.edges
+    .filter(edge => edge.kind === 'lane' && edge.street === 'arterial.ns' && edge.direction[0] === 0 && edge.direction[1] === 1)
+    .map(edge => edge.path[0].x).filter((value, i, all) => all.indexOf(value) === i).sort((a, b) => Math.abs(a) - Math.abs(b)) : null;
+  // Short straight legs between junctions keep normal traffic in view without crossing its path (real: the arterial's outer
+  // northbound lane, between the midrise and the downtown cross streets; the spawn there is pavement, not a road).
+  const drivingStart = arterial ? [arterial.at(-1), 0.02, 150] : [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
-  // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway').
-  const highwayStart = () => [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
+  // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway'). Real: the arterial's inner
+  // northbound lane from its south end, 1.1 km of straight road for a 60+ km/h run.
+  const highwayStart = () => arterial ? [arterial[0], 0.05, -540] : [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
 
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
@@ -36,6 +43,18 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     const id = hooks.vehicles.spawn(position, options);
     fixtureIds.add(id);
     return id;
+  }
+
+  // The yard is shared with the city: the first kerb car parks by the spawn (legacy: on the plaza's own street, in the crash
+  // smokes' run-up), refills and district cars park near it, and traffic passes. A fixture clears the box round the points it uses
+  // (plus `margin` metres) before it places anything, so its cars meet only what it placed.
+  function clearYard(points, margin = 4) {
+    const xs = points.map(point => point[0]), zs = points.map(point => point.at(-1));
+    const box = [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
+    const keep = [...fixtureIds, ...trafficIds];
+    const cars = hooks.vehicles.clearArea(box, keep);
+    const traffic = lifeTest.removeNear((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.hypot(box[2] - box[0], box[3] - box[1]) / 2, keep);
+    return [...cars, ...traffic];
   }
 
   function approach(id, seat = 'driver', extra = 0.27) {
@@ -133,7 +152,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0, road = false }) {
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
-      if (road === 'highway' && !city.highway) throw new Error('This city has no highway');
+      if (road === 'highway' && !city.highway && !arterial) throw new Error('This city has no highway');
       const car = road === 'highway' ? spawn(highwayStart(), { modelId, yaw: 0 }) :
         road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
       approach(car, driver.id);
@@ -166,10 +185,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       hooks.vehicles.cruise(car, speed);
       return { car, speed, seat };
     },
+    // The player watches from `distance` metres south, facing north: C16 put the plaza market's shell on the north side
+    // (z + 2 to z + 11), where the old spot (z + 9.5, facing south) stood the player inside it with the camera in its walls.
     'vehicle-damage'({ stage = 'clean', distance = 9.5 }) {
       const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+      clearYard([at(-4.65), at(4.65), at(0, -distance - 5)]);
       const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 3.1), { modelId }));
-      player.teleport({ position: at(0, distance), yaw: Math.PI });
+      player.teleport({ position: at(0, -distance), yaw: 0 });
       for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
       return { cars };
     },
@@ -199,11 +221,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       else player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
       return { car, wall: { center, size }, face, start, speedKmh, drift };
     },
-    'vehicle-crash'({ cars, watch = [-9, -9], tuning }) {
+    // `clear`: more [dx, dz] points the yard must be clear to (where a car will be driven), beside the cars and the player's spot.
+    'vehicle-crash'({ cars, watch = [-9, -9], tuning, clear = [] }) {
       if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
+      const cleared = clearYard([...cars.map(({ at: [dx, dz] }) => at(dx, dz)), at(...watch), ...clear.map(([dx, dz]) => at(dx, dz))]);
       const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
       player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
-      return { cars: ids, origin: at() };
+      return { cars: ids, origin: at(), cleared };
     },
     // A civilian traffic car on its lane and a plain test car on the same lane, `gap` metres ahead of it (role 'rammer': the traffic
     // car drives into the parked car's tail) or behind it (role 'victim': the test car is launched into the traffic car's tail).
@@ -226,8 +250,9 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       const heading = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
       const yaw = Math.atan2(heading.x, heading.z);
       const place = new Vector3().fromArray(pose.position).addScaledVector(heading, role === 'rammer' ? gap : -gap);
+      const cleared = clearYard([pose.position, place.toArray()]);
       const other = spawn([place.x, pose.position[1] + 0.05, place.z], { modelId: testModel, yaw });
-      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
+      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position, cleared };
     },
     'wall-exit'() {
       const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
@@ -573,6 +598,19 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       buildingAt([x, y, z]) {
         return buildings.find(building => y >= ground && y <= ground + building.height &&
           Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
+      },
+      // R7-8b: a building or a building site's solid wall at a point (bumper height, 1 to 1.5 m up). The real city has no block
+      // buildings (all its buildings are sites), so a smoke that looks for a wall to drive into asks this instead of buildingAt.
+      structureAt([x, y, z]) {
+        const building = buildings.find(item => Math.abs(x - item.x) < item.width / 2 && Math.abs(z - item.z) < item.depth / 2);
+        if (building) return { kind: 'building', x: building.x, z: building.z };
+        siteWalls ??= (city.buildingSites ?? []).flatMap(site => site.boxes.filter(box => box.solid &&
+          box.at[1] - box.size[1] / 2 < ground + 1.5 && box.at[1] + box.size[1] / 2 > ground + 1).map(box => ({ site: site.id, box })));
+        const hit = siteWalls.find(({ box: { at: [bx, , bz], size: [w, , d], yaw = 0 } }) => {
+          const dx = x - bx, dz = z - bz, c = Math.cos(yaw), s = Math.sin(yaw);
+          return Math.abs(dx * c - dz * s) < w / 2 && Math.abs(dx * s + dz * c) < d / 2;
+        });
+        return hit ? { kind: 'site', site: hit.site, x: hit.box.at[0], z: hit.box.at[2] } : null;
       },
       buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
       wheelPoint,

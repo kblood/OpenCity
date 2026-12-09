@@ -16,6 +16,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { waitForBoot } from './lib/boot.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -171,7 +172,7 @@ async function boot() {
   if (quality) url.searchParams.set('quality', quality);
   if (backend) url.searchParams.set('physics', backend);
   await page.goto(url.href);
-  await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await waitForBoot(page);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   await installLog();
@@ -349,33 +350,47 @@ async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   }
 }
 
-// Drive across the plaza into the first building wall beyond it.
+// Drive across the yard into the first building wall beyond it.
 async function wallCase(speedKmh, attempt = 0) {
   const name = `wall-${speedKmh}`;
   const run = { case: 'wall', speedKmh };
   report.runs.push(run);
   const plaza = await T('plaza');
-  // Find a lateral offset where the line north out of the plaza meets a building wall 45-110 m away.
+  // A line out of the yard (north first, then east, south, west; `side` metres to the right of the yard centre) whose first wall
+  // lies 30-140 m ahead, with nothing solid on the 26 m run-up or the way there. R7-8b: walls are building sites too (structureAt;
+  // the real city's buildings are all sites), and the old north-only search from 30 m drove the legacy run through the plaza
+  // shop shells 11 m ahead of the start instead of the wall it had found.
   const line = await page.evaluate(([x, y, z], attempt) => {
-    // A retry (after traffic got in the way) starts further along the list of lines.
-    for (const dx of [0, 6, -6, 12, -12, 18, -18].slice(attempt)) {
-      for (let dz = 30; dz < 140; dz += 0.5) {
-        if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return { dx, wall: dz };
+    for (const [hx, hz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
+      // A retry (after traffic got in the way) starts further along the list of lines.
+      for (const side of [0, 6, -6, 12, -12, 18, -18].slice(attempt)) {
+        for (let ahead = -26; ahead < 140; ahead += 0.5) {
+          if (!window.__opencityTest.structureAt([x + hx * ahead + hz * side, y + 1, z + hz * ahead - hx * side])) continue;
+          if (ahead >= 30) return { heading: [hx, hz], side, wall: ahead };
+          break;
+        }
       }
     }
     return null;
   }, plaza, attempt);
-  assert.ok(line, 'no wall north of the plaza');
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
+  assert.ok(line, 'no wall with a clear run-up out of the yard');
+  const { heading: [hx, hz], side } = line;
+  // Yard offsets [dx, dz] `ahead` metres along the line and `right` metres to its right.
+  const along = (ahead, right = side) => [hx * ahead + hz * right, hz * ahead - hx * right];
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: along(-26), yaw: Math.atan2(hx, hz) }],
+    watch: along(-29, side - 5), clear: [along(line.wall)] });
   await takeCar(mine);
   await frames(10);
   await shot(`${name}-before`, run);
-  const target = [plaza[0] + line.dx, plaza[2] + line.wall + 5];
-  run.wallZ = plaza[2] + line.wall;
+  const [tx, tz] = along(line.wall + 5);
+  const target = [plaza[0] + tx, plaza[2] + tz];
+  run.line = line;
+  run.wallZ = line.wall; // metres ahead of the yard centre along the line
   const drive = await driveInto(mine, target, speedKmh, { limitS: 20, impactOn: item => item.other === 'concrete' });
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
-  run.stoppedAtWall = (await car(mine)).position[2] < run.wallZ + 0.2;
-  await aftermath(run, name, mine, null);
+  const [mx, , mz] = (await car(mine)).position;
+  run.stoppedAtWall = (mx - plaza[0]) * hx + (mz - plaza[2]) * hz < line.wall + 0.2;
+  await aftermath(run, name, mine, null, { wallHeading: [hx, hz] });
   return run;
 }
 
