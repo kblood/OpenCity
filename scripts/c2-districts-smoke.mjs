@@ -276,6 +276,28 @@ async function drive() {
     });
     observer.observe({ type: 'longtask' });
     window.__c2Observer = observer;
+    // A slow frame with no long task: was the main thread descheduled (a heartbeat gap too) or free while the frame waited on
+    // the GPU or compositor? A long-animation-frame entry names the scripts and the render work in a frame over 50 ms.
+    window.__c2Frames50 = [];
+    window.__c2Gaps = [];
+    try {
+      const frames = new PerformanceObserver(list => {
+        for (const entry of list.getEntries()) window.__c2Frames50.push({ start: entry.startTime, duration: entry.duration,
+          blocking: entry.blockingDuration, render: entry.renderStart ? entry.startTime + entry.duration - entry.renderStart : null,
+          styleAndLayout: entry.styleAndLayoutStart ? entry.startTime + entry.duration - entry.styleAndLayoutStart : null,
+          scripts: entry.scripts.slice().sort((a, b) => b.duration - a.duration).slice(0, 4).map(script => ({ duration: script.duration,
+            invoker: script.invoker, source: `${script.sourceFunctionName}@${String(script.sourceURL).split('/').pop()}:${script.sourceCharPosition}`,
+            forcedLayout: script.forcedStyleAndLayoutDuration })) });
+      });
+      frames.observe({ type: 'long-animation-frame' });
+      window.__c2FrameObserver = frames;
+    } catch { window.__c2Frames50 = null; /* no LoAF in this browser */ }
+    let beat = performance.now();
+    window.__c2Heartbeat = setInterval(() => {
+      const now = performance.now();
+      if (now - beat > 30) window.__c2Gaps.push([beat, now - beat]);
+      beat = now;
+    }, 8);
     window.__c2Capture = true;
     // the programs linked so far: a slow frame names the ones that linked in it (a first draw nothing warmed links on the main thread)
     const programs = () => window.__opencity.water?.programs() ?? [];
@@ -361,6 +383,14 @@ async function drive() {
   report.checks.frames = await page.evaluate(() => {
     window.__c2Capture = false;
     window.__c2Observer.disconnect();
+    window.__c2FrameObserver?.disconnect();
+    clearInterval(window.__c2Heartbeat);
+    // the long animation frames and heartbeat gaps that overlap a slow frame
+    for (const slow of window.__c2SlowFrames) {
+      const overlaps = (start, end) => start < slow.end && end > slow.start;
+      slow.animationFrames = window.__c2Frames50?.filter(entry => overlaps(entry.start, entry.start + entry.duration)) ?? 'unsupported';
+      slow.heartbeatGaps = window.__c2Gaps.filter(([start, gap]) => overlaps(start, start + gap));
+    }
     const ordered = window.__c2Frames.slice(1).sort((a, b) => a - b);
     return { samples: ordered.length, p95: ordered[Math.ceil(ordered.length * 0.95) - 1],
       max: ordered.at(-1), over50: ordered.filter(ms => ms > 50).length,
