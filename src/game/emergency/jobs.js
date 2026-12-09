@@ -1,6 +1,6 @@
 import { createMissionRunner } from '../missions/runner.js';
 import { stopped, upY } from '../vehicles/interaction.js';
-import { SERVICES, flatDistance, pointOf, serviceForVehicle } from './config.js';
+import { SERVICES, SITE_CLEARANCE, flatDistance, pointOf, serviceForVehicle } from './config.js';
 import { createResponseVisuals } from './visuals.js';
 
 const names = { ambulance: 'Paramedic', fire: 'Firefighter' };
@@ -73,7 +73,7 @@ export function createEmergencyJobs({ sites, scene, vehicles, combat, life, host
     const occupied = vehicles.obstacles;
     const sitesByDistance = [...sites.calls].sort((a, b) => flatDistance(a, position) - flatDistance(b, position));
     const available = sitesByDistance.filter(point => point !== lastCall && flatDistance(point, position) > 24 &&
-      !occupied.some(car => flatDistance(pointOf(car.position), point) < 5));
+      !occupied.some(car => flatDistance(pointOf(car.position), point) < SITE_CLEARANCE));
     const point = available[Math.min(nextSite, available.length - 1)];
     if (!point) { retryAt = life.time + 1; return; }
     if (role === 'ambulance') {
