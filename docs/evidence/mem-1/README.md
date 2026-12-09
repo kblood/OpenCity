@@ -123,3 +123,5 @@ GATE_PLACEHOLDER
 Before / after, HIGH, legacy (`before-legacy-high-crowd.jpg`, `after-legacy-high-crowd.jpg`), real
 (`before-real-high-crowd.jpg`, `after-real-high-crowd.jpg`), MINIMAL legacy (`after-legacy-minimal-crowd.jpg`),
 wardrobe result HIGH and MINIMAL (`after-wardrobe-high.jpg`, `after-wardrobe-minimal.jpg`).
+Turned towards the nearest NPCs, HIGH legacy (`before-legacy-high-npcs.jpg`, `after-legacy-high-npcs.jpg`): the same
+people, outfits and hair; the after build bakes their slider morphs (npcMorphMeshes 13 → 0).
