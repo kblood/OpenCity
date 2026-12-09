@@ -446,7 +446,20 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     // the first parked car of the world the page loaded (generateCity() is only the legacy grid without its sites and lots)
     const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(await gameCity())[0];
     // Both positions stay inside their intended LOD bands with or without vehicle batching.
-    for (const offset of [18, 4, 18, 4]) {
+    for (const [step, offset] of [18, 4, 18, 4].entries()) {
+      // From the repeat on, every geometry made is noted with where it was made, until it is disposed: on a failure the
+      // ones still alive name what grew.
+      if (step === 2) await page.evaluate(() => {
+        const { THREE } = window.__opencity, born = window.__lodBorn = new Map(), proto = THREE.BufferGeometry.prototype;
+        const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 11).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
+        const originals = { setAttribute: proto.setAttribute, setIndex: proto.setIndex, dispose: proto.dispose };
+        window.__lodBornRestore = () => Object.assign(proto, originals);
+        for (const method of ['setAttribute', 'setIndex']) {
+          const original = originals[method];
+          proto[method] = function (...args) { if (!born.has(this)) born.set(this, where()); return original.apply(this, args); };
+        }
+        proto.dispose = function () { born.delete(this); return originals.dispose.call(this); };
+      });
       await page.evaluate(position => {
         window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
       }, [parkedX + offset, parkedY, parkedZ]);
@@ -464,6 +477,19 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   measured.asterRequests = requests;
   assert.deepEqual(Object.values(requests), [1, 1], 'each Aster GLB must load only once for the page');
   const warmed = Math.max(...geometries.slice(0, 2));
-  assert.deepEqual(geometries.slice(2), [warmed, warmed], 'repeated LOD switches must reuse the uploaded geometry');
+  measured.lodBorn = await page.evaluate(() => {
+    const held = new Set();
+    window.__opencity.scene.traverse(object => { if (object.geometry) held.add(object.geometry); });
+    const groups = {};
+    for (const [geometry, stack] of window.__lodBorn ?? []) {
+      const key = `${held.has(geometry) ? 'in scene' : 'dropped'} ${geometry.type}:${geometry.name} ${stack}`;
+      groups[key] = (groups[key] ?? 0) + 1;
+    }
+    window.__lodBornRestore?.();
+    window.__lodBorn = null;
+    return Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 10));
+  });
+  assert.deepEqual(geometries.slice(2), [warmed, warmed],
+    `repeated LOD switches must reuse the uploaded geometry; made since the repeat and not disposed: ${JSON.stringify(measured.lodBorn)}`);
   report.checks.push('Repeated Aster LOD switches reused both GLBs and their uploaded geometry');
 }
