@@ -216,8 +216,13 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
       const car = dynamics.vehicles.find(car => car.id === id);
       pose.position = [x + 4, y, z - 1];
       pose.yaw = pose.cameraYaw = -0.5;
+      // Rolling nose first at the pedestrian (heading pi is -z): the car keeps its parked orientation otherwise, and a car
+      // parked across the street (the real world's first car faces +x) slid sideways, scrubbed off its speed and stopped on them.
       car.motion.position = [x, y, z + 5.2];
+      car.motion.quaternion = [0, 1, 0, 0];
       car.motion.linear = [0, 0, -8];
+      car.motion.angular = [0, 0, 0];
+      car.coreMotion.heading = Math.PI;
       car.coreMotion.speed = 8;
       window.__carHit = null;
       window.__opencity.on('combat:pedestrian-hit', event => { if (event.cause === 'car') window.__carHit = event; });
