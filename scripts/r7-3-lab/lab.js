@@ -43,7 +43,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 let carTemplate = null;
 async function loadCar() {
   try {
-    const gltf = await loader.loadAsync('/vehicle-assets/aster_sedan.glb');
+    const gltf = await loader.loadAsync('/vehicle-assets/mote_hatch.glb');
     carTemplate = gltf.scene;
   } catch (error) {
     console.warn('car model failed, using a box', error.message);

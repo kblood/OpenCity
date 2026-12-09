@@ -54,13 +54,13 @@ function savedGame({ seated }) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
     setItem: (key, value) => storage.set(key, value), getItem: key => storage.get(key) ?? null } });
-  const model = vehicleModel('aster_sedan');
+  const model = vehicleModel('mote_hatch');
   const core = createVehicleSystem();
   const dynamics = createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal' });
   core.add('aster-1', { definition: model.definition, position: [0, 0.4, 0] });
   dynamics.add('aster-1');
   if (seated) dynamics.enter('aster-1', 'player', model.driver.id);
-  const car = { id: 'aster-1', slot: 0, lane: 'lane-0', paint: '#396c6b', modelId: 'aster_sedan', state: { ...dynamics.state('aster-1'), engineStage: 'clean' } };
+  const car = { id: 'aster-1', slot: 0, lane: 'lane-0', paint: '#396c6b', modelId: 'mote_hatch', state: { ...dynamics.state('aster-1'), engineStage: 'clean' } };
   // The capsule is parked at the door the entry started from; the car has since moved on.
   const capsule = { position: [-2, 0, -88], velocity: [0, 0, 0], yaw: 0, cameraYaw: 0, pitch: 0, grounded: true, gait: 'idle' };
   const restored = [];

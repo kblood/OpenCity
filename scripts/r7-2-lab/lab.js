@@ -223,7 +223,7 @@ for (const k of ['red', 'amber', 'green']) lampMaterials[k].emissiveIntensity = 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const templates = [];
 async function loadCars() {
-  for (const name of ['aster_sedan', 'mote_hatch', 'halden_suv', 'vireo_coupe']) {
+  for (const name of ['mote_hatch', 'halden_suv', 'vireo_coupe']) {
     try { templates.push((await loader.loadAsync(`/vehicle-assets/${name}.glb`)).scene); } catch (error) { console.warn('car model failed', name, error.message); }
   }
 }
