@@ -42,6 +42,21 @@ test('a rig swaps to index-only levels of the same skinned geometry and back', a
   assert.equal(teeth.visible, true);
 });
 
+test('built() says whether a rig already has its levels, so a bake can take one that builds nothing', async () => {
+  await simplifierReady();
+  const rig = () => new THREE.Group().add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 24), new THREE.MeshStandardMaterial()));
+  const [first, second] = [rig(), rig()];
+  const lods = createRigLODs({ budget: 2 });
+  lods.begin();
+  assert.equal(lods.built(first), false);
+  assert.ok(lods.set(first, 1));
+  assert.equal(lods.built(first), true, 'built at its first level, all levels at once');
+  assert.ok(lods.set(first, 0));
+  assert.equal(lods.built(first), true, 'and kept back at level 0');
+  assert.equal(lods.built(second), false, 'levels are per rig');
+  assert.equal(lods.built(new THREE.Group()), false, 'a root without meshes has nothing built');
+});
+
 test('a rig level carries its morphs applied (no second morph texture), at the weights the rig had', async () => {
   await simplifierReady();
   const geometry = new THREE.SphereGeometry(0.5, 48, 32);

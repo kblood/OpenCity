@@ -53,6 +53,16 @@ export function createRigLODs({ budget = 1, link = null } = {}) {
   return {
     begin() { built = 0; },
     level: root => levelOf.get(root) ?? 0,
+    /** True when every mesh under `root` has its levels built: setting a level on it builds and uploads nothing new. */
+    built(root) {
+      let meshes = 0, missing = 0;
+      root.traverse(object => {
+        if (!object.isMesh || !object.geometry?.attributes.position) return;
+        meshes++;
+        if (!cache.has(object.geometry.userData.lodOf ?? object.geometry)) missing++;
+      });
+      return meshes > 0 && missing === 0;
+    },
     set(root, level) {
       if ((levelOf.get(root) ?? 0) === level) return true;
       if (level > 0 && !ready) return false;
