@@ -1,4 +1,4 @@
-// The player drives the service: a bus shift (a placeholder city bus at the stop, driven with the ordinary vehicle controls and
+// The player drives the service: a bus shift (the 12 m city bus at the stop, driven with the ordinary vehicle controls and
 // held to the timetable and the stops) and a train shift (a cab on the rail: throttle and brake along the track, with the
 // signalling's movement authority as automatic train protection). Both run the core's own run (driver 'player'), so passengers,
 // dwell, headways and the other vehicles on the line behave exactly as when the AI drives, and both are scored by createShift.
@@ -7,6 +7,9 @@ import { sampleArc } from '../../systems/traffic/graph.js';
 
 const STOPS_PER_SHIFT = 6;
 const PAY = { base: 24, perStop: 9, perPassenger: 1.6 };
+// The metro driver's seat in the front car's frame (vehicle-render/metro-train.js METRO_CAR_12M: the seat behind the desk, left
+// of the centre line; `up` puts the seated pose's hips on its cushion as SEAT does for riders in transit/index.js).
+const CAB = { forward: 4.85, left: 0.5, up: 0.94 };
 
 /** Yaw from a physics quaternion [x, y, z, w]: heading of local +Z. */
 const yawOf = ([x, y, z, w]) => Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y));
@@ -64,9 +67,12 @@ export function createShifts({ core, layer, network, vehicles, wallet, navigatio
     if (!entry) { message('There is no bus to take out right now'); return true; }
     const { run, event } = entry;
     const line = core.line(run.line);
-    const at = layer.placeOf(line, event);
+    // at the stop, or behind a bus still standing there: a bus spawned into another one was shoved off the kerb with its
+    // driver's door against the other bus, out of F's reach
+    const place = layer.placeOf(line, event);
+    const at = layer.clearPlace?.(place) ?? place;
     const spot = sampleArc(network.byId.get(at.edge), at.s);
-    const carId = vehicles.spawnMissionVehicle([spot.x, spot.y ?? 0, spot.z], { modelId: 'tolvan_box', yaw: spot.yaw });
+    const carId = vehicles.spawnMissionVehicle([spot.x, spot.y ?? 0, spot.z], { modelId: 'city_bus', yaw: spot.yaw });
     const provider = () => {
       const car = vehicles.combatCar(carId);
       return car && { x: car.position[0], y: car.position[1], z: car.position[2], yaw: yawOf(car.quaternion), speed: car.speed };
@@ -87,7 +93,9 @@ export function createShifts({ core, layer, network, vehicles, wallet, navigatio
     player.setRider({ kind: 'seated', render(dt, root, character) {
       const pose = shift && core.cars(shift.run)[0];
       if (!pose) return;
-      root.position.set(pose.x + Math.sin(pose.yaw) * 10.2, (pose.y ?? 0) + 1.15, pose.z + Math.cos(pose.yaw) * 10.2);
+      // the cab of the metro car (vehicle-render/metro-train.js): the driver's seat behind the windscreen, on the left of the desk
+      root.position.set(pose.x + Math.sin(pose.yaw) * CAB.forward + Math.cos(pose.yaw) * CAB.left, (pose.y ?? 0) + CAB.up,
+        pose.z + Math.cos(pose.yaw) * CAB.forward - Math.sin(pose.yaw) * CAB.left);
       root.rotation.set(0, pose.yaw, 0);
       character.position.set(0, -0.42, 0);
     } });

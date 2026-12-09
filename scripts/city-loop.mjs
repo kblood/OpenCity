@@ -9,6 +9,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { DEFAULT_SEED, generateCity } from '../src/game/city/generate.js';
+import { generateRealCity } from '../src/game/city/real-city.js';
 import { CITY_LOOP_RULES, summarizeIncidents } from '../src/game/city-loop.js';
 import { chromeArgs } from './lib/chrome-args.mjs';
 
@@ -202,9 +203,17 @@ async function report(summary) {
   for (const event of anomalies) {
     if (event.screenshot) screenshots[event.screenshot] = (await readFile(resolve(out, event.screenshot))).toString('base64');
   }
-  const city = generateCity({ seed, expanded: true });
-  const data = JSON.stringify({ summary, events, screenshots, buildings: [...city.blocks, ...city.districtBlocks].flatMap(block => block.buildings),
-    edge: city.cityEdge, roads: city.roadCoordinates.x, highway: city.highway.stations, width: city.grid.roadWidth }).replaceAll('<', '\\u003c');
+  // R7-8b: the map of the world the run was in. Real: the sites' footprints, block slabs, street rectangles and water holes (no grid, no highway ring).
+  const real = values.world === 'real';
+  const city = real ? generateRealCity() : generateCity({ seed, expanded: true });
+  const map = real
+    ? { buildings: city.buildingSites.map(site => ({ x: (site.bounds.min[0] + site.bounds.max[0]) / 2, z: (site.bounds.min[1] + site.bounds.max[1]) / 2,
+        width: site.bounds.max[0] - site.bounds.min[0], depth: site.bounds.max[1] - site.bounds.min[1] })),
+      roads: [], highway: [], width: 0, slabs: city.blocks.flatMap(block => block.islandPieces ?? []),
+      streets: [...(city.roadSurfaces ?? []), ...(city.alleySurfaces ?? [])],
+      water: (city.water?.holes ?? []).map(hole => [hole.min[0], hole.min[1], hole.max[0], hole.max[1]]) }
+    : { buildings: [...city.blocks, ...city.districtBlocks].flatMap(block => block.buildings), roads: city.roadCoordinates.x, highway: city.highway.stations, width: city.grid.roadWidth };
+  const data = JSON.stringify({ summary, events, screenshots, edge: city.cityEdge, ...map }).replaceAll('<', '\\u003c');
   const template = await readFile(new URL('./city-loop-report.html', import.meta.url), 'utf8');
   return template.replace('/* CITY_LOOP_DATA */', () => data);
 }

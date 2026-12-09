@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { WORLD } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/b9');
@@ -30,7 +31,7 @@ async function boot(quality, quiet = false) {
   page.on('pageerror', error => report.errors.push(error.stack ?? error.message));
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   page.on('response', response => { if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`); });
-  const query = new URLSearchParams({ test: '1', debug: '1', seed: '1704' });
+  const query = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704' });
   if (quality) query.set('quality', quality);
   if (quiet) query.set('ambient', 'off');
   await page.goto(`${server.resolvedUrls.local[0]}?${query}`);

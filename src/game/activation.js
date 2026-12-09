@@ -28,7 +28,7 @@ function createActivationStage(renderer, scene, camera) {
     compileAsync(root) {
       // Three queues the programs synchronously and polls their completion asynchronously.
       // Compile without changing the root's parent while the game can render.
-      return renderer.compileAsync(root, view, stage);
+      return stall('compile', () => renderer.compileAsync(root, view, stage));
     },
     draw(root) {
       const parent = root.parent;
@@ -76,6 +76,14 @@ function createActivationStage(renderer, scene, camera) {
 const uploaded = new WeakSet();
 // R4-3: where the activation warm-up's time goes, as 'OpenCity warm <kind> <part>' performance measures (summed per part, see warmActivation).
 const tally = {};
+// Main-thread stalls of the warm-up's own work (over 40 ms, as 'OpenCity stall <what>' measures): what a hitch after entry is made of.
+const stall = (what, work) => {
+  const began = performance.now();
+  try { return work(); } finally {
+    const took = performance.now() - began;
+    if (took > 40) performance.measure(`OpenCity stall ${what}`, { start: began, end: began + took });
+  }
+};
 const timed = async (key, work) => {
   const began = performance.now();
   try { return await work(); } finally { tally[key] = (tally[key] ?? 0) + performance.now() - began; }
@@ -96,7 +104,7 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget)
   const pause = () => new Promise(resolve => setTimeout(resolve, pace.pause)).then(() => signal.throwIfAborted());
   let start = performance.now();
   for (const texture of textures) {
-    renderer.initTexture(texture);
+    stall('texture', () => renderer.initTexture(texture));
     if (performance.now() - start > budgetMs) {
       await pause();
       start = performance.now();
@@ -107,7 +115,7 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget)
     const chunk = new Set(meshes.slice(index, index + size));
     for (const mesh of meshes) mesh.visible = chunk.has(mesh);
     const began = performance.now();
-    try { stage.draw(root); }
+    try { stall('draw', () => stage.draw(root)); }
     finally { for (const mesh of meshes) mesh.visible = true; }
     const took = performance.now() - began;
     tally['upload draw'] = (tally['upload draw'] ?? 0) + took;
@@ -144,7 +152,7 @@ async function initializePrograms(renderer, signal) {
     for (; index < pending.length && performance.now() < deadline; index++) {
       const program = pending[index];
       if (!program.program) continue;
-      if (program.isReady()) program.getUniforms();
+      if (program.isReady()) stall('program', () => program.getUniforms());
       else deferred.push(program);
     }
     pending = deferred.concat(pending.slice(index));
@@ -152,7 +160,7 @@ async function initializePrograms(renderer, signal) {
   }
 }
 
-export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false } = {}) {
+export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false, parallel = false } = {}) {
   const stage = createActivationStage(renderer, scene, camera);
   pace = gated ? PACE.gated : PACE.gentle;
   for (const key of Object.keys(tally)) delete tally[key];
@@ -175,26 +183,37 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
       signal.throwIfAborted();
       await timed('actor draw', async () => stage.draw(root));
     }
-    // R4-3: three queues a root's programs in compileAsync's synchronous part, so every staged root is handed to compileAsync the moment
-    // it arrives (the stream retains them until release()) and all the links run at once; the draws below then find them built.
     const vehicles = vehicleRoots[Symbol.asyncIterator]();
-    const staged = [];
-    try {
+    if (!parallel) {
       for (;;) {
-        const next = await timed('vehicle fetch', () => vehicles.next());
+        const next = await timed('vehicle fetch', () => stall('stage', () => vehicles.next()));
         if (next.done) break;
-        staged.push({ root: next.value, ready: stage.compileAsync(next.value) });
-        signal.throwIfAborted();
-      }
-      for (const { root, ready } of staged) {
         await nextSlice();
-        await timed('vehicle compile', () => ready);
+        await timed('vehicle compile', () => stage.compileAsync(next.value));
         signal.throwIfAborted();
-        await drawSliced(renderer, stage, root, signal);
+        await drawSliced(renderer, stage, next.value, signal);
       }
-    } finally {
-      await vehicles.return?.();
-      vehicles.release?.();
+    } else {
+      // R4-3: three queues a root's programs in compileAsync's synchronous part, so every staged root is handed to compileAsync the
+      // moment it arrives (the stream retains them until release()) and all the links run at once; the draws then find them built.
+      const staged = [];
+      try {
+        for (;;) {
+          const next = await timed('vehicle fetch', () => vehicles.next());
+          if (next.done) break;
+          staged.push({ root: next.value, ready: stage.compileAsync(next.value) });
+          signal.throwIfAborted();
+        }
+        for (const { root, ready } of staged) {
+          await nextSlice();
+          await timed('vehicle compile', () => ready);
+          signal.throwIfAborted();
+          await drawSliced(renderer, stage, root, signal);
+        }
+      } finally {
+        await vehicles.return?.();
+        vehicles.release?.();
+      }
     }
     await timed('program init', () => initializePrograms(renderer, signal));
   } finally {

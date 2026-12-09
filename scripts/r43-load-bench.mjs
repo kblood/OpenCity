@@ -10,6 +10,7 @@
 // --net none|50mbit   network emulation for the page (50 Mbit/s down, 20 ms latency: the R4 doc's cold profile)
 // --probe   also records every shader program's link time and the time the main thread blocked on links (needs ?trace=1, added here)
 // --profile CPU-profile the load (1 ms sampling): self time by function, before and after the first frame
+// --hitch-s N  after the entry button opens, watch requestAnimationFrame gaps for N s (frames over 50 ms: the hitches the gate exists to prevent)
 // --world legacy|real, --quality NAME, --query a=b (more query parameters), --warm 0|1 (default 1), --headed
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const { values: options, positionals: dists } = parseArgs({ allowPositionals: true, options: {
   port: { type: 'string', default: '5843' }, reps: { type: 'string', default: '3' }, world: { type: 'string', default: 'legacy' },
   quality: { type: 'string', default: 'HIGH' }, net: { type: 'string', default: 'none' }, warm: { type: 'string', default: '1' },
-  query: { type: 'string', multiple: true }, probe: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, out: { type: 'string' }, 'timeout-s': { type: 'string', default: '240' },
+  query: { type: 'string', multiple: true }, probe: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, out: { type: 'string' }, 'hitch-s': { type: 'string', default: '0' }, 'timeout-s': { type: 'string', default: '240' },
 } });
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
 const NET = { none: null, '50mbit': { offline: false, latency: 20, downloadThroughput: 50e6 / 8, uploadThroughput: 10e6 / 8 } };
@@ -108,6 +109,22 @@ async function load({ server, profile, label }) {
     await page.waitForFunction(() => window.__r43.playableAt !== null, { timeout: Number(options['timeout-s']) * 1000, polling: 50 });
     const wall = Date.now() - started;
     await delay(1500);
+    let hitches = null;
+    if (Number(options['hitch-s']) > 0) {
+      hitches = await page.evaluate(seconds => new Promise(resolve => {
+        const gaps = [];
+        let last = performance.now();
+        const end = last + seconds * 1000;
+        const tick = now => {
+          gaps.push(now - last);
+          last = now;
+          if (now < end) requestAnimationFrame(tick);
+          else resolve({ frames: gaps.length, over50: gaps.filter(g => g > 50).length, over100: gaps.filter(g => g > 100).length,
+            over50Ms: Math.round(gaps.filter(g => g > 50).reduce((sum, g) => sum + g, 0)), maxMs: Math.round(Math.max(...gaps)) });
+        };
+        requestAnimationFrame(tick);
+      }), Number(options['hitch-s']));
+    }
     const data = await page.evaluate(() => ({
       playableAt: window.__r43.playableAt,
       longTasks: window.__r43.longTasks,
@@ -171,7 +188,7 @@ async function load({ server, profile, label }) {
       bytesTotal: net.bytes, requestsTotal: net.requests,
       longTasksBeforePlayable: { count: before.length, totalMs: before.reduce((sum, [, d]) => sum + d, 0), maxMs: Math.max(0, ...before.map(([, d]) => d)) },
       longTasksAll: { count: data.longTasks.length, totalMs: data.longTasks.reduce((sum, [, d]) => sum + d, 0), maxMs: Math.max(0, ...data.longTasks.map(([, d]) => d)) },
-      programs: data.programs, measures: data.measures, topResources: top, errors,
+      programs: data.programs, measures: data.measures, topResources: top, errors, hitches,
     };
     await page.close();
     return result;
@@ -196,6 +213,7 @@ try {
           console.log(`${run.label}: first frame ${(run.firstFrameMs / 1000).toFixed(2)} s, playable ${(run.playableMs / 1000).toFixed(2)} s, `
             + `${(run.bytesAtPlayable / 1e6).toFixed(1)} MB / ${run.requestsAtPlayable} req at playable (${(run.bytesTotal / 1e6).toFixed(1)} MB / ${run.requestsTotal} total), `
             + `long tasks ${run.longTasksBeforePlayable.count} (${run.longTasksBeforePlayable.totalMs} ms, max ${run.longTasksBeforePlayable.maxMs}) `
+            + `${run.hitches ? `hitches >50ms: ${run.hitches.over50} (${run.hitches.over50Ms} ms, >100ms: ${run.hitches.over100}, max ${run.hitches.maxMs}) of ${run.hitches.frames} frames ` : ''}`
             + `${run.errors.length ? `ERRORS ${run.errors.join(' | ')}` : ''}`);
           if (run.profile) for (const [phase, { totalMs, top, inclusive }] of Object.entries(run.profile)) {
             console.log(`  profile ${phase} (${totalMs} ms sampled), self: ${top.slice(0, 18).map(([k, ms]) => `${k}=${ms}`).join(' | ')}`);

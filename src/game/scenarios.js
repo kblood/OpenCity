@@ -9,6 +9,8 @@ const length = (value, min, max) => {
   return value;
 };
 
+const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
+
 export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
   // R7-5: the real city has no plaza; fixtures are placed round the player's start.
   const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
@@ -460,6 +462,12 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         const id = spawn(found.position, { yaw: found.yaw, ...options });
         wake();
         return id;
+      },
+      // R7-8b: a point written relative to the legacy plaza block centre (24, 24), moved to this world's fixture-yard anchor (an identity in legacy). Smokes that
+      // stage people and cars on open ground wrap their old literals in it; a place that is a SHOP asks for its own anchor instead (shop-market-counter ...).
+      yard([px, py, pz], { dx = 0, dz = 0 } = {}) {
+        const [ax, , az] = city.anchors['fixture-yard'].position;
+        return [px - LEGACY_YARD[0] + ax + dx, py, pz - LEGACY_YARD[1] + az + dz];
       },
       launchCar(id, speed) {
         const { position, quaternion: [qx, qy, qz, qw] } = hooks.vehicles.read(id);

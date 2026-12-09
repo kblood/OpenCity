@@ -376,7 +376,7 @@
       ],
       "kind": "station",
       "rate": 5,
-      "platform": 36
+      "platform": 40
     },
     {
       "id": "m1-1",
@@ -387,7 +387,7 @@
       ],
       "kind": "station",
       "rate": 5,
-      "platform": 36
+      "platform": 40
     },
     {
       "id": "m1-2",
@@ -398,7 +398,7 @@
       ],
       "kind": "station",
       "rate": 5,
-      "platform": 36
+      "platform": 40
     },
     {
       "id": "m1-3",
@@ -409,7 +409,7 @@
       ],
       "kind": "station",
       "rate": 5,
-      "platform": 36
+      "platform": 40
     },
     {
       "id": "m1-4",
@@ -420,7 +420,7 @@
       ],
       "kind": "station",
       "rate": 5,
-      "platform": 36
+      "platform": 40
     }
   ],
   "lines": [
@@ -445,7 +445,10 @@
         "b1-ws",
         "b1-wn"
       ],
-      "dwell": {}
+      "dwell": {},
+      "vehicle": {
+        "length": 12
+      }
     },
     {
       "id": "B2",
@@ -472,7 +475,8 @@
         "b2-n4"
       ],
       "vehicle": {
-        "capacity": 36
+        "capacity": 36,
+        "length": 12
       }
     },
     {
@@ -495,7 +499,10 @@
         "n1-6",
         "n1-7",
         "n1-8"
-      ]
+      ],
+      "vehicle": {
+        "length": 12
+      }
     },
     {
       "id": "M1",
@@ -529,7 +536,7 @@
       ],
       "vehicle": {
         "cars": 3,
-        "length": 27,
+        "length": 37.2,
         "capacity": 150,
         "cruise": 16,
         "doors": 6

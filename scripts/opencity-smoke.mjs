@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
-import { cityCollisionLayout, generateCity } from '../src/game/city/generate.js';
+import { cityCollisionLayout } from '../src/game/city/generate.js';
 import { activityCourses } from '../src/game/activities/courses.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { streetProps } from '../src/game/props/layout.js';
@@ -19,6 +20,7 @@ import { smokeScenarios } from './scenario-smoke.mjs';
 import { smokeVehicleModels } from './vehicle-model-smoke.mjs';
 import { smokeVehicleCamera } from './vehicle-camera-smoke.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = process.env.OPENCITY_SMOKE_BUILD ?? 'dist';
@@ -36,7 +38,7 @@ const waitTimeout = process.env.OPENCITY_SMOKE_GPU === '1' ? 14_000 : 45_000;
 let page, browser, server;
 const state = () => page.evaluate(() => window.__opencity.getState());
 const viewport = { width: 1280, height: 800, deviceScaleFactor: 1 };
-const city = generateCity({ expanded: true });
+const city = await cityFor({ expanded: true });
 // The ground, perimeter, city chunks, shop compounds and stunt ramps each add fixed bodies.
 const persistent = 2 + shopCollisionLayout(city).length;
 // B8: each tile that has bollards also holds one static compound of them.
@@ -149,7 +151,7 @@ function taskChanges(before, after, count) {
 async function smokeLife(base) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
-    await page.goto(new URL(`?quality=${tier}&debug=1`, base).href, { waitUntil: 'load' });
+    await page.goto(new URL(`?quality=${tier}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
     await page.click('#capture');
     await waitFor(() => window.__opencity.getState().pointerLocked);
@@ -293,8 +295,8 @@ async function smokeLife(base) {
   await measureFlow();
 }
 
-async function openSmokePage(context) {
-  const page = await context.newPage();
+async function openSmokePage(context, previous = null) {
+  const page = await freshPage(context, previous);
   if (process.env.OPENCITY_PHYSICS) {
     await page.evaluateOnNewDocument(backend => localStorage.setItem('opencity.physics', backend), process.env.OPENCITY_PHYSICS);
   }
@@ -331,6 +333,14 @@ async function smoke() {
     args: chromeArgs(),
     defaultViewport: viewport,
   });
+  // The single-feature modes reload the game several times; each load gets its own tab (docs/GPU_FARM.md, Mint).
+  let legacyScript = null; // set below; a fresh tab needs it too
+  const fresh = process.argv.some(arg => /^--(combat|scenarios)-only$/.test(arg))
+    ? async () => {
+      page = await openSmokePage(browser, page);
+      if (legacyScript) await page.evaluateOnNewDocument(legacyScript);
+      return page;
+    } : undefined;
   report.browser = await browser.version();
   report.viewport = viewport;
   report.renderer = process.env.OPENCITY_SMOKE_GPU === '1' ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader';
@@ -349,7 +359,7 @@ async function smoke() {
     return;
   }
   if (process.argv.includes('--scenarios-only')) {
-    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout, fresh });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
@@ -360,19 +370,20 @@ async function smoke() {
     report.checks.push('No console, page or asset errors');
     return;
   }
-  const legacy = await page.evaluateOnNewDocument(() => {
+  legacyScript = () => {
     const url = new URL(location.href);
     if (!url.searchParams.has('debug')) return;
     url.searchParams.set('ambient', 'off');
     history.replaceState(null, '', url.href);
-  });
+  };
+  const legacy = await page.evaluateOnNewDocument(legacyScript);
   if (process.argv.includes('--combat-only')) {
-    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
+    await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout, fresh });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
   }
-  await page.goto(new URL('?quality=high&debug=1&daySeconds=1e15', base).href, { waitUntil: 'load' });
+  await page.goto(new URL('?quality=high&debug=1&daySeconds=1e15&world=' + WORLD, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   assert.equal((await state()).quality, 'HIGH');
   assert.equal(await page.evaluate(() => window.__opencityTest), undefined);

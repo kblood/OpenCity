@@ -33,13 +33,17 @@ import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
+import { hudContext } from './navigation/context.js';
 import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
 import { mountTransit } from './transit/index.js';
-// A bus passenger's camera rides over the 3.1 m bus (its roof is cut away), not level with the window band.
-const BUS_RIDE_FRAMING = { lift: 1.5 };
+import { cityBusCabEye } from '../vendor/extensions/vehicle-render/index.js';
+// BUS-2: the city bus driver can look from the driver's seat (B while driving it): the eye in the bus frame, and how far below level
+// the view looks down the road.
+const CAB_EYE = new THREE.Vector3(...cityBusCabEye());
+const CAB_DIP = 0.06;
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
@@ -210,12 +214,14 @@ async function start() {
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
+  let cabView = false;
+  const cabTurn = new THREE.Quaternion(), cabLook = new THREE.Vector3(), cabAt = new THREE.Vector3();
   let starting = true;
   // R4-3: while the entry button waits for the activation warm-up the city is drawn a few times a second, not every frame: the
   // warm-up shares the main thread with the game loop, and its timers and draws queue behind every frame. `?gateFrameMs=0` draws every frame.
   let loadingGate = false;
   let gateFrameAt = -Infinity;
-  const gateFrameMs = Number(params.get('gateFrameMs') ?? 0);
+  const gateFrameMs = Number(params.get('gateFrameMs') ?? 250);
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
   let raf = 0;
@@ -369,6 +375,13 @@ async function start() {
     governor.pause(gameTime());
   }
 
+  // A bus or train passenger (or the metro driver) keeps the camera inside the vehicle: no roof is cut away, so it must never rise
+  // over it. transit.cabin is the box to stay in.
+  const rideFraming = () => {
+    const cabin = transit?.cabin;
+    return cabin ? { cabin } : null;
+  };
+
   function animatePlayerIdle() {
     return settings.idleHz > 0 && (legacyRender || input.locked || gamepad?.using) && !vehicles.driving;
   }
@@ -380,16 +393,29 @@ async function start() {
     props?.sync();
     vehicles.setWeatherLighting(timeWeather.lampsOn);
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
+    transit?.render(now / 1000);
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) {
+    const inCab = cabView && Boolean(drive) && vehicles.driver && drive.modelId === 'city_bus';
+    if (cabView && !inCab) {
+      cabView = false;
+      orbit.reset();
+    }
+    if (inCab) {
+      // the driver's eye, turned with the bus; the orbit's yaw (look back, the right stick) turns the head
+      cabTurn.fromArray(drive.quaternion);
+      camera.position.copy(CAB_EYE).applyQuaternion(cabTurn).add(cabAt.fromArray(drive.position));
+      cabLook.set(Math.sin(vehicleOrbit.yaw), -CAB_DIP, Math.cos(vehicleOrbit.yaw)).applyQuaternion(cabTurn).add(camera.position);
+      if (camera.fov !== preferences.fov) { camera.fov = preferences.fov; camera.updateProjectionMatrix(); }
+      camera.lookAt(cabLook);
+    } else if (drive) {
       const chase = vehicleModel(drive.modelId).chase;
       const cue = !preferences.reducedMotion && activities?.cue(now, level);
       const framing = cue ? { boom: chase.boom * cue.boom, lift: chase.lift + cue.lift } : chase;
       orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
         framing, preferences.fov, preferences.reducedMotion);
     } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
-      dt, null, aiming, transit?.riding?.mode === 'bus' ? BUS_RIDE_FRAMING : null, preferences.fov, preferences.reducedMotion, combat.zoom);
+      dt, null, aiming, rideFraming(), preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
     animals?.render(dt);
@@ -397,20 +423,21 @@ async function start() {
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
     setHudHidden(elements['drive-hud'], !vehicles.driver);
-    const hideInteraction = aiming || combat.dead;
+    // one place decides what the player can reach: on foot only, never while riding a bus or train, aiming or dead
+    const context = hudContext({ driver: Boolean(vehicles.driver), inCar: Boolean(drive), ridingTransit: Boolean(transit?.riding), aiming, dead: combat.dead, hud });
     onboarding?.update(now, {
-      mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
-      nearby: hud.nearby, passenger: hud.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      mode: context.mode, armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
+      nearby: context.nearby, passenger: context.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: context.hidePrompt, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });
     // at most one car line: with an F prompt up, the passenger seat is folded into it ('enter') or not on offer
-    setHudHidden(elements['seat-prompt'], !hud.passenger || Boolean(hud.nearby) || hideInteraction);
-    if (hud.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${hud.passenger.replace('-', ' ')} seat)`);
-    setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
-    if (hud.panel) setHudText(elements['panel-action'], hud.panel[0].toUpperCase() + hud.panel.slice(1));
-    setHudHidden(elements['cargo-prompt'], !hud.cargo || hideInteraction);
-    if (hud.cargo) setHudText(elements['cargo-load'], `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`);
+    setHudHidden(elements['seat-prompt'], !context.passenger || Boolean(context.nearby));
+    if (context.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${context.passenger.replace('-', ' ')} seat)`);
+    setHudHidden(elements['panel-prompt'], !context.panel);
+    if (context.panel) setHudText(elements['panel-action'], context.panel[0].toUpperCase() + context.panel.slice(1));
+    setHudHidden(elements['cargo-prompt'], !context.cargo);
+    if (context.cargo) setHudText(elements['cargo-load'], `${context.cargo.items.length} stored · ${context.cargo.massKg.toFixed(2)} kg`);
     setHudHidden(elements['passenger-prompt'], !drive || vehicles.driver);
     const wanted = life.wanted;
     if (elements.wanted.dataset.state !== wanted.state) elements.wanted.dataset.state = wanted.state;
@@ -526,7 +553,7 @@ async function start() {
     social?.frame(now / 1000);
     transit?.tick(now / 1000);
     const economyChanged = economy?.tick(now, input.locked && !spectator);
-    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting);
+    const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting, { arrested: Boolean(economy?.arresting) });
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
     if (buildings?.tick(now, input.locked && !spectator)) { dirty = true; wake(); }
     props.update(propsAt === undefined ? 0 : Math.min(0.1, (now - propsAt) / 1000));
@@ -682,6 +709,13 @@ async function start() {
     }
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
+    if (code === 'KeyB' && vehicles.driver && vehicles.current?.modelId === 'city_bus') {
+      cabView = !cabView;
+      orbit.reset();
+      dirty = true;
+      wake();
+      return;
+    }
     try {
       if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
@@ -917,7 +951,7 @@ async function start() {
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16 });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);
@@ -1167,16 +1201,27 @@ async function start() {
       vehicles.releaseBakes?.();
       combat.pedestrians.releaseBakes?.();
     });
+    const damageLater = gateEntry && params.get('damageWarm') !== 'gate';
     if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal, { retain: true }), combat.warmGore, events.signal, { gated: gateEntry });
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal, gateEntry ? { retain: true, phase: damageLater ? 'base' : 'all' } : undefined), combat.warmGore,
+            events.signal, { gated: gateEntry, parallel: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      // R4-3: the loading screen holds for what every car needs; the scratch and cracked-glass variants (only a crash needs them) warm
+      // gently once play has started, one root at a time, as the whole warm-up did before the gate.
+      if (damageLater) activationReady.then(() => {
+        if (events.signal.aborted) return;
+        return warmActivation(renderer, scene, camera, [], vehicles.warmRoots(QUALITY_NAMES[level], events.signal, { phase: 'damage' }),
+          () => {}, events.signal);
+      }).catch(error => {
+        if (!events.signal.aborted) console.error(error);
+      });
       if (gateEntry) {
         // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
         Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
