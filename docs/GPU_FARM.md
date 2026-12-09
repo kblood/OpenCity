@@ -184,6 +184,55 @@ The allow-list for GameSystems is Blender only:
 | refused | `--python-expr`, `--addons`, `-o`/`-f` and every other Blender option; a second script; any other program. |
 | after `--` | Script args with the same rules as above (no `..`, no absolute paths, no shell syntax). |
 
+### OpenCityUnity player smokes (`unity-player` jobs)
+
+The Unity desktop client (`kblood/OpenCityUnity`) is built headlessly on this PC by its `tools/unity-run.mjs`, which
+leaves the player as a zip under `Builds/`. A smoke of that player runs through the same client from the OpenCityUnity
+checkout, with the zip as an **artifact**:
+
+```bash
+cd C:/Devstuff/GameDev/OpenCityUnity
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
+  OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 \
+  -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --frames 1200 --out test-results/smoke/high
+```
+
+- **The build never goes through git.**
+  - The client hashes the zip and uploads it to the broker (`PUT /artifacts/<sha256>`, loopback only). The broker
+    checks the hash and keeps an artifact for 7 days after its last use.
+  - The job names it as `artifact: { sha256, name, platform, bytes }`. The broker refuses a player job whose artifact
+    it does not hold.
+- **The snapshot** of the OpenCityUnity checkout is still pushed as `gpu/<lane>/<job>`, as for the other repos. The
+  runner checks it out in `<checkout>-opencityunity`, used only as the player's working directory and result root.
+- **Where it runs.**
+  - A runner that reports `unityPlayer: "win64"` takes it. Every Windows runner on this code does so; Linux runners
+    report `"linux64"`; `"unityPlayer": false` in a runner's config turns it off. Older runners never claim one.
+  - This PC runs it locally when its lock is free. The zip is unpacked once under
+    `~/.opencity/gpu-farm/artifacts/<sha256>/` and that `OpenCity.exe` runs in the checkout.
+- **On the runner.**
+  - It downloads the artifact, checks the sha256 and unpacks it once under `~/.opencity/gpu-farm/artifacts/<sha256>/`,
+    keeping the three most recently used builds.
+  - It runs the player under the build lock with the checkout as cwd. `-logFile` and `--out` paths under
+    `test-results/` become absolute.
+- **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
+  `test-results/gpu-farm/<job>.{json,log}`.
+- **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
+- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
+  desktop cannot render it.
+
+The allow-list for OpenCityUnity is the player only:
+
+| Part | Allowed |
+|---|---|
+| executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
+| options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
+| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+
+The Unity **editor** (imports, EditMode and PlayMode tests, builds) is not a farm job kind. It runs only on this PC,
+through OpenCityUnity's `tools/unity-run.mjs`: two editor slots under `C:/UnitySlots`, a FIFO semaphore and a 50 GB
+free-space guard. The editor needs this PC's Unity licence and its warm `Library` folders.
+
 ### Test CPU budget
 
 Browser tests must be cheap: this PC is shared by every lane, so a test that pins the CPU slows all of them. R6
@@ -438,6 +487,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "cpuPercent": 50,                                                   // optional, Windows: CPU cap for the job tree (100 = none)
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
+  "unityPlayer": false,                                               // optional: no Unity player jobs on this runner
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
@@ -517,18 +567,19 @@ To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.openci
 
 - **The queue never carries a shell string.** A job is argv, checked against the allow-list by the client, again by
   the broker, and again by the runner before anything runs. Runners spawn without a shell. The only code a runner
-  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names. It
+  executes is code in the `kblood/OpenCity` or `kblood/GameSystems` repo at the exact commit the job names, or an
+  OpenCityUnity player build uploaded to the broker from this PC (loopback only) and checked by its sha256. It
   fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
   the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
   always starts with `--factory-startup`, so no local add-ons or startup files run.
 - **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
   variables** are limited to the prefixes listed under "Commands that can leave this PC".
-- **Broker access.** Submitting, cancelling and downloading results are loopback-only, so only processes on this PC
+- **Broker access.** Submitting, cancelling, uploading artifacts and downloading results are loopback-only, so only processes on this PC
   can queue work. Runner calls are accepted only from private and tailnet addresses. Every runner write (log, file,
   done) needs the claim token of a job that runner currently holds. With `secret` in the config, every call must
   also send `x-farm-secret`.
 - **Results** are written only under the repo's result roots in the requesting checkout: `test-results/` for
-  OpenCity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
+  OpenCity and OpenCityUnity, `renders/` and `tests/out/` for GameSystems. A path containing `..`, an absolute path, or one outside
   those roots is dropped by both the broker and the client.
 - **The repo** holds no IPs, user names or secrets; those live in each machine's `~/.opencity/gpu-farm.json`.
   Snapshot branches are public, like the rest of the repo, and are deleted when their job ends. CI ignores `gpu/**`.
