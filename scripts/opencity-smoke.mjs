@@ -161,9 +161,12 @@ function taskChanges(before, after, count) {
     visuals: { msPerRender: (after.traffic.visualMs - before.traffic.visualMs) / count } };
 }
 
-async function smokeLife(base) {
+async function smokeLife(base, fresh) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
+    // One document per tab: the fourth load into one tab (measureFlow) sat at "Loading city..." for 60 s in the real world
+    // while the three earlier documents were still alive (docs/GPU_FARM.md, fresh-page.mjs).
+    page = await fresh();
     await page.goto(new URL(`?quality=${tier}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
     // A page without ?test=1 gates its entry button behind the activation warm-up (1a3a411b): wait for it as the main flow
@@ -286,7 +289,8 @@ async function smokeLife(base) {
   const shotAt = [spawnX, 2.1, spawnZ - 15];
   try {
     await page.evaluate(position => window.__opencity.combat.aimAt(position), shotAt);
-    await waitFor(() => !document.getElementById('crosshair').hidden);
+    // The gun has to be up: a press during the draw is kept for only a second (combat tick).
+    await waitFor(() => !document.getElementById('crosshair').hidden && (window.__opencity.combat.getState().weaponPose?.ready ?? true));
     await page.mouse.click(640, 400);
     await waitFor(() => window.__opencity.combat.getState().shots === 1);
   } finally { await page.mouse.up({ button: 'right' }); }
@@ -358,12 +362,11 @@ async function smoke() {
   });
   // The single-feature modes reload the game several times; each load gets its own tab (docs/GPU_FARM.md, Mint).
   let legacyScript = null; // set below; a fresh tab needs it too
-  const fresh = process.argv.some(arg => /^--(combat|scenarios)-only$/.test(arg))
-    ? async () => {
-      page = await openSmokePage(browser, page);
-      if (legacyScript) await page.evaluateOnNewDocument(legacyScript);
-      return page;
-    } : undefined;
+  const fresh = async () => {
+    page = await openSmokePage(browser, page);
+    if (legacyScript) await page.evaluateOnNewDocument(legacyScript);
+    return page;
+  };
   report.browser = await browser.version();
   report.viewport = viewport;
   report.renderer = process.env.OPENCITY_SMOKE_GPU === '1' ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader';
@@ -388,7 +391,7 @@ async function smoke() {
     return;
   }
   if (process.argv.includes('--life-only')) {
-    await smokeLife(base);
+    await smokeLife(base, fresh);
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
@@ -419,7 +422,29 @@ async function smoke() {
   assert.ok(report.tiers.HIGH.triangles > report.tiers.MINIMAL.triangles, `HIGH draws more triangles than MINIMAL: ${drawn}`);
   report.checks.push('Q switched all tiers at runtime and idle physics stayed stopped');
 
+  // What each top-level scene group holds: names the group that grew when the counts differ.
+  const inventory = () => page.evaluate(() => {
+    const groups = {};
+    for (const child of window.__opencity.scene.children) {
+      const geometries = new Set(), materials = new Set();
+      let meshes = 0;
+      child.traverse(object => {
+        if (object.geometry) geometries.add(object.geometry);
+        for (const material of [object.material].flat()) if (material) materials.add(material);
+        if (object.isMesh) meshes++;
+      });
+      const name = child.name || child.type;
+      const group = groups[name] ??= { count: 0, meshes: 0, geometries: 0, materials: 0 };
+      group.count++;
+      group.meshes += meshes;
+      group.geometries += geometries.size;
+      group.materials += materials.size;
+    }
+    return groups;
+  });
   const resourceBaseline = (await state()).memory;
+  const baselineGroups = await inventory();
+  const cycles = [];
   for (let index = 0; index < 24; index++) {
     const previous = await state();
     await page.keyboard.press('q');
@@ -427,11 +452,17 @@ async function smoke() {
       const now = window.__opencity.getState();
       return now.quality !== tier && now.frames > frames;
     }, previous.quality, previous.frames);
+    if (index % 4 === 3) cycles.push((await state()).memory);
   }
   await teleport(city.spawns.player);
   const repeatedResources = (await state()).memory;
-  report.qualityResources = { baseline: resourceBaseline, after24Switches: repeatedResources };
-  assert.deepEqual(repeatedResources, resourceBaseline, 'tier switching must not leak geometries, textures or materials');
+  const groups = await inventory();
+  const grown = Object.fromEntries(Object.keys({ ...baselineGroups, ...groups })
+    .filter(name => JSON.stringify(baselineGroups[name]) !== JSON.stringify(groups[name]))
+    .map(name => [name, { before: baselineGroups[name] ?? null, after: groups[name] ?? null }]));
+  report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown };
+  assert.deepEqual(repeatedResources, resourceBaseline,
+    `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
 
   report.frameTimesByTier = {};
@@ -591,9 +622,10 @@ async function smoke() {
   await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
   await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
   await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
+  legacyScript = null; // life and the scenarios run with ambient traffic
   if (!process.argv.includes('--legacy-only')) {
-    await smokeLife(base);
-    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
+    await smokeLife(base, fresh);
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout, fresh });
     await page.close();
     page = await openSmokePage(await browser.createBrowserContext());
     await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });

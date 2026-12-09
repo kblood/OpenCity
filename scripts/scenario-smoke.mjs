@@ -182,10 +182,18 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
         !document.querySelector('#crosshair').hidden, frames);
       for (let attempt = 0; attempt < 4; attempt++) {
         const shots = await page.evaluate(() => window.__opencity.combat.getState().shots);
-        await waitFor(() => window.__opencity.combat.getState().readyToFire);
+        // The gun has to be up as well: a press during the draw is kept for only a second (combat tick).
+        await waitFor(() => { const { readyToFire, weaponPose } = window.__opencity.combat.getState(); return readyToFire && (weaponPose?.ready ?? true); });
         await page.mouse.down();
         await page.mouse.up();
-        await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots);
+        await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots).catch(async error => {
+          const why = await page.evaluate(() => {
+            const { selected, drawn, aiming, shots, readyToFire, weaponPose, weapons } = window.__opencity.combat.getState();
+            return { selected, drawn, aiming, shots, readyToFire, weaponPose: weaponPose && { ready: weaponPose.ready, state: weaponPose.state },
+              weapon: weapons.find(weapon => weapon.id === selected), pointerLocked: window.__opencity.getState().pointerLocked };
+          });
+          throw new Error(`${error.message}: the ${role} shot ${attempt + 1} never fired ${JSON.stringify(why)}`, { cause: error });
+        });
         if ((await carState(target.car)).tires.FL.damage) break;
       }
     } finally { await page.mouse.up({ button: 'right' }); }
