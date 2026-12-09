@@ -58,8 +58,14 @@ async function start(tier, isolated = true) {
   assert.equal((await read()).selected, 'fists');
 }
 
+// The fights stand 2 m west and 7.2 m south of `plaza-centre`: in legacy that is the plaza block centre [24, 24] (the same point as
+// `fixture-yard`), so nothing moves there. Off `fixture-yard` (the spawn) the real offset landed on the street among kerb-parked
+// cars, where a parked car stood between the player and the fixture, so the pistol whip never reached it; the real plaza pavement
+// in front of the plaza row is open slab.
+const YARD = 'plaza-centre';
+
 async function place(type, yaw = 0, reach = 1.04) {
-  const player = await yardAt(page, { dx: -2, dz: -7.2 });   // R7-8b: fixture-yard offset (legacy plaza block centre [24, 24]; real: the spawn)
+  const player = await yardAt(page, { name: YARD, dx: -2, dz: -7.2 });
   const target = [player[0] + Math.sin(yaw) * reach, player[1], player[2] + Math.cos(yaw) * reach];
   const id = await page.evaluate(({ type, player, target, yaw }) => {
     window.__opencity.player.teleport({ position: player, yaw });
@@ -148,11 +154,11 @@ try {
     await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
       if (tier === 'MEDIUM') {
-        const ids = await page.evaluate(() => {
-          const at = (dx, dz) => window.__opencityTest.anchor('fixture-yard', { dx, dz }).position;
+        const ids = await page.evaluate(yard => {
+          const at = (dx, dz) => window.__opencityTest.anchor(yard, { dx, dz }).position;
           window.__opencity.player.teleport({ position: at(-2, -7.2), yaw: 0 });
           return window.__opencityTest.meleeTargets([at(-2.65, -6), at(-1.35, -6)]);
-        });
+        }, YARD);
         await wait(ids => ids.every(id => window.__opencityTest.person(id)?.visible), ids);
         await page.mouse.down({ button: 'right' });
         await wait(ids => ids.includes(window.__opencity.combat.getState().melee.target), ids);
