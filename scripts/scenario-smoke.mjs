@@ -67,7 +67,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   assert.equal(hurt.car, null);
   assert.ok(hurt.health < 100);
   assert.match(hurt.message, /Entry interrupted/);
-  report.checks.push('Burning and wrecked Asters refused entry and a shot interrupted a break-in');
+  report.checks.push('Burning and wrecked Motes refused entry and a shot interrupted a break-in');
 
   const roof = await setup('tipped-car');
   const tipSteps = await page.evaluate(() => window.__opencity.getDriveState().steps);
@@ -89,7 +89,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const { quaternion: [x, , z], ambient } = window.__opencityTest.car(id);
     return ambient && 1 - 2 * (x * x + z * z) > 0.95;
   }, ai.car);
-  report.checks.push('Player exited an overturned Aster and both player and civilian recovery righted cars');
+  report.checks.push('Player exited an overturned Mote and both player and civilian recovery righted cars');
 
   const seated = await setup('seated-death');
   assert.equal((await player()).dead, true);
@@ -356,7 +356,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   assert.ok(measured.policeSpawns.filter(event => event.name !== 'police:on-foot').every(event => event.modelId === 'halden_suv'));
   report.checks.push('Dispatched cruisers, roadblocks and deployed officers spawned outside building volumes');
 
-  const requests = { 'aster_sedan.glb': 0, 'aster_sedan_low.glb': 0 };
+  const requests = { 'mote_hatch.glb': 0, 'mote_hatch_lod1.glb': 0 };
   const countRequests = request => {
     const file = new URL(request.url()).pathname.split('/').at(-1);
     if (Object.hasOwn(requests, file)) requests[file]++;
@@ -384,9 +384,9 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     page.off('request', countRequests);
   }
   measured.geometries = geometries;
-  measured.asterRequests = requests;
-  assert.deepEqual(Object.values(requests), [1, 1], 'each Aster GLB must load only once for the page');
+  measured.defaultCarRequests = requests;
+  assert.deepEqual(Object.values(requests), [1, 1], 'each default-car GLB must load only once for the page');
   const warmed = Math.max(...geometries.slice(0, 2));
   assert.deepEqual(geometries.slice(2), [warmed, warmed], 'repeated LOD switches must reuse the uploaded geometry');
-  report.checks.push('Repeated Aster LOD switches reused both GLBs and their uploaded geometry');
+  report.checks.push('Repeated default-car LOD switches reused both GLBs and their uploaded geometry');
 }

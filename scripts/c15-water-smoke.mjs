@@ -141,7 +141,7 @@ async function getIn(car) {
 }
 
 async function enterCar(at = [0, -26]) {
-  const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] });
+  const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at }] });
   await T('approachSeat', car, 'driver');
   try {
     await getIn(car);
@@ -430,7 +430,7 @@ async function player() {
     // 4. Drive a car off the quay into the harbour: it floats, takes water in, sinks, stalls.
     if (parts.includes('car')) {
       const car = await page.evaluate(() => {
-        const id = window.__opencityTest.spawnCar([233, 0.3, 40], { modelId: 'aster_sedan' });
+        const id = window.__opencityTest.spawnCar([233, 0.3, 40], { modelId: 'mote_hatch' });
         window.__opencityTest.placeCar(id, [233, 0.3, 40], Math.PI / 2);
         return id;
       });

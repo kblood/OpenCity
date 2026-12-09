@@ -1,0 +1,409 @@
+{
+ "note": "Per-car core and dynamics records of the retired Aster Sedan, captured from the vehicle systems before the model was removed. Test fixture for the save migration.",
+ "core": {
+  "id": "aster-1",
+  "definitionId": "aster_sedan",
+  "indicators": "off",
+  "indicatorPhase": 0,
+  "adapterKey": null,
+  "running": false,
+  "lights": false,
+  "electrics": false,
+  "speed": 0,
+  "rpm": 0,
+  "position": [
+   0,
+   0,
+   0
+  ],
+  "heading": 0,
+  "distanceM": 0,
+  "wheelAngle": 0,
+  "controls": {
+   "gear": 1,
+   "handbrake": true
+  },
+  "parts": {
+   "door_fl": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "door_fr": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "door_rl": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "door_rr": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "hood": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "trunk": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   },
+   "fuel_flap": {
+    "fraction": 0,
+    "target": 0,
+    "locked": false
+   }
+  },
+  "fuel": {
+   "amountL": 28,
+   "capacityL": 52,
+   "kind": "petrol"
+  },
+  "power": {
+   "energyWh": 540,
+   "capacityWh": 720,
+   "voltage": 12.6,
+   "enabled": true
+  },
+  "modes": {
+   "fuel": "adapter",
+   "power": "adapter"
+  },
+  "consumedL": 0,
+  "spilledL": 0,
+  "drawnWh": 0,
+  "chargedWh": 0,
+  "lastStop": null,
+  "settings": {
+   "fuelKind": "petrol",
+   "massKg": 1530,
+   "wheelbase": 2.82,
+   "idleLps": 0.00022,
+   "driveLps": 0.0022,
+   "starterWh": 0.35,
+   "alternatorW": 700
+  },
+  "owned": true,
+  "cargo": [],
+  "resources": {
+   "fuel": {
+    "schema": "gamesystems.vehicle-fuel.v1",
+    "capacityL": 52,
+    "amountL": 28,
+    "kind": "petrol"
+   },
+   "power": {
+    "schema": "gamesystems.vehicle-battery.v1",
+    "capacityWh": 720,
+    "energyWh": 540,
+    "voltage": 12.6,
+    "enabled": true
+   }
+  }
+ },
+ "dynamics": {
+  "id": "aster-1",
+  "definitionId": "aster_sedan",
+  "motion": {
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "quaternion": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "linear": [
+    0,
+    0,
+    0
+   ],
+   "angular": [
+    0,
+    0,
+    0
+   ]
+  },
+  "tuning": {
+   "massKg": 1530,
+   "wheelbaseM": 2.82,
+   "trackM": 1.834,
+   "radiusM": 0.34,
+   "centerM": [
+    0,
+    0.66,
+    0
+   ],
+   "chassisSizeM": [
+    1.98,
+    1.03,
+    4.56
+   ],
+   "chassisOffsetM": [
+    0,
+    0.86,
+    0
+   ],
+   "chassisClearance": 0.55,
+   "chassisBelly": 0.24,
+   "chassisBellyLength": 0.5,
+   "restM": 0.26,
+   "compressionM": 0.17,
+   "droopM": 0.16,
+   "springNPerM": 34000,
+   "damperNsPerM": 4500,
+   "antiRollNPerM": 7800,
+   "grip": 1.02,
+   "longitudinalStiffnessN": 54000,
+   "corneringStiffnessN": 33000,
+   "wheelInertia": 1.25,
+   "brakeN": 5400,
+   "handbrakeN": 6200,
+   "rollingN": 26,
+   "handbrakeGrip": 0.56,
+   "staticGripScale": 1.1,
+   "maxSteerRad": 0.48,
+   "drag": 0.45,
+   "downforce": 0,
+   "rearDrive": 0,
+   "finalDrive": 3.62,
+   "reverseRatio": 2.85,
+   "efficiency": 0.87,
+   "reverseLimitMps": 12,
+   "ratios": [
+    3.48,
+    2.08,
+    1.43,
+    1.08,
+    0.82
+   ],
+   "torqueCurve": [
+    [
+     800,
+     142
+    ],
+    [
+     1700,
+     207
+    ],
+    [
+     3200,
+     258
+    ],
+    [
+     4600,
+     246
+    ],
+    [
+     5800,
+     198
+    ],
+    [
+     6600,
+     0
+    ]
+   ],
+   "idleRpm": 800,
+   "launchRpm": 1700,
+   "shiftUpRpm": 5650,
+   "shiftDownRpm": 2450,
+   "tireDamage": {
+    "punctureAmount": 0.25,
+    "rimAmount": 0.9,
+    "deflateSeconds": 4,
+    "flatDriveSeconds": 12,
+    "wearSpeedMps": 2,
+    "impactSpeedMps": 0,
+    "impactRadiusScale": 1.75,
+    "minimalPullPerM": 0.009,
+    "flat": {
+     "radiusScale": 0.78,
+     "grip": 0.26,
+     "longitudinalStiffness": 0.38,
+     "corneringStiffness": 0.32,
+     "extraRollingN": 570,
+     "minimalSpeedLimitMps": 18
+    },
+    "rim": {
+     "radiusScale": 0.61,
+     "grip": 0.08,
+     "longitudinalStiffness": 0.13,
+     "corneringStiffness": 0.12,
+     "extraRollingN": 1040,
+     "minimalSpeedLimitMps": 9
+    }
+   },
+   "crushThresholdMps": 4,
+   "crushKneeMps": 1,
+   "crushCoefficient": 0.0024,
+   "crushStrength": 1
+  },
+  "seats": [
+   {
+    "id": "driver",
+    "door": "door_fl",
+    "position": [
+     -0.43,
+     0.66,
+     0.15
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "entry": [
+     -1.42,
+     0,
+     0.374
+    ],
+    "exit": [
+     -1.77,
+     0,
+     0.374
+    ]
+   },
+   {
+    "id": "front-passenger",
+    "door": "door_fr",
+    "position": [
+     0.43,
+     0.66,
+     0.15
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "entry": [
+     1.42,
+     0,
+     0.374
+    ],
+    "exit": [
+     1.77,
+     0,
+     0.374
+    ]
+   },
+   {
+    "id": "rear-left",
+    "door": "door_rl",
+    "position": [
+     -0.43,
+     0.66,
+     -0.76
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "entry": [
+     -1.42,
+     0,
+     -0.744
+    ],
+    "exit": [
+     -1.77,
+     0,
+     -0.744
+    ]
+   },
+   {
+    "id": "rear-right",
+    "door": "door_rr",
+    "position": [
+     0.43,
+     0.66,
+     -0.76
+    ],
+    "quaternion": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "entry": [
+     1.42,
+     0,
+     -0.744
+    ],
+    "exit": [
+     1.77,
+     0,
+     -0.744
+    ]
+   }
+  ],
+  "pinned": null,
+  "lod": 3,
+  "gear": 0,
+  "rpm": 0,
+  "steerRad": 0,
+  "treadSpeed": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "damage": {
+   "health": 1,
+   "engine": 0,
+   "zones": {
+    "front": 0,
+    "rear": 0,
+    "left": 0,
+    "right": 0
+   }
+  },
+  "tires": [
+   {
+    "state": "intact",
+    "damage": 0,
+    "deflateSeconds": 0,
+    "flatDriveSeconds": 0
+   },
+   {
+    "state": "intact",
+    "damage": 0,
+    "deflateSeconds": 0,
+    "flatDriveSeconds": 0
+   },
+   {
+    "state": "intact",
+    "damage": 0,
+    "deflateSeconds": 0,
+    "flatDriveSeconds": 0
+   },
+   {
+    "state": "intact",
+    "damage": 0,
+    "deflateSeconds": 0,
+    "flatDriveSeconds": 0
+   }
+  ],
+  "occupants": [],
+  "minimalYawRate": 0,
+  "minimalRideM": 0,
+  "coreMotion": {
+   "heading": 0,
+   "speed": 0,
+   "distanceM": 0,
+   "wheelAngle": 0
+  }
+ }
+}

@@ -125,7 +125,7 @@ async function runWorld(world) {
   };
 
   if (parts.has('drive')) await check('drive', async () => {
-    const id = await page.evaluate(() => window.__opencityTest.carAt('drive-midrise', { modelId: 'aster_sedan' }));
+    const id = await page.evaluate(() => window.__opencityTest.carAt('drive-midrise', { modelId: 'mote_hatch' }));
     await frames(20);
     await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
     await lock();

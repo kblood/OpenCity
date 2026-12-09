@@ -194,9 +194,9 @@ async function smoke() {
 
   // Split bumpers, per-pane glass and per-lamp breakage on every model: the left flank takes one
   // head and one tail lamp, a frontal hit takes the front bumper and windshield, a rear hit the rest.
-  const rearGlass = { aster_sedan: 'Glass_Rear', vireo_coupe: 'Glass_Rear', mote_hatch: 'Glass_Hatch', halden_suv: 'Glass_Tailgate' };
+  const rearGlass = { vireo_coupe: 'Glass_Rear', mote_hatch: 'Glass_Hatch', halden_suv: 'Glass_Tailgate' };
   report.split = {};
-  for (const modelId of ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv']) {
+  for (const modelId of ['vireo_coupe', 'mote_hatch', 'halden_suv']) {
     const record = report.split[modelId] = {};
     // Damage subtracts health (a wreck ignores further hits), so each hit gets a fresh car.
     const fresh = async rear => {

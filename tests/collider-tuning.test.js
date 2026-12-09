@@ -26,7 +26,7 @@ for (const backend of ['jolt', 'cannon']) {
             linear: [0, 0, speed], angular: [0, 0, 0] } });
         core.start?.(id);
       };
-      add('mine', 'aster_sedan', 0, 0, kmh / 3.6, 'medium');
+      add('mine', 'mote_hatch', 0, 0, kmh / 3.6, 'medium');
       add('target', targetModel, 40, Math.PI / 2, 0, tier);
       core.setControls('mine', { throttle: 0.4, gear: 1, handbrake: false });
       core.setControls('target', { throttle: 0, gear: 1, handbrake: true });
@@ -49,7 +49,7 @@ for (const backend of ['jolt', 'cannon']) {
 }
 
 test('the clearance override only lowers a model that ships a higher one and keeps explicit tuning', () => {
-  const aster = vehicleModel('aster_sedan').definition, tolvan = vehicleModel('tolvan_box').definition;
+  const aster = vehicleModel('mote_hatch').definition, tolvan = vehicleModel('tolvan_box').definition;
   assert.ok(bodyTuning(aster).chassisClearance < aster.dynamics.chassisClearance);
   assert.equal(bodyTuning(tolvan)?.chassisClearance, undefined);
   assert.equal(bodyTuning(aster, { chassisClearance: 0.4 }).chassisClearance, 0.4);
