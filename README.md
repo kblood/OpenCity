@@ -1,6 +1,6 @@
 # OpenCity
 
-OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, traffic, police and four drivable car models (Aster sedan, Vireo coupe, Mote hatch, Halden SUV), four quality tiers, and a local driving quick-save slot.
+OpenCity is an original open-world action game in development. The seeded city supports on-foot combat, ambient pedestrians, traffic, police and four drivable car models (Vireo coupe, Mote hatch, Halden SUV, Tolvan box truck), four quality tiers, and a local driving quick-save slot.
 
 ## Run and test
 

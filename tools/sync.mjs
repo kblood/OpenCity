@@ -48,11 +48,10 @@ const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'a
 const REQUIRED_FILES = {
   'vehicle-damage': ['crumple.js'], 'anim-graph': ['limits.js'], humanoid: ['joint_limits.js'], vehicle: ['anchors.js'],
 };
-const VEHICLE_IDS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const VEHICLE_IDS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
 const ANCHOR_FILES = VEHICLE_IDS.map(id => `${id}.anchors.json`);
 const VEHICLE_FILES = VEHICLE_IDS.flatMap(id => [
-  `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`,
-  ...(id === 'aster_sedan' ? ['aster_sedan_low.glb'] : [`${id}_lod1.glb`, `${id}_lod2.glb`]),
+  `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`, `${id}_lod1.glb`, `${id}_lod2.glb`,
 ]);
 // CharacterCreator is GPL-3.0-or-later after 0d78054 (2026-10-03). Only these MIT commits may be vendored (LICENSE-NOTES.md).
 const MIT_CHARACTER_CREATOR = new Set(['dc664c07cb10b3e8da3b79d510dfd0e80f7a13e7']);
@@ -278,7 +277,7 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
   const vehicleAssets = join(root, 'public', 'vehicle-assets');
   await assertOwned(vehicleSpecs, roots);
   await assertOwned(vehicleAssets, roots);
-  // The GameSystems export fuses bumpers into the body and groups Aster glass/lamps by material.
+  // The GameSystems export fuses bumpers into the body.
   // Split them here (deterministically) so the damage rigs can address bumpers, panes and lamps.
   const glbFiles = VEHICLE_FILES.filter(file => file.endsWith('.glb'));
   const glbContents = new Map();

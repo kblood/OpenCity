@@ -5,7 +5,7 @@
 //   nudge  - bump a parked car's tail at ~7 km/h
 //   crash  - hit it hard (70 km/h)
 // OPENCITY_SMOKE_GPU=1 node scripts/scratch-smoke.mjs [--cases=wall,side,nudge,crash] [--speeds=30,50] [--quality=medium]
-//   [--model=aster_sedan] [--carVisual=raw] [--tag=name] [--respray]
+//   [--model=mote_hatch] [--carVisual=raw] [--tag=name] [--respray]
 // Needs a build in OPENCITY_CRASH_DIST (private dist, no lock) or dist/ (holds .build-lock). Logs stroke counts, the strokes' car-frame
 // points and the renderer program count before and after the first scratch.
 import assert from 'node:assert/strict';
@@ -23,7 +23,7 @@ const flag = name => process.argv.includes(`--${name}`);
 const cases = arg('cases', 'wall,side,nudge,crash').split(',');
 const speeds = arg('speeds', '30,50').split(',').map(Number);
 const quality = arg('quality', 'medium');
-const model = arg('model', 'aster_sedan');
+const model = arg('model', 'mote_hatch');
 const visualMode = arg('carVisual');
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const tag = arg('tag', [quality, model, visualMode ?? 'catalog'].join('-'));
@@ -362,7 +362,7 @@ async function parkedCase(name, speedKmh, { targetYaw, aimOffset = null, startX 
 async function abCase() {
   const run = { case: 'ab' };
   report.runs.push(run);
-  const models = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+  const models = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
   for (const group of [models.slice(0, 4), models.slice(4)]) {
     const { cars } = await T('run', 'vehicle-crash', { cars: group.map((modelId, i) => ({ modelId, at: [i * 4.2 - 6.3, 0], yaw: 0 })), watch: [0, -14] });
     await T('setEnvironment', { hour: 12, weather: 'clear' });

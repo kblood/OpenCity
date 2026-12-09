@@ -186,7 +186,7 @@ async function openPlaza(entries, watch, z = 0) {
 }
 
 function flankSetup(gap) {
-  return openPlaza([{ modelId: 'aster_sedan', at: [0, 0], yaw: Math.PI / 2 },
+  return openPlaza([{ modelId: 'mote_hatch', at: [0, 0], yaw: Math.PI / 2 },
     { modelId: 'vireo_coupe', at: [0, gap], yaw: Math.PI }], [-4, -3.5], -4);
 }
 
@@ -265,7 +265,7 @@ async function bumpCase() {
 async function headOnCase() {
   const record = caseRecord('head-on');
   const { cars: [a, b], origin } = await openPlaza([
-    { modelId: 'aster_sedan', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI },
+    { modelId: 'mote_hatch', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI },
   ], [-5, .5]);
   Object.assign(record, { a, b, targetKmhEach: 50 });
   await clearLog();
@@ -282,7 +282,7 @@ async function headOnCase() {
   const contacts = { a: localOf(hits.a.pose, hits.a.point), b: localOf(hits.b.pose, hits.b.point) };
   record.contact = { a: contacts.a, b: contacts.b, aZone: hits.a.zone, bZone: hits.b.zone, aDamage: hits.a.damage, bDamage: hits.b.damage };
   const after = {};
-  for (const [key, id, label] of [['a', a, 'aster'], ['b', b, 'halden']]) {
+  for (const [key, id, label] of [['a', a, 'mote'], ['b', b, 'halden']]) {
     const now = await inspect(id);
     await photograph(`head-on-${key === 'a' ? 2 : 3}-after-${label}`, record, id, now, contacts[key], [-0.88, key === 'a' ? 0.48 : -0.48],
       { distance: 2.45, lateral: 0.45, lift: 0.9 }, [key === 'a' ? b : a]);

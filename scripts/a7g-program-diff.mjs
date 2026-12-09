@@ -1,6 +1,6 @@
 // A7g: which program parameters does a first impact need that the activation warm-up did not compile?
 //   OPENCITY_SMOKE_GPU=1 node scripts/a7g-program-diff.mjs --build=test-results/a7g/dist-cand2 [--tier=HIGH] [--hour=22]
-// Waits for activation, damages a staged Aster through the money fixture, renders, and prints each new program
+// Waits for activation, damages a staged Mote through the money fixture, renders, and prints each new program
 // next to the warmed program of the same name, with the differing cacheKey fields.
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -38,8 +38,8 @@ try {
   const before = await keys();
   const car = await page.evaluate(() => {
     const t = window.__opencityTest;
-    t.run('vehicle', { modelId: 'aster_sedan' });
-    return t.spawnCar([-2.8, .025, -107], { yaw: 0, paint: '#2d4664', modelId: 'aster_sedan' });
+    t.run('vehicle', { modelId: 'mote_hatch' });
+    return t.spawnCar([-2.8, .025, -107], { yaw: 0, paint: '#2d4664', modelId: 'mote_hatch' });
   });
   await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), car);
   await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 12000 });

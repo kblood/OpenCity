@@ -60,7 +60,7 @@ async function boot(quality, query = '') {
 }
 
 async function enterCar(at = [0, -26]) {
-  const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] });
+  const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at }] });
   await T('approachSeat', car, 'driver');
   await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');

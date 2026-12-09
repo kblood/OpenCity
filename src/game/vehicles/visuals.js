@@ -65,11 +65,12 @@ const WARM_DAMAGE = visualParams.get('test') !== '1' || visualParams.get('damage
 const SCRATCHES = visualParams.get('scratches') !== 'off';
 const materialsOf = node => Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
 const legacyLamp = material => material.name.startsWith('Lamp_LED');
-const simplifyFarWheels = (modelId, lod) => modelId === 'aster_sedan' && lod === 2;
+// Every current model's far LODs keep their own wheels (only the retired sedan's low-poly file needed them simplified).
+const simplifyFarWheels = () => false;
 
 // Glass that faces the sky (a raked windshield or rear window, a glass roof) mirrors it: real glass at that angle reads as a pale,
 // nearly opaque sheet from chase height, not as a hole onto the seats. Model-agnostic: it follows each pixel's surface normal, so a
-// car with a short roof and a long, flat backlight (the Aster) no longer reads open-topped, while side windows keep the occupants
+// car with a short roof and a long, flat backlight no longer reads open-topped, while side windows keep the occupants
 // visible. One shader variant shared by every pane.
 const SKY_GLASS = { opacity: 0.84, from: 0.3, to: 0.8, sky: '0.50, 0.60, 0.68', mix: 0.42 };
 function skyGlass(material) {
@@ -228,7 +229,7 @@ export function cacheVehicleModels(baseURL, onLOD, { emit, compile, ...options }
               material.roughness = 0.15;
               material.specularColor.set('#d0e3f0');
             }
-            // Mid-distance LODs (the Aster's `_low`, a `_lod1`) still show the cabin, so their raked panes mirror the sky too.
+            // Mid-distance LODs (a `_lod1`) still show the cabin, so their raked panes mirror the sky too.
             if (/^Glass(?:_|$)/.test(material.name)) skyGlass(material);
           }
         });

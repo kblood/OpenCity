@@ -3,7 +3,7 @@ import test from 'node:test';
 import { ALARM_SECONDS, MOVED_LIMIT, PARKING_TIERS, createParking } from '../../src/game/parking/index.js';
 import { curbRun } from '../../src/vendor/extensions/parking/index.js';
 
-const pick = random => ({ modelId: random() < 0.5 ? 'aster_sedan' : 'mote_hatch', paint: '#396c6b' });
+const pick = random => ({ modelId: random() < 0.5 ? 'vireo_coupe' : 'mote_hatch', paint: '#396c6b' });
 
 // A fake vehicle layer: cars are records, nothing else.
 function fakeHost() {

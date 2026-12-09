@@ -1,6 +1,4 @@
 import { loadVehicleDefinition } from '../../vendor/extensions/vehicle/index.js';
-import aster from '../../vendor/vehicles/aster_sedan.vehicle.json' with { type: 'json' };
-import asterSeats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
 import vireo from '../../vendor/vehicles/vireo_coupe.vehicle.json' with { type: 'json' };
 import vireoSeats from '../../vendor/vehicles/vireo_coupe.seats.json' with { type: 'json' };
 import mote from '../../vendor/vehicles/mote_hatch.vehicle.json' with { type: 'json' };
@@ -12,7 +10,7 @@ import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { typ
 import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
 import { SERVICES } from '../emergency/config.js';
 
-export const DEFAULT_MODEL = 'aster_sedan';
+export const DEFAULT_MODEL = 'mote_hatch';
 const POLICE_MODEL = 'halden_suv';
 const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
 export const trafficPaint = actor => SERVICES[actor.role]?.paint ??
@@ -23,7 +21,6 @@ export const parkingPaints = random => PAINT.map(paint => ({ paint, order: rando
   .sort((a, b) => a.order - b.order).map(({ paint }) => paint);
 
 const models = [
-  [aster, asterSeats, 'Aster Sedan'],
   [vireo, vireoSeats, 'Vireo Coupé'],
   [mote, moteSeats, 'Mote Hatch'],
   [halden, haldenSeats, 'Halden SUV'],
@@ -70,15 +67,15 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
   }];
 }));
 
-const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17], ['tolvan_box', 6]];
+const TRAFFIC = [['mote_hatch', 48], ['vireo_coupe', 28], ['halden_suv', 17], ['tolvan_box', 7]];
 const DISTRICT_TRAFFIC = {
-  suburbs: [['mote_hatch', 40], ['aster_sedan', 31], ['halden_suv', 25], ['tolvan_box', 4]],
-  docks: [['tolvan_box', 56], ['halden_suv', 22], ['aster_sedan', 13], ['mote_hatch', 9]],
-  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['aster_sedan', 20], ['mote_hatch', 15]],
-  park: [['mote_hatch', 43], ['vireo_coupe', 23], ['aster_sedan', 22], ['halden_suv', 12]],
-  highway: [['aster_sedan', 26], ['vireo_coupe', 20], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 10]],
+  suburbs: [['mote_hatch', 52], ['vireo_coupe', 20], ['halden_suv', 24], ['tolvan_box', 4]],
+  docks: [['tolvan_box', 56], ['halden_suv', 22], ['mote_hatch', 14], ['vireo_coupe', 8]],
+  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['mote_hatch', 22], ['vireo_coupe', 13]],
+  park: [['mote_hatch', 55], ['vireo_coupe', 33], ['halden_suv', 12]],
+  highway: [['vireo_coupe', 30], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 26]],
 };
-export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21], ['tolvan_box', 7]];
+export const PARKING_WEIGHTS = [['mote_hatch', 48], ['vireo_coupe', 24], ['halden_suv', 21], ['tolvan_box', 7]];
 
 export function chooseModel(table, roll) {
   let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);
@@ -89,8 +86,13 @@ export function chooseModel(table, roll) {
   return table.at(-1)[0];
 }
 
+// Models that left the game. Saves, garage records and replays that name one resolve to its replacement.
+const RETIRED_MODELS = Object.freeze({ aster_sedan: DEFAULT_MODEL });
+export const isRetiredModel = id => Object.hasOwn(RETIRED_MODELS, id);
+export const canonicalModelId = id => (isRetiredModel(id) ? RETIRED_MODELS[id] : id);
+
 export function vehicleModel(id = DEFAULT_MODEL) {
-  const model = catalog.get(id);
+  const model = catalog.get(canonicalModelId(id));
   if (!model) throw new RangeError(`Unknown vehicle model: ${id}`);
   return model;
 }

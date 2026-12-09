@@ -173,7 +173,7 @@ async function driveCase(tier, kind, index = 0) {
   const run = { kind, tier, available };
   shots.cases.push(run);
   if (!available) { console.log(`${tier} ${kind}: not drawn on this tier (kinds from level ${LEVEL[kind]})`); return run; }
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   let prop, staged, result;
   for (let attempt = 0; attempt < 6; attempt++) {

@@ -47,7 +47,7 @@ const PAGE = () => {
   const T = window.__opencityTest, O = window.__opencity;
   const yawOf = ([qx, qy, qz, qw]) => Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2));
   // Half extents (width, length) by model, from the vehicle definitions' chassis sizes (m).
-  const HALF = { aster_sedan: [0.9, 2.3], vireo_coupe: [0.9, 2.2], mote_hatch: [0.85, 1.95], halden_suv: [0.95, 2.4], tolvan_box: [1.05, 3.9] };
+  const HALF = { vireo_coupe: [0.9, 2.2], mote_hatch: [0.85, 1.95], halden_suv: [0.95, 2.4], tolvan_box: [1.05, 3.9] };
   const corners = (x, z, yaw, [hw, hl]) => {
     const s = Math.sin(yaw), c = Math.cos(yaw);
     return [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([a, b]) => [x + a * c + b * s, z - a * s + b * c]);
@@ -96,8 +96,8 @@ const PAGE = () => {
         if (s.stop) return;
         const p = T.car(playerId), q = pose(targetId);
         if (p && q) {
-          const d = depth(corners(p.position[0], p.position[2], yawOf(p.quaternion), HALF[p.modelId] ?? HALF.aster_sedan),
-            corners(q.x, q.z, q.yaw, HALF[q.model] ?? HALF.aster_sedan));
+          const d = depth(corners(p.position[0], p.position[2], yawOf(p.quaternion), HALF[p.modelId] ?? HALF.mote_hatch),
+            corners(q.x, q.z, q.yaw, HALF[q.model] ?? HALF.mote_hatch));
           const center = Math.hypot(p.position[0] - q.x, p.position[2] - q.z);
           s.samples++; s.max = Math.max(s.max, d); s.minCenter = Math.min(s.minCenter, center);
           s.targetPhysics.add(String(q.physics));
@@ -161,7 +161,7 @@ async function seat() {
   const info = await page.evaluate(() => {
     const T = window.__opencityTest;
     const [x, , z] = T.plaza();
-    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'aster_sedan' });
+    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'mote_hatch' });
     T.approachSeat(id, 'driver');
     return { id };
   });

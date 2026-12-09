@@ -72,7 +72,7 @@ function fakeRagdoll(log) {
 
 test('B11 running entry: sprint alongside a car rolling at 10 km/h and board it, every tier, no pops', () => {
   for (const tier of TIERS) {
-    for (const [modelId, seatId] of [['aster_sedan', 'driver'], ['halden_suv', 'driver'], ['mote_hatch', 'front-passenger']]) {
+    for (const [modelId, seatId] of [['mote_hatch', 'driver'], ['halden_suv', 'driver'], ['mote_hatch', 'front-passenger']]) {
       const car = rollingCar(modelId, 0.6, 10 / 3.6);
       const seat = anchorSeat(modelId, seatId);
       // the player stands 4 m behind the door and a little out to the side
@@ -112,12 +112,12 @@ test('B11 running entry: sprint alongside a car rolling at 10 km/h and board it,
 });
 
 test('B11 running entry: the run-up legs stride at the car\'s ground speed', () => {
-  const car = rollingCar('aster_sedan', 0, 10 / 3.6);
-  const seat = anchorSeat('aster_sedan', 'driver');
+  const car = rollingCar('mote_hatch', 0, 10 / 3.6);
+  const seat = anchorSeat('mote_hatch', 'driver');
   const start = toWorld(car, [seat.side * 1.6, 0, -2.5]);
   const player = fakePlayer(start);
   const entry = createCarEntry({ player, tier: 'HIGH', carState: () => car, setDoor() {}, doorFraction: () => 0 });
-  entry.enterMoving({ id: 'car', modelId: 'aster_sedan', entrySeat: 'driver', start: { position: start, yaw: 0, velocity: [0, 0, 2] } });
+  entry.enterMoving({ id: 'car', modelId: 'mote_hatch', entrySeat: 'driver', start: { position: start, yaw: 0, velocity: [0, 0, 2] } });
   const speeds = [];
   for (let i = 0; i < 60 * 6 && !entry.seated; i++) {
     car.step(1 / 60); player.frame();
@@ -148,12 +148,12 @@ test('B11 running entry: a car that gets too fast, or cannot be reached in time,
 });
 
 test('B11 blocked run-up stops at the wall and hands back', () => {
-  const car = rollingCar('aster_sedan', 0, 2.5);
+  const car = rollingCar('mote_hatch', 0, 2.5);
   const start = toWorld(car, [-2, 0, -4]);
   const player = fakePlayer(start);
   let aborted = null;
   const entry = createCarEntry({ player, carState: () => car, setDoor() {}, doorFraction: () => 0 });
-  entry.enterMoving({ id: 'car', modelId: 'aster_sedan', entrySeat: 'driver', start: { position: start, yaw: 0 },
+  entry.enterMoving({ id: 'car', modelId: 'mote_hatch', entrySeat: 'driver', start: { position: start, yaw: 0 },
     blocked: (a, b) => b[2] > start[2] + 1.5, onAbort: (at, yaw, v, why) => { aborted = { at, why }; } });
   for (let i = 0; i < 60 * 4 && !aborted; i++) { car.step(1 / 60); player.frame(); }
   assert.equal(aborted?.why, 'blocked');
@@ -162,13 +162,13 @@ test('B11 blocked run-up stops at the wall and hands back', () => {
 
 test('B11 a pole on the run-up line is run round, and the runner still boards', () => {
   const run = blocked => {
-    const car = rollingCar('aster_sedan', 0, 10 / 3.6);
-    const start = toWorld(car, [anchorSeat('aster_sedan', 'driver').side * 1.8, 0, -4]);
+    const car = rollingCar('mote_hatch', 0, 10 / 3.6);
+    const start = toWorld(car, [anchorSeat('mote_hatch', 'driver').side * 1.8, 0, -4]);
     const player = fakePlayer(start);
     const path = [];
     let aborted = null, maxStep = 0;
     const entry = createCarEntry({ player, carState: () => car, setDoor() {}, doorFraction: () => 0 });
-    entry.enterMoving({ id: 'car', modelId: 'aster_sedan', entrySeat: 'driver', start: { position: start, yaw: 0 }, blocked,
+    entry.enterMoving({ id: 'car', modelId: 'mote_hatch', entrySeat: 'driver', start: { position: start, yaw: 0 }, blocked,
       onAbort: (at, yaw, v, why) => { aborted = why; } });
     for (let i = 0; i < 60 * 6 && !entry.seated && !aborted; i++) {
       car.step(1 / 60); player.frame();
@@ -199,7 +199,7 @@ test('B11 a pole on the run-up line is run round, and the runner still boards', 
 
 test('B11 step out at walking pace: the car rolls on, the player lands beside its path running at its speed, every tier', () => {
   for (const tier of TIERS) {
-    for (const [modelId, seatId] of [['aster_sedan', 'driver'], ['tolvan_box', 'driver'], ['halden_suv', 'front-passenger']]) {
+    for (const [modelId, seatId] of [['mote_hatch', 'driver'], ['tolvan_box', 'driver'], ['halden_suv', 'front-passenger']]) {
       const car = rollingCar(modelId, -0.4, 5 / 3.6);
       const player = fakePlayer([0, 0, 0]);
       const markers = [];
@@ -234,17 +234,17 @@ test('B11 step out at walking pace: the car rolls on, the player lands beside it
 
 test('B11 dive at 60 km/h: swing out, ragdoll tumble carrying the car velocity, the camera frame follows the body, get-up', () => {
   const log = { knock: [], frames: 0, disposed: 0 };
-  const car = rollingCar('aster_sedan', 0.3, 60 / 3.6);
+  const car = rollingCar('mote_hatch', 0.3, 60 / 3.6);
   const player = fakePlayer([0, 0, 0]);
   // the host's clearance test: the body is clear of the car on its third downed frame
   const clearAsks = [];
   const entry = createCarEntry({ player, tier: 'HIGH', carState: () => car, setDoor() {}, doorFraction: () => 0, ragdoll: fakeRagdoll(log),
     ragdollClear: (reactor, id) => clearAsks.push(id) >= 3 });
-  assert.ok(entry.seat({ id: 'car', modelId: 'aster_sedan', seatId: 'driver' }));
+  assert.ok(entry.seat({ id: 'car', modelId: 'mote_hatch', seatId: 'driver' }));
   player.frame();
   let done = null, sawTumble = false, door = null;
   const startZ = car.position[2];
-  assert.ok(entry.bail({ id: 'car', modelId: 'aster_sedan', seatId: 'driver', velocity: car.linear, onDone: (at, yaw) => { done = { at, yaw }; } }));
+  assert.ok(entry.bail({ id: 'car', modelId: 'mote_hatch', seatId: 'driver', velocity: car.linear, onDone: (at, yaw) => { done = { at, yaw }; } }));
   const groupTrack = [];
   for (let i = 0; i < 60 * 12 && !done; i++) {
     car.step(1 / 60); player.frame();

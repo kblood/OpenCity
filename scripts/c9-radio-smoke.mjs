@@ -70,7 +70,7 @@ async function readyToExit() {
   await sleep(800);
 }
 
-async function enterCar(model = 'aster_sedan', at = [0, -26]) {
+async function enterCar(model = 'mote_hatch', at = [0, -26]) {
   const { cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: model, at }] });
   await T('approachSeat', car, 'driver');
   await wait(() => window.__opencity.player.getPose().grounded);

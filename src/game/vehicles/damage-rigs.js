@@ -30,14 +30,6 @@ const modernLamps = ['L', 'R'].flatMap(label => [
 const fixedPanes = [['Glass_Windshield', 'front'], ['Glass_Quarter_L', 'left'], ['Glass_Quarter_R', 'right']];
 const frontDoors = wheels.slice(0, 2);
 export const vehicleDamageRigs = {
-  aster_sedan: rig({
-    doors: wheels, rear: 'Trunk',
-    // The legacy single-node names stay listed: a GLB that still has them keeps working, a split one skips them.
-    panes: [['Glass_Windshield', 'front'], ['Glass_Rear', 'rear'], ['Aster_Sedan__Glass_Laminated_Smoke', ['front', 'rear']],
-      ...wheels.map(label => [`Door_${label}__Glass_Laminated_Smoke`, side(label)])],
-    lamps: [...modernLamps.filter(([node]) => !node.startsWith('Lamp_Brake')),
-      ['Aster_Sedan__Lamp_LED_White', 'front'], ['Aster_Sedan__Lamp_LED_Red', 'rear']],
-  }),
   vireo_coupe: rig({
     doors: frontDoors, rear: 'Trunk',
     panes: [...fixedPanes, ['Glass_Rear', 'rear'], ...frontDoors.map(label => [`Glass_Door_${label}`, side(label)])],

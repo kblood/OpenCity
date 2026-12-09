@@ -218,5 +218,5 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   assert.equal(combat.carHit.reaction, 'downed');
   await waitFor(() => window.__opencity.combat.getState().pedestrians.ragdolls > 0);
   await capture('car-knockdown');
-  report.checks.push('A rolling Aster hit an ambient pedestrian and activated its physical ragdoll');
+  report.checks.push('A rolling Mote hit an ambient pedestrian and activated its physical ragdoll');
 }

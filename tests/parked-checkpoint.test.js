@@ -15,9 +15,9 @@ function fixture(ids) {
   const dynamics = createVehicleDynamicsSystem({ vehicle: core, quality: 'minimal' });
   const cars = [];
   const add = (id, slot) => {
-    core.add(id, { definition: vehicleModel('aster_sedan').definition });
+    core.add(id, { definition: vehicleModel('mote_hatch').definition });
     dynamics.add(id);
-    cars.push({ id, slot, lane: slot === undefined ? undefined : `lane-${slot}`, paint: '#396c6b', modelId: 'aster_sedan',
+    cars.push({ id, slot, lane: slot === undefined ? undefined : `lane-${slot}`, paint: '#396c6b', modelId: 'mote_hatch',
       state: { ...dynamics.state(id), engineStage: 'clean' } });
   };
   ids.forEach(([id, slot]) => add(id, slot));

@@ -111,7 +111,7 @@ async function boot(quality, glass) {
 async function seat() {
   const id = await page.evaluate(() => {
     const T = window.__opencityTest, [x, , z] = T.plaza();
-    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'aster_sedan' });
+    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'mote_hatch' });
     T.approachSeat(id, 'driver');
     return id;
   });
