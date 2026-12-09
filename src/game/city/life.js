@@ -238,7 +238,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const heading = wanted.heading;
         const goal = wanted.state === 'pursuit' && heading !== undefined
           ? { x: target.x + Math.sin(heading) * 14, y: target.y, z: target.z + Math.cos(heading) * 14 } : target;
-        const lane = traffic.nearestLane(goal);
+        const lane = traffic.approachLane(car.id, goal);
         if (lane) traffic.retarget(car.id, lane.id);
         unit.retargetAt = now + 1.2;
       }

@@ -496,7 +496,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     retargetUnit(id, target) {
       const car = traffic.get(id);
       if (!car || car.stationary || car.intercept) return;
-      const lane = traffic.nearestLane(target);
+      const lane = traffic.approachLane(id, target);
       if (lane) traffic.retarget(id, lane.id);
     },
     deployOfficer(unitId, goal, speed) {
