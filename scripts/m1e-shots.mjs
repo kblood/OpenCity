@@ -54,6 +54,7 @@ const frames = n => page.evaluate(n => new Promise(done => {
   (function poll() { window.__opencity.getFrameCount() >= target ? done() : requestAnimationFrame(poll); })();
 }), n);
 const car = id => page.evaluate(id => window.__opencityTest.car(id), id);
+const programs = () => page.evaluate(() => window.__opencity.water?.programs?.() ?? null).catch(() => null);
 const yawOf = ([x, y, z, w]) => Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + x * x));
 const wrap = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 const speedOf = state => Math.hypot(state.linear[0], state.linear[2]);
@@ -170,6 +171,7 @@ async function session(tier, side) {
   const target = await T('spawnCar', [start.position[0] + fx * ahead, start.position[1], start.position[2] + fz * ahead], { modelId: TARGET, yaw });
   await frames(30);
   run.settledBefore = await settled();
+  const warmPrograms = await programs();
   for (const hour of HOURS) {
     run.hour = hour;
     await page.evaluate(hour => window.__opencity.weather.setHour(hour), hour);
@@ -216,6 +218,13 @@ async function session(tier, side) {
     await stills(run, 'after', mine, target);
   }
   run.materials = await page.evaluate(() => window.__opencityTest.vehicleMaterials?.() ?? null);
+  // Programs linked after the warm-up (the night switch, the crash marks, broken glass): the kit's switches are uniforms, so
+  // the lane side should link no more than the off side.
+  const endPrograms = await programs();
+  if (warmPrograms && endPrograms) {
+    const seen = new Set(warmPrograms);
+    run.programs = { warm: warmPrograms.length, end: endPrograms.length, linkedInPlay: endPrograms.filter(name => !seen.has(name)) };
+  }
   run.dent = { mine: await T('dentField', mine).catch(() => null), target: await T('dentField', target).catch(() => null) };
   assert.ok(impact, `${tier}/${side}: the car never reached the parked ${TARGET} (peak ${run.peakKmh} km/h)`);
   run.passed = true;
