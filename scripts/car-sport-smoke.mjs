@@ -186,7 +186,11 @@ try {
       result.impactKmh = +(await kmh(crash)).toFixed(1);
       await delay(150);
       await page.keyboard.up('KeyW');
-      await delay(1500);
+      // brake to a stop: the car shoves the parked one on for a while, and F on the move only offers a held jump-out
+      await page.keyboard.down('KeyS');
+      await until('stopped after crash', crash, car => { const l = window.__opencityTest.car(car).linear; return Math.hypot(l[0], l[2]) < 0.5; }, 20_000);
+      await page.keyboard.up('KeyS');
+      await delay(800);
       const after = await read(crash);
       result.health = [before.health, after.health];
       result.zones = after.zones;
@@ -197,7 +201,12 @@ try {
       await shot(tier, 'crash-nose', result);
       await T('clearLookAt');
       await page.keyboard.press('KeyF');
-      await until('out after crash', crash, () => !window.__opencityTest.player().car && !window.__opencityTest.player().transfer, 20_000);
+      try {
+        await until('out after crash', crash, () => !window.__opencityTest.player().car && !window.__opencityTest.player().transfer, 20_000);
+      } catch (error) {
+        const said = await page.evaluate(() => document.getElementById('vehicle-message')?.textContent ?? '');
+        throw new Error(`${error.message} [the game said: ${JSON.stringify(said)}]`);
+      }
 
       // Night: a fresh car parked on the street, close-ups, then a chase shot driving with the lamps.
       await T('setEnvironment', { hour: 22, weather: 'clear' });
