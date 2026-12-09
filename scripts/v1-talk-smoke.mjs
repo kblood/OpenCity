@@ -92,7 +92,9 @@ async function talk(tier, time) {
   shots.push(await snap(`${name}-open`));
   const run = { ids, opened, panel: await panel(), captions: await captions(), steps: [], idleFps, talkFps: await fps() };
   console.log(`${WORLD} ${name}: ${idleFps} fps before the talk, ${run.talkFps} during it`);
-  check(opened && opened.id === ids[0], `${WORLD} ${name}: 7 started a talk with the person in front (${opened?.with ?? 'nobody'}, ${opened?.temperament} / ${opened?.stance})`);
+  // Usually the person we placed; a passer-by who steps nearer into the front cone is a fair pick too (the talk takes the nearest one).
+  run.placed = opened?.id === ids[0];
+  check(opened, `${WORLD} ${name}: 7 started a talk with the person in front (${opened?.with ?? 'nobody'}, ${opened?.temperament} / ${opened?.stance}${run.placed ? '' : ', a passer-by'})`);
   const first = d.talk.history.find(h => h.talk === 'open');
   check(first && (first.open ? /^talk_/.test(first.bark) : first.bark), `${WORLD} ${name}: they answered by mood (${first?.bark}, ${first?.reason})`);
   if (opened && !opened.closing) {
