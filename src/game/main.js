@@ -211,6 +211,11 @@ async function start() {
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
   let starting = true;
+  // R4-3: while the entry button waits for the activation warm-up the city is drawn a few times a second, not every frame: the
+  // warm-up shares the main thread with the game loop, and its timers and draws queue behind every frame. `?gateFrameMs=0` draws every frame.
+  let loadingGate = false;
+  let gateFrameAt = -Infinity;
+  const gateFrameMs = Number(params.get('gateFrameMs') ?? 0);
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
   let raf = 0;
@@ -499,6 +504,14 @@ async function start() {
   function frame(now, forceRender = false) {
     raf = 0;
     if (pausedAt !== undefined || document.hidden) return;
+    if (loadingGate && !forceRender) {
+      const wait = gateFrameMs - (performance.now() - gateFrameAt);
+      if (wait > 0) {
+        idleTimer = setTimeout(wake, wait);
+        return;
+      }
+      gateFrameAt = performance.now();
+    }
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
     recordingTime = now;
@@ -952,8 +965,16 @@ async function start() {
     const openEntry = () => {
       elements.capture.textContent = 'Click to look around';
       elements.capture.disabled = false;
+      if (loadingGate) {
+        loadingGate = false;
+        dirty = true;
+        wake();
+      }
     };
-    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    if (gateEntry) {
+      elements.capture.textContent = 'Preparing graphics…';
+      loadingGate = gateFrameMs > 0;
+    }
     else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
