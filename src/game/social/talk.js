@@ -73,7 +73,7 @@ const STYLE = `
 .social-talk kbd{display:inline-block;min-width:1.3em;margin-right:6px;padding:0 4px;border-radius:3px;background:#f1efe8;color:#111;
   text-align:center;font:650 .86em system-ui,sans-serif}
 .social-talk footer{margin-top:6px;font-size:.86em;color:#b9b6ad}
-.social-talk .why{font-size:.8em;color:#9a978f}
+.social-talk .why{margin-top:4px;font-size:.86em;color:#ffd98a}
 `;
 
 function createPanel(parent) {
@@ -156,7 +156,7 @@ export function createTalk(deps) {
       ? talk.choices.map((c, i) => ({ key: key(CHOICE_KEYS[i]), label: labels[c] })) : [];
     panel.show({ name: talk.rec.label, stance: talk.stance, temperament: talk.rec.person.temperament.label, you: talk.you, them: talk.them,
       choices, selected: talk.pad ? talk.selected : -1, detail: q.detail,
-      footer: choices.length ? `${key(TALK_KEY)} Leave` : '', why: null });
+      footer: choices.length ? `${key(TALK_KEY)} Leave` : '', why: talk.note });
   }
 
   function speak(category, { why, delay = 0, after = null } = {}) {
@@ -210,7 +210,9 @@ export function createTalk(deps) {
       note = 'They won\'t tell anyone they saw you.';
     }
     stats.effects[effect.kind] = (stats.effects[effect.kind] ?? 0) + 1;
-    if (note) hooks.message?.(note);
+    // The note goes on the talk panel (a HUD toast would sit on the captions); without a panel, to the host's messages.
+    if (note && talk?.rec === rec) { talk.note = note; render(); }
+    else if (note) hooks.message?.(note);
     talk && (talk.effects.push({ ...effect, note }));
     return note;
   }
@@ -256,7 +258,7 @@ export function createTalk(deps) {
     const you = playerLine('open', full, random);
     deps.sayPlayer(you, 'talk:open');
     talk = { rec, role, ctx: full, session: opened.session, stance: opened.stance, choices: opened.open ? talkChoices(opened.session) : [],
-      selected: 0, pad: false, you, them: '…', pending: [], effects: [], outcome: opened.outcome, closing: false, started: now };
+      selected: 0, pad: false, you, them: '…', note: null, pending: [], effects: [], outcome: opened.outcome, closing: false, started: now };
     rec.talking = opened.open;
     rec.busyUntil = now + (opened.open ? 1e6 : 4);
     remember({ t: now, talk: 'open', with: rec.label, role, open: opened.open, stance: opened.stance, outcome: opened.outcome,
@@ -295,6 +297,7 @@ export function createTalk(deps) {
     stats.answers++;
     talk.you = playerLine(choice, ctx, random);
     talk.them = '…';
+    talk.note = null;
     deps.sayPlayer(talk.you, `talk:${choice}`);
     talk.stance = r.stance;
     talk.outcome = r.outcome;

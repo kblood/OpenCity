@@ -29,18 +29,24 @@ const social = () => ev(() => window.__opencityTest.social.debug());
 const pose = () => ev(() => window.__opencity.player.getPose().position);
 const snap = async name => { await page.screenshot({ path: `${out}/${name}.jpg`, type: 'jpeg', quality: 74 }); return `${name}.jpg`; };
 const check = (ok, text) => { report.checks.push({ ok: Boolean(ok), text }); console.log(`${ok ? 'PASS' : 'FAIL'} ${text}`); };
-const yawTo = (from, to) => Math.atan2(to[0] - from[0], to[2] - from[2]);
 async function key(code, hold = 70) {
   await page.keyboard.down(code);
   await sleep(hold);
   await page.keyboard.up(code);
+}
+/** Frames per second over `ms`, from the game's own frame counter. */
+async function fps(ms = 2000) {
+  const a = await ev(() => [window.__opencity.getFrameCount(), performance.now()]);
+  await sleep(ms);
+  const b = await ev(() => [window.__opencity.getFrameCount(), performance.now()]);
+  return Math.round((b[0] - a[0]) / ((b[1] - a[1]) / 1000) * 10) / 10;
 }
 const panel = () => ev(() => { const p = document.querySelector('.social-talk'); return p && !p.hidden ? p.innerText : ''; });
 const captions = () => ev(() => [...document.querySelectorAll('.social-captions p')].map(p => p.innerText));
 
 async function load(tier, hour) {
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}&hour=${hour}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
-  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: 90000 });
+  await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: WORLD === 'real' ? 240000 : 90000 });
   await page.mouse.move(640, 400);
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement));
@@ -58,15 +64,16 @@ async function ensureLock(where) {
   await sleep(400);
 }
 
-/** Stand in the yard, put two people in front (one to talk to, one bystander), face the first. */
+/** Stand in the yard, put two people ahead (one to talk to, a bit to the right so the chase camera sees past the
+ *  player; one bystander further left), and face straight ahead: the talk picks the nearest person in the front cone. */
 async function stage(dz = 0) {
   await placeAt(page, 'fixture-yard', { dx: 0, dz: -2 + dz, yaw: 0 });
   await sleep(400);
   const p = await pose();
-  const spots = [[p[0], p[1] - 0.9, p[2] + 2.1], [p[0] + 2.4, p[1] - 0.9, p[2] + 3.4]];
+  const spots = [[p[0] + 1.5, p[1] - 0.9, p[2] + 2.7], [p[0] - 2.3, p[1] - 0.9, p[2] + 4.2]];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), spots);
   await sleep(700);
-  await ev((position, yaw) => window.__opencity.player.teleport({ position, yaw }), [p[0], p[1] - 0.9, p[2]], yawTo(p, spots[0]));
+  await ev((position, yaw) => window.__opencity.player.teleport({ position, yaw }), [p[0], p[1] - 0.9, p[2]], 0);
   await sleep(500);
   return ids;
 }
@@ -76,12 +83,14 @@ async function talk(tier, time) {
   await ensureLock(name);
   const ids = await stage();
   const shots = [];
+  const idleFps = await fps();
   await key('Digit7');
   await sleep(1700);
   let d = await social();
   const opened = d.talk.current;
   shots.push(await snap(`${name}-open`));
-  const run = { ids, opened, panel: await panel(), captions: await captions(), steps: [] };
+  const run = { ids, opened, panel: await panel(), captions: await captions(), steps: [], idleFps, talkFps: await fps() };
+  console.log(`${WORLD} ${name}: ${idleFps} fps before the talk, ${run.talkFps} during it`);
   check(opened && opened.id === ids[0], `${WORLD} ${name}: 7 started a talk with the person in front (${opened?.with ?? 'nobody'}, ${opened?.temperament} / ${opened?.stance})`);
   const first = d.talk.history.find(h => h.talk === 'open');
   check(first && (first.open ? /^talk_/.test(first.bark) : first.bark), `${WORLD} ${name}: they answered by mood (${first?.bark}, ${first?.reason})`);
