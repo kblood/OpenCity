@@ -234,7 +234,10 @@ async function distanceShots(tier) {
   const dog = await A('place', { species: 'dog', model: 'dog-border-collie-3', position: [PLAZA[0] + 0.8, GROUND, PLAZA[2] + 0.4], heading: 1.2 });
   await frames(20);
   const rows = {};
-  for (const [label, distance, height] of [['close', 2.6, 0.9], ['mid', 10, 2.2], ['far', 28, 5]]) {
+  // SMOKE-FIX: the close camera stands 2 m from the pair (the cat about 2.65 m from the lens). At 2.6 m the cat was 3.17 m away,
+  // on LOW's full-detail edge: 6 m x the cat's size, 0.516-0.559 with the per-key 4 % size jitter (logic.js sizeJitter), is
+  // 3.10-3.35 m, so a test-placed cat drew at LOD 1 now and then (legacy low, real high).
+  for (const [label, distance, height] of [['close', 2.0, 0.9], ['mid', 10, 2.2], ['far', 28, 5]]) {
     const s = await state();
     const a = animal(s, cat), b = animal(s, dog);
     const centre = [(a.position[0] + b.position[0]) / 2, GROUND + 0.3, (a.position[2] + b.position[2]) / 2];
@@ -313,7 +316,7 @@ async function playerTier(tier) {
     });
     const shots = await distanceShots(tier);
     console.log(tier, 'shots', JSON.stringify(Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, { cat: v.cat, dog: v.dog, programs: v.programs }]))));
-    // The close cat is 3.2 m away; on every tier that draws pets (MINIMAL draws none, see above) it and the dog are at LOD 0.
+    // The close cat is about 2.65 m away; on every tier that draws pets (MINIMAL draws none, see above) it and the dog are at LOD 0.
     await check(`${tier}: close / mid / far use coarser LOD levels`, () => {
       assert.equal(shots.close.cat, 0, `close cat at LOD ${shots.close.cat}`);
       assert.equal(shots.close.dog, 0);
