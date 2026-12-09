@@ -243,13 +243,17 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       if (!laneCars.has(car.edge)) laneCars.set(car.edge, []);
       laneCars.get(car.edge).push(car);
       if (edge.kind === 'connector') { crossing.set(edge.intersection, car); addCrosser(edge.intersection, car); }
-      if (car.waited !== null && car.gate) {
-        const first = waits.get(car.gate);
-        if (!first || car.waited < first.waited ||
-            (car.waited === first.waited && car.id < first.id)) waits.set(car.gate, car);
-      }
     }
     for (const list of laneCars.values()) list.sort((a, b) => a.s - b.s);
+    // SIG-1: the car a stop or yield junction waits for is the first at the line of its own lane. A car queued behind another, which had stamped its
+    // wait first, was named the first waiting and could not move, so the head of its lane was never allowed to go: an all-way stop jammed for minutes
+    // in a queue-filled downtown (the fixed-time baseline as well).
+    for (const list of laneCars.values()) {
+      const car = list[list.length - 1];
+      if (car.waited === null || !car.gate) continue;
+      const first = waits.get(car.gate);
+      if (!first || car.waited < first.waited || (car.waited === first.waited && car.id < first.id)) waits.set(car.gate, car);
+    }
   }
 
   function neighbors(edge, s, self) {

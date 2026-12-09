@@ -314,3 +314,29 @@ test('SIG-1: the car the player drives is read by the detector from its pose: a 
   }
   assert.ok(!called, 'a driver heading away from the line is no call');
 });
+
+test('an all-way stop does not wait for a car queued behind the head of its lane (the jam that held a downtown stop junction for minutes)', () => {
+  // HIGH, seed 1, observer 85 m from the stop junction j:303.198:505.7: a car queued behind another had stamped its wait first, was named the
+  // first waiting and could not move, so no car of that junction was ever let go.
+  const city = realGraph();
+  const scheduler = createSimulationScheduler({ clock: () => 0 });
+  const observer = { x: 301, z: 420, y: 0 };
+  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: rng(1), parallelSpacing: 0, groupedJunctions: true, classWeights: REAL_TRAFFIC_WEIGHTS,
+    adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
+  traffic.setQuality('HIGH');
+  const still = new Map();
+  let longest = 0;
+  for (let step = 0; step <= 200 * 20; step++) {
+    const now = step / 20;
+    scheduler.tick(now, { active: true, observer, ambient: true, density: 1 });
+    if (step % 20) continue;
+    for (const car of traffic.cars) {
+      if (car.speed >= 0.3) { still.delete(car.id); continue; }
+      const since = still.get(car.id) ?? now;
+      still.set(car.id, since);
+      longest = Math.max(longest, now - since);
+    }
+  }
+  traffic.dispose(); scheduler.dispose();
+  assert.ok(longest < 60, `no car stands still for a minute at a stop junction (longest ${longest.toFixed(0)} s)`);
+});
