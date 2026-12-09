@@ -227,8 +227,7 @@ async function run(playerId, target, kmh, headOn, runUp, shot) {
     const sign = headOn ? 1 : -1;
     const x = target.x + sign * h[0] * dist, z = target.z + sign * h[1] * dist;
     const yaw = headOn ? target.yaw + Math.PI : target.yaw;
-    const live = pt.pose(target.id);
-    T.placeCar(playerId, [x, 0.06, z], yaw);
+    T.placeCar(playerId, [x, target.y ?? 0.06, z], yaw);
     T.launchCar(playerId, fromRest ? 0 : limit * 0.95);
     pt.start(playerId, target.id);
   }, { playerId, target, headOn, dist, limit, fromRest });
@@ -265,20 +264,33 @@ async function run(playerId, target, kmh, headOn, runUp, shot) {
   return { result, ...sample };
 }
 
-// A side impact (a T-bone): a car of `model` stands on the plaza and the player's car comes in at its flank from 20 m. Every side trial boots a
-// fresh page: the plaza is small, so the previous trial's wrecks and the player's damaged car would otherwise skew the next one.
+// A fixture target (the side trials' car, a Tolvan when none is out in traffic) stands 20 m along the yard's runway line (runway 'park':
+// a run-up clear of every solid at bumper height, onto pavement, in either world), and the player's car comes in along that line. `turn` is
+// the target's yaw off the line (pi / 2 for a flank). R7-8b: the old spot, the plaza centre + (6, 0) with the run-up from 20 m west or south,
+// is open plaza in the legacy city; in the real one it is the spawn's pavement, with street trees in both run-ups (a 0.34 m trunk at
+// (6.8, -14.3) and (-5.9, -0.9) from the yard) and ambient traffic across the south one.
+const FIXTURE_RUN = 20;
+async function placeFixture(model, turn) {
+  return page.evaluate(({ model, turn, ahead }) => {
+    const T = window.__opencityTest, [x, y, z] = T.plaza();
+    const { heading: [hx, hz], side, back } = T.runway({ kind: 'park' });
+    const at = back + ahead, yaw = Math.atan2(hx, hz) + turn;
+    const id = T.spawnCar([x + hx * at + hz * side, y + 0.05, z + hz * at - hx * side], { modelId: model, yaw });
+    return { id, y: y + 0.06 };
+  }, { model, turn, ahead: FIXTURE_RUN });
+}
+
+// A side impact (a T-bone): a car of `model` stands across the runway line and the player's car comes in at its flank from 20 m. Every side
+// trial boots a fresh page: the yard is small, so the previous trial's wrecks and the player's damaged car would otherwise skew the next one.
 async function sideTrial(spec) {
   const { tier, physics, kind, model, kmh } = spec;
   const label = `${physics}/${tier}/${kind}:${model}@${kmh}`;
-  const id = await page.evaluate(model => {
-    const T = window.__opencityTest, [x, , z] = T.plaza();
-    return T.spawnCar([x + 6, 0.05, z], { modelId: model, yaw: 0 });
-  }, model);
+  const { id, y } = await placeFixture(model, -Math.PI / 2);
   await sleep(1200);
   const before = await page.evaluate(id => window.__pt.pose(id), id);
   if (!before) return { label, ...spec, result: 'no-target' };
   const playerId = await ensureSeated();
-  const r = await run(playerId, { id, x: before.x, z: before.z, yaw: before.yaw + Math.PI / 2 }, kmh, false, 20, impactShot(spec));
+  const r = await run(playerId, { id, x: before.x, z: before.z, y, yaw: before.yaw + Math.PI / 2 }, kmh, false, FIXTURE_RUN, impactShot(spec));
   return { label, ...spec, fixture: true, target: { id, model, physicsAtStart: before.physics }, ...r };
 }
 
@@ -297,14 +309,11 @@ async function trial(spec) {
     list = await candidates(playerCar ?? null, 'police', model);
   }
   if (!list.length && model) {
-    // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the plaza as a fixture.
-    const spawned = await page.evaluate(model => {
-      const T = window.__opencityTest, [x, , z] = T.plaza();
-      const id = T.spawnCar([x + 6, 0.05, z], { modelId: model, yaw: 0 }); // the open middle of the plaza, as the side trials use
-      return id;
-    }, model);
+    // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the runway line as a fixture, as the side trials do.
+    const { id: spawned, y } = await placeFixture(model, 0);
     await sleep(600);
     list = (await page.evaluate(id => { const p = window.__pt.pose(id); return p && [{ id, x: p.x, z: p.z, yaw: p.yaw, model: p.model, physics: p.physics, kind: 'parked' }]; }, spawned)) ?? [];
+    for (const item of list) item.y = y;
     fixture = true;
   }
   if (!list.length) return { label, ...spec, result: 'no-target' };
@@ -314,7 +323,7 @@ async function trial(spec) {
     const playerId = await ensureSeated();
     const before = await page.evaluate(id => window.__pt.pose(id), target.id);
     if (!before) continue;
-    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 20 : undefined, impactShot(spec));
+    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? FIXTURE_RUN : undefined, impactShot(spec));
     last = { label, ...spec, fixture, target: { id: target.id, model: target.model, physicsAtStart: target.physics, edge: target.edge }, ...r };
     if (r.result === 'contact') break;
   }
