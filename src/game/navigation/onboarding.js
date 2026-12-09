@@ -17,6 +17,10 @@ function padBar({ mode, armed }) {
     { keys: ['RS'], action: 'Look back' }, { keys: ['X'], action: 'Get out' }, { keys: ['Menu'], action: 'Pause' },
   ];
   if (mode === 'passenger') return [{ keys: ['X'], action: 'Get out' }, { keys: ['Menu'], action: 'Pause' }];
+  if (mode === 'rider') return [
+    { keys: ['RB'], action: 'Next stop' }, { keys: ['X'], action: 'Get off at the stop' }, { keys: ['RS'], action: 'Look around' },
+    { keys: ['Menu'], action: 'Pause' },
+  ];
   return [
     { keys: ['LS'], action: 'Move' }, { keys: ['A'], action: 'Jump' },
     armed ? { keys: ['LT', 'RT'], joiner: ' / ', action: 'Aim / fire' } : { keys: ['LT', 'RT'], joiner: ' / ', action: 'Block / punch' },
@@ -90,7 +94,7 @@ export function mountOnboarding({ parent, bar, prompt, preferences, pause, gamep
     /** The player turned the radio (for the radio tip). */
     radioChanged() { flags.radioChanged = true; },
     /**
-     * Once per rendered frame. state: { mode: 'foot' | 'driver' | 'passenger', armed, nearby and passenger (vehicles.hud()),
+     * Once per rendered frame. state: { mode: 'foot' | 'driver' | 'passenger' | 'rider', armed, nearby and passenger (vehicles.hud()),
      * hidePrompt, position: {x, z}, sprinting, speed, aiming, playing (pointer locked or gamepad, not paused) }.
      */
     update(now, state) {

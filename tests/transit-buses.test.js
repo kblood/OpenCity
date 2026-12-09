@@ -136,3 +136,25 @@ test('a bus wedged between stops for a minute is given up on: the car goes, the 
   assert.ok(w.core.runs.some(run => run.id === id && !run.retired), 'its run is still on the timetable');
   w.dispose();
 });
+
+test('a shift bus is placed clear of the car already standing at the stop: behind it, never inside it', () => {
+  const w = world();
+  w.step(2);
+  const cars = [...w.traffic.cars];
+  // a car with a bus length and more of empty lane behind it, as a bus dwelling at a stop (legacy lanes are 36 m long)
+  const standing = cars.filter(car => car.s > 21 && !cars.some(other => other !== car && other.edge === car.edge && other.s < car.s))
+    .sort((a, b) => b.s - a.s)[0];
+  assert.ok(standing, 'a car with room behind it');
+  const place = { edge: standing.edge, s: standing.s };
+  const clear = w.layer.clearPlace(place);
+  assert.ok(clear, 'a clear place');
+  assert.equal(clear.edge, place.edge);
+  assert.ok(clear.s <= place.s - 13.5 && clear.s >= 6, 'a bus length behind the standing car, off the junction');
+  for (const car of cars) if (car.edge === clear.edge) assert.ok(Math.abs(car.s - clear.s) >= 13.5, `clear of ${car.id}`);
+  // an empty stretch is used as it is
+  const empty = [...w.traffic.network.byId.values()].find(edge => edge.kind === 'lane' && !cars.some(car => car.edge === edge.id));
+  assert.deepEqual(w.layer.clearPlace({ edge: empty.id, s: 18 }), { edge: empty.id, s: 18 });
+  // no room: the car stands too near the start of its edge for a bus behind it
+  assert.equal(w.layer.clearPlace({ edge: standing.edge, s: standing.s }, { gap: standing.s }), null);
+  w.dispose();
+});

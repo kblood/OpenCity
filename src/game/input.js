@@ -117,8 +117,8 @@ export function createDesktopInput({ canvas, button, wake, onQuality, onAction, 
       if (!event.repeat) onAction(code);
       return;
     }
-    // In a car, the sidestep and melee-target keys tune the radio (previous and next station).
-    if (driving && (code === 'Comma' || code === 'Period')) {
+    // In a car, the sidestep and melee-target keys tune the radio (previous and next station); B switches a bus to the driver's view.
+    if (driving && (code === 'Comma' || code === 'Period' || code === 'KeyB')) {
       if (!event.repeat) onAction(code);
       return;
     }

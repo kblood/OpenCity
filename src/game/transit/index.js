@@ -4,7 +4,7 @@
 //   - a bus near the player becomes a real traffic car (role 'bus', the same IDM/MOBIL/signal rules as every car) that is told where
 //     to stop; far buses are only a timetable position; trains are followed by the core and drawn from their path;
 //   - the player waits at a stop, boards (fare through the wallet), sits, watches, skips to a stop (fast travel) and gets off;
-//   - everything drawn goes through visuals.js: buses are the GameSystems city bus (vehicle-render), trains still placeholders.
+//   - everything drawn goes through visuals.js: the GameSystems city bus and metro train (vehicle-render) and the bus stop panes.
 import { createTransit } from '../../vendor/extensions/transit/index.js';
 import { compileOnRoads } from './roads.js';
 import { createBusLayer } from './buses.js';
@@ -12,6 +12,8 @@ import { createPassengers } from './passengers.js';
 import { createShifts } from './shifts.js';
 import { createStations } from './stations.js';
 import { createTransitVisuals } from './visuals.js';
+import { stopPanes } from './structures.js';
+import { vehicleModel } from '../vehicles/catalog.js';
 import legacyData from './data/opencity.transit.json' with { type: 'json' };
 import './style.css';
 
@@ -26,11 +28,16 @@ const TIERS = {
 const FARES = { flat: 3, perMode: { metro: 4 }, transferWindow: 2400 };
 const BOARD_REACH = 16; // metres from the player to a dwelling bus (or the platform of a train)
 const TRAIN_REACH = 26; // the platform is along the whole train
-// the rider's seat: on the city bus, the kerb-side window seat of the second row behind the front wheel (vehicle-render/city-bus.js)
-const SEAT = { bus: { right: 1.0, forward: 1.55, up: 0.42 }, train: { right: 0.9, forward: 0.6, up: 0.85 } };
+// the rider's seat: on the city bus, the kerb-side window seat of the second row behind the front wheel (vehicle-render/city-bus.js);
+// on the metro car, a place on the right-hand longitudinal bench of the middle bay, facing across the car (metro-train.js). `up`
+// puts the seated pose's hips on the cushion; `turn` is the rider's heading from the way of travel.
+const SEAT = { bus: { right: 1.0, forward: 1.55, up: 0.42, turn: 0 }, train: { right: 0.95, forward: 0.49, up: 0.89, turn: Math.PI / 2 } };
+// The inside of each vehicle in its own frame (x across, y up from the road or the track bed, z along): the riding camera stays in it,
+// so a rider sees the saloon, never the roof from above (a cut-away roof is gone).
+export const CABIN = { bus: { min: [-1.15, 0.5, -5.6], max: [1.15, 2.26, 5.6] }, train: { min: [-1.1, 0.95, -5.4], max: [1.1, 2.6, 5.4] } };
 
 export function mountTransit({ parent, scene, life, vehicles, player, pedestrians, wallet, host, navigation, timeWeather, input, message = () => {},
-  tier = 'MEDIUM', test = false, data = legacyData, camera = null, beams = null }) {
+  tier = 'MEDIUM', test = false, data = legacyData, camera = null, beams = null, curb = 0.16 }) {
   const traffic = life.traffic;
   const { net, maps } = compileOnRoads(traffic.network, data);
   let quality = TIERS[tier] ?? TIERS.MEDIUM;
@@ -39,7 +46,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   const { buses } = layer;
   const core = createTransit(net, { seed: 7, fares: FARES, near: quality.near, maxNear: quality.maxNear, hooks: layer.hooks });
   layer.bind(core);
-  const visuals = createTransitVisuals({ scene, tier, observer: () => camera?.position ?? vehicles.target, beams });
+  const visuals = createTransitVisuals({ scene, tier, observer: () => camera?.position ?? vehicles.target, beams, stops: stopPanes(data, { curb }) });
   const passengers = createPassengers({ core, layer, pedestrians, life, cap: quality.people });
   const shifts = createShifts({ core, layer, network: traffic.network, vehicles, wallet, navigation, life, host, input, player, message, stations });
   const items = [];
@@ -83,6 +90,8 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
       }
     }
     visuals.sync(items, { now, lampsOn: timeWeather.lampsOn });
+    const shift = shifts.shift;
+    visuals.ownLine(shift?.kind === 'bus' ? core.line(shift.run.line) : null, shift?.run.leg ?? 0);
   }
 
   // ---- the player's side ---------------------------------------------------------------------------------------------------
@@ -134,7 +143,24 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
     seatPose.x = x + sin * seat.forward - cos * seat.right;
     seatPose.z = z + cos * seat.forward + sin * seat.right;
     seatPose.y = (y ?? 0) + seat.up;
-    seatPose.yaw = yaw;
+    seatPose.yaw = yaw + seat.turn;
+  }
+
+  /** The vehicle the camera must stay inside, as { x, y, z, yaw, min, max }: the ridden bus or car, or the cab of a driven train. */
+  function cabin() {
+    if (riding) {
+      const item = items.find(entry => entry.run === riding.run);
+      if (!item) return null;
+      const train = item.kind === 'train';
+      const pose = train ? item.poses[Math.min(item.poses.length - 1, item.poses.length >> 1)] : item.pose;
+      return { x: pose.x, y: pose.y ?? 0, z: pose.z, yaw: pose.yaw, ...CABIN[train ? 'train' : 'bus'] };
+    }
+    const shift = shifts.shift;
+    if (shift?.kind === 'rail') {
+      const pose = core.cars(shift.run)[0];
+      return pose && { x: pose.x, y: pose.y ?? 0, z: pose.z, yaw: pose.yaw, ...CABIN.train };
+    }
+    return null;
   }
 
   /** Where a run is, for reach tests: the car of a bus, the middle car of a train. */
@@ -256,8 +282,8 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
       const line = core.line(run.line);
       const upcoming = run.phase === 'move' ? line.profile.stops[run.next] : run.cur;
       const name = upcoming ? core.stop(upcoming.id).name : '';
-      if (run.phase === 'dwell') show(`${line.name} - ${core.stop(run.cur.id).name}`, 'F  get off   ·   E  skip to the next stop');
-      else show(`${line.name} - next: ${name}`, `${minutes(core.etaTo(run, run.next))}   ·   E  skip to the next stop`);
+      if (run.phase === 'dwell') show(`${line.name} - ${core.stop(run.cur.id).name}`, 'F  get off   ·   E  skip to the next stop   ·   7  talk');
+      else show(`${line.name} - next: ${name}`, `${minutes(core.etaTo(run, run.next))}   ·   E  skip to the next stop   ·   7  talk`);
       return;
     }
     if (now < nextPrompt) return;
@@ -392,6 +418,9 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
 
   const api = {
     core, net, visuals, stations, shifts, action, job, tick, setQuality, dispose,
+    /** After the vehicle system has drawn its cars: places the player's bus and advances every bus and train (`now` in seconds). */
+    render(now) { visuals.flush(now); },
+    get cabin() { return cabin(); },
     get riding() { return riding; },
     /** V1 talk: a fellow passenger while the player rides (one per run), or null. */
     talkPassenger() {
@@ -427,10 +456,11 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
       toHeroBus(dx = 0, dz = 0) {
         const car = shifts.shift?.carId && vehicles.combatCar(shifts.shift.carId);
         if (!car) return false;
-        // the driver's entry point of the tolvan_box seats file ([-1.55, 0, 2.52] in the car's frame), facing the door
+        // the driver's entry point of the city bus (vehicle-render/city-bus-vehicle.js: outside the front door), facing the door
         const [qx, qy, qz, qw] = car.quaternion;
         const yaw = Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
-        const lx = -1.55 + dx, lz = 2.52 + dz;
+        const [ex, , ez] = vehicleModel('city_bus').driver.entry;
+        const lx = ex + dx, lz = ez + dz;
         player.teleport({ position: [car.position[0] + lx * Math.cos(yaw) + lz * Math.sin(yaw), 0.02, car.position[2] - lx * Math.sin(yaw) + lz * Math.cos(yaw)], yaw: yaw + Math.PI / 2 });
         return true;
       },
@@ -474,6 +504,22 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
           }
         }
         return { id, pose: id ? fleet.pose(id) : null, count: fleet.count, levels: fleet.levels, draws: fleet.draws, triangles: fleet.triangles, signRows: fleet.signRows };
+      },
+      /** The train fleet as drawn, and the nearest train's car poses (to put a camera beside it): `id` picks a run. */
+      trainView(id = null) {
+        const { trains } = visuals;
+        if (!id) {
+          let best = Infinity;
+          for (const run of core.runs) {
+            const pose = trains.pose(run.id);
+            const car = pose?.cars[pose.cars.length >> 1];
+            const d = car ? Math.hypot(car.x - vehicles.target.x, car.z - vehicles.target.z) : Infinity;
+            if (d < best) { best = d; id = run.id; }
+          }
+        }
+        const run = id && core.runs.find(entry => entry.id === id);
+        return { id, phase: run?.phase ?? null, pose: id ? trains.pose(id) : null, count: trains.count, levels: trains.levels, draws: trains.draws,
+          triangles: trains.triangles, panes: visuals.panes.drawn, cabin: cabin() };
       },
       /** A shot fired on board (what the trouble rule watches for). */
       /** A shot as the combat system reports it (position, no witnesses), so every listener sees a well-formed event. */

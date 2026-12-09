@@ -563,7 +563,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
 
   // T1 transit (R7-7a): bus routes and stops generated from the lane graph, and the stop furniture on the pavements.
   const transitData = realTransitData(laneGraph, network.links);
-  for (const item of transitStructures(transitData)) tileAt(item.x, item.z).structures.push({ ...item, y: item.y + CURB });
+  for (const item of transitStructures(transitData, { curb: CURB })) tileAt(item.x, item.z).structures.push(item);
 
   let edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
   const tileList = [...tiles.values()].filter(t => t.blocks.length || t.structures.length);
