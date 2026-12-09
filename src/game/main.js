@@ -217,11 +217,11 @@ async function start() {
   let cabView = false;
   const cabTurn = new THREE.Quaternion(), cabLook = new THREE.Vector3(), cabAt = new THREE.Vector3();
   let starting = true;
-  // R4-3: while the entry button waits for the activation warm-up the city is drawn a few times a second, not every frame: the
+  // R4-3: while the entry button waits for the activation warm-up the city is drawn about once a second, not every frame: the
   // warm-up shares the main thread with the game loop, and its timers and draws queue behind every frame. `?gateFrameMs=0` draws every frame.
   let loadingGate = false;
   let gateFrameAt = -Infinity;
-  const gateFrameMs = Number(params.get('gateFrameMs') ?? 250);
+  const gateFrameMs = Number(params.get('gateFrameMs') ?? 1000);
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
   let raf = 0;
@@ -984,10 +984,13 @@ async function start() {
     if (facadeLink !== 'off') facadesLinked = deferFacadePrograms(renderer, scene, camera, facadeStart);
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
-    await bootStage('water prewarm', () => water?.prewarm());
+    // R4-3: the water programs and the city tiles' programs link at the same time (each stage waits for its own links).
+    const waterWarm = bootStage('water prewarm', () => water?.prewarm());
+    waterWarm.catch(() => {});
     if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
     await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
       [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
+    await waterWarm;
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();

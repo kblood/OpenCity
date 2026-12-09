@@ -229,15 +229,15 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
   const bundle = new THREE.Group();
   const entries = roots.map(root => ({ root, parent: root.parent, visible: root.visible,
     hidden: root.children.filter(child => !child.visible) }));
-  try {
-    signal.throwIfAborted();
+  // The tile roots join the bundle for one call (a compile or a draw) and go back to the scene.
+  const withBundle = work => {
     try {
       for (const { root, hidden } of entries) {
         bundle.add(root);
         root.visible = true;
         for (const child of hidden) child.visible = true;
       }
-      stage.draw(bundle);
+      return work();
     } finally {
       for (const { root, parent, visible, hidden } of entries) {
         root.removeFromParent();
@@ -246,6 +246,14 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
         for (const child of hidden) child.visible = false;
       }
     }
+  };
+  try {
+    signal.throwIfAborted();
+    // R4-3: link the tiles' programs first (three queues them in the synchronous part of compileAsync, alongside whatever
+    // the caller has in flight), so the draw below finds them built instead of waiting for each link inside the draw.
+    await withBundle(() => stage.compileAsync(bundle));
+    signal.throwIfAborted();
+    withBundle(() => stage.draw(bundle));
     await renderer.compileAsync(scene, camera);
     await initializePrograms(renderer, signal);
   } finally {
