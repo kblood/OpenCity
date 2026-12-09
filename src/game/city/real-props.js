@@ -46,19 +46,18 @@ export function realStreetProps(city) {
         lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
       }
     }
-    // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks.
+    // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks. Each faces the road (+z
+    // or +x from this kerb), as legacy props do (yaw = the block edge's outward normal): the smashables' staging and the bench seat read it.
     const facing = alongX ? 0 : Math.PI / 2;
     const rng = k => (hash(link.id.length, a[0], a[1], k) % 1000) / 1000;
     let k = 0;
     for (let d = from + 20; d <= to; d += 55, k++) {
       const [x, z] = point(d + rng(k) * 12, -(kerb + 0.7));
-      if (k % 3 === 0) push('hydrant', x, z, alongX ? 0 : Math.PI / 2 * -1 + Math.PI);
-      else push('bin', x, z, alongX ? 0 : -Math.PI / 2);
+      push(k % 3 === 0 ? 'hydrant' : 'bin', x, z, facing);
     }
     if (link.class === 'downtown') {
-      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(kerb + 1.6)); push('bench', x, z, alongX ? 0 : -Math.PI / 2); }
+      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(kerb + 1.6)); push('bench', x, z, facing); }
     }
-    void facing;
   }
   return { props, lamps, bollards: [] };
 }

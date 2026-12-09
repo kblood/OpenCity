@@ -15,7 +15,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
-const out = 'test-results/c8-shops';
+const out = WORLD === 'real' ? 'test-results/c8-shops/real' : 'test-results/c8-shops'; // a matrix run keeps both worlds' shots
 const city = await cityFor();
 // The Wren Flat save phone is the missions' safehouse (the `safehouse` anchor): in front of the flat, clear of the car-sales desk.
 const { atms, store, armory, homeBay, homeDesk, respray } = economyLocations(city);
@@ -255,7 +255,10 @@ try {
   await fixture('clearLookAt');
   report.checks.push('Drove into Slant Motor Works. Paid for body, engine, tyre and deformation reset. Insufficient cash blocked paint, then a paid respray cleared one star.');
 
-  await driveInto(id, homeBay, -1);
+  // SMOKE-FIX: the car comes into the home bay from its open side. Legacy: from +z (the run-up 3.2 m past the bay). Real: the bay is
+  // 2.6 m out in front of the Wren Flat's garage door, which faces -z (real-city.js economyOf), so a +z run-up started the car 0.6 m
+  // inside the building, the body pushed out against the door (front lamp off) and the dents broke the save round-trip compare.
+  await driveInto(id, homeBay, WORLD === 'real' ? 1 : -1);
   await prompt('Wren Flat Garage');
   await shopTitle('Wren Flat Garage');
   await click('park');

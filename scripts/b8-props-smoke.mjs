@@ -25,7 +25,7 @@ const kinds = arg('kinds', 'lamp,hydrant,bin,bench,fence,bollard').split(',');
 const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
 const targetKmh = Number(arg('speed', '55'));
 const tag = arg('tag', backend || 'jolt');
-const out = resolve(root, 'test-results/b8-props', tag);
+const out = resolve(root, 'test-results/b8-props', WORLD === 'real' ? `${tag}-real` : tag); // a matrix run keeps both worlds' shots
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -168,12 +168,37 @@ async function waitSettled(limitS = 16) {
   return { settledAfterS: round((Date.now() - start) / 1000, 1), stats };
 }
 
-// Pick a prop of this kind near the plaza whose approach line (24 m diagonal run) crosses nothing solid.
+// Pick a prop of this kind near the plaza.
 async function pickProp(kind, skip) {
   const plaza = await T('plaza');
   const prop = await P('find', kind, [plaza[0], plaza[2]], { skip, minGap: 20 });
   assert.ok(prop, `no ${kind} prop in the city`);
   return prop;
+}
+
+// SMOKE-FIX: the props near the plaza whose diagonal run-up (props.stage: 26 m along the street, 6.2 m out on the road) crosses no
+// parked car, each with the side it is clear on. The real streets park their kerbs nose to tail, so the run at the nearest lamp ended
+// in the parked row (peak 36 km/h on every tier and attempt, the lamp untouched), and the legacy lamps took four retries a tier.
+const RUN = 26, LATERAL = 6.2;
+async function clearStagings(kind, skip) {
+  const plaza = await T('plaza');
+  const parked = (await T('parking')).cars.map(car => car.position).filter(Boolean);
+  const clear = (prop, side) => {
+    const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+    const sx = prop.x + nx * LATERAL + nz * RUN * side, sz = prop.z + nz * LATERAL - nx * RUN * side;
+    const dx = prop.x - sx, dz = prop.z - sz, length2 = dx * dx + dz * dz;
+    return parked.every(([px, , pz]) => {
+      const t = Math.max(0, Math.min(1, ((px - sx) * dx + (pz - sz) * dz) / length2));
+      return Math.hypot(px - sx - t * dx, pz - sz - t * dz) > 3; // a car's half width plus a parked car's half length, and a margin
+    });
+  };
+  const found = [];
+  for (let i = skip; found.length < 6 && i < skip + 40; i++) {
+    const prop = await P('find', kind, [plaza[0], plaza[2]], { skip: i, minGap: 20 });
+    if (!prop) break;
+    for (const side of [1, -1]) if (clear(prop, side)) found.push({ prop, side });
+  }
+  return found;
 }
 
 async function driveCase(tier, kind, index = 0) {
@@ -182,12 +207,21 @@ async function driveCase(tier, kind, index = 0) {
   const run = { kind, tier, available };
   shots.cases.push(run);
   if (!available) { console.log(`${tier} ${kind}: not drawn on this tier (kinds from level ${LEVEL[kind]})`); return run; }
+  // SMOKE-FIX: the real world lays out lamps, hydrants, bins and benches only (real-props.js: no bollards, no fences); legacy still
+  // must have every kind. A real layout that gains one is driven into like the rest.
+  if (WORLD === 'real' && !(await P('list', kind)).length) {
+    run.laidOut = false;
+    console.log(`${tier} ${kind}: not laid out in the real world`);
+    return run;
+  }
   const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   let prop, staged, result;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    prop = await pickProp(kind, index + attempt);
-    staged = await P('stage', prop.id, { run: 26, lateral: 6.2, side: attempt % 2 ? -1 : 1 });
+  const stagings = await clearStagings(kind, index);
+  assert.ok(stagings.length, `${tier} ${kind}: no ${kind} near the plaza with a run-up clear of parked cars`);
+  for (let attempt = 0; attempt < stagings.length; attempt++) {
+    prop = stagings[attempt].prop;
+    staged = await P('stage', prop.id, { run: RUN, lateral: LATERAL, side: stagings[attempt].side });
     await frames(10);
     await page.evaluate(() => { window.__props.length = 0; });
     await shot(`${name}-1-before`);
