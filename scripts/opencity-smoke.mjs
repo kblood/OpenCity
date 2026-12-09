@@ -347,9 +347,28 @@ async function smokeLife(base, fresh) {
         +unit.speed.toFixed(1), unit.edge, +unit.s.toFixed(1), others]);
     }, 2000);
   });
-  // The responding unit obeys the 44.5 s signal cycle. In the hardware
-  // reproduction it reached the stop line but its green started after 36 s.
-  await page.waitForFunction(() => window.__lifeEvents['police:arrived'], { polling: 120, timeout: 50_000 }).catch(async error => {
+  // The responding unit obeys the signals (the 44.5 s cycle; wanted units are not reckless). A fixed 50 s from the report
+  // allowed it one cycle in all, drive included: legacy (this PC) queued 20 s behind a car at the red, reached the line a
+  // second after its green ended and waited out the next cycle. It may now stand still for at most one cycle (and 8 s) and
+  // must arrive within two cycles of driving and queueing; a unit that stops for good still fails at its first stall.
+  const SIGNAL_CYCLE = 44.5;
+  const arrival = async () => {
+    const started = Date.now();
+    let last = null, movedAt = Date.now();
+    for (;;) {
+      const { arrived, position } = await page.evaluate(() => {
+        const id = window.__lifeEvents['police:dispatched']?.id;
+        const unit = id && window.__opencity.life.getState().cars.find(car => car.id === id);
+        return { arrived: Boolean(window.__lifeEvents['police:arrived']), position: unit?.position ?? null };
+      });
+      if (arrived) return;
+      if (position && (!last || Math.hypot(position[0] - last[0], position[2] - last[2]) > 0.5)) { last = position; movedAt = Date.now(); }
+      if (Date.now() - movedAt > (SIGNAL_CYCLE + 8) * 1000) throw new Error(`the unit stood still for over a signal cycle at ${JSON.stringify(last)}`);
+      if (Date.now() - started > (2 * SIGNAL_CYCLE + 30) * 1000) throw new Error('the unit kept driving but never arrived');
+      await delay(500);
+    }
+  };
+  await arrival().catch(async error => {
     // where the responding unit is and what it is doing, for a unit that never arrived
     const why = await page.evaluate(() => {
       const life = window.__opencity.life.getState();

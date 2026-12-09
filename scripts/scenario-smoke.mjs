@@ -50,8 +50,15 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   await stopped(enclosed.car);
   await settled();
   await page.keyboard.press('f');
-  assert.equal((await player()).car, enclosed.car);
-  assert.match((await player()).message, /Both exits are blocked/);
+  // What the press did, read once it has: the refusal names both doors; anything else says where the blockers stood.
+  const refusal = await waitFor(() => { const pose = window.__opencityTest.player(); return pose.message || pose.car === null || pose.transfer?.kind && pose.transfer.kind !== 'seated'; })
+    .then(() => player());
+  if (!/Both exits are blocked/.test(refusal.message ?? '')) {
+    const around = await page.evaluate(ids => ids.map(id => { const car = window.__opencityTest.car(id); return { id, position: car?.position, yaw: car?.yaw }; }),
+      [enclosed.car, ...enclosed.blockers]);
+    throw new Error(`the enclosed exit was not refused: ${JSON.stringify({ message: refusal.message, car: refusal.car, transfer: refusal.transfer, around })}`);
+  }
+  assert.equal(refusal.car, enclosed.car);
   report.checks.push('Exit used the free door beside a wall or car and preserved the seat when both doors were blocked');
 
   for (const [scenario, message] of [['burning-car', /on fire/], ['destroyed-car', /destroyed/]]) {
@@ -176,10 +183,11 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     await page.keyboard.press(key);
     if (role === 'police') await page.keyboard.press('b');
     await page.mouse.down({ button: 'right' });
+    let target;
     try {
       await waitFor(() => !document.querySelector('#crosshair').hidden && window.__opencity.combat.getState().readyToFire &&
         (window.__opencity.combat.getState().weaponPose?.ready ?? true));
-      const target = await setup('traffic-car', { role });
+      target = await setup('traffic-car', { role });
       await page.mouse.up({ button: 'right' });
       await page.mouse.down({ button: 'right' });
       const { speed: startMps, driver } = await carState(target.car);
