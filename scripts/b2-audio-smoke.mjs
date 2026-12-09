@@ -59,8 +59,10 @@ const crashRun = roadRun([yard[0], 0, yard[2] - 26], 36);
 // The drive holds W for 4.6 s and then turns with the handbrake: 48 m of open road ahead (the legacy (0, -26) now runs into the
 // R7-6 shop row after 27 m).
 const driveRun = roadRun([yard[0], 0, yard[2] - 26], 48);
-// The wall crash needs a building at least 30 m straight ahead (first gear runs out near 10 m/s), with nothing else on the way:
+// The wall crash needs a building at least 45 m straight ahead, with nothing else on the way: first gear now runs to 14 m/s
+// (5000 rpm), which takes about 30 m, so a 30 m run (legacy, 5090) hit the wall still in first and failed the gear-shift check:
 // the nearest such start to the yard's (0, -26), aimed at the building.
+const WALL_RUN = 45;
 function wallRun() {
   const [fx, , fz] = [yard[0], 0, yard[2] - 26];
   const offsets = [];
@@ -70,15 +72,15 @@ function wallRun() {
     const x = fx + dx, z = fz + dz;
     if (!['slab', 'road'].includes(surfaceAt(city, x, z)) || insideAny(obstacles, x, 0.3, z, 1.4, 1.6)) continue;
     let building;
-    try { building = buildingAhead(city, [x, 0, z], { boxes: obstacles, min: 30, max: 90 }); } catch { continue; }
+    try { building = buildingAhead(city, [x, 0, z], { boxes: obstacles, min: WALL_RUN, max: 90 }); } catch { continue; }
     const distance = Math.hypot(building.x - x, building.z - z);
     let face = 0;
     while (face < distance && !(Math.abs(x + (building.x - x) * face / distance - building.x) < building.width / 2 &&
       Math.abs(z + (building.z - z) * face / distance - building.z) < building.depth / 2)) face += 0.5;
-    if (face < 30) continue;
+    if (face < WALL_RUN) continue;
     return { dx: x - yard[0], dz: z - yard[2], yaw: Math.atan2(building.x - x, building.z - z), face, building };
   }
-  throw new Error('no start near the fixture yard with a building 30 m straight ahead');
+  throw new Error(`no start near the fixture yard with a building ${WALL_RUN} m straight ahead`);
 }
 const wall = wallRun();
 const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio' + (WORLD === 'legacy' ? '' : '-' + WORLD);
