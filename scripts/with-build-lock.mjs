@@ -2,11 +2,11 @@
 // The lock is taken before the command starts and released when it exits (even if it fails). Keep each run under 15 minutes.
 // With OPENCITY_GPU_FARM=1 the command goes to scripts/gpu-run.mjs instead: the first free GPU (this PC or a farm runner)
 // runs it and the results come back here (docs/GPU_FARM.md). Without the flag nothing below changes.
-import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { exitWith } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
+import { runHygienic } from './lib/job-hygiene.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const split = process.argv.indexOf('--');
@@ -26,11 +26,9 @@ async function main() {
   console.error(`[lock] held, running: ${command.join(' ')}`);
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
   if (!process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1') { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
-  const child = spawn(command[0], command.slice(1), { stdio: 'inherit', shell: process.platform === 'win32', cwd: root,
-    env: { ...process.env, OPENCITY_LOCK_HELD: '1' } });
-  release.adopt?.(child); // the lock stays held while this job runs, even if this wrapper is killed
-  const code = await new Promise(done => child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0))));
-  release();
+  // Its own temp folder, the lock adopted by the job (held even if this wrapper is killed), and whatever the command left
+  // running stopped before the lock is released (scripts/lib/job-hygiene.mjs).
+  const { code } = await runHygienic(command, { cwd: root, lockRoot: root, release, env: { OPENCITY_LOCK_HELD: '1' }, shell: process.platform === 'win32' });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return code;
 }

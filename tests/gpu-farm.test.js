@@ -6,11 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, resolveTarget, submitJob } from '../scripts/gpu-run.mjs';
+import { gpuRun, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -760,4 +761,22 @@ test('queue: a claim whose runner keeps heartbeating but never finishes is faile
   assert.equal(added.status, 'failed');
   assert.match(added.error, /ran over/);
   assert.equal(queue.finish('stuck', claimed.token, { exitCode: 0 }), null);
+});
+
+test('gpu-run sends scheduling facts with a job: class (raise-only), world, ports, slotSafe, cost', () => {
+  const root = fileURLToPath(new URL('../', import.meta.url));
+  const gate = schedulingFacts([['npx', 'vite', 'build'], ['node', 'scripts/gate-smoke.mjs', '--world=both', '--tier=medium']], { root, tier: 'MEDIUM', learned: {}, env: {} });
+  assert.equal(gate.class, 'gpu');
+  assert.equal(gate.world, 'both');
+  assert.deepEqual(gate.ports, [5787]);
+  assert.equal(gate.slotSafe, true);
+  assert.match(gate.costKey, /^gate-smoke\|both\|MEDIUM\|/);
+  assert.equal(gate.cost.source, 'seed');
+  assert.equal(schedulingFacts([['node', 'scripts/gate-smoke.mjs']], { root, exclusive: true, learned: {}, env: {} }).class, 'exclusive');
+  assert.equal(schedulingFacts([['node', 'scripts/r4-5-hitch.mjs']], { root, learned: {}, env: {} }).class, 'exclusive');
+  const literal = schedulingFacts([['node', 'scripts/c15-water-smoke.mjs']], { root, learned: {}, env: {} });
+  assert.deepEqual([literal.ports, literal.slotSafe], [[5561], false], 'a literal port is known but does not move with the slot');
+  const missing = schedulingFacts([['node', 'scripts/no-such-smoke.mjs']], { root, learned: {}, env: {} });
+  assert.equal(missing.ports, null, 'unknown ports');
+  assert.equal(schedulingFacts([['blender', '--python', 'scripts/x.py']], { root, repo: 'gamesystems', learned: {}, env: {} }).class, 'blender');
 });

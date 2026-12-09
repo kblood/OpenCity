@@ -8,6 +8,7 @@
 // OPENCITY_SMOKE_GPU=1 node scripts/c13-weather-smoke.mjs [--shots|--brake|--bench] [--dist=dist] [--out=test-results/c13/<mode>]
 //   --tiers=minimal,low,medium,high  --weathers=clear,rain,storm,fog,snow  --hour=14  --seconds=15 --pairs=2 --weather=storm
 // The run holds the shared .build-lock (one browser run at a time) and serves the build in --dist (default dist/).
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -309,7 +310,7 @@ try {
   assert.ok(chrome, 'Set CHROME_PATH');
   await mkdir(out, { recursive: true });
   unlock = await acquireBuildLock(root, { timeoutMs: 115 * 60_000, pollMs: 250 });
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C13_PORT ?? 5533), strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C13_PORT ?? slotPort(5533)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 400_000,
     args: chromeArgs({ uncapped: mode === 'bench' || mode === 'ab' }),

@@ -3,6 +3,7 @@
 //   node scripts/gpu-run.mjs --local -- npx vite build '&&' node scripts/load-memory-probe.mjs --tier=medium [--seconds=40]
 // Windows: PrivateBytes and WorkingSet per process. Linux: RSS (PrivateBytes is not available; RSS includes shared pages).
 // Writes test-results/load-memory/<tier>.json. Real input is not used; the game just runs after boot.
+import { slotPort } from './lib/slot-port.mjs';
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import { execFileSync } from 'node:child_process';
@@ -53,7 +54,7 @@ let server, browser;
 const report = { tier, seconds, platform: process.platform, samples: [], errors: [] };
 try {
   await mkdir(out, { recursive: true });
-  server = await preview({ root, build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: 5394, strictPort: true } });
+  server = await preview({ root, build: { outDir: 'dist' }, preview: { host: '127.0.0.1', port: slotPort(5394), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 120_000,
     args: chromeArgs(), defaultViewport: { width: 1280, height: 800 } });
   const rootPid = browser.process().pid;

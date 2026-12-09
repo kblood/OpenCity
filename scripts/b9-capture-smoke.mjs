@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
@@ -228,7 +229,7 @@ const unlock = await acquireBuildLock(root);
 try {
   await mkdir(out, { recursive: true });
   server = await preview({ root, build: process.env.OPENCITY_REPLAY_BUILD ? { outDir: process.env.OPENCITY_REPLAY_BUILD } : undefined,
-    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_REPLAY_PORT ?? 5593), strictPort: true } });
+    preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_REPLAY_PORT ?? slotPort(5593)), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });

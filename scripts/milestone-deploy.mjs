@@ -102,6 +102,10 @@ function deployStaticScript() {
 
 // ---- one deploy --------------------------------------------------------------------------------------------------
 
+// The gate's gpu-run client waits this long. The broker keeps a claim up to JOB_CLAIM_MAX_MS (2.5 h) and a queued job can
+// wait behind others, so 40 min cancelled gates before they ever ran: 170 min covers the claim cap plus the run.
+export const GATE_CLIENT_TIMEOUT_MS = 170 * 60_000;
+
 function spawnLogged(command, args, { cwd, env, logFile, timeoutMs = 30 * 60_000, shell = false }) {
   const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeoutMs, shell });
   const text = `$ ${command} ${args.join(' ')}\n${result.stdout ?? ''}${result.stderr ?? ''}\n[exit ${result.status ?? result.signal}]\n`;
@@ -181,7 +185,7 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
         const out = 'test-results/milestones/gate';
         rmSync(join(work, out), { recursive: true, force: true });
         const gate = spawnLogged(process.execPath, [join(here, 'scripts', 'gpu-run.mjs'), '--tier=MEDIUM', '--', 'npx', 'vite', 'build', '&&', 'node', GATE_SCRIPT,
-          '--tier=medium', `--expect-milestone=${ver}`, `--expect-sha=${shortSha(sha)}`, `--out=${out}`], { cwd: work, env: buildEnv, logFile, timeoutMs: 40 * 60_000 });
+          '--tier=medium', `--expect-milestone=${ver}`, `--expect-sha=${shortSha(sha)}`, `--out=${out}`], { cwd: work, env: buildEnv, logFile, timeoutMs: GATE_CLIENT_TIMEOUT_MS });
         const farm = parseGateOutput(gate.text);
         const shots = join(homeDir, ver, shortSha(sha));
         mkdirSync(shots, { recursive: true });
