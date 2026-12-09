@@ -5,7 +5,7 @@
 // Writes test-results/load-memory/<name>.json (default <tier>[-<world>]). Real input is not used; the game just runs after boot.
 // Also records the JS heap after a full GC, renderer.info.memory and the skinned-mesh bytes in the scene (vertex data vs
 // morph targets), and fails over the tier's memory ceilings. --world=real, --params=<extra URL params>, --name=<report name>,
-// --snapshot (heap snapshot + summary in <name>-heap.json).
+// --snapshot (heap snapshot + summary in <name>-heap.json), --gesture (click in, so audio unlocks and decodes).
 import { gpuGuard } from './gpu-guard.mjs';
 gpuGuard(import.meta.url);
 import { execFileSync } from 'node:child_process';
@@ -86,6 +86,12 @@ try {
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : 'unknown';
   });
   report.quality = await page.evaluate(() => window.__opencity.getState().quality);
+  // --gesture: click into the game like a player (pointer lock), so the AudioContext unlocks and the sounds decode; without a
+  // gesture headless Chrome never decodes audio and the heap has no AudioBuffers in it.
+  if (process.argv.includes('--gesture')) {
+    await page.waitForFunction(() => !document.getElementById('capture')?.disabled, { polling: 200, timeout: 150_000 }).catch(() => {});
+    await page.click('#capture').catch(error => report.errors.push(`gesture: ${error.message}`));
+  }
   for (let elapsed = 0; elapsed < seconds * 1000; elapsed += 2000) { take('running'); await delay(2000); }
   take('end');
   // JS heap (after a full GC, so it is what the game retains) and three.js renderer memory.
@@ -175,5 +181,5 @@ try {
 if (process.argv.includes('--snapshot') && existsSync(resolve(out, `${name}.heapsnapshot`))) {
   const summary = await summariseHeapSnapshot(resolve(out, `${name}.heapsnapshot`));
   await writeFile(resolve(out, `${name}-heap.json`), JSON.stringify(summary, null, 2));
-  console.log('heap-summary', name, JSON.stringify({ totalMb: summary.totalMb, byConstructor: summary.byConstructor.slice(0, 15), largestBuffers: summary.largestBuffers.slice(0, 12) }));
+  console.log('heap-summary', name, JSON.stringify({ totalMb: summary.totalMb, byConstructor: summary.byConstructor.slice(0, 15), bufferMb: summary.bufferMb, buffers: summary.buffers.slice(0, 12) }));
 }
