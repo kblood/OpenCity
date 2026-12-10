@@ -13,6 +13,7 @@ import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const options = parseArgs({ options: { world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
   only: { type: 'string' }, port: { type: 'string', default: String(slotPort(5571)) } } }).values;
@@ -49,7 +50,14 @@ async function key(code, hold = 60) {
 const since = async t => (await social()).log.filter(entry => entry.t >= t);
 const time = () => ev(() => window.__opencityTest.social.stats().time);
 
+const watch = tab => {
+  tab.setDefaultTimeout(20000);
+  tab.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
+};
+
+// Every load gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function load(tier, extra = '') {
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}${extra}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: 60000 });
   await page.mouse.move(640, 400);
@@ -311,9 +319,6 @@ try {
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
-  page.setDefaultTimeout(20000);
-  page.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
   const tiers = options.tiers.split(',');
   for (const tier of tiers) {
     await load(tier);

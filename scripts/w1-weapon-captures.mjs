@@ -60,7 +60,10 @@ async function freshPage() {
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
 }
 
+// Every stage gets a tab of its own (each tier, its officers pass and each bench run): a second load in one tab keeps
+// the first alive (docs/GPU_FARM.md, the C16 pattern).
 async function stage(tier, extra = '') {
+  await freshPage();
   const query = `?debug=1&trace=1&test=1&ambient=off&seed=1704${tier === 'MEDIUM' ? '' : '&quality=' + tier}${extra}`;
   await page.goto(new URL(query, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { timeout: 90_000 });
@@ -334,7 +337,6 @@ const cpuBusy = from => { const to = cpuTimes(); return +(100 * (1 - (to.idle - 
  * idle player holds its last pose) and the alerted officers.
  */
 async function benchRun(tier, off) {
-  await freshPage();
   await stage(tier, off ? '&w1=off' : '');
   // who lets go of the pointer lock (the game pauses with it): time since the stage, the caller, what is on screen
   await page.evaluate(() => {
@@ -422,7 +424,6 @@ try {
         }
       } catch (error) { report.errors.push(`bench ${off ? 'off' : 'on'}: ${error.message}`); }
     }
-    await freshPage();
   }
   for (const tier of tiers) {
     // a tier takes about 3.5 minutes: do not start one that would hold the lock past 15

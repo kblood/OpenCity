@@ -242,6 +242,11 @@ async function start() {
   let cabView = false;
   const cabTurn = new THREE.Quaternion(), cabLook = new THREE.Vector3(), cabAt = new THREE.Vector3();
   let starting = true;
+  // R4-3: while the entry button waits for the activation warm-up the city is drawn about once a second, not every frame: the
+  // warm-up shares the main thread with the game loop, and its timers and draws queue behind every frame. `?gateFrameMs=0` draws every frame.
+  let loadingGate = false;
+  let gateFrameAt = -Infinity;
+  const gateFrameMs = Number(params.get('gateFrameMs') ?? 1000);
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
   let raf = 0;
@@ -502,6 +507,9 @@ async function start() {
     if (farField) applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance, farHaze);
     else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
+    // LOOK-1: the sky dome over the haze (hidden under water, where the water's fog is the view) and its environment bake.
+    if (timeWeather.skyDome) timeWeather.skyDome.mesh.visible = !water?.underwater;
+    timeWeather.drawSky(now / 1000);
     cityView.setWeather(timeWeather);
     streetTrees?.setWeather(timeWeather);
     streetTrees?.update(position.x, position.z);
@@ -513,9 +521,9 @@ async function start() {
       // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
       // The sky band only over the far-field haze (not under the water's own fog).
       farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark,
-        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null });
-      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
-      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
+        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null, skyDome: Boolean(timeWeather.skyDome?.mesh.visible) });
+      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / timeWeather.sunNoon));
+      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / timeWeather.sunNoon,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });
       nearCull.update(camera, settings.distance + 9);
       cityView.setAerial(farField.uniforms.farAerial.value.x);
@@ -552,6 +560,14 @@ async function start() {
   function frame(now, forceRender = false) {
     raf = 0;
     if (pausedAt !== undefined || document.hidden) return;
+    if (loadingGate && !forceRender) {
+      const wait = gateFrameMs - (performance.now() - gateFrameAt);
+      if (wait > 0) {
+        idleTimer = setTimeout(wake, wait);
+        return;
+      }
+      gateFrameAt = performance.now();
+    }
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
     recordingTime = now;
@@ -849,6 +865,7 @@ async function start() {
         host.update(dt);
       },
     });
+    vehicles.prefetchModels(QUALITY_NAMES[level], events.signal);
     combat = await bootStage('combat', () => createCombat({
       rain: () => timeWeather.rain,
       camera, renderer, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
@@ -1004,13 +1021,15 @@ async function start() {
     facadesLinked.then(() => { facadesDone = true; });
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
-    await bootStage('water prewarm', () => water?.prewarm());
+    // R4-3: the water programs and the city tiles' programs link at the same time (each stage waits for its own links).
+    const waterWarm = bootStage('water prewarm', () => water?.prewarm());
+    waterWarm.catch(() => {});
     if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
     // R4-5: a mounted tile outside the first frame's reach was not in the scene for the facade swap above; it takes the stand-in too.
     if (cityView.builds && !facadesDone) for (const root of cityView.warmRoots) if (!root.parent) standInFacades(root, facadesLinked);
     await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
       [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
-    tilesMayPrepare();
+    await waterWarm;
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -1022,8 +1041,19 @@ async function start() {
     const openEntry = () => {
       elements.capture.textContent = 'Click to look around';
       elements.capture.disabled = false;
+      if (loadingGate) {
+        loadingGate = false;
+        dirty = true;
+        wake();
+      }
     };
-    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    // R4-3: the tiles outside the first frame (R4-5) are prepared once the entry button is open, not while the loading screen waits:
+    // their uploads and links shared the main thread and the GPU process with the warm-up (17 s of it at the gate).
+    if (!gateEntry) tilesMayPrepare();
+    if (gateEntry) {
+      elements.capture.textContent = 'Preparing graphics…';
+      loadingGate = gateFrameMs > 0;
+    }
     else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
@@ -1216,20 +1246,32 @@ async function start() {
       vehicles.releaseBakes?.();
       combat.pedestrians.releaseBakes?.();
     });
+    const damageLater = gateEntry && params.get('damageWarm') !== 'gate';
     if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal, gateEntry ? { retain: true, phase: damageLater ? 'base' : 'all' } : undefined), combat.warmGore,
+            events.signal, { gated: gateEntry, parallel: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      // R4-3: the loading screen holds for what every car needs; the scratch and cracked-glass variants (only a crash needs them) warm
+      // gently once play has started, one root at a time, as the whole warm-up did before the gate.
+      if (damageLater) activationReady.then(() => {
+        if (events.signal.aborted) return;
+        return warmActivation(renderer, scene, camera, [], vehicles.warmRoots(QUALITY_NAMES[level], events.signal, { phase: 'damage' }),
+          () => {}, events.signal);
+      }).catch(error => {
+        if (!events.signal.aborted) console.error(error);
+      });
       if (gateEntry) {
         // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
         Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
           if (!events.signal.aborted) openEntry();
+          tilesMayPrepare();
         });
       }
     }

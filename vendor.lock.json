@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f"
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -152,7 +152,7 @@
       }
     },
     "vehicle": {
-      "commit": "630e0a54af43811e9b5ec1e5d58ff1064cad0a4e",
+      "commit": "dc9367fa12f80f8da66dd9c19e11a67758a51614",
       "files": {
         "anchors.js": "cdf97fff06c75b8de126fc9da7dbb4d5690a370621549c01be3cae21008033be",
         "cargo.js": "1d724547fda56213dd7bf60b8f84644c7405ef5f71249ba9550fe6c505fb910b",
@@ -637,6 +637,16 @@
         "terrain.js": "f08e067d1047930e850d7c3a42cdc801249f1de6dc4f8c7425e14877dcb07133"
       }
     },
+    "sky": {
+      "commit": "1443124c7ceed4da86885a02489abacaf19c018a",
+      "files": {
+        "README.md": "f2f27d4cfa25066b72a9e9acab81364a148d2a326cc5891a00dea33047a11f69",
+        "core.js": "66e1ac628c0d59d112856f33d8cc8fd127b629358b00eb9b6b07d396fd66afd2",
+        "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
+        "three-dome.js": "cf970b2a664f4b8d8dc29bae90be30f1b3b99e1fb9810b2d81511ee8daf8c8fd",
+        "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
+      }
+    },
     "stream-jobs": {
       "commit": "9dfc7e2c89078aab9ce32046e43200ce6de4265f",
       "files": {
@@ -654,7 +664,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -667,16 +677,22 @@
         "halden_suv_lod2.glb": "e19b13070c5125d1e5b47953d37d70d55de29e53cd518046a44943604716b9e8",
         "tolvan_box.glb": "ec43debf0ce7f45f80c580da3834eed0fd11088259483f22fe3b6be24f491659",
         "tolvan_box_lod1.glb": "ad1a836423a45b0d01240e9731f3e88b17258cd25abdbbdff48f6f912285cdce",
-        "tolvan_box_lod2.glb": "2ebbe69a493ba2bf91d94d7ff9dd7e56687ebb13afa04f384df864cb845b310b"
+        "tolvan_box_lod2.glb": "2ebbe69a493ba2bf91d94d7ff9dd7e56687ebb13afa04f384df864cb845b310b",
+        "linden_saloon.glb": "42d2f70246a4f649c56e07e4cfa546aa44dea6e07a1edfe45b0e23b0fb4817a4",
+        "linden_saloon_lod1.glb": "abd99ab7de8dfd3f8cfef21d8f67622c10d2d23c0be7f49ee0090af314a68582",
+        "linden_saloon_lod2.glb": "6b666098f78da7015acf2fd7c05fddef05bc9e6e3c83394ce662ca30dfdac958"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "cefdfd6185216195ff512e23ecb23db40298d35f",
+      "commit": "4dc4f15ab950de926e3149d1b7fb9a3d5991bf93",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
         "halden_suv.vehicle.json": "2b347dae34869eb1a6e8518e307ea324289fe9ee67b5bebf12d8f574e5745b5f",
+        "linden_saloon.anchors.json": "53f9447dcc53e7b6e7f8838a916555106607fe0a1581ac38c43021f8b5675e41",
+        "linden_saloon.seats.json": "9a04c799874f1ee24473847e04b8d45c4d18bf6aff0eeba5af57157fa1b1a2e6",
+        "linden_saloon.vehicle.json": "a40f05e862abb60b402d86428a7f58ecde4f99fe9c2dbf3c55274a5e3aa3963d",
         "mote_hatch.anchors.json": "0cbb3930d4c5d029a315b3f89c44eed36c871bba2fff5d586d69dd72355f2f7e",
         "mote_hatch.seats.json": "b6d3ffb9432ca65c10a7e111d5230530d78f5f7d524c776c2a9d627e22b11d88",
         "mote_hatch.vehicle.json": "c0fcd8f0285509cdfd5bd68aa4f287da07ffc6364a20858c4603f9cd998da73a",

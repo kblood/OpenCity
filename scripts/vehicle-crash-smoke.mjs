@@ -14,6 +14,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/vehicle-crash');
@@ -500,9 +501,10 @@ try {
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   report.browser = await browser.version();
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  const watch = tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  };
   // Cases that need ambient traffic (traffic AI, pursuits) load the city alive; the others keep it empty so nothing else drives into the crash.
   const ambient = { traffic: true, pursuit: true };
   let loaded;
@@ -511,6 +513,8 @@ try {
     if (loaded === live) return;
     const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}&world=${WORLD}`, server.resolvedUrls.local[0]);
     if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+    // a page of its own per load: a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern)
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(url.href);
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
     await page.click('#capture');

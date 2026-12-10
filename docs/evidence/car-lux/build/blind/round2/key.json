@@ -1,0 +1,242 @@
+{
+ "sheet-01-legacy-day-street.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  }
+ ],
+ "sheet-02-legacy-day-crash.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "crash",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  }
+ ],
+ "sheet-03-legacy-night-street.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  }
+ ],
+ "sheet-04-legacy-night-crash.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "crash",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  }
+ ],
+ "sheet-05-real-day-street.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  }
+ ],
+ "sheet-06-real-day-crash.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "crash",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "crash",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  }
+ ],
+ "sheet-07-real-night-street.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "street",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "street",
+   "A": "halden",
+   "B": "linden"
+  }
+ ],
+ "sheet-08-real-night-crash.jpg": [
+  {
+   "row": 1,
+   "tier": "high",
+   "view": "crash",
+   "A": "linden",
+   "B": "halden"
+  },
+  {
+   "row": 2,
+   "tier": "medium",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 3,
+   "tier": "low",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  },
+  {
+   "row": 4,
+   "tier": "minimal",
+   "view": "crash",
+   "A": "halden",
+   "B": "linden"
+  }
+ ]
+}
