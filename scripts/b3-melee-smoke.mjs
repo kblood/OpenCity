@@ -20,7 +20,8 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const release = await acquireBuildLock(root);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
-const cases = new Set(process.argv.slice(2));
+// Case names only: world-matrix passes --world=<world>, which is not a case and must not filter every case out.
+const cases = new Set(process.argv.slice(2).filter(arg => !arg.startsWith('--')));
 let server, browser, page;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 9000 }, ...args);
@@ -380,7 +381,8 @@ try {
     await snap('police-approach-arrest');
   });
 
-  report.passed = report.errors.length === 0;
+  // a run in which no case ran (a stray argument filtered them all out) proves nothing
+  report.passed = report.errors.length === 0 && report.checks.length > 0;
   if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.errors.push(error.stack);
