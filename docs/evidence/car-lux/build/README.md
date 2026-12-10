@@ -235,8 +235,9 @@ lights off, and on crash sheets the car just driven may have its lamps on.
 1. **Matte, clay-like paint with almost no reflections.** An export bug in carkit, not the paint: glTF follows a Mix Shader
    into the first BSDF it finds, and `backface_interior`'s render-only inside shader went out as `Paint` and `Cavity_Black`
    (a rough black dielectric, no clearcoat). The export now relinks every material to its own Principled, so `Paint` leaves
-   as metal .48, rough .40 with a clearcoat, and M1-E gives it the metallic finish. **The P1 sample sedan and the Skarv GT
-   carry the same bug in their current GLBs and need a re-export.**
+   as metal .48, rough .40 with a clearcoat, and M1-E gives it the metallic finish. The Skarv GT has
+   since been re-exported with the fix (GameSystems `d4e5540`). **The P1 sample sedan still carries the bug in its GLB and
+   needs a re-export.**
 2. **Black rims merging with the tyres.** The machined alloy is a full metal, which a runtime with no environment map draws
    near black. New carkit wheel finish `painted` (a silver lacquer, metal .45); the Linden uses it, other cars keep `machined`.
 3. **Night: only the thin DRL lit, the headlamps dark.** The low-beam emitters were discs 9 mm behind the back of each
