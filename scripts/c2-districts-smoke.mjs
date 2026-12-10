@@ -302,10 +302,14 @@ async function drive() {
     // the programs linked so far: a slow frame names the ones that linked in it (a first draw nothing warmed links on the main thread)
     const programs = () => window.__opencity.water?.programs() ?? [];
     let linked = new Set(programs());
+    // The JS heap at each frame: a slow frame with no script in it whose heap fell is a garbage collection pause.
+    const heap = () => performance.memory?.usedJSHeapSize ?? null;
+    let heapBefore = heap();
     function frame(now) {
       if (!window.__c2Capture) return;
       const interval = now - last;
       window.__c2Frames.push(interval);
+      const heapNow = heap();
       if (interval > 40) {
         const debug = window.__opencity;
         const car = debug.getDriveState().car;
@@ -313,8 +317,11 @@ async function drive() {
         linked = new Set(names);
         window.__c2SlowFrames.push({ start: last, end: now, position: car?.position, speed: car?.speed, linked: fresh,
           transfer: window.__opencityTest?.player().transfer?.kind ?? null, seatedAt: window.__c2SeatedAt ?? null,
-          district: document.querySelector('.district-label')?.textContent, streaming: debug.getStreaming?.() });
+          district: document.querySelector('.district-label')?.textContent, streaming: debug.getStreaming?.(),
+          heapMB: heapBefore === null ? null : [+(heapBefore / 2 ** 20).toFixed(1), +(heapNow / 2 ** 20).toFixed(1)],
+          hour: debug.weather ? +debug.weather.hour.toFixed(3) : null });
       }
+      heapBefore = heapNow;
       last = now;
       requestAnimationFrame(frame);
     }
