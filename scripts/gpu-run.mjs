@@ -41,6 +41,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
+import { STEPS_ENV } from './lib/hidden-steps.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -89,8 +90,12 @@ async function runLocal(command, root, release, { id = null, lockRoot = root, cl
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
   if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const measure = shouldMeasure(command, { cls });
-  const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure, cls,
-    env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32', windowsHide: hide });
+  const env = { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' };
+  // A hidden (headless player) job runs its steps through hidden-steps.mjs, each spawned without a shell: cmd.exe does not
+  // pass SW_HIDE on to what it starts, so `cmd /c player && player` showed the player's window.
+  const [argv, runEnv] = hide ? hiddenStepsCommand(command, env) : [command, env];
+  const run = await runHygienic(argv, { cwd: root, lockRoot, id, release, measure, cls, env: runEnv,
+    shell: !hide && process.platform === 'win32', windowsHide: hide });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
 }
@@ -280,6 +285,14 @@ export function withHeadlessPlayers(command) {
   }
   flush();
   return out;
+}
+
+/**
+ * The command and env that run `command`'s steps hidden, one by one without a shell (scripts/lib/hidden-steps.mjs):
+ * [[node, hidden-steps.mjs], { ...env, OPENCITY_HIDDEN_STEPS: JSON of the steps }].
+ */
+export function hiddenStepsCommand(command, env = {}) {
+  return [[process.execPath, join(here, 'scripts', 'lib', 'hidden-steps.mjs')], { ...env, [STEPS_ENV]: JSON.stringify(splitSteps(command)) }];
 }
 
 /** Is `word` (a bare name or a path) a Unity player executable? */

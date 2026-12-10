@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,11 +13,12 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
+import { STEPS_ENV, runHiddenSteps } from '../scripts/lib/hidden-steps.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -783,6 +785,26 @@ test('gpu-run: a local player step runs headless (--offscreen, started hidden) u
     assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', flag], {}, 'opencityunity'), /Null graphics device/, `${flag} after --`);
   }
   assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', '--offscreen', '--windowed'], {}, 'opencityunity'), /exclude each other/);
+});
+
+test('gpu-run: a hidden player job runs its steps through hidden-steps.mjs, each spawned hidden without a shell (cmd.exe drops SW_HIDE)', async () => {
+  const command = ['C:/Program Files/x/OpenCity.exe', '--', '--smoke', '--offscreen', '&&', 'C:/Program Files/x/OpenCity.exe', '--', '--smoke', 'a&&b'];
+  const [argv, env] = hiddenStepsCommand(command, { A: '1' });
+  assert.equal(argv[0], process.execPath);
+  assert.match(argv[1].split(/[\\/]/).slice(-3).join('/'), /^scripts\/lib\/hidden-steps\.mjs$/);
+  assert.equal(env.A, '1');
+  assert.deepEqual(JSON.parse(env[STEPS_ENV]), [['C:/Program Files/x/OpenCity.exe', '--', '--smoke', '--offscreen'],
+    ['C:/Program Files/x/OpenCity.exe', '--', '--smoke', 'a&&b']]);
+  const calls = [];
+  const fake = codes => (cmd, args, options) => {
+    calls.push({ cmd, args, options });
+    const child = new EventEmitter();
+    setImmediate(() => child.emit('exit', codes.shift(), null));
+    return child;
+  };
+  assert.equal(await runHiddenSteps([['a.exe', '1'], ['b.exe'], ['c.exe']], { spawnImpl: fake([0, 3, 0]), log: () => {} }), 3);
+  assert.deepEqual(calls.map(call => call.cmd), ['a.exe', 'b.exe'], 'stops at the first failing step');
+  for (const call of calls) { assert.equal(call.options.windowsHide, true); assert.equal(call.options.shell, false); }
 });
 
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {

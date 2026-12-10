@@ -122,7 +122,8 @@ export function pruneTempDirs(base, { maxAgeMs = 24 * 3600_000, now = Date.now()
  * Without `measure` (benches and other exclusive jobs, so no sampler load skews their numbers) there is no guard.
  * Resolves { code, peaks, guard } (peaks null when nothing was sampled; guard null or { reason, at }).
  *   command   argv; env   extra env on top of process.env; shell, windowsHide   as child_process.spawn (windowsHide: a
- *             headless Unity player job starts hidden; with shell the hidden state reaches the player through cmd.exe)
+ *             headless Unity player job starts hidden; cmd.exe does not pass SW_HIDE on, so gpu-run runs such a job
+ *             through scripts/lib/hidden-steps.mjs without a shell)
  *   guard     guard floor overrides (peaks.mjs DEFAULT_GUARD), null turns the guard off; cls   the job's class
  *   spawnImpl / sweep / sampler / stop  injectable for tests
  */
