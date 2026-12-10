@@ -229,9 +229,37 @@ The allow-list for OpenCityUnity is the player only:
 | refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
 | after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
 
-The Unity **editor** (imports, EditMode and PlayMode tests, builds) is not a farm job kind. It runs only on this PC,
-through OpenCityUnity's `tools/unity-run.mjs`: two editor slots under `C:/UnitySlots`, a FIFO semaphore and a 50 GB
-free-space guard. The editor needs this PC's Unity licence and its warm `Library` folders.
+### OpenCityUnity editor jobs (`unity-editor` jobs)
+
+The Unity **editor** (imports, EditMode and PlayMode tests, player builds) needs this PC's Unity licence and the warm
+`Library` folders of its editor slots, so a `unity-editor` job runs only here:
+
+```bash
+cd C:/Devstuff/GameDev/OpenCityUnity
+# a Windows player build; the zip is published to the broker's artifact store for unity-player jobs
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --   Unity.exe -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64
+# EditMode tests
+node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 -- Unity.exe -runTests -testPlatform EditMode
+```
+
+- **How it runs.** Each step runs OpenCityUnity's own `tools/unity-run.mjs` in the checkout, with the farm job id as its
+  job id: unity-run snapshots the checkout, takes one of the editor slots under `C:/UnitySlots` (a machine-wide FIFO
+  semaphore, a 50 GB free-space guard), runs the editor with `-batchmode -nographics` and copies `test-results/` home.
+  The step holds **no GPU lock**, only the editor slot, so a 10-minute IL2CPP build never blocks a smoke. Its cap is
+  90 min per step instead of 15.
+- **Where.** gpu-run runs it on this PC directly. A runner takes one only when its config sets `unityEditor` (the editor
+  version) and optionally `unitySlots`; no runner does today, and every other runner refuses the step.
+- **The build** (`Ci.BuildWindows -- --out Builds/<x>`): unity-run zips the shippable player to `Builds/<x>-<sha10>.zip`
+  (the IL2CPP `_BackUpThisFolder_ButDontShipItWithYourGame` folder stays out). The client (or runner) hashes it, puts it in
+  the broker's artifact store and writes `test-results/unity-run/<job>.artifact.json` with its sha256, size and the
+  build report (result, IL2CPP or Mono). A smoke of that build is then `gpu-run --artifact=Builds/<x>-<sha10>.zip`.
+- **The record** `test-results/gpu-farm/<job>.json` says `kind: "unity-editor"` and lists, per step, the slot, warm or cold
+  Library, editor and ready times and the build; unity-run's own record is `test-results/unity-run/<job>.json`.
+- **Allow-list** (the same as unity-run's, which checks it again): `Unity.exe` or `Unity` at any path, then `-runTests
+  -testPlatform EditMode|PlayMode|StandaloneWindows64` with optional `-testFilter`, `-testCategory`, `-assemblyNames`, or
+  `-executeMethod OpenCity.EditorTools.Ci.<Name>` with an optional `-buildTarget StandaloneWindows64|StandaloneLinux64`
+  and `--` method args (no `..`, no absolute paths). `-batchmode`, `-projectPath`, `-logFile`, `-quit` and every other
+  option are refused; unity-run adds them. A job holds editor steps only, never editor and player steps together.
 
 ### Test CPU budget
 
@@ -725,6 +753,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "tmpDir": "<optional folder with room; jobs get <tmpDir>/job-tmp/<job>; default ~/.opencity/gpu-farm>",
   "blender": "<optional Blender binary; default C:\\Tools\\Blender\\blender.exe, else blender on PATH>",
   "unityPlayer": false,                                               // optional: no Unity player jobs on this runner
+  "unityEditor": "6000.3.27f1", "unitySlots": 2,                     // optional, the Unity-licensed PC only: unity-editor jobs
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }

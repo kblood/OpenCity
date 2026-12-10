@@ -8,6 +8,9 @@
 // npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
 // OpenCityUnity jobs (Unity player smokes) use `<checkout>-opencityunity` for results only: the player comes from the
 // job's artifact zip, downloaded from the broker, sha256-checked and unpacked once under ~/.opencity/gpu-farm/artifacts.
+// OpenCityUnity editor jobs (builds, EditMode/PlayMode tests) run only on a runner whose config names `unityEditor` (the
+// one PC with the Unity licence): each step runs that checkout's tools/unity-run.mjs (an editor slot, not the GPU lock)
+// and a player it builds is published to the broker's artifact store (scripts/gpu-farm/unity-build.mjs).
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -18,12 +21,13 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, unityEditorCommand, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
+import { buildPlatform, publishBuild } from './unity-build.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
@@ -124,6 +128,10 @@ const killTree = child => killStepTree(child, { windows, dir: work });
 // Unity player builds this runner can run (config.unityPlayer: false turns them off). Only the matching platform.
 const unityPlayer = config.unityPlayer === false ? null : windows ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
 const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
+// The Unity editor (opt-in: config.unityEditor, the editor version such as "6000.3.27f1"; config.unitySlots, default 2).
+// Only the machine with the Unity licence sets it; every other runner never claims an editor job.
+const unityEditor = typeof config.unityEditor === 'string' && /^\d{4}\.\d+\.\d+[a-z]\d+$/.test(config.unityEditor) ? config.unityEditor : null;
+const unitySlots = unityEditor ? Math.min(3, Math.max(1, Number(config.unitySlots ?? 2))) : null;
 const artifactsDir = join(home, 'artifacts');
 // Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
 const TAR = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
@@ -295,11 +303,13 @@ async function runJob(job) {
     if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
     const steps = validateSteps(job.steps, {}, repoId);
     for (const step of steps) {
-      for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
+      const files = step.kind === 'unity-editor' ? ['tools/unity-run.mjs'] : ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend];
+      for (const file of files.filter(Boolean)) { // a player's args are not files
         if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
       }
       if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
       if (step.kind === 'unity-player' && step.platform !== unityPlayer) throw new Error(`this runner does not run ${step.platform} players`);
+      if (step.kind === 'unity-editor' && !unityEditor) throw new Error('this runner has no Unity editor (config.unityEditor)');
     }
     if (steps.some(step => step.kind === 'unity-player')) {
       if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
@@ -342,9 +352,12 @@ async function runJob(job) {
 
     // 3. This machine's GPU lock, then the steps.
     before = changedFiles();
-    note(`waiting for the build lock at ${lockRoot}`);
-    release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
-    note('build lock held');
+    if (editorJob(steps)) note('Unity editor job: no GPU lock; unity-run takes an editor slot');
+    else {
+      note(`waiting for the build lock at ${lockRoot}`);
+      release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
+      note('build lock held');
+    }
     // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,
     // so a Chrome that crashed can no longer leave its profile on a full disk. config.tmpDir moves it to another disk or a
     // tmpfs.
@@ -380,6 +393,17 @@ async function runJob(job) {
         exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [inWork(step.blend)] : []), '--python-exit-code', '1',
           '--python', inWork(script), '--', ...args.map(rooted)],
           { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+      } else if (step.kind === 'unity-editor') {
+        const runId = steps.length > 1 ? `${job.id}s${steps.indexOf(step) + 1}` : job.id;
+        const editorEnv = { ...env };
+        delete editorEnv.OPENCITY_LOCK_ROOT; // the slot semaphore is machine-wide (unity-run's own lock), never the GPU lock's
+        delete editorEnv.OPENCITY_LOCK_HELD;
+        exitCode = await run(unityEditorCommand(step, { node, job: runId, lane: job.lane ?? 'farm', slots: unitySlots }),
+          { env: editorEnv, cap: UNITY_EDITOR_CAP_MS, label: `unity-run (${unityEditor}) ${step.argv.join(' ')}` });
+        if (exitCode === 0) {
+          const build = await publishBuild({ root: work, id: runId, config, platform: buildPlatform(step) });
+          if (build) note(`player build ${build.name}: sha256 ${build.sha256.slice(0, 12)}, ${build.bytes} bytes${build.uploaded ? ', published' : ` (not published: ${build.error})`}`);
+        }
       } else if (step.kind === 'unity-player') {
         // The player runs with the job checkout as its cwd; result-root paths (-logFile test-results/x, --out test-results/y)
         // become absolute there, since a player resolves some paths against its own folder.
@@ -522,7 +546,7 @@ writeFileSync(join(home, 'runner.pid'), String(process.pid));
 // that is also somebody's desktop stays usable (governor.mjs). Linux steps run at `nice` instead.
 const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENCITY_CPU_PERCENT ?? config.cpuPercent) });
 if (governed) say(governed);
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}`
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${work}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}; ${unityEditor ? `Unity editor ${unityEditor} (${unitySlots} slots)` : 'no Unity editor'}`
   + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`);
 // PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The runner finishes the
 // job it is running, then claims nothing while ~/.opencity/gpu-farm/PAUSE exists. The file may hold JSON
@@ -552,7 +576,7 @@ for (;;) {
   if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);

@@ -31,7 +31,7 @@
 // unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,11 +39,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, gpuMatches, jobTier, needsBrowser, playerPlatforms, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed,
+  TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed,
   validateSteps,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
+import { buildPlatform, publishBuild, sha256File, uploadArtifact, unityRunRecord } from './gpu-farm/unity-build.mjs';
 import { appendCosts, loadCosts } from './lib/costs.mjs';
 import { costFor, describeJob } from './lib/job-class.mjs';
 import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
@@ -239,10 +240,6 @@ function snapshot(root, lane, id) {
   } finally { rmSync(index, { force: true }); }
 }
 
-const sha256File = file => new Promise((done, fail) => {
-  const hash = createHash('sha256');
-  createReadStream(file).on('data', chunk => hash.update(chunk)).on('error', fail).on('end', () => done(hash.digest('hex')));
-});
 const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
 // Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
 const TAR = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
@@ -279,13 +276,6 @@ export async function preparePlayer(zip, platform, { unpack = process.platform =
   return { artifact, exe };
 }
 
-/** Uploads an artifact to the broker (content-addressed; a known one is not stored twice). */
-async function uploadArtifact(config, zip, artifact) {
-  const response = await fetch(`${config.broker}/artifacts/${artifact.sha256}`, { method: 'PUT', body: createReadStream(zip), duplex: 'half',
-    headers: { 'content-type': 'application/zip', 'content-length': String(artifact.bytes), ...(config.secret ? { 'x-farm-secret': config.secret } : {}) },
-    signal: AbortSignal.timeout(20 * 60_000) });
-  if (!response.ok) throw new Error(`artifact upload: ${response.status} ${(await response.text()).slice(0, 200)}`);
-}
 
 function parseArgs(argv) {
   const split = argv.indexOf('--');
@@ -317,6 +307,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const tier = jobTier(steps, options.tier);
   const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
     && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier) && (!platforms?.length || runner.unityPlayer === platforms[0])
+    && (!editor || Boolean(runner.unityEditor))
     && (runner.browser !== false || Boolean(machine) || !needsBrowser({ steps: normalized ?? steps }));
   let remoteProblem = null;
   let normalized = null;
@@ -326,6 +317,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   } catch (error) { remoteProblem = error.message; }
   // A Unity player job: its build comes from --artifact (unpacked here for a local run; uploaded for a remote one).
   const platforms = normalized ? playerPlatforms(normalized) : [];
+  const editor = normalized ? editorJob(normalized) : false; // Unity editor steps (OpenCityUnity builds and tests)
   let artifact = null;
   if (platforms.length === 1 && options.artifact) {
     try {
@@ -390,9 +382,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 
   const newId = () => `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   let id = newId();
-  const record = async (code, durationMs, peaks = null) => {
+  const record = async (code, durationMs, peaks = null, extra = {}) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
-      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, finished: new Date().toISOString() };
+      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, ...extra, finished: new Date().toISOString() };
     if (peaks && code === 0 && sched.localCostKey) {
       appendCosts(undefined, [{ key: sched.localCostKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
         ranAlone: true, code, source: 'gpu-run --local' } }]);
@@ -413,6 +405,42 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     await record(code, durationMs, peaks);
     return code;
   };
+
+  // A Unity editor job runs here, on the PC with the Unity licence, without the GPU lock: the editor runs with -nographics
+  // in an editor slot that OpenCityUnity's tools/unity-run.mjs holds (FIFO, 50 GB guard). A build it makes is published
+  // to the broker's artifact store for the unity-player jobs that run it.
+  if (editor && localOk) {
+    const started = Date.now();
+    const unity = [];
+    let code = 0;
+    const env = { ...process.env };
+    delete env.OPENCITY_LOCK_ROOT; // the slot semaphore is machine-wide, never per lane
+    delete env.OPENCITY_LOCK_HELD;
+    for (const [i, step] of normalized.entries()) {
+      const runId = normalized.length > 1 ? `${id}s${i + 1}` : id;
+      const argv = unityEditorCommand(step, { node: process.execPath, job: runId, lane: options.lane ?? basename(root) });
+      log(`unity-editor step ${i + 1}/${normalized.length} on ${me}, in an editor slot (no GPU lock): ${argv.slice(1).join(' ')}`);
+      code = await new Promise(done => {
+        const child = spawn(argv[0], argv.slice(1), { cwd: root, stdio: 'inherit', windowsHide: true, env });
+        child.on('error', error => { log(`cannot start unity-run: ${error.message}`); done(127); });
+        child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
+      });
+      const run = unityRunRecord(root, runId);
+      const build = code === 0 ? await publishBuild({ root, id: runId, config, platform: buildPlatform(step),
+        ...(broker ? {} : { upload: async () => { throw new Error('no broker reachable'); } }) }) : null;
+      if (build) {
+        log(`player build ${build.name}: ${(build.bytes / 2 ** 20).toFixed(1)} MB zip, ${((build.playerBytes ?? 0) / 2 ** 20).toFixed(1)} MB player, `
+          + `sha256 ${build.sha256.slice(0, 12)}${build.uploaded ? ' (in the broker artifact store)' : ` (not uploaded: ${build.error})`}`);
+      }
+      unity.push({ job: runId, exitCode: code, record: `test-results/unity-run/${runId}.json`, slot: run?.slot ?? null, warmLibrary: run?.warmLibrary ?? null,
+        editorS: run?.editorS ?? null, readyS: run?.readyS ?? null, requestToReadyS: run?.requestToReadyS ?? null,
+        build: build && { sha256: build.sha256, name: build.name, platform: build.platform, zipBytes: build.bytes, playerBytes: build.playerBytes,
+          uploaded: build.uploaded, backend: build.report?.backend ?? null, result: build.report?.result ?? null } });
+      if (code !== 0) break;
+    }
+    await record(code, Date.now() - started, null, { kind: 'unity-editor', unity });
+    return code;
+  }
 
   if (!remoteOk && !options.local && !broker) return farmFailed(`the broker at ${config.broker} is not answering and could not be started`);
   if (!remoteOk) return local(await acquirePatiently(lockRoot));
