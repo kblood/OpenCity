@@ -160,7 +160,8 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  await start('MEDIUM');
+  // The first tier of the list is the one the page boots at (OPENCITY_B1_TIERS=LOW,MINIMAL runs LOW on a LOW page).
+  await start(TIERS[0]);
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
     const info = gl.getExtension('WEBGL_debug_renderer_info');

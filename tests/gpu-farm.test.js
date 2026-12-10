@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import {
   JOB_CLAIM_MAX_MS, JobQueue, VENDOR_DIRS, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
-  artifactInfo, playerPlatforms,
+  artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
+import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -741,6 +741,26 @@ test('step: a step that cannot start resolves 127; a stop that throws still ends
   }
 });
 
+test('step: windows start hidden, except a Unity player (a player started with SW_HIDE draws nothing)', async () => {
+  const seen = [];
+  const spawnImpl = (command, args, options) => { seen.push(options.windowsHide); return spawn(command, args, options); };
+  const job = fakeJob('process.exit(0);');
+  try {
+    assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl }), 0);
+    assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl, hide: false }), 0);
+  } finally { rmSync(job.dir, { recursive: true, force: true }); }
+  assert.deepEqual(seen, [true, false]);
+  // The runner's unity-player step is the one that passes hide: false.
+  const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
+  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: false,/);
+});
+
+test('gpu-run: a local player job runs the unpacked executable in every step, not only the first', () => {
+  const command = ['OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'OpenCity.exe', '--', '--smoke', '--tier=HIGH'];
+  assert.deepEqual(withPlayerExe(command, 'C:/x/OpenCity.exe'),
+    ['C:/x/OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--tier=HIGH']);
+});
+
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-rm-'));
   try {
@@ -891,4 +911,126 @@ test('gpu-run: --artifact hashes the zip and unpacks the player for a run on thi
     }
     await assert.rejects(preparePlayer(join(dir, 'missing.zip'), 'win64'), /not a \.zip/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('OpenCityUnity: unity-editor steps (builds and tests) with the unity-run allow-list', () => {
+  const build = normalizeStep(['C:\\Program Files\\Unity\\Hub\\Editor\\6000.3.27f1\\Editor\\Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows',
+    '-buildTarget', 'StandaloneWindows64', '--', '--out', 'Builds/win64'], {}, 'opencityunity');
+  assert.deepEqual(build, { kind: 'unity-editor', argv: ['-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '-buildTarget', 'StandaloneWindows64',
+    '--', '--out', 'Builds/win64'] });
+  assert.deepEqual(normalizeStep(stepArgv(build), {}, 'opencityunity'), build, 'what the broker and runner re-check');
+  const tests = normalizeStep(['Unity', '-runTests', '-testPlatform', 'EditMode', '-testFilter', 'OpenCity.Tests.SmokeArgsTests'], {}, 'opencityunity');
+  assert.deepEqual(tests.argv, ['-runTests', '-testPlatform', 'EditMode', '-testFilter', 'OpenCity.Tests.SmokeArgsTests']);
+  const refused = [
+    ['Unity.exe'], ['Unity.exe', '-batchmode', '-runTests', '-testPlatform', 'EditMode'], ['Unity.exe', '-runTests'],
+    ['Unity.exe', '-runTests', '-testPlatform', 'Android'], ['Unity.exe', '-executeMethod', 'UnityEditor.EditorApplication.Exit'],
+    ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '-projectPath', 'C:/x'], ['Unity.exe', '-quit', '-executeMethod', 'OpenCity.EditorTools.Ci.Info'],
+    ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.Info', '-logFile', 'x.log'], ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '--', '--out', '../x'],
+    ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '--', '--out', 'C:/x'], ['Unity.exe', '-runTests', '-testPlatform', 'EditMode', '--', '--x'],
+    ['Unity.exe', '-runTests', '-testPlatform', 'EditMode', '-executeMethod', 'OpenCity.EditorTools.Ci.Info'], ['Unity.exe', '-buildTarget', 'Android', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows'],
+  ];
+  for (const argv of refused) assert.throws(() => normalizeStep(argv, {}, 'opencityunity'), undefined, argv.join(' '));
+  assert.throws(() => normalizeStep(['Unity.exe', '-runTests', '-testPlatform', 'EditMode'], {}, 'opencity'), 'OpenCity jobs never run the editor');
+  assert.throws(() => validateSteps([['Unity.exe', '-runTests', '-testPlatform', 'EditMode'], ['OpenCity.exe', '--', '--smoke']], {}, 'opencityunity'), /editor steps only/);
+  assert.equal(editorJob([build]), true);
+  assert.equal(editorJob([{ kind: 'unity-player', platform: 'win64', argv: ['--', '--smoke'] }]), false);
+  assert.equal(needsBrowser({ steps: [build] }), false);
+  assert.deepEqual(unityEditorCommand(build, { node: 'node', job: 'jabc123', lane: 'u0 close', slots: 2 }),
+    ['node', 'tools/unity-run.mjs', '--lane=u0-close', '--job=jabc123', '--slots=2', '--', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows',
+      '-buildTarget', 'StandaloneWindows64', '--', '--out', 'Builds/win64']);
+  assert.throws(() => unityEditorCommand(build, { job: '../x' }), /bad job id/);
+  assert.throws(() => unityEditorCommand({ kind: 'node', argv: [] }, { job: 'jabc123' }), /not a unity-editor step/);
+});
+
+test('queue: a Unity editor job needs no artifact and goes only to a runner that advertises unityEditor', () => {
+  let now = 1000;
+  const queue = new JobQueue({ now: () => now });
+  const added = queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps: [['Unity.exe', '-runTests', '-testPlatform', 'EditMode']] });
+  assert.equal(added.artifact, null);
+  now += 1;
+  assert.equal(queue.claim({ machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090', unityPlayer: 'win64', blender: 'Blender 5.2.2 LTS' }), null);
+  assert.equal(queue.claim({ machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', unityPlayer: 'linux64', browser: false }), null);
+  assert.equal(queue.claim({ machine: 'ThisPC', gpu: 'NVIDIA GeForce RTX 3080 Ti', unityPlayer: 'win64', unityEditor: '6000.3.27f1', unitySlots: 2 }).id, added.id);
+});
+
+test('gpu-run: a Unity editor job runs here through unity-run without the GPU lock, and publishes the player it built', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-editor-'));
+  const root = join(dir, 'OpenCityUnity');
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  mkdirSync(join(root, 'tools'), { recursive: true });
+  git(root, 'init', '--quiet');
+  git(root, 'config', 'user.email', 'farm@example.invalid');
+  git(root, 'config', 'user.name', 'farm test');
+  // A stand-in for OpenCityUnity's unity-run: records its argv and "builds" a zip the way the real one does.
+  writeFileSync(join(root, 'tools', 'unity-run.mjs'), `import { mkdirSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+const argv = process.argv.slice(2);
+const job = argv.find(a => a.startsWith('--job=')).slice(6);
+mkdirSync('Builds', { recursive: true });
+const zip = resolve('Builds', 'win64-0123456789.zip');
+writeFileSync(zip, 'PK player ' + job);
+mkdirSync(join('test-results', 'unity-run'), { recursive: true });
+writeFileSync(join('test-results', 'unity-run', job + '.json'), JSON.stringify({ job, argv, lockRoot: process.env.OPENCITY_LOCK_ROOT ?? null, slot: 's1',
+  warmLibrary: true, editorS: 12.5, readyS: 9.1, requestToReadyS: 9.4, exitCode: 0,
+  build: { zip, playerBytes: 1234, report: { result: 'Succeeded', backend: 'IL2CPP' } } }));
+`);
+  writeFileSync(join(root, '.gitignore'), 'Builds/\ntest-results/\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '--quiet', '-m', 'lane');
+  git(root, 'remote', 'add', 'origin', 'https://example.invalid/someone/OpenCityUnity.git');
+  const uploads = [];
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://broker');
+    if (url.pathname === '/health') return res.end(JSON.stringify({ ok: true, pid: 1, runners: [{ machine: 'FARM', gpu: 'NVIDIA GeForce RTX 5090', unityPlayer: 'win64' }] }));
+    let body = [];
+    req.on('data', chunk => body.push(chunk));
+    req.on('end', () => {
+      if (req.method === 'PUT' && url.pathname.startsWith('/artifacts/')) uploads.push({ sha: url.pathname.split('/')[2], body: Buffer.concat(body).toString() });
+      if (req.method === 'POST' && url.pathname === '/jobs') return res.end(Buffer.concat(body));
+      res.end('{}');
+    });
+  });
+  await new Promise(done => server.listen(0, '127.0.0.1', done));
+  const saved = Object.fromEntries(['OPENCITY_GPU_FARM_CONFIG', 'OPENCITY_LOCK_ROOT', 'OPENCITY_LOCK_HELD', 'OPENCITY_GPU_FARM_MACHINE', 'OPENCITY_GPU_FARM_GPU_CLASS']
+    .map(key => [key, process.env[key]]));
+  for (const key of Object.keys(saved)) delete process.env[key];
+  process.env.OPENCITY_LOCK_ROOT = dir;
+  const configFile = join(dir, 'config.json');
+  writeFileSync(configFile, JSON.stringify({ broker: `http://127.0.0.1:${server.address().port}`, spool: join(dir, 'spool') }));
+  process.env.OPENCITY_GPU_FARM_CONFIG = configFile;
+  const quiet = console.error;
+  console.error = () => {};
+  const busy = await acquireBuildLock(dir, { pollMs: 20 }); // the GPU lock is busy the whole time: an editor job never waits for it
+  try {
+    const command = ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '-buildTarget', 'StandaloneWindows64', '--', '--out', 'Builds/win64'];
+    const started = Date.now();
+    assert.equal(await gpuRun(command, { root, options: { lane: 'u0' } }), 0);
+    assert.ok(Date.now() - started < 20_000);
+    const recordDir = join(root, 'test-results', 'gpu-farm');
+    const [recordFile] = execFileSync('git', ['-C', root, 'ls-files', '--others', '--ignored', '--exclude-standard', 'test-results/gpu-farm'], { encoding: 'utf8' })
+      .split('\n').filter(name => name.endsWith('.json'));
+    const record = JSON.parse(readFileSync(join(root, recordFile), 'utf8'));
+    assert.ok(recordFile.startsWith('test-results/gpu-farm/'), recordDir);
+    assert.equal(record.kind, 'unity-editor');
+    assert.equal(record.exitCode, 0);
+    const [run] = record.unity;
+    const ran = JSON.parse(readFileSync(join(root, run.record), 'utf8'));
+    assert.deepEqual(ran.argv, ['--lane=u0', `--job=${record.job}`, '--', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '-buildTarget', 'StandaloneWindows64',
+      '--', '--out', 'Builds/win64']);
+    assert.equal(ran.lockRoot, null, 'unity-run gets no per-lane lock root');
+    assert.equal(run.build.backend, 'IL2CPP');
+    assert.equal(run.build.uploaded, true);
+    assert.equal(uploads.length, 1);
+    assert.equal(uploads[0].sha, run.build.sha256);
+    assert.equal(uploads[0].body, `PK player ${record.job}`);
+    const artifact = JSON.parse(readFileSync(join(root, 'test-results', 'unity-run', `${record.job}.artifact.json`), 'utf8'));
+    assert.equal(artifact.platform, 'win64');
+    assert.equal(artifact.name, 'win64-0123456789.zip');
+  } finally {
+    busy();
+    console.error = quiet;
+    server.close();
+    for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

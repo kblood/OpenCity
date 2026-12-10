@@ -17,6 +17,9 @@
 //                 the job; default ~/.opencity/gpu-farm. Put it on a tmpfs or another disk when the main disk is full.
 //   memoryGuard   { minAvailableMb, maxVramPercent } (Linux; default 3072 and 85): a running step whose machine drops
 //                 under that much free RAM, or whose GPU fills past that share of VRAM, is stopped (core.memoryGuardReason).
+//   unityEditor   the Unity editor version this machine runs OpenCityUnity editor jobs with (e.g. "6000.3.27f1"); set
+//                 only on the one PC with the Unity licence. Absent: the runner never claims a unity-editor job.
+//   unitySlots    editor slots unity-run may use there (default 2, max 3).
 //   cpuPercent    Windows: CPU cap for the runner and its jobs, percent of all cores (default 50; 100 = no cap, 0 = no
 //                 cap and normal priority). OPENCITY_CPU_PERCENT overrides it. See governor.mjs.
 import { existsSync, readFileSync } from 'node:fs';

@@ -79,7 +79,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.down('s');
   await waitFor(() => !document.getElementById('vehicle-prompt').hidden);
   await page.keyboard.up('s');
-  await page.screenshot({ path: resolve(out, 'aster-enter-prompt.png') });
+  await page.screenshot({ path: resolve(out, 'car-enter-prompt.png') });
   // The drive HUD and the door transfer use different animation milestones.
   await page.evaluate(() => {
     const observed = window.__smokeEntryDoors = { ids: new Set(), frame: null };
@@ -159,11 +159,11 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
       suspensionRays: after.vehicles.rays - before.vehicles.rays, ticks: after.steps - before.steps,
       dynamics: current(after).tier, mesh: current(after).mesh,
     };
-    await page.screenshot({ path: resolve(out, `aster-${tier.toLowerCase()}.png`) });
+    await page.screenshot({ path: resolve(out, `car-${tier.toLowerCase()}.png`) });
   }
   await page.keyboard.press('l');
   await waitFor(id => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08 && !!id, id);
-  // the quick load put the car back where it was saved (on the ground plane: the legacy Aster faces -z, the real one runs along x,
+  // the quick load put the car back where it was saved (on the ground plane: the legacy car faces -z, the real one runs along x,
   // and a z-only check passed in the real world whatever x the car came back to)
   const reloaded = current(await state()).position;
   assert.ok(Math.hypot(reloaded[0] - saved.position[0], reloaded[2] - saved.position[2]) < 0.12,
@@ -177,7 +177,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   const chase = (await state()).camera.position;
   await page.keyboard.down('c');
   // look-back swings the camera to the car's front: more than 6 m across the ground whichever way the car faces (the check was
-  // on z alone, the legacy Aster's heading; the real one heads along x)
+  // on z alone, the legacy car's heading; the real one heads along x)
   await waitFor(([x, z]) => {
     const [cx, , cz] = window.__opencity.getState().camera.position;
     return Math.hypot(cx - x, cz - z) > 6;
@@ -259,7 +259,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await waitFor(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43);
   await page.keyboard.up('Space');
   await page.keyboard.up('s');
-  await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
+  await page.screenshot({ path: resolve(out, 'car-wall-impact.png') });
   await page.evaluate(({ building, runFrom, sensitivity }) => {
     const game = window.__opencity;
     const { car } = game.getDriveState();
@@ -293,7 +293,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   driving.exitPosition = exited.player.position;
   assert.equal(current(exited).core.running, false);
   assert.ok(!exited.vehicles.events.some(event => event.type === 'vehicle:pedestrian-hit'));
-  await page.screenshot({ path: resolve(out, 'aster-exit.png') });
+  await page.screenshot({ path: resolve(out, 'car-exit.png') });
   await page.keyboard.press('l');
   await waitFor(() => window.__opencity.getDriveState().car?.health === 1);
   const restored = current(await state());
@@ -331,7 +331,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     const { pose, dynamics } = saved.state.driving;
     const car = dynamics.vehicles.find(car => car.id === id);
     const [x, , z] = car.motion.position;
-    // ahead of the car along its own heading (the legacy Aster faces -z; the real one faces +x, and a push along -z slid it sideways
+    // ahead of the car along its own heading (the legacy car faces -z; the real one faces +x, and a push along -z slid it sideways
     // into the far kerb's parked cars, where its tyres stopped it short of the player)
     const [qx, qy, qz, qw] = car.motion.quaternion;
     const forward = [2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)];
