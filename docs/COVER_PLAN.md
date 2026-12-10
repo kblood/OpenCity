@@ -966,7 +966,18 @@ AI are later waves, and its own `U1` is the city export and importer. So the cov
 
 ---
 
-## 14. Open questions for the owner (pending owner answers)
+## 14. Owner questions (answered 2026-12-11)
+
+**Decided 2026-12-11** (delegated owner decision): every recommendation below is accepted as written, with these updates for
+the ALL IN on Unity decision of 2026-12-10. Q1: Cover on **Q**, gamepad B (in the Unity Input System asset; quality is in the
+settings actions). Q12: cover lands in **Unity only**; the web build is maintenance-only, so CV-C0F and CV-LOS go to the web
+build only if they fix a crash. Q13: the Unity port starts now. The data defaults in GameSystems
+`unity/Packages/com.gamesystems.cover/Runtime/Data/cover.data.json` and `cover-profiles.data.json` already hold these values
+(`entryMode: "tap"`, `exit.pull: 0.6`, `autoCrouch: false`, vehicle `blocksBullets` and `glassStopsBullets: true`, the five box
+props `auto`, `exposeAfterFireS: 1.5`, `npc.flushAfterS: 6`, blind `damageMul: 0.15` with `handsExposed: true`, dash, vault and
+wrap on every tier, police `arrestOnQuietS: 6` and `contactCover: true`, the criminal profile and `hostility` as in §4.2, bins and
+fences `conceal`, benches `none`, `hud.promptPolicy: "combat"`, `promptRadius: 2`); `CoverQuestions.cs` lists the keys.
+
 
 1. **Can Cover take the Q key, with the quality toggle moved?** *Recommended:* yes. Move quality into the settings actions
    (F9 and the settings menu), bind Cover to Q, and use gamepad B. If not, use CapsLock with the macOS quirk handled.

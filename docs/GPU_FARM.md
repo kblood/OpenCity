@@ -515,6 +515,16 @@ phase, so there is no concurrent number:
 - **Rollback.** To undo the scheduling, do not use slot-batch. Ports are unchanged unless `OPENCITY_SLOT` is set. When
   stage 2 brings broker slots, `slots: { gpu: 1 }` in the runner config is the rollback.
 
+### Stage 2 rollout (decision 2026-12-11)
+
+Stage 2 (`lane/farm-stage2`, runner slots, tier-aware routing, runner self-update) is approved to merge. It closes a real gap:
+an untiered gate could land on a capped runner and pass without testing MEDIUM or HIGH. The merge is coordinated with the
+owner of the shared desktop runner first, because its runner self-updates onto the new code on the next poll. Order: refresh the
+branch with master and run `tests/gpu-farm-stage2.test.js`; the shared machine's own agent confirms it is idle, sets
+`"autoUpdate": false` or keeps `slots: { gpu: 1, cpu: 0 }` there if it wants one job at a time; merge; restart the supervisors
+(the supervisor only runs new code after a restart); one short smoke per runner. Rollback is `slots: { gpu: 1 }` in that
+runner's config, or `"autoUpdate": false` and a restart on the old commit.
+
 ## Machines
 
 | Machine | GPU | Role |

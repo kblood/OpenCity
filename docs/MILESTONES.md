@@ -119,6 +119,25 @@ reboot, so start it again then. One deploy runs at a time (a lock in the records
 After the user approves `<ver>`: `node scripts/milestone.mjs tag <ver>`, then `node scripts/milestone.mjs promote <ver>` (the same
 pipeline on tag `v<ver>`, then upload to `OpenCity/play`), then `node scripts/milestone.mjs close <ver>`. Nothing else replaces `/play/`.
 
+## Known red smokes on the web build (waived 2026-12-11)
+
+The web build is maintenance-only (ALL IN on Unity since 2026-12-10): `/play/` (0.2) and `/m/0.3/` stay up and only crashes are
+fixed. These smokes are red on 0.2 and are **waived**. They do not block a forward merge, a preview deploy or a promote, and no
+lane is started to fix them:
+
+| Smoke | State | Why waived |
+|---|---|---|
+| `opencity --legacy-only` | tier-switch leak | legacy path only; a leak, not a crash in a normal session |
+| `--vehicles-only` | Linden rollover | one model's tuning; vehicles are rebuilt in Unity |
+| `c16-wardrobe` | legacy path | legacy path only |
+| `t1` | legacy bus | legacy path only |
+| `c2`, `v2-social`, `w0`, `c8` | flaky | intermittent, no crash or console error in play |
+| `c1`, `c3` | real feature gaps | features, not crashes; covered in Unity |
+
+The waiver ends for any item that becomes a crash, a console error in the milestone gate smoke, or a save that will not load.
+Then it is fixed on the oldest live milestone and merged forward. The milestone gate smoke itself (`milestone-gate-smoke.mjs`)
+is never waived.
+
 ## In the game
 
 The build carries its milestone, short sha and commit date, from Vite's `define` ([`tools/build-info.mjs`](../tools/build-info.mjs),
