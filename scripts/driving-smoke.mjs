@@ -202,7 +202,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
 
   // The nearest building the car can drive straight into, from the game's own colliders (a block building that B9 sites replaced is
   // gone from the game, so it is never the target).
-  const lapEnd = current(routed).position;
+  const lapEnd = routed.position;
   const building = buildingAhead(city, lapEnd);
   driving.wall = { ...await followRoute(page, [[building.x, building.z]], 13, true), target: building };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
