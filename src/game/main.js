@@ -1082,7 +1082,7 @@ async function start() {
     else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
-      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
+      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, collision: physics.layout, player, vehicles, combat, life, props,
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
