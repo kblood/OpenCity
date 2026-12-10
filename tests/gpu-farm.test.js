@@ -12,7 +12,7 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob } from '../scripts/gpu-run.mjs';
+import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -753,6 +753,12 @@ test('step: windows start hidden, except a Unity player (a player started with S
   // The runner's unity-player step is the one that passes hide: false.
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
   assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: false,/);
+});
+
+test('gpu-run: a local player job runs the unpacked executable in every step, not only the first', () => {
+  const command = ['OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'OpenCity.exe', '--', '--smoke', '--tier=HIGH'];
+  assert.deepEqual(withPlayerExe(command, 'C:/x/OpenCity.exe'),
+    ['C:/x/OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--tier=HIGH']);
 });
 
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {

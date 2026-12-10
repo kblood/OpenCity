@@ -258,6 +258,11 @@ const findPlayer = (dir, name, depth = 0) => {
  * A Unity player job's build: the zip's sha256 and size, and (for a run on this PC) the player unpacked under
  * ~/.opencity/gpu-farm/artifacts/<sha256>. `platform` is what the steps run (win64, linux64).
  */
+/** The command with every step's player name (the first word of each `&&` step) replaced by the unpacked executable. */
+export function withPlayerExe(command, exe) {
+  return command.map((word, i) => (i === 0 || command[i - 1] === '&&' ? exe : word));
+}
+
 export async function preparePlayer(zip, platform, { unpack = process.platform === (platform === 'win64' ? 'win32' : 'linux') } = {}) {
   if (!existsSync(zip) || !/\.zip$/i.test(zip)) throw new Error(`--artifact=${zip}: not a .zip file`);
   const sha256 = await sha256File(zip);
@@ -323,7 +328,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     try {
       const prepared = await preparePlayer(resolve(String(options.artifact)), platforms[0]);
       artifact = prepared.artifact;
-      if (prepared.exe) command = command.map((word, i) => (i === 0 ? prepared.exe : word));
+      if (prepared.exe) command = withPlayerExe(command, prepared.exe);
       log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
     } catch (error) { log(error.message); return 2; }
   } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
