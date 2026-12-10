@@ -122,3 +122,35 @@ three pedestrians' walk phase.
   (`--same-machine-as` keeps a before/after pair together).
 - The lock bump to 663d19a pulled in other lanes' GameSystems changes (far-field aviation lights now sit on the building's top piece).
   `tests/far-field.test.js` follows master's wording.
+
+## 5090 re-check
+
+The earlier tables were taken on a noisy PC, so I re-measured on the farm's RTX 5090 (DESKTOP-N09QOSU), the same bench (`scripts/r43-load-bench.mjs`,
+`--world legacy|real --quality HIGH --net none`, one `gpu-run` job per step group, no hitch watch) and the same metric: seconds to playable
+(entry button enabled), cold = fresh Chrome profile, warm = relaunch on that profile's HTTP cache.
+
+- **Before** = `9532d822`, the master the lane merged (second parent of the R4-3 merge `b8a81f9e`; its first parent `e073871b` is the lane's own side,
+  so `b8a81f9e^1` is not the baseline). **After** = `b8a81f9e`. Detached worktrees, `node tools/fetch-vendor.mjs` in each; each job built the tree itself on the runner.
+- Six jobs, interleaved B A B A B A, every one pinned with `--machine=DESKTOP-N09QOSU` and (from the second) `--same-machine-as`: before `jmxgt8bx8fe9c`
+  (1 rep), `jmxgxkm5lbc83` (3), `jmxh0uy110e9f` (3); after `jmxgug0yrfcab` (1), `jmxh09xyc2ae7` (3), `jmxh1bjdv5638` (3). Each job is 3 steps
+  (build, legacy, real). The queue on the shared 5090 held each job for 30 to 90 minutes, so reps were packed into fewer jobs: n = 7 per side per cell
+  (1 + 3 + 3), still interleaved at job level. Raw files: `data/rtx5090-{base,after}-<job number>-<world>.json`, table input `data/rtx5090-summary.json`.
+
+Seconds to playable, n = 7 per cell:
+
+| World | | Before mean | median | After mean | median | Change (mean / median) |
+|---|---|---|---|---|---|---|
+| legacy | cold | 14.36 | 14.30 | 12.78 | 12.79 | **-11.0 % / -10.5 %** |
+| legacy | warm | 9.57 | 9.40 | 8.67 | 8.57 | -9.4 % / -8.8 % |
+| real | cold | 16.87 | 16.60 | 15.13 | 14.54 | **-10.3 % / -12.4 %** |
+| real | warm | 11.03 | 10.74 | 9.57 | 9.34 | -13.2 % / -13.1 % |
+
+Runs are steady (cold legacy before 13.3 to 15.2 s, after 12.2 to 13.4 s), so the difference is real, but it is small.
+
+**The 40 % cold target is not met on the 5090: about 10 to 12 % in both worlds.** First frame is unchanged (about 7 s legacy, 6.5 s real). Bytes and
+requests at playable are the same as before (about 103 MB / 217 requests legacy, 108 MB / 226 real, cold).
+
+Why the gain is so much smaller than on the 3080 Ti PC (41 % / 31 % on the lane tree, 5 to 26 % merged): the whole cold start here is 13 to 17 s against 70 to
+100 s there, so the gate's shader-compile queue, which R4-3 shortened, is a small part of it. A fresh Chrome profile also does not clear the NVIDIA driver's
+own shader cache, so the "cold" compile cost on this machine is likely lower than on a clean install. I did not clear it, so treat these as
+"fresh browser profile on a warm driver cache". The 40 % goal is not reached on either machine on the merged tree; R4-3 stays unticked.
