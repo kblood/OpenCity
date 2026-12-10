@@ -42,7 +42,10 @@ const photosOnly = process.argv.includes('--photos-only');
 const planOnly = process.argv.includes('--plan-only');
 const ambient = process.argv.includes('--ambient');
 // --profile: a CPU profile of the drive's first seconds; each long task in it is reported with the functions that ran in it.
-const profileSeconds = process.argv.includes('--profile') ? 10 : 0;
+// --profile=<seconds> profiles that much of the drive (sampled every millisecond past 10 s, to keep the profile small): with a
+// build that keeps its names (vite build --minify=false) it names what ran in a long task anywhere on the route.
+const profileArg = process.argv.find(arg => arg === '--profile' || arg.startsWith('--profile='));
+const profileSeconds = !profileArg ? 0 : profileArg === '--profile' ? 10 : Number(profileArg.slice('--profile='.length)) || 10;
 
 /** Stops the CPU profile and lists, per long task, the functions with the most samples in it (self) and the hottest stacks. */
 async function longTaskProfile(session, tasks) {
@@ -58,10 +61,13 @@ async function longTaskProfile(session, tasks) {
   const samples = profile.samples.map((id, i) => ({ id, at: base + (time += profile.timeDeltas[i] / 1000) }));
   return tasks.map(([start, duration]) => {
     const inside = samples.filter(sample => sample.at >= start && sample.at <= start + duration);
-    const self = new Map(), stacks = new Map();
+    const self = new Map(), stacks = new Map(), total = new Map();
     for (const { id } of inside) {
       const leaf = nodes.get(id);
       self.set(label(leaf), (self.get(label(leaf)) ?? 0) + 1);
+      const seen = new Set();
+      for (let at = id; at; at = parent.get(at)) seen.add(label(nodes.get(at)));
+      for (const name of seen) total.set(name, (total.get(name) ?? 0) + 1);
       const stack = [];
       for (let at = id; at && stack.length < 9; at = parent.get(at)) {
         const node = nodes.get(at);
@@ -71,7 +77,8 @@ async function longTaskProfile(session, tasks) {
       stacks.set(key, (stacks.get(key) ?? 0) + 1);
     }
     const top = map => [...map].sort((a, b) => b[1] - a[1]).slice(0, 10);
-    return { start, duration, samples: inside.length, self: top(self), stacks: top(stacks) };
+    return { start, duration, samples: inside.length, self: top(self), total: [...total].sort((a, b) => b[1] - a[1]).slice(0, 25),
+      stacks: top(stacks) };
   });
 }
 const report = { world: WORLD, errors: [], assets: [], photos: [], checks: {}, visited: {}, labels: {}, drive: [] };
@@ -254,7 +261,7 @@ async function drive() {
   if (profileSeconds) {
     profiler = await page.target().createCDPSession();
     await profiler.send('Profiler.enable');
-    await profiler.send('Profiler.setSamplingInterval', { interval: 250 });
+    await profiler.send('Profiler.setSamplingInterval', { interval: profileSeconds > 10 ? 1000 : 250 });
     await profiler.send('Profiler.start');
     profiler.startedAt = await page.evaluate(() => performance.now());
     await delay(500);
@@ -382,6 +389,10 @@ async function drive() {
       profiler = null;
     }
     await delay(38);
+  }
+  if (profiler) {
+    report.profile = await longTaskProfile(profiler, await page.evaluate(() => window.__c2LongTasks));
+    profiler = null;
   }
   for (const key of keys.keys()) await setKey(key, false);
   report.checks.metres = progress;
