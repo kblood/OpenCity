@@ -919,14 +919,17 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       const target = actor.character && (actor.wantsRig || !calm(actor)) ? 0 : 1;
       if (target === 1 && !farPeople.ready(key)) {
         // The look is photographed from a rig of the person's cast, dressed as them: one whose mesh levels are built when there is
-        // (a free one first, then one held out of sight), else a free one. The bake poses the rig at BAKE_LEVEL, and a rig that
-        // never stood that far off builds and uploads its levels for it (14 geometries a rig, kept for the rig's life): taking
-        // whichever rig of the cast was free rebuilt them for another rig at every tier switch's rebake.
+        // (their own, a free one, one held out of sight, then one held in sight: the bake restores its look and pose), else their
+        // own or a free one. The bake poses the rig at BAKE_LEVEL, and a rig that never stood that far off builds and uploads its
+        // levels for it (14 geometries a rig, kept for the rig's life): taking whichever rig of the cast was free, or the rig the
+        // person still held, built them for one more rig after another at the tier switches' rebakes (the people near the player
+        // hand their rigs back when a tier's rig distance shrinks, and were photographed on them).
         const ofCast = item => item.castIndex === actor.castIndex, built = item => rigLODs.built(item.character.root);
         const unseen = item => !item.holder || item.holder === true || !item.holder.near;
-        const entry = actor.rigEntry?.castIndex === actor.castIndex ? actor.rigEntry :
-          pool.find(item => ofCast(item) && !item.holder && built(item)) ?? rigs.find(item => ofCast(item) && built(item) && unseen(item)) ??
-          pool.find(item => ofCast(item) && !item.holder) ?? pool.find(ofCast) ?? rigs.find(ofCast);
+        const own = actor.rigEntry?.castIndex === actor.castIndex ? actor.rigEntry : null;
+        const entry = (own && built(own) ? own : null) ?? pool.find(item => ofCast(item) && !item.holder && built(item)) ??
+          rigs.find(item => ofCast(item) && built(item) && unseen(item)) ?? rigs.find(item => ofCast(item) && built(item)) ??
+          own ?? pool.find(item => ofCast(item) && !item.holder) ?? pool.find(ofCast) ?? rigs.find(ofCast);
         const holder = entry?.holder && entry.holder !== true ? entry.holder : null;
         // Photographed at mesh LOD 1: a tile is at most 64 px tall, and every tile of the bake draws half the triangles.
         const level = entry ? rigLODs.level(entry.character.root) : 0;
