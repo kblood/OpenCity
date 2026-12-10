@@ -187,11 +187,11 @@ try {
   await page.select('.pause-menu select', 'HIGH');
   await page.$eval('.pause-menu input[type=checkbox]', input => input.click());
   await page.click('[data-tab="controls"]');
-  // Rebind the first action to 7, a key the game leaves free (every letter is taken: I became Pistol-whip, and the menu refuses a
+  // Rebind the first action to 8, a key the game leaves free (every letter is taken: I became Pistol-whip, 7 is V1's Talk, and the menu refuses a
   // key another action holds).
   await page.click('[data-page="controls"] label button');
-  await page.keyboard.press('7');
-  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '7');
+  await page.keyboard.press('8');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '8');
   // The settings must survive a new load. A new page in the same browser context (same localStorage) instead of a
   // reload, which would keep the first load alive in the tab (docs/GPU_FARM.md, the C16 pattern).
   const again = page.url();
@@ -203,7 +203,7 @@ try {
   await page.click('[data-tab="settings"]');
   assert.equal(await page.$eval('.pause-menu input[type=checkbox]', input => input.checked), true);
   await page.click('[data-tab="controls"]');
-  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '7');
+  assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), '8');
   assert.deepEqual(report.errors, []);
   report.persisted = true;
 } catch (error) {
