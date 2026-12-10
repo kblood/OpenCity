@@ -1355,6 +1355,26 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     get warmRoots() {
       return [farPeople.mesh, hatWarmRoot(), ...rigs.map(entry => entry.character.root)].filter(Boolean);
     },
+    /**
+     * For the activation warm-up, one root a slice: a free rig of each cast, its mesh levels built and posed at BAKE_LEVEL, put
+     * back when the next is asked for. Far people photograph a look on a built rig of its cast (drawFar), so a cast's first
+     * bake built and uploaded a rig's 28 level geometries and linked their programs mid-play (the smoke's tier switches: one
+     * rig at each of the first rebakes); they are now ready before play.
+     */
+    *warmLevels() {
+      const casts = new Set();
+      for (const entry of [...rigs]) {
+        if (casts.has(entry.castIndex) || entry.holder || disposed) continue;
+        const restore = rigLODs.warm(entry.character.root, BAKE_LEVEL);
+        if (!restore) return;
+        casts.add(entry.castIndex);
+        try {
+          yield entry.character.root;
+        } finally {
+          restore();
+        }
+      }
+    },
     /** Lets far-people bakes start, walkers' and seated drivers' (held through start-up, off the first frames). */
     releaseBakes() {
       releaseFarPeopleBakes();

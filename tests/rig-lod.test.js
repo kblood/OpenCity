@@ -75,3 +75,25 @@ test('a rig level carries its morphs applied (no second morph texture), at the w
   assert.ok(lods.set(root, 0));
   assert.equal(mesh.geometry, geometry, 'back to the morphing source');
 });
+
+test('warm() builds a rig\'s levels outside the budget and poses it at one until put back', async () => {
+  await simplifierReady();
+  const source = new THREE.SphereGeometry(0.5, 32, 24);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.02), new THREE.MeshStandardMaterial());
+  teeth.name = 'Teeth';
+  const mesh = new THREE.Mesh(source, new THREE.MeshStandardMaterial());
+  const root = new THREE.Group().add(mesh, teeth);
+  const lods = createRigLODs({ budget: 0, link: () => { throw new Error('a warmed rig is linked by its warm-up'); } });
+  lods.begin();
+  const restore = lods.warm(root, 1);
+  assert.equal(typeof restore, 'function');
+  assert.equal(lods.built(root), true, 'built though the frame budget is spent');
+  assert.equal(mesh.geometry.userData.lodOf, source, 'posed at the level for the warm-up draw');
+  assert.equal(teeth.visible, false);
+  assert.equal(lods.level(root), 0, 'its level is still the one the game set');
+  restore();
+  assert.equal(mesh.geometry, source, 'put back');
+  assert.equal(teeth.visible, true);
+  assert.ok(lods.set(root, 1), 'a later set needs no build and no link');
+  assert.equal(mesh.geometry.userData.lodOf, source);
+});

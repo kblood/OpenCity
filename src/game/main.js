@@ -1229,7 +1229,14 @@ async function start() {
       activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
-          return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
+          // the people's rig levels come one rig a slice, each built as its turn comes (warmLevels)
+          const actorRoots = (function* () {
+            yield* combat.pedestrians.warmRoots;
+            yield* combat.pedestrians.warmLevels();
+            yield* life.warmRoots;
+            yield* props?.warmRoots ?? [];
+          })();
+          return warmActivation(renderer, scene, camera, actorRoots,
             vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
