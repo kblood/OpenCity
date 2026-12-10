@@ -47,7 +47,13 @@ async function shoot(tier) {
   const wait = (fn, timeout = 60_000, ...args) => page.waitForFunction(fn, { timeout, polling: 100 }, ...args);
   const frames = async n => {
     const f = await page.evaluate(() => window.__opencity.getFrameCount());
-    await wait((f, n) => window.__opencity.getFrameCount() >= f + n, 60_000, f, n);
+    // The game draws on demand: with nothing moving round an anchor it draws no frame at all, so each poll asks for one the
+    // way the window does (a resize marks the view dirty and wakes the loop).
+    await wait((f, n) => {
+      if (window.__opencity.getFrameCount() >= f + n) return true;
+      window.dispatchEvent(new Event('resize'));
+      return false;
+    }, 60_000, f, n);
   };
   const url = new URL(server.resolvedUrls.local[0]);
   url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, weather: 'clear', tips: 'off',
