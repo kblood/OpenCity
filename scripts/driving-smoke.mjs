@@ -220,23 +220,33 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   // the time the run passes (the real run met one), so the plan's cars count as well as the live ones.
   const lapEnd = routed.position;
   const carBox = (position, orientation) => ({ center: [position[0], 0.75, position[2]], size: [2, 1.5, 4.6], orientation });
-  const planned = await page.evaluate(([x, z]) => window.__opencity.parkedPlan(x, z, 150), [lapEnd[0], lapEnd[2]]);
+  const planned = await page.evaluate(([x, z]) => window.__opencity.parkedPlan(x, z, 200), [lapEnd[0], lapEnd[2]]);
   const obstacles = [...colliderBoxes(city), ...solidPosts(city)];
   // the cars block the line inside a building's parcel too (a real site's lot or drive in front of its wall: the run met one there)
   const movers = [...(await state()).vehicles.cars.filter(car => car.id !== id && car.position).map(car => carBox(car.position, car.quaternion)),
     ...planned.map(({ position, yaw }) => carBox(position, [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]))];
-  const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
-  const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
-  // Only a building ahead of the car on that lane (buildingAhead's heading cone): the nearest one in any direction from the legacy
+  // Only a building ahead of the car on its lane (buildingAhead's heading cone): the nearest one in any direction from the legacy
   // lap's end stood behind it, and the run's U-turn towards it hit the plaza block's wall on the way, before the camera check.
-  let building = null, runFrom = null;
-  for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
-    runFrom = ahead ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
-    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, movers, yaw }); } catch { building = null; }
+  // The car carries on round the block, leg by leg (from the lap's end on its first lane, then each corner on), to the first spot
+  // with one: the real downtown's first lane has none past its parked cars and bollards on some loads.
+  const points = lap.points;
+  const legs = [[points.at(-1), points[1]], ...points.slice(1, -1).map((corner, i) => [corner, points[i + 2]])];
+  let building = null, runFrom = null, via = [], searched = 0;
+  for (const [k, [[ex, ez], [cx, cz]]] of legs.entries()) {
+    const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
+    for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
+      runFrom = ahead || k ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
+      try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, movers, yaw }); } catch { building = null; }
+    }
+    searched += leg;
+    if (building) { via = points.slice(1, k + 1); break; }
   }
-  assert.ok(building, `a building the car can drive straight into from the lap's first lane (${leg.toFixed(0)} m searched)`);
-  driving.wall = { ...await followRoute(page, [...(runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2] ? [] : [runFrom]),
-    [building.x, building.z]], 13, true), target: building, from: runFrom };
+  assert.ok(building, `a building the car can drive straight into from the lap (${searched.toFixed(0)} m searched)`);
+  // round the corners at the lap's pace, then the run
+  if (via.length) await followRoute(page, via, 8);
+  const atEnd = !via.length && runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2];
+  driving.wall = { ...await followRoute(page, [...(atEnd ? [] : [runFrom]), [building.x, building.z]], 13, true),
+    target: building, from: runFrom, via };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
   const crash = await state();
   driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
