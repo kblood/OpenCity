@@ -106,8 +106,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     cancelAnimationFrame(observed.frame);
     delete window.__smokeEntryDoors;
   });
+  // The vehicle table holds the original pool (the legacy kerb cars and one district car each) once, plus the street parking
+  // (T2) cars the parking layer has built round the viewer, each in its own slot. The count was written before T2 and took
+  // every car for a pool car.
   const parked = parkedCars(city);
-  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
+  const street = entered.vehicles.cars.filter(car => car.parkedSlot);
+  assert.equal(entered.vehicles.cars.length - street.length, parked.length + districtParking(city, parked.length + 1).length,
+    `pool cars (${street.length} street-parked cars left out of ${entered.vehicles.cars.length})`);
+  assert.equal(new Set(street.map(car => car.parkedSlot)).size, street.length, 'two street-parked cars share a slot');
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
     return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&

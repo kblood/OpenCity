@@ -1172,6 +1172,9 @@ async function start() {
         // C15: the water debug API; `programs` names every linked program (the smoke reports any that link in play)
         water: water && { inspect: water.inspect, world: water.world,
           programs: () => renderer.info.programs.map(p => p.name) },
+        // Every linked program by name and cache key (the leak check names the programs a tier switch added, and what in the key
+        // differs from the program of that name it already had).
+        programs: () => renderer.info.programs.map(p => ({ name: p.name, key: p.cacheKey, used: p.usedTimes })),
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => Promise.all([activationReady, facadesLinked]),

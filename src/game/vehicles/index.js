@@ -2187,7 +2187,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts, impostorsBaking: Boolean(impostorWait),
         transfer: carEntry.debug(), npcScenes: [...npcScenes].map(([id, { scene, seat }]) => ({ id, seat, phase: scene.phase, landed: scene.landed, position: scene.position })), puppets: puppets ? { ready: puppets.ready, busy: puppets.busy } : null, npcRefusal,
         events: [...events], debris: models.debrisCount,
-        cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, core: core.state(car.id) })),
+        // parkedSlot: the street-parking slot a car stands in (game/parking), null for every other car.
+        cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, parkedSlot: car.parkedSlot ?? null,
+          core: core.state(car.id) })),
       };
     },
     dispose() {

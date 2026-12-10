@@ -546,6 +546,7 @@ async function smoke() {
     return { ...memory, materials: outside.size, rigMaterials };
   });
   const { rigMaterials: baselineRigMaterials, ...resourceBaseline } = await resources();
+  const baselinePrograms = await page.evaluate(() => window.__opencity.programs());
   const baselineGroups = await inventory();
   // Which scene objects hold a geometry or material the baseline did not (by uuid), and how many distinct ones the scene holds: a
   // count that grows while every group's own count stays the same is a shared resource cloned per group, or one left undisposed.
@@ -688,13 +689,33 @@ async function smoke() {
   const firstDrawnRigLevels = await page.evaluate(() => [...window.__leakBorn.uploaded]
     .filter(geometry => geometry.userData?.lodOf && !window.__leakBorn.geometries.has(geometry)).length);
   const comparedResources = { ...repeatedResources, geometries: repeatedResources.geometries - firstDrawnRigLevels };
+  // The programs linked since the baseline: each by name, with the cache-key fields that differ from the closest program of that
+  // name the baseline held (a tier's define or renderer setting), and the ones the baseline held that are gone.
+  const programsAfter = await page.evaluate(() => window.__opencity.programs());
+  const keyed = list => new Set(list.map(({ name, key }) => `${name}|${key}`));
+  const before = keyed(baselinePrograms), after = keyed(programsAfter);
+  const keyDiff = ({ name, key }) => {
+    const fields = key.split(',');
+    let best = null;
+    for (const other of baselinePrograms.filter(program => program.name === name)) {
+      const theirs = other.key.split(',');
+      const diff = [];
+      for (let i = 0; i < Math.max(fields.length, theirs.length); i++) if (fields[i] !== theirs[i]) diff.push(`${i}:${theirs[i] ?? '-'}->${fields[i] ?? '-'}`);
+      if (!best || diff.length < best.length) best = diff;
+    }
+    return `${name} [${best ? best.slice(0, 6).join(' ') : 'no program of that name before'}]`;
+  };
+  const programChanges = {
+    added: programsAfter.filter(program => !before.has(`${program.name}|${program.key}`)).map(keyDiff),
+    removed: baselinePrograms.filter(program => !after.has(`${program.name}|${program.key}`)).map(({ name }) => name),
+  };
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },
-    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials }, firstDrawnRigLevels };
+    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials }, firstDrawnRigLevels, programChanges };
   assert.deepEqual(comparedResources, resourceBaseline,
     `tier switching must not leak geometries, textures or materials: baseline ${JSON.stringify(resourceBaseline)}, after the switches ` +
     `${JSON.stringify(repeatedResources)} less ${firstDrawnRigLevels} rig levels built before them and first drawn in them; ` +
     `after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
-    `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}; ` +
+    `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}; programs ${JSON.stringify(programChanges)}; ` +
     `distinct in the scene before ${JSON.stringify({ geometries: baselineCensus.geometries, materials: baselineCensus.materials })}, after ${JSON.stringify(afterCensus)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
 
