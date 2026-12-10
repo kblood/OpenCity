@@ -1175,6 +1175,8 @@ async function start() {
         // Every linked program by name and cache key (the leak check names the programs a tier switch added, and what in the key
         // differs from the program of that name it already had).
         programs: () => renderer.info.programs.map(p => ({ name: p.name, key: p.cacheKey, used: p.usedTimes })),
+        // The ids of the programs a material holds (three keeps one per cache key it has been drawn with, until it is disposed).
+        programsOf: material => [...(renderer.properties.get(material).programs?.values() ?? [])].map(program => program.id),
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => Promise.all([activationReady, facadesLinked]),

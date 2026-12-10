@@ -529,10 +529,13 @@ async function smoke() {
   });
   // The renderer's counts, with the scene's materials split: the people's rigs apart. Even in the ambient-free fixture the
   // pedestrians walk and are reseeded at a tier's people cap, and a rig (its own 14 materials) follows whoever is within rig
-  // range: one who walked in during the switches holds one by right (real world, pedestrian-43 at 10 m). Everything else in
-  // the scene, and the renderer's geometries, textures and programs, must come back to the baseline.
+  // range: one who walked in during the switches holds one by right (real world, pedestrian-43 at 10 m). The programs only those
+  // rig materials hold are counted apart too: a rig's materials outlive a tier switch, and three keeps a program for each light
+  // setup and mesh level a material was drawn with (a tier changes the spot lights: the flashlight is lit on HIGH and MEDIUM
+  // only; real world, 12 programs of Skin, Eye, Cornea, Eyebrow and Cloth_* materials with 4 spot lights or no morph targets).
+  // Everything else in the scene, and the renderer's geometries, textures and other programs, must come back to the baseline.
   const resources = () => page.evaluate(() => {
-    const { scene } = window.__opencity;
+    const { scene, programsOf } = window.__opencity;
     const memory = window.__opencity.getState().memory;
     const outside = new Set(), people = new Set();
     const walk = (object, under) => {
@@ -543,9 +546,11 @@ async function smoke() {
     walk(scene, false);
     const rigMaterials = [...people].filter(material => !outside.has(material)).length;
     if (outside.size + rigMaterials !== memory.materials) throw new Error(`material split ${outside.size} + ${rigMaterials} != ${memory.materials}`);
-    return { ...memory, materials: outside.size, rigMaterials };
+    const shared = new Set([...outside].flatMap(programsOf));
+    const rigPrograms = new Set([...people].filter(material => !outside.has(material)).flatMap(programsOf).filter(id => !shared.has(id))).size;
+    return { ...memory, materials: outside.size, programs: memory.programs - rigPrograms, rigMaterials, rigPrograms };
   });
-  const { rigMaterials: baselineRigMaterials, ...resourceBaseline } = await resources();
+  const { rigMaterials: baselineRigMaterials, rigPrograms: baselineRigPrograms, ...resourceBaseline } = await resources();
   const baselinePrograms = await page.evaluate(() => window.__opencity.programs());
   const baselineGroups = await inventory();
   // Which scene objects hold a geometry or material the baseline did not (by uuid), and how many distinct ones the scene holds: a
@@ -629,7 +634,7 @@ async function smoke() {
       `${now.vehicles?.impostorsBaking}, far-people links ${now.combat?.pedestrians?.farLinking})`);
     previous = now;
   }
-  const { rigMaterials: repeatedRigMaterials, ...repeatedResources } = await resources();
+  const { rigMaterials: repeatedRigMaterials, rigPrograms: repeatedRigPrograms, ...repeatedResources } = await resources();
   const groups = await inventory();
   const grown = Object.fromEntries(Object.keys({ ...baselineGroups, ...groups })
     .filter(name => JSON.stringify(baselineGroups[name]) !== JSON.stringify(groups[name]))
@@ -710,12 +715,14 @@ async function smoke() {
     removed: baselinePrograms.filter(program => !after.has(`${program.name}|${program.key}`)).map(({ name }) => name),
   };
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },
-    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials }, firstDrawnRigLevels, programChanges };
+    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials },
+    rigPrograms: { before: baselineRigPrograms, after: repeatedRigPrograms }, firstDrawnRigLevels, programChanges };
   assert.deepEqual(comparedResources, resourceBaseline,
     `tier switching must not leak geometries, textures or materials: baseline ${JSON.stringify(resourceBaseline)}, after the switches ` +
     `${JSON.stringify(repeatedResources)} less ${firstDrawnRigLevels} rig levels built before them and first drawn in them; ` +
     `after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
-    `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}; programs ${JSON.stringify(programChanges)}; ` +
+    `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}, their own programs ${baselineRigPrograms} -> ` +
+    `${repeatedRigPrograms}; programs ${JSON.stringify(programChanges)}; ` +
     `distinct in the scene before ${JSON.stringify({ geometries: baselineCensus.geometries, materials: baselineCensus.materials })}, after ${JSON.stringify(afterCensus)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
 
