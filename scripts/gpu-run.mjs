@@ -29,10 +29,10 @@
 //     -screen-height 1440 -logFile test-results/smoke/player.log -- --smoke --tier=HIGH --out test-results/smoke
 // The zip goes to the broker (PUT /artifacts/<sha256>); a runner downloads, checks and unpacks it. On this PC the zip is
 // unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout, headless: gpu-run
-// adds --headless and starts the player hidden (SW_HIDE), so no window shows and the desktop's focus never moves (the
+// adds --offscreen and starts the player hidden (SW_HIDE), so no window shows and the desktop's focus never moves (the
 // player's cameras render off screen). A step that says --windowed after -- (perf benches: present, frame pacing, GPU
 // timing) gets a normal window; headless and windowed steps go in separate jobs. Remote runners run the steps as given
-// (a step may say --headless itself; runners on this code then start it hidden).
+// (a step may say --offscreen itself; runners on this code then start it hidden).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -269,7 +269,7 @@ export function withPlayerExe(command, exe) {
 
 /**
  * The command with every Unity player step (OpenCity.exe / OpenCity.x86_64 as the step's first word) made headless
- * (withHeadlessPlayer: --headless, unless the step says --windowed or --headless already).
+ * (withHeadlessPlayer: --offscreen, unless the step says --windowed or --offscreen already).
  */
 export function withHeadlessPlayers(command) {
   const out = [];

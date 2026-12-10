@@ -417,7 +417,7 @@ async function runJob(job) {
         const logAt = args.indexOf('-logFile');
         if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
         // A windowed player is started shown, not hidden: its loop draws nothing to a hidden window (see runStep's `hide`).
-        // A headless one (--headless) is started hidden on purpose: its cameras render off screen (OpenCityUnity's
+        // A headless one (--offscreen) is started hidden on purpose: its cameras render off screen (OpenCityUnity's
         // SmokeDisplay), so no window shows on the runner's desktop and its focus never moves.
         const headless = playerDisplayMode(step.argv) === 'headless';
         if (headless) note('player display: headless (window hidden, cameras render off screen)');

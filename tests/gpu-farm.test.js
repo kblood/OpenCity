@@ -762,23 +762,27 @@ test('gpu-run: a local player job runs the unpacked executable in every step, no
     ['C:/x/OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--tier=HIGH']);
 });
 
-test('gpu-run: a local player step runs headless (--headless, started hidden) unless it says --windowed; old command lines still run', () => {
+test('gpu-run: a local player step runs headless (--offscreen, started hidden) unless it says --windowed; old command lines still run', () => {
   const command = ['OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street', '--tier', 'LOW',
     '&&', 'OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
-    '&&', 'OpenCity.exe', '--', '--smoke', '--headless'];
+    '&&', 'OpenCity.exe', '--', '--smoke', '--offscreen'];
   const local = withPlayerExe(withHeadlessPlayers(command), 'C:/x/OpenCity.exe');
   assert.deepEqual(local, ['C:/x/OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street',
-    '--tier', 'LOW', '--headless', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
-    '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--headless']);
+    '--tier', 'LOW', '--offscreen', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
+    '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--offscreen']);
   assert.deepEqual(playerDisplayModes(local), ['headless', 'windowed', 'headless']);
   assert.deepEqual(withHeadlessPlayers(['node', 'scripts/x.mjs', '--', '--smoke']), ['node', 'scripts/x.mjs', '--', '--smoke'], 'only player steps');
   assert.deepEqual(playerDisplayModes(['node', 'scripts/x.mjs']), []);
-  // The farm takes --headless (runners on this code start such a step hidden); -batchmode and -nographics give the Null
+  // The farm takes --offscreen (runners on this code start such a step hidden); -batchmode, -nographics and -headless give the Null
   // graphics device, so they are refused, and so is a step that asks for both modes.
   const step = normalizeStep(['OpenCity.exe', ...withHeadlessPlayers(['OpenCity.exe', '--', '--smoke']).slice(1)], {}, 'opencityunity');
-  assert.deepEqual(step.argv, ['--', '--smoke', '--headless']);
-  for (const flag of ['-batchmode', '-nographics']) assert.throws(() => normalizeStep(['OpenCity.exe', flag, '--', '--smoke'], {}, 'opencityunity'), /Null graphics device/);
-  assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', '--headless', '--windowed'], {}, 'opencityunity'), /exclude each other/);
+  assert.deepEqual(step.argv, ['--', '--smoke', '--offscreen']);
+  for (const flag of ['-batchmode', '-nographics', '-headless', '--headless', '-BatchMode']) {
+    assert.throws(() => normalizeStep(['OpenCity.exe', flag, '--', '--smoke'], {}, 'opencityunity'), /Null graphics device/, flag);
+    // Unity reads them after -- as well (a smoke said --headless there once and ran on the Null device).
+    assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', flag], {}, 'opencityunity'), /Null graphics device/, `${flag} after --`);
+  }
+  assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', '--offscreen', '--windowed'], {}, 'opencityunity'), /exclude each other/);
 });
 
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {
