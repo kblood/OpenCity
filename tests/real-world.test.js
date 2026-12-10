@@ -148,9 +148,30 @@ test('animals: real zones, terrain, bird sites, floor and cat perches', () => {
   assert.equal(terrain.blocked(0, 0, city.water.quay + 20, 100), true, 'a step into the harbour is blocked');
   const sites = cityBirdSites(city);
   assert.ok(sites.some(s => s.species === 'gull') && sites.some(s => s.species === 'pigeon'));
+  // SMOKE-FIX: the plaza in front of the Wren plaza row has its two pigeon flocks (C16), on open paving near the plaza-centre anchor
+  const floor = cityFloor(city), centre = city.anchors['plaza-centre'].position;
+  const plaza = sites.filter(s => s.key.startsWith('pigeon:plaza:'));
+  assert.deepEqual(plaza.map(s => s.key.slice(-2)), [':n', ':s']);
+  for (const { key, area: { min, max }, center } of plaza) {
+    assert.ok(Math.hypot(center[0] - centre[0], center[1] - centre[2]) < 15, `${key} is on the plaza`);
+    for (let x = min[0]; x <= max[0]; x += 0.5) for (let z = min[1]; z <= max[1]; z += 0.5) assert.ok(floor(x, z) < 0.2, `${key}: something stands at ${x}, ${z}`);
+  }
   const tower = city.sites.reduce((a, b) => (b.height > a.height ? b : a));
   assert.ok(cityFloor(city)(tower.lot.x, tower.lot.z) > 10, 'birds fly over the tallest building');
   assert.ok(catPerches(city).length > 100);
+});
+
+// SMOKE-FIX (c14 ?world=real): the fauna obstacle grid bounded a yawed box by its circumscribed circle, so the 64 m storefront
+// row at yaw PI blocked a 67 m square, the whole plaza in front of it, and a cat or dog there could not take a step.
+test('animals: the open plaza in front of the storefront row is walkable ground for cats and dogs, the row itself is not', () => {
+  const terrain = cityFaunaTerrain(city);
+  const [x, , z] = city.anchors['plaza-centre'].position;
+  const open = [];
+  for (let dx = -14; dx <= 6; dx += 1) for (let dz = -6; dz <= 6; dz += 1.5) if (terrain.blocked(x, z, x + dx, z + dz)) open.push([dx, dz]);
+  assert.deepEqual(open, [], 'no step on the plaza is blocked');
+  const row = city.sites.find(site => site.archetype === 'storefront-row' && site.boxes.some(b => b.yaw));
+  const [shell] = row.boxes.filter(b => b.solid !== false && b.size[1] > 0.3 && b.at[1] + b.size[1] / 2 > 0.6);
+  assert.equal(terrain.blocked(shell.at[0], shell.at[2], shell.at[0], shell.at[2]), true, 'a step into the row is blocked');
 });
 
 test('?realWorld=off keeps the R7-5 real city bootable: no stations, and the emergency sites still resolve', () => {

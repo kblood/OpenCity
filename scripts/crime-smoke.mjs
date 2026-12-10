@@ -157,7 +157,7 @@ async function waitForRefill(known, timeout = 300_000) {
   for (;;) {
     const fresh = (await refilled()).filter(id => !known.includes(id));
     if (fresh.length) return fresh[0];
-    assert.ok(Date.now() < until, 'no parked car was refilled in time');
+    if (Date.now() >= until) assert.fail(`no parked car was refilled in time (${JSON.stringify(await page.evaluate(() => window.__opencityTest.crime.refillReport()))})`);
     await sleep(2000);
   }
 }
@@ -283,15 +283,19 @@ const scenarios = {
         await clear(staged);
         continue;
       }
+      const trace = [];
       for (let n = 0; n < 90; n++) {
         proof = await probe(staged);
+        if (n % 4 === 0) trace.push(proof.attempt?.plans?.[0]);
         if (proof.attempt?.contact && proof.damaged.length >= 2) break;
         if (proof.attempt?.state === 'failed') break;
         await sleep(500);
       }
       if (proof.attempt?.contact) break;
-      failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact`);
-      console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}`);
+      // Where the unit sat in the suspect's frame (phase, along, across, speeds) every 2 s: a unit stuck behind tells a different
+      // story from one that never committed beside the quarter.
+      failures.push(`attempt ${attempt + 1}: ${proof.attempt?.state ?? 'no stop'} without contact (last ${JSON.stringify(proof.attempt?.plans)})`);
+      console.log(`  pit attempt ${attempt + 1} did not touch: ${proof.attempt?.state}; unit trace ${JSON.stringify(trace)}`);
       await clear(staged);
     }
     assert.ok(proof?.attempt?.contact, `pit: ${failures.join('; ')}`);
@@ -370,8 +374,12 @@ try {
   page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   const url = new URL('?test=1&debug=1&seed=1704&quality=high&world=' + WORLD, server.resolvedUrls.local[0]);
   if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+  const booting = Date.now();
   await page.goto(url.href);
-  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100 });
+  // A HIGH boot is longer than the page's 30 s default today (a MEDIUM gate boot is 24 s on the 5090); the time is reported.
+  await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0, { polling: 100, timeout: 90_000 });
+  report.bootSeconds = (Date.now() - booting) / 1000;
+  console.log(`booted (${WORLD}, HIGH) in ${report.bootSeconds.toFixed(1)} s`);
   await page.click('#capture');
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { polling: 100 });
   await page.evaluate(() => {

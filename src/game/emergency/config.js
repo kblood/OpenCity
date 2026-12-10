@@ -10,6 +10,21 @@ export const serviceRole = role => Object.hasOwn(SERVICES, role);
 export const serviceForVehicle = id => serviceIds.get(id);
 export const pointOf = ([x, y, z]) => ({ x, y, z });
 export const flatDistance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+// No other car may stand this close (centre to centre) to a depot's service bay when it issues its vehicle, nor to a call site
+// when a call opens there.
+export const SITE_CLEARANCE = 5;
+// How close to a depot's door the player must stand for J to request its vehicle.
+export const DEPOT_REACH = 3.2;
+
+/** The depot whose door `point` stands at: the nearest within DEPOT_REACH (the real rescue depot's two doors are only 3 m apart). */
+export function depotAt(sites, point) {
+  let best, bestDistance = DEPOT_REACH;
+  for (const kind of Object.keys(SERVICES)) {
+    const distance = flatDistance(sites[kind].position, point);
+    if (distance < bestDistance) { best = kind; bestDistance = distance; }
+  }
+  return best;
+}
 
 /** The real city's sites: the rescue depot's door and the road in front of it, and calls spread over the downtown and mid-rise streets. */
 function realEmergencySites(city) {
@@ -49,4 +64,22 @@ export function emergencySites(city) {
       id, x: hx - city.grid.sidewalk / 2 - 2.1, y: hy, z: hz,
     })),
   };
+}
+
+/**
+ * The depots' service bays and the call sites as no-parking circles. Both lie in the kerb lane, where street parking would otherwise
+ * put cars: a car on a bay leaves the depot answering J with "The service bay is blocked.", and cars on the call sites leave a shift
+ * with no call to open after its first level ("Waiting for a call"). Empty for a city without depot sites (the 6x6 test map).
+ */
+export function emergencySiteExclusions(city) {
+  const sited = city.real && city.policeStations
+    ? city.policeStations.some(s => s.id === 'rescue-central' || s.kind === 'rescue')
+    : Boolean(city.grid && city.spawns?.hospitals?.length);
+  if (!sited) return [];
+  const sites = emergencySites(city);
+  const bays = Object.keys(SERVICES).map(kind => {
+    const [x, , z] = sites[kind].bay;
+    return { x, z, r: SITE_CLEARANCE, source: 'service-bay' };
+  });
+  return [...bays, ...sites.calls.map(({ x, z }) => ({ x, z, r: SITE_CLEARANCE, source: 'emergency-call' }))];
 }

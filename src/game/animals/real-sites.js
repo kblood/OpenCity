@@ -46,8 +46,10 @@ function obstacleGrid(city, { pad = 0, roofs = false } = {}) {
     if (b.solid === false && !roofs) continue;
     const top = b.at[1] + b.size[1] / 2;
     if (top < CURB + 0.4 || b.size[1] < 0.3) continue;
-    const r = Math.hypot(b.size[0], b.size[2]) / 2, yawed = Boolean(b.yaw);
-    const hx = yawed ? r : b.size[0] / 2, hz = yawed ? r : b.size[2] / 2;
+    // The box's exact axis-aligned bounds at its yaw. (Its circumscribed circle, used before, made the 64 m storefront row at
+    // yaw PI a 67 m square that took in the whole plaza in front of it, and the c14 cat and dog there could not take a step.)
+    const c = Math.abs(Math.cos(b.yaw ?? 0)), s = Math.abs(Math.sin(b.yaw ?? 0));
+    const hx = (c * b.size[0] + s * b.size[2]) / 2, hz = (s * b.size[0] + c * b.size[2]) / 2;
     put([b.at[0] - hx - pad, b.at[2] - hz - pad, b.at[0] + hx + pad, b.at[2] + hz + pad], top);
   }
   for (const block of city.blocks) for (const t of block.trees) { const s = t.s ?? 1; put([t.x - 0.2 * s - pad, t.z - 0.2 * s - pad, t.x + 0.2 * s + pad, t.z + 0.2 * s + pad], CURB + 5.6 * s); }
@@ -90,7 +92,7 @@ export function realFloor(city) {
   };
 }
 
-/** Pigeon flocks on a share of the downtown sidewalks and the lake banks; gulls on the mole and the quay. */
+/** Pigeon flocks on the plaza, a share of the downtown sidewalks and the lake banks; gulls on the mole and the quay. */
 export function realBirdSites(city) {
   const sites = [];
   const add = site => {
@@ -98,6 +100,14 @@ export function realBirdSites(city) {
       : [site.perches.reduce((s, p) => s + p[0], 0) / site.perches.length, site.perches.reduce((s, p) => s + p[2], 0) / site.perches.length];
     sites.push({ ...site, center: c });
   };
+  // The plaza in front of the Wren plaza row (C8, which faces -z): its open paving is the classic pigeon spot, as the legacy plaza
+  // square is: a north flock 1.2-8 m beyond the plaza centre (10 m out from the shopfronts) and a south one between it and the row.
+  const plaza = city.plaza;
+  if (plaza) {
+    const x = plaza.lot.x, z = plaza.frontZ - 10;
+    add({ key: `pigeon:plaza:${plaza.block}:n`, kind: 'plaza', species: 'pigeon', count: 10, area: rect(x - 8, z - 8, x + 8, z - 1.2) });
+    add({ key: `pigeon:plaza:${plaza.block}:s`, kind: 'plaza', species: 'pigeon', count: 8, area: rect(x - 8, z + 1.2, x + 8, z + 6) });
+  }
   for (const block of realBlocks(city)) {
     if (block.realDistrict !== 'downtown' && block.realDistrict !== 'midrise') continue;
     const [z0, z1] = [block.extent[1], block.extent[3]], [f0, g0, f1, g1] = block.face;

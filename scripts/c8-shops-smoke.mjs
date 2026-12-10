@@ -6,6 +6,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { economyLocations } from '../src/game/economy/locations.js';
+import { missionPlaces } from '../src/game/missions/places.js';
 import { vehicleModel } from '../src/game/vehicles/catalog.js';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
@@ -15,12 +16,12 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/chromium',
 ].find(existsSync);
-const out = 'test-results/c8-shops';
+const out = WORLD === 'real' ? 'test-results/c8-shops/real' : 'test-results/c8-shops'; // a matrix run keeps both worlds' shots
 const city = await cityFor();
+// The Wren Flat save phone is the missions' safehouse (the `safehouse` anchor): in front of the flat, clear of the car-sales desk.
 const { atms, store, armory, homeBay, homeDesk, respray } = economyLocations(city);
-// R7-8b: legacy keeps its fixture spot (the phone is 12.5 m from the desk there); the real city stands at the home desk anchor
-const home = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
-const safehouse = WORLD === 'real' ? homeDesk : [home + 7.3, .16, home + 20];
+const { safehouse: { x: sx, y: sy, z: sz } } = missionPlaces(city);
+const safehouse = [sx, sy, sz];
 const release = await acquirePatiently(process.env.OPENCITY_LOCK_ROOT ?? process.cwd());
 const report = { tiers: [], checks: [], errors: [] };
 let server, browser, page;
@@ -242,7 +243,10 @@ try {
   await money('grantCash', 120);
   await prompt('Repair or respray');
   await shopTitle('Slant Motor Works');
-  await money('wanted', 1, { x: respray[0] + 29, y: respray[1], z: respray[2] });
+  // The crime is reported between the respray's shrunken search circle (40 % of the escape range) and the full one, so the respray is
+  // what lets the star go. SMOKE-FIX: the escape range scales with city.policeScale (2.2 in the real world: 123 m, 49 m after a
+  // respray); the fixed 29 m was the legacy scale (56 m, 22 m), so in the real world the player never left the search.
+  await money('wanted', 1, { x: respray[0] + 29 * (city.policeScale ?? 1), y: respray[1], z: respray[2] });
   assert.equal((await fixture('wanted')).stars, 1);
   await click('#81475e');
   await status('Paid $120');
@@ -255,7 +259,10 @@ try {
   await fixture('clearLookAt');
   report.checks.push('Drove into Slant Motor Works. Paid for body, engine, tyre and deformation reset. Insufficient cash blocked paint, then a paid respray cleared one star.');
 
-  await driveInto(id, homeBay, -1);
+  // SMOKE-FIX: the car comes into the home bay from its open side. Legacy: from +z (the run-up 3.2 m past the bay). Real: the bay is
+  // 2.6 m out in front of the Wren Flat's garage door, which faces -z (real-city.js economyOf), so a +z run-up started the car 0.6 m
+  // inside the building, the body pushed out against the door (front lamp off) and the dents broke the save round-trip compare.
+  await driveInto(id, homeBay, WORLD === 'real' ? 1 : -1);
   await prompt('Wren Flat Garage');
   await shopTitle('Wren Flat Garage');
   await click('park');
@@ -294,6 +301,15 @@ try {
   await delay(350);
   await snap('wren-reloaded');
   await fixture('clearLookAt');
+  // What the pause menu does around this Escape, for the failure report (real r8: it was never seen open).
+  await page.evaluate(() => {
+    const menu = document.querySelector('.pause-menu'), log = window.__pauseLog = [], at = () => Math.round(performance.now());
+    new MutationObserver(() => log.push(`${menu.open ? 'open' : 'closed'} ${at()}`)).observe(menu, { attributes: true, attributeFilter: ['open'] });
+    menu.addEventListener('cancel', () => log.push(`cancel ${at()}`), true);
+    window.addEventListener('keydown', event => {
+      if (event.code === 'Escape') log.push(`Escape ${at()} lock=${Boolean(document.pointerLockElement)} focus=${document.hasFocus()}`);
+    }, true);
+  });
   await act('Escape');
   await page.waitForSelector('.pause-menu[open]');
   await snap('pause-map');
@@ -356,6 +372,11 @@ try {
     report.last = await page.evaluate(() => ({
       prompt: document.querySelector('.wallet-prompt')?.textContent, modal: document.querySelector('dialog[open]')?.innerText,
       car: window.__opencity?.getDriveState().car?.position, player: window.__opencityTest?.player().position,
+      // Where a key press goes: the game ignores keys aimed into a <dialog>, and Escape opens the pause menu only from the game.
+      focus: document.activeElement && (document.activeElement.closest('dialog')?.className ?? `${document.activeElement.tagName}#${document.activeElement.id}`),
+      hasFocus: document.hasFocus(), pointerLock: document.pointerLockElement?.tagName ?? null,
+      dialogs: [...document.querySelectorAll('dialog')].map(dialog => `${dialog.className}:${dialog.open ? 'open' : 'closed'}`),
+      pauseLog: window.__pauseLog,
     })).catch(() => undefined);
     await page.screenshot({ path: out + '/failed.png' }).catch(() => {});
   }

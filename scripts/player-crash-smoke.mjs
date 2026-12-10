@@ -16,6 +16,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { waitForBoot } from './lib/boot.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -23,7 +24,8 @@ const cases = arg('cases', 'parked,corner,wall,traffic,truck,reverse').split(','
 const speeds = arg('speeds', '40,70').split(',').map(Number);
 const quality = arg('quality', '');
 const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
-const tag = arg('tag', [quality || 'default', backend || 'jolt'].join('-'));
+// R7-8b: a real-world run gets its own folder (world-matrix runs both worlds; the second report used to overwrite the first).
+const tag = arg('tag', [quality || 'default', backend || 'jolt', ...(WORLD === 'legacy' ? [] : [WORLD])].join('-'));
 const out = resolve(root, 'test-results/player-crash', tag);
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const visualMode = arg('carVisual');
@@ -42,7 +44,15 @@ const wait = (predicate, ...args) => page.waitForFunction(predicate, { polling: 
   .catch(error => { throw new Error(`${error.message} waiting for ${String(predicate).slice(0, 90)}`); });
 // On a failed case: where the player and their car are, and a screenshot.
 async function failure(name, error) {
-  const state = await page.evaluate(() => { const p = window.__opencityTest.player(); return { car: p.car, entry: p.entry, message: p.message, position: p.position?.map(v => Math.round(v * 10) / 10), dead: p.dead }; }).catch(e => e.message);
+  // What stood within 9 m of the player when it failed (parked, fixture and traffic cars): a run stopped short names what stopped it.
+  const state = await page.evaluate(() => {
+    const p = window.__opencityTest.player(), O = window.__opencity, at = p.position ?? [0, 0, 0];
+    const r = v => Math.round(v * 10) / 10, near = ([x, , z]) => Math.hypot(x - at[0], z - at[2]) < 9;
+    const traffic = new Set(O.life.getState().cars.map(c => c.id));
+    const nearby = [...O.getState().vehicles.cars.filter(c => c.id !== p.car && !traffic.has(c.id) && near(c.position)).map(c => `${c.id}/${c.modelId}@${r(c.position[0])},${r(c.position[2])}`),
+      ...O.life.getState().cars.filter(c => near(c.position)).map(c => `${c.id}/traffic@${r(c.position[0])},${r(c.position[2])}`)];
+    return { car: p.car, entry: p.entry, message: p.message, position: p.position?.map(r), dead: p.dead, nearby };
+  }).catch(e => e.message);
   await page.screenshot({ path: resolve(out, `${name}-FAILED.png`) }).catch(() => {});
   return `${error.message} | player ${JSON.stringify(state)}`;
 }
@@ -171,7 +181,7 @@ async function boot() {
   if (quality) url.searchParams.set('quality', quality);
   if (backend) url.searchParams.set('physics', backend);
   await page.goto(url.href);
-  await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+  await waitForBoot(page);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
   await installLog();
@@ -191,15 +201,27 @@ async function boot() {
 async function parkedCase(speedKmh, { modelId = 'mote_hatch', targetModel = 'vireo_coupe', name = 'parked', aimX = 0, targetYaw = Math.PI / 2 } = {}) {
   const run = { case: name, speedKmh };
   report.runs.push(run);
+  // The parked target 22 m ahead of the rammer, as the old [0, -2] / [0, -24] (R7-8b): on a line out of the yard with nothing on the
+  // run-up and pavement under the target (runway 'park'). The old line ran across the real city's yard street, where ambient
+  // traffic drove into the target and the rammer, and past its street trees.
+  const line = await T('runway', { kind: 'park' });
+  assert.ok(line, 'no clear run-up to a parked car out of the yard');
+  const { heading: [hx, hz], side, back } = line;
+  const along = (ahead, right = side) => [hx * ahead + hz * right, hz * ahead - hx * right];
+  const yaw = Math.atan2(hx, hz);
+  run.line = line;
   const { cars: [target, mine] } = await T('run', 'vehicle-crash', {
-    cars: [{ modelId: targetModel, at: [0, -2], yaw: targetYaw }, { modelId, at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+    cars: [{ modelId: targetModel, at: along(back + 22), yaw: yaw + targetYaw }, { modelId, at: along(back), yaw }], watch: along(back + 1, side - 5),
+    // A line that starts off the pavement crosses a street (legacy: the plaza's west street): its lanes close for the run, or passing
+    // traffic meets the player's car in the run-up (legacy parked-40 hit a traffic car 4 m from the start at 12 km/h).
+    closeRoads: !line.level });
   await takeCar(mine);
   const [tx, , tz] = (await car(target)).position;
   await frames(10);
   await shot(`${name}-${speedKmh}-before`, run);
   await closeup(`${name}-${speedKmh}-before-closeup-target`, run, target, [1, 0], -2.1);
   await closeup(`${name}-${speedKmh}-before-closeup-mine`, run, mine, [0, 1], -2.1);
-  const drive = await driveInto(mine, [tx + aimX, tz], speedKmh, { impactOn: item => item.other === target });
+  const drive = await driveInto(mine, [tx + hz * aimX, tz - hx * aimX], speedKmh, { impactOn: item => item.other === target });
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
   await aftermath(run, `${name}-${speedKmh}`, mine, target);
   return run;
@@ -351,33 +373,44 @@ async function aftermath(run, name, mine, target, { wallHeading } = {}) {
   }
 }
 
-// Drive across the plaza into the first building wall beyond it.
+// Drive across the yard into the first building wall beyond it.
 async function wallCase(speedKmh, attempt = 0) {
   const name = `wall-${speedKmh}`;
   const run = { case: 'wall', speedKmh };
   report.runs.push(run);
   const plaza = await T('plaza');
-  // Find a lateral offset where the line north out of the plaza meets a building wall 45-110 m away.
-  const line = await page.evaluate(([x, y, z], attempt) => {
-    // A retry (after traffic got in the way) starts further along the list of lines.
-    for (const dx of [0, 6, -6, 12, -12, 18, -18].slice(attempt)) {
-      for (let dz = 30; dz < 140; dz += 0.5) {
-        if (window.__opencityTest.buildingAt([x + dx, y + 1, z + dz])) return { dx, wall: dz };
-      }
-    }
-    return null;
-  }, plaza, attempt);
-  assert.ok(line, 'no wall north of the plaza');
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [line.dx, -26], yaw: 0 }], watch: [line.dx - 5, -29] });
+  // A line out of the yard (north first, then east, south, west, at a few offsets to the side) whose first obstacle at bumper
+  // height is a building wall 56 m or more from the start, 26 m behind the yard (runway 'wall'). R7-8b: the old search looked for a
+  // block building north of the plaza at single points; the real city's buildings are all sites, and its line ran into a street
+  // tree 10 m after the start (a trunk between two of the points). The retry after traffic got in the way takes the next line.
+  const line = await T('runway', { kind: 'wall', skip: attempt });
+  assert.ok(line, 'no wall with a clear run-up out of the yard');
+  const { heading: [hx, hz], side } = line;
+  // Yard offsets [dx, dz] `ahead` metres along the line and `right` metres to its right.
+  const along = (ahead, right = side) => [hx * ahead + hz * right, hz * ahead - hx * right];
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: along(-26), yaw: Math.atan2(hx, hz) }],
+    watch: along(-29, side - 5), clear: [along(line.wall)],
+    // A 56 m run-up to a wall leaves the yard across a street (legacy: both lines crossed the plaza's east street and met traffic on it).
+    closeRoads: true });
   await takeCar(mine);
   await frames(10);
   await shot(`${name}-before`, run);
-  const target = [plaza[0] + line.dx, plaza[2] + line.wall + 5];
-  run.wallZ = plaza[2] + line.wall;
+  const [tx, tz] = along(line.wall + 5);
+  const target = [plaza[0] + tx, plaza[2] + tz];
+  run.line = line;
+  run.wallZ = line.wall; // metres ahead of the yard centre along the line
   const drive = await driveInto(mine, target, speedKmh, { limitS: 20, impactOn: item => item.other === 'concrete' });
   run.drive = { peakKmh: drive.peakKmh, impact: drive.impact };
-  run.stoppedAtWall = (await car(mine)).position[2] < run.wallZ + 0.2;
-  await aftermath(run, name, mine, null);
+  const [mx, , mz] = (await car(mine)).position;
+  run.stoppedAtWall = (mx - plaza[0]) * hx + (mz - plaza[2]) * hz < line.wall + 0.2;
+  // Where the car was when the impact registered: at the wall (its centre about half a car length short of the face), not on
+  // something it met on the way, which also reports as 'concrete'.
+  if (drive.impact) {
+    const [ix, , iz] = drive.last.position;
+    run.impactAhead = Math.round(((ix - plaza[0]) * hx + (iz - plaza[2]) * hz) * 10) / 10;
+    assert.ok(run.impactAhead > line.wall - 4, `${name}: the car hit something ${(line.wall - run.impactAhead).toFixed(1)} m before the wall`);
+  }
+  await aftermath(run, name, mine, null, { wallHeading: [hx, hz] });
   return run;
 }
 

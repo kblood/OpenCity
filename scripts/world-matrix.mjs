@@ -5,6 +5,7 @@
 //   --timeout=420         seconds a single run may take before its own process is killed
 //   --out=test-results/world-matrix
 //   --soft                report only: exit 0 even when a run failed (chain several of these in one farm job)
+//   --args="--life-only"  extra arguments for every run (one segment of a long smoke); the log name gets a suffix from them
 // Each run is `node scripts/<name>.mjs --world=<world>` (the world also goes in OPENCITY_WORLD and OPENCITY_B10_WORLD), its output kept in <out>/<name>.<world>.log.
 // Only the child this script started is ever killed, by its recorded pid. Exit 1 if any run failed.
 import { spawn } from 'node:child_process';
@@ -15,19 +16,21 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const { values } = parseArgs({ options: { scripts: { type: 'string' }, worlds: { type: 'string', default: 'legacy,real' }, timeout: { type: 'string', default: '420' }, out: { type: 'string', default: 'test-results/world-matrix' }, soft: { type: 'boolean' } } });
+const { values } = parseArgs({ options: { scripts: { type: 'string' }, worlds: { type: 'string', default: 'legacy,real' }, timeout: { type: 'string', default: '420' }, out: { type: 'string', default: 'test-results/world-matrix' }, soft: { type: 'boolean' }, args: { type: 'string', default: '' } } });
 if (!values.scripts) { console.error('--scripts=a,b,c is required'); process.exit(2); }
 const scripts = values.scripts.split(','), worlds = values.worlds.split(',');
+const extra = values.args.split(/\s+/).filter(Boolean);
+const suffix = extra.length ? '.' + extra.join('').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') : '';
 const out = resolve(root, values.out);
 await mkdir(out, { recursive: true });
 
 const rows = [];
 for (const name of scripts) {
-  const row = { script: name };
+  const row = { script: name + (extra.length ? ' ' + extra.join(' ') : '') };
   for (const world of worlds) {
-    const log = createWriteStream(resolve(out, `${name}.${world}.log`));
+    const log = createWriteStream(resolve(out, `${name}${suffix}.${world}.log`));
     const started = Date.now();
-    const child = spawn(process.execPath, [`scripts/${name}.mjs`, `--world=${world}`], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+    const child = spawn(process.execPath, [`scripts/${name}.mjs`, `--world=${world}`, ...extra], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, OPENCITY_WORLD: world, OPENCITY_B10_WORLD: world } });
     child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
     let timedOut = false;

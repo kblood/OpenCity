@@ -5,6 +5,10 @@ export const DISTRICTS = Object.freeze({
   industrial: { name: 'Cinderworks', color: '#534c40', pavement: '#9b8e79', people: 0.5 },
   park: { name: 'Mallowmere Park', color: '#34584b', pavement: '#718658', people: 0.78 },
   highway: { name: 'Outer Reach', color: '#ad9271', people: 0 },
+  // The real world's districts (?world=real, city.districts): the names the real minimap prints (navigation/real-map.js).
+  midrise: { name: 'Midrise', color: '#2d4350', pavement: '#b2aaa0', people: 0.85 },
+  corridor: { name: 'Corridor', color: '#33423f', pavement: '#9b8e79', people: 0.5 },
+  suburb: { name: 'Alderbank', color: '#2f4a3f', pavement: '#a99d88', people: 0.65 },
 });
 
 export function districtFor(row, column, blocks) {
@@ -15,12 +19,27 @@ export function districtFor(row, column, blocks) {
   return 'park';
 }
 
+/** The district a point is in. Legacy: the 48 m grid's district plan. Real: the district polygon it lies in, or on an arterial
+ *  (or the water or the ground past the edge) the nearest one, so the HUD and the pedestrian density never read a district the
+ *  real world does not have. */
 export function districtAt(city, point) {
+  if (city.real) return realDistrictAt(city.districts, point.x, point.z);
   if (!city.expanded) return 'downtown';
   const { pitch, blocks } = city.grid;
   const origin = city.coordinates[0];
   if (Math.max(Math.abs(point.x), Math.abs(point.z)) > city.streetEdge) return 'highway';
   return districtFor(Math.floor((point.z - origin) / pitch), Math.floor((point.x - origin) / pitch), blocks);
+}
+
+function realDistrictAt(districts, x, z) {
+  let best = 'downtown', gap = Infinity;
+  for (const { id, polygon } of districts ?? []) {
+    const xs = polygon.map(p => p[0]), zs = polygon.map(p => p[1]);
+    const dx = Math.max(Math.min(...xs) - x, 0, x - Math.max(...xs)), dz = Math.max(Math.min(...zs) - z, 0, z - Math.max(...zs));
+    const d = Math.hypot(dx, dz);
+    if (d < gap) { best = id; gap = d; }
+  }
+  return best;
 }
 
 export function addDistrictBlock(block, random, curb) {

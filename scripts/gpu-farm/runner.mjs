@@ -27,6 +27,7 @@ import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
+import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
 import { buildPlatform, publishBuild } from './unity-build.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
@@ -37,7 +38,10 @@ let work = baseWork; // the checkout of the job being run (OpenCity's, or <check
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
-const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio', 'public/facade-assets'];
+// The gitignored folders tools/sync.mjs writes (src/vendor, public/weapon-assets, ...): `git clean` keeps them and a missing
+// file restores them. Read from the job's vendor.lock.json, so a new synced folder needs no edit here (a hand-kept list
+// once lacked public/weapon-assets: every job deleted it and dist/weapon-assets/validation.json served index.html).
+let VENDOR_DIRS = syncedDirs(readLock(repo));
 delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 
@@ -297,6 +301,7 @@ async function runJob(job) {
     if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
     git(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
     if (opencity) {
+      VENDOR_DIRS = syncedDirs(readLock(work));
       git(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
         ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
     } else git(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
@@ -329,7 +334,7 @@ async function runJob(job) {
       const vendorHash = sha256(join(work, 'vendor.lock.json'));
       const tracksVendor = git(work, 'ls-tree', '--name-only', job.sha, 'src/vendor') !== '';
       let restored = false;
-      if (stamp('vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+      if (stamp('vendor') !== vendorHash || missingSyncedFiles(work).length) {
         stamp('vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
         const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
         if (code !== 0) {
@@ -531,7 +536,7 @@ function codeChanged() {
   lastUpdateCheck = Date.now();
   try {
     git(repo, 'fetch', '--quiet', 'origin', 'master');
-    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs'],
+    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs', 'tools/vendor-dirs.mjs'],
       { stdio: 'ignore' }).status === 1;
   } catch { return false; }
 }

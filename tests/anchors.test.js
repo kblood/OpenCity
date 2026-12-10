@@ -9,7 +9,7 @@ import { anchorProblems, surfaceAt } from '../src/game/city/anchors.js';
 const worlds = { legacy: generateLegacyWorld(), real: generateRealCity() };
 
 // The names a smoke may rely on in BOTH worlds.
-const SHARED = ['spawn', 'hospital-1', 'plaza-centre', 'plaza-market', 'atm-1', 'atm-2', 'respray', 'police-station', 'home-bay', 'home-desk',
+const SHARED = ['spawn', 'hospital-1', 'plaza-centre', 'plaza-market', 'atm-1', 'atm-2', 'respray', 'police-station', 'home-bay', 'home-desk', 'safehouse', 'safehouse-bed',
   ...['market', 'armory', 'barber', 'outfitter', 'gas-1', 'burger-1', 'diner-1', 'bank-1', 'pharmacy-1', 'liquor-1', 'pawn-1', 'corner-1', 'grocer-1', 'volt-1', 'pizza-1']
     .flatMap(id => [`shop-${id}-door`, `shop-${id}-counter`]),
   'gas-1-pump-1', 'gas-1-pump-2', 'gas-heron-pump-1', 'garage-wren', 'garage-lockups', 'garage-warehouse', 'garage-ledger', 'motel-sawgrass',

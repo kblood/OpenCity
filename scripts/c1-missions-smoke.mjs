@@ -10,13 +10,15 @@ import { freshPage } from './lib/fresh-page.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { WALK_SPEED } from '../src/game/player-speeds.js';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
 const out = 'test-results/c1-missions';
-const selectedCases = new Set(process.argv.slice(2));
+// Case names only: `--world=real` (scripts/lib/world.mjs) is a flag, not a case, and once made every case skip (a fake pass).
+const selectedCases = new Set(process.argv.slice(2).filter(arg => !arg.startsWith('--')));
 const release = await acquireBuildLock(process.cwd());
 let server, browser;
 try {
@@ -45,8 +47,12 @@ try {
     const start = new URL(url);
     if (emptyStreets) start.searchParams.set('ambient', 'off');
     if (loads++) page = await freshPage(browser, page, watch); // one document per tab (docs/GPU_FARM.md, Mint)
+    const started = Date.now();
     await page.goto(start.href);
-    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2);
+    // The first frames wait for every shader program to compile: the same 45 s boot budget as c3 (the 25 s step default is too short
+    // for a cold load on the 3080 Ti farm machine).
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 2, { timeout: 45000 });
+    console.log('boot', loads, Date.now() - started, 'ms');
     await page.click('#capture');
     await locked();
   }
@@ -96,16 +102,24 @@ try {
       await page.waitForFunction(() => Math.abs(window.__opencity.getDriveState().car?.speed) < 1.25);
     } finally { await page.keyboard.up('s'); }
   }
+  // B10 gave sprinting a stamina meter (business kit vitals: 14 points/s drain, 9 points/s back, no sprint at 3 or less), so a held
+  // Shift sprints about 7 s and then alternates with walking; the 42 s a leg used to get assumed a sprint the whole way. A leg now gets
+  // the time to walk it plus 10 s, and logs how long it took.
   async function sprintTo(key, axis, coordinate, sign) {
+    const from = await page.evaluate(axis => window.__opencity.player.getPose().position[axis], axis);
+    const budget = (Math.abs(coordinate - from) / WALK_SPEED + 10) * 1000;
+    const started = Date.now();
     await page.keyboard.down('Shift');
     await page.keyboard.down(key);
     try {
       await page.waitForFunction(({ axis, coordinate, sign }) =>
         (window.__opencity.player.getPose().position[axis] - coordinate) * sign >= 0,
-      { timeout: 42000 }, { axis, coordinate, sign });
+      { timeout: budget }, { axis, coordinate, sign });
     } finally {
       await page.keyboard.up(key);
       await page.keyboard.up('Shift');
+      console.log('sprint', key, axis ? 'z' : 'x', coordinate, 'stopped at', await page.evaluate(() => window.__opencity.player.getPose().position.map(v => +v.toFixed(2))),
+        'after', ((Date.now() - started) / 1000).toFixed(1), 's of', (budget / 1000).toFixed(1));
     }
   }
   async function pass(name, mission, count = 1) {

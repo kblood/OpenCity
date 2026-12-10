@@ -10,6 +10,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
@@ -78,6 +79,10 @@ async function ensureLock(where) {
   await page.waitForFunction(() => Boolean(document.pointerLockElement), { timeout: 5000 }).catch(() => {});
   await sleep(400);
 }
+// SMOKE-FIX: the stage is the `plaza-centre` anchor (city/anchors.js). `__opencityTest.plaza()` is the legacy plaza block centre
+// and, in the real world, the player's spawn on a downtown kerb: there the conversing pair (6 m off it) stood in the
+// carriageway. In the legacy world the anchor is the same point.
+const stage = () => ev(() => window.__opencityTest.anchor('plaza-centre').position);
 async function people(radius = 30) {
   const p = await pose();
   const list = await ev(() => window.__opencityTest.pedestrians().actors.filter(a => a.visible && !a.expired && a.health > 0));
@@ -85,7 +90,7 @@ async function people(radius = 30) {
 }
 
 async function verbs(tier, full) {
-  const plaza = await ev(() => window.__opencityTest.plaza());
+  const plaza = await stage();
   await teleport(plaza, 0);
   const spots = [[plaza[0], plaza[1], plaza[2] + 2.4], [plaza[0] + 2.6, plaza[1], plaza[2] + 1.6], [plaza[0] - 2.6, plaza[1], plaza[2] + 1.6]];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), spots);
@@ -112,11 +117,14 @@ async function verbs(tier, full) {
 
 async function conversation() {
   await ensureLock('conversation');
-  const plaza = await ev(() => window.__opencityTest.plaza());
+  const plaza = await stage();
   const a = [plaza[0] + 6, plaza[1], plaza[2] - 6], b = [plaza[0] + 7.3, plaza[1], plaza[2] - 6];
   const ids = await ev(spots => window.__opencityTest.meleeTargets(spots), [a, b]);
   await ev(ids => window.__opencityTest.social.converse(ids[0], ids[1]), ids);
-  await teleport([plaza[0] + 6.6, plaza[1], plaza[2] + 6], Math.PI);
+  // SMOKE-FIX: the walk up starts 12 m short of the pair on the open plaza side (-z) and heads +z. From the old start, 12 m on
+  // the +z side, the player stood inside the plaza row (its shopfront is 1.6 m past the anchor in the legacy world) and
+  // walked into the glass, 8 m short of the pair, so "mind your business" never came.
+  await teleport([plaza[0] + 6.6, plaza[1], plaza[2] - 18], 0);
   await sleep(1200);
   const far = await snap('conversation-far');
   // Walk up with real keys until within earshot and close; then stand there.
@@ -124,7 +132,7 @@ async function conversation() {
   const t0 = Date.now();
   while (Date.now() - t0 < 9000) {
     const p = await pose();
-    if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[2] - (a[2] + 1)) < 2.6) break;
+    if (Math.hypot(p[0] - (a[0] + b[0]) / 2, p[2] - (a[2] - 1)) < 2.6) break;
     await sleep(80);
   }
   await page.keyboard.up('KeyW');
@@ -154,9 +162,14 @@ async function conversation() {
 async function follow() {
   await ensureLock('follow');
   // Find a walker and follow them with real keys (W), turning the view toward a point behind them.
+  // SMOKE-FIX: the nearest drawn walker, not only one within 40 m (the player is then put 5 m behind them, wherever they are).
+  // Walkers keep to the sidewalk walk graph, which in the real world passes no nearer than 31 m to the plaza-centre stage, so
+  // no walker was within 40 m there ("follow: found a walker"). In the legacy world the walks pass 17 m from the plaza and
+  // the nearest walker is the one picked before. (Starting from the spawn pavement instead made the real crowd, which had
+  // drifted to the plaza with the player, too far, and changed the legacy walker.)
   let target = null;
   for (let attempt = 0; attempt < 12 && !target; attempt++) {
-    target = (await people(40)).find(a => !a.police && a.mode === 'wander' && a.speed > 0.6 && a.d > 4);
+    target = (await people(150)).find(a => !a.police && a.mode === 'wander' && a.speed > 0.6 && a.d > 4);
     if (!target) await sleep(500);
   }
   if (!target) { check(false, 'follow: found a walker'); return; }
@@ -209,7 +222,12 @@ async function armedWalk() {
     }
     const t = await time();
     // Walk along the plaza through people with real keys.
-    const plaza = await ev(() => window.__opencityTest.plaza());
+    const plaza = await stage();
+    // SMOKE-FIX: two people stand beside the walk (on the open -z side, clear of the legacy plaza row 1.6 m past the anchor).
+    // The walk used to pass whoever was left on the plaza, in practice the conversing pair from the conversation scenario; the
+    // car yell's bystander now takes one of those fixture slots, and walkers keep 17 m (legacy) to 31 m (real) off the plaza.
+    await ev(spots => window.__opencityTest.meleeTargets(spots), [[plaza[0] - 10, plaza[1], plaza[2] - 2.2], [plaza[0] - 6, plaza[1], plaza[2] - 3.4]]);
+    await sleep(400);
     await teleport([plaza[0] - 14, plaza[1], plaza[2]], Math.PI / 2);
     await page.keyboard.down('KeyW');
     await sleep(6500);
@@ -258,6 +276,7 @@ async function carYell() {
   const car = state.vehicles?.cars?.[0];
   if (!car) { check(false, 'car yell: a car to drive'); return; }
   await ev(id => window.__opencityTest.approachSeat(id, 'driver'), car.id);
+  const door = await pose();
   await page.waitForFunction(() => !document.getElementById('vehicle-prompt').hidden, { timeout: 15000 }).catch(() => {});
   await key('KeyF');
   await page.waitForFunction(id => window.__opencity.getDriveState().car?.id === id, { timeout: 15000 }, car.id);
@@ -267,6 +286,11 @@ async function carYell() {
   await sleep(1400);
   await page.keyboard.up('KeyW');
   await key('Space', 900);
+  // SMOKE-FIX: a pedestrian stands where the player got in, a few metres behind the car (a yell reaches 14 m). Whether a
+  // walker or another car's driver happened to be in range of car 0 was chance: legacy passed once and failed once with
+  // nobody there.
+  const [bystander] = await ev(spots => window.__opencityTest.meleeTargets(spots), [[door[0], door[1] - 0.9, door[2]]]);
+  await sleep(600);
   const shots = [];
   for (const [code, name] of [['Digit4', 'greet'], ['Digit6', 'insult'], ['Digit6', 'insult2'], ['Digit5', 'compliment']]) {
     await key(code);
@@ -276,7 +300,8 @@ async function carYell() {
   }
   const debug = await social();
   const yells = debug.interactions.filter(x => x.verb && x.inVehicle);
-  report.scenarios.carYell = { yells, log: await since(t), shots };
+  const at = await pose();
+  report.scenarios.carYell = { yells, log: await since(t), shots, bystander, bystanderDistance: +Math.hypot(at[0] - door[0], at[2] - door[2]).toFixed(1) };
   check(yells.length >= 4, 'car yell: every key yelled from the car');
   check(yells.some(x => x.target), 'car yell: a pedestrian or driver within range answered');
   await key('KeyF');
@@ -319,7 +344,7 @@ try {
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu', '--autoplay-policy=no-user-gesture-required'], defaultViewport: { width: 1280, height: 800 } });
-  const tiers = options.tiers.split(',');
+  const tiers = capTiers(options.tiers.split(','));
   for (const tier of tiers) {
     await load(tier);
     const full = tier === tiers[0];

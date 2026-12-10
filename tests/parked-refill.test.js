@@ -89,6 +89,14 @@ test('a refill parks a fresh car at a free slot the player cannot see, then stop
   assert.equal(state.added.length, 2, 'at the cap nothing more is parked');
 });
 
+test('a slot far past the street-parking hold radius counts as unseen even inside the view cone', () => {
+  const slots = slotsAt([[100, 0], [600, 0]]);
+  const { state, tick, load } = refillWorld({ slots, seen: () => true, targets: 8 });
+  load();
+  tick(5);
+  assert.deepEqual(state.added.map(car => car.slot), [1], 'the slot 600 m away is refilled; the one 100 m away in view is not');
+});
+
 test('refill retries while every free slot is seen, occupied or the add fails, and never at MINIMAL', () => {
   const slots = slotsAt([[100, 0], [-100, 0]]);
   let visible = true;

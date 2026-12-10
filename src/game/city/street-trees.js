@@ -118,12 +118,23 @@ export async function createStreetTrees({ scene, city, renderer, tier = 'MEDIUM'
   const impostors = new Map();
   const bakeAll = () => {
     for (const [species, parts] of models) {
-      const root = new THREE.Group(), holder = new THREE.Group();
-      for (const { foliage, geometry, material } of parts) root.add(new THREE.Mesh(foliage ? fattenFoliage(geometry, settings.fat ?? 1.8) : geometry, material));
+      const root = new THREE.Group(), holder = new THREE.Group(), fattened = [];
+      for (const { foliage, geometry, material } of parts) {
+        const cards = foliage ? fattenFoliage(geometry, settings.fat ?? 1.8) : geometry;
+        if (cards !== geometry) fattened.push(cards);
+        root.add(new THREE.Mesh(cards, material));
+      }
       root.scale.setScalar(meanScale);
       holder.add(root);
-      const bake = bakeOctahedral(renderer, holder, { ...settings.atlas, name: `street ${species}`,
-        classify: material => (material.alphaTest > 0 ? PART.LAMP : PART.PLAIN) });
+      let bake;
+      try {
+        bake = bakeOctahedral(renderer, holder, { ...settings.atlas, name: `street ${species}`,
+          classify: material => (material.alphaTest > 0 ? PART.LAMP : PART.PLAIN) });
+      } finally {
+        // The fattened cards exist for this bake only: the bake drew (uploaded) them, so every rebake on a tier switch left two
+        // geometries in the renderer until they are disposed.
+        for (const cards of fattened) cards.dispose();
+      }
       impostors.set(species, { bake, batch: createOctahedralImpostors({ scene: group, bake, capacity: trees.length + 8, name: `Far street ${species}`, material: { alphaClamp: 0.25 } }) });
     }
   };

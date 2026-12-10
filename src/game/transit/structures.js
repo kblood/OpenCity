@@ -4,7 +4,7 @@
 // costs no draw of its own; the shelter glass, lit panels and stop flags are panes drawn by transit/visuals.js (stopPanes below).
 // B9's station and depot buildings replace the platform and entrance boxes; the deck, platforms and entrance positions come from
 // the data, so they move with the layout.
-import { createPath, busStopFurniture } from '../../vendor/extensions/transit/index.js';
+import { createPath, busStopFurniture, BUS_SHELTER } from '../../vendor/extensions/transit/index.js';
 
 const box = (x, y, z, width, height, depth, color, extra = {}) => ({ x, y, z, width, height, depth, color, solid: true, ...extra });
 const GREY = '#59616b', CONCRETE = '#8c9096', DARK = '#2c3138', STEEL = '#4b5157', RAIL_STEEL = '#6f6a63', PLINTH = '#77797a';
@@ -25,26 +25,80 @@ function linesByStop(def) {
   return out;
 }
 
+// SMOKE-FIX (pedestrian-smoke, both worlds): the kit shelter is 1.45 m deep and its back wall, downstream end wall and panel
+// housing are solid. Centred on the stop point (the pavement's middle, where the walk line runs) it closed the pavement, and
+// ambient walkers stopped dead at its end walls (legacy stallEvents 9, real 1). A shelter now stands off the footway: on the
+// verge between the pavement and the kerb when the street has one wide enough (the real arterials' 1.5 m verge), else at the
+// back of the pavement when that leaves a clear footway in front (CLEAR_FOOTWAY, the usual 1.5 m minimum beside a shelter)
+// with its front at least a body's half-width (WALK_CLEARANCE) off the walk line. Where neither fits (the legacy grid's 2.45 m
+// pavements) the stop is its pole, flag and timetable.
+export const CLEAR_FOOTWAY = 1.5;
+export const WALK_CLEARANCE = 0.3;
+const BACK_GAP = 0.1; // from the shelter's back wall to the back of the pavement (a building or fence line)
+
+const VERGE_GAP = 0.02; // a 1.5 m verge holds the 1.45 m shelter with this gap at its back (to the pavement) and its front
+
+/**
+ * The kit options for one stop. `pavement` (m, the sidewalk's width) is the stop's own (`stop.pavement`, the real city) or the
+ * city's (`pavement`, the legacy grid's sidewalk); `stop.verge` the verge right inside it. The stop point is taken as the
+ * pavement's middle (out = 0; + toward the back). Returns { shelter, spec } for busStopFurniture.
+ */
+export function stopLayout(stop, pavement) {
+  const width = stop.pavement ?? pavement, verge = stop.verge ?? 0;
+  const depth = BUS_SHELTER.depth;
+  if (!(width > 0)) throw new Error(`bus stop ${stop.id}: no pavement width`);
+  const at = out => ({ shelter: true, spec: { ...BUS_SHELTER, offset: { ...BUS_SHELTER.offset, out } } });
+  if (verge >= depth + 2 * VERGE_GAP) return at(-width / 2 - VERGE_GAP - depth / 2);
+  const back = width / 2 - BACK_GAP, front = back - depth;
+  if (width - BACK_GAP - depth >= CLEAR_FOOTWAY && front >= WALK_CLEARANCE) return at(back - depth / 2);
+  return { shelter: false, spec: BUS_SHELTER };
+}
+
+/**
+ * The ground a shelter covers (its roof's outline plus `pad`), as axis-aligned rects [x0, z0, x1, z1], one per stop that has a
+ * shelter. Street furniture and trees keep out of them (city/real-props.js, real-world.js streetTrees).
+ */
+export function shelterFootprints(def, { pavement = 0, pad = 0 } = {}) {
+  const rects = [];
+  for (const stop of def.stops) {
+    if (stop.kind !== 'bus') continue;
+    const { shelter, spec } = stopLayout(stop, pavement);
+    if (!shelter) continue;
+    const { boxes } = busStopFurniture(stop, { spec, shelter });
+    const roof = boxes.find(box => box.color === spec.colors.roof);
+    const c = Math.abs(Math.cos(roof.yaw)), n = Math.abs(Math.sin(roof.yaw));
+    const hx = (roof.width * c + roof.depth * n) / 2 + pad, hz = (roof.width * n + roof.depth * c) / 2 + pad;
+    rects.push([roof.x - hx, roof.z - hz, roof.x + hx, roof.z + hz]);
+  }
+  return rects;
+}
+
+/** (x, z) -> whether the point lies in one of `rects`. */
+export const insideRects = rects => (x, z) => rects.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1);
+
+const furniture = (stop, lines, pavement) => busStopFurniture(stop, { lines: lines.get(stop.id) ?? [], ...stopLayout(stop, pavement) });
+
 /**
  * Everything the data needs standing in the world. Returns tile structure items. `curb` lifts the bus stop furniture onto the
- * pavement (its top above the road); the rail structures carry their own heights from the data.
+ * pavement (its top above the road); `pavement` is the pavement width for stops that carry none (stopLayout); the rail structures
+ * carry their own heights from the data.
  */
-export function transitStructures(def, { curb = 0 } = {}) {
+export function transitStructures(def, { curb = 0, pavement = 0 } = {}) {
   const items = [];
   const byId = new Map(def.stops.map(stop => [stop.id, stop]));
   const lines = linesByStop(def);
   for (const stop of def.stops) {
     if (stop.kind !== 'bus') continue;
-    for (const item of busStopFurniture(stop, { lines: lines.get(stop.id) ?? [] }).boxes) items.push({ ...item, y: item.y + curb, facade: null });
+    for (const item of furniture(stop, lines, pavement).boxes) items.push({ ...item, y: item.y + curb, facade: null });
   }
   for (const line of def.lines) if (line.mode !== 'bus' && line.path) railLine(items, line, byId);
   return items;
 }
 
 /** The glass, lit panels and flags of every bus stop (transit kit panes), for the shelter view. */
-export function stopPanes(def, { curb = 0 } = {}) {
+export function stopPanes(def, { curb = 0, pavement = 0 } = {}) {
   const lines = linesByStop(def);
-  return def.stops.filter(stop => stop.kind === 'bus').flatMap(stop => busStopFurniture(stop, { lines: lines.get(stop.id) ?? [] }).panes
+  return def.stops.filter(stop => stop.kind === 'bus').flatMap(stop => furniture(stop, lines, pavement).panes
     .map(pane => ({ ...pane, y: pane.y + curb })));
 }
 

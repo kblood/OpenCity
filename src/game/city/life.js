@@ -155,7 +155,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return true;
     },
   });
-  const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality });
+  // The real city's police ranges stretch for its 200 m blocks for ambient incidents too, not only for the player's wanted level.
+  const crimes = createCrimeSystem({ world: crimeWorld, emit: host.emit, seed: city.seed + 7001, quality, rangeScale: city.policeScale ?? 1 });
 
   let lastVandalism = -Infinity;
   function crime(type, position, candidates, exclude, carId) {
@@ -238,7 +239,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const heading = wanted.heading;
         const goal = wanted.state === 'pursuit' && heading !== undefined
           ? { x: target.x + Math.sin(heading) * 14, y: target.y, z: target.z + Math.cos(heading) * 14 } : target;
-        const lane = traffic.nearestLane(goal);
+        const lane = traffic.approachLane(car.id, goal);
         if (lane) traffic.retarget(car.id, lane.id);
         unit.retargetAt = now + 1.2;
       }
@@ -466,9 +467,10 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       wanted.tick(time, { position: vehicles.target, ...suspect });
       return wanted.stats();
     },
-    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId } = {}) {
+    // `along`: where on the nearest lane the car starts, as a fraction of its length.
+    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId, along = 0.53 } = {}) {
       const lane = traffic.nearestLane(point);
-      const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed });
+      const car = traffic.spawn(lane.id, lane.length * along, { role, speed });
       if (paint !== undefined) car.paint = paint;
       if (passenger !== undefined) car.passenger = passenger;
       if (rear !== undefined) car.rear = rear;
@@ -501,12 +503,39 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return [...traffic.cars].filter(car => traffic.network.byId.get(car.edge).intersection === id).map(car => car.id);
     },
     remove(id) { testPatrols.delete(id); traffic.remove(id, 'scenario'); },
-    /** Removes the ambient traffic cars within `radius` metres of (x, z) (photographs that need an empty road); the ids. */
-    removeNear(x, z, radius) {
-      const ids = [...traffic.cars].filter(car => Math.hypot(car.pose.x - x, car.pose.z - z) < radius).map(car => car.id);
+    /** Removes the ambient traffic cars within `radius` metres of (x, z) (photographs that need an empty road), but none in `keep`; the ids. */
+    removeNear(x, z, radius, keep = []) {
+      const ids = [...traffic.cars].filter(car => !keep.includes(car.id) && Math.hypot(car.pose.x - x, car.pose.z - z) < radius).map(car => car.id);
       for (const id of ids) traffic.remove(id, 'scenario');
       return ids;
     },
+    /**
+     * Closes the road through `box` ([minX, minZ, maxX, maxZ]) as a road closure does: every lane and junction connector with a
+     * stretch inside it is closed (no car spawns on one, routes over it or turns into it; cars already routed through it re-route),
+     * and the cars on those edges or inside the box are removed, but none in `keep`. `reopen` takes the returned `closed` back.
+     */
+    closeArea(box, keep = []) {
+      const [x0, z0, x1, z1] = box;
+      // Liang-Barsky: does the segment a-b meet the box?
+      const meets = ({ a, b }) => {
+        let t0 = 0, t1 = 1;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        for (const [p, q] of [[-dx, a.x - x0], [dx, x1 - a.x], [-dz, a.z - z0], [dz, z1 - a.z]]) {
+          if (p === 0) { if (q < 0) return false; continue; }
+          const r = q / p;
+          if (p < 0) { if (r > t1) return false; t0 = Math.max(t0, r); } else { if (r < t0) return false; t1 = Math.min(t1, r); }
+        }
+        return true;
+      };
+      const closed = [...traffic.network.byId.values()].filter(edge => edge.segments.some(meets))
+        .map(edge => edge.id).filter(id => traffic.network.setClosed(id));
+      const shut = new Set(closed);
+      const inside = ({ x, z }) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+      const removed = [...traffic.cars].filter(car => !keep.includes(car.id) && (shut.has(car.edge) || inside(car.pose))).map(car => car.id);
+      for (const id of removed) traffic.remove(id, 'scenario');
+      return { closed, removed };
+    },
+    reopen(ids = []) { for (const id of ids) traffic.network.setClosed(id, false); },
     // Force and inspect ambient incidents. `near` is [x, z], [x, y, z] or { x, z }.
     crime: {
       trigger(type, { seed, near, variant } = {}) {
@@ -517,23 +546,43 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       setRate: value => crimes.setRate(value),
       stats: () => crimes.stats(),
       maneuvers: () => crimeWorld.maneuverReport(),
+      refillReport: () => crimeWorld.refillReport(),
       // Test hook: the observer (traffic bodies, culling) follows a traffic car instead of the player, so a pursuit that drives
       // away stays within physics range the way it does when the player watches it.
       observe(id) { observedCar = id; },
       // Test hooks for the physical PIT: `stagePit` puts a police car just inside PIT range behind a rolling civilian and
       // returns both ids (null while no car qualifies); `startPit` hands them to the stop controller, which
       // then drives the unit into the car's rear quarter exactly as it does for a pursuit.
+      // The unit's slot (8 m back, 1 m to one side) and its run up that side of the suspect must be free: a traffic car already
+      // following the suspect would sit inside the new body (a rail car's stand-in collider does not give way), and a kerb-parked
+      // car on that side (static, so checked along the whole run-up the suspect covers in about three seconds) stops the unit
+      // dead a car length after it starts. The unit takes the suspect's left when that side is free and its right otherwise.
       stagePit(minSpeed = 6) {
+        const freeSide = (car, side) => {
+          const { sin, cos } = Math, fx = sin(car.pose.yaw), fz = cos(car.pose.yaw), rx = cos(car.pose.yaw), rz = -sin(car.pose.yaw);
+          const blocks = (x, z, ahead) => {
+            const dx = x - car.pose.x, dz = z - car.pose.z;
+            const along = dx * fx + dz * fz, across = (dx * rx + dz * rz) * side;
+            return along > -14 && along < ahead && across > -1.6 && across < 4.2;
+          };
+          for (const other of traffic.cars) if (other !== car && blocks(other.pose.x, other.pose.z, 3)) return false;
+          const reach = 3 + car.speed * 3;
+          for (const parked of vehicles.obstacles) if (blocks(parked.position[0], parked.position[2], reach)) return false;
+          return true;
+        };
         for (const car of traffic.cars) {
           if (car.role !== 'civilian' || car.criminal || car.stationary || car.abandoning || !car.physics || car.speed < minSpeed || car.s < 12) continue;
           if (vehicleModel(trafficModel(car)).definition.dynamics.massKg >= HEAVY_KG) continue;
           const lane = traffic.network.byId.get(car.edge);
           if (lane?.kind !== 'lane' || lane.length - car.s < 14) continue;
-          const unit = traffic.spawn(car.edge, car.s - 8, { role: 'police', speed: car.speed, lateral: 1 });
+          // side -1 is the suspect's left (a positive traffic `lateral`), +1 its right; the PIT controller keeps the side it starts on.
+          const side = [-1, 1].find(candidate => freeSide(car, candidate));
+          if (!side) continue;
+          const unit = traffic.spawn(car.edge, car.s - 8, { role: 'police', speed: car.speed, lateral: -side });
           if (!unit) continue;
           traffic.setPriority(unit.id, true);
           traffic.setPriority(car.id, true);
-          return { suspect: car.id, unit: unit.id };
+          return { suspect: car.id, unit: unit.id, side: side < 0 ? 'left' : 'right' };
         }
         return null;
       },

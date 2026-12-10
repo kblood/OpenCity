@@ -5,7 +5,9 @@ export function economyLocations(city) {
   return {
     store: [x - 3, 0.16, z + 5],
     armory: [x + 11.25, 0.16, z + 5],
-    atms: [[x - 6, 0.16, z - 16.5], [x + 15.8, 0.16, z + 13]],
+    // Behind the plaza block's sidewalk (its outer 2.45 m), facing the street (-z): the B10 booth round each machine (2.3 m wide, 2.2 m
+    // deep, open to the front) once stood on the walk strip, and ambient walkers walked into its walls and stalled there.
+    atms: [[x - 6, 0.16, z - 13.4], [x + 14.2, 0.16, z + 13]],
     respray: city.repairLot,
     homeBay: [homeStreet + 6.35, 0.16, homeStreet + 12],
     homeDesk: [homeStreet + 7.3, 0.16, homeStreet + 7.5],

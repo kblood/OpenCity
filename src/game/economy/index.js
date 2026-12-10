@@ -43,6 +43,12 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
   const store = new THREE.Vector3(...locations.store);
   const spray = new THREE.Vector3(...locations.respray);
   const clerk = store.clone().add(new THREE.Vector3(0, 1.44, 0.85));
+  // SMOKE-FIX: once a walk-in storefront has replaced the market kiosk, its B10 clerk stands at this very spot and the B10 stick-up
+  // (business/stickup.js) owns the robbery. The kiosk's box clerk, arms, bag and holdup stay with the kiosk; before, both ran at
+  // the same till (two clerks drawn in one place, two bags, two payouts and two police reports for one robbery).
+  const marketSlot = city.replacedKiosks?.has('store')
+    ? (city.buildingSites ?? []).flatMap(site => site.businesses ?? []).find(slot => slot.kiosk === 'store') : null;
+  const kioskHoldup = !city.replacedKiosks?.has('store');
   const root = new THREE.Group();
   root.name = 'City economy';
   scene.add(root);
@@ -119,21 +125,22 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     fixedBox(stationSign.clone().setY(.9), [.09, 1.5, .09], 0x325650);
   }
   if (!city.replacedKiosks?.has('respray')) fixedBox(spray.clone(), [4, 0.025, 5], 0x346052);
-  fixedBox(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
-  fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
-  fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
+  if (kioskHoldup) {
+    fixedBox(clerk.clone().add(new THREE.Vector3(0, -0.35, 0)), [0.46, 0.75, 0.31], 0xd98958);
+    fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.18, 0)), [0.28, 0.34, 0.28], 0xb47c5e);
+    fixedBox(clerk.clone().add(new THREE.Vector3(0, 0.35, 0)), [0.29, 0.12, 0.29], 0x332b28);
+  }
   buildSigns();
   const fixedGeometry = new THREE.BoxGeometry();
   const fixedMaterial = new THREE.MeshStandardMaterial();
   const staticProps = createStaticInstances({ THREE, parent: root, geometry: fixedGeometry, material: fixedMaterial,
     instances: fixedBoxes, cellSize: 64, levelCount: Object.keys(levels).length });
   fixedBoxes.length = 0;
-  const arms = [-0.28, 0.28].map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
+  const arms = (kioskHoldup ? [-0.28, 0.28] : []).map(x => box(clerk.clone().add(new THREE.Vector3(x, -0.24, -0.08)),
     [0.14, 0.49, 0.15], 0xb47c5e));
   // B9-2: when a storefront unit has taken the market over, the beacon hangs where that unit's alarm is (robbery.alarm, on
   // its wall), not where the old kiosk's back panel stood (inside the new shop).
-  const marketAlarm = city.replacedKiosks?.has('store')
-    ? (city.buildingSites ?? []).flatMap(site => site.businesses ?? []).find(slot => slot.kiosk === 'store')?.robbery?.alarm : null;
+  const marketAlarm = marketSlot?.robbery?.alarm;
   const beacon = box(marketAlarm ? new THREE.Vector3(...marketAlarm)
     : store.clone().add(new THREE.Vector3(-1.9, 2.26, -1.93)), [0.2, 0.15, 0.12], 0x722e25);
   beacon.material.emissive.setHex(0xf13b20);
@@ -211,6 +218,13 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
     host.on('combat:player-respawned', () => {
       const paid = wallet.spend(PRICES.hospital, true);
       message('Hospital fee ' + money(paid));
+    }),
+    // the storefront's stick-up still lights the market beacon, sounds its alarm and shuts the counter for a while
+    host.on('business:alarm', ({ id, position }) => {
+      if (!marketSlot || id !== marketSlot.id) return;
+      alarmUntil = time + 9;
+      host.emit('economy:store-alarm', { position: position ?? clerk.toArray() });
+      wake();
     }),
     host.on('vehicle:ownership-lost', () => message('Your registered car was destroyed.')),
     host.on('city:quick-load', () => {
@@ -302,7 +316,7 @@ export function createCityEconomy({ scene, camera, physics, city, vehicles, comb
         if (!armed) tracking = undefined;
         if (armed || use || mugging.target) camera.getWorldDirection(direction);
         const nearStore = at.distanceTo(clerk) < 7;
-        const aimClerk = nearStore && armed && at.z < store.z && centered(clerk, 0.998) && sees(camera.position, clerk);
+        const aimClerk = kioskHoldup && nearStore && armed && at.z < store.z && centered(clerk, 0.998) && sees(camera.position, clerk);
         const storeResult = holdup.tick(time, aimClerk, use);
         if (storeResult?.alarm) {
           alarmUntil = time + 9;

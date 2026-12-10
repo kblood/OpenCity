@@ -80,6 +80,8 @@ try {
     } finally { await page.keyboard.up('w'); }
     await stop();
   }
+  // the Wren Flat save phone (the missions' safehouse), by anchor: [position, yaw] in either world
+  const safehouse = async () => { const { position } = await fixture('anchor', 'safehouse'); return [position, 0]; };
   const click = label => page.locator(`::-p-xpath(//dialog[@open]//button[contains(.,'${label}')])`).click();
   // R7-8b: `enter('drive-downtown')` sets the car on a lane anchor (the same name in both worlds); a position still works.
   async function enter(place, yaw) {
@@ -257,7 +259,7 @@ try {
     await capture();
     await press('l');
     assert.deepEqual((await inspect()).progress, before);
-    await walkFrom([-48 + 7.3, .16, -48 + 20], 0);
+    await walkFrom(...await safehouse());
     await press('j');
     await click('Load slot 1');
     await locked();
@@ -273,7 +275,7 @@ try {
     await click('Resume');
     await locked();
     // Emulate an older save taken away from newly placed atlas pickups.
-    await walkFrom([-48 + 7.3, .16, -48 + 20], 0);
+    await walkFrom(...await safehouse());
     await press('k');
     await page.evaluate(() => {
       const key = 'opencity:quicksave:1704';
