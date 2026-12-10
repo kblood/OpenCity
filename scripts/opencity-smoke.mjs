@@ -53,8 +53,9 @@ const staticBodies = persistent + postBodies + layout.chunks.filter(tile => tile
 // business doorway (business/index.js; the businesses run on the B10 lot slots).
 const siteDoors = (city.buildingSites ?? []).reduce((n, site) => n + (site.doors?.length ?? 0), 0);
 const shutters = (city.businessLots?.slots ?? []).filter(slot => slot.entrances?.[0]).length;
-// The real world mounts no activities (main.js: legacy only), so it has no stunt-ramp bodies.
-const fixedBodies = staticBodies + (city.real ? 0 : activityCourses(city).jumps.length) + siteDoors + shutters;
+// The activities mount wherever the economy does (main.js), the real world included since 9e76a2cf (activities/courses.js
+// realActivityCourses: six stunt ramps on the real downtown grid).
+const fixedBodies = staticBodies + (city.real && !city.economy ? 0 : activityCourses(city).jumps.length) + siteDoors + shutters;
 const [spawnX, , spawnZ] = city.spawns.player.position;
 // The start's heading (legacy faces -z, real +z): walking checks measure metres along it, not along a world axis.
 const spawnYaw = city.spawns.player.yaw ?? 0;
