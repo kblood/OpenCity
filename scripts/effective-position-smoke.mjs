@@ -14,6 +14,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_EP_OUT ?? 'test-results/effective-position');
@@ -72,7 +73,15 @@ function check(label, ok, detail) {
   console.log((ok ? 'PASS ' : 'FAIL ') + label + (ok ? '' : ' ' + JSON.stringify(detail)));
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
+};
+
+// Every start gets a page of its own in the same browser context (the save carries over in localStorage): a second load
+// in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
 async function start(tier, { ambient = false, carActions = true } = {}) {
+  page = await freshPage(browser, page, { setup: watch });
   const params = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', quality: tier });
   if (!carActions) params.set('carActions', 'off');
   if (!ambient) params.set('ambient', 'off');
@@ -337,9 +346,6 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
   for (const tier of TIERS) {
     await runTier(tier);
     const saved = report.timeline.saved;

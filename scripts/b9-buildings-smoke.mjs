@@ -18,6 +18,7 @@ import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -51,16 +52,14 @@ const shot = async name => { const path = resolve(out, `${name}.png`); await pag
 const step = (name, detail = {}) => { report.steps.push({ name, ...detail }); console.log(`b9: ${name}`, JSON.stringify(detail)); };
 const teleport = (position, yaw) => test((position, yaw) => window.__opencity.player.teleport({ position, yaw }), position, yaw);
 
-async function open(query) {
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.stack ?? error.message));
-  page.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
-  page.on('response', r => { if (r.status() >= 400) report.errors.push(`${r.status()} ${r.url()}`); });
-  const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', ...query });
+// Listeners and the F-key log for every new page (open, and the new page that replaces a reload).
+async function setup(tab) {
+  tab.on('pageerror', error => report.errors.push(error.stack ?? error.message));
+  tab.on('console', m => { if (m.type() === 'error') report.errors.push(m.text()); });
+  tab.on('response', r => { if (r.status() >= 400) report.errors.push(`${r.status()} ${r.url()}`); });
   // Every F keydown as the window sees it (before the game's handler): the target, whether it sits in a dialog and where
   // the player stood, so a lost F press says why.
-  await page.evaluateOnNewDocument(() => {
+  await tab.evaluateOnNewDocument(() => {
     window.__b9Keys = [];
     window.addEventListener('keydown', event => {
       if (event.code !== 'KeyF') return;
@@ -71,6 +70,13 @@ async function open(query) {
       if (window.__b9Keys.length > 12) window.__b9Keys.shift();
     }, true);
   });
+}
+
+// Every load gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
+async function open(query) {
+  page = await freshPage(browser, page, { setup });
+  const url = new URL(server.resolvedUrls.local[0]);
+  url.search = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', ...query });
   await page.goto(url.href, { waitUntil: 'load' });
   await boot();
 }
@@ -312,7 +318,11 @@ async function flow() {
   await page.keyboard.press('KeyK');
   await delay(300);
   step('saved', { message: await message(), vehicles: before.vehicles.map(v => ({ id: v.id, status: v.status, garage: v.garage })) });
-  await page.reload({ waitUntil: 'load' });
+  // A new page in the same browser context (same localStorage) instead of a reload, which would keep the first load
+  // alive in the tab.
+  const again = page.url();
+  page = await freshPage(browser, page, { setup });
+  await page.goto(again, { waitUntil: 'load' });
   await boot();
   await page.keyboard.press('KeyL');
   await delay(2500);
