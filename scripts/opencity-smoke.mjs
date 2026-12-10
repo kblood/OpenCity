@@ -578,11 +578,17 @@ async function smoke() {
   // ones still undisposed at the end that the scene no longer holds are the leak (the renderer keeps their buffers).
   await page.evaluate(() => {
     const { THREE } = window.__opencity;
-    const born = window.__leakBorn = { geometries: new Map(), materials: new Map() };
+    const born = window.__leakBorn = { geometries: new Map(), materials: new Map(), switchOf: new Map() };
     const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 10).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
     const track = (proto, method, list) => {
       const original = proto[method];
-      proto[method] = function (...args) { if (!list.has(this)) list.set(this, where()); return original.apply(this, args); };
+      proto[method] = function (...args) {
+        if (!list.has(this)) {
+          list.set(this, where());
+          if (list === born.geometries) born.switchOf.set(this, window.__leakSwitch ?? -1);
+        }
+        return original.apply(this, args);
+      };
     };
     track(THREE.BufferGeometry.prototype, 'setAttribute', born.geometries);
     track(THREE.BufferGeometry.prototype, 'setIndex', born.geometries);
@@ -595,6 +601,7 @@ async function smoke() {
   const cycles = [];
   for (let index = 0; index < 24; index++) {
     const previous = await state();
+    await page.evaluate(at => { window.__leakSwitch = at; }, `${index} from ${previous.quality}`);
     await page.keyboard.press('q');
     await waitFor((tier, frames) => {
       const now = window.__opencity.getState();
@@ -637,6 +644,23 @@ async function smoke() {
       const top = (group, count) => Object.fromEntries(Object.entries(group).sort((a, b) => b[1] - a[1]).slice(0, count));
       out[kind] = { distinctInScene: held[kind].size, dropped: top(groups.dropped, 12), held: top(groups.held, 6) };
     }
+    // The rig mesh levels made during the switches and dropped: whose rig (the person holding it now, by its source geometry) and
+    // when (the switch, from which tier), so a level built for one more rig per rebake names the rig and the switch.
+    const holderOf = new Map();
+    scene.traverse(object => {
+      if (!object.isMesh || !object.geometry) return;
+      let at = object;
+      while (at && !/^pedestrian-\d+$/.test(at.name)) at = at.parent;
+      holderOf.set(object.geometry.userData.lodOf ?? object.geometry, at ? at.name : 'scene');
+    });
+    const levels = {};
+    for (const [item] of window.__leakBorn.geometries) {
+      const source = item.userData?.lodOf;
+      if (!source || held.geometries.has(item)) continue;
+      const key = `${holderOf.get(source) ?? 'out of the scene'} switch ${window.__leakBorn.switchOf.get(item)}`;
+      levels[key] = (levels[key] ?? 0) + 1;
+    }
+    out.droppedRigLevels = levels;
     return out;
   });
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },
