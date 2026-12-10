@@ -104,14 +104,23 @@ export function wallFacingEast(city, { from = city.spawns.player.position, skip 
   return { box, wall: box.center[0] + box.size[0] / 2, x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1] };
 }
 
+/** The B9 sites' doors as boxes (buildings/index.js gives each closed door a static wood or metal blocker). */
+export const doorBoxes = city => (city.buildingSites ?? []).flatMap(site => (site.doors ?? []).map(({ at, size: [w, h, d], yaw = 0 }) =>
+  ({ center: at, size: [w, h, Math.max(d, 0.2)], orientation: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)] })));
+
 /**
  * The nearest building a car at `from` can drive straight into: an axis-aligned grounded solid box or a B9 site footprint (the real
  * world's buildings are sites), with pavement or road under the line from `from` to it and no other solid or site in the way.
  * `yaw` (atan2(x, z), the car's heading) keeps to buildings within `cone` radians of it: ahead of a moving car, not behind it,
  * where the run would start with a U-turn round whatever stands beside the lane. Without `yaw` any direction counts.
- * Returns { x, z, width, depth, height } (the footprint).
+ * `movers` (boxes: cars, parked or planned) block the line anywhere, inside a building's footprint too, as do the sites' doors
+ * (a car meets a door's wood or metal, not the wall). A site's footprint is its whole parcel, lot, drive and yard with it: the
+ * wall is the first of the site's own colliders the line meets inside it, and a site the line crosses to its centre without
+ * meeting one is no target.
+ * Returns { x, z, width, depth, height } (the footprint), `wall`, the [x, z] where the line meets the building, and `site` (its id
+ * when the building is a site).
  */
-export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 12, max = 90, yaw, cone = Math.PI / 3 } = {}) {
+export function buildingAhead(city, from, { boxes = colliderBoxes(city), movers = [], min = 12, max = 90, yaw, cone = Math.PI / 3 } = {}) {
   const [fx, , fz] = from;
   const inCone = box => {
     if (yaw === undefined) return true;
@@ -119,25 +128,34 @@ export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 1
     return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= cone;
   };
   const sites = buildingBoxes(city, []);
-  const footprint = box => ({ x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1] });
+  const blockers = [...movers, ...doorBoxes(city)];
+  const footprint = (box, wall) => ({ x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1], wall,
+    site: box.site ?? null });
   const inBox = (box, x, z, e = 0) => Math.abs(x - box.center[0]) < box.size[0] / 2 + e && Math.abs(z - box.center[2]) < box.size[2] / 2 + e;
   const candidates = [...boxes, ...sites].filter(box => !box.orientation && box.size[0] > 4 && box.size[2] > 4 && box.size[1] > 4 && box.center[1] - box.size[1] / 2 < 0.5)
     .map(box => ({ box, distance: Math.hypot(box.center[0] - fx, box.center[2] - fz) }))
     .filter(({ box, distance }) => distance > min && distance < max && inCone(box))
     .sort((a, b) => a.distance - b.distance);
   for (const { box, distance } of candidates) {
-    let clear = true;
+    let wall = null;
     // the building's own colliders (its wall panels and entrance, centred inside its footprint) are where the car stops, not in
     // the way: from 1.5 m off the lane's centre the 1.2 m probe reached the legacy plaza building's wall panels a step before the
     // footprint and the search found no building at all
-    const others = boxes.filter(other => !inBox(box, other.center[0], other.center[2], 0.3));
-    for (let d = 3; d < distance && clear; d += 0.75) {
+    const own = boxes.filter(other => inBox(box, other.center[0], other.center[2], 0.3));
+    const others = boxes.filter(other => !own.includes(other));
+    const otherSites = sites.filter(site => site !== box);
+    for (let d = 3; d < distance; d += 0.75) {
       const x = fx + (box.center[0] - fx) * d / distance, z = fz + (box.center[2] - fz) * d / distance;
-      if (inBox(box, x, z, 0.5)) break;   // reached this building's wall
-      clear = ['slab', 'road'].includes(surfaceAt(city, x, z)) && !insideAny(others, x, 0.3, z, 1.4, 1.2) &&
-        !insideAny(sites.filter(site => site !== box), x, 0.3, z, 1.4, 1.2);
+      if (insideAny(blockers, x, 0.3, z, 1.4, 1.2)) break;
+      if (inBox(box, x, z, 0.5)) {
+        // a solid box's face is its wall; inside a site's parcel the line carries on over open ground to the site's own colliders
+        if (!box.site || insideAny(own, x, 0.3, z, 1.4, 1.2)) { wall = [x, z]; break; }
+        continue;
+      }
+      if (!['slab', 'road'].includes(surfaceAt(city, x, z)) || insideAny(others, x, 0.3, z, 1.4, 1.2) ||
+        insideAny(otherSites, x, 0.3, z, 1.4, 1.2)) break;
     }
-    if (clear) return footprint(box);
+    if (wall) return footprint(box, wall);
   }
   throw new Error(`no building a car at ${fx},${fz}${yaw === undefined ? '' : ` heading ${yaw.toFixed(2)}`} can drive straight into`);
 }

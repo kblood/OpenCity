@@ -221,8 +221,9 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   const lapEnd = routed.position;
   const carBox = (position, orientation) => ({ center: [position[0], 0.75, position[2]], size: [2, 1.5, 4.6], orientation });
   const planned = await page.evaluate(([x, z]) => window.__opencity.parkedPlan(x, z, 150), [lapEnd[0], lapEnd[2]]);
-  const obstacles = [...colliderBoxes(city), ...solidPosts(city),
-    ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position).map(car => carBox(car.position, car.quaternion)),
+  const obstacles = [...colliderBoxes(city), ...solidPosts(city)];
+  // the cars block the line inside a building's parcel too (a real site's lot or drive in front of its wall: the run met one there)
+  const movers = [...(await state()).vehicles.cars.filter(car => car.id !== id && car.position).map(car => carBox(car.position, car.quaternion)),
     ...planned.map(({ position, yaw }) => carBox(position, [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]))];
   const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
   const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
@@ -231,7 +232,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   let building = null, runFrom = null;
   for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
     runFrom = ahead ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
-    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, yaw }); } catch { building = null; }
+    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, movers, yaw }); } catch { building = null; }
   }
   assert.ok(building, `a building the car can drive straight into from the lap's first lane (${leg.toFixed(0)} m searched)`);
   driving.wall = { ...await followRoute(page, [...(runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2] ? [] : [runFrom]),
@@ -249,7 +250,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.up('Space');
   await page.keyboard.up('s');
   await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
-  await page.evaluate(({ building, sensitivity }) => {
+  await page.evaluate(({ building, runFrom, sensitivity }) => {
     const game = window.__opencity;
     const { car } = game.getDriveState();
     const { camera } = game.getState();
@@ -257,14 +258,15 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     const { clamp } = game.THREE.MathUtils;
     const wallX = clamp(x, building.x - building.width / 2, building.x + building.width / 2);
     const wallZ = clamp(z, building.z - building.depth / 2, building.z + building.depth / 2);
-    const wallYaw = Math.atan2(x - wallX, z - wallZ);
+    // A site's footprint is its parcel and the car stands inside it, at the wall the run met: back along the run from there.
+    const wallYaw = building.site ? Math.atan2(runFrom[0] - building.wall[0], runFrom[1] - building.wall[1]) : Math.atan2(x - wallX, z - wallZ);
     const forward = new game.THREE.Vector3(0, 0, 1)
       .applyQuaternion(new game.THREE.Quaternion().fromArray(car.quaternion));
     const carYaw = Math.atan2(forward.x, forward.z);
     const turn = camera.vehicleYaw + carYaw - wallYaw;
     // The impact can rotate the car. Aim the camera boom towards the wall from its resting pose.
     document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) / sensitivity) }));
-  }, { building, sensitivity: VEHICLE_ORBIT.sensitivity });
+  }, { building, runFrom, sensitivity: VEHICLE_ORBIT.sensitivity });
   try {
     await waitFor(() => window.__opencity.getState().camera.obstructed);
   } catch (error) {

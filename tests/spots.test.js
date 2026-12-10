@@ -70,6 +70,24 @@ for (const [world, city] of Object.entries(worlds)) {
     const off = Math.atan2(ahead.x - end[0], ahead.z - end[1]) - yaw;
     assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= Math.PI / 3 + 1e-9, `${ahead.x},${ahead.z} is ahead of heading ${yaw}`);
     assert.throws(() => buildingAhead(city, [end[0], 0, end[1]], { yaw, cone: 0, min: 1e6 }), /heading/);
+    // with every parking slot taken (the run's parked and planned cars) the line to the wall passes them all, the cars standing
+    // inside a site's parcel (its lot, drive or garage forecourt) too, and meets one of the building's own colliders
+    const cars = [...kerbSlots(city), ...lotSlots(city)].map(({ position: [x, , z], yaw: slotYaw }) =>
+      ({ center: [x, 0.75, z], size: [2, 1.5, 4.6], orientation: [0, Math.sin(slotYaw / 2), 0, Math.cos(slotYaw / 2)] }));
+    // (the driving smoke's search: from the lap's end on along its first lane, the first spot with a building ahead)
+    const corner = lap.points[0], leg = Math.hypot(corner[0] - end[0], corner[1] - end[1]), legYaw = Math.atan2(corner[0] - end[0], corner[1] - end[1]);
+    let parkedRun = null, runFrom = null;
+    for (let ahead = 0; ahead < leg - 6 && !parkedRun; ahead += 4) {
+      runFrom = [end[0] + (corner[0] - end[0]) * ahead / leg, end[1] + (corner[1] - end[1]) * ahead / leg];
+      try { parkedRun = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { yaw: legYaw, movers: cars }); } catch { parkedRun = null; }
+    }
+    assert.ok(parkedRun, 'a building past every parked car from the first lane of the lap');
+    // (from 3 m on: where the run starts is the caller's, beside the lane's own kerb cars)
+    const run = Math.hypot(parkedRun.wall[0] - runFrom[0], parkedRun.wall[1] - runFrom[1]);
+    const start = [runFrom[0] + (parkedRun.wall[0] - runFrom[0]) * 3 / run, runFrom[1] + (parkedRun.wall[1] - runFrom[1]) * 3 / run];
+    for (const car of cars) assert.ok(!segmentHitsBox(start, parkedRun.wall, car, 1), `the run to ${parkedRun.wall} passes the car at ${car.center}`);
+    assert.ok(colliderBoxes(city).some(box => Math.abs(parkedRun.wall[0] - box.center[0]) < box.size[0] / 2 + 1.3 &&
+      Math.abs(parkedRun.wall[1] - box.center[2]) < box.size[2] / 2 + 1.3 && box.center[1] + box.size[1] / 2 > 0.3), 'the run ends at a collider');
   });
 
   test(`spots (${world}): the lap on the traffic line pulls out from the kerb and passes clear of every street-parking slot`, () => {
