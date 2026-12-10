@@ -331,8 +331,12 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     const { pose, dynamics } = saved.state.driving;
     const car = dynamics.vehicles.find(car => car.id === id);
     const [x, , z] = car.motion.position;
-    pose.position = [x, 0, z - 5.2];
-    car.motion.linear = [0, 0, -8];
+    // ahead of the car along its own heading (the legacy Aster faces -z; the real one faces +x, and a push along -z slid it sideways
+    // into the far kerb's parked cars, where its tyres stopped it short of the player)
+    const [qx, qy, qz, qw] = car.motion.quaternion;
+    const forward = [2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)];
+    pose.position = [x + forward[0] * 5.2, 0, z + forward[1] * 5.2];
+    car.motion.linear = [forward[0] * 8, 0, forward[1] * 8];
     car.coreMotion.speed = 8;
     window.__pedestrianHit = null;
     window.__opencity.on('player:knock-down', event => { window.__pedestrianHit = { id: event.id, speed: event.speed }; });
