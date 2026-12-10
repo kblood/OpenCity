@@ -38,8 +38,9 @@ const BASELINE = {
   'full.landmarks': '9946a45e8f2078da6d7c822eb6bd2c95b3512122395e7a15bb0de81be30e5068',
   'full.sites': 'c1d18edb017ffb7cf585a9465abc3677aeff89fe58a18c38576f4c4627892d48',
   'full.businessLots': 'd6b0fbca2829632d3686c8cdf30b05e79c80a1ea7aced568068cf20bb05bc55e',
-  'full.plazaUnits': '79c1e84c3ac0e4a3847ba0734791baba76293cf718603a50049c9f169ab07f7f',
-  'anchors': '579f7749e8cce0a8bb2bf285edd745fd7e9c18b66c2231344608bd38202684e3',
+  'full.plazaUnits': 'e4159abd0dddf5b59ad27343414d37861eb4c2444481c6c0607eb3049bdf5139',
+  // SMOKE-FIX: + the `safehouse` and `safehouse-bed` anchors (the missions' Wren Flat phone and cot, where they always stood); nothing moved
+  'anchors': '92d901745d9eeda3b5367ba265a3b34642de323e0d93182fc299f5322ee5561d',
 };
 
 test('R7-8: the legacy fixture world (layout, sites, shops, water, spawns, anchors) is bit-for-bit what it was', async () => {

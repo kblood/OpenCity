@@ -11,7 +11,9 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { economyLocations } from '../src/game/economy/locations.js';
+import { missionPlaces } from '../src/game/missions/places.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
 import { freshPage } from './smoke-page.mjs';
 
@@ -23,10 +25,9 @@ const out = process.env.OPENCITY_SMOKE_OUT ?? 'test-results/c16-wardrobe';
 const tiers = (process.env.OPENCITY_TIERS ?? 'HIGH,MEDIUM,LOW,MINIMAL').split(',');
 const city = await cityFor();
 const { outfitter, barber } = economyLocations(city);
-const { homeDesk } = economyLocations(city);
-// R7-8b: legacy keeps its fixture spot for the phone; the real city stands at the home-desk anchor
-const legacyHome = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
-const safehouse = WORLD === 'real' ? homeDesk : [legacyHome + 7.3, .16, legacyHome + 20];
+// The Wren Flat save phone is the missions' safehouse (the `safehouse` anchor, both worlds).
+const { safehouse: { x: sx, y: sy, z: sz } } = missionPlaces(city);
+const safehouse = [sx, sy, sz];
 const release = await acquireBuildLock(process.cwd());
 const report = { renderer: null, tiers: [], persistence: null, leak: null, errors: [], otherLanes: [] };
 // Shader errors from another lane's water materials (C15) are reported apart and do not fail this smoke.

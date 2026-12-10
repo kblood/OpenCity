@@ -148,6 +148,14 @@ test('animals: real zones, terrain, bird sites, floor and cat perches', () => {
   assert.equal(terrain.blocked(0, 0, city.water.quay + 20, 100), true, 'a step into the harbour is blocked');
   const sites = cityBirdSites(city);
   assert.ok(sites.some(s => s.species === 'gull') && sites.some(s => s.species === 'pigeon'));
+  // SMOKE-FIX: the plaza in front of the Wren plaza row has its two pigeon flocks (C16), on open paving near the plaza-centre anchor
+  const floor = cityFloor(city), centre = city.anchors['plaza-centre'].position;
+  const plaza = sites.filter(s => s.key.startsWith('pigeon:plaza:'));
+  assert.deepEqual(plaza.map(s => s.key.slice(-2)), [':n', ':s']);
+  for (const { key, area: { min, max }, center } of plaza) {
+    assert.ok(Math.hypot(center[0] - centre[0], center[1] - centre[2]) < 15, `${key} is on the plaza`);
+    for (let x = min[0]; x <= max[0]; x += 0.5) for (let z = min[1]; z <= max[1]; z += 0.5) assert.ok(floor(x, z) < 0.2, `${key}: something stands at ${x}, ${z}`);
+  }
   const tower = city.sites.reduce((a, b) => (b.height > a.height ? b : a));
   assert.ok(cityFloor(city)(tower.lot.x, tower.lot.z) > 10, 'birds fly over the tallest building');
   assert.ok(catPerches(city).length > 100);

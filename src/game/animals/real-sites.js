@@ -92,7 +92,7 @@ export function realFloor(city) {
   };
 }
 
-/** Pigeon flocks on a share of the downtown sidewalks and the lake banks; gulls on the mole and the quay. */
+/** Pigeon flocks on the plaza, a share of the downtown sidewalks and the lake banks; gulls on the mole and the quay. */
 export function realBirdSites(city) {
   const sites = [];
   const add = site => {
@@ -100,6 +100,14 @@ export function realBirdSites(city) {
       : [site.perches.reduce((s, p) => s + p[0], 0) / site.perches.length, site.perches.reduce((s, p) => s + p[2], 0) / site.perches.length];
     sites.push({ ...site, center: c });
   };
+  // The plaza in front of the Wren plaza row (C8, which faces -z): its open paving is the classic pigeon spot, as the legacy plaza
+  // square is: a north flock 1.2-8 m beyond the plaza centre (10 m out from the shopfronts) and a south one between it and the row.
+  const plaza = city.plaza;
+  if (plaza) {
+    const x = plaza.lot.x, z = plaza.frontZ - 10;
+    add({ key: `pigeon:plaza:${plaza.block}:n`, kind: 'plaza', species: 'pigeon', count: 10, area: rect(x - 8, z - 8, x + 8, z - 1.2) });
+    add({ key: `pigeon:plaza:${plaza.block}:s`, kind: 'plaza', species: 'pigeon', count: 8, area: rect(x - 8, z + 1.2, x + 8, z + 6) });
+  }
   for (const block of realBlocks(city)) {
     if (block.realDistrict !== 'downtown' && block.realDistrict !== 'midrise') continue;
     const [z0, z1] = [block.extent[1], block.extent[3]], [f0, g0, f1, g1] = block.face;

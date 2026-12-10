@@ -15,6 +15,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD } from './lib/world.mjs';
 import { freshPage } from './smoke-page.mjs';
 
@@ -25,7 +26,7 @@ const kinds = arg('kinds', 'lamp,hydrant,bin,bench,fence,bollard').split(',');
 const backend = arg('physics', process.env.OPENCITY_PHYSICS ?? '');
 const targetKmh = Number(arg('speed', '55'));
 const tag = arg('tag', backend || 'jolt');
-const out = resolve(root, 'test-results/b8-props', tag);
+const out = resolve(root, 'test-results/b8-props', WORLD === 'real' ? `${tag}-real` : tag); // a matrix run keeps both worlds' shots
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -37,6 +38,7 @@ const LEVEL = { lamp: 0, bollard: 0, hydrant: 1, bin: 1, bench: 2, fence: 2 };
 const RANK = { minimal: 0, low: 1, medium: 2, high: 3 };
 const report = { renderer: hardware ? 'hardware' : 'swiftshader', backend: backend || 'jolt', speedKmh: targetKmh, tiers: [], errors: [] };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+const seconds = since => ((Date.now() - since) / 1000).toFixed(1);
 let server, browser, page, unlock = () => {};
 
 const wait = (predicate, ...args) => page.waitForFunction(predicate, { polling: 80, timeout: 40_000 }, ...args)
@@ -170,12 +172,58 @@ async function waitSettled(limitS = 16) {
   return { settledAfterS: round((Date.now() - start) / 1000, 1), stats };
 }
 
-// Pick a prop of this kind near the plaza whose approach line (24 m diagonal run) crosses nothing solid.
+// Pick a prop of this kind near the plaza.
 async function pickProp(kind, skip) {
   const plaza = await T('plaza');
   const prop = await P('find', kind, [plaza[0], plaza[2]], { skip, minGap: 20 });
   assert.ok(prop, `no ${kind} prop in the city`);
   return prop;
+}
+
+// SMOKE-FIX: the props near the plaza whose diagonal run-up (props.stage: 26 m along the street, 6.2 m out on the road) crosses no
+// parked car, each with the side it is clear on. The real streets park most of their kerbs, so the run at the nearest lamp ended in
+// the parked row (peak 36 km/h on every tier and attempt, the lamp untouched), and the legacy lamps took four retries a tier. A slot
+// counts as parked when the parking manager plans an occupant for it (its cars stream in only near the player, so the live cars alone
+// miss the row at a prop the player has not reached yet), and every live parked car counts where it stands.
+const RUN = 26, LATERAL = 6.2;
+async function clearStagings(kind, skip) {
+  const plaza = await T('plaza');
+  const live = (await T('parking')).cars.map(car => car.position).filter(Boolean);
+  let parked = live;
+  const clear = (prop, side) => {
+    const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+    const sx = prop.x + nx * LATERAL + nz * RUN * side, sz = prop.z + nz * LATERAL - nx * RUN * side;
+    const dx = prop.x - sx, dz = prop.z - sz, length2 = dx * dx + dz * dz;
+    return parked.every(([px, , pz]) => {
+      const t = Math.max(0, Math.min(1, ((px - sx) * dx + (pz - sz) * dz) / length2));
+      return Math.hypot(px - sx - t * dx, pz - sz - t * dz) > 3; // a car's half width plus a parked car's half length, and a margin
+    });
+  };
+  const found = [];
+  for (let i = skip; found.length < 8 && i < skip + 40; i++) {
+    const prop = await P('find', kind, [plaza[0], plaza[2]], { skip: i, minGap: 20 });
+    if (!prop) break;
+    const slots = await T('parkingSlots', prop.x, prop.z, RUN + 8);
+    parked = [...live, ...slots.filter(slot => slot.occupant || slot.car).map(slot => slot.position)];
+    for (const side of [1, -1]) if (clear(prop, side)) found.push({ prop, side });
+  }
+  return found;
+}
+
+// SMOKE-FIX: the stagings in the order they are driven: clean run-ups first. Each is staged and, once its streamed physics tiles are
+// in, asked what stands in the way (props.runUp: the static city along the car's middle and sides, and the other props within reach
+// of the line). A legacy fence stands in a row of three, 2.55 m apart along the very line the run takes, so from the row's side the
+// car met a neighbour or a bollard and the target fence took four retries on medium and high, past the matrix timeout. A blocked run
+// is still driven, after every clean one, so the order never removes a prop the old pick would have reached.
+async function rankStagings(stagings) {
+  const ranked = [];
+  for (const staging of stagings) {
+    await P('stage', staging.prop.id, { run: RUN, lateral: LATERAL, side: staging.side });
+    await frames(4);
+    const { blocked } = await P('runUp', staging.prop.id, { run: RUN, lateral: LATERAL, side: staging.side });
+    ranked.push({ ...staging, blocked });
+  }
+  return ranked.sort((a, b) => Math.sign(a.blocked.length) - Math.sign(b.blocked.length));
 }
 
 async function driveCase(tier, kind, index = 0) {
@@ -184,12 +232,25 @@ async function driveCase(tier, kind, index = 0) {
   const run = { kind, tier, available };
   shots.cases.push(run);
   if (!available) { console.log(`${tier} ${kind}: not drawn on this tier (kinds from level ${LEVEL[kind]})`); return run; }
+  // SMOKE-FIX: the real world lays out lamps, hydrants, bins and benches only (real-props.js: no bollards, no fences); legacy still
+  // must have every kind. A real layout that gains one is driven into like the rest.
+  if (WORLD === 'real' && !(await P('list', kind)).length) {
+    run.laidOut = false;
+    console.log(`${tier} ${kind}: not laid out in the real world`);
+    return run;
+  }
   const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   let prop, staged, result;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    prop = await pickProp(kind, index + attempt);
-    staged = await P('stage', prop.id, { run: 26, lateral: 6.2, side: attempt % 2 ? -1 : 1 });
+  const stagings = await rankStagings(await clearStagings(kind, index));
+  assert.ok(stagings.length, `${tier} ${kind}: no ${kind} near the plaza with a run-up clear of parked cars`);
+  run.blocked = stagings.filter(staging => staging.blocked.length)
+    .map(({ prop: { id }, side, blocked }) => ({ id, side, blocked: blocked.map(item => item.id ?? `static ${item.point.join(',')}`) }));
+  run.cleanRuns = stagings.filter(staging => !staging.blocked.length).length;
+  if (!run.cleanRuns) console.log(`${tier} ${kind}: no clean run-up; blocked ${JSON.stringify(run.blocked.slice(0, 4))}`);
+  for (let attempt = 0; attempt < stagings.length; attempt++) {
+    prop = stagings[attempt].prop;
+    staged = await P('stage', prop.id, { run: RUN, lateral: LATERAL, side: stagings[attempt].side });
     await frames(10);
     await page.evaluate(() => { window.__props.length = 0; });
     await shot(`${name}-1-before`);
@@ -386,12 +447,14 @@ try {
     shots = { tier, dir: tier, files: [], cases: [] };
     report.tiers.push(shots);
     await mkdir(resolve(out, tier), { recursive: true });
+    const bootStarted = Date.now();
     Object.assign(shots, await bootTier(tier));
-    console.log(`booted ${tier} -> ${shots.quality} (${shots.backend})`);
+    console.log(`booted ${tier} -> ${shots.quality} (${shots.backend}) in ${seconds(bootStarted)} s`);
     await page.evaluate(() => { window.__opencityTest.setEnvironment({ hour: 12, weather: 'clear' }); });
     for (const kind of kinds) {
       await page.waitForFunction(() => !window.__opencityTest.player().dead, { polling: 250, timeout: 90_000 }).catch(() => {});
-      try { await driveCase(tier, kind); }
+      const caseStarted = Date.now();
+      try { const run = await driveCase(tier, kind); console.log(`${tier} ${kind}: ${seconds(caseStarted)} s, ${run.retries ?? 0} retries, ${run.cleanRuns ?? '-'} clean run-ups`); }
       catch (error) {
         console.log(`FAIL ${tier} ${kind}: ${error.message}`);
         shots.cases.push({ kind, tier, failure: error.message });
@@ -401,7 +464,8 @@ try {
         await T('clearLookAt').catch(() => {});
       }
     }
-    try { await walkCase(tier); await idleCase(tier); }
+    const walkStarted = Date.now();
+    try { await walkCase(tier); await idleCase(tier); console.log(`${tier} walk+idle: ${seconds(walkStarted)} s`); }
     catch (error) {
       console.log(`FAIL ${tier} walk/idle: ${error.message}`);
       shots.cases.push({ kind: 'walk-idle', tier, failure: error.message });

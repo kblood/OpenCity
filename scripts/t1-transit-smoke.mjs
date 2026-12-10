@@ -16,6 +16,7 @@ import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD } from './lib/world.mjs';
 import { freshPage } from './smoke-page.mjs';
 
@@ -50,9 +51,10 @@ const state = () => page.evaluate(() => {
 });
 
 async function check(name, run) {
-  try { report.checks[name] = (await run()) ?? true; console.log('PASS ' + name); }
+  const started = Date.now(), took = () => `(${((Date.now() - started) / 1000).toFixed(1)} s)`;
+  try { report.checks[name] = (await run()) ?? true; console.log('PASS ' + name, took()); }
   catch (error) {
-    report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message);
+    report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message, took());
     report.diag = { ...report.diag, [name]: await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule'); return d; }).catch(() => null) };
   }
 }
@@ -65,12 +67,14 @@ const watch = tab => {
 
 // Every boot gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function boot(quality, query = '') {
+  const bootStarted = Date.now();
   page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=${hour}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
+  console.log(quality, 'booted in', ((Date.now() - bootStarted) / 1000).toFixed(1), 's');
 }
 
 async function bus(tier) {
@@ -82,18 +86,22 @@ async function bus(tier) {
   await frames(40);
   await sleep(1500);
   await shot(`${tier}-1-at-stop`);
-  // wait for a bus to dwell at the stop: the prompt appears
+  // SMOKE-FIX: the next AI bus due here is skipped ahead to its arrival at this stop (transit.summon, the same fast travel the rider's E
+  // uses; gate-smoke does the same): waiting out the timetable took up to 280 s a tier, four tiers, and the run hit the matrix limit.
+  // The timetable itself is unit-tested (tests/transit*.test.js); here the bus must still dwell at the post and offer boarding (the
+  // board prompt), and boarding, the ride, E and F below are unchanged.
   let waited = 0;
-  await check(`${tier}: a bus comes and the board prompt appears`, async () => {
+  await check(`${tier}: the next bus due reaches the stop and the board prompt appears`, async () => {
     const start = Date.now();
-    for (let i = 0; i < 28; i++) { // sampled every 10 s so a failure shows what the buses were doing
-      if (/board/.test(await hud())) break;
-      if (i % 2 === 1) (report.samples ??= []).push({ tier, at: i * 10, ...(await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule' || run.dist < 200); return d; })) });
-      await sleep(10_000);
+    const summoned = await page.evaluate(id => window.__opencityTest.transit.summon(id), stopId);
+    assert.ok(summoned, `no bus line due at ${stopId}`);
+    try { await wait(() => /board/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 60_000 }); }
+    catch (error) {
+      (report.samples ??= []).push({ tier, ...(await page.evaluate(() => { const d = window.__opencityTest.transit.debug(); d.runs = d.runs.filter(run => run.level !== 'schedule' || run.dist < 200); return d; })) });
+      throw error;
     }
-    await wait(() => /board/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 5000 });
     waited = (Date.now() - start) / 1000;
-    return { waitedSeconds: waited, hud: await hud() };
+    return { summoned, waitedSeconds: waited, hud: await hud() };
   });
   await shot(`${tier}-2-bus-at-stop`);
   await check(`${tier}: F boards, the fare is paid, the player rides`, async () => {
@@ -125,10 +133,15 @@ async function bus(tier) {
   await check(`${tier}: the bus leaves the stop and the player moves with it`, async () => {
     const a = (await state()).position;
     await wait(() => !/get off/.test(document.querySelector('.transit-hud')?.innerText ?? ''), { timeout: 60_000 });
-    await sleep(5000);
+    // SMOKE-FIX: the ride is sampled until the bus has carried the player 4 m (or 30 s, a red light and the queue in front of it), not
+    // once after a fixed 5 s: a summoned bus can pull out behind another bus held at the junction's red light (legacy low, b1-en: both
+    // buses and the cross traffic at 0 km/h), and the fixed sample then read 0 m though the ride went on at the green.
+    const started = Date.now();
+    await wait(([x, z]) => { const p = window.__opencity.player.getPose?.().position; return p && Math.hypot(p[0] - x, p[2] - z) > 4; },
+      { timeout: 30_000 }, [a[0], a[2]]).catch(() => {});
     const b = (await state()).position;
     const moved = Math.hypot(b[0] - a[0], b[2] - a[2]);
-    assert.ok(moved > 4, `moved ${moved.toFixed(1)} m`);
+    assert.ok(moved > 4, `moved ${moved.toFixed(1)} m in ${((Date.now() - started) / 1000).toFixed(1)} s after the doors closed`);
     return { moved, hud: await hud() };
   });
   await shot(`${tier}-4-riding`);
