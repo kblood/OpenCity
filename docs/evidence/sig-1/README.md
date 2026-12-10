@@ -43,7 +43,7 @@ Held = fraction of 0.2 s samples below 1 m/s in a 45 s bot drive. Red = red-ligh
 
 R7-7a-2 baseline (same bot), downtown: HIGH 0.71 / 0.49, MEDIUM 0.07 / 0.62, LOW 0.45 / 0.46, MINIMAL 0.63 / 0.63.
 \* w5 and w6 were counted before the soak learned to skip stationary police; their one "stuck" entry is a police unit (`role: police`, `stationary: true`).
-LOW and MINIMAL rows come from the run before the far-junction fix (w5-w8); that fix only adds signal updates for junctions with a waiting car beyond the range, which do not exist on those tiers (outer + 60 is 140 / 116 m, buses at 260 m are the only cars beyond). They were not re-run.
+LOW and MINIMAL rows come from the run before the far-junction fix (w5-w8) and were not re-run; their buses passed (the fix matters most to buses past the signal range, 140 / 116 m there), so they are a gap to re-check, not a known failure.
 
 ### The in-browser downtown gate (<= 25 %) is NOT met
 
