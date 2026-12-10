@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
+import { solidPosts } from '../src/game/props/layout.js';
 import { buildingAhead, colliderBoxes, laneLap } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
@@ -214,7 +215,8 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   // The parked cars are in the way too (the street parking lines the kerbs, a car in about two slots of five): every other car
   // in the vehicle table, as a box a car wide where it stands. From the lap's end on along its first lane (the car carries on
   // round the block), the first spot with a building it can drive straight into through a gap; the run goes there first.
-  const obstacles = [...colliderBoxes(city), ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position)
+  // The bollards and signal poles are solid metal posts in the street (props/layout.js solidPosts), not in the city's collider chunks.
+  const obstacles = [...colliderBoxes(city), ...solidPosts(city), ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position)
     .map(car => ({ center: [car.position[0], 0.75, car.position[2]], size: [2, 1.5, 4.6], orientation: car.quaternion }))];
   const lapEnd = routed.position;
   const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
@@ -233,7 +235,8 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   const crash = await state();
   driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
   driving.wall.health = current(crash).health;
-  assert.equal(driving.wall.impact.surface, 'concrete');
+  assert.equal(driving.wall.impact.surface, 'concrete', `the run met ${JSON.stringify(driving.wall.impact)} at ${current(crash).position}, ` +
+    `not the wall of ${JSON.stringify(building)} (from ${runFrom})`);
   assert.ok(driving.wall.health < 1, 'collision damaged the car');
   await page.keyboard.down('s');
   await page.keyboard.down('Space');

@@ -208,7 +208,10 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       }
     }
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
-      events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
+      // where, and what it met (the other body's ids): a smoke that expects a wall can tell a lamp post or a passing car from it
+      const other = detail.other?.userData;
+      events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface, point: detail.point ?? null,
+        other: other ? { vehicleId: other.vehicleId, pedestrianId: other.pedestrianId, player: other.player } : null });
       if (events.length > 32) events.shift();
     }
     if (name === 'vehicle:destroyed' && detail.id === ownedId) {
