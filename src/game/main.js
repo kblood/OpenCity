@@ -1003,7 +1003,8 @@ async function start() {
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16 });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16,
+      pavement: city.grid?.sidewalk ?? 0 });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);

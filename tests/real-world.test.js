@@ -153,6 +153,19 @@ test('animals: real zones, terrain, bird sites, floor and cat perches', () => {
   assert.ok(catPerches(city).length > 100);
 });
 
+// SMOKE-FIX (c14 ?world=real): the fauna obstacle grid bounded a yawed box by its circumscribed circle, so the 64 m storefront
+// row at yaw PI blocked a 67 m square, the whole plaza in front of it, and a cat or dog there could not take a step.
+test('animals: the open plaza in front of the storefront row is walkable ground for cats and dogs, the row itself is not', () => {
+  const terrain = cityFaunaTerrain(city);
+  const [x, , z] = city.anchors['plaza-centre'].position;
+  const open = [];
+  for (let dx = -14; dx <= 6; dx += 1) for (let dz = -6; dz <= 6; dz += 1.5) if (terrain.blocked(x, z, x + dx, z + dz)) open.push([dx, dz]);
+  assert.deepEqual(open, [], 'no step on the plaza is blocked');
+  const row = city.sites.find(site => site.archetype === 'storefront-row' && site.boxes.some(b => b.yaw));
+  const [shell] = row.boxes.filter(b => b.solid !== false && b.size[1] > 0.3 && b.at[1] + b.size[1] / 2 > 0.6);
+  assert.equal(terrain.blocked(shell.at[0], shell.at[2], shell.at[0], shell.at[2]), true, 'a step into the row is blocked');
+});
+
 test('?realWorld=off keeps the R7-5 real city bootable: no stations, and the emergency sites still resolve', () => {
   const city = generateRealCity({ world: false });
   assert.equal(city.policeStations, undefined);

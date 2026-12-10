@@ -1,5 +1,6 @@
 // C14 animals smoke: real-world cats and dogs (creature-kit) in the real game, played with real key events.
-//   --player  on every tier: a slow, pausing approach to a cat (short W steps, stand still to kneel, E to feed, E to pet)
+//   --player  on every tier with pets (MINIMAL is birds only since C16: there the player crosses the plaza and no cat or dog
+//             streams in): a slow, pausing approach to a cat (short W steps, stand still to kneel, E to feed, E to pet)
 //             succeeds; a sprint (Shift+W) at a dog makes it bolt before the player is close. Chase-camera screenshots of each
 //             body-language cue as it happens, close / mid / far shots of a cat and a dog (LOD levels), and a check that no
 //             program links once the first animal is prepared (A7g).
@@ -17,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
+import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
@@ -29,7 +31,7 @@ const mode = ['bench', 'player'].find(name => process.argv.includes('--' + name)
 const dist = resolve(root, arg('dist', 'dist'));
 const out = resolve(root, arg('out', `test-results/c14/${mode}`));
 const hardware = process.env.OPENCITY_SMOKE_GPU === '1';
-const tiers = arg('tiers', 'minimal,low,medium,high').split(',');
+const tiers = capTiers(arg('tiers', 'minimal,low,medium,high').split(','));
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -44,7 +46,11 @@ const inBudget = tier => {
 };
 
 // The downtown plaza (seed 1704): open paving round (24, 24), next to the player's spawn.
-// R7-8: the fixture yard anchor (legacy: the plaza block centre); read from the page at boot, not typed in.
+// R7-8: an anchor read from the page at boot, not typed in. SMOKE-FIX: `plaza-centre`, not `fixture-yard`. In the legacy world
+// they are the same point (the plaza block centre). In the real world `fixture-yard` is the spawn on a downtown kerb, and the
+// 10 m approach crossed the carriageway: passing traffic scared the cat off at about 7 m (low, medium) and moved it before the
+// close shot (high). `plaza-centre` is open pavement for 14 m round, with no collider on the stage.
+const STAGE = 'plaza-centre';
 let PLAZA = [24, 0.16, 24];
 const GROUND = 0.16;
 
@@ -91,7 +97,7 @@ async function boot(quality, query = '') {
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
-  PLAZA = await page.evaluate(() => window.__opencityTest.anchor('fixture-yard').position);
+  PLAZA = await page.evaluate(name => window.__opencityTest.anchor(name).position, STAGE);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
 }
@@ -236,7 +242,10 @@ async function distanceShots(tier) {
   const dog = await A('place', { species: 'dog', model: 'dog-border-collie-3', position: [PLAZA[0] + 0.8, GROUND, PLAZA[2] + 0.4], heading: 1.2 });
   await frames(20);
   const rows = {};
-  for (const [label, distance, height] of [['close', 2.6, 0.9], ['mid', 10, 2.2], ['far', 28, 5]]) {
+  // SMOKE-FIX: the close camera stands 2 m from the pair (the cat about 2.65 m from the lens). At 2.6 m the cat was 3.17 m away,
+  // on LOW's full-detail edge: 6 m x the cat's size, 0.516-0.559 with the per-key 4 % size jitter (logic.js sizeJitter), is
+  // 3.10-3.35 m, so a test-placed cat drew at LOD 1 now and then (legacy low, real high).
+  for (const [label, distance, height] of [['close', 2.0, 0.9], ['mid', 10, 2.2], ['far', 28, 5]]) {
     const s = await state();
     const a = animal(s, cat), b = animal(s, dog);
     const centre = [(a.position[0] + b.position[0]) / 2, GROUND + 0.3, (a.position[2] + b.position[2]) / 2];
@@ -263,7 +272,38 @@ async function player() {
   }
 }
 
+/** MINIMAL is birds only (C16_TIERS.MINIMAL.pets 0): walk across the plaza with the stream on and see no cat or dog come. */
+async function birdsOnly() {
+  await teleport([PLAZA[0] - 10, GROUND, PLAZA[2]], Math.PI / 2);
+  await frames(10);
+  await hold('KeyW', true);
+  await sleep(3000);
+  await hold('KeyW', false);
+  await sleep(2000);
+  const s = await state();
+  return { pets: s.animals?.pets, ready: s.animals?.ready, animals: s.animals?.animals.length ?? 0, models: s.animals?.models,
+    hint: s.animals?.hint ?? null, walked: +Math.hypot(s.player[0] - PLAZA[0] + 10, s.player[2] - PLAZA[2]).toFixed(1) };
+}
+
 async function playerTier(tier) {
+  // SMOKE-FIX: the cat, dog, LOD and program checks below need cats and dogs, and since C16 (e6fe1bbc) MINIMAL has none: the
+  // animals never load their models there, so a test-placed cat stood frozen (no fear, never fed) and the dog never fled. They
+  // are replaced on MINIMAL by the C16 rule itself, checked as the player walks across the plaza.
+  if (tier === 'minimal') {
+    await boot(tier);
+    const row = await birdsOnly();
+    console.log(tier, 'birds only', JSON.stringify(row));
+    await check('minimal: birds only, no cat or dog streams in as the player crosses the plaza', () => {
+      assert.ok(row.walked > 3, `the player only moved ${row.walked} m`);
+      assert.equal(row.pets, 0);
+      assert.equal(row.ready, false, 'the cat and dog models loaded');
+      assert.equal(row.animals, 0, `${row.animals} cats or dogs streamed in`);
+      assert.equal(row.hint, null, `the hud offered ${row.hint}`);
+      return row;
+    });
+    report.rows.push({ tier, birdsOnly: row });
+    return;
+  }
   {
     await boot(tier);
     const cat = await slowApproach(tier);
@@ -284,10 +324,9 @@ async function playerTier(tier) {
     });
     const shots = await distanceShots(tier);
     console.log(tier, 'shots', JSON.stringify(Object.fromEntries(Object.entries(shots).map(([k, v]) => [k, { cat: v.cat, dog: v.dog, programs: v.programs }]))));
-    // The close cat is 3.2 m away. MINIMAL keeps full detail to 5 m × body size (about 3 m for a cat), so LOD 1 is its design
-    // there (it looks the same at that range); every other tier, and the dog on every tier, must be at LOD 0.
+    // The close cat is about 2.65 m away; on every tier that draws pets (MINIMAL draws none, see above) it and the dog are at LOD 0.
     await check(`${tier}: close / mid / far use coarser LOD levels`, () => {
-      assert.ok(shots.close.cat <= (tier === 'minimal' ? 1 : 0), `close cat at LOD ${shots.close.cat}`);
+      assert.equal(shots.close.cat, 0, `close cat at LOD ${shots.close.cat}`);
       assert.equal(shots.close.dog, 0);
       assert.ok(shots.far.cat >= shots.mid.cat && shots.mid.cat >= shots.close.cat);
       assert.ok(shots.far.dog >= shots.mid.dog && shots.mid.dog >= shots.close.dog);

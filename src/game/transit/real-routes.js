@@ -20,6 +20,24 @@ export function sidewalkCentre(section) {
   return best;
 }
 
+/**
+ * The sidewalk strip sidewalkCentre measures to (the outermost on the positive side): { pavement: its width, verge: the width of a
+ * verge strip right inside it, toward the kerb, or 0 }.
+ */
+export function sidewalkStrips(section) {
+  const total = section.strips.reduce((sum, strip) => sum + strip.width, 0);
+  let at = 0, best = -Infinity, found = { pavement: 0, verge: 0 };
+  section.strips.forEach((strip, i) => {
+    const centre = at + strip.width / 2 - total / 2;
+    if (strip.kind === 'sidewalk' && centre > best) {
+      best = centre;
+      found = { pavement: strip.width, verge: section.strips[i - 1]?.kind === 'verge' ? section.strips[i - 1].width : 0 };
+    }
+    at += strip.width;
+  });
+  return found;
+}
+
 /** The kerb-side lane of every link of a street in one direction, in travel order. */
 function chainOf(graph, links, street, sign) {
   const linkOf = new Map(links.map(link => [link.id, link]));
@@ -102,7 +120,9 @@ export function realTransitData(graph, links, profiles = REAL_SCALE.streets) {
     const lateral = edge.axis === 'x' ? stop.z - a[1] : stop.x - a[0];
     const out = Math.sign(lateral) * Math.max(0, sidewalkCentre(section) - Math.abs(lateral));
     const at = edge.axis === 'x' ? [stop.x, stop.z + out] : [stop.x + out, stop.z];
-    stops.push({ id, name, at: [round(at[0]), round(at[1])], dir: stop.dir.map(round), kind: 'bus', rate: 1.6, lane: edge.id, s: round(stop.s) });
+    // `pavement` and `verge`: the sidewalk's width and the verge's inside it, where the shelter may stand (transit/structures.js stopLayout)
+    stops.push({ id, name, at: [round(at[0]), round(at[1])], dir: stop.dir.map(round), kind: 'bus', rate: 1.6, lane: edge.id, s: round(stop.s),
+      ...sidewalkStrips(section) });
     return id;
   };
   const SERVICE = { day: 90, peak: 60, night: 180 };

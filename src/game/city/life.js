@@ -518,23 +518,43 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       setRate: value => crimes.setRate(value),
       stats: () => crimes.stats(),
       maneuvers: () => crimeWorld.maneuverReport(),
+      refillReport: () => crimeWorld.refillReport(),
       // Test hook: the observer (traffic bodies, culling) follows a traffic car instead of the player, so a pursuit that drives
       // away stays within physics range the way it does when the player watches it.
       observe(id) { observedCar = id; },
       // Test hooks for the physical PIT: `stagePit` puts a police car just inside PIT range behind a rolling civilian and
       // returns both ids (null while no car qualifies); `startPit` hands them to the stop controller, which
       // then drives the unit into the car's rear quarter exactly as it does for a pursuit.
+      // The unit's slot (8 m back, 1 m to one side) and its run up that side of the suspect must be free: a traffic car already
+      // following the suspect would sit inside the new body (a rail car's stand-in collider does not give way), and a kerb-parked
+      // car on that side (static, so checked along the whole run-up the suspect covers in about three seconds) stops the unit
+      // dead a car length after it starts. The unit takes the suspect's left when that side is free and its right otherwise.
       stagePit(minSpeed = 6) {
+        const freeSide = (car, side) => {
+          const { sin, cos } = Math, fx = sin(car.pose.yaw), fz = cos(car.pose.yaw), rx = cos(car.pose.yaw), rz = -sin(car.pose.yaw);
+          const blocks = (x, z, ahead) => {
+            const dx = x - car.pose.x, dz = z - car.pose.z;
+            const along = dx * fx + dz * fz, across = (dx * rx + dz * rz) * side;
+            return along > -14 && along < ahead && across > -1.6 && across < 4.2;
+          };
+          for (const other of traffic.cars) if (other !== car && blocks(other.pose.x, other.pose.z, 3)) return false;
+          const reach = 3 + car.speed * 3;
+          for (const parked of vehicles.obstacles) if (blocks(parked.position[0], parked.position[2], reach)) return false;
+          return true;
+        };
         for (const car of traffic.cars) {
           if (car.role !== 'civilian' || car.criminal || car.stationary || car.abandoning || !car.physics || car.speed < minSpeed || car.s < 12) continue;
           if (vehicleModel(trafficModel(car)).definition.dynamics.massKg >= HEAVY_KG) continue;
           const lane = traffic.network.byId.get(car.edge);
           if (lane?.kind !== 'lane' || lane.length - car.s < 14) continue;
-          const unit = traffic.spawn(car.edge, car.s - 8, { role: 'police', speed: car.speed, lateral: 1 });
+          // side -1 is the suspect's left (a positive traffic `lateral`), +1 its right; the PIT controller keeps the side it starts on.
+          const side = [-1, 1].find(candidate => freeSide(car, candidate));
+          if (!side) continue;
+          const unit = traffic.spawn(car.edge, car.s - 8, { role: 'police', speed: car.speed, lateral: -side });
           if (!unit) continue;
           traffic.setPriority(unit.id, true);
           traffic.setPriority(car.id, true);
-          return { suspect: car.id, unit: unit.id };
+          return { suspect: car.id, unit: unit.id, side: side < 0 ? 'left' : 'right' };
         }
         return null;
       },

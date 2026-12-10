@@ -679,8 +679,20 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
     const next = stepSidewalk(position, keepWalkProgress(position, velocity, edge, speed), dt, edge);
-    if (flatDistance(position, next) > 1e-6 &&
-      !blocked({ ...position, y: position.y + 0.65 }, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
+    if (flatDistance(position, next) > 1e-6) {
+      const knee = { ...position, y: position.y + 0.65 };
+      if (!blocked(knee, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
+      else {
+        // SMOKE-FIX: avoidance pushed the walker off its walk line into a solid beside it (a bus shelter's end wall stands 0.3 m
+        // off the line, transit/structures.js). Step back toward the line, at walking pace, and walk on from there; a solid on
+        // the line itself still stops the walker (and counts as a stall).
+        const ux = (edge.to.x - edge.from.x) / edge.length, uz = (edge.to.z - edge.from.z) / edge.length;
+        const lateral = (position.z - edge.from.z) * ux - (position.x - edge.from.x) * uz;
+        const shift = Math.sign(lateral) * Math.min(Math.abs(lateral), speed * dt);
+        const back = { x: position.x + uz * shift, y: position.y, z: position.z - ux * shift };
+        if (Math.abs(shift) > 1e-6 && !blocked(knee, { ...back, y: back.y + 0.65 })) Object.assign(position, back);
+      }
+    }
     return true;
   }
 
@@ -1735,7 +1747,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       const active = ambient.filter(actor => !actor.expired && !actor.agent.dead && !actor.fixture);
       const drawn = active.filter(actor => actor.visible);
       const mean = (key, list) => list.reduce((sum, actor) => sum + actor[key], 0) / (list.length || 1);
-      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length,
+      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length, cap: peopleCap(),
         hiddenSimulated: moving ? active.filter(actor => actor.hiddenSimulated).length : 0,
         stalled: active.filter(actor => actor.lackProgress >= STALL_SECONDS).length,
         stallEvents, destinationsReached, hiddenDistance, routes: new Set(drawn.map(actor => actor.edge.id)).size,

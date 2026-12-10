@@ -21,7 +21,7 @@ import { atmUnits } from '../business/plaza.js';
 import { buildAnchors } from './anchors.js';
 import { REAL_SCALE, kerbToKerb, rightOfWay } from './scale.js';
 import { realTransitData } from '../transit/real-routes.js';
-import { transitStructures } from '../transit/structures.js';
+import { insideRects, shelterFootprints, transitStructures } from '../transit/structures.js';
 import { HIGH_STREET, ORIGIN_BEHIND_FACE, PLAZA, SERVICE_ROW, SITE_REQUESTS, registrableSlots, resolveBusinessRequests, resolveSiteRequests, rowLines } from './real-slots.js';
 import { CURB, REAL_TILE, REAL_TILE_ANCHOR, tileIndex } from './real-tiles.js';
 import { realStreetProps } from './real-props.js';
@@ -513,6 +513,9 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     return Array.from({ length: n }, (_, i) => alongX ? [x0 + len * i / n, z0, x0 + len * (i + 1) / n, z1] : [x0, z0 + len * i / n, x1, z0 + len * (i + 1) / n]);
   };
   const slabRects = blocks.flatMap(b => b.islandPieces ?? []);
+  // T1 transit (R7-7a): bus routes and stops generated from the lane graph (here, before the street furniture and trees keep out of
+  // the shelters).
+  const transitData = realTransitData(laneGraph, network.links);
   if (world) {
     const edgePieces = edgeSlabs({ streets, slabs: blocks.map(b => b.extent), roads: roadSurfaces, alleys: alleys.map(a => a.rect) });
     for (const rect of edgePieces.flatMap(r => pieces(r))) {
@@ -531,8 +534,9 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     slabRects.forEach(r => { for (let i = Math.floor(r[0] / cell); i <= Math.floor(r[2] / cell); i++) for (let j = Math.floor(r[1] / cell); j <= Math.floor(r[3] / cell); j++) {
       const k = `${i},${j}`; (slabIndex.get(k) ?? slabIndex.set(k, []).get(k)).push(r); } });
     const onSlab = (x, z) => (slabIndex.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []).some(r => x >= r[0] && x <= r[2] && z >= r[1] && z <= r[3]);
-    const props = realStreetProps({ network }).props;
-    const { trees, verges, pits } = streetTrees({ network, props, blocked: siteKeepouts(sites), onSlab, seed });
+    const props = realStreetProps({ network, transitData }).props;
+    const keepout = siteKeepouts(sites), sheltered = insideRects(shelterFootprints(transitData, { pad: 0.6 }));
+    const { trees, verges, pits } = streetTrees({ network, props, blocked: (x, z) => keepout(x, z) || sheltered(x, z), onSlab, seed });
     for (const tree of trees) tileRecord(tileAt(tree.x, tree.z), 'street', [tree.x - 2, tree.z - 2, tree.x + 2, tree.z + 2]).trees.push(tree);
     for (const rect of verges.flatMap(r => pieces(r, 48))) {
       const owner = tileAt((rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2);
@@ -561,8 +565,7 @@ export function generateRealCity({ seed = REAL_SEED, frame = REAL_FRAME, buildin
     : id === 'midrise' ? s.position[0] < 0 && s.position[2] > 0 : s.position[0] < 0 && s.position[2] < 0));
   const hospitals = ['downtown', 'midrise', 'corridor', 'suburb'].map(pick).filter(Boolean).map((s, i) => ({ ...s, id: `hospital-${i + 1}` }));
 
-  // T1 transit (R7-7a): bus routes and stops generated from the lane graph, and the stop furniture on the pavements.
-  const transitData = realTransitData(laneGraph, network.links);
+  // T1 transit (R7-7a): the stop furniture on the pavements (transitData, the bus routes and stops, is generated further up).
   for (const item of transitStructures(transitData, { curb: CURB })) tileAt(item.x, item.z).structures.push(item);
 
   let edge = Math.ceil(Math.max(...[reachX, reachZ].flat().map(Math.abs)) + 2);
