@@ -35,6 +35,10 @@ function makeStrip(scene, { x, y = 0, z, yaw, pitch = 0, halfWidth }) {
   };
 }
 
+/** Metres from the suspect within which a lane is theirs: the street they stand by or drive on, never closed by a roadblock. */
+export const SUSPECT_LANE_METRES = 12;
+export const besideSuspect = (lane, point) => projectArc(lane, point).distance < SUSPECT_LANE_METRES;
+
 export function createPoliceResponse({ scene, city, traffic, scheduler, vehicles, physics, wanted, emit, requestShadow }) {
   const roadblocks = new Set();
   let strip, formation, air, serial = 0, sampleAt = -Infinity, nextRoadblock = 0;
@@ -84,7 +88,10 @@ export function createPoliceResponse({ scene, city, traffic, scheduler, vehicles
   function placeRoadblock(point, heading, stars, now) {
     const truck = stars >= 4;
     const routeHeading = heading ?? traffic.nearestLane(point)?.segments[0]?.yaw;
-    const available = (lane, at) => (!strip || distance(at, strip) > 9) && canPlace(lane, at, 5);
+    // A roadblock closes its lanes to every route, the units' too, so it stands on none that passes the suspect: on the legacy
+    // grid's 48 m blocks a site 43-66 m ahead was always past the next junction, but a real-world block runs to 136 m, and a
+    // formation on the suspect's own street left the units no open lane within 60 m of them (none ever arrived).
+    const available = (lane, at) => !besideSuspect(lane, point) && (!strip || distance(at, strip) > 9) && canPlace(lane, at, 5);
     const site = routeHeading === undefined ? null : interceptionSite({ origin: point, heading: routeHeading, distance: 66,
       minAhead: 43, endMargin: truck ? 17 : 10, lanes, project: projectArc, sample: sampleArc, available });
     const plans = site ? roadblockFormation(site, { lanes, project: projectArc, sample: sampleArc, truck, available }) : [];
