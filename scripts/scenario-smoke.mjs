@@ -452,7 +452,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const file = new URL(request.url()).pathname.split('/').at(-1);
     if (Object.hasOwn(requests, file)) requests[file]++;
   };
-  const geometries = [], rigLevelUploads = [];
+  const geometries = [], rigLevelUploads = [], animalUploads = [];
   try {
     // on the fresh tab of this load: a listener left on the previous tab counted none of its requests ([0, 0])
     await open('high', tab => tab.on('request', countRequests));
@@ -493,12 +493,25 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
         { polling: 150, timeout: 36_000 }, frame);
       geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
       rigLevelUploads.push(await page.evaluate(() => window.__rigLevelUploads?.size ?? 0));
+      // The animals' models (a dog walked on a leash, a cat) load the first time an individual of that model comes near, as the
+      // people's rig levels do, apart from the car's LOD: the uploaded geometries made since the repeat under an animal's root.
+      animalUploads.push(await page.evaluate(() => {
+        const born = window.__lodBorn, uploaded = new Set();
+        if (!born) return 0;
+        window.__opencity.scene.traverse(object => {
+          if (object.name.startsWith('animal:')) object.traverse(part => {
+            if (part.geometry && born.has(part.geometry) && part.geometry._listeners?.dispose?.length) uploaded.add(part.geometry);
+          });
+        });
+        return uploaded.size;
+      }));
     }
   } finally {
     page.off('request', countRequests);
   }
   measured.geometries = geometries;
   measured.rigLevelUploads = rigLevelUploads;
+  measured.animalUploads = animalUploads;
   measured.asterRequests = requests;
   assert.deepEqual(Object.values(requests), [1, 1], 'each Aster GLB must load only once for the page');
   const warmed = Math.max(...geometries.slice(0, 2));
@@ -514,9 +527,11 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     window.__lodBorn = window.__rigLevelUploads = null;
     return Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 10));
   });
-  // The renderer's geometries at the repeat, less the people's rig levels uploaded since it began (none of them the car's).
-  assert.deepEqual(geometries.slice(2).map((count, i) => count - rigLevelUploads[i + 2]), [warmed, warmed],
+  // The renderer's geometries at the repeat, less the people's rig levels and the animals' models uploaded since it began (none of
+  // them the car's).
+  assert.deepEqual(geometries.slice(2).map((count, i) => count - rigLevelUploads[i + 2] - animalUploads[i + 2]), [warmed, warmed],
     `repeated LOD switches must reuse the uploaded geometry (renderer ${JSON.stringify(geometries)}, people's rig levels uploaded ` +
-    `since the repeat ${JSON.stringify(rigLevelUploads)}); made since the repeat and not disposed: ${JSON.stringify(measured.lodBorn)}`);
+    `since the repeat ${JSON.stringify(rigLevelUploads)}, animal models ${JSON.stringify(animalUploads)}); made since the repeat ` +
+    `and not disposed: ${JSON.stringify(measured.lodBorn)}`);
   report.checks.push('Repeated Aster LOD switches reused both GLBs and their uploaded geometry');
 }
