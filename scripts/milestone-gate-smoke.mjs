@@ -113,21 +113,32 @@ try {
     if (out) break;
     assert.ok(attempt < 4, 'the player could not get out of the car');
   }
-  await delay(1000);
-  step('exited');
+  // `car` is null as soon as the exit starts, but the avatar is still climbing out (the exit clip runs 2 to 4 s). The
+  // weapon layer only draws once the avatar stands (player.js renderPose returns early while a rider clip plays), so a
+  // pistol drawn and clicked inside the clip fired 0 or 1 rounds: the flaky fire step. Wait until the player stands.
+  const climbing = Date.now();
+  await wait(() => { const p = window.__opencityTest.player(); return p.car === null && !p.transfer; }, 15_000);
+  const standMs = Date.now() - climbing;
+  await delay(500);
+  step('exited', { standMs });
 
   // Fire the pistol: slot 1, right mouse aims, left mouse fires. The HUD magazine count must drop.
+  // The mouse goes to the click point first, so the first click is not also a 300 px look jerk.
+  await page.mouse.move(640, 400);
   await page.keyboard.press('Digit1');
-  await delay(600);
+  const drawing = Date.now();
+  // A player waits for the pistol to be in the hand (the 0.48 s draw); a press during the draw is only kept for 1 s.
+  await wait(() => { const p = window.__opencity.player; return Boolean(p.weapon?.selected) && p.weaponReady; }, 10_000);
+  const drawMs = Date.now() - drawing;
   const rounds0 = await rounds();
   await page.mouse.down({ button: 'right' });
   await wait(() => !document.getElementById('crosshair').hidden, 10_000);
   await delay(300);
-  for (let i = 0; i < 5; i++) { await page.mouse.click(640, 400); await delay(250); }
+  for (let i = 0; i < 5; i++) { await page.mouse.click(640, 400, { delay: 30 }); await delay(250); }
   await page.mouse.up({ button: 'right' });
   await delay(400);
   const fired = rounds0 - await rounds();
-  step('fired', { rounds: fired, hud: await page.$eval('#ammo', el => el.textContent) });
+  step('fired', { rounds: fired, drawMs, hud: await page.$eval('#ammo', el => el.textContent) });
   assert.ok(fired >= 2, `the weapon fired ${fired} rounds (magazine ${rounds0})`);
   await shot('05-fired');
 
