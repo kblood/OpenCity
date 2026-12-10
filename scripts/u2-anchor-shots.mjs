@@ -7,6 +7,9 @@
 // The player stands on each anchor facing its yaw with the view pitched 0.17 rad, as LookRoute.Chase does, on the real
 // world (seed 1704, the city the Unity look stub is exported from), at a frozen noon in clear weather (--hour, --weather change that). The HUD is hidden.
 // Pictures land in <out>/<tier>-<anchor>.png with shots.json (camera eye and forward, draw calls, triangles, streaming).
+// --views 'name=ex,ey,ez:tx,ty,tz;...' adds fixed-camera shots after the anchors (<tier>-<name>.png; the test camera
+// __opencityTest.lookAt, the player standing at --view-anchor so the city streams round it), e.g. the Unity look route's
+// --wide shot of the core next to the context ring: --views 'wide=-190,70,-190:140,0,140'. --anchors none skips the anchors.
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -30,6 +33,8 @@ const { values: options } = parseArgs({ options: {
   // Real world + MINIMAL has been seen not to reach 30 frames with the frozen clock; this lets the clock run (the hour
   // is set again before every shot either way).
   'free-clock': { type: 'boolean', default: false },
+  views: { type: 'string', default: '' },
+  'view-anchor': { type: 'string', default: 'plaza-centre' },
 } });
 const out = resolve(root, options.out);
 const hour = Number(options.hour), pitch = Number(options.pitch);
@@ -79,7 +84,25 @@ async function shoot(tier) {
   // hide every element and show the one canvas again (a visible child of a hidden parent still draws).
   await page.evaluate(() => document.querySelector('#game canvas')?.setAttribute('data-u2-view', ''));
   await page.addStyleTag({ content: 'body * { visibility: hidden !important; } [data-u2-view] { visibility: visible !important; }' });
-  for (const name of options.anchors.split(',')) {
+  const settle = async () => {
+    // Let the tiles round the new place stream in and the camera settle.
+    const until = Date.now() + 30_000;
+    let quiet = 0;
+    while (Date.now() < until && quiet < 3) {
+      await frames(10);
+      const pending = await page.evaluate(() => window.__opencity.getStreaming?.().view?.pending ?? 0);
+      quiet = pending === 0 ? quiet + 1 : 0;
+    }
+  };
+  const view = () => page.evaluate(() => {
+    const { camera, THREE } = window.__opencity;
+    const eye = camera.getWorldPosition(new THREE.Vector3()), forward = camera.getWorldDirection(new THREE.Vector3());
+    const { calls, triangles, streaming } = window.__opencity.getState();
+    const r = v => Math.round(v * 1000) / 1000;
+    return { eye: eye.toArray().map(r), forward: forward.toArray().map(r), fov: camera.fov, calls, triangles,
+      pending: streaming?.view?.pending ?? null, pose: window.__opencity.player.getPose().position.map(r) };
+  });
+  for (const name of options.anchors === 'none' ? [] : options.anchors.split(',')) {
     const anchor = await page.evaluate(name => window.__opencityTest.goto(name), name);
     await page.evaluate((yaw, pitch, hour, weather) => {
       window.__opencity.player.setView(yaw, pitch);
@@ -108,6 +131,25 @@ async function shoot(tier) {
     await page.screenshot({ path: resolve(out, file), clip: { x: 0, y: 0, width, height } });
     report.shots.push({ tier, anchor: name, position: anchor.position, yaw: anchor.yaw, file, ...state });
     console.log(tier, name, JSON.stringify(state));
+  }
+  for (const spec of options.views ? options.views.split(';').filter(Boolean) : []) {
+    const [name, camera] = spec.split('=');
+    const [eye, target] = camera.split(':').map(p => p.split(',').map(Number));
+    if (!name || eye?.length !== 3 || target?.length !== 3 || [...eye, ...target].some(v => !Number.isFinite(v))) throw new Error(`--views: bad view ${spec}`);
+    await page.evaluate(name => window.__opencityTest.goto(name), options['view-anchor']);
+    await page.evaluate((eye, target, hour, weather) => {
+      window.__opencityTest.setEnvironment({ hour, weather });
+      window.__opencityTest.lookAt(eye, target);
+    }, eye, target, hour, options.weather);
+    await settle();
+    await frames(60);
+    await delay(800);
+    const state = await view();
+    const file = `${tier.toLowerCase()}-${name}.png`;
+    await page.screenshot({ path: resolve(out, file), clip: { x: 0, y: 0, width, height } });
+    report.shots.push({ tier, view: name, eye, target, file, ...state });
+    console.log(tier, name, JSON.stringify(state));
+    await page.evaluate(() => window.__opencityTest.clearLookAt());
   }
   if (errors.length) report.errors.push({ tier, errors: errors.slice(0, 12) });
   await page.close();
