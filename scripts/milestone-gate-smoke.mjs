@@ -22,6 +22,8 @@ const tier = option('tier', 'medium');
 const port = Number(option('port', '5412'));
 const expectMilestone = option('expect-milestone');
 const expectSha = option('expect-sha');
+// --model=<id>: enter the nearest car of that model (for example the default car, mote_hatch) instead of the nearest of any.
+const wantModel = option('model');
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
@@ -82,9 +84,9 @@ try {
   await shot('02-walked');
 
   const position = (await me()).position;
-  const cars = (await state()).vehicles.cars.filter(c => c.position && !c.destroyed);
+  const cars = (await state()).vehicles.cars.filter(c => c.position && !c.destroyed && (!wantModel || c.modelId === wantModel));
   cars.sort((a, b) => flat(a.position, position) - flat(b.position, position));
-  assert.ok(cars.length, 'no car in the city');
+  assert.ok(cars.length, `no ${wantModel ?? 'car'} in the city`);
   // The nearest kerb car, whatever its model (kerb cars keep the `aster-N` id series, which is a serial, not the model).
   const { id, modelId } = cars[0];
   await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
