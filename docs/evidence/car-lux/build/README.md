@@ -305,4 +305,6 @@ Both are only visible in close-up renders, not at in-game distances:
 - `60c0a604`, `99230f99` merges of master
 - `54032db9` `l1-player-car-smoke.mjs --model=`
 - `09882f3f`, `00c1e6cd` vendor GameSystems `d69d4e9`, then `4dc4f15`
-- this evidence, and the B1 smoke's wait for a parked car to stand before F
+- `404b4670` this evidence, and the B1 smoke's wait for a parked car to stand before F
+- `6e6987da` merge of master (LOOK-1, R4-3, AST-0 and the fresh-page smokes), vendor GameSystems `4dc4f15`
+- `2f830e45` and this README: the checks after that merge; master fast-forwards to this branch
