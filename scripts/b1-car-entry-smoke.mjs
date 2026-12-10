@@ -145,7 +145,8 @@ try {
   page = await browser.newPage();
   page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
   page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
-  await start('MEDIUM');
+  // The first tier of the list is the one the page boots at (OPENCITY_B1_TIERS=LOW,MINIMAL runs LOW on a LOW page).
+  await start(TIERS[0]);
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
     const info = gl.getExtension('WEBGL_debug_renderer_info');
