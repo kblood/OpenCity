@@ -305,7 +305,8 @@ try {
             if (car.green !== car.group && (car.sinceGreen === null || car.sinceGreen > 2.6) && !car.reckless) soak.redLight.push({ id: car.id, at: car.intersection, green: car.green, group: car.group, sinceGreen: car.sinceGreen, t: Math.round(t), physics: car.physics, speed: car.speed, edge: car.edge, committed: car.committed, toEnd: car.toEnd, previous: prevProbe.get(car.id) ?? null });
           }
           const key = car.id;
-          if (car.speed < 0.3) {
+          // a unit posted on purpose (a police car on station, a roadblock) is stationary by design, not stuck
+          if (car.speed < 0.3 && !car.stationary) {
             const was = stationary.get(key);
             if (!was || Math.hypot(was.x - car.x, was.z - car.z) > 1) stationary.set(key, { x: car.x, z: car.z, since: t });
             else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since), role: car.role, held: car.held, waited: car.waited, gate: car.gate, stationary: car.stationary, toEnd: car.toEnd, at: [car.x, car.z], blockers: car.blockers });
