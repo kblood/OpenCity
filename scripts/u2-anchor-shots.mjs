@@ -5,7 +5,7 @@
 //   node scripts/gpu-run.mjs --lane=u2 -- npx vite build '&&' node scripts/u2-anchor-shots.mjs --out=test-results/u2-browser
 //
 // The player stands on each anchor facing its yaw with the view pitched 0.17 rad, as LookRoute.Chase does, on the real
-// world (seed 1704, the city the Unity look stub is exported from), at a frozen noon in clear weather. The HUD is hidden.
+// world (seed 1704, the city the Unity look stub is exported from), at a frozen noon in clear weather (--hour, --weather change that). The HUD is hidden.
 // Pictures land in <out>/<tier>-<anchor>.png with shots.json (camera eye and forward, draw calls, triangles, streaming).
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -23,6 +23,8 @@ const { values: options } = parseArgs({ options: {
   tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
   anchors: { type: 'string', default: 'downtown-street,plaza-centre,fixture-yard,garage-ledger,bus-stop-2,police-station' },
   hour: { type: 'string', default: '12' }, pitch: { type: 'string', default: '0.17' },
+  // Weather kind (clear, rain, ...): set at once with the surfaces already wet, as ?weather= does. Night + rain: --hour 0 --weather rain.
+  weather: { type: 'string', default: 'clear' },
   width: { type: 'string', default: '1920' }, height: { type: 'string', default: '1080' },
   out: { type: 'string', default: 'test-results/u2-browser' }, port: { type: 'string', default: '5794' },
   // Real world + MINIMAL has been seen not to reach 30 frames with the frozen clock; this lets the clock run (the hour
@@ -35,7 +37,7 @@ const width = Number(options.width), height = Number(options.height);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 requireGpu('The U2 anchor shots');
-const report = { hour, pitch, width, height, world: 'real', seed: 1704, renderer: null, shots: [], errors: [] };
+const report = { hour, pitch, width, height, weather: options.weather, world: 'real', seed: 1704, renderer: null, shots: [], errors: [] };
 const started = Date.now();
 let server, browser;
 
@@ -56,7 +58,7 @@ async function shoot(tier) {
     }, 60_000, f, n);
   };
   const url = new URL(server.resolvedUrls.local[0]);
-  url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, weather: 'clear', tips: 'off',
+  url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, weather: options.weather, tips: 'off',
     ...(options['free-clock'] ? {} : { hour: String(hour), daySeconds: '1e15' }) });
   await page.goto(url.href, { waitUntil: 'load' });
   await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled, 240_000);
@@ -79,10 +81,10 @@ async function shoot(tier) {
   await page.addStyleTag({ content: 'body * { visibility: hidden !important; } [data-u2-view] { visibility: visible !important; }' });
   for (const name of options.anchors.split(',')) {
     const anchor = await page.evaluate(name => window.__opencityTest.goto(name), name);
-    await page.evaluate((yaw, pitch, hour) => {
+    await page.evaluate((yaw, pitch, hour, weather) => {
       window.__opencity.player.setView(yaw, pitch);
-      window.__opencityTest.setEnvironment({ hour, weather: 'clear' });
-    }, anchor.yaw, pitch, hour);
+      window.__opencityTest.setEnvironment({ hour, weather });
+    }, anchor.yaw, pitch, hour, options.weather);
     // Let the tiles round the new place stream in and the chase camera settle.
     const until = Date.now() + 30_000;
     let quiet = 0;
