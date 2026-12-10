@@ -37,7 +37,7 @@ const SEAT = { bus: { right: 1.0, forward: 1.55, up: 0.42, turn: 0 }, train: { r
 export const CABIN = { bus: { min: [-1.15, 0.5, -5.6], max: [1.15, 2.26, 5.6] }, train: { min: [-1.1, 0.95, -5.4], max: [1.1, 2.6, 5.4] } };
 
 export function mountTransit({ parent, scene, life, vehicles, player, pedestrians, wallet, host, navigation, timeWeather, input, message = () => {},
-  tier = 'MEDIUM', test = false, data = legacyData, camera = null, beams = null, curb = 0.16 }) {
+  tier = 'MEDIUM', test = false, data = legacyData, camera = null, beams = null, curb = 0.16, pavement = 0 }) {
   const traffic = life.traffic;
   const { net, maps } = compileOnRoads(traffic.network, data);
   let quality = TIERS[tier] ?? TIERS.MEDIUM;
@@ -46,7 +46,7 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   const { buses } = layer;
   const core = createTransit(net, { seed: 7, fares: FARES, near: quality.near, maxNear: quality.maxNear, hooks: layer.hooks });
   layer.bind(core);
-  const visuals = createTransitVisuals({ scene, tier, observer: () => camera?.position ?? vehicles.target, beams, stops: stopPanes(data, { curb }) });
+  const visuals = createTransitVisuals({ scene, tier, observer: () => camera?.position ?? vehicles.target, beams, stops: stopPanes(data, { curb, pavement }) });
   const passengers = createPassengers({ core, layer, pedestrians, life, cap: quality.people });
   const shifts = createShifts({ core, layer, network: traffic.network, vehicles, wallet, navigation, life, host, input, player, message, stations });
   const items = [];

@@ -3,6 +3,7 @@
 // props system and the physics layout read it unchanged. Pure and deterministic.
 import { analyseSection } from '../../vendor/extensions/world-layout/index.js';
 import { CURB, tileIndex } from './real-tiles.js';
+import { insideRects, shelterFootprints } from '../transit/structures.js';
 
 const hash = (...values) => {
   let h = 2166136261;
@@ -21,7 +22,10 @@ function linkFrame(link) {
 
 export function realStreetProps(city) {
   const props = [], lamps = [], counts = {};
+  // No lamp, hydrant, bin or bench inside a bus shelter (city.transitData; transit/structures.js shelterFootprints).
+  const sheltered = insideRects(city.transitData ? shelterFootprints(city.transitData, { pad: 0.4 }) : []);
   const push = (kind, x, z, yaw) => {
+    if (sheltered(x, z)) return null;
     counts[kind] = (counts[kind] ?? 0) + 1;
     const prop = { id: `${kind}-${counts[kind]}`, kind, x, y: kind === 'lamp' ? 0 : CURB, z, yaw, tile: tileKeyAt(x, z), level: { lamp: 0, hydrant: 1, bin: 1, bench: 2 }[kind] };
     props.push(prop);
@@ -43,7 +47,7 @@ export function realStreetProps(city) {
         const [x, z] = point(d, side * (kerb + 0.6));
         const flip = side > 0 ? 1 : -1;   // +1: the arm reaches toward -x / -z (the original), -1 toward +x / +z
         const prop = push('lamp', x, z, (alongX ? Math.PI : -Math.PI / 2) + (flip < 0 ? Math.PI : 0));
-        lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
+        if (prop) lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
       }
     }
     // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks.
