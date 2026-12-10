@@ -1,0 +1,105 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "driver",
+      "door": "door_fl",
+      "position": [
+        -0.42,
+        0.47,
+        0.18
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.477,
+        0,
+        0.52
+      ],
+      "exit": [
+        -1.827,
+        0,
+        0.52
+      ]
+    },
+    {
+      "id": "front-passenger",
+      "door": "door_fr",
+      "position": [
+        0.42,
+        0.47,
+        0.18
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.477,
+        0,
+        0.52
+      ],
+      "exit": [
+        1.827,
+        0,
+        0.52
+      ]
+    },
+    {
+      "id": "rear-left",
+      "door": "door_rl",
+      "position": [
+        -0.4,
+        0.48,
+        -0.86
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.477,
+        0,
+        -0.62
+      ],
+      "exit": [
+        -1.827,
+        0,
+        -0.62
+      ]
+    },
+    {
+      "id": "rear-right",
+      "door": "door_rr",
+      "position": [
+        0.4,
+        0.48,
+        -0.86
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.477,
+        0,
+        -0.62
+      ],
+      "exit": [
+        1.827,
+        0,
+        -0.62
+      ]
+    }
+  ]
+}

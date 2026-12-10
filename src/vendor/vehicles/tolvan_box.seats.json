@@ -1,0 +1,55 @@
+{
+  "schema": "gamesystems.vehicle-seats.v1",
+  "seats": [
+    {
+      "id": "driver",
+      "door": "door_fl",
+      "position": [
+        -0.6,
+        1.8,
+        2.3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        -1.55,
+        0.0,
+        2.52
+      ],
+      "exit": [
+        -1.9,
+        0.0,
+        2.52
+      ]
+    },
+    {
+      "id": "front-passenger",
+      "door": "door_fr",
+      "position": [
+        0.6,
+        1.8,
+        2.3
+      ],
+      "quaternion": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "entry": [
+        1.55,
+        0.0,
+        2.52
+      ],
+      "exit": [
+        1.9,
+        0.0,
+        2.52
+      ]
+    }
+  ]
+}
