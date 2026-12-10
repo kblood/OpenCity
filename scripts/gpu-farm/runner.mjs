@@ -266,8 +266,8 @@ async function runJob(job) {
   let player = null; // the unpacked Unity player for unity-player steps
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
-  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => runStep(argv, {
-    cwd, env, cap, label, windows, dir: work, out, note, kill: killTree,
+  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' '), hide = true } = {}) => runStep(argv, {
+    cwd, env, cap, label, hide, windows, dir: work, out, note, kill: killTree,
     nice: !windows && Number(config.nice ?? (config.yield ? 10 : 0)),
     onStart: child => { current = child; },
     onEnd: () => { current = null; },
@@ -416,7 +416,8 @@ async function runJob(job) {
         const args = step.argv.map((arg, i) => rooted(arg, step.argv[i - 1]));
         const logAt = args.indexOf('-logFile');
         if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
-        exitCode = await run([player, ...args], { env, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
+        // Shown, not hidden: a player started with SW_HIDE draws nothing (see runStep's `hide`).
+        exitCode = await run([player, ...args], { env, hide: false, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];

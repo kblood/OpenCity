@@ -741,6 +741,20 @@ test('step: a step that cannot start resolves 127; a stop that throws still ends
   }
 });
 
+test('step: windows start hidden, except a Unity player (a player started with SW_HIDE draws nothing)', async () => {
+  const seen = [];
+  const spawnImpl = (command, args, options) => { seen.push(options.windowsHide); return spawn(command, args, options); };
+  const job = fakeJob('process.exit(0);');
+  try {
+    assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl }), 0);
+    assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl, hide: false }), 0);
+  } finally { rmSync(job.dir, { recursive: true, force: true }); }
+  assert.deepEqual(seen, [true, false]);
+  // The runner's unity-player step is the one that passes hide: false.
+  const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
+  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: false,/);
+});
+
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-rm-'));
   try {
