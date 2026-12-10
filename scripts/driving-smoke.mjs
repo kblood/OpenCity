@@ -216,9 +216,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   // in the vehicle table, as a box a car wide where it stands. From the lap's end on along its first lane (the car carries on
   // round the block), the first spot with a building it can drive straight into through a gap; the run goes there first.
   // The bollards and signal poles are solid metal posts in the street (props/layout.js solidPosts), not in the city's collider chunks.
-  const obstacles = [...colliderBoxes(city), ...solidPosts(city), ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position)
-    .map(car => ({ center: [car.position[0], 0.75, car.position[2]], size: [2, 1.5, 4.6], orientation: car.quaternion }))];
+  // The street parking builds its cars only near the player: a slot further on holds no car yet, but its planned car stands there by
+  // the time the run passes (the real run met one), so the plan's cars count as well as the live ones.
   const lapEnd = routed.position;
+  const carBox = (position, orientation) => ({ center: [position[0], 0.75, position[2]], size: [2, 1.5, 4.6], orientation });
+  const planned = await page.evaluate(([x, z]) => window.__opencity.parkedPlan(x, z, 150), [lapEnd[0], lapEnd[2]]);
+  const obstacles = [...colliderBoxes(city), ...solidPosts(city),
+    ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position).map(car => carBox(car.position, car.quaternion)),
+    ...planned.map(({ position, yaw }) => carBox(position, [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]))];
   const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
   const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
   // Only a building ahead of the car on that lane (buildingAhead's heading cone): the nearest one in any direction from the legacy

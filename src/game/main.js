@@ -1181,6 +1181,9 @@ async function start() {
         getStreaming: streaming,
         waitForActivation: () => Promise.all([activationReady, facadesLinked]),
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
+        // The street-parking plan within `radius` of x, z: the occupied slots whose car is not built yet (past the parking radius),
+        // { slot, modelId, position, yaw }. A car stands there as soon as the player comes near, so a planned run must avoid it.
+        parkedPlan: (x, z, radius) => vehicles.parking.farSlots({ x, z }, 0, radius),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
         combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats, rigRoots: () => combat.pedestrians.rigRoots,
           gunshot: combat.gunshot, resetAudioPeak: combat.resetAudioPeak, grantWeapon: id => combat.shop.grantWeapon(id),
