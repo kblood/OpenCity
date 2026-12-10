@@ -429,8 +429,13 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
   } catch (error) {
     // which of the three never came, and what did
-    const seen = await page.evaluate(() => ({ police: window.__scenarioEvents.police, wanted: window.__opencityTest.wanted(),
-      player: window.__opencityTest.player() }));
+    const seen = await page.evaluate(() => {
+      const test = window.__opencityTest, police = window.__scenarioEvents.police;
+      const units = [...new Set(police.filter(event => event.name === 'police:dispatched').map(event => event.id))].map(id => {
+        try { const car = test.car(id); return { id, position: car?.position, speed: car?.speed, driver: car?.driver }; } catch (error) { return { id, error: String(error) }; }
+      });
+      return { police, units, wanted: test.wanted(), player: test.player().position ?? test.player() };
+    });
     error.message += ` (police events: ${JSON.stringify(seen)})`;
     throw error;
   }
