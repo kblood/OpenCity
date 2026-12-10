@@ -120,10 +120,14 @@ export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 1
     .sort((a, b) => a.distance - b.distance);
   for (const { box, distance } of candidates) {
     let clear = true;
+    // the building's own colliders (its wall panels and entrance, centred inside its footprint) are where the car stops, not in
+    // the way: from 1.5 m off the lane's centre the 1.2 m probe reached the legacy plaza building's wall panels a step before the
+    // footprint and the search found no building at all
+    const others = boxes.filter(other => !inBox(box, other.center[0], other.center[2], 0.3));
     for (let d = 3; d < distance && clear; d += 0.75) {
       const x = fx + (box.center[0] - fx) * d / distance, z = fz + (box.center[2] - fz) * d / distance;
       if (inBox(box, x, z, 0.5)) break;   // reached this building's wall
-      clear = ['slab', 'road'].includes(surfaceAt(city, x, z)) && !insideAny(boxes, x, 0.3, z, 1.4, 1.2) &&
+      clear = ['slab', 'road'].includes(surfaceAt(city, x, z)) && !insideAny(others, x, 0.3, z, 1.4, 1.2) &&
         !insideAny(sites.filter(site => site !== box), x, 0.3, z, 1.4, 1.2);
     }
     if (clear) return footprint(box);

@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
 import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
-import { buildingAhead, laneLap } from './lib/spots.mjs';
+import { buildingAhead, colliderBoxes, laneLap } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
@@ -202,9 +202,22 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
 
   // The nearest building the car can drive straight into, from the game's own colliders (a block building that B9 sites replaced is
   // gone from the game, so it is never the target).
+  // The parked cars are in the way too (the street parking lines the kerbs, a car in about two slots of five): every other car
+  // in the vehicle table, as a box a car wide where it stands. From the lap's end on along its first lane (the car carries on
+  // round the block), the first spot with a building it can drive straight into through a gap; the run goes there first.
+  const obstacles = [...colliderBoxes(city), ...(await state()).vehicles.cars.filter(car => car.id !== id && car.position)
+    .map(car => ({ center: [car.position[0], 0.75, car.position[2]], size: [2, 1.5, 4.6], orientation: car.quaternion }))];
   const lapEnd = routed.position;
-  const building = buildingAhead(city, lapEnd);
-  driving.wall = { ...await followRoute(page, [[building.x, building.z]], 13, true), target: building };
+  const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
+  const leg = Math.hypot(cx - ex, cz - ez);
+  let building = null, runFrom = null;
+  for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
+    runFrom = ahead ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
+    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles }); } catch { building = null; }
+  }
+  assert.ok(building, `a building the car can drive straight into from the lap's first lane (${leg.toFixed(0)} m searched)`);
+  driving.wall = { ...await followRoute(page, [...(runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2] ? [] : [runFrom]),
+    [building.x, building.z]], 13, true), target: building, from: runFrom };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
   const crash = await state();
   driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
