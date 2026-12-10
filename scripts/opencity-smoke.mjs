@@ -902,6 +902,9 @@ async function smoke() {
     await page.close();
     page = await openSmokePage(await browser.createBrowserContext());
     await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
+    // the camera part loads the game again: in a fresh tab of the same context, as the camera-only mode does (fresh-page.mjs); in
+    // the models' tab the capture click never got the pointer lock
+    page = await openSmokePage(page.browserContext(), page);
     await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
   }
   assert.deepEqual(report.errors, []);
