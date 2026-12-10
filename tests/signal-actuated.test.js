@@ -340,3 +340,21 @@ test('an all-way stop does not wait for a car queued behind the head of its lane
   traffic.dispose(); scheduler.dispose();
   assert.ok(longest < 60, `no car stands still for a minute at a stop junction (longest ${longest.toFixed(0)} s)`);
 });
+
+test('a junction beyond the observer range still runs while a car waits at it (a bus the transit layer keeps 260 m out must get its green)', () => {
+  const { signals, intersection, major, side } = mainAndSide();
+  const sideGroup = major === 'x' ? 'z' : 'x', far = { x: intersection.x + 5000, z: intersection.z };
+  const served = (waiting) => {
+    const fresh = createActuatedSignals({ network, majorOf });
+    let green = null;
+    for (let step = 0; step <= 60 * 10; step++) {
+      fresh.update(step / 10, far, 190, waiting ? approach(carOn(side, 5, 0, sideGroup)) : new Map());
+      green = fresh.phase(intersection, step / 10).green;
+      if (green === sideGroup) return true;
+    }
+    return false;
+  };
+  assert.equal(served(true), true, 'the waiting car is served although the observer is far away');
+  assert.equal(served(false), false, 'an empty far junction just rests on the arterial');
+  assert.ok(signals);
+});

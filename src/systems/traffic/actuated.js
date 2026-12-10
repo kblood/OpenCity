@@ -118,8 +118,10 @@ export function createActuatedSignals({ network, majorOf, timing = ACTUATED_TIMI
     /** Run the junctions within `range` of `observer` up to `now`. */
     update(now, observer, range, laneCars, player = null) {
       for (const intersection of signalled) {
-        if (Math.abs(intersection.x - observer.x) > range || Math.abs(intersection.z - observer.z) > range) continue;
         const id = intersection.id;
+        // beyond the range only a junction a car is waiting at runs: a bus laid out past it (the transit layer keeps them out to 260 m) must
+        // still call its stage, or it holds at a red the controller never leaves; an empty far junction costs nothing and is caught up when asked
+        if ((Math.abs(intersection.x - observer.x) > range || Math.abs(intersection.z - observer.z) > range) && ![...info.get(id).lanes].some(lane => laneCars.get(lane.id)?.length)) continue;
         controllerOf(intersection).advance(now, sense(info.get(id), laneCars, player), pedestrians.delete(id));
       }
     },
