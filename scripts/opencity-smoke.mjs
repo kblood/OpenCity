@@ -890,8 +890,11 @@ async function smoke() {
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
-  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
-  await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
+  // The combat part reloads the game: in a fresh tab, as every other reload here (fresh-page.mjs); a fresh tab carries the
+  // legacy script of its own, and the life part's next fresh tab (legacyScript null) closes it.
+  const legacyPage = page;
+  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout, fresh });
+  if (page === legacyPage) await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
   legacyScript = null; // life and the scenarios run with ambient traffic
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base, fresh);
