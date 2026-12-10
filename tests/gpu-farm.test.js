@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,11 +13,12 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
+import { STEPS_ENV, runHiddenSteps } from '../scripts/lib/hidden-steps.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -750,15 +752,59 @@ test('step: windows start hidden, except a Unity player (a player started with S
     assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl, hide: false }), 0);
   } finally { rmSync(job.dir, { recursive: true, force: true }); }
   assert.deepEqual(seen, [true, false]);
-  // The runner's unity-player step is the one that passes hide: false.
+  // The runner's unity-player step is the one that passes hide: false, unless the player is headless (no window at all).
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
-  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: false,/);
+  assert.match(runner, /const headless = playerDisplayMode\(step\.argv\) === 'headless';/);
+  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: headless,/);
 });
 
 test('gpu-run: a local player job runs the unpacked executable in every step, not only the first', () => {
   const command = ['OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'OpenCity.exe', '--', '--smoke', '--tier=HIGH'];
   assert.deepEqual(withPlayerExe(command, 'C:/x/OpenCity.exe'),
     ['C:/x/OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--tier=HIGH']);
+});
+
+test('gpu-run: a local player step runs headless (--offscreen, started hidden) unless it says --windowed; old command lines still run', () => {
+  const command = ['OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street', '--tier', 'LOW',
+    '&&', 'OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
+    '&&', 'OpenCity.exe', '--', '--smoke', '--offscreen'];
+  const local = withPlayerExe(withHeadlessPlayers(command), 'C:/x/OpenCity.exe');
+  assert.deepEqual(local, ['C:/x/OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street',
+    '--tier', 'LOW', '--offscreen', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
+    '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--offscreen']);
+  assert.deepEqual(playerDisplayModes(local), ['headless', 'windowed', 'headless']);
+  assert.deepEqual(withHeadlessPlayers(['node', 'scripts/x.mjs', '--', '--smoke']), ['node', 'scripts/x.mjs', '--', '--smoke'], 'only player steps');
+  assert.deepEqual(playerDisplayModes(['node', 'scripts/x.mjs']), []);
+  // The farm takes --offscreen (runners on this code start such a step hidden); -batchmode, -nographics and -headless give the Null
+  // graphics device, so they are refused, and so is a step that asks for both modes.
+  const step = normalizeStep(['OpenCity.exe', ...withHeadlessPlayers(['OpenCity.exe', '--', '--smoke']).slice(1)], {}, 'opencityunity');
+  assert.deepEqual(step.argv, ['--', '--smoke', '--offscreen']);
+  for (const flag of ['-batchmode', '-nographics', '-headless', '--headless', '-BatchMode']) {
+    assert.throws(() => normalizeStep(['OpenCity.exe', flag, '--', '--smoke'], {}, 'opencityunity'), /Null graphics device/, flag);
+    // Unity reads them after -- as well (a smoke said --headless there once and ran on the Null device).
+    assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', flag], {}, 'opencityunity'), /Null graphics device/, `${flag} after --`);
+  }
+  assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', '--offscreen', '--windowed'], {}, 'opencityunity'), /exclude each other/);
+});
+
+test('gpu-run: a hidden player job runs its steps through hidden-steps.mjs, each spawned hidden without a shell (cmd.exe drops SW_HIDE)', async () => {
+  const command = ['C:/Program Files/x/OpenCity.exe', '--', '--smoke', '--offscreen', '&&', 'C:/Program Files/x/OpenCity.exe', '--', '--smoke', 'a&&b'];
+  const [argv, env] = hiddenStepsCommand(command, { A: '1' });
+  assert.equal(argv[0], process.execPath);
+  assert.match(argv[1].split(/[\\/]/).slice(-3).join('/'), /^scripts\/lib\/hidden-steps\.mjs$/);
+  assert.equal(env.A, '1');
+  assert.deepEqual(JSON.parse(env[STEPS_ENV]), [['C:/Program Files/x/OpenCity.exe', '--', '--smoke', '--offscreen'],
+    ['C:/Program Files/x/OpenCity.exe', '--', '--smoke', 'a&&b']]);
+  const calls = [];
+  const fake = codes => (cmd, args, options) => {
+    calls.push({ cmd, args, options });
+    const child = new EventEmitter();
+    setImmediate(() => child.emit('exit', codes.shift(), null));
+    return child;
+  };
+  assert.equal(await runHiddenSteps([['a.exe', '1'], ['b.exe'], ['c.exe']], { spawnImpl: fake([0, 3, 0]), log: () => {} }), 3);
+  assert.deepEqual(calls.map(call => call.cmd), ['a.exe', 'b.exe'], 'stops at the first failing step');
+  for (const call of calls) { assert.equal(call.options.windowsHide, true); assert.equal(call.options.shell, false); }
 });
 
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {

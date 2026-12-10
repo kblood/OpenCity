@@ -21,7 +21,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, unityEditorCommand, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, playerDisplayMode, unityEditorCommand, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
@@ -421,8 +421,12 @@ async function runJob(job) {
         const args = step.argv.map((arg, i) => rooted(arg, step.argv[i - 1]));
         const logAt = args.indexOf('-logFile');
         if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
-        // Shown, not hidden: a player started with SW_HIDE draws nothing (see runStep's `hide`).
-        exitCode = await run([player, ...args], { env, hide: false, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
+        // A windowed player is started shown, not hidden: its loop draws nothing to a hidden window (see runStep's `hide`).
+        // A headless one (--offscreen) is started hidden on purpose: its cameras render off screen (OpenCityUnity's
+        // SmokeDisplay), so no window shows on the runner's desktop and its focus never moves.
+        const headless = playerDisplayMode(step.argv) === 'headless';
+        if (headless) note('player display: headless (window hidden, cameras render off screen)');
+        exitCode = await run([player, ...args], { env, hide: headless, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
