@@ -74,7 +74,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.down('s');
   await waitFor(() => !document.getElementById('vehicle-prompt').hidden);
   await page.keyboard.up('s');
-  await page.screenshot({ path: resolve(out, 'aster-enter-prompt.png') });
+  await page.screenshot({ path: resolve(out, 'car-enter-prompt.png') });
   // The drive HUD and the door transfer use different animation milestones.
   await page.evaluate(() => {
     const observed = window.__smokeEntryDoors = { ids: new Set(), frame: null };
@@ -104,7 +104,9 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     delete window.__smokeEntryDoors;
   });
   const parked = parkedCars(city);
-  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
+  // The fixture and district cars are all there; the street-parking manager adds kerb cars round the player on top of them.
+  const planned = parked.length + districtParking(city, parked.length + 1).length;
+  assert.ok(entered.vehicles.cars.length >= planned, `${entered.vehicles.cars.length} cars, ${planned} planned`);
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
     return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&
@@ -148,7 +150,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
       suspensionRays: after.vehicles.rays - before.vehicles.rays, ticks: after.steps - before.steps,
       dynamics: current(after).tier, mesh: current(after).mesh,
     };
-    await page.screenshot({ path: resolve(out, `aster-${tier.toLowerCase()}.png`) });
+    await page.screenshot({ path: resolve(out, `car-${tier.toLowerCase()}.png`) });
   }
   await page.keyboard.press('l');
   await waitFor(id => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08 && !!id, id);
@@ -189,7 +191,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await waitFor(() => Math.hypot(...window.__opencity.getDriveState().car.linear) < 0.43);
   await page.keyboard.up('Space');
   await page.keyboard.up('s');
-  await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
+  await page.screenshot({ path: resolve(out, 'car-wall-impact.png') });
   await page.evaluate(({ building, sensitivity }) => {
     const game = window.__opencity;
     const { car } = game.getDriveState();
@@ -215,7 +217,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   driving.exitPosition = exited.player.position;
   assert.equal(current(exited).core.running, false);
   assert.ok(!exited.vehicles.events.some(event => event.type === 'vehicle:pedestrian-hit'));
-  await page.screenshot({ path: resolve(out, 'aster-exit.png') });
+  await page.screenshot({ path: resolve(out, 'car-exit.png') });
   await page.keyboard.press('l');
   await waitFor(() => window.__opencity.getDriveState().car?.health === 1);
   const restored = current(await state());
