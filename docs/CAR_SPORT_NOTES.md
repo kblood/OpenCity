@@ -42,6 +42,13 @@ The owner chose direction B (mid-engine) at the look stage (look evidence: `docs
   export had carried Blender's render-only inside shader as `Paint` and `Cavity_Black`. carkit now exports each
   material's own Principled (GameSystems 8e4e43f, found by CAR-LUX), and the Skarv was re-exported with it. The
   tail's plan corners hold the width 2-4 cm further round, and the plate sits in a 26 mm recess.
+- **Review fixes (blind review round 3).** The lower intake's top edge ran 5 mm off the nose seam, and the cut tore a
+  paint tooth into the opening; it now stands 2 cm clear (GameSystems 418abd1). The intake backing is matte cavity
+  black (carkit's new `intake_surround.backing_mat`), since the corner ducts have no mesh and the satin plate in them
+  caught the sky like a grey card. The lower side character line stands 1.0 cm proud over a 17 cm ramp (it was 1.6 cm
+  over 13 cm and drew a wavy band in the door reflections). The head lamp's wing chrome band is 9 mm (with the DRL it
+  read as a silver chevron from the far side), and the tail light guides are 11 mm thick (8 mm read as a faint line at
+  night).
 
 ## Engine-neutral export (Unity)
 The GLBs are plain glTF 2.0 at real scale (metres, +Y up), one node per part with the carkit names (Body, Door_FL/FR,
@@ -51,9 +58,9 @@ custom extensions or shaders are needed to show it; the runtime's material work 
 
 | LOD | Triangles | Budget | Materials | Textures | Notes |
 |---|---|---|---|---|---|
-| 0 | 91,773 | 100,000 | 33 | 0 | paint and glass whole; arch liners whole |
-| 1 | 44,527 | 45,000 | 32 | 0 | |
-| 2 | 7,912 | 8,000 | 21 | 0 | no cabin, bay or liners; opaque dark glass |
+| 0 | 91,179 | 100,000 | 33 | 0 | paint and glass whole; arch liners whole |
+| 1 | 44,529 | 45,000 | 32 | 0 | |
+| 2 | 7,913 | 8,000 | 21 | 0 | no cabin, bay or liners; opaque dark glass |
 
 The design file (`vehicles/skarv_gt/design.blend`, CC0-1.0) is kept on the asset-source repo, not in the public repos;
 the exports and the seed are public on GameSystems (`export/vehicles/skarv_gt*`, `vehicles/skarv_gt/seed.py`).
