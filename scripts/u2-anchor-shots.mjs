@@ -67,8 +67,10 @@ async function shoot(tier) {
   if (/SwiftShader|llvmpipe|Software|Basic Render/i.test(report.renderer)) throw new Error(`software renderer: ${report.renderer}`);
   const quality = await page.evaluate(() => window.__opencity.getState().quality);
   if (quality !== tier) throw new Error(`asked for ${tier}, the game runs ${quality}`);
-  // Everything but the game canvas out of the picture (HUD, tips, crosshair).
-  await page.addStyleTag({ content: 'body > *:not(#game) { visibility: hidden !important; }' });
+  // Everything but the game's WebGL canvas out of the picture (HUD, minimap, tips, crosshair): the HUD lives inside #game, so
+  // hide every element and show the one canvas again (a visible child of a hidden parent still draws).
+  await page.evaluate(() => document.querySelector('#game canvas')?.setAttribute('data-u2-view', ''));
+  await page.addStyleTag({ content: 'body * { visibility: hidden !important; } [data-u2-view] { visibility: visible !important; }' });
   for (const name of options.anchors.split(',')) {
     const anchor = await page.evaluate(name => window.__opencityTest.goto(name), name);
     await page.evaluate((yaw, pitch, hour) => {
