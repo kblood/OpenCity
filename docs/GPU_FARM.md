@@ -218,22 +218,30 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
   `test-results/gpu-farm/<job>.{json,log}`.
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
 - **Headless by default.** With `--local` on this PC, gpu-run adds `--offscreen` after `--` to every player step that
-  does not say `--windowed`, and starts the step hidden (`windowsHide`).
-  - The player window never shows and never takes focus. gpu-run spawns each step itself through
-    `scripts/lib/hidden-steps.mjs` (no shell: cmd.exe does not pass SW_HIDE on), and the harness's `SmokeWindowGuard`
-    stops the show the player would do after its first frame. The harness renders the cameras into a RenderTexture on
-    the GPU and reads the shots from it. Input System events still arrive (background behaviour `IgnoreFocus`).
-  - `results.json` records it as `display.mode` (`headless` or `windowed`), with the window samples and how frames
-    were rendered.
-  - `--windowed` keeps the visible window, for perf benches whose GPU timings need the normal render loop. One job runs
-    one mode: mixing them is refused (exit 2).
-  - Farm runners run a step that says `--offscreen` hidden too. They start doing so at the next coordinated restart.
-    Until then, give `--offscreen` explicitly on farm jobs: the harness renders off screen and its window guard keeps
-    the window hidden either way.
+  does not say `--windowed`, and starts the step on a **private desktop**.
+  - `scripts/lib/hidden-steps.mjs` spawns each step itself (no shell). A headless player step goes through
+    `scripts/lib/private-desktop.ps1`: `CreateDesktop("OpenCitySmoke-<pid>")` in the user's window station, then
+    `CreateProcess` with `STARTUPINFO.lpDesktop` set to it, in a kill-on-close job object.
+  - Why a desktop and not a hidden window: Windows keeps the foreground per desktop. On an idle desktop (the foreground
+    lock timeout, 200 s, has expired) any process may take the foreground, and a hidden player did: Unity activates its
+    window during start-up, which took the foreground from the user's window before the harness's window guard could
+    refuse it, so there was no foreground window at all until the player quit (7 of 7 launches, 2026-12-10). On its own
+    desktop the player's shows and activations stay there, from its first instruction.
+  - On that desktop the player runs exactly as windowed (shown window, back buffer, present): headless shots are the
+    windowed pixels and `ms.gpu` is real. The window is on no screen and on no taskbar. Input System events arrive
+    (background behaviour `IgnoreFocus`; the player also has the focus of its own desktop).
+  - `results.json` records `display.mode` (`headless` or `windowed`) and `display.desktop` (`OpenCitySmoke-<pid>`, or
+    `Default` for the user's desktop).
+  - `OPENCITY_PRIVATE_DESKTOP=0` turns the private desktop off (the old hidden start: SW_HIDE, the harness's window
+    guard and an off-screen RenderTexture).
+  - `--windowed` keeps the visible window on the user's desktop, for benches that need it seen. One job runs one mode:
+    mixing them is refused (exit 2).
+  - Farm runners on Windows start a step that says `--offscreen` on a private desktop too, from their next coordinated
+    restart. A runner on older code starts it hidden, and the harness falls back to its window guard and RenderTexture.
   - Never `-batchmode`, `-nographics` or `-headless`/`--headless`: Unity 6 then forces the Null graphics device and
     renders nothing. The player reads these anywhere on its command line, after `--` too, so the flag is `--offscreen`.
-- **The player needs a desktop session**, even when hidden, because it still makes a (hidden) window and a D3D device.
-  A runner started as a service without a logged-in desktop cannot render it.
+- **The player needs a desktop session**, even headless, because it still makes a window and a D3D device (on its
+  private desktop). A runner started as a service without a logged-in desktop cannot render it.
 
 The allow-list for OpenCityUnity is the player only:
 
