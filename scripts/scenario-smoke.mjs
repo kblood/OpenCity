@@ -415,9 +415,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     throw error;
   }
   const crossing = await page.evaluate(id => window.__opencityTest.crossing(id), walk.intersection);
-  assert.deepEqual(crossing.start, { id: walk.id, intersection: walk.intersection, phase: {
-    green: null, pedestrian: true, remaining: crossing.start.phase.remaining,
-  }, traffic: [] });
+  // SIG-1's actuated controller (real world) also reports its interval and stage; only the walk fields matter here.
+  const { green, pedestrian, remaining } = crossing.start.phase;
+  assert.deepEqual({ ...crossing.start, phase: { green, pedestrian, remaining } }, { id: walk.id, intersection: walk.intersection,
+    phase: { green: null, pedestrian: true, remaining }, traffic: [] });
   assert.ok(crossing.start.phase.remaining > 0);
   await page.waitForFunction(({ id, to }) => {
     const person = window.__opencityTest.person(id);
