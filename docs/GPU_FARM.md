@@ -217,8 +217,31 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 - **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
   `test-results/gpu-farm/<job>.{json,log}`.
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
-- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
-  desktop cannot render it.
+- **Headless by default.** With `--local` on this PC, gpu-run adds `--offscreen` after `--` to every player step that
+  does not say `--windowed`, and starts the step on a **private desktop**.
+  - `scripts/lib/hidden-steps.mjs` spawns each step itself (no shell). A headless player step goes through
+    `scripts/lib/private-desktop.ps1`: `CreateDesktop("OpenCitySmoke-<pid>")` in the user's window station, then
+    `CreateProcess` with `STARTUPINFO.lpDesktop` set to it, in a kill-on-close job object.
+  - Why a desktop and not a hidden window: Windows keeps the foreground per desktop. On an idle desktop (the foreground
+    lock timeout, 200 s, has expired) any process may take the foreground, and a hidden player did: Unity activates its
+    window during start-up, which took the foreground from the user's window before the harness's window guard could
+    refuse it, so there was no foreground window at all until the player quit (7 of 7 launches, 2026-12-10). On its own
+    desktop the player's shows and activations stay there, from its first instruction.
+  - On that desktop the player runs exactly as windowed (shown window, back buffer, present): headless shots are the
+    windowed pixels and `ms.gpu` is real. The window is on no screen and on no taskbar. Input System events arrive
+    (background behaviour `IgnoreFocus`; the player also has the focus of its own desktop).
+  - `results.json` records `display.mode` (`headless` or `windowed`) and `display.desktop` (`OpenCitySmoke-<pid>`, or
+    `Default` for the user's desktop).
+  - `OPENCITY_PRIVATE_DESKTOP=0` turns the private desktop off (the old hidden start: SW_HIDE, the harness's window
+    guard and an off-screen RenderTexture).
+  - `--windowed` keeps the visible window on the user's desktop, for benches that need it seen. One job runs one mode:
+    mixing them is refused (exit 2).
+  - Farm runners on Windows start a step that says `--offscreen` on a private desktop too, from their next coordinated
+    restart. A runner on older code starts it hidden, and the harness falls back to its window guard and RenderTexture.
+  - Never `-batchmode`, `-nographics` or `-headless`/`--headless`: Unity 6 then forces the Null graphics device and
+    renders nothing. The player reads these anywhere on its command line, after `--` too, so the flag is `--offscreen`.
+- **The player needs a desktop session**, even headless, because it still makes a window and a D3D device (on its
+  private desktop). A runner started as a service without a logged-in desktop cannot render it.
 
 The allow-list for OpenCityUnity is the player only:
 
@@ -226,8 +249,8 @@ The allow-list for OpenCityUnity is the player only:
 |---|---|
 | executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
 | options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
-| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
-| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+| refused | `-batchmode`, `-nographics` and `-headless`/`--headless`, before or after `--` (the Null graphics device renders nothing), `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`, and may hold `--offscreen` or `--windowed` (not both). Same rules as above (no `..`, no absolute paths, no shell syntax). |
 
 ### OpenCityUnity editor jobs (`unity-editor` jobs)
 

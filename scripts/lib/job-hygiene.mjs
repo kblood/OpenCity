@@ -121,11 +121,13 @@ export function pruneTempDirs(base, { maxAgeMs = 24 * 3600_000, now = Date.now()
  * Linux MemAvailable / VRAM %): a breach stops the job's tree (exit 137). That is the C16 protection for one local job.
  * Without `measure` (benches and other exclusive jobs, so no sampler load skews their numbers) there is no guard.
  * Resolves { code, peaks, guard } (peaks null when nothing was sampled; guard null or { reason, at }).
- *   command   argv; env   extra env on top of process.env; shell   as child_process.spawn
+ *   command   argv; env   extra env on top of process.env; shell, windowsHide   as child_process.spawn (windowsHide: a
+ *             headless Unity player job starts hidden; cmd.exe does not pass SW_HIDE on, so gpu-run runs such a job
+ *             through scripts/lib/hidden-steps.mjs without a shell)
  *   guard     guard floor overrides (peaks.mjs DEFAULT_GUARD), null turns the guard off; cls   the job's class
  *   spawnImpl / sweep / sampler / stop  injectable for tests
  */
-export async function runHygienic(command, { cwd, lockRoot = cwd, id = null, release = () => {}, measure = false, env = {}, shell = false, stdio = 'inherit',
+export async function runHygienic(command, { cwd, lockRoot = cwd, id = null, release = () => {}, measure = false, env = {}, shell = false, windowsHide = false, stdio = 'inherit',
   guard = {}, cls = 'gpu', log = message => console.error(`[lock] ${message}`), spawnImpl = spawn, sweep = sweepLeftovers, sampler: makeSampler = startSampler,
   stop = stopPid, platform = process.platform } = {}) {
   const base = lockBase(lockRoot);
@@ -146,7 +148,7 @@ export async function runHygienic(command, { cwd, lockRoot = cwd, id = null, rel
   };
   const sampler = measure ? makeSampler({ onSample }) : null;
   const startedAt = Date.now();
-  child = spawnImpl(command[0], command.slice(1), { stdio, shell, cwd, env: { ...process.env, ...tempEnv(tmp), ...env } });
+  child = spawnImpl(command[0], command.slice(1), { stdio, shell, windowsHide, cwd, env: { ...process.env, ...tempEnv(tmp), ...env } });
   tracker = new PeakTracker(child.pid, startedAt);
   sampler?.track?.(child.pid, startedAt);
   release.adopt?.(child); // the lock stays held while this job runs, even if the holder is killed
