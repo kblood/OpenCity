@@ -242,9 +242,9 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     if (building) { via = points.slice(1, k + 1); break; }
   }
   assert.ok(building, `a building the car can drive straight into from the lap (${searched.toFixed(0)} m searched)`);
-  // round the corners at the lap's pace, then the run
-  if (via.length) await followRoute(page, via, 8);
-  const atEnd = !via.length && runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2];
+  // round the corners and on to the run's start at the lap's pace (the run at 13 m/s from a corner swung wide into a signal pole)
+  if (via.length) await followRoute(page, [...via, runFrom], 8);
+  const atEnd = via.length ? true : runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2];
   driving.wall = { ...await followRoute(page, [...(atEnd ? [] : [runFrom]), [building.x, building.z]], 13, true),
     target: building, from: runFrom, via };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
