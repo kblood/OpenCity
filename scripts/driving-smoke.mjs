@@ -218,11 +218,13 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     .map(car => ({ center: [car.position[0], 0.75, car.position[2]], size: [2, 1.5, 4.6], orientation: car.quaternion }))];
   const lapEnd = routed.position;
   const [ex, ez] = lap.points.at(-1), [cx, cz] = lap.points[1]; // the lap's end on its first lane, and that lane's corner
-  const leg = Math.hypot(cx - ex, cz - ez);
+  const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
+  // Only a building ahead of the car on that lane (buildingAhead's heading cone): the nearest one in any direction from the legacy
+  // lap's end stood behind it, and the run's U-turn towards it hit the plaza block's wall on the way, before the camera check.
   let building = null, runFrom = null;
   for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
     runFrom = ahead ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
-    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles }); } catch { building = null; }
+    try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, yaw }); } catch { building = null; }
   }
   assert.ok(building, `a building the car can drive straight into from the lap's first lane (${leg.toFixed(0)} m searched)`);
   driving.wall = { ...await followRoute(page, [...(runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2] ? [] : [runFrom]),

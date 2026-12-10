@@ -107,16 +107,23 @@ export function wallFacingEast(city, { from = city.spawns.player.position, skip 
 /**
  * The nearest building a car at `from` can drive straight into: an axis-aligned grounded solid box or a B9 site footprint (the real
  * world's buildings are sites), with pavement or road under the line from `from` to it and no other solid or site in the way.
+ * `yaw` (atan2(x, z), the car's heading) keeps to buildings within `cone` radians of it: ahead of a moving car, not behind it,
+ * where the run would start with a U-turn round whatever stands beside the lane. Without `yaw` any direction counts.
  * Returns { x, z, width, depth, height } (the footprint).
  */
-export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 12, max = 90 } = {}) {
+export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 12, max = 90, yaw, cone = Math.PI / 3 } = {}) {
   const [fx, , fz] = from;
+  const inCone = box => {
+    if (yaw === undefined) return true;
+    const off = Math.atan2(box.center[0] - fx, box.center[2] - fz) - yaw;
+    return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= cone;
+  };
   const sites = buildingBoxes(city, []);
   const footprint = box => ({ x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1] });
   const inBox = (box, x, z, e = 0) => Math.abs(x - box.center[0]) < box.size[0] / 2 + e && Math.abs(z - box.center[2]) < box.size[2] / 2 + e;
   const candidates = [...boxes, ...sites].filter(box => !box.orientation && box.size[0] > 4 && box.size[2] > 4 && box.size[1] > 4 && box.center[1] - box.size[1] / 2 < 0.5)
     .map(box => ({ box, distance: Math.hypot(box.center[0] - fx, box.center[2] - fz) }))
-    .filter(({ distance }) => distance > min && distance < max)
+    .filter(({ box, distance }) => distance > min && distance < max && inCone(box))
     .sort((a, b) => a.distance - b.distance);
   for (const { box, distance } of candidates) {
     let clear = true;
@@ -132,7 +139,7 @@ export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 1
     }
     if (clear) return footprint(box);
   }
-  throw new Error(`no building a car at ${fx},${fz} can drive straight into`);
+  throw new Error(`no building a car at ${fx},${fz}${yaw === undefined ? '' : ` heading ${yaw.toFixed(2)}`} can drive straight into`);
 }
 
 /**

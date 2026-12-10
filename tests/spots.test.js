@@ -64,6 +64,12 @@ for (const [world, city] of Object.entries(worlds)) {
     const end = lap.points.at(-1);
     const target = buildingAhead(city, [end[0], 0, end[1]]);
     assert.ok(target.height > 3, 'a building to drive into after the lap');
+    // with the car's heading (the lap's last leg) only a building ahead of it counts: never one the run reaches by a U-turn
+    const prev = lap.points.at(-2), yaw = Math.atan2(end[0] - prev[0], end[1] - prev[1]);
+    const ahead = buildingAhead(city, [end[0], 0, end[1]], { yaw, max: 200 });
+    const off = Math.atan2(ahead.x - end[0], ahead.z - end[1]) - yaw;
+    assert.ok(Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= Math.PI / 3 + 1e-9, `${ahead.x},${ahead.z} is ahead of heading ${yaw}`);
+    assert.throws(() => buildingAhead(city, [end[0], 0, end[1]], { yaw, cone: 0, min: 1e6 }), /heading/);
   });
 
   test(`spots (${world}): the lap on the traffic line pulls out from the kerb and passes clear of every street-parking slot`, () => {
