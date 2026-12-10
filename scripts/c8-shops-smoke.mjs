@@ -9,6 +9,7 @@ import { economyLocations } from '../src/game/economy/locations.js';
 import { vehicleModel } from '../src/game/vehicles/catalog.js';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -31,8 +32,9 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
+  // Every load (and the one that replaces the save test's reload) gets a page of its own in the same browser context
+  // (same localStorage): a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
+  const watch = tab => tab.on('pageerror', error => report.errors.push(error.message));
   const url = new URL('?debug=1&test=1&world=' + WORLD, server.resolvedUrls.local[0]);
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 16_000, polling: 30 }, ...args);
   const ready = () => wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2);
@@ -106,6 +108,7 @@ try {
     }, id);
   }
 
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(url.href);
   await ready();
   assert.equal(await page.$eval('#quality', el => el.textContent), 'MEDIUM');
@@ -122,6 +125,7 @@ try {
   await wait(yaw => Math.abs(window.__opencity.player.getPose().cameraYaw - yaw) > .005, yaw);
   await snap('default-city');
   url.searchParams.set('ambient', 'off');
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(url.href);
   await ready();
   await page.click('#capture');
@@ -268,7 +272,9 @@ try {
   await money('grantCash', 100);
   await act('l');
   assert.deepEqual(await cash(), expected.funds);
-  await page.reload();
+  const again = page.url();
+  page = await freshPage(browser, page, { setup: watch });
+  await page.goto(again);
   await ready();
   await page.click('#capture');
   await locked();

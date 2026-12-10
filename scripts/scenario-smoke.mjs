@@ -17,9 +17,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     { polling: 50, timeout: transferTimeout });
   const exited = () => page.waitForFunction(() => { const pose = window.__opencityTest.player(); return pose.car === null && !pose.transfer; },
     { polling: 50, timeout: transferTimeout });
-  let loads = 0;
+  // one game load per page (docs/GPU_FARM.md, the C16 pattern): every load starts on a page from the caller's fresh()
+  if (typeof fresh !== 'function') throw new Error('smokeScenarios needs a fresh() callback that returns a new page');
   const open = async tier => {
-    if (fresh && loads++) page = await fresh(); // one document per tab
+    page = await fresh();
     await page.goto(new URL(`?test=1&debug=1&quality=${tier}&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });
