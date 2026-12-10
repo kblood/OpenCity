@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "d4e5540790cc84f322d6dd5ed815c66c01f8d033"
+      "commit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -657,7 +657,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "d4e5540790cc84f322d6dd5ed815c66c01f8d033",
+      "commit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -671,14 +671,14 @@
         "tolvan_box.glb": "ec43debf0ce7f45f80c580da3834eed0fd11088259483f22fe3b6be24f491659",
         "tolvan_box_lod1.glb": "ad1a836423a45b0d01240e9731f3e88b17258cd25abdbbdff48f6f912285cdce",
         "tolvan_box_lod2.glb": "2ebbe69a493ba2bf91d94d7ff9dd7e56687ebb13afa04f384df864cb845b310b",
-        "skarv_gt.glb": "96e0eb20796a780a17060d23c1a81b0afbee4cc2029b6277c81a81b495357bae",
-        "skarv_gt_lod1.glb": "5d0e3b8b5e8214cd4c977429ed1d824a5d49e7bae55a0459bb51bf06169fa417",
-        "skarv_gt_lod2.glb": "275320e81c1df4e2e47658fb1e007f4081abe4d8a2e59a8e72cb4c64f68f68af"
+        "skarv_gt.glb": "6a277715b6aa2579e282768105ba8b7e265b1de86c5fb13f358fff0c67119bab",
+        "skarv_gt_lod1.glb": "99f24ecfc6f3fbfc8c5f75b11ce964845baaa7f89808e63eb20c23e81a9337c1",
+        "skarv_gt_lod2.glb": "2c47f18a9b7f9ee06aee1244a647ec44a3277bc0013010d21452c16a291d8ee8"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "d4e5540790cc84f322d6dd5ed815c66c01f8d033",
+      "commit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
@@ -686,9 +686,9 @@
         "mote_hatch.anchors.json": "0cbb3930d4c5d029a315b3f89c44eed36c871bba2fff5d586d69dd72355f2f7e",
         "mote_hatch.seats.json": "b6d3ffb9432ca65c10a7e111d5230530d78f5f7d524c776c2a9d627e22b11d88",
         "mote_hatch.vehicle.json": "c0fcd8f0285509cdfd5bd68aa4f287da07ffc6364a20858c4603f9cd998da73a",
-        "skarv_gt.anchors.json": "dd2c557da3380051106d637b7aaf3ca5e48578ab5d4ecdd2d464bda307c79b2e",
+        "skarv_gt.anchors.json": "5472bddcc53bbd713814df543debac76614e7f701ba6145e39e4d55657dbeaa0",
         "skarv_gt.seats.json": "b223348e8f5b05d2fd5efe9e97b17d04b84d80fb8d6c6a4ec83940f128e05085",
-        "skarv_gt.vehicle.json": "950df93077bcb70cb38938f535f16bc8510f53634d0e5b7b6db762a2b2ec9cec",
+        "skarv_gt.vehicle.json": "ca63923d935a408af698936ec20da11dfe1c6b476f930a484ba1200aa006e09c",
         "tolvan_box.anchors.json": "d4000384187c71559e2a63e3d644ed8b92d6bc061a98140b7979a1ebf500d057",
         "tolvan_box.seats.json": "abb8900390630139736771f992f90e4ac0583af3a4529a5ee95b1c7f16f843c5",
         "tolvan_box.vehicle.json": "7acbddc5f2cb09c099edc6ad1c07c1d4ecfdaaedcd8c26509cb62a3c467d9e12",
