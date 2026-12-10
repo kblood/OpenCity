@@ -65,7 +65,11 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     await page.keyboard.down('Shift');
     await page.keyboard.press('f');
     await page.keyboard.up('Shift');
-    await waitFor(id => window.__opencityTest.car(id).occupants['rear-left'] === 'player', car);
+    await waitFor(id => window.__opencityTest.car(id).occupants['rear-left'] === 'player', car).catch(async error => {
+      const why = await page.evaluate(id => ({ player: window.__opencityTest.player(), occupants: window.__opencityTest.car(id).occupants,
+        position: window.__opencityTest.car(id).position }), car);
+      throw new Error(`${error.message}: ${modelId} rear-left never took the player: ${JSON.stringify(why)}`, { cause: error });
+    });
     await settled();
     const rear = await seat(car, 'rear-left');
     const riding = await carState(car);
@@ -161,7 +165,13 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
   }
 
   const chain = await run('explosion-chain', { count: MODELS.length, models: MODELS });
-  await waitFor(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed), chain.cars);
+  await waitFor(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed), chain.cars).catch(async error => {
+    const cars = await page.evaluate(ids => ids.map(id => {
+      const car = window.__opencityTest.car(id);
+      return car && { id, destroyed: car.destroyed, health: car.health, engineStage: car.engineStage, position: car.position };
+    }), chain.cars);
+    throw new Error(`${error.message}: the explosion chain left ${JSON.stringify(cars)}`, { cause: error });
+  });
   report.checks.push('One ignition destroyed a mixed-model fleet through the normal explosion chain');
   for (const modelId of MODELS.slice(1)) {
     const tipped = await run('tipped-car', { modelId, orientation: 'side' });
