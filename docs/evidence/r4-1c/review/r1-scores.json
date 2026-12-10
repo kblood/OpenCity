@@ -1,0 +1,722 @@
+[
+ {
+  "pair": 1,
+  "A": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Open sea fades into white haze with no skyline, coast or horizon line at all (upper-middle of frame); reads as an empty world beyond a few hundred metres. B: Skyline across the bay with tower variety and faint window rows; towers rise straight off a pale band at the waterline (centre-left, top of the water) with no visible shore, and the right half of the horizon is empty sea."
+ },
+ {
+  "pair": 2,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit towers across the bay with an irregular warm window mix and a few waterline lights; sky is a murky brown glow and windows are dim, sea is near-black with no reflections. B: Nothing beyond the quay: flat navy sky over a black sea band that ends in a hard horizontal fog line (upper-middle of frame)."
+ },
+ {
+  "pair": 3,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: Under the bridge the sea fades to a blue band with a hard fog line (upper third); no city, no horizon. B: Lit city strip under the bridge deck (top band) with warm window mix, but it reads as a uniform-height band; murky brown sky and sea, no coastline detail."
+ },
+ {
+  "pair": 4,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Skyline across the bay with tower variety and faint window rows; towers rise straight off a pale band at the waterline (centre-left, top of the water) with no visible shore, and the right half of the horizon is empty sea. B: Open sea fades into white haze with no skyline, coast or horizon line at all (upper-middle of frame); reads as an empty world beyond a few hundred metres."
+ },
+ {
+  "pair": 5,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit towers across the bay with an irregular warm window mix and a few waterline lights; sky is a murky brown glow and windows are dim, sea is near-black with no reflections. B: Nothing beyond the quay: flat navy sky over a black sea band that ends in a hard horizontal fog line (upper-middle of frame)."
+ },
+ {
+  "pair": 6,
+  "A": {
+   "DEPTH": 2,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "Street view, distance mostly blocked by trees. A: street end dissolves into pale fog a few hundred metres out (centre top). B: a tall banded tower closes the street end with readable window rows and soft haze."
+ },
+ {
+  "pair": 7,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Entire city below the parapet is missing: only flat sky above the parapet line (centre), an obvious void. B: City continues to the horizon with suburbs, trees, downtown cluster (right) and sea (far left); the mid-field below the parapet is a field of untextured pale boxes on flat white ground with road stripes (centre band)."
+ },
+ {
+  "pair": 8,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: City continues to the horizon with suburbs, trees, downtown cluster (right) and sea (far left); the mid-field below the parapet is a field of untextured pale boxes on flat white ground with road stripes (centre band). B: Entire city below the parapet is missing: only flat sky above the parapet line (centre), an obvious void."
+ },
+ {
+  "pair": 9,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Skyline across the bay with tower variety and faint window rows; towers rise straight off a pale band at the waterline (centre-left, top of the water) with no visible shore, and the right half of the horizon is empty sea. B: Open sea fades into white haze with no skyline, coast or horizon line at all (upper-middle of frame); reads as an empty world beyond a few hundred metres."
+ },
+ {
+  "pair": 10,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Entire city below the parapet is missing: only flat sky above the parapet line (centre), an obvious void. B: City continues to the horizon with suburbs, trees, downtown cluster (right) and sea (far left); the mid-field below the parapet is a field of untextured pale boxes on flat white ground with road stripes (centre band)."
+ },
+ {
+  "pair": 11,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit skyline across dark water with irregular warm windows; far-left land band and the flat green patch (left) are dull, sky is a brownish glow. B: Flat navy sky beyond the roof edge; no city lights at all."
+ },
+ {
+  "pair": 12,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit city to the horizon with street lights tracing the grid and warm glow at the horizon; flat grey roofs in the mid-field look bright and untextured, window lighting sparse. B: Only flat navy sky above the parapet; no city, no lights, no horizon (centre band)."
+ },
+ {
+  "pair": 13,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Skyline across the water with downtown cluster (right) and smaller distant skyline (left), sea to the horizon; bright cyan shallow-water strip at the near shoreline (left-centre by the roof edge) and a ruler-straight pier line (left) look artificial. B: Only flat light-blue sky beyond the roof edge; no city, water or horizon."
+ },
+ {
+  "pair": 14,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "Street view, distance mostly blocked. A: street end closed by a plain grey low block with little haze (centre). B: trees and street end fade into whitish fog within a few hundred metres (centre)."
+ },
+ {
+  "pair": 15,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Entire city below the parapet is missing: only flat sky above the parapet line (centre), an obvious void. B: City continues to the horizon with suburbs, trees, downtown cluster (right) and sea (far left); the mid-field below the parapet is a field of untextured pale boxes on flat white ground with road stripes (centre band). Distant hills on the right horizon add a real-place read."
+ },
+ {
+  "pair": 16,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Skyline across the water with downtown cluster (right) and smaller distant skyline (left), sea to the horizon; bright cyan shallow-water strip at the near shoreline (left-centre by the roof edge) and a ruler-straight pier line (left) look artificial. B: Only flat light-blue sky beyond the roof edge; no city, water or horizon."
+ },
+ {
+  "pair": 17,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "Street view past skybridges. A: hazy towers continue beyond the second skybridge with good aerial fade (centre). B: street ends in empty pale sky with no buildings or ground beyond (centre)."
+ },
+ {
+  "pair": 18,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Only flat light-blue sky beyond the roof edge; no city, water or horizon. B: Skyline across the water with downtown cluster (right) and smaller distant skyline (left), sea to the horizon; bright cyan shallow-water strip at the near shoreline (left-centre by the roof edge) and a ruler-straight pier line (left) look artificial."
+ },
+ {
+  "pair": 19,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit city to the horizon with street lights tracing the grid and warm glow at the horizon; flat grey roofs in the mid-field look bright and untextured, window lighting sparse. B: Only flat navy sky above the parapet; no city, no lights, no horizon (centre band)."
+ },
+ {
+  "pair": 20,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 4,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "Suburban street. A: midrise and towers stand beyond the houses (right, centre) with window rows, little haze. B: empty sky beyond the houses and skybridge, no distant city."
+ },
+ {
+  "pair": 21,
+  "A": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Open sea fades into white haze with no skyline, coast or horizon line at all (upper-middle of frame); reads as an empty world beyond a few hundred metres. B: Skyline across the bay with tower variety and faint window rows; towers rise straight off a pale band at the waterline (centre-left, top of the water) with no visible shore, and the right half of the horizon is empty sea."
+ },
+ {
+  "pair": 22,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit city strip under the bridge deck (top band) with warm window mix, but it reads as a uniform-height band; murky brown sky and sea, no coastline detail. B: Under the bridge the sea fades to a blue band with a hard fog line (upper third); no city, no horizon."
+ },
+ {
+  "pair": 23,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: Flat navy sky beyond the roof edge; no city lights at all. B: Lit skyline across dark water with irregular warm windows; far-left land band and the flat green patch (left) are dull, sky is a brownish glow."
+ },
+ {
+  "pair": 24,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Skyline seen under the overhead bridge is a fairly uniform low strip of pale boxes along the waterline (top band); tower tops poke above the deck; white haze band at the far water. B: sea under the bridge fades to haze with no city or coast (upper third)."
+ },
+ {
+  "pair": 25,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 1,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Skyline seen under the overhead bridge is a fairly uniform low strip of pale boxes along the waterline (top band); tower tops poke above the deck; white haze band at the far water. B: very thick fog: the bridge deck is ghosted into the sky and the bridge pillar has vanished (top third), with a hard fog band on the sea; the world ends ~100 m out."
+ },
+ {
+  "pair": 26,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "notes": "A: Nothing beyond the quay: flat navy sky over a black sea band that ends in a hard horizontal fog line (upper-middle of frame). B: Lit towers across the bay with an irregular warm window mix and a few waterline lights; sky is a murky brown glow and windows are dim, sea is near-black with no reflections."
+ },
+ {
+  "pair": 27,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 3
+  },
+  "notes": "A: Only flat light-blue sky beyond the roof edge; no city, water or horizon. B: Skyline across the water with downtown cluster (right) and smaller distant skyline (left), sea to the horizon; bright cyan shallow-water strip at the near shoreline (left-centre by the roof edge) and a ruler-straight pier line (left) look artificial."
+ },
+ {
+  "pair": 28,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit towers across the bay with an irregular warm window mix and a few waterline lights; sky is a murky brown glow and windows are dim, sea is near-black with no reflections. B: Nothing beyond the quay: flat navy sky over a black sea band that ends in a hard horizontal fog line (upper-middle of frame)."
+ },
+ {
+  "pair": 29,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit skyline across dark water with irregular warm windows; far-left land band and the flat green patch (left) are dull, sky is a brownish glow. B: Flat navy sky beyond the roof edge; no city lights at all."
+ },
+ {
+  "pair": 30,
+  "A": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: sea under the bridge fades into haze with no city or coast. B: Skyline seen under the overhead bridge is a fairly uniform low strip of pale boxes along the waterline (top band); tower tops poke above the deck; white haze band at the far water."
+ },
+ {
+  "pair": 31,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit city strip under the bridge deck (top band) with warm window mix, but it reads as a uniform-height band; murky brown sky and sea, no coastline detail. B: Under the bridge the sea fades to a blue band with a hard fog line (upper third); no city, no horizon."
+ },
+ {
+  "pair": 32,
+  "A": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "notes": "A: Flat navy sky beyond the roof edge; no city lights at all. B: Lit skyline across dark water with irregular warm windows; far-left land band and the flat green patch (left) are dull, sky is a brownish glow."
+ },
+ {
+  "pair": 33,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 4,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit city to the horizon with street lights tracing the grid and warm glow at the horizon; flat grey roofs in the mid-field look bright and untextured, window lighting sparse. Faint hills on the right horizon. B: Only flat navy sky above the parapet; no city, no lights, no horizon (centre band)."
+ },
+ {
+  "pair": 34,
+  "A": {
+   "DEPTH": 3,
+   "SKYLINE": 2,
+   "ATMOSPHERE": 3,
+   "HORIZON": 2,
+   "NIGHT": 3,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": 1,
+   "SEAMS": 4
+  },
+  "notes": "A: Lit city strip under the bridge deck (top band) with warm window mix, but it reads as a uniform-height band; murky brown sky and sea, no coastline detail. B: Under the bridge the sea fades to a blue band with a hard fog line (upper third); no city, no horizon."
+ },
+ {
+  "pair": 35,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 3,
+   "HORIZON": 3,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "B": {
+   "DEPTH": 2,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 2,
+   "NIGHT": null,
+   "SEAMS": 4
+  },
+  "notes": "A: Skyline seen under the overhead bridge is a fairly uniform low strip of pale boxes along the waterline (top band); tower tops poke above the deck; white haze band at the far water. B: sea fades to haze with a visible fog band (upper third), no city or coast."
+ },
+ {
+  "pair": 36,
+  "A": {
+   "DEPTH": 4,
+   "SKYLINE": 3,
+   "ATMOSPHERE": 4,
+   "HORIZON": 3,
+   "NIGHT": 3,
+   "SEAMS": 3
+  },
+  "B": {
+   "DEPTH": 1,
+   "SKYLINE": 1,
+   "ATMOSPHERE": 2,
+   "HORIZON": 1,
+   "NIGHT": 1,
+   "SEAMS": 3
+  },
+  "notes": "A: Lit city to the horizon with street lights tracing the grid and warm glow at the horizon; flat grey roofs in the mid-field look bright and untextured, window lighting sparse. B: Only flat navy sky above the parapet; no city, no lights, no horizon (centre band)."
+ }
+]

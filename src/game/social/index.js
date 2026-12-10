@@ -10,12 +10,14 @@
 import { createPerceptionSystem, STIMULUS_KINDS } from '../../vendor/extensions/perception/index.js';
 import { createConversation, createFollowTracker, createPerson, endConversation, observeConversation, pickInitiative, respond,
   rollTemperament, spoke, stepConversation, stepMood, updateFollow, witnessReaction } from '../../vendor/extensions/social/index.js';
-import { BARK_CATEGORIES, createBarkPlayer, createBarkScheduler, loadVoiceManifest, pickVoice, voiceLines } from '../../vendor/extensions/barks/index.js';
+import { BARK_CATEGORIES, categoryChain, createBarkPlayer, createBarkScheduler, loadVoiceManifest, pickVoice, voiceLines } from '../../vendor/extensions/barks/index.js';
 import { createRng } from '../../vendor/extensions/ai/math.js';
 import { lookSeed } from '../people/appearance.js';
 import { COLLISION } from '../physics.js';
 import { createCaptions } from './captions.js';
 import { createVehicleAdapter } from './vehicle-adapter.js';
+import { createTalk } from './talk.js';
+export { TALK_KEY, CHOICE_KEYS, PAD_KEYS, TALK_QUALITY } from './talk.js';
 
 // Tiers change budgets (how many people are considered, how often, how many talk at once), never what a reaction is.
 export const SOCIAL_QUALITY = Object.freeze({
@@ -59,10 +61,11 @@ function buildOf(look) {
 
 /**
  * deps: { host, scheduler, physics (adapter), vehicles, player, combat, life, parent (HUD element), camera,
- *         subtitles() -> bool, voicesURL, test }
+ *         subtitles() -> bool, voicesURL, test, timeWeather, riding() -> bool, keyLabel(code), talkHooks (talk.js: clerk, passenger,
+ *         directions, rumour, discount, gift, message) }
  */
 export function createSocialLayer({ host, scheduler, physics, vehicles, player, combat, life, parent, camera, subtitles = () => true,
-  voicesURL = null, seed = 1, test = null, captionsEnabled = true }) {
+  voicesURL = null, seed = 1, test = null, captionsEnabled = true, timeWeather = null, riding = () => false, keyLabel = null, talkHooks = {} }) {
   const people = combat.pedestrians.social;
   const cars = createVehicleAdapter({ vehicles, host, life, scheduler });
   const rng = createRng((seed ^ 0x50c1a1) >>> 0);
@@ -127,7 +130,8 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
   function started(bark) {
     const rec = records.get(bark.speakerId);
     const label = bark.self ? 'You' : rec?.label ?? 'Someone';
-    if (subtitles()) captions.show(bark.id, label, bark.text, clock, bark.self);
+    // Talk lines are always captioned: the talk is read as much as heard.
+    if (subtitles() || bark.data?.caption) captions.show(bark.id, label, bark.text, clock, bark.self);
     let handle = null;
     if (bark.line?.url) {
       handle = audio.play({ url: bark.line.url, gain: bark.gain, pan: panOf(bark), onDuration: seconds => barks.setDuration(bark.id, seconds) });
@@ -157,10 +161,10 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
   }
 
   /** Ask `rec` to say a category at `at`. Returns the scheduler's answer. */
-  function say(rec, category, at, { interrupt = false, delay = 0, text, why = null, force = false } = {}) {
+  function say(rec, category, at, { interrupt = false, delay = 0, text, why = null, force = false, caption = false } = {}) {
     if (!BARK_CATEGORIES[category]) return { ok: false, reason: 'category' };
     return barks.request({ speakerId: rec.key, voice: rec.voice, category, x: at.x, y: (at.y ?? 0) + 1.6, z: at.z,
-      interrupt, delay, text, force, data: { why } });
+      interrupt, delay, text, force, data: { why, caption } });
   }
 
   // --- records: who someone is for this session (temperament, mood, short memory, voice) ---
@@ -195,6 +199,25 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     rec.seen = clock;
     return rec;
   }
+  /** V1: someone the player talks to who is not a pedestrian body: a clerk behind a counter, a fellow passenger. */
+  function virtualRecord(kind, id, info = {}) {
+    const key = `${kind}:${id}`;
+    let rec = records.get(key);
+    if (!rec) {
+      const look = info.look ?? null, s = lookSeed(typeof id === 'number' ? id : [...String(id)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), 0xc1);
+      const r = createRng(s ^ 0x3c);
+      const sexSeed = look?.sex ?? (s & 1 ? 'female' : 'male');
+      rec = { key, id, generation: 0, kind, virtual: true, look: look ?? { sex: sexSeed, age: 0.25 + (s % 50) / 100 }, seed: s,
+        label: info.name ?? (kind === 'clerk' ? 'Clerk' : 'Passenger'), voice: null, seen: clock, busyUntil: 0,
+        person: createPerson(rollTemperament(() => r.next(), { age: look?.age ?? 0.4, build: 0 })) };
+      rec.voice = voiceFor(rec);
+      records.set(key, rec);
+    }
+    rec.bizId = info.bizId ?? rec.bizId ?? null;
+    rec.position = info.position ? asPoint(info.position) : rec.position ?? { ...me };
+    rec.seen = clock;
+    return rec;
+  }
   function forget(rec) {
     if (rec.convo) finishConversation(rec.convo, 'left');
     perception.removePerceiver(rec.key);
@@ -202,12 +225,12 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     records.delete(rec.key);
   }
   const alive = rec => {
-    const actor = rec.kind === 'driver' ? null : people.get(rec.id);
+    const actor = rec.kind === 'driver' || rec.virtual ? null : people.get(rec.id);
     return actor && actor.generation === rec.generation ? actor : null;
   };
 
   function report(type, rec, at, delay = 2.4) {
-    const witness = rec.kind === 'driver' ? { id: rec.key, official: true, delay: delay + 1 } : { id: rec.id, generation: rec.generation, delay };
+    const witness = rec.kind === 'driver' || rec.virtual ? { id: rec.key, official: true, delay: delay + 1 } : { id: rec.id, generation: rec.generation, delay };
     if (life.wanted.crime(type, { x: at.x, y: at.y ?? 0, z: at.z }, [witness], life.time)) {
       stats.reports++;
       logInteraction({ t: clock, report: type, by: rec.label });
@@ -425,7 +448,7 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     for (const actor of list) {
       if (checked >= q.followers) break;
       const rec = records.get(`p${actor.id}`);
-      if (!rec || rec.kind !== 'ped' || rec.convo || actor.scripted || actor.reserved || actor.fleeUntil > clock || actor.fightUntil > clock) continue;
+      if (!rec || rec.kind !== 'ped' || rec.convo || rec.talking || actor.scripted || actor.reserved || actor.fleeUntil > clock || actor.fightUntil > clock) continue;
       checked++;
       const at = actor.agent.position;
       const event = updateFollow(rec.follow, { x: at.x, z: at.z, yaw: actor.yaw, speed: actor.groundSpeed ?? 0 },
@@ -568,7 +591,7 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
       if (rec.person.state !== 'neutral' && clock - rec.person.stateAt > 20) rec.person.state = 'neutral';
     }
     for (const rec of [...records.values()]) {
-      if (rec.kind === 'driver') { if (clock - rec.seen > 60) records.delete(rec.key); continue; }
+      if (rec.kind === 'driver' || rec.virtual) { if (clock - rec.seen > 60 && !rec.talking) records.delete(rec.key); continue; }
       if (!seen.has(rec.key)) {
         perception.removePerceiver(rec.key);
         if (clock - rec.seen > 45 && !rec.convo) forget(rec);
@@ -578,6 +601,7 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     playerStimuli(car, dt);
     perception.step(dt);
     for (let i = queue.length - 1; i >= 0; i--) if (queue[i].at <= clock) queue.splice(i, 1)[0].run();
+    talk.update(dt);
     startConversations(list);
     stepConversations(dt);
     if (!car || car.speed < 4) stepFollowing(list, dt, car);
@@ -600,21 +624,55 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     stats.ms += ms;
     stats.maxMs = Math.max(stats.maxMs, ms);
   }
+  // --- V1: talking to one person (talk.js; the decisions are GameSystems social/dialogue.js) ---
+  const talk = createTalk({
+    people, random, parent, hooks: talkHooks, me,
+    clock: () => clock, tier: () => tier, keyLabel,
+    findTarget() { syncPlayer(null); return target(null); },
+    record, virtualRecord, alive,
+    say(rec, category, at, options) {
+      const result = say(rec, category, at, options);
+      return { ...result, text: result.bark?.text ?? BARK_CATEGORIES[category]?.caption ?? null };
+    },
+    sayPlayer(text, why) {
+      barks.request({ speakerId: 'player', category: 'greeting', self: true, force: true, interrupt: true, text,
+        x: me.x, y: me.y, z: me.z, data: { why, caption: true } });
+    },
+    prefetch(rec, category) {
+      if (!manifest || !rec.voice) return;
+      const { lines } = voiceLines(manifest, rec.voice, categoryChain(BARK_CATEGORIES, category));
+      audio.prefetch(lines.map(line => line.url).filter(Boolean));
+    },
+    report: (type, rec, at) => report(type, rec, at, 2.6),
+    finishConversation: (convo, reason) => finishConversation(convo, reason),
+    later: (at, run) => queue.push({ at, run }),
+    log: entry => logInteraction(entry),
+    context() {
+      const car = cars.playerCar();
+      const health = combat.shop?.health, max = combat.shop?.healthMax;
+      return { armed: combat.selectedWeapon !== 'fists' && !car, aiming: Boolean(combat.aiming), wanted: life.wanted.stars ?? 0,
+        night: timeWeather ? timeWeather.dark > 0.5 : false, rain: rain() > 0.3, injured: max > 0 && health < 0.45 * max,
+        inVehicle: Boolean(car), riding: Boolean(riding()) };
+    },
+  });
+
   const unregister = scheduler.register('social', {
-    rate: context => context.active ? q.hz : barks.active.length ? 4 : 0,
+    rate: context => context.active ? q.hz : barks.active.length || talk.active ? 4 : 0,
     update,
   });
 
   return {
     /** Player verb keys (Digit4 greet, Digit5 compliment, Digit6 insult). True when handled. */
-    action: code => act(code),
+    action: code => talk.action(code) || act(code),
+    /** V1: the open talk (or null), for the HUD and tests. */
+    get talking() { return talk.open; },
     /** Per rendered frame: head nod and gesture from the voice, captions. Cheap when nobody talks. */
     frame(now) {
       clock = now;
       captions.step(now);
       for (const bark of barks.active) {
         const rec = records.get(bark.speakerId);
-        if (!rec || rec.kind === 'driver' || bark.self) continue;
+        if (!rec || rec.kind === 'driver' || rec.virtual || bark.self) continue;
         const handle = playing.get(bark.id);
         const level = handle?.started ? handle.level() : 0.35 + 0.3 * Math.abs(Math.sin(now * 7.3 + bark.id));
         people.talk(rec.id, level, now + 0.2);
@@ -627,6 +685,7 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
       perception.setQuality(q.perception);
       barks.setQuality(q.barks);
       while (conversations.length > q.conversations) finishConversation(conversations.at(-1), 'quality');
+      talk.setTier();
       scheduler.invalidate('social');
     },
     setRain(fn) { rain = fn; },
@@ -635,11 +694,11 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
     stats() {
       return { ...stats, time: clock, tier, records: records.size, conversations: conversations.length, barks: barks.stats(), audio: audio.stats(),
         perception: perception.stats(), captions: captions.lines(), voices: manifest ? manifest.voices.size : 0, voiceLines: manifest?.lines ?? 0,
-        manifestError };
+        manifestError, talk: talk.stats() };
     },
     debug() {
       return {
-        log: log.slice(), interactions: interactions.slice(),
+        log: log.slice(), interactions: interactions.slice(), talk: talk.debug(),
         conversations: conversations.map(c => ({ a: c.a.id, b: c.b.id, turn: c.state.turn, phase: c.state.phase, lingering: c.state.lingering,
           overheard: c.state.overheard })),
         people: [...records.values()].filter(r => r.kind !== 'driver').slice(0, 40).map(r => ({ id: r.id, label: r.label, kind: r.kind,
@@ -671,6 +730,7 @@ export function createSocialLayer({ host, scheduler, physics, vehicles, player, 
       disposed = true;
       unregister();
       for (const off of offs) off?.();
+      talk.dispose();
       barks.stopAll();
       audio.dispose();
       captions.dispose();

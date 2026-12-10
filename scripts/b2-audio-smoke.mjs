@@ -1,3 +1,4 @@
+import { slotPort } from './lib/slot-port.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,6 +8,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const release = await acquireBuildLock(process.cwd());
 const out = process.env.OPENCITY_B2_OUT ?? 'test-results/b2-audio';
@@ -95,20 +97,26 @@ try {
   await mkdir(out, { recursive: true });
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
     'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
-  server = await preview({ preview: { host: '127.0.0.1', port: 5525, strictPort: true } });
+  server = await preview({ preview: { host: '127.0.0.1', port: slotPort(5525), strictPort: true } });
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, ignoreDefaultArgs: ['--mute-audio'],
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'], defaultViewport: { width: 1280, height: 800 } });
   const session = await browser.target().createCDPSession();
   report.gpu = (await session.send('SystemInfo.getInfo')).gpu;
-  page = await browser.newPage();
-  graphSession = await page.target().createCDPSession();
-  graphSession.on('WebAudio.contextCreated', ({ context }) => { audioContext = context; });
-  graphSession.on('WebAudio.contextChanged', ({ context }) => { audioContext = context; });
-  graphSession.on('WebAudio.audioNodeCreated', ({ node }) => audioNodes.set(node.nodeId, node));
-  graphSession.on('WebAudio.audioNodeWillBeDestroyed', ({ nodeId }) => audioNodes.delete(nodeId));
-  await graphSession.send('WebAudio.enable');
-  page.on('pageerror', error => report.errors.push(error.message));
+  // Every load gets a page of its own (and its own WebAudio session); a second load in one tab keeps the first alive
+  // (docs/GPU_FARM.md, the C16 pattern). The page stays in the same browser context, so localStorage carries over.
+  const watch = async tab => {
+    audioContext = undefined;
+    audioNodes.clear();
+    graphSession = await tab.target().createCDPSession();
+    graphSession.on('WebAudio.contextCreated', ({ context }) => { audioContext = context; });
+    graphSession.on('WebAudio.contextChanged', ({ context }) => { audioContext = context; });
+    graphSession.on('WebAudio.audioNodeCreated', ({ node }) => audioNodes.set(node.nodeId, node));
+    graphSession.on('WebAudio.audioNodeWillBeDestroyed', ({ nodeId }) => audioNodes.delete(nodeId));
+    await graphSession.send('WebAudio.enable');
+    tab.on('pageerror', error => report.errors.push(error.message));
+  };
   const open = async (query = '', checkSettings = false) => {
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(new URL('?test=1&debug=1&seed=1704&world=' + WORLD + query, server.resolvedUrls.local[0]).href);
     await wait(() => window.__opencity?.getFrameCount() > 0 && !document.querySelector('#capture').disabled);
     assert.equal((await read()).unlocked, false);
@@ -162,7 +170,7 @@ try {
     await open('&ambient=off');
     await capture('drive', async () => {
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [0, -26] }],
+        cars: [{ modelId: 'mote_hatch', at: [0, -26] }],
       });
       await enter(car);
       await delay(350);
@@ -182,7 +190,7 @@ try {
     await capture('parked-crash', async () => {
       const { cars: [target, car] } = await scenario('run', 'vehicle-crash', { cars: [
         { modelId: 'vireo_coupe', at: [0, 4], yaw: Math.PI / 2 },
-        { modelId: 'aster_sedan', at: [0, -24] },
+        { modelId: 'mote_hatch', at: [0, -24] },
       ] });
       await enter(car);
       await ram(car, target);
@@ -202,7 +210,7 @@ try {
       }, plaza);
       assert.notEqual(line, null);
       const { cars: [car] } = await scenario('run', 'vehicle-crash', {
-        cars: [{ modelId: 'aster_sedan', at: [line, -26] }],
+        cars: [{ modelId: 'mote_hatch', at: [line, -26] }],
       });
       await enter(car);
       await ram(car, 'concrete');

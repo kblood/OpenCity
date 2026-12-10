@@ -14,6 +14,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_EP_OUT ?? 'test-results/effective-position');
@@ -72,7 +73,15 @@ function check(label, ok, detail) {
   console.log((ok ? 'PASS ' : 'FAIL ') + label + (ok ? '' : ' ' + JSON.stringify(detail)));
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
+};
+
+// Every start gets a page of its own in the same browser context (the save carries over in localStorage): a second load
+// in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
 async function start(tier, { ambient = false, carActions = true } = {}) {
+  page = await freshPage(browser, page, { setup: watch });
   const params = new URLSearchParams({ test: '1', world: WORLD, debug: '1', seed: '1704', quality: tier });
   if (!carActions) params.set('carActions', 'off');
   if (!ambient) params.set('ambient', 'off');
@@ -126,7 +135,7 @@ const near = (a, b, m) => a && b && flat(a, b) <= m;
 
 async function runTier(tier) {
   await start(tier);
-  let { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  let { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
   await delay(300);
@@ -238,7 +247,7 @@ async function runChase(tier) {
   await page.evaluate(() => window.__opencityTest.run('wanted-level', { stars: 2 }));
   const car = await page.evaluate(() => {
     const p = window.__opencityTest.plaza();
-    return window.__opencityTest.spawnCar([p[0] - 3, p[1], p[2] - 9], { modelId: 'aster_sedan', yaw: 0 });
+    return window.__opencityTest.spawnCar([p[0] - 3, p[1], p[2] - 9], { modelId: 'mote_hatch', yaw: 0 });
   });
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
@@ -270,7 +279,7 @@ async function runChase(tier) {
 /** A mission checkpoint (the courier's first stop) must trigger when the car drives through it, with the capsule still at the door. */
 async function runMission(tier) {
   await start(tier);
-  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.keyboard.press('o');
   await page.waitForSelector('.mission-phone[open]');
   await page.locator(`::-p-xpath(//dialog[contains(@class,'mission-phone')]//button[contains(.,'Pax Reed')])`).click();
@@ -304,7 +313,7 @@ async function runMission(tier) {
 /** The unanimated path (?carActions=off, also any car without anchors): no puppet, so the seat itself carries the position. */
 async function runNoAnimation(tier) {
   await start(tier, { carActions: false });
-  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', road: true }));
+  const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', road: true }));
   await page.evaluate(car => window.__opencityTest.approachSeat(car, 'driver'), car);
   await wait(() => window.__opencity.player.getPose().grounded);
   const door = await sample(`${tier} no-animation at the door`);
@@ -337,9 +346,6 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
   for (const tier of TIERS) {
     await runTier(tier);
     const saved = report.timeline.saved;

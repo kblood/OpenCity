@@ -8,6 +8,7 @@ import { REAL_TRAFFIC_WEIGHTS } from '../src/game/city/scale.js';
 import { realTransitData, placeStops, STOP_SPACING } from '../src/game/transit/real-routes.js';
 import { compileOnRoads, createRoadResolver } from '../src/game/transit/roads.js';
 import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
+import { BUS_SHELTER } from '../src/vendor/extensions/transit/index.js';
 import { createTrafficGraph } from '../src/systems/traffic/graph.js';
 import { createTrafficSystem, realPlan, signalOffset, signalPhase } from '../src/systems/traffic/index.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
@@ -81,12 +82,12 @@ test('R7-7a: every stop names a lane that runs the way the bus does, and every l
 test('R7-7a: the stops have furniture on the pavement, in the tile that holds them', () => {
   const stopsByTile = new Map();
   for (const tile of city.tiles) {
-    const poles = tile.structures.filter(s => s.color === '#59616b' && s.width === 0.12 && s.height === 3.2);
+    const poles = tile.structures.filter(s => s.color === BUS_SHELTER.colors.pole && s.width === 0.076 && s.height === BUS_SHELTER.pole.height);
     if (poles.length) stopsByTile.set(tile.id, poles.length);
   }
   const poles = [...stopsByTile.values()].reduce((a, b) => a + b, 0);
   assert.equal(poles, city.transitData.stops.length, 'one pole per stop');
-  for (const tile of city.tiles) for (const s of tile.structures) if (s.color === '#59616b' && s.width === 0.12 && s.height === 3.2) {
+  for (const tile of city.tiles) for (const s of tile.structures) if (s.color === BUS_SHELTER.colors.pole && s.width === 0.076 && s.height === BUS_SHELTER.pole.height) {
     assert.ok(s.x >= tile.minX && s.x < tile.maxX && s.z >= tile.minZ && s.z < tile.maxZ, 'in its own tile');
   }
 });

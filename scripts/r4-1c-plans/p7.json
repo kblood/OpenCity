@@ -1,0 +1,121 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "variants": [
+      {
+       "name": "base"
+      }
+     ]
+    },
+    {
+     "name": "wf-night",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 22,
+     "variants": [
+      {
+       "name": "base"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "variants": [
+      {
+       "name": "base"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "high-day",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2,
+      "walk": 250
+     },
+     "hour": 14
+    },
+    {
+     "name": "midrise-day",
+     "spot": {
+      "position": [
+       -150,
+       0.16,
+       45.5
+      ],
+      "yaw": -1.5707963,
+      "walk": 700
+     },
+     "hour": 14
+    }
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "high-day",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2,
+      "walk": 250
+     },
+     "hour": 14
+    }
+   ]
+  }
+ ]
+}

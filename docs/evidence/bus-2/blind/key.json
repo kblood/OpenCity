@@ -1,0 +1,34 @@
+{
+  "sheet-01-high-stop.png": {
+    "A": "base",
+    "B": "lane"
+  },
+  "sheet-02-high-station.png": {
+    "A": "base",
+    "B": "lane"
+  },
+  "sheet-03-medium-stop.png": {
+    "A": "base",
+    "B": "lane"
+  },
+  "sheet-04-medium-station.png": {
+    "A": "lane",
+    "B": "base"
+  },
+  "sheet-05-low-stop.png": {
+    "A": "base",
+    "B": "lane"
+  },
+  "sheet-06-low-station.png": {
+    "A": "lane",
+    "B": "base"
+  },
+  "sheet-07-minimal-stop.png": {
+    "A": "lane",
+    "B": "base"
+  },
+  "sheet-08-minimal-station.png": {
+    "A": "lane",
+    "B": "base"
+  }
+}

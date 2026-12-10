@@ -1,0 +1,106 @@
+{
+ "loads": [
+  {
+   "world": "real",
+   "tier": "MINIMAL",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "eval": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const u=W[0].material.uniforms;const o={};for(const k in u){const v=u[k].value;if(v==null)continue;if(typeof v==='number')o[k]=+v.toFixed(3);else if(v.isVector4||v.isVector3||v.isVector2||v.isColor)o[k]=v.toArray().map(x=>+x.toFixed(3));}o.meshes=W.length;o.names=[...new Set(W.map(m=>m.material.name))];return o})()",
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "det3",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const U=W[0].material.uniforms;U.uTier.value.x=3;return true})()"
+      },
+      {
+       "name": "t2z0",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const U=W[0].material.uniforms;U.uTier.value.x=0;U.uTier2.value.z=0;return true})()"
+      },
+      {
+       "name": "fresnel0",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const U=W[0].material.uniforms;U.uTier2.value.z=0;U.uLook.value.z=0;return true})()"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "real",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "wf",
+     "spot": {
+      "position": [
+       605.3,
+       0.16,
+       95
+      ],
+      "yaw": 1.5707963267948966,
+      "walk": 700
+     },
+     "hour": 14,
+     "eval": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const u=W[0].material.uniforms;const o={};for(const k in u){const v=u[k].value;if(v==null)continue;if(typeof v==='number')o[k]=+v.toFixed(3);else if(v.isVector4||v.isVector3||v.isVector2||v.isColor)o[k]=v.toArray().map(x=>+x.toFixed(3));}o.meshes=W.length;o.names=[...new Set(W.map(m=>m.material.name))];return o})()",
+     "variants": [
+      {
+       "name": "base"
+      },
+      {
+       "name": "det0",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const U=W[0].material.uniforms;U.uTier.value.x=0;return true})()"
+      },
+      {
+       "name": "refr0",
+       "js": "(()=>{const W=[];__opencity.scene.traverse(o=>{if(o.material&&o.material.name&&o.material.name.startsWith('Water('))W.push(o)});const U=W[0].material.uniforms;U.uTier.value.w=0;return true})()"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "world": "legacy",
+   "tier": "HIGH",
+   "shots": [
+    {
+     "name": "high-day",
+     "spot": {
+      "position": [
+       112.2,
+       56.4,
+       -112.2
+      ],
+      "yaw": 2.0,
+      "walk": 250
+     },
+     "hour": 14
+    },
+    {
+     "name": "midrise-day",
+     "spot": {
+      "position": [
+       -150,
+       0.16,
+       45.5
+      ],
+      "yaw": -1.5707963,
+      "walk": 700
+     },
+     "hour": 14
+    }
+   ]
+  }
+ ]
+}

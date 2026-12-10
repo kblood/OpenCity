@@ -14,6 +14,7 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/vehicle-crash');
@@ -189,7 +190,7 @@ async function openPlaza(entries, watch, z = 0) {
 }
 
 function flankSetup(gap) {
-  return openPlaza([{ modelId: 'aster_sedan', at: [0, 0], yaw: Math.PI / 2 },
+  return openPlaza([{ modelId: 'mote_hatch', at: [0, 0], yaw: Math.PI / 2 },
     { modelId: 'vireo_coupe', at: [0, gap], yaw: Math.PI }], [-4, -3.5], -4);
 }
 
@@ -268,7 +269,7 @@ async function bumpCase() {
 async function headOnCase() {
   const record = caseRecord('head-on');
   const { cars: [a, b], origin } = await openPlaza([
-    { modelId: 'aster_sedan', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI },
+    { modelId: 'mote_hatch', at: [-0.08, -17], yaw: 0 }, { modelId: 'halden_suv', at: [0.08, 17], yaw: Math.PI },
   ], [-5, .5]);
   Object.assign(record, { a, b, targetKmhEach: 50 });
   await clearLog();
@@ -285,7 +286,7 @@ async function headOnCase() {
   const contacts = { a: localOf(hits.a.pose, hits.a.point), b: localOf(hits.b.pose, hits.b.point) };
   record.contact = { a: contacts.a, b: contacts.b, aZone: hits.a.zone, bZone: hits.b.zone, aDamage: hits.a.damage, bDamage: hits.b.damage };
   const after = {};
-  for (const [key, id, label] of [['a', a, 'aster'], ['b', b, 'halden']]) {
+  for (const [key, id, label] of [['a', a, 'mote'], ['b', b, 'halden']]) {
     const now = await inspect(id);
     await photograph(`head-on-${key === 'a' ? 2 : 3}-after-${label}`, record, id, now, contacts[key], [-0.88, key === 'a' ? 0.48 : -0.48],
       { distance: 2.45, lateral: 0.45, lift: 0.9 }, [key === 'a' ? b : a]);
@@ -500,9 +501,10 @@ try {
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   report.browser = await browser.version();
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  const watch = tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  };
   // Cases that need ambient traffic (traffic AI, pursuits) load the city alive; the others keep it empty so nothing else drives into the crash.
   const ambient = { traffic: true, pursuit: true };
   let loaded;
@@ -511,6 +513,8 @@ try {
     if (loaded === live) return;
     const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}&world=${WORLD}`, server.resolvedUrls.local[0]);
     if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+    // a page of its own per load: a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern)
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(url.href);
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
     await page.click('#capture');

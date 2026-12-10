@@ -4,6 +4,8 @@ import * as THREE from 'three';
 function createActivationStage(renderer, scene, camera) {
   const stage = new THREE.Scene();
   stage.fog = scene.fog;
+  // The environment map is part of every standard material's program (LOOK-1): compile with the scene's own, whatever it is now.
+  Object.defineProperty(stage, 'environment', { get: () => scene.environment, set() {} });
   scene.traverseVisible(light => {
     if (!light.isLight) return;
     const copy = light.clone();
@@ -28,7 +30,7 @@ function createActivationStage(renderer, scene, camera) {
     compileAsync(root) {
       // Three queues the programs synchronously and polls their completion asynchronously.
       // Compile without changing the root's parent while the game can render.
-      return renderer.compileAsync(root, view, stage);
+      return stall('compile', () => renderer.compileAsync(root, view, stage));
     },
     draw(root) {
       const parent = root.parent;
@@ -74,6 +76,20 @@ function createActivationStage(renderer, scene, camera) {
 // variants mostly reuse the source car's geometry, so a mesh whose geometry an earlier root already uploaded is
 // skipped: those slices only made the warm-up longer, and a car shown before it finished paid for that (A7g).
 const uploaded = new WeakSet();
+// R4-3: where the activation warm-up's time goes, as 'OpenCity warm <kind> <part>' performance measures (summed per part, see warmActivation).
+const tally = {};
+// Main-thread stalls of the warm-up's own work (over 40 ms, as 'OpenCity stall <what>' measures): what a hitch after entry is made of.
+const stall = (what, work) => {
+  const began = performance.now();
+  try { return work(); } finally {
+    const took = performance.now() - began;
+    if (took > 40) performance.measure(`OpenCity stall ${what}`, { start: began, end: began + took });
+  }
+};
+const timed = async (key, work) => {
+  const began = performance.now();
+  try { return await work(); } finally { tally[key] = (tally[key] ?? 0) + performance.now() - began; }
+};
 // How long the warm-up leaves the browser between slices. Played with the game running it stays gentle (8 ms of work, then 16 ms
 // free); behind the loading screen (`warmActivation(..., { gated })`) nothing is drawn, so it runs in longer slices with short pauses.
 const PACE = { gentle: { budget: 8, pause: 16, step: 32, pending: 6 }, gated: { budget: 30, pause: 2, step: 2, pending: 24 } };
@@ -90,7 +106,7 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget)
   const pause = () => new Promise(resolve => setTimeout(resolve, pace.pause)).then(() => signal.throwIfAborted());
   let start = performance.now();
   for (const texture of textures) {
-    renderer.initTexture(texture);
+    stall('texture', () => renderer.initTexture(texture));
     if (performance.now() - start > budgetMs) {
       await pause();
       start = performance.now();
@@ -101,9 +117,10 @@ async function drawSliced(renderer, stage, root, signal, budgetMs = pace.budget)
     const chunk = new Set(meshes.slice(index, index + size));
     for (const mesh of meshes) mesh.visible = chunk.has(mesh);
     const began = performance.now();
-    try { stage.draw(root); }
+    try { stall('draw', () => stage.draw(root)); }
     finally { for (const mesh of meshes) mesh.visible = true; }
     const took = performance.now() - began;
+    tally['upload draw'] = (tally['upload draw'] ?? 0) + took;
     index += chunk.size;
     for (const mesh of chunk) uploaded.add(mesh.geometry);
     size = took < budgetMs / 2 ? size * 2 : took > budgetMs ? Math.max(1, size >> 1) : size;
@@ -137,7 +154,7 @@ async function initializePrograms(renderer, signal) {
     for (; index < pending.length && performance.now() < deadline; index++) {
       const program = pending[index];
       if (!program.program) continue;
-      if (program.isReady()) program.getUniforms();
+      if (program.isReady()) stall('program', () => program.getUniforms());
       else deferred.push(program);
     }
     pending = deferred.concat(pending.slice(index));
@@ -145,13 +162,15 @@ async function initializePrograms(renderer, signal) {
   }
 }
 
-export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false } = {}) {
+export async function warmActivation(renderer, scene, camera, actorRoots, vehicleRoots, warmGore, signal, { gated = false, parallel = false } = {}) {
   const stage = createActivationStage(renderer, scene, camera);
   pace = gated ? PACE.gated : PACE.gentle;
-  const nextSlice = async () => {
+  for (const key of Object.keys(tally)) delete tally[key];
+  const began = performance.now();
+  const nextSlice = () => timed('slice pause', async () => {
     await new Promise(resolve => setTimeout(resolve, pace.step));
     signal.throwIfAborted();
-  };
+  });
   try {
     await nextSlice();
     // Never draw a program before its parallel link reports ready: the draw would wait for the link.
@@ -159,23 +178,51 @@ export async function warmActivation(renderer, scene, camera, actorRoots, vehicl
     // program initialization below finishes their first use.
     const effects = [];
     warmGore(root => effects.push(stage.compileAsync(root)));
-    await Promise.all(effects);
+    await timed('effects compile', () => Promise.all(effects));
     for (const root of actorRoots) {
       await nextSlice();
-      await stage.compileAsync(root);
+      await timed('actor compile', () => stage.compileAsync(root));
       signal.throwIfAborted();
-      stage.draw(root);
+      await timed('actor draw', async () => stage.draw(root));
     }
-    for await (const root of vehicleRoots) {
-      await nextSlice();
-      await stage.compileAsync(root);
-      signal.throwIfAborted();
-      await drawSliced(renderer, stage, root, signal);
+    const vehicles = vehicleRoots[Symbol.asyncIterator]();
+    if (!parallel) {
+      for (;;) {
+        const next = await timed('vehicle fetch', () => stall('stage', () => vehicles.next()));
+        if (next.done) break;
+        await nextSlice();
+        await timed('vehicle compile', () => stage.compileAsync(next.value));
+        signal.throwIfAborted();
+        await drawSliced(renderer, stage, next.value, signal);
+      }
+    } else {
+      // R4-3: three queues a root's programs in compileAsync's synchronous part, so every staged root is handed to compileAsync the
+      // moment it arrives (the stream retains them until release()) and all the links run at once; the draws then find them built.
+      const staged = [];
+      try {
+        for (;;) {
+          const next = await timed('vehicle fetch', () => vehicles.next());
+          if (next.done) break;
+          staged.push({ root: next.value, ready: stage.compileAsync(next.value) });
+          signal.throwIfAborted();
+        }
+        for (const { root, ready } of staged) {
+          await nextSlice();
+          await timed('vehicle compile', () => ready);
+          signal.throwIfAborted();
+          await drawSliced(renderer, stage, root, signal);
+        }
+      } finally {
+        await vehicles.return?.();
+        vehicles.release?.();
+      }
     }
-    await initializePrograms(renderer, signal);
+    await timed('program init', () => initializePrograms(renderer, signal));
   } finally {
     pace = PACE.gentle;
     stage.dispose();
+    performance.measure('OpenCity warm total', { start: began, end: performance.now() });
+    for (const [key, ms] of Object.entries(tally)) performance.measure(`OpenCity warm ${key}`, { start: 0, duration: ms });
   }
 }
 
@@ -184,15 +231,15 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
   const bundle = new THREE.Group();
   const entries = roots.map(root => ({ root, parent: root.parent, visible: root.visible,
     hidden: root.children.filter(child => !child.visible) }));
-  try {
-    signal.throwIfAborted();
+  // The tile roots join the bundle for one call (a compile or a draw) and go back to the scene.
+  const withBundle = work => {
     try {
       for (const { root, hidden } of entries) {
         bundle.add(root);
         root.visible = true;
         for (const child of hidden) child.visible = true;
       }
-      stage.draw(bundle);
+      return work();
     } finally {
       for (const { root, parent, visible, hidden } of entries) {
         root.removeFromParent();
@@ -201,6 +248,14 @@ export async function warmCityTiles(renderer, scene, camera, roots, signal) {
         for (const child of hidden) child.visible = false;
       }
     }
+  };
+  try {
+    signal.throwIfAborted();
+    // R4-3: link the tiles' programs first (three queues them in the synchronous part of compileAsync, alongside whatever
+    // the caller has in flight), so the draw below finds them built instead of waiting for each link inside the draw.
+    await withBundle(() => stage.compileAsync(bundle));
+    signal.throwIfAborted();
+    withBundle(() => stage.draw(bundle));
     await renderer.compileAsync(scene, camera);
     await initializePrograms(renderer, signal);
   } finally {
@@ -250,4 +305,29 @@ export function deferFacadePrograms(renderer, scene, camera, start) {
     for (const standIn of standIns.values()) standIn.dispose();
   };
   return Promise.resolve(start).then(() => renderer.compileAsync(proxies, camera, scene)).catch(error => console.warn('facade link', error)).then(restore);
+}
+
+/**
+ * R4-5: a root mounted after deferFacadePrograms swapped the boot meshes (a city tile the worker built later) would draw the
+ * facade material before its program is ready and link it inside that frame. Its facade meshes take the same plain stand-in
+ * until `linked` (deferFacadePrograms' promise) resolves; the stand-in shares the boot stand-ins' program, so it is ready.
+ */
+const lateStandIns = new Map();
+export function standInFacades(root, linked) {
+  const swaps = [];
+  root.traverse(object => {
+    const material = object.material;
+    if (!object.isMesh || Array.isArray(material) || !material?.userData?.facade) return;
+    let standIn = lateStandIns.get(material);
+    if (!standIn) {
+      standIn = material.clone();
+      delete standIn.userData.facade;
+      standIn.name = `${material.name || 'facade'} (linking)`;
+      lateStandIns.set(material, standIn);
+      Promise.resolve(linked).then(() => { lateStandIns.delete(material); Promise.resolve().then(() => standIn.dispose()); });
+    }
+    swaps.push({ mesh: object, original: material, standIn });
+    object.material = standIn;
+  });
+  if (swaps.length) Promise.resolve(linked).then(() => { for (const { mesh, original, standIn } of swaps) if (mesh.material === standIn) mesh.material = original; });
 }

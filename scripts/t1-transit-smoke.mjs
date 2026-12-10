@@ -5,6 +5,7 @@
 //   --bench   N buses and trains: frame-time distribution while the player stands by a stop, per tier
 // OPENCITY_SMOKE_GPU=1 node scripts/t1-transit-smoke.mjs --bus [--tiers=minimal,low,medium,high] [--out=test-results/t1/bus] [--hour=13]
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -16,6 +17,7 @@ import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -55,7 +57,15 @@ async function check(name, run) {
   }
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
+  tab.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
+};
+
+// Every boot gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function boot(quality, query = '') {
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=${hour}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -269,16 +279,12 @@ try {
   await mkdir(out, { recursive: true });
   unlock = await acquireBuildLock(root, { timeoutMs: 120 * 60_000 });
   if (process.argv.includes('--build')) await build({ root, logLevel: 'warn', build: { outDir: dist, emptyOutDir: true } });
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_T1_PORT ?? 5571), strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_T1_PORT ?? slotPort(5571)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 240_000,
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
-  page.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
   for (const tier of tiers) {
     if (mode === 'bus' || mode === 'trouble') await bus(tier);
     else if (mode === 'metro') await metro(tier);

@@ -16,6 +16,7 @@ import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -132,7 +133,14 @@ async function driveInto(id, prop, { limitS = 12, stopOnSmash = true } = {}) {
   return { peakKmh: round(peak, 1), contact, last };
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
+
+// Every tier gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function bootTier(tier) {
+  page = await freshPage(browser, page, { setup: watch });
   const url = new URL('?test=1&debug=1&ambient=off&world=' + WORLD, server.resolvedUrls.local[0]);
   url.searchParams.set('quality', tier);
   if (backend) url.searchParams.set('physics', backend);
@@ -176,7 +184,7 @@ async function driveCase(tier, kind, index = 0) {
   const run = { kind, tier, available };
   shots.cases.push(run);
   if (!available) { console.log(`${tier} ${kind}: not drawn on this tier (kinds from level ${LEVEL[kind]})`); return run; }
-  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
+  const { cars: [mine] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at: [0, -24], yaw: 0 }], watch: [-6, -26] });
   await takeCar(mine);
   let prop, staged, result;
   for (let attempt = 0; attempt < 6; attempt++) {
@@ -374,9 +382,6 @@ try {
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   for (const tier of tiers) {
     shots = { tier, dir: tier, files: [], cases: [] };
     report.tiers.push(shots);

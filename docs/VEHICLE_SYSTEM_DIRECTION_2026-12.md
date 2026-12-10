@@ -749,10 +749,15 @@ is not on GameSystems main or OpenCity master. The shared checkouts and the vend
 - **Asset storage** (item 2, replacing "Git LFS or a plain commit"). Design sources go to the Pi's git or file share. At least one
   example car stays in the repo. The M0 specs lane sets this up (§10).
 
+### Decided (2026-12-09)
+
+- **Body method: carkit** (item 1). The owner approved the P1 sedan's look at the M0 gate (iter16; `docs/M0_SURFACING_NOTES.md`,
+  `docs/evidence/m0/`). carkit is merged to GameSystems `main`; M1 builds car hero H1 on P1.
+- **Client engine.** OpenCity is moving to a Unity desktop client. carkit exports stay engine-neutral glTF plus JSON sidecars.
+
 ### Still open
 
-1. **Body method.** M0 tries the consolidated `carkit`. The fallbacks are hand-modelled bodies or a commissioned artist, entering at
-   the same step. The human look check at the M0 gate decides it.
+1. ~~**Body method.**~~ Decided above (2026-12-09): carkit.
 2. ~~`.blend` design files: Git LFS or a plain commit.~~ Decided above.
 3. ~~Whether lanes C and E start now, alongside M0.~~ Decided above.
 4. **First-release scope** per class: car platforms and bodies; which bikes, boats and aircraft.

@@ -11,6 +11,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = process.cwd();
 const out = resolve(root, 'test-results/b1-car-entry');
@@ -19,7 +20,7 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
-const MODELS = ['aster_sedan', 'vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const MODELS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
 const TIERS = process.env.OPENCITY_B1_TIERS?.split(',') ?? ['MEDIUM', 'HIGH', 'LOW', 'MINIMAL'];
 const release = await acquireBuildLock(root);
 const report = { checks: [], errors: [], shots: [], timings: {}, passed: false };
@@ -40,7 +41,14 @@ async function press(key, shift = false) {
 }
 const events = type => page.evaluate(type => window.__b1.filter(e => e.type === type), type);
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
+};
+
+// Every start gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function start(tier, { ambient = false } = {}) {
+  page = await freshPage(browser, page, { setup: watch });
   const params = new URLSearchParams({ test: '1', debug: '1', seed: '1704' });
   if (tier) params.set('quality', tier);
   if (!ambient) params.set('ambient', 'off');
@@ -143,9 +151,6 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push('pageerror ' + (error.stack || error.message)));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push('console ' + message.text()); });
   await start('MEDIUM');
   report.renderer = await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
@@ -161,7 +166,7 @@ try {
       await register('tiers', `${tier} ${modelId} driver entry and exit`, async () => {
         const { car } = await page.evaluate(modelId => window.__opencityTest.run('vehicle', { modelId, yaw: 0.6 }), modelId);
         const tag = `${tier}-${modelId}`;
-        const shots = tier === 'MEDIUM' || modelId === 'aster_sedan';
+        const shots = tier === 'MEDIUM' || modelId === 'mote_hatch';
         await enterWithF(car, { tag: shots ? tag : null });
         const markers = (await events('vehicle:transfer-marker')).map(e => e.name);
         for (const name of ['door_open', 'seat_contact', 'door_close']) assert.ok(markers.includes(name), name + ' in ' + markers);
@@ -193,7 +198,7 @@ try {
         await page.keyboard.up('f');
         await page.keyboard.up('w');
         await wait(() => window.__b1.some(e => e.type === 'vehicle:bailed'), 4000);
-        const shots = tier === 'MEDIUM' || modelId === 'aster_sedan';
+        const shots = tier === 'MEDIUM' || modelId === 'mote_hatch';
         if (shots) {
           await delay(350);
           await snap(`${tier}-${modelId}-bail-tumble-chase`);
@@ -233,11 +238,11 @@ try {
       await register('carjack', `${tier} ${modelId} carjack with passengers`, async () => {
         const { car } = await page.evaluate(modelId => window.__opencityTest.run('carjack', { variant: 'full', modelId }), modelId);
         // the front passenger, plus someone behind the driver on the four-door models
-        const expected = modelId === 'aster_sedan' || modelId === 'halden_suv' ? 2 : 1;
+        const expected = modelId === 'halden_suv' ? 2 : 1;
         await wait(() => window.__opencity.player.getPose().grounded);
         await press('f');
         await wait(() => window.__opencityTest.player().transfer?.kind === 'jack', 5000);
-        const shots = tier === 'MEDIUM' || modelId === 'aster_sedan';
+        const shots = tier === 'MEDIUM' || modelId === 'mote_hatch';
         if (shots) {
           await wait(() => window.__opencityTest.player().transfer?.victim && window.__opencityTest.player().transfer?.t > 1.6, 12000);
           await sideCamera(car, { side: -1, ahead: -1.2, distance: 6, height: 2 });
@@ -263,7 +268,7 @@ try {
       });
     }
     // the front passenger's door (the attacker slides to the wheel) and a rear door (the attacker stays out)
-    for (const [modelId, seat] of [['aster_sedan', 'front-passenger'], ['halden_suv', 'rear-left']]) {
+    for (const [modelId, seat] of [['mote_hatch', 'front-passenger'], ['halden_suv', 'rear-left']]) {
       await register('carjack', `${tier} ${modelId} carjack from the ${seat} door`, async () => {
         const { car } = await page.evaluate(modelId => window.__opencityTest.run('carjack', { variant: 'full', modelId }), modelId);
         await page.evaluate((car, seat) => window.__opencityTest.approachSeat(car, seat), car, seat);
@@ -296,7 +301,9 @@ try {
         } else {
           await wait(car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 15000, car);
           assert.equal((await T()).transfer.seat, 'driver', 'took the wheel');
-          await wait(() => window.__b1.filter(e => e.type === 'vehicle:occupant-landed').length >= 2, 10000);
+          // the others climb out where their own exit ends: the pulled passenger is not one of them, so the two-seat Mote has one
+          const others = modelId === 'halden_suv' ? 2 : 1;
+          await wait(n => window.__b1.filter(e => e.type === 'vehicle:occupant-landed').length >= n, 10000, others);
         }
         await exitWithF(car);
         await page.evaluate(() => { window.__b1.length = 0; });
@@ -306,7 +313,7 @@ try {
 
   // ------------------------------------------------------------------ passengers (front and rear), Halden + Vireo fold
   await start('MEDIUM');
-  for (const [modelId, seat] of [['halden_suv', 'front-passenger'], ['halden_suv', 'rear-left'], ['aster_sedan', 'rear-right'],
+  for (const [modelId, seat] of [['halden_suv', 'front-passenger'], ['halden_suv', 'rear-left'], ['mote_hatch', 'rear-right'],
     ['vireo_coupe', 'rear-left'], ['tolvan_box', 'front-passenger']]) {
     await register('passengers', `MEDIUM ${modelId} ${seat} entry and exit`, async () => {
       const { car } = await page.evaluate(modelId => window.__opencityTest.run('vehicle', { modelId, yaw: -0.4 }), modelId);
@@ -343,7 +350,7 @@ try {
   for (const tier of ['MEDIUM', 'LOW']) {
     await register('extraction', `${tier} police extraction`, async () => {
       if (tier !== 'MEDIUM') await start(tier);
-      const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', yaw: 0.3 }));
+      const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', yaw: 0.3 }));
       await enterWithF(car);
       await page.evaluate(() => window.__opencityTest.moneyFixture?.arrestOfficer?.() ?? window.__opencityTest.arrestOfficer?.());
       await wait(() => window.__b1.some(e => e.type === 'vehicle:extraction'), 15000);
@@ -381,7 +388,7 @@ try {
     await exitWithF(car);
   });
   await register('saveload', 'MEDIUM quick-save refuses mid-entry, quick-load mid-exit restores the seated loop', async () => {
-    const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'aster_sedan', yaw: 0.9 }));
+    const { car } = await page.evaluate(() => window.__opencityTest.run('vehicle', { modelId: 'mote_hatch', yaw: 0.9 }));
     await enterWithF(car);
     await delay(500);
     await press('k'); // checkpoint seated

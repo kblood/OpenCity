@@ -2,10 +2,10 @@ import { createVehicleBeams } from './vehicles/beams.js';
 import { createTimeWeather } from './time-weather.js';
 import * as THREE from 'three';
 import { createHost } from '../vendor/extensions/host/index.js';
-import { DEFAULT_SEED } from './city/generate.js';
-import { generateLegacyWorld } from './city/legacy-world.js';
-import { generateRealCity } from './city/real-city.js';
+import { installMatrixCache } from '../vendor/extensions/lod/matrix-cache.js';
+import { cityFromSettings, citySettings } from './city/tile-builder.js';
 import { createCityView } from './city/view.js';
+import { createJobPool } from '../vendor/extensions/stream-jobs/index.js';
 import { applyFarFog, createCityFarField, createNearCull } from './city/far-field.js';
 import { createStreetTrees } from './city/street-trees.js';
 import { loadWorld, worldFrom } from './world/load.js';
@@ -23,23 +23,28 @@ import { DAMAGE_LABELS } from './vehicles/damage.js';
 import { createCombat } from './combat/index.js';
 import { createCityLife, createVisibility } from './city/life.js';
 import { createSocialLayer } from './social/index.js';
+import { createTalkPlaces } from './social/places.js';
 import { createRenderVisibility } from './render-visibility.js';
 import { createSimulationScheduler } from '../systems/scheduler/index.js';
 import { QUALITY, QUALITY_NAMES, qualityLevel } from './quality.js';
 import { createQualityGovernor, initialTier, pixelRatioFor } from './auto-quality.js';
-import { deferFacadePrograms, prepareRoot, warmActivation, warmCityTiles } from './activation.js';
+import { deferFacadePrograms, prepareRoot, standInFacades, warmActivation, warmCityTiles } from './activation.js';
 import { setHudHidden, setHudText } from './hud-values.js';
 import './style.css';
 import { keyLabel, loadSettings, saveSettings } from './navigation/settings.js';
 import { createNavigation } from './navigation/route.js';
 import { createGamepad } from './navigation/gamepad.js';
+import { hudContext } from './navigation/context.js';
 import { mountOnboarding } from './navigation/onboarding.js';
 import { mountNavigationHud } from './navigation/hud.js';
 import { mountMissions } from './missions/index.js';
 import { mountActivities } from './activities/index.js';
 import { mountTransit } from './transit/index.js';
-// A bus passenger's camera rides over the 3.1 m bus (its roof is cut away), not level with the window band.
-const BUS_RIDE_FRAMING = { lift: 1.5 };
+import { cityBusCabEye } from '../vendor/extensions/vehicle-render/index.js';
+// BUS-2: the city bus driver can look from the driver's seat (B while driving it): the eye in the bus frame, and how far below level
+// the view looks down the road.
+const CAB_EYE = new THREE.Vector3(...cityBusCabEye());
+const CAB_DIP = 0.06;
 import { activityCourses } from './activities/courses.js';
 import { createActivityProgress } from './activities/progress.js';
 import { createReplayRecording } from './replay/recording.js';
@@ -69,7 +74,7 @@ physicsSetting.addEventListener('change', () => {
   url.searchParams.delete('physics');
   location.assign(url);
 });
-const seed = Number(params.get('seed') ?? DEFAULT_SEED);
+const seed = Number(params.get('seed') ?? NaN);
 const events = new AbortController();
 const SKY = '#b7c9cd';
 
@@ -84,21 +89,31 @@ async function start() {
   const preferences = loadSettings();
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
-  const coreMap = params.get('test') === '1' && params.get('cityMap') === 'core';
   // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, transit, missions, activities and
   // the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7a port them. R7-7b turned water, animals,
-  // police, the map and the sound zones back on.
-  const real = params.get('world') === 'real';
-  // R7-7b: the real world systems (water, stations, trees, alleys, zones) are on; ?realWorld=off is the R7-5 city, for A/B runs.
-  const realWorld = real && params.get('realWorld') !== 'off';
-  const city = real ? generateRealCity({ buildings: params.get('buildings') !== 'off', world: realWorld })
-    // R7-8: the legacy world (B9 sites, B10 shop lots, plaza storefronts) is built in one place, with its anchors, for the game and the tests.
-    : generateLegacyWorld({ seed: Number.isSafeInteger(seed) ? seed : DEFAULT_SEED, expanded: !coreMap, buildings: params.get('buildings') !== 'off' });
+  // police, the map and the sound zones back on; ?realWorld=off is the R7-5 city, for A/B runs.
+  // R4-5: the switches are plain data (city/tile-builder.js) so the tile workers generate this same city from them.
+  const worldSettings = citySettings(params, { seed });
+  const { real, realWorld } = worldSettings;
+  const city = cityFromSettings(worldSettings);
+  // R4-5: the city's tiles are built by a worker (city/tile-worker.js) while the rest boots; ?tileWorker=off builds them here,
+  // all at once, as before. One worker: it generates its own copy of the city first, then builds the tiles nearest the spawn.
+  const tileBuilds = params.get('tileWorker') !== 'off' && typeof Worker === 'function' && worldSettings.expanded ? createJobPool({
+    size: Math.max(1, Math.min(4, Number(params.get('tileWorkers')) || 1)),
+    spawn: () => new Worker(new URL('./city/tile-worker.js', import.meta.url), { type: 'module' }),
+    init: { ...worldSettings, seed: city.seed, separateRoofs: params.get('test') === '1' && params.get('cityRoofBatch') === 'off',
+      facades: params.get('facades') !== 'off' },
+    onError: error => console.warn('city: tile worker failed', error),
+  }) : null;
   // R7-6: the real city places its own sites and shops (real-city.js, from the slot requests in real-slots.js), so buildings are on there too.
   const buildingsOn = params.get('buildings') !== 'off';
   const world = await loadWorld(worldFrom(params), city);
   const courses = activityCourses(city);
   const activityProgress = createActivityProgress(courses);
+  // L1-perf2: the scene graph composes and multiplies only what moved, and a marked rig whose pose stands still keeps its
+  // bones and bone texture (lod matrix cache); ?matrixCache=off for A/B runs.
+  const matrixStats = params.get('debug') === '1' ? { visited: 0, composed: 0, multiplied: 0, held: 0 } : null;
+  if (params.get('matrixCache') !== 'off') installMatrixCache(THREE.Object3D, { Skeleton: THREE.Skeleton, stats: matrixStats });
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   scene.fog = new THREE.Fog(SKY, 45, 130);
@@ -149,8 +164,22 @@ async function start() {
 
   const timeWeather = createTimeWeather({ scene, renderer, hemisphere, sun, params, now: gameTime(), camera, tier: QUALITY_NAMES[startLevel] });
   // R7-7b-2: the real city's street trees are tree models (game/city/street-trees.js); ?trees=blocks keeps the old box crowns.
-  city.assetTrees = real && realWorld && params.get('trees') !== 'blocks';
-  const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel] });
+  city.assetTrees = worldSettings.assetTrees;
+  // R4-5: a tile built after boot is uploaded between frames (activation.js prepareRoot) before it is drawn; until the facade
+  // program has linked it draws a plain stand-in, as the boot tiles do (deferFacadePrograms), so no frame links it.
+  let tileWake = null, tilesMayPrepare, facadesDone = false;
+  const tilePrepareGate = new Promise(resolve => { tilesMayPrepare = resolve; });
+  const cityView = createCityView(scene, city, { wet: timeWeather.wet, renderer, tier: QUALITY_NAMES[startLevel], tileBuilds,
+    start: [city.spawns.player.position[0], city.spawns.player.position[2]],
+    // Every tile is built once (tiles are never rebuilt): then the worker and its copy of the city go.
+    onTileReady: () => { tileWake?.(); if (cityView.builds?.built === cityView.builds?.tiles) tileBuilds.terminate(); },
+    prepareTile: async group => {
+      await tilePrepareGate;
+      if (!facadesDone) standInFacades(group, facadesLinked);
+      await prepareRoot(renderer, scene, camera, group, events.signal);
+    } });
+  // The tiles the first frame draws (the start tier's stream reach around the spawn), awaited before the boot warm-up.
+  const nearTiles = cityView.prepareNear(city.spawns.player.position[0], city.spawns.player.position[2], QUALITY[QUALITY_NAMES[startLevel]].distance + 18);
   const streetTrees = city.assetTrees
     ? await createStreetTrees({ scene, city, renderer, tier: QUALITY_NAMES[startLevel], url: new URL('tree-assets/', document.baseURI).href, signal: events.signal })
     : null;
@@ -210,7 +239,14 @@ async function start() {
   let perf;
   let perfRequested = params.get('perf') === '1';
   let dirty = true;
+  let cabView = false;
+  const cabTurn = new THREE.Quaternion(), cabLook = new THREE.Vector3(), cabAt = new THREE.Vector3();
   let starting = true;
+  // R4-3: while the entry button waits for the activation warm-up the city is drawn about once a second, not every frame: the
+  // warm-up shares the main thread with the game loop, and its timers and draws queue behind every frame. `?gateFrameMs=0` draws every frame.
+  let loadingGate = false;
+  let gateFrameAt = -Infinity;
+  const gateFrameMs = Number(params.get('gateFrameMs') ?? 1000);
   let activationReady = Promise.resolve();
   let facadesLinked = Promise.resolve();
   let raf = 0;
@@ -218,6 +254,7 @@ async function start() {
   // R7-4: the facade atlas arrives after boot; draw a frame with it even when the loop is idle. Registered only once
   // `dirty` and everything wake() reads exist: a small atlas (MINIMAL) can land during the physics preload above.
   cityView.facadesReady.then(stats => { if (stats) { dirty = true; wake(); } });
+  tileWake = () => { dirty = true; wake(); };
   let messageTimer = 0;
   let lastFrame, lastRender, fpsSince;
   let accumulator = 0;
@@ -364,6 +401,13 @@ async function start() {
     governor.pause(gameTime());
   }
 
+  // A bus or train passenger (or the metro driver) keeps the camera inside the vehicle: no roof is cut away, so it must never rise
+  // over it. transit.cabin is the box to stay in.
+  const rideFraming = () => {
+    const cabin = transit?.cabin;
+    return cabin ? { cabin } : null;
+  };
+
   function animatePlayerIdle() {
     return settings.idleHz > 0 && (legacyRender || input.locked || gamepad?.using) && !vehicles.driving;
   }
@@ -375,16 +419,29 @@ async function start() {
     props?.sync();
     vehicles.setWeatherLighting(timeWeather.lampsOn);
     vehicles.render(timeWeather.lampsOn ? beams.collect : undefined);
+    transit?.render(now / 1000);
     const position = vehicles.target;
     const drive = vehicles.current;
-    if (drive) {
+    const inCab = cabView && Boolean(drive) && vehicles.driver && drive.modelId === 'city_bus';
+    if (cabView && !inCab) {
+      cabView = false;
+      orbit.reset();
+    }
+    if (inCab) {
+      // the driver's eye, turned with the bus; the orbit's yaw (look back, the right stick) turns the head
+      cabTurn.fromArray(drive.quaternion);
+      camera.position.copy(CAB_EYE).applyQuaternion(cabTurn).add(cabAt.fromArray(drive.position));
+      cabLook.set(Math.sin(vehicleOrbit.yaw), -CAB_DIP, Math.cos(vehicleOrbit.yaw)).applyQuaternion(cabTurn).add(camera.position);
+      if (camera.fov !== preferences.fov) { camera.fov = preferences.fov; camera.updateProjectionMatrix(); }
+      camera.lookAt(cabLook);
+    } else if (drive) {
       const chase = vehicleModel(drive.modelId).chase;
       const cue = !preferences.reducedMotion && activities?.cue(now, level);
       const framing = cue ? { boom: chase.boom * cue.boom, lift: chase.lift + cue.lift } : chase;
       orbit.update(position, vehicles.heading + vehicleOrbit.yaw, vehicleOrbit.pitch, dt, drive, false,
         framing, preferences.fov, preferences.reducedMotion);
     } else orbit.update(position, player.viewYaw, player.viewPitch - (aiming && preferences.shake && !preferences.reducedMotion ? combat.recoil : 0),
-      dt, null, aiming, transit?.riding?.mode === 'bus' ? BUS_RIDE_FRAMING : null, preferences.fov, preferences.reducedMotion, combat.zoom);
+      dt, null, aiming, rideFraming(), preferences.fov, preferences.reducedMotion, combat.zoom);
     navigationHud?.draw(now, level);
     combat.render(dt);
     animals?.render(dt);
@@ -392,20 +449,21 @@ async function start() {
     let hudStart = perf && performance.now();
     const hud = vehicles.hud();
     setHudHidden(elements['drive-hud'], !vehicles.driver);
-    const hideInteraction = aiming || combat.dead;
+    // one place decides what the player can reach: on foot only, never while riding a bus or train, aiming or dead
+    const context = hudContext({ driver: Boolean(vehicles.driver), inCar: Boolean(drive), ridingTransit: Boolean(transit?.riding), aiming, dead: combat.dead, hud });
     onboarding?.update(now, {
-      mode: vehicles.driver ? 'driver' : drive ? 'passenger' : 'foot', armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
-      nearby: hud.nearby, passenger: hud.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: hideInteraction, position, sprinting: !drive && input.sprint && input.forward !== 0,
+      mode: context.mode, armed: combat.selectedWeapon !== 'fists', weapon: combat.weaponKind,
+      nearby: context.nearby, passenger: context.passenger, exit: hud.exit, transferring: hud.transferring, hidePrompt: context.hidePrompt, position, sprinting: !drive && input.sprint && input.forward !== 0,
       speed: Math.abs(drive?.speed ?? 0), aiming,
       playing: pausedAt === undefined && !captureViewer && !spectator && (input.locked || Boolean(gamepad?.using)),
     });
     // at most one car line: with an F prompt up, the passenger seat is folded into it ('enter') or not on offer
-    setHudHidden(elements['seat-prompt'], !hud.passenger || Boolean(hud.nearby) || hideInteraction);
-    if (hud.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${hud.passenger.replace('-', ' ')} seat)`);
-    setHudHidden(elements['panel-prompt'], !hud.panel || hideInteraction);
-    if (hud.panel) setHudText(elements['panel-action'], hud.panel[0].toUpperCase() + hud.panel.slice(1));
-    setHudHidden(elements['cargo-prompt'], !hud.cargo || hideInteraction);
-    if (hud.cargo) setHudText(elements['cargo-load'], `${hud.cargo.items.length} stored · ${hud.cargo.massKg.toFixed(2)} kg`);
+    setHudHidden(elements['seat-prompt'], !context.passenger || Boolean(context.nearby));
+    if (context.passenger) setHudText(elements['seat-action'], `Ride as a passenger (${context.passenger.replace('-', ' ')} seat)`);
+    setHudHidden(elements['panel-prompt'], !context.panel);
+    if (context.panel) setHudText(elements['panel-action'], context.panel[0].toUpperCase() + context.panel.slice(1));
+    setHudHidden(elements['cargo-prompt'], !context.cargo);
+    if (context.cargo) setHudText(elements['cargo-load'], `${context.cargo.items.length} stored · ${context.cargo.massKg.toFixed(2)} kg`);
     setHudHidden(elements['passenger-prompt'], !drive || vehicles.driver);
     const wanted = life.wanted;
     if (elements.wanted.dataset.state !== wanted.state) elements.wanted.dataset.state = wanted.state;
@@ -449,6 +507,9 @@ async function start() {
     if (farField) applyFarFog(scene.fog, timeWeather, farField.tier, settings.distance, farHaze);
     else timeWeather.applyFog(scene.fog, settings.distance * 0.46, settings.distance);
     water?.render(dt, now);
+    // LOOK-1: the sky dome over the haze (hidden under water, where the water's fog is the view) and its environment bake.
+    if (timeWeather.skyDome) timeWeather.skyDome.mesh.visible = !water?.underwater;
+    timeWeather.drawSky(now / 1000);
     cityView.setWeather(timeWeather);
     streetTrees?.setWeather(timeWeather);
     streetTrees?.update(position.x, position.z);
@@ -460,9 +521,9 @@ async function start() {
       // The haze scale: the weather's (farHaze), or the underwater fog's when the water replaced the scene fog.
       // The sky band only over the far-field haze (not under the water's own fog).
       farField.update({ camera, height: renderer.domElement.height, fog: scene.fog.near >= 0 ? scene.fog : farHaze, clearFar: farHaze.clearFar, dark: timeWeather.dark,
-        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null });
-      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / 2.5));
-      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / 2.5,
+        time: now / 1000, sky: scene.fog.near < 0 && scene.background?.isColor ? scene.background : null, skyDome: Boolean(timeWeather.skyDome?.mesh.visible) });
+      farSunColor.copy(sun.color).multiplyScalar(Math.max(0.04, sun.intensity / timeWeather.sunNoon));
+      farField.setSeaLighting({ sunDirection: timeWeather.direction, sunColor: farSunColor, sunStrength: sun.intensity / timeWeather.sunNoon,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog.color });
       nearCull.update(camera, settings.distance + 9);
       cityView.setAerial(farField.uniforms.farAerial.value.x);
@@ -499,6 +560,14 @@ async function start() {
   function frame(now, forceRender = false) {
     raf = 0;
     if (pausedAt !== undefined || document.hidden) return;
+    if (loadingGate && !forceRender) {
+      const wait = gateFrameMs - (performance.now() - gateFrameAt);
+      if (wait > 0) {
+        idleTimer = setTimeout(wake, wait);
+        return;
+      }
+      gateFrameAt = performance.now();
+    }
     physics.updateTiles(vehicles.target);
     now = gameTime(now);
     recordingTime = now;
@@ -669,6 +738,13 @@ async function start() {
     }
     if (!combat || combat.dead || economy?.arresting) return;
     if (vehicles.driving && (code === 'Comma' || code === 'Period')) onboarding?.radioChanged();
+    if (code === 'KeyB' && vehicles.driver && vehicles.current?.modelId === 'city_bus') {
+      cabView = !cabView;
+      orbit.reset();
+      dirty = true;
+      wake();
+      return;
+    }
     try {
       if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
@@ -776,6 +852,7 @@ async function start() {
     vehicles = createCityVehicles({
       timeWeather, activities: activityProgress,
       city, scene, renderer, physics: physics.adapter, player, input, emit: host.emit, message: vehicleMessage, test, economy: wallet,
+      quality: QUALITY_NAMES[level],
       onLOD: traceActivation ? (id, from, to) => host.emit('vehicle:lod', { id, from, to }) : undefined,
       onReplayDamage: (id, damage) => recordEvent('damage', id, damage),
       invalidate() { dirty = true; wake(); },
@@ -788,6 +865,7 @@ async function start() {
         host.update(dt);
       },
     });
+    vehicles.prefetchModels(QUALITY_NAMES[level], events.signal);
     combat = await bootStage('combat', () => createCombat({
       rain: () => timeWeather.rain,
       camera, renderer, city, scene, assetsURL, signal: events.signal, host, physics: physics.adapter,
@@ -816,7 +894,11 @@ async function start() {
     // V2: people notice, talk, react; Digit4-6 greet / compliment / insult (docs/V2_SOCIAL_NOTES.md).
     if (params.get('social') !== 'off') social = createSocialLayer({ host, scheduler, physics: physics.adapter, vehicles, player, combat, life, parent: elements.game, camera,
       subtitles: () => preferences.subtitles && params.get('captions') !== 'off', seed: city.seed,
-      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href });
+      voicesURL: params.get('voices') === 'off' ? null : params.get('voices') || new URL('audio/voices/manifest.json', document.baseURI).href,
+      // V1: talking to one person (Digit7; docs/V1_TALK_NOTES.md). Effects go through existing systems only.
+      timeWeather, riding: () => Boolean(transit?.riding), keyLabel: code => keyLabel(preferences.bindings[code] ?? code),
+      talkHooks: createTalkPlaces({ city, navigation, wallet, message: vehicleMessage,
+        businesses: () => businesses, transit: () => transit, economy: () => economy }) });
     social?.setRain(() => timeWeather.rain);
     social?.setQuality(QUALITY_NAMES[level]);
     props = createProps({ parent: scene, city, adapter: physics.adapter, vehicles, player, emit: host.emit, cityView, tier: QUALITY_NAMES[level] });
@@ -903,7 +985,7 @@ async function start() {
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16 });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);
@@ -924,6 +1006,8 @@ async function start() {
       },
       onMenu: controls => navigationHud.menu.gamepad(controls),
     });
+    // R4-5: the worker built these while the rest booted; the stream draws them from the first frame on.
+    await bootStage('near tiles', () => nearTiles);
     await bootStage('host', () => host.load({ id: 'city', quality: QUALITY_NAMES, init(ctx) { setTier(ctx.quality); }, setQuality: setTier }));
     await timeWeather.attachHost(host);
     // The facade program links in the background (plain stand-ins draw meanwhile): it was the first frame's longest wait.
@@ -934,12 +1018,18 @@ async function start() {
     let startFacadeLink;
     const facadeStart = facadeLink === 'late' ? new Promise(resolve => { startFacadeLink = resolve; }) : undefined;
     if (facadeLink !== 'off') facadesLinked = deferFacadePrograms(renderer, scene, camera, facadeStart);
+    facadesLinked.then(() => { facadesDone = true; });
     // Rain and snow programs compile here, with the city's, so the first storm never links a shader mid-frame (A7g).
     await bootStage('weather prewarm', () => timeWeather.prewarm(renderer, camera));
-    await bootStage('water prewarm', () => water?.prewarm());
+    // R4-3: the water programs and the city tiles' programs link at the same time (each stage waits for its own links).
+    const waterWarm = bootStage('water prewarm', () => water?.prewarm());
+    waterWarm.catch(() => {});
     if (farField) await bootStage('far field', async () => { await farField.ready; farTiles = -1; });
+    // R4-5: a mounted tile outside the first frame's reach was not in the scene for the facade swap above; it takes the stand-in too.
+    if (cityView.builds && !facadesDone) for (const root of cityView.warmRoots) if (!root.parent) standInFacades(root, facadesLinked);
     await bootStage('city tiles', () => warmCityTiles(renderer, scene, camera,
       [...cityView.warmRoots, ...(buildings?.warmRoots ?? []), ...(farField ? [farField.root] : [])], events.signal));
+    await waterWarm;
     economy?.publishLocations();
     buildings?.publishLocations();
     businesses?.publishLocations();
@@ -951,8 +1041,19 @@ async function start() {
     const openEntry = () => {
       elements.capture.textContent = 'Click to look around';
       elements.capture.disabled = false;
+      if (loadingGate) {
+        loadingGate = false;
+        dirty = true;
+        wake();
+      }
     };
-    if (gateEntry) elements.capture.textContent = 'Preparing graphics…';
+    // R4-3: the tiles outside the first frame (R4-5) are prepared once the entry button is open, not while the loading screen waits:
+    // their uploads and links shared the main thread and the GPU process with the warm-up (17 s of it at the gate).
+    if (!gateEntry) tilesMayPrepare();
+    if (gateEntry) {
+      elements.capture.textContent = 'Preparing graphics…';
+      loadingGate = gateFrameMs > 0;
+    }
     else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
@@ -1075,10 +1176,10 @@ async function start() {
       };
     }
     if (params.get('debug') === '1') {
-      const streaming = () => ({ view: cityView.streaming, physics: physics.streaming });
+      const streaming = () => ({ view: cityView.streaming, physics: physics.streaming, build: cityView.builds });
       window.__opencity = {
         // Browser checks that need the render state (occlusion of a seated driver, screenshots from a chosen camera).
-        scene, camera, THREE, weather: timeWeather,
+        scene, camera, THREE, weather: timeWeather, matrixStats,
         player: { getPose: player.getPose, setInputEnabled: player.setInputEnabled, teleport: player.teleport, setView: player.setView,
           // W1 captures (scripts/w1-weapon-captures.mjs): the weapon-pose layer and the character rig
           get weapon() { return player.weapon; }, get weaponReady() { return player.weaponReady; },
@@ -1145,20 +1246,32 @@ async function start() {
       vehicles.releaseBakes?.();
       combat.pedestrians.releaseBakes?.();
     });
+    const damageLater = gateEntry && params.get('damageWarm') !== 'gate';
     if (warmsUp) {
       // The first game frame takes priority over speculative model loads and uploads.
       activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
           return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
-            vehicles.warmRoots(QUALITY_NAMES[level], events.signal), combat.warmGore, events.signal, { gated: gateEntry });
+            vehicles.warmRoots(QUALITY_NAMES[level], events.signal, gateEntry ? { retain: true, phase: damageLater ? 'base' : 'all' } : undefined), combat.warmGore,
+            events.signal, { gated: gateEntry, parallel: gateEntry });
         }).catch(error => {
           if (!events.signal.aborted) console.error(error);
         });
+      // R4-3: the loading screen holds for what every car needs; the scratch and cracked-glass variants (only a crash needs them) warm
+      // gently once play has started, one root at a time, as the whole warm-up did before the gate.
+      if (damageLater) activationReady.then(() => {
+        if (events.signal.aborted) return;
+        return warmActivation(renderer, scene, camera, [], vehicles.warmRoots(QUALITY_NAMES[level], events.signal, { phase: 'damage' }),
+          () => {}, events.signal);
+      }).catch(error => {
+        if (!events.signal.aborted) console.error(error);
+      });
       if (gateEntry) {
         // Never hold the player: after 90 s the button opens and the warm-up carries on in the background, as before.
         Promise.race([activationReady, new Promise(resolve => setTimeout(resolve, 90_000))]).then(() => {
           if (!events.signal.aborted) openEntry();
+          tilesMayPrepare();
         });
       }
     }

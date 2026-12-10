@@ -9,19 +9,21 @@
 // OPENCITY_SMOKE_GPU=1 node scripts/c14-animals-smoke.mjs [--player|--bench] [--dist=dist] [--out=test-results/c14/<mode>]
 //   --tiers=minimal,low,medium,high  --seconds=10
 // The run holds the shared .build-lock (one browser run at a time; OPENCITY_LOCK_ROOT shares it across worktrees).
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
-import { freshPage } from './lib/fresh-page.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -79,13 +81,19 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
-// One game load per tab (scripts/lib/fresh-page.mjs): the player run loads four tiers and the bench eight.
+// Every boot (each tier, and each bench pass) gets a page of its own: a second load in the old tab kept the first alive
+// and took the machine's commit from 75 to 91 GB in 25 s (docs/GPU_FARM.md, "First trial").
 const watch = tab => {
   tab.on('pageerror', error => report.errors.push(error.message));
   tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
 };
+
 async function boot(quality, query = '') {
-  page = await freshPage(browser, page, watch);
+  // Let go of the keys on the old page, but never wait on it: after a renderer crash keyboard.up throws or hangs, and
+  // the next tier still needs its fresh page. The held keys belong to the old page's keyboard either way.
+  if (page && !page.isClosed() && held.size) await Promise.race([release(), delay(2000)]).catch(() => {});
+  held.clear();
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -398,7 +406,7 @@ try {
   unlock = await acquireBuildLock(root, { timeoutMs: 120 * 60_000 });
   HOLD.start = Date.now();
   setTimeout(() => { report.failures.push({ name: 'hold', error: 'lock hold budget (14.5 min) spent' }); browser?.close(); }, HOLD.hard).unref();
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C14_PORT ?? 5564), strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C14_PORT ?? slotPort(5564)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 180_000,
     args: chromeArgs({ uncapped: mode === 'bench' }),

@@ -1,6 +1,4 @@
 import { loadVehicleDefinition } from '../../vendor/extensions/vehicle/index.js';
-import aster from '../../vendor/vehicles/aster_sedan.vehicle.json' with { type: 'json' };
-import asterSeats from '../../vendor/vehicles/aster_sedan.seats.json' with { type: 'json' };
 import vireo from '../../vendor/vehicles/vireo_coupe.vehicle.json' with { type: 'json' };
 import vireoSeats from '../../vendor/vehicles/vireo_coupe.seats.json' with { type: 'json' };
 import mote from '../../vendor/vehicles/mote_hatch.vehicle.json' with { type: 'json' };
@@ -9,10 +7,11 @@ import halden from '../../vendor/vehicles/halden_suv.vehicle.json' with { type: 
 import haldenSeats from '../../vendor/vehicles/halden_suv.seats.json' with { type: 'json' };
 import tolvan from '../../vendor/vehicles/tolvan_box.vehicle.json' with { type: 'json' };
 import tolvanSeats from '../../vendor/vehicles/tolvan_box.seats.json' with { type: 'json' };
+import { cityBusVehicle } from '../../vendor/extensions/vehicle-render/index.js';
 import { DEFAULT_TRAFFIC_PROFILE } from '../../systems/traffic/model.js';
 import { SERVICES } from '../emergency/config.js';
 
-export const DEFAULT_MODEL = 'aster_sedan';
+export const DEFAULT_MODEL = 'mote_hatch';
 const POLICE_MODEL = 'halden_suv';
 const PAINT = ['#396c6b', '#a1493d', '#2d4664', '#b08b45', '#d2cec0', '#405643', '#514858', '#353a40'];
 export const trafficPaint = actor => SERVICES[actor.role]?.paint ??
@@ -23,17 +22,22 @@ export const parkingPaints = random => PAINT.map(paint => ({ paint, order: rando
   .sort((a, b) => a.order - b.order).map(({ paint }) => paint);
 
 const models = [
-  [aster, asterSeats, 'Aster Sedan'],
   [vireo, vireoSeats, 'Vireo Coupé'],
   [mote, moteSeats, 'Mote Hatch'],
   [halden, haldenSeats, 'Halden SUV'],
   [tolvan, tolvanSeats, 'Tolvan Box Truck'],
 ];
+// BUS-2: the 12 m city bus is built in code (GameSystems vehicle-render): its definition and seats come from the same measurements
+// the bus fleet draws, and the bus fleet draws it (vehicles/procedural.js). The transit driver's shift uses it.
+const cityBus = cityBusVehicle();
+models.push([cityBus.definition, cityBus.seats, 'City Bus']);
 
 // Traffic driving profiles: body length for gaps and stop lines, IDM car-following, pure-pursuit geometry and MOBIL
 // politeness. The truck accelerates and brakes gently, keeps a longer time gap, looks further ahead through turns
 // (its 4.2 m wheelbase cuts corners with a short look-ahead) and changes lanes reluctantly.
 const TRAFFIC_PROFILES = {
+  city_bus: { length: 12, wheelbase: 5.9, maxSteer: 0.6, lookahead: 5.2, politeness: 0.8, paceScale: 0.9,
+    idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) },
   tolvan_box: { length: 7.75, wheelbase: 4.2, maxSteer: 0.66, lookahead: 4.6, politeness: 0.6, paceScale: 0.9,
     idm: Object.freeze({ timeGap: 1.6, minGap: 2.6, acceleration: 1.05, braking: 2.4, exponent: 4 }) },
 };
@@ -70,15 +74,15 @@ const catalog = new Map(models.map(([raw, layout, label]) => {
   }];
 }));
 
-const TRAFFIC = [['aster_sedan', 35], ['vireo_coupe', 18], ['mote_hatch', 30], ['halden_suv', 17], ['tolvan_box', 6]];
+const TRAFFIC = [['mote_hatch', 48], ['vireo_coupe', 28], ['halden_suv', 17], ['tolvan_box', 7]];
 const DISTRICT_TRAFFIC = {
-  suburbs: [['mote_hatch', 40], ['aster_sedan', 31], ['halden_suv', 25], ['tolvan_box', 4]],
-  docks: [['tolvan_box', 56], ['halden_suv', 22], ['aster_sedan', 13], ['mote_hatch', 9]],
-  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['aster_sedan', 20], ['mote_hatch', 15]],
-  park: [['mote_hatch', 43], ['vireo_coupe', 23], ['aster_sedan', 22], ['halden_suv', 12]],
-  highway: [['aster_sedan', 26], ['vireo_coupe', 20], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 10]],
+  suburbs: [['mote_hatch', 52], ['vireo_coupe', 20], ['halden_suv', 24], ['tolvan_box', 4]],
+  docks: [['tolvan_box', 56], ['halden_suv', 22], ['mote_hatch', 14], ['vireo_coupe', 8]],
+  industrial: [['tolvan_box', 38], ['halden_suv', 27], ['mote_hatch', 22], ['vireo_coupe', 13]],
+  park: [['mote_hatch', 55], ['vireo_coupe', 33], ['halden_suv', 12]],
+  highway: [['vireo_coupe', 30], ['halden_suv', 21], ['tolvan_box', 23], ['mote_hatch', 26]],
 };
-export const PARKING_WEIGHTS = [['aster_sedan', 31], ['vireo_coupe', 22], ['mote_hatch', 26], ['halden_suv', 21], ['tolvan_box', 7]];
+export const PARKING_WEIGHTS = [['mote_hatch', 48], ['vireo_coupe', 24], ['halden_suv', 21], ['tolvan_box', 7]];
 
 export function chooseModel(table, roll) {
   let remaining = roll * table.reduce((sum, [, weight]) => sum + weight, 0);
@@ -89,13 +93,18 @@ export function chooseModel(table, roll) {
   return table.at(-1)[0];
 }
 
+// Models that left the game. Saves, garage records and replays that name one resolve to its replacement.
+const RETIRED_MODELS = Object.freeze({ aster_sedan: DEFAULT_MODEL });
+export const isRetiredModel = id => Object.hasOwn(RETIRED_MODELS, id);
+export const canonicalModelId = id => (isRetiredModel(id) ? RETIRED_MODELS[id] : id);
+
 export function vehicleModel(id = DEFAULT_MODEL) {
-  const model = catalog.get(id);
+  const model = catalog.get(canonicalModelId(id));
   if (!model) throw new RangeError(`Unknown vehicle model: ${id}`);
   return model;
 }
 
-// T1 transit: a city bus on the lane rails. 11 m body, gentle acceleration, a long time gap, no lane changes unless blocked.
+// T1 transit: a city bus on the lane rails. 12 m body, gentle acceleration, a long time gap, no lane changes unless blocked.
 const BUS_TRAFFIC_PROFILE = Object.freeze({ ...DEFAULT_TRAFFIC_PROFILE, paceScale: 0.9, length: 12, wheelbase: 5.9, maxSteer: 0.6, lookahead: 5.2,
   politeness: 0.8, idm: Object.freeze({ timeGap: 1.5, minGap: 2.4, acceleration: 1.1, braking: 2.6, exponent: 4 }) });
 export const trafficProfile = actor => actor.role === 'bus' ? BUS_TRAFFIC_PROFILE : vehicleModel(trafficModel(actor)).traffic;

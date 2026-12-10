@@ -2,6 +2,7 @@
 // linger until told off, follow a walker until they react, yell from a car, walk past people armed and unarmed, and fire
 // a gun (panic barks, the police call). Screenshots of the captions and the bark log go to test-results/v2/.
 //   OPENCITY_SMOKE_GPU=1 OPENCITY_LOCK_ROOT=<repo> node scripts/v2-social-smoke.mjs [--existing-dist] [--tiers HIGH,MEDIUM,LOW,MINIMAL]
+import { slotPort } from './lib/slot-port.mjs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -9,14 +10,14 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
-import { freshPage } from './lib/fresh-page.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const options = parseArgs({ options: { world: { type: 'string' }, 'existing-dist': { type: 'boolean' }, tiers: { type: 'string', default: 'HIGH,MEDIUM,LOW,MINIMAL' },
-  only: { type: 'string' }, port: { type: 'string', default: '5571' } } }).values;
+  only: { type: 'string' }, port: { type: 'string', default: String(slotPort(5571)) } } }).values;
 const root = process.cwd();
 const out = resolve(root, 'test-results/v2');
 const dist = resolve(root, 'test-results/v2/dist');
@@ -50,14 +51,14 @@ async function key(code, hold = 60) {
 const since = async t => (await social()).log.filter(entry => entry.t >= t);
 const time = () => ev(() => window.__opencityTest.social.stats().time);
 
-// One game load per tab (scripts/lib/fresh-page.mjs): a reload in the same tab kept every earlier document's wasm and buffers, and
-// the fourth load (MEDIUM, after three HIGH loads) no longer reached its first frame inside 60 s (5090, master).
 const watch = tab => {
   tab.setDefaultTimeout(20000);
   tab.on('pageerror', error => { report.errors.push(error.message); console.error('pageerror', error.message); });
 };
+
+// Every load gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function load(tier, extra = '') {
-  page = await freshPage(browser, page, watch);
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${tier}${extra}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0 && window.__opencityTest?.social, { timeout: 60000 });
   await page.mouse.move(640, 400);

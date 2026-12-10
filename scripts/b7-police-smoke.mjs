@@ -8,6 +8,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { generateCity } from '../src/game/city/generate.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = process.cwd();
@@ -76,13 +77,20 @@ async function walkTo(point) {
     throw new Error('Did not reach replacement driver door');
   } finally { for (const key of held) await page.keyboard.up(key); }
 }
-async function stage(position, yaw = 0, paint = '#2d4664', modelId = 'aster_sedan') {
+async function stage(position, yaw = 0, paint = '#2d4664', modelId = 'mote_hatch') {
   await fixture('run', 'vehicle', { modelId });
   const car = await fixture('spawnCar', position, { yaw, paint, modelId });
   await sit(car);
   return car;
 }
+const watchFor = tier => tab => {
+  tab.on('pageerror', error => report.errors.push({ tier, message: error.message }));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push({ tier, message: message.text() }); });
+};
+
+// Every start gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function start(tier, { ambient = true, hour = 21 } = {}) {
+  page = await freshPage(browser, page, { setup: watchFor(tier) });
   const query = new URLSearchParams({ test: '1', debug: '1', physics: 'jolt', quality: tier, seed: '1704', hour: '15',
     daySeconds: '1e10', ambient: ambient ? 'on' : 'off', ...(bench ? { perf: '1' } : {}) });
   await page.goto(new URL('?' + query, server.resolvedUrls.local[0]).href);
@@ -117,7 +125,7 @@ async function patrol(tier, stars) {
   const audioFrom = await page.evaluate(() => window.__opencity.combat.audioStats().audioTime);
   const state = await wanted(stars);
   assert.equal(state.description.color, 'blue');
-  assert.equal(state.description.modelId, 'aster_sedan');
+  assert.equal(state.description.modelId, 'mote_hatch');
   await key('w', (car, z) => window.__opencityTest.car(car).position[2] > z + 12 &&
     window.__opencityTest.wanted().units > 0, 18000, car, start[2]);
   const end = await drive();
@@ -125,12 +133,12 @@ async function patrol(tier, stars) {
   assert.equal(status.stars, stars);
   assert.equal(status.roadblocks, 0);
   assert.ok(!status.strip && !status.air);
-  assert.match(await page.$eval('#wanted-description', element => element.textContent), /blue Aster Sedan/);
-  await wait(at => window.__opencity.combat.audioStats().events.some(event => event.time >= at && event.key === 'scanner_aster_sedan'),
+  assert.match(await page.$eval('#wanted-description', element => element.textContent), /blue Mote Hatch/);
+  await wait(at => window.__opencity.combat.audioStats().events.some(event => event.time >= at && event.key === 'scanner_mote_hatch'),
     10000, audioFrom);
   const audio = await page.evaluate(at => window.__opencity.combat.audioStats().events
     .filter(event => event.time >= at && event.bus === 'voice').map(event => event.key), audioFrom);
-  for (const word of ['suspect', 'blue', 'aster_sedan']) assert.ok(audio.includes('scanner_' + word), JSON.stringify(audio));
+  for (const word of ['suspect', 'blue', 'mote_hatch']) assert.ok(audio.includes('scanner_' + word), JSON.stringify(audio));
   return { stars, metres: travel(start, end.position), kmh: kmh(end.speed), units: status.units, audio,
     shot: await shot(`${tier}-${stars}-patrol`) };
 }
@@ -326,9 +334,7 @@ for (const tier of tiers) {
       args: chromeArgs({ uncapped: bench, extra: ['--use-angle=d3d11'] }),
       defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 } });
     const results = report.tiers[tier] = {};
-    page = await browser.newPage();
-    page.on('pageerror', error => report.errors.push({ tier, message: error.message }));
-    page.on('console', message => { if (message.type() === 'error') report.errors.push({ tier, message: message.text() }); });
+    page = undefined; // start() opens one in this tier's browser
     let activeAmbient;
     const runs = bench ? [0, 4, 5].map(stars => [stars, () => benchmark(stars)]) : casesInOrder.map(name => [name, cases[name]]);
     for (const [name, run] of runs) {
@@ -353,7 +359,7 @@ for (const tier of tiers) {
         await writeFile(resolve(out, bench ? 'bench.json' : 'report.json'), JSON.stringify(report, null, 2) + '\n');
       }
     }
-    await page.close();
+    await page?.close(); // no page when no case ran in this tier (a --cases list that skips them all)
   } finally {
     clearTimeout(deadline);
     try { await browser?.close(); } finally { try { await server?.close(); } finally { release(); } }

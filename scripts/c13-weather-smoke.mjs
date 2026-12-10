@@ -8,6 +8,7 @@
 // OPENCITY_SMOKE_GPU=1 node scripts/c13-weather-smoke.mjs [--shots|--brake|--bench] [--dist=dist] [--out=test-results/c13/<mode>]
 //   --tiers=minimal,low,medium,high  --weathers=clear,rain,storm,fog,snow  --hour=14  --seconds=15 --pairs=2 --weather=storm
 // The run holds the shared .build-lock (one browser run at a time) and serves the build in --dist (default dist/).
+import { slotPort } from './lib/slot-port.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -17,6 +18,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -54,7 +56,15 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
+
+// Every boot gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function boot(quality, query = '') {
+  page = await freshPage(browser, page, { setup: watch });
+  held.clear(); // held keys belonged to the old page's keyboard
   await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}&hour=${hour}${query}`, server.resolvedUrls.local[0]).href);
   try {
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
@@ -71,8 +81,8 @@ async function boot(quality, query = '') {
 // scenario puts a far wall on the lane's right edge; with speed 0 it only parks the car there.
 async function enterCar(at = [0, -26], highway = false) {
   let car;
-  if (highway) ({ car } = await T('run', 'scratch-scrape', { modelId: 'aster_sedan', at: 'highway', speedKmh: 0, drift: 0, gap: 3.5, lengthM: 400 }));
-  else ({ cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'aster_sedan', at }] }));
+  if (highway) ({ car } = await T('run', 'scratch-scrape', { modelId: 'mote_hatch', at: 'highway', speedKmh: 0, drift: 0, gap: 3.5, lengthM: 400 }));
+  else ({ cars: [car] } = await T('run', 'vehicle-crash', { cars: [{ modelId: 'mote_hatch', at }] }));
   await T('approachSeat', car, 'driver');
   await wait(() => !document.getElementById('vehicle-prompt').hidden && document.getElementById('vehicle-prompt').dataset.action === 'enter');
   await page.keyboard.press('f');
@@ -309,15 +319,12 @@ try {
   assert.ok(chrome, 'Set CHROME_PATH');
   await mkdir(out, { recursive: true });
   unlock = await acquireBuildLock(root, { timeoutMs: 115 * 60_000, pollMs: 250 });
-  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C13_PORT ?? 5533), strictPort: true } });
+  server = await preview({ root, build: { outDir: dist }, preview: { host: '127.0.0.1', port: Number(process.env.OPENCITY_C13_PORT ?? slotPort(5533)), strictPort: true } });
   browser = await puppeteer.launch({
     executablePath: chrome, headless: true, protocolTimeout: 400_000,
     args: chromeArgs({ uncapped: mode === 'bench' || mode === 'ab' }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
   if (mode === 'lamps') await lamps(); else if (mode === 'ab') await ab(); else if (mode === 'bench') await bench(); else if (mode === 'brake') await brake(); else if (mode === 'all') { await shots(); await brake(); } else await shots();
   // Another lane's water materials fail to link (toneMappingExposure redefinition); that is not the weather's error.

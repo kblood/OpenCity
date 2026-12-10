@@ -7,6 +7,8 @@ import { WORLD } from './lib/world.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 
 export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout = 36_000, fresh }) {
+  // one game load per page (docs/GPU_FARM.md, the C16 pattern): the caller hands over a fresh page and a fresh() for the next
+  if (typeof fresh !== 'function') throw new Error('smokeCombat needs a fresh() callback that returns a new page');
   const tiers = capTiers(['HIGH', 'MEDIUM', 'LOW', 'MINIMAL']); // a capped machine starts at its own top tier
   await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&test=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
@@ -192,7 +194,7 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
 
   // Use the real driving checkpoint to place an unoccupied car on a collision
   // course with an ambient actor. Keep mouse capture off so the actor stays put.
-  if (fresh) page = await fresh(); // a new tab for the second load
+  page = await fresh(); // a new tab for the second load
   await page.goto(new URL(`?quality=${tiers[0].toLowerCase()}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
   await page.evaluate(({ seed, id }) => {
@@ -225,5 +227,5 @@ export async function smokeCombat({ page, state, waitFor, sampleFrameTimes, city
   assert.equal(combat.carHit.reaction, 'downed');
   await waitFor(() => window.__opencity.combat.getState().pedestrians.ragdolls > 0);
   await capture('car-knockdown');
-  report.checks.push('A rolling Aster hit an ambient pedestrian and activated its physical ragdoll');
+  report.checks.push('A rolling Mote hit an ambient pedestrian and activated its physical ragdoll');
 }

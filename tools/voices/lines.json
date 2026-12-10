@@ -1,0 +1,465 @@
+{
+  "_comment": "OpenCity NPC voice lines (lane V1). All text is original, written for OpenCity. Each voice gets `per` lines from a category's pool (picked per voice, so the city does not repeat itself). Pools whose key starts with 'police:' are for police-tagged voices only; 'smalltalk' pairs are shared by every civilian voice so question and answer match across voices. Edit here, then run tools/voices/generate.py.",
+  "per": 3,
+  "civilian": {
+    "greeting": [
+      "Hello.",
+      "Hi there.",
+      "Morning.",
+      "Hey.",
+      "Afternoon.",
+      "Hiya."
+    ],
+    "compliment": [
+      "Oh, thanks!",
+      "That's kind of you.",
+      "Well, you just made my day.",
+      "Ha, thank you.",
+      "Aw, stop it."
+    ],
+    "insult_reply": [
+      "Watch your mouth.",
+      "Excuse me?",
+      "Say that again, I dare you.",
+      "Real mature.",
+      "Wow. Okay."
+    ],
+    "threaten": [
+      "You want trouble? Keep walking.",
+      "Back off. Now.",
+      "Try that again and see what happens.",
+      "Walk away while you still can."
+    ],
+    "trouble": [
+      "What are you looking at?",
+      "Got a problem?",
+      "You lost or something?",
+      "Something funny?"
+    ],
+    "mind_your_business": [
+      "Do you mind? This is private.",
+      "Can we help you with something?",
+      "Mind your own business.",
+      "A little privacy, please."
+    ],
+    "following_suspicion": [
+      "Why are you following me?",
+      "Stop following me.",
+      "Are you following me?",
+      "Okay, this is getting weird."
+    ],
+    "call_police": [
+      "Hello, police? Someone is threatening people.",
+      "I'm calling the police.",
+      "Yes, police? There's a person here harassing me.",
+      "I'm calling it in, right now."
+    ],
+    "gunfire_panic": [
+      "Gun! Get down!",
+      "Run! Run!",
+      "Oh my god, they're shooting!",
+      "Everybody get down!"
+    ],
+    "flee": [
+      "Get away from me!",
+      "Help!",
+      "Leave me alone!",
+      "Somebody help me!"
+    ],
+    "witness_crime": [
+      "Did you see that?",
+      "Somebody call the police!",
+      "Did that just happen?",
+      "Oh no. Oh no, no."
+    ],
+    "comment_armed": [
+      "Is that a gun?",
+      "Put that thing away.",
+      "Whoa, why are you carrying that?",
+      "Easy with that."
+    ],
+    "bumped": [
+      "Hey, watch it!",
+      "Careful!",
+      "Ow, look where you're going.",
+      "Excuse you!"
+    ],
+    "near_miss": [
+      "Whoa! Slow down!",
+      "Are you out of your mind?",
+      "You nearly hit me!",
+      "This is a sidewalk, genius!"
+    ],
+    "carjacked": [
+      "Hey! That's my car!",
+      "Stop! Thief!",
+      "Get out of my car!",
+      "Not my car! Come on!"
+    ],
+    "pain": [
+      "Ow!",
+      "Argh!",
+      "Ugh!",
+      "Ah!"
+    ],
+    "beg": [
+      "Spare some change?",
+      "Anything helps, friend.",
+      "Got a dollar for a coffee?",
+      "Just a little help, please."
+    ],
+    "comment_player": [
+      "Hey there.",
+      "Nice day, isn't it?",
+      "How's it going?",
+      "Looking good today."
+    ],
+    "comment_car": [
+      "Nice car.",
+      "Love the wheels.",
+      "Now that's a ride.",
+      "Sweet car."
+    ],
+    "weather_rain": [
+      "Some weather, huh?",
+      "Of course it rains today.",
+      "I forgot my umbrella again.",
+      "This rain will never stop."
+    ],
+    "animal_aww": [
+      "Aww, look at that.",
+      "Who's a good one?",
+      "Oh, so cute!",
+      "Look at that little face."
+    ],
+    "taxi_passenger": [
+      "Just drop me at the corner.",
+      "Take the quick way, please.",
+      "I'm running late, step on it.",
+      "Anywhere near the plaza is fine."
+    ],
+    "talk_open": [
+      "Yes? What is it?",
+      "Can I help you?",
+      "Hm? What's up?",
+      "Yeah?",
+      "Something you need?"
+    ],
+    "talk_open_warm": [
+      "Hi! What can I do for you?",
+      "Oh, hello! Need something?",
+      "Hey you! What's going on?",
+      "Well hi there. What's up?"
+    ],
+    "talk_open_wary": [
+      "Uh, can I help you?",
+      "Do I know you?",
+      "What do you want?",
+      "Make it quick."
+    ],
+    "talk_open_night": [
+      "Bit late to be chatting, isn't it?",
+      "It's late. What do you want?",
+      "At this hour? Okay, what is it?"
+    ],
+    "talk_open_armed": [
+      "Easy with that thing. What do you want?",
+      "Okay, okay. I'm listening. Just keep that down.",
+      "You're holding a gun and you want to chat?"
+    ],
+    "talk_open_wanted": [
+      "Wait. Aren't you the one they're looking for?",
+      "I think I saw you on the news.",
+      "The police are all over the place because of you, huh?"
+    ],
+    "talk_open_witnessed": [
+      "I saw what you did back there.",
+      "Stay away. I saw everything.",
+      "You! You're the one from back there."
+    ],
+    "talk_refuse": [
+      "Not now. Leave me alone.",
+      "No thanks.",
+      "I'm busy.",
+      "Not interested in talking."
+    ],
+    "talk_directions": [
+      "It's that way, a couple of blocks.",
+      "Head down there and take the next corner. You can't miss it.",
+      "Just follow this street. It's on your right.",
+      "Over that way. Five minutes on foot, tops."
+    ],
+    "talk_no_info": [
+      "No idea, sorry.",
+      "Couldn't tell you.",
+      "Beats me.",
+      "I really don't know."
+    ],
+    "talk_rumour": [
+      "Word is the corner shop keeps the day's cash under the counter.",
+      "I heard the cops change shifts around midnight. Streets get quiet.",
+      "Somebody said there's a car with the keys in it, parked a few blocks over.",
+      "People say the garage by the docks pays cash, no questions asked.",
+      "You didn't hear it from me, but the store nearby is easy pickings at night."
+    ],
+    "talk_chat": [
+      "Oh, you know. Same as always.",
+      "Busy week. You?",
+      "Can't complain. Well, I could, but who'd listen?",
+      "Just trying to get through the day.",
+      "I've lived here twenty years and it still surprises me."
+    ],
+    "talk_chat_night": [
+      "The city never really sleeps.",
+      "Nights like this, I just walk around.",
+      "I like it better when it's quiet like this.",
+      "Don't stay out too late. Strange people around."
+    ],
+    "talk_chat_rain": [
+      "This rain, huh?",
+      "I'm soaked through.",
+      "At least the streets get washed.",
+      "Should've stayed in today."
+    ],
+    "talk_flirt_yes": [
+      "Ha! Smooth. I like that.",
+      "Well aren't you charming.",
+      "Okay, you got me smiling.",
+      "Maybe I'll see you around, then."
+    ],
+    "talk_flirt_maybe": [
+      "Ha. Maybe. Keep trying.",
+      "Nice try.",
+      "Hm. We'll see.",
+      "You're not bad at this."
+    ],
+    "talk_flirt_no": [
+      "Not interested.",
+      "Yeah, no.",
+      "Please don't.",
+      "Wow. No."
+    ],
+    "talk_threat_comply": [
+      "Okay, okay! Whatever you want!",
+      "Please, I don't want any trouble!",
+      "Fine! Just leave me alone!",
+      "Here, just take it!"
+    ],
+    "talk_threat_defy": [
+      "You picked the wrong person.",
+      "Is that supposed to scare me?",
+      "Go ahead. Try it.",
+      "Big mistake, friend."
+    ],
+    "talk_help_yes": [
+      "Here, take this. Good luck.",
+      "Sure, here's a little something.",
+      "I've been there. Take this.",
+      "Here. Get yourself something to eat."
+    ],
+    "talk_help_no": [
+      "Sorry, I can't help you.",
+      "I've got nothing for you.",
+      "Ask someone else.",
+      "Not today, sorry."
+    ],
+    "talk_help_hide": [
+      "I didn't see you. Go.",
+      "Go on, I won't say anything.",
+      "Through there, quick. I never saw you."
+    ],
+    "talk_help_hurt": [
+      "You're bleeding. Get that looked at.",
+      "You look terrible. Find a clinic.",
+      "Sit down for a second. You need a doctor."
+    ],
+    "talk_bye_warm": [
+      "Take care now.",
+      "See you around.",
+      "Have a good one.",
+      "Bye now."
+    ],
+    "talk_bye_curt": [
+      "Right. Bye.",
+      "Whatever.",
+      "I'm going.",
+      "Okay then."
+    ],
+    "talk_clerk_open": [
+      "Welcome in. Looking for anything?",
+      "Hi, what can I get you?",
+      "Let me know if you need anything.",
+      "Morning. Anything I can help with?"
+    ],
+    "talk_clerk_chat": [
+      "Long shift. They always are.",
+      "Quiet today. Too quiet.",
+      "The coffee machine's broken again.",
+      "You'd be amazed what people try to buy here."
+    ],
+    "talk_passenger_open": [
+      "Hm? Oh, hi.",
+      "Are you talking to me?",
+      "Sorry, what was that?"
+    ],
+    "talk_passenger_chat": [
+      "This line is always late.",
+      "I take this bus every day. Same faces.",
+      "Two more stops and I'm home.",
+      "The driver takes the corners way too fast."
+    ]
+  },
+  "police": {
+    "police_orders": [
+      "Police! Stop right there!",
+      "Drop the weapon!",
+      "Hands where I can see them!",
+      "Get on the ground!",
+      "Stop! Police!"
+    ],
+    "greeting": [
+      "Evening.",
+      "Move along, please.",
+      "Afternoon.",
+      "Everything alright here?"
+    ],
+    "insult_reply": [
+      "Watch it.",
+      "Keep talking and see what happens.",
+      "Careful, now."
+    ],
+    "pain": [
+      "Ugh!",
+      "Officer down!",
+      "Argh!"
+    ],
+    "talk_police_open": [
+      "Something I can help you with?",
+      "What seems to be the problem?",
+      "Yes? Make it quick.",
+      "Officer on duty. What do you need?"
+    ],
+    "talk_police_armed": [
+      "Keep that weapon down and talk slowly.",
+      "Hands where I can see them while we talk.",
+      "I see that weapon. Don't do anything stupid."
+    ],
+    "talk_police_wanted": [
+      "You're under arrest. Hands up!",
+      "I know who you are. On the ground!",
+      "Don't move. You're coming with me."
+    ],
+    "talk_police_warn": [
+      "Threatening an officer? Bad idea.",
+      "Say that again. I dare you.",
+      "That's it. You're done."
+    ],
+    "talk_police_rumour": [
+      "Keep your nose clean and you won't need rumours.",
+      "I don't gossip. I write reports.",
+      "If you know something, file a statement."
+    ],
+    "talk_police_directions": [
+      "Head that way. You can't miss it.",
+      "Two blocks down, then left.",
+      "Follow this street. It's on the corner."
+    ],
+    "talk_police_help": [
+      "Go to the station and file a report.",
+      "The station's that way. They'll take your statement.",
+      "Call it in, or head to the station."
+    ],
+    "talk_police_chat": [
+      "Quiet shift so far. Let's keep it that way.",
+      "Just doing my rounds.",
+      "Can't stand around talking all day."
+    ],
+    "talk_open": [
+      "Yes?",
+      "What is it?",
+      "Go ahead."
+    ],
+    "talk_no_info": [
+      "Can't help you there.",
+      "No comment.",
+      "Not my department."
+    ],
+    "talk_help_hurt": [
+      "You're hurt. Get to a clinic, now.",
+      "Sit down. You need medical attention."
+    ],
+    "talk_bye_warm": [
+      "Stay safe.",
+      "Move along now.",
+      "Have a good day."
+    ],
+    "talk_bye_curt": [
+      "Move along.",
+      "We're done here.",
+      "Go on."
+    ],
+    "talk_flirt_no": [
+      "I'm on duty.",
+      "Don't push it.",
+      "Not a chance."
+    ],
+    "talk_refuse": [
+      "Not now. I'm busy.",
+      "Move along."
+    ],
+    "talk_flirt_yes": [
+      "Ha. Nice try. Now stay out of trouble.",
+      "Flattery. Cute. Move along.",
+      "Okay, you made me smile. Now go."
+    ],
+    "talk_flirt_maybe": [
+      "Flattery won't get you out of a ticket.",
+      "Not while I'm on duty.",
+      "Nice try, citizen."
+    ],
+    "mind_your_business": [
+      "Move along. I won't ask again.",
+      "Don't you have somewhere to be?",
+      "We're done talking."
+    ],
+    "threaten": [
+      "Keep pushing and see where it gets you.",
+      "Back away. Now.",
+      "Last warning."
+    ]
+  },
+  "smalltalk": [
+    [
+      "Did you catch the game last night?",
+      "Missed it. Was it any good?"
+    ],
+    [
+      "The new bakery on the corner is great.",
+      "I'll have to try it."
+    ],
+    [
+      "Traffic was terrible this morning.",
+      "It always is on Mondays."
+    ],
+    [
+      "Are you still moving next month?",
+      "If the landlord ever calls back."
+    ],
+    [
+      "Have you seen the prices at the market lately?",
+      "Don't get me started."
+    ],
+    [
+      "My neighbour got a dog. It barks all night.",
+      "Get earplugs. Best money I ever spent."
+    ],
+    [
+      "I think I'm finally quitting that job.",
+      "Good for you. You hated it."
+    ],
+    [
+      "Is it me, or are the buses getting slower?",
+      "It's not you. I walk now."
+    ]
+  ]
+}

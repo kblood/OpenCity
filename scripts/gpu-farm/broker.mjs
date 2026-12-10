@@ -2,13 +2,17 @@
 // the other machines over the LAN). State survives a restart (spool/state.json); logs and result files are spooled
 // under ~/.opencity/gpu-farm/broker/jobs/<id>/ until the client copies them into its own test-results/.
 //   node scripts/gpu-farm/broker.mjs            (gpu-run.mjs starts it on demand; see docs/GPU_FARM.md)
-// Security: submitting, cancelling and reading results is loopback-only. Runner calls are accepted from private LAN
+// Unity player builds come as artifacts: the client PUTs the zip to /artifacts/<sha256> (loopback only; the broker checks
+// the hash) and names it in the job; runners GET it from the same path and check the hash again. Artifacts no job has
+// used for 7 days are deleted.
+// Security: submitting, cancelling, uploading artifacts and reading results is loopback-only. Runner calls are accepted from private LAN
 // addresses only, and every runner write is fenced by the claim token of the job it holds. With `secret` in the
 // config, every call must also send it. The broker never executes anything.
 import { execFile } from 'node:child_process';
 import { createServer } from 'node:http';
 import { homedir, hostname } from 'node:os';
-import { appendFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -19,6 +23,19 @@ const config = loadConfig();
 const queue = new JobQueue({ file: join(config.spool, 'state.json') });
 const jobDir = id => join(config.spool, 'jobs', id.replace(/[^\w-]/g, ''));
 const MAX_FILE = 200 * 1024 * 1024;
+const MAX_ARTIFACT = 4 * 1024 ** 3;
+const ARTIFACT_DAYS = 7;
+const artifactDir = join(config.spool, 'artifacts');
+const artifactFile = sha => join(artifactDir, `${sha}.zip`);
+const isSha256 = text => /^[0-9a-f]{64}$/.test(text ?? '');
+function pruneArtifacts() {
+  try {
+    for (const name of readdirSync(artifactDir)) {
+      const file = join(artifactDir, name);
+      if (Date.now() - statSync(file).mtimeMs > ARTIFACT_DAYS * 86_400_000) rmSync(file, { force: true });
+    }
+  } catch { /* none yet */ }
+}
 
 const loopback = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
 function privateAddress(address = '') {
@@ -41,6 +58,20 @@ async function readJson(req, limit = 1 << 20) {
     chunks.push(chunk);
   }
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+}
+
+/**
+ * Owner holds: ~/.opencity/gpu-farm/broker/hold.json is {"<machine>": {"by": "...", "until": "<ISO>"|null}}.
+ * A held machine gets no new job from this broker (its running job finishes). Read on every claim, so editing the
+ * file takes effect without a restart. A hold whose until has passed is ignored.
+ */
+export function heldMachine(machine, file = join(homedir(), '.opencity', 'gpu-farm', 'broker', 'hold.json'), now = Date.now()) {
+  let holds;
+  try { holds = JSON.parse(readFileSync(file, 'utf8')); } catch { return null; }
+  const hold = holds?.[machine];
+  if (!hold) return null;
+  if (hold.until && Date.parse(hold.until) <= now) return null;
+  return { by: hold.by ?? 'owner', until: hold.until ?? null };
 }
 
 async function handle(req, res) {
@@ -68,6 +99,11 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/claim') {
     const runner = await readJson(req);
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
+    const hold = heldMachine(runner.machine);
+    if (hold) {
+      await delay(Math.min(Number(runner.waitMs ?? 15_000), 25_000));
+      return send(res, 200, { job: null, held: hold });
+    }
     const until = Date.now() + Math.min(Number(runner.waitMs ?? 15_000), 25_000);
     for (;;) {
       reap();
@@ -82,6 +118,45 @@ async function handle(req, res) {
     }
   }
 
+  // Artifacts (Unity player zips), content-addressed: PUT from the broker host, GET by runners.
+  if (parts[0] === 'artifacts' && parts.length === 2) {
+    const sha = parts[1];
+    if (!isSha256(sha)) return send(res, 400, { error: 'artifacts are named by their sha256' });
+    const file = artifactFile(sha);
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (!existsSync(file)) return send(res, 404, { error: 'no such artifact' });
+      const size = statSync(file).size;
+      res.writeHead(200, { 'content-type': 'application/zip', 'content-length': String(size) });
+      if (req.method === 'HEAD') return res.end();
+      return createReadStream(file).pipe(res);
+    }
+    if (req.method === 'PUT') {
+      if (!local) return send(res, 403, { error: 'artifacts are uploaded from the broker host only' });
+      if (Number(req.headers['content-length'] ?? 0) > MAX_ARTIFACT) return send(res, 413, { error: 'artifact too large' });
+      if (existsSync(file)) { req.resume(); utimesSync(file, new Date(), new Date()); return send(res, 200, { ok: true, sha256: sha, known: true }); }
+      mkdirSync(artifactDir, { recursive: true });
+      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      const hash = createHash('sha256');
+      let size = 0;
+      try {
+        await pipeline(req, async function* (source) {
+          for await (const chunk of source) {
+            size += chunk.length;
+            if (size > MAX_ARTIFACT) throw Object.assign(new Error('artifact too large'), { status: 413 });
+            hash.update(chunk);
+            yield chunk;
+          }
+        }, createWriteStream(temp));
+        const got = hash.digest('hex');
+        if (got !== sha) { rmSync(temp, { force: true }); return send(res, 400, { error: `content is ${got}, not ${sha}` }); }
+        renameSync(temp, file);
+      } catch (error) { rmSync(temp, { force: true }); throw error; }
+      pruneArtifacts();
+      return send(res, 200, { ok: true, sha256: sha, bytes: size });
+    }
+    return send(res, 405, { error: 'GET, HEAD or PUT' });
+  }
+
   if (parts[0] !== 'jobs') return send(res, 404, { error: 'not found' });
 
   // Client (loopback): submit a job, or record a run it did locally.
@@ -90,7 +165,11 @@ async function handle(req, res) {
     const spec = await readJson(req);
     try {
       if (spec.status !== 'local') spec.steps = validateSteps(spec.steps, {}, spec.repo ?? 'opencity');
+      if (spec.artifact && !(isSha256(spec.artifact.sha256) && existsSync(artifactFile(spec.artifact.sha256)))) {
+        return send(res, 400, { error: 'upload the artifact first (PUT /artifacts/<sha256>)' });
+      }
       const job = queue.add(spec);
+      if (job.artifact) { const file = artifactFile(job.artifact.sha256); utimesSync(file, new Date(), new Date()); }
       mkdirSync(jobDir(job.id), { recursive: true });
       writeFileSync(join(jobDir(job.id), 'log.txt'), '');
       return send(res, 200, queue.view(job));

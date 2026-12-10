@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { poseSeated } from '../vehicles/seated-pose.js';
 import { ccCharacters } from '../../vendor/extensions/character-cc/index.js';
 import { createNPCAnimator, measureCharacter } from '../../vendor/extensions/avatar/index.js';
+import { markRig } from '../../vendor/extensions/lod/matrix-cache.js';
+import { hideBones } from '../../vendor/extensions/lod/hide-bones.js';
 import { fkPositions } from '../../vendor/extensions/humanoid/index.js';
 import { createPerceptionState, hear, PERCEPTION_DEFAULTS } from '../../vendor/extensions/ai/perception.js';
 import { MOVE_DEFAULTS, pushToward } from '../../vendor/extensions/ai/steering.js';
@@ -133,6 +135,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     const wardrobe = prepareRig(character, { hat: hat || HAT_HAIR.has(cast.hair) });
     const rig = measureCharacter(character, { skin: false });
     character.root.visible = false;
+    markRig(character.root); // held while its pose stands still (animation LOD, a person waiting)
+    hideBones(character.root); // the render pass skips the bones (the hat's chain stays)
     return { character, castIndex, cast, wardrobe, cap: wardrobe?.hat ?? null, rig, animator: createNPCAnimator(rig, { id }),
       holder: null };
   };
@@ -218,6 +222,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   let moving = false;
   let seededQuality;
   let needsTrim = false;
+  let heldPoses = 0; // animation LOD: poses skipped (poseDue)
   let stallEvents = 0, destinationsReached = 0, hiddenDistance = 0, footSamples = 0, footDistance = 0, footTime = 0, maxFootSlide = 0;
 
   function index(actor) {
@@ -849,6 +854,20 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       maxFootSlide = Math.max(maxFootSlide, meters);
     }
     actor.contacts = contacts;
+  }
+
+  /**
+   * Animation LOD: a calm person on rig LOD 1 or 2 is posed at the tier's `poseHz`, not every frame; their root keeps
+   * gliding (present) and the next pose covers the time since the last. The nearest level, anyone reacting, fighting,
+   * armed, scripted or hurt, and a first pose run every frame.
+   */
+  function poseDue(actor, now) {
+    if (!actor.near || !actor.character || !actor.lastPose || !calm(actor) || actor.officerWeapon || actor.meleeReactor) return true;
+    const level = rigLODs.level(actor.character.root);
+    const hz = level > 0 ? quality.poseHz?.[Math.min(level, 2) - 1] : 0;
+    if (!hz || now - actor.lastPose.now >= 1 / hz - 1e-4) return true;
+    heldPoses++;
+    return false;
   }
 
   function animate(actor, now, dt) {
@@ -1598,7 +1617,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         if (moving || actor.reactor || !actor.lastPose) {
           present(actor, now);
           if (!actor.hiddenSimulated || actor.reactor) {
-            animate(actor, now, dt);
+            if (poseDue(actor, now)) animate(actor, now, dt);
             visibleMotion ||= moving && (inView?.(actor.root.position) ?? true);
           } else if (actor.lastPose) {
             actor.lastPose = actor.contacts = null;
@@ -1675,6 +1694,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         stalled: active.filter(actor => actor.lackProgress >= STALL_SECONDS).length,
         stallEvents, destinationsReached, hiddenDistance, routes: new Set(drawn.map(actor => actor.edge.id)).size,
         meanSpeed: mean('renderSpeed', drawn), meanClipSpeed: mean('clipSpeed', drawn), meanSimulationSpeed: mean('groundSpeed', active),
+        heldPoses,
         footSlide: { samples: footSamples, meanMetersPerSecond: footTime ? footDistance / footTime : 0, maxMeters: maxFootSlide },
       }, guard: guards.stats(), officerWeapons: officerWeapons.stats(),
         bodies: actors.filter(actor => actor.body).length,

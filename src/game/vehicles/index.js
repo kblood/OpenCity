@@ -9,7 +9,9 @@ import { CAR_LOD, PARKED_SLOT_POOL, districtParking, parkedCars, placeParked, RE
 import { createVehicleInteraction, entryRefusal, stopped, upY } from './interaction.js';
 import { traceVehicle } from './trace.js';
 import { cacheVehicleModels } from './visuals.js';
-import { DEFAULT_MODEL, PARKING_WEIGHTS, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
+import { createCarMaterials } from './car-materials.js';
+import { PROCEDURAL } from './procedural.js';
+import { DEFAULT_MODEL, PARKING_WEIGHTS, canonicalModelId, chooseModel, parkingPaints, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
 import { SERVICES, serviceForVehicle } from '../emergency/config.js';
@@ -80,8 +82,14 @@ function escapeAnchors(car, model) {
 }
 
 export function createCityVehicles({ city, scene, renderer, physics, player, input, stepWorld, emit, message, invalidate, test, onLOD, economy,
-  timeWeather, activities, onReplayDamage, compile }) {
-  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile });
+  timeWeather, activities, onReplayDamage, compile, quality: startQuality }) {
+  // M1-E paint, wear, grime, glass and crash marks (car-materials.js); without a renderer (tests) the cars keep the plain materials.
+  const carMaterials = renderer ? createCarMaterials({ scene, renderer, quality: startQuality, invalidate }) : null;
+  // Paint marks drawn by the car materials live in the full mesh's wear atlas: a marked car keeps that mesh to the middle range
+  // (parking.js visualLOD). The plain scratch system draws on every level, so without the materials nothing changes.
+  const marked = state => Boolean(carMaterials) && state?.scratches?.length > 0;
+  const models = cacheVehicleModels(new URL('vehicle-assets/', document.baseURI), onLOD, { scene, physics, group: 16, mask: COLLISION.city, emit, compile,
+    materialHooks: carMaterials?.hooks });
   // Past the generated mesh LODs a car is an octahedral impostor baked from its own model (GameSystems vehicle-render).
   // Street-parked cars are keyed by their slot, so a slot drawn before its car exists hands over without a pop.
   // Bakes are held until start-up has drawn its first frames (releaseBakes); until a model is baked its cars keep their mesh.
@@ -1084,6 +1092,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       },
       setPart: setPanel,
       damageDebris: () => models.debrisCount,
+      materials: () => carMaterials ? { ...carMaterials.materials.stats, quality: carMaterials.materials.quality, busy: carMaterials.materials.busy } : null,
       partCentres(id, names) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.partCentres(names); },
       dentField(id) { return (lookup.get(id)?.visual ?? ambientVisuals.get(id))?.dentField(); },
       setControls(id, controls) { core.setControls(id, controls); },
@@ -1198,6 +1207,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   // `impostorBlock` names why a car may not be its impostor (null when it may).
   function impostorBlock(car) {
     if (!impostors) return 'no renderer';
+    if (PROCEDURAL.has(car.modelId)) return 'procedural'; // drawn by the bus fleet, which has its own far levels
     if (car.brokenIn) return 'broken in';
     if (car.impacts?.size > 0 || car.replayDamage) return 'dented';
     if (movingPanels.has(car.id)) return 'panel moving';
@@ -1316,9 +1326,12 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     parking.registerSlots('lot', lotSlots(city));
   }
 
+  /** The player sits somewhere that is not one of these cars (a bus or train seat, transit): no car interaction applies. */
+  const riderElsewhere = () => player.isSeated && !interaction.id;
+
   return {
     toggle(ride = false) {
-      if (carjack.state || carEntry.transferring) return false;
+      if (carjack.state || carEntry.transferring || riderElsewhere()) return false;
       const from = player.getPose().position;
       if (!interaction.id) {
         // Shift is also sprint: Shift+F takes a passenger seat only where one is offered (a stopped car); otherwise it is
@@ -1461,7 +1474,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return exited;
     },
     get impacts() { return activeImpacts; },
-    get spectating() { return player.isSeated && !interaction.id; },
+    get spectating() { return riderElsewhere(); },
     get target() {
       const current = lookup.get(interaction.id)?.state;
       return current ? position.fromArray(current.position) : player.visual;
@@ -1496,6 +1509,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     get transfer() { return carEntry.debug(); },
     seatHidden: (id, seat) => Boolean(hiddenSeats.get(id)?.has(seat)),
     recover(id = interaction.id) {
+      if (riderElsewhere()) return false;
       const [x, , z] = player.getPose().position;
       const car = id ? lookup.get(id) : cars.find(car => !car.ambient && upY(car.state) < 0.75 &&
         Math.hypot(car.state.position[0] - x, car.state.position[2] - z) < 4);
@@ -1516,14 +1530,22 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       };
       return visual;
     },
-    warmRoots(quality, signal) {
-      const base = models.warmRoots(quality, signal);
-      return (async function* () {
+    /**
+     * R4-3: starts fetching and parsing every model file the warm-up will stage, at the start of boot, so their downloads
+     * overlap the boot's shader links instead of queueing behind them. The renderer caches each file's promise, so the later
+     * `warmRoots` (after the first frames) finds them loaded. The staging generator it returns is not run.
+     */
+    prefetchModels(quality, signal) { models.warmRoots(quality, signal); },
+    warmRoots(quality, signal, options) {
+      const base = models.warmRoots(quality, signal, options);
+      const stream = (async function* () {
         yield* base;
-        if (!impostors) return;
+        if (!impostors || options?.phase === 'damage') return;
         await impostors.prepare(PARKING_WEIGHTS.map(([id]) => id));
         for (const mesh of impostors.meshes) yield mesh;
       }());
+      stream.release = base.release;
+      return stream;
     },
     /** Lets impostor bakes start (held through start-up, off the first frames). */
     releaseBakes() { impostors?.hold(false); },
@@ -1608,6 +1630,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return { x, y, z, yaw: heading(car.state.quaternion), speed: car.state.speed };
     },
     trafficState: id => lookup.get(id)?.state,
+    // Whether a car state's paint marks need its full mesh (visualLOD `marked`).
+    marked,
     trafficCore: id => lookup.has(id) ? core.state(id) : null,
     controlTraffic(actor, controls) {
       if (!lookup.get(actor.id)?.ambient || carjack.state?.id === actor.id) return;
@@ -1800,7 +1824,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       if (cars.some(({ state }) => Math.hypot(state.position[0] - position[0], state.position[2] - position[2]) < 3)) return null;
       let id;
       do id = `aster-${++serial}`; while (lookup.has(id));
-      const car = { id, position, yaw, modelId, paint, kept: true };
+      const car = { id, position, yaw, modelId: canonicalModelId(modelId), paint, kept: true };
       addCar(car, 'low');
       lookup.set(id, car);
       cars.push(car);
@@ -1886,6 +1910,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       syncMasks();
     },
     hud() {
+      // seated in a bus or a train (transit): the cars outside are not in reach, so they offer nothing
+      if (riderElsewhere()) return { nearby: null, passenger: null, panel: null, cargo: null, riding: true };
       if (!interaction.id) {
         const from = player.getPose().position;
         const entry = nearby(from);
@@ -1914,7 +1940,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     setInventory(source) { inventory = source; },
     setFireFuses(capture) { fireFuses = capture; },
     togglePart() {
-      if (interaction.id || carjack.state) return false;
+      if (interaction.id || carjack.state || riderElsewhere()) return false;
       const target = partTarget(player.getPose().position);
       if (!target) return false;
       const { id, part } = target;
@@ -1924,7 +1950,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       return changed;
     },
     transferCargo(take) {
-      if (interaction.id || carjack.state) return;
+      if (interaction.id || carjack.state || riderElsewhere()) return;
       return cargoAction(take, partTarget(player.getPose().position, true));
     },
     step() {
@@ -1989,6 +2015,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     refresh,
     updateLOD(observer, quality, now) {
       carEntry.setTier(quality);
+      carMaterials?.setQuality(quality);
       sceneQuality = quality;
       if (now !== undefined) parkClock = now;
       lodClock = performance.now() / 1000;
@@ -2008,7 +2035,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         // Past the physics tiles a car keeps no body work, but it is still drawn (as its impostor) to the draw distance.
         const loaded = occupied || city.isLoaded?.({ x, z }) !== false;
         const next = vehicleLOD({ distance, quality, occupied, parked: Boolean(car.parkedSlot),
-          moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier, currentLOD: car.lodLevel });
+          moving: isMoving(car.state) || upY(car.state) < 0.75, currentTier: car.state.tier, currentLOD: car.lodLevel,
+          marked: marked(car.state) });
         if (!loaded) next.tier = 'minimal';
         if (next.tier !== car.state.tier) {
           if (next.tier === 'minimal') {
@@ -2066,6 +2094,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       // Crash dents run a few milliseconds per frame; keep drawing until the backlog is clear.
       models.pumpDamage();
       if (models.dentsPending) invalidate();
+      carMaterials?.frame();
       // Impostor cross-fades run on the frame clock.
       if (impostors?.update(performance.now() / 1000)) invalidate();
       for (const car of cars) {

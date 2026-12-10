@@ -8,7 +8,7 @@ test('the replay finds sample brackets across ring wrap and keeps retired actors
   const root = new THREE.Object3D();
   const person = new THREE.Object3D();
   const state = { health: 1, wheels: [] };
-  const visual = { root, replayPose: state, replayCore: { parts: {}, controls: {} }, modelId: 'aster_sedan', paint: '#35495a' };
+  const visual = { root, replayPose: state, replayCore: { parts: {}, controls: {} }, modelId: 'mote_hatch', paint: '#35495a' };
   let live = true;
   const recording = createReplayRecording({
     vehicles: { replayVehicles(visit) { if (live) visit('car', visual); }, replayDebris: [] },
