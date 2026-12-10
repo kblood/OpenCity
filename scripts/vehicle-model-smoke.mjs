@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { DEFAULT_MODEL } from '../src/game/vehicles/catalog.js';
 import { WORLD } from './lib/world.mjs';
 
-const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+const MODELS = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv', 'linden_saloon'];
 
 export async function smokeVehicleModels({ page, waitFor, report, base, startupTimeout = 36_000, fresh }) {
   const run = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);

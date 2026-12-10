@@ -25,7 +25,7 @@ test('the retired Aster Sedan is gone from every table the player can meet', () 
       seen.add(trafficModel({ id: `traffic-${serial}`, role: 'civilian', district }));
     }
   }
-  assert.deepEqual([...seen].sort(), ['halden_suv', 'mote_hatch', 'skarv_gt', 'tolvan_box', 'vireo_coupe']);
+  assert.deepEqual([...seen].sort(), ['halden_suv', 'linden_saloon', 'mote_hatch', 'skarv_gt', 'tolvan_box', 'vireo_coupe']);
   assert.equal(chooseModel(PARKING_WEIGHTS, 0.999) === 'aster_sedan', false);
   for (const seed of [0, 1704, 9331]) assert.ok(parkedCars(generateCity({ seed })).every(car => car.modelId !== 'aster_sedan'));
 });

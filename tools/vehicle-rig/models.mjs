@@ -43,7 +43,8 @@ const HALDEN = [regionBumpers('Body_Exterior', [
 // ---- Tolvan box truck: bumpers, mirrors, glass panes and lamps are authored as separate nodes ----
 const TOLVAN = [];
 
-// ---- carkit cars (Skarv GT): the export carries Bumper_Front / Bumper_Rear, the panes and the lamps as their own nodes ----
+// ---- carkit cars (Skarv GT, Linden saloon): panels are cut with real gaps, so the bumpers, the panes and the lamps are their
+// own nodes ----
 const CARKIT = [];
 
 export const vehicleSplitRules = {
@@ -52,4 +53,5 @@ export const vehicleSplitRules = {
   halden_suv: HALDEN, halden_suv_lod1: HALDEN, halden_suv_lod2: HALDEN,
   tolvan_box: TOLVAN, tolvan_box_lod1: TOLVAN, tolvan_box_lod2: TOLVAN,
   skarv_gt: CARKIT, skarv_gt_lod1: CARKIT, skarv_gt_lod2: CARKIT,
+  linden_saloon: CARKIT, linden_saloon_lod1: CARKIT, linden_saloon_lod2: CARKIT,
 };

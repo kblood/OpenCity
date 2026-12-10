@@ -32,6 +32,13 @@ export const vehicleDamageRigs = {
       ...frontDoors.map(label => [`Glass_Door_${label}`, side(label)])],
     lamps: modernLamps,
   }),
+  // The carkit saloon: four doors, a boot lid, every pane its own node; indicators front and rear.
+  linden_saloon: rig({
+    doors: wheels, rear: 'Trunk',
+    panes: [...fixedPanes, ['Glass_Rear', 'rear'], ...wheels.map(label => [`Glass_Door_${label}`, side(label)])],
+    lamps: [...modernLamps, ...['FL', 'FR', 'RL', 'RR'].map(label => [`Lamp_Indicator_${label}`,
+      [label.startsWith('F') ? 'front' : 'rear', side(label)]])],
+  }),
   // The truck authors every breakable as its own node. A hit roll-up door jams part-way up; mirrors fold back on their arms.
   tolvan_box: (() => {
     const truck = rig({

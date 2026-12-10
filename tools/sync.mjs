@@ -53,7 +53,7 @@ const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'a
 const REQUIRED_FILES = {
   'vehicle-damage': ['crumple.js'], 'anim-graph': ['limits.js'], humanoid: ['joint_limits.js'], vehicle: ['anchors.js'],
 };
-const VEHICLE_IDS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box', 'skarv_gt'];
+const VEHICLE_IDS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box', 'skarv_gt', 'linden_saloon'];
 const ANCHOR_FILES = VEHICLE_IDS.map(id => `${id}.anchors.json`);
 const VEHICLE_FILES = VEHICLE_IDS.flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`, `${id}_lod1.glb`, `${id}_lod2.glb`,

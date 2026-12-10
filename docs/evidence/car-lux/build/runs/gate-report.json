@@ -1,0 +1,258 @@
+{
+ "tier": "MEDIUM",
+ "hour": 14,
+ "checks": [
+  {
+   "world": "legacy",
+   "name": "boot",
+   "ok": true,
+   "ms": 58127,
+   "detail": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "anchors": 72
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "walk",
+   "ok": true,
+   "ms": 3692,
+   "detail": {
+    "moved": 8.5
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "drive",
+   "ok": true,
+   "ms": 12732,
+   "detail": {
+    "top": 10.7,
+    "covered": 13.6
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "shop buy",
+   "ok": true,
+   "ms": 5180,
+   "detail": {
+    "prompt": "J Shop · Wren Corner Market",
+    "ref": "plaza-row:store",
+    "at": [
+     21,
+     0.2,
+     23.2
+    ],
+    "bought": "$50",
+    "spent": 50
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "bus",
+   "ok": true,
+   "ms": 75345,
+   "detail": {
+    "stop": "b1-es",
+    "anchor": null,
+    "etaS": 6,
+    "summoned": {
+     "run": "B1#3",
+     "line": "B1"
+    },
+    "waitedS": 0.9,
+    "totalS": 75.3,
+    "rode": 74.8,
+    "ridden": {
+     "departedAfterS": 13.2,
+     "rideS": 60.4,
+     "busM": 71.5,
+     "playerM": 74.8,
+     "maxPlayerToBusM": 1.8,
+     "maxCameraToPlayerM": 1.9,
+     "cameraMovedM": 69.8,
+     "reachedNextStop": true,
+     "samples": 73
+    }
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "wanted and chase",
+   "ok": true,
+   "ms": 4075,
+   "detail": {
+    "stars": 2,
+    "units": 2
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "swim",
+   "ok": true,
+   "ms": 31287,
+   "detail": {
+    "waded": true,
+    "swam": true,
+    "mode": "swimming",
+    "depthAtFeet": 1.3075491487802369,
+    "swum": 4,
+    "bay": [
+     255.5,
+     -2,
+     40
+    ]
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "memory",
+   "ok": true,
+   "ms": 294,
+   "detail": {
+    "heapMb": 522,
+    "textures": 274,
+    "geometries": 2897,
+    "budget": {
+     "heapMb": 950,
+     "textures": 440
+    }
+   }
+  },
+  {
+   "world": "legacy",
+   "name": "no page errors",
+   "ok": true,
+   "ms": 0,
+   "detail": null
+  },
+  {
+   "world": "real",
+   "name": "boot",
+   "ok": true,
+   "ms": 45801,
+   "detail": {
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "anchors": 72
+   }
+  },
+  {
+   "world": "real",
+   "name": "walk",
+   "ok": true,
+   "ms": 3325,
+   "detail": {
+    "moved": 8.2
+   }
+  },
+  {
+   "world": "real",
+   "name": "drive",
+   "ok": true,
+   "ms": 12508,
+   "detail": {
+    "top": 10,
+    "covered": 12.2
+   }
+  },
+  {
+   "world": "real",
+   "name": "shop buy",
+   "ok": true,
+   "ms": 5167,
+   "detail": {
+    "prompt": "J Shop · Wren Corner Market",
+    "ref": "downtown:b0_0.0:store",
+    "at": [
+     73,
+     0.2,
+     98.3
+    ],
+    "bought": "$50",
+    "spent": 50
+   }
+  },
+  {
+   "world": "real",
+   "name": "bus",
+   "ok": true,
+   "ms": 76263,
+   "detail": {
+    "stop": "r2-f1",
+    "anchor": null,
+    "etaS": 5,
+    "summoned": {
+     "run": "R2#9",
+     "line": "R2"
+    },
+    "waitedS": 0.7,
+    "totalS": 76.3,
+    "rode": 221.4,
+    "ridden": {
+     "departedAfterS": 14.2,
+     "rideS": 60.8,
+     "busM": 214.3,
+     "playerM": 221.4,
+     "maxPlayerToBusM": 1.8,
+     "maxCameraToPlayerM": 0.7,
+     "cameraMovedM": 214.3,
+     "reachedNextStop": true,
+     "samples": 74
+    }
+   }
+  },
+  {
+   "world": "real",
+   "name": "wanted and chase",
+   "ok": true,
+   "ms": 3910,
+   "detail": {
+    "stars": 2,
+    "units": 2
+   }
+  },
+  {
+   "world": "real",
+   "name": "swim",
+   "ok": true,
+   "ms": 52632,
+   "detail": {
+    "waded": true,
+    "swam": true,
+    "mode": "swimming",
+    "depthAtFeet": 1.3346398558562993,
+    "swum": 4,
+    "bay": [
+     620,
+     -2,
+     40
+    ]
+   }
+  },
+  {
+   "world": "real",
+   "name": "memory",
+   "ok": true,
+   "ms": 595,
+   "detail": {
+    "heapMb": 805,
+    "textures": 285,
+    "geometries": 4482,
+    "budget": {
+     "heapMb": 950,
+     "textures": 440
+    }
+   }
+  },
+  {
+   "world": "real",
+   "name": "no page errors",
+   "ok": true,
+   "ms": 0,
+   "detail": null
+  }
+ ],
+ "errors": [],
+ "passed": true
+}

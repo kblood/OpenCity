@@ -16,8 +16,9 @@ import mote from '../../vendor/vehicles/mote_hatch.anchors.json' with { type: 'j
 import halden from '../../vendor/vehicles/halden_suv.anchors.json' with { type: 'json' };
 import tolvan from '../../vendor/vehicles/tolvan_box.anchors.json' with { type: 'json' };
 import skarv from '../../vendor/vehicles/skarv_gt.anchors.json' with { type: 'json' };
+import linden from '../../vendor/vehicles/linden_saloon.anchors.json' with { type: 'json' };
 
-const DOCUMENTS = { vireo_coupe: vireo, mote_hatch: mote, halden_suv: halden, tolvan_box: tolvan, skarv_gt: skarv };
+const DOCUMENTS = { vireo_coupe: vireo, mote_hatch: mote, halden_suv: halden, tolvan_box: tolvan, skarv_gt: skarv, linden_saloon: linden };
 const anchorCache = new Map();
 
 /** Interaction anchors of a vehicle model (null for a model without an anchors sidecar). */

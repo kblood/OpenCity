@@ -78,7 +78,8 @@ export function districtParking(city, firstId) {
     if (district === 'highway' || district === 'downtown' || found.has(district)) continue;
     found.add(district);
     const { lane, yaw } = spawn;
-    const modelId = { suburbs: 'mote_hatch', docks: 'tolvan_box', industrial: 'halden_suv', park: DEFAULT_MODEL }[district];
+    // Mallowmere Park is old money: its kerb car is the Linden saloon.
+    const modelId = { suburbs: 'mote_hatch', docks: 'tolvan_box', industrial: 'halden_suv', park: 'linden_saloon' }[district];
     const offset = city.grid.roadWidth / 4 - vehicleModel().definition.dimensionsM[0] / 2 - 0.46;
     const anchor = [x - Math.cos(yaw) * offset, y, z + Math.sin(yaw) * offset];
     const i = result.length;
