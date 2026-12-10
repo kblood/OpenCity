@@ -1366,8 +1366,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           const animated = animatedCar(entry.vehicleId);
           const body = doorPose();
           const start = { position: player.getPose().position, yaw: player.facing, velocity: body.velocity };
+          const speed = lookup.get(entry.vehicleId).state.speed;
           if (carjack.begin({ id: entry.vehicleId, door: entry.door, occupied: entry.occupied, locked: entry.locked,
-            speed: lookup.get(entry.vehicleId).state.speed, animated, moving: entry.moving, limit: ENTER_MAX })) {
+            speed, animated, moving: entry.moving, limit: ENTER_MAX })) {
             if (animated && !startJack(entry, start)) carjack.abort();
             // a moving car's driver sees the carjacker coming: floors it or rolls on (B11); a stopped one stays put
             const reaction = entry.moving && carjack.state ? jackReaction(entry.vehicleId) : null;
@@ -1375,7 +1376,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
             core.setControls(entry.vehicleId, reaction === 'floor' ? FLOOR_IT : reaction === 'coast' ? COAST_ON : PARKED);
             message(entry.locked ? 'Breaking the window…' : entry.seat === modelFor(entry.vehicleId).driver.id ? 'Pulling the driver out…' :
               'Pulling the passenger out…');
-            emit('vehicle:entry-started', { ...carjack.state, position: entry.position });
+            // speed: the car's when the carjack began (on the run when it was still rolling then, B11)
+            emit('vehicle:entry-started', { ...carjack.state, position: entry.position, speed });
             return true;
           }
           return false;

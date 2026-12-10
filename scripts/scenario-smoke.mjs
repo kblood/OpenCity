@@ -358,13 +358,15 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
         // Before B11 (d9272d1d) every carjack waited for the car to stop (CARJACK_STOPPED) before the pull, so the eject
         // came at under 0.5 m/s. Now a car still rolling at F is jacked on the run: the driver takes the foot off and the
         // car coasts on until the attacker has the wheel. A car that stood at F (a light, a car ahead) still gets the
-        // stopped B1 pull-out.
+        // stopped B1 pull-out. Rolling or stopped is the car's speed when the carjack began (the event's): the speed read before
+        // the key press raced the frame that handled it (0.63 m/s read, stopped when F was handled, on a car braking).
         const entry = await page.evaluate(() => window.__scenarioEvents.entry);
         const detail = JSON.stringify({ initialSpeed, speedAtF, entry, ejectSpeed: ejection.speed });
         assert.ok(initialSpeed > 1, `The moving carjack car should start rolling: ${detail}`);
         assert.equal(entry?.id, car, `The carjack should start on the scenario car: ${detail}`);
-        assert.equal(entry.moving, Math.abs(speedAtF) > 0.5, `A car rolling at F is jacked on the run, a stopped one is not: ${detail}`);
-        if (entry.moving) assert.ok(Math.abs(ejection.speed) <= Math.abs(speedAtF) + 0.1,
+        assert.ok(Number.isFinite(entry.speed), `The carjack start reports the car's speed: ${detail}`);
+        assert.equal(entry.moving, Math.abs(entry.speed) > 0.5, `A car rolling at F is jacked on the run, a stopped one is not: ${detail}`);
+        if (entry.moving) assert.ok(Math.abs(ejection.speed) <= Math.abs(entry.speed) + 0.1,
           `The driver pulled out on the run rolls on without braking or flooring it: ${detail}`);
         else assert.ok(Math.abs(ejection.speed) < 0.5, `A stopped carjack ejects at a standstill: ${detail}`);
         await page.evaluate(() => window.__opencityTest.jackReaction(null));
@@ -422,8 +424,16 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
 
   await page.evaluate(() => { window.__scenarioEvents.police.length = 0; });
   await setup('wanted-level', { stars: 3 });
-  await page.waitForFunction(() => ['police:dispatched', 'police:roadblock', 'police:on-foot'].every(name =>
-    window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
+  try {
+    await page.waitForFunction(() => ['police:dispatched', 'police:roadblock', 'police:on-foot'].every(name =>
+      window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
+  } catch (error) {
+    // which of the three never came, and what did
+    const seen = await page.evaluate(() => ({ police: window.__scenarioEvents.police, wanted: window.__opencityTest.wanted(),
+      player: window.__opencityTest.player() }));
+    error.message += ` (police events: ${JSON.stringify(seen)})`;
+    throw error;
+  }
   measured.policeSpawns = await page.evaluate(() => window.__scenarioEvents.police.map(event => {
     const [x, y, z] = event.position;
     return { ...event, building: window.__opencityTest.buildingAt([x, y + 0.9, z]) };
@@ -437,7 +447,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const file = new URL(request.url()).pathname.split('/').at(-1);
     if (Object.hasOwn(requests, file)) requests[file]++;
   };
-  const geometries = [];
+  const geometries = [], rigLevelUploads = [];
   try {
     // on the fresh tab of this load: a listener left on the previous tab counted none of its requests ([0, 0])
     await open('high', tab => tab.on('request', countRequests));
@@ -453,12 +463,20 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
         const { THREE } = window.__opencity, born = window.__lodBorn = new Map(), proto = THREE.BufferGeometry.prototype;
         const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 11).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
         const originals = { setAttribute: proto.setAttribute, setIndex: proto.setIndex, dispose: proto.dispose };
-        window.__lodBornRestore = () => Object.assign(proto, originals);
+        window.__lodBornRestore = () => { Object.assign(proto, originals); delete proto.addEventListener; };
         for (const method of ['setAttribute', 'setIndex']) {
           const original = originals[method];
           proto[method] = function (...args) { if (!born.has(this)) born.set(this, where()); return original.apply(this, args); };
         }
         proto.dispose = function () { born.delete(this); return originals.dispose.call(this); };
+        // The people's rig mesh levels the renderer uploads from here on (its upload is the first 'dispose' listener a geometry
+        // gets): a rig builds them the first time it is seen 12 m off or more and keeps them for its life (rig-lod.js), so
+        // pedestrians walking around the two spots add some between the steps, apart from the car's LOD.
+        const rigUploads = window.__rigLevelUploads = new Set(), addEventListener = THREE.EventDispatcher.prototype.addEventListener;
+        proto.addEventListener = function (type, listener) {
+          if (type === 'dispose' && this.userData?.lodOf && !this._listeners?.dispose?.length) rigUploads.add(this);
+          return addEventListener.call(this, type, listener);
+        };
       });
       await page.evaluate(position => {
         window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
@@ -469,11 +487,13 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       await page.waitForFunction(frame => window.__opencity.getFrameCount() >= frame + 5,
         { polling: 150, timeout: 36_000 }, frame);
       geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
+      rigLevelUploads.push(await page.evaluate(() => window.__rigLevelUploads?.size ?? 0));
     }
   } finally {
     page.off('request', countRequests);
   }
   measured.geometries = geometries;
+  measured.rigLevelUploads = rigLevelUploads;
   measured.asterRequests = requests;
   assert.deepEqual(Object.values(requests), [1, 1], 'each Aster GLB must load only once for the page');
   const warmed = Math.max(...geometries.slice(0, 2));
@@ -486,10 +506,12 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       groups[key] = (groups[key] ?? 0) + 1;
     }
     window.__lodBornRestore?.();
-    window.__lodBorn = null;
+    window.__lodBorn = window.__rigLevelUploads = null;
     return Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 10));
   });
-  assert.deepEqual(geometries.slice(2), [warmed, warmed],
-    `repeated LOD switches must reuse the uploaded geometry; made since the repeat and not disposed: ${JSON.stringify(measured.lodBorn)}`);
+  // The renderer's geometries at the repeat, less the people's rig levels uploaded since it began (none of them the car's).
+  assert.deepEqual(geometries.slice(2).map((count, i) => count - rigLevelUploads[i + 2]), [warmed, warmed],
+    `repeated LOD switches must reuse the uploaded geometry (renderer ${JSON.stringify(geometries)}, people's rig levels uploaded ` +
+    `since the repeat ${JSON.stringify(rigLevelUploads)}); made since the repeat and not disposed: ${JSON.stringify(measured.lodBorn)}`);
   report.checks.push('Repeated Aster LOD switches reused both GLBs and their uploaded geometry');
 }
