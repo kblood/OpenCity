@@ -1,7 +1,7 @@
 import { CARJACK_SPEED, INTERCEPT, boxGoal, createBox, createPit, fromFrame, inFrame, pitGoal, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
 import { paintRoll, trafficModel, trafficRear, vehicleModel } from '../vehicles/catalog.js';
-import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
+import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE, REFILL_UNSEEN_DISTANCE } from '../vehicles/parking.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -225,13 +225,14 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
 
   // Parks one fresh car at a free kerb slot the player cannot see. Returns true once the tier's population is met
   // (or refilling is off), false while another try is needed.
+  const unseen = (position, viewer) => dist(position, viewer) >= REFILL_UNSEEN_DISTANCE || !visibleAt(position);
   function refill(now) {
     const config = PARKED_REFILL[quality()];
     const have = vehicles.parkedPopulation().length;
     if (!config.max || have >= config.max || !vehicles.addParked) return true;
     const viewer = observer();
     const free = vehicles.parkedSlots().filter(({ slot, occupied, position }) =>
-      slot < PARKED_SLOT_POOL && !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && !visibleAt(position) &&
+      slot < PARKED_SLOT_POOL && !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && unseen(position, viewer) &&
       !traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2));
     const spot = free[Math.floor(refillRandom() * free.length)];
     const id = spot && vehicles.addParked(spot.slot, freshParked(refillRandom));
@@ -455,6 +456,15 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     },
     // Test probe: the stops attempted so far and why others could not start.
     // Each unit's plan phase and where it sits in the suspect's frame tell a stop that never closes in from one that never commits.
+    // Why the kerb refill has not parked a car yet: the tier's cap and every pool slot with what keeps it from being used.
+    refillReport() {
+      const viewer = observer(), now = time();
+      return { dirty: refillDirty, dueIn: refillAt === Infinity ? null : +(refillAt - now).toFixed(1), max: PARKED_REFILL[quality()].max,
+        have: vehicles.parkedPopulation().length, viewer: { x: +viewer.x.toFixed(1), z: +viewer.z.toFixed(1) },
+        slots: vehicles.parkedSlots().filter(({ slot }) => slot < PARKED_SLOT_POOL).map(({ slot, occupied, position }) => ({ slot, occupied,
+          distance: Math.round(dist(position, viewer)), visible: visibleAt(position), unseen: unseen(position, viewer),
+          traffic: traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2) })) };
+    },
     maneuverReport: () => ({ refusals: { ...refusals }, attempts: history.map(m => ({ kind: m.kind, suspect: m.suspectId, units: [...m.units.keys()],
       state: m.state, contact: m.contactAt !== null, since: m.since, plans: [...m.units].map(([id, plan]) => {
         const unit = traffic.get(id), suspect = traffic.get(m.suspectId);

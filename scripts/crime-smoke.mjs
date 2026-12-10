@@ -157,7 +157,7 @@ async function waitForRefill(known, timeout = 300_000) {
   for (;;) {
     const fresh = (await refilled()).filter(id => !known.includes(id));
     if (fresh.length) return fresh[0];
-    assert.ok(Date.now() < until, 'no parked car was refilled in time');
+    if (Date.now() >= until) assert.fail(`no parked car was refilled in time (${JSON.stringify(await page.evaluate(() => window.__opencityTest.crime.refillReport()))})`);
     await sleep(2000);
   }
 }

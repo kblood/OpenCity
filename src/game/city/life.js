@@ -515,6 +515,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       setRate: value => crimes.setRate(value),
       stats: () => crimes.stats(),
       maneuvers: () => crimeWorld.maneuverReport(),
+      refillReport: () => crimeWorld.refillReport(),
       // Test hook: the observer (traffic bodies, culling) follows a traffic car instead of the player, so a pursuit that drives
       // away stays within physics range the way it does when the player watches it.
       observe(id) { observedCar = id; },
