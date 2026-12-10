@@ -595,8 +595,16 @@ async function smoke() {
     track(THREE.Material.prototype, 'setValues', born.materials);
     for (const [proto, list] of [[THREE.BufferGeometry.prototype, born.geometries], [THREE.Material.prototype, born.materials]]) {
       const dispose = proto.dispose;
-      proto.dispose = function () { list.delete(this); return dispose.call(this); };
+      proto.dispose = function () { list.delete(this); born.uploaded.delete(this); return dispose.call(this); };
     }
+    // Every geometry the renderer uploads from here on (WebGLGeometries.get gives it its first 'dispose' listener), born before
+    // the switches or after: the renderer's count grows by the ones still undisposed at the end.
+    born.uploaded = new Set();
+    const addEventListener = THREE.EventDispatcher.prototype.addEventListener;
+    THREE.BufferGeometry.prototype.addEventListener = function (type, listener) {
+      if (type === 'dispose' && !this._listeners?.dispose?.length) born.uploaded.add(this);
+      return addEventListener.call(this, type, listener);
+    };
   });
   const cycles = [];
   for (let index = 0; index < 24; index++) {
@@ -661,6 +669,16 @@ async function smoke() {
       levels[key] = (levels[key] ?? 0) + 1;
     }
     out.droppedRigLevels = levels;
+    // the geometries uploaded during the switches and not disposed, by kind and by who holds them now (a rig's levels by its
+    // source's holder): the renderer's count grew by these
+    const uploaded = {};
+    for (const item of window.__leakBorn.uploaded) {
+      const source = item.userData?.lodOf;
+      const where = held.geometries.has(item) ? 'in scene' : source ? `rig level, ${holderOf.get(source) ?? 'out of the scene'}` : 'out of the scene';
+      const key = `${item.type}:${item.name} ${where}${window.__leakBorn.geometries.has(item) ? ' (born in the switches)' : ''}`;
+      uploaded[key] = (uploaded[key] ?? 0) + 1;
+    }
+    out.uploadedUndisposed = Object.fromEntries(Object.entries(uploaded).sort((x, y) => y[1] - x[1]).slice(0, 15));
     return out;
   });
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },

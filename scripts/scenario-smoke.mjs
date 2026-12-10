@@ -431,9 +431,9 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     // which of the three never came, and what did
     const seen = await page.evaluate(() => {
       const test = window.__opencityTest, police = window.__scenarioEvents.police;
-      const units = [...new Set(police.filter(event => event.name === 'police:dispatched').map(event => event.id))].map(id => {
-        try { const car = test.car(id); return { id, position: car?.position, speed: car?.speed, driver: car?.driver }; } catch (error) { return { id, error: String(error) }; }
-      });
+      const ids = new Set(police.filter(event => event.name === 'police:dispatched').map(event => event.id));
+      const units = window.__opencity.life.getState().cars.filter(car => ids.has(car.id))
+        .map(({ id, position, speed, edge, s, stationary, physics }) => ({ id, position, speed, edge, s, stationary, physics }));
       return { police, units, wanted: test.wanted(), player: test.player().position ?? test.player() };
     });
     error.message += ` (police events: ${JSON.stringify(seen)})`;
