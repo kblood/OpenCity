@@ -1,0 +1,12 @@
+{
+  "source": "GameSystems/extensions/sky",
+  "gameSystemsCommit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b",
+  "extensionCommit": "1443124c7ceed4da86885a02489abacaf19c018a",
+  "files": {
+    "README.md": "f2f27d4cfa25066b72a9e9acab81364a148d2a326cc5891a00dea33047a11f69",
+    "core.js": "66e1ac628c0d59d112856f33d8cc8fd127b629358b00eb9b6b07d396fd66afd2",
+    "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
+    "three-dome.js": "cf970b2a664f4b8d8dc29bae90be30f1b3b99e1fb9810b2d81511ee8daf8c8fd",
+    "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
+  }
+}
