@@ -219,14 +219,17 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
 - **Headless by default.** With `--local` on this PC, gpu-run adds `--offscreen` after `--` to every player step that
   does not say `--windowed`, and starts the step hidden (`windowsHide`).
-  - The player window never shows and never takes focus. The harness renders the cameras into a RenderTexture on the
-    GPU and reads the shots from it. Input System events still arrive (background behaviour `IgnoreFocus`).
+  - The player window never shows and never takes focus. gpu-run spawns each step itself through
+    `scripts/lib/hidden-steps.mjs` (no shell: cmd.exe does not pass SW_HIDE on), and the harness's `SmokeWindowGuard`
+    stops the show the player would do after its first frame. The harness renders the cameras into a RenderTexture on
+    the GPU and reads the shots from it. Input System events still arrive (background behaviour `IgnoreFocus`).
   - `results.json` records it as `display.mode` (`headless` or `windowed`), with the window samples and how frames
     were rendered.
   - `--windowed` keeps the visible window, for perf benches whose GPU timings need the normal render loop. One job runs
     one mode: mixing them is refused (exit 2).
   - Farm runners run a step that says `--offscreen` hidden too. They start doing so at the next coordinated restart.
-    Until then, give `--offscreen` explicitly on farm jobs: the harness honours it either way.
+    Until then, give `--offscreen` explicitly on farm jobs: the harness renders off screen and its window guard keeps
+    the window hidden either way.
   - Never `-batchmode`, `-nographics` or `-headless`/`--headless`: Unity 6 then forces the Null graphics device and
     renders nothing. The player reads these anywhere on its command line, after `--` too, so the flag is `--offscreen`.
 - **The player needs a desktop session**, even when hidden, because it still makes a (hidden) window and a D3D device.
