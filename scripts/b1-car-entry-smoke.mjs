@@ -110,6 +110,13 @@ async function register(name, label, fn) {
 async function enterWithF(car, { seat = 'driver', shift = false, tag = null } = {}) {
   await page.evaluate((car, seat) => window.__opencityTest.approachSeat(car, seat), car, seat);
   await wait(() => window.__opencity.player.getPose().grounded);
+  // A parked car, as the player finds one: a car spawned a moment ago may still be settling on its springs (the first
+  // spawn after a tier change loads and compiles the model, so the drop can still be on when F comes), and F on a moving
+  // car is refused ("Too fast to get in"). Wait until it stands (the entry's own stopped test), then record its motion.
+  await wait(car => { const c = window.__opencityTest.car(car);
+    return c && Math.hypot(...c.linear) <= 0.4 && Math.hypot(...c.angular) <= 0.5; }, 8000, car);
+  (report.entryMotion ??= []).push(await page.evaluate(car => { const c = window.__opencityTest.car(car);
+    return { car, modelId: c.modelId, linear: Math.hypot(...c.linear), angular: Math.hypot(...c.angular) }; }, car));
   await press('f', shift);
   await wait(() => window.__opencityTest.player().transfer?.kind === 'enter', 5000);
   if (tag) {
