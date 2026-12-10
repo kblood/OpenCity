@@ -65,8 +65,8 @@ async function start(tier, isolated = true) {
 // in front of the plaza row is open slab.
 const YARD = 'plaza-centre';
 
-async function place(type, yaw = 0, reach = 1.04) {
-  const player = await yardAt(page, { name: YARD, dx: -2, dz: -7.2 });
+async function place(type, yaw = 0, reach = 1.04, spot = { name: YARD, dx: -2, dz: -7.2 }) {
+  const player = await yardAt(page, spot);
   const target = [player[0] + Math.sin(yaw) * reach, player[1], player[2] + Math.cos(yaw) * reach];
   const id = await page.evaluate(({ type, player, target, yaw }) => {
     window.__opencity.player.teleport({ position: player, yaw });
@@ -327,7 +327,10 @@ try {
 
   await register('arrest', 'assault witness generates one star; responding police arrest player', async () => {
     await start('MEDIUM', false);
-    const id = await place(3);
+    // The responding patrol car is dispatched through traffic and deploys within 22 m of the scene, so this fight stands on a
+    // street's pavement (`downtown-street`, beside the lanes in both worlds). The real plaza-centre lies 37 m from the nearest lane,
+    // out of a car's reach: the unit drove round the block for 90 s and never arrived (probe, ?world=real).
+    const id = await place(3, 0, 1.04, { name: 'downtown-street' });
     await trigger();
     await wait(id => window.__opencityTest.person(id).health < 100, id);
     await wait(() => window.__opencityTest.wanted().stars === 1);
