@@ -1174,7 +1174,7 @@ async function start() {
           programs: () => renderer.info.programs.map(p => p.name) },
         // Every linked program by name and cache key (the leak check names the programs a tier switch added, and what in the key
         // differs from the program of that name it already had).
-        programs: () => renderer.info.programs.map(p => ({ name: p.name, key: p.cacheKey, used: p.usedTimes })),
+        programs: () => renderer.info.programs.map(p => ({ id: p.id, name: p.name, key: p.cacheKey, used: p.usedTimes })),
         // The ids of the programs a material holds (three keeps one per cache key it has been drawn with, until it is disposed).
         programsOf: material => [...(renderer.properties.get(material).programs?.values() ?? [])].map(program => program.id),
         getFrameCount: () => renders,
@@ -1182,7 +1182,7 @@ async function start() {
         waitForActivation: () => Promise.all([activationReady, facadesLinked]),
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
-        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats, rigRoots: () => combat.pedestrians.rigRoots,
           gunshot: combat.gunshot, resetAudioPeak: combat.resetAudioPeak, grantWeapon: id => combat.shop.grantWeapon(id),
           get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {

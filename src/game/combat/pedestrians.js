@@ -1355,6 +1355,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     get warmRoots() {
       return [farPeople.mesh, hatWarmRoot(), ...rigs.map(entry => entry.character.root)].filter(Boolean);
     },
+    /** Every rig's root, held or free (debug: the smoke's leak check tells the rigs' programs from the rest). */
+    get rigRoots() { return rigs.map(entry => entry.character.root); },
     /**
      * For the activation warm-up, one root a slice: a free rig of each cast, its mesh levels built and posed at BAKE_LEVEL, put
      * back when the next is asked for. Far people photograph a look on a built rig of its cast (drawFar), so a cast's first
