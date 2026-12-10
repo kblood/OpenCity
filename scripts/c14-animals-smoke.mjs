@@ -14,12 +14,14 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -73,7 +75,19 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
+// Every boot (each tier, and each bench pass) gets a page of its own: a second load in the old tab kept the first alive
+// and took the machine's commit from 75 to 91 GB in 25 s (docs/GPU_FARM.md, "First trial").
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
+
 async function boot(quality, query = '') {
+  // Let go of the keys on the old page, but never wait on it: after a renderer crash keyboard.up throws or hangs, and
+  // the next tier still needs its fresh page. The held keys belong to the old page's keyboard either way.
+  if (page && !page.isClosed() && held.size) await Promise.race([release(), delay(2000)]).catch(() => {});
+  held.clear();
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -359,9 +373,6 @@ try {
     args: chromeArgs({ uncapped: mode === 'bench' }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
   if (mode === 'bench') await bench(); else await player();
   report.passed = report.failures.length === 0 && report.errors.length === 0;

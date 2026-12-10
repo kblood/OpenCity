@@ -151,6 +151,7 @@ function taskChanges(before, after, count) {
 async function smokeLife(base) {
   const life = report.life = { tiers: {} };
   const open = async tier => {
+    await fresh(); // one game load per page
     await page.goto(new URL(`?quality=${tier}&debug=1&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
     await page.click('#capture');
@@ -314,6 +315,17 @@ async function openSmokePage(context, previous = null) {
   return page;
 }
 
+// Every game load gets a page of its own: a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 and
+// Mint patterns). fresh() replaces the page with a new one in the same browser context (or in `context`), with the
+// smoke's listeners and, while the legacy part runs, its ambient-off script. The imported smokes call it before each load.
+let legacyScript = null;
+let legacyId = null;
+async function fresh(context = null) {
+  page = await openSmokePage(context ?? (page && !page.isClosed() ? page.browserContext() : browser), page);
+  if (legacyScript) legacyId = (await page.evaluateOnNewDocument(legacyScript)).identifier;
+  return page;
+}
+
 async function smoke() {
   assert.ok(chrome, 'Set CHROME_PATH to the Chrome or Edge executable');
   const index = resolve(root, outDir, 'index.html');
@@ -333,14 +345,6 @@ async function smoke() {
     args: chromeArgs(),
     defaultViewport: viewport,
   });
-  // The single-feature modes reload the game several times; each load gets its own tab (docs/GPU_FARM.md, Mint).
-  let legacyScript = null; // set below; a fresh tab needs it too
-  const fresh = process.argv.some(arg => /^--(combat|scenarios)-only$/.test(arg))
-    ? async () => {
-      page = await openSmokePage(browser, page);
-      if (legacyScript) await page.evaluateOnNewDocument(legacyScript);
-      return page;
-    } : undefined;
   report.browser = await browser.version();
   report.viewport = viewport;
   report.renderer = process.env.OPENCITY_SMOKE_GPU === '1' ? 'hardware (ANGLE default)' : 'ANGLE SwiftShader';
@@ -353,7 +357,7 @@ async function smoke() {
     return;
   }
   if (process.argv.includes('--vehicles-only')) {
-    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout, fresh });
     assert.deepEqual(report.errors, []);
     report.checks.push('No console, page or asset errors');
     return;
@@ -376,7 +380,7 @@ async function smoke() {
     url.searchParams.set('ambient', 'off');
     history.replaceState(null, '', url.href);
   };
-  const legacy = await page.evaluateOnNewDocument(legacyScript);
+  legacyId = (await page.evaluateOnNewDocument(legacyScript)).identifier;
   if (process.argv.includes('--combat-only')) {
     await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout, fresh });
     assert.deepEqual(report.errors, []);
@@ -559,14 +563,17 @@ async function smoke() {
   assert.equal(cameraInsideBuilding(finalPose.camera.position), false, 'follow camera must stay outside building volumes');
   report.checks.push('Follow camera stayed outside building volumes');
   await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
-  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
-  await page.removeScriptToEvaluateOnNewDocument(legacy.identifier);
+  await fresh();
+  await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout, fresh });
+  await page.removeScriptToEvaluateOnNewDocument(legacyId);
+  legacyScript = null;
   if (!process.argv.includes('--legacy-only')) {
     await smokeLife(base);
-    await smokeScenarios({ page, waitFor, report, base, startupTimeout });
-    await page.close();
-    page = await openSmokePage(await browser.createBrowserContext());
-    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout });
+    await fresh();
+    await smokeScenarios({ page, waitFor, report, base, startupTimeout, fresh });
+    await fresh(await browser.createBrowserContext());
+    await smokeVehicleModels({ page, waitFor, report, base, startupTimeout, fresh });
+    await fresh();
     await smokeVehicleCamera({ page, state, waitFor, report, base, startupTimeout });
   }
   assert.deepEqual(report.errors, []);

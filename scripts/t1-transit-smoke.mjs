@@ -17,6 +17,7 @@ import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
@@ -56,7 +57,15 @@ async function check(name, run) {
   }
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
+  tab.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
+};
+
+// Every boot gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function boot(quality, query = '') {
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=${hour}${query}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
@@ -276,10 +285,6 @@ try {
     args: chromeArgs(),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  // the canal/splash water shaders redefine three's tone-mapping chunk (another lane's, present on main): recorded, not counted
-  page.on('console', message => { if (message.type() === 'error') (/WebGLProgram: Shader Error|tone ?Mapping|ToneMapping/.test(message.text()) ? report.knownErrors : report.errors).push(message.text().slice(0, 160)); });
   for (const tier of tiers) {
     if (mode === 'bus' || mode === 'trouble') await bus(tier);
     else if (mode === 'metro') await metro(tier);
