@@ -681,10 +681,19 @@ async function smoke() {
     out.uploadedUndisposed = Object.fromEntries(Object.entries(uploaded).sort((x, y) => y[1] - x[1]).slice(0, 15));
     return out;
   });
+  // A person's rig keeps its mesh levels for its life (rig-lod.js): built for a cast's bakes in the activation warm-up, or the
+  // first time the rig stands that far off, and each level uploaded the first time it is drawn. A tier's rig distance moves
+  // where LOD 1 and 2 begin (MINIMAL: 3.6 and 6.6 m), so a switch draws some built levels for the first time (51 LOD 2 levels
+  // in legacy): uploads of resources the baseline already held, counted apart. A level built during the switches is not.
+  const firstDrawnRigLevels = await page.evaluate(() => [...window.__leakBorn.uploaded]
+    .filter(geometry => geometry.userData?.lodOf && !window.__leakBorn.geometries.has(geometry)).length);
+  const comparedResources = { ...repeatedResources, geometries: repeatedResources.geometries - firstDrawnRigLevels };
   report.qualityResources = { baseline: resourceBaseline, cycles, after24Switches: repeatedResources, grown, census: { before: baselineCensus, after: afterCensus },
-    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials } };
-  assert.deepEqual(repeatedResources, resourceBaseline,
-    `tier switching must not leak geometries, textures or materials: after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
+    rigMaterials: { before: baselineRigMaterials, after: repeatedRigMaterials }, firstDrawnRigLevels };
+  assert.deepEqual(comparedResources, resourceBaseline,
+    `tier switching must not leak geometries, textures or materials: baseline ${JSON.stringify(resourceBaseline)}, after the switches ` +
+    `${JSON.stringify(repeatedResources)} less ${firstDrawnRigLevels} rig levels built before them and first drawn in them; ` +
+    `after each cycle ${JSON.stringify(cycles)}; scene groups that changed ${JSON.stringify(grown)}; ` +
     `people's rig materials ${baselineRigMaterials} -> ${repeatedRigMaterials}; ` +
     `distinct in the scene before ${JSON.stringify({ geometries: baselineCensus.geometries, materials: baselineCensus.materials })}, after ${JSON.stringify(afterCensus)}`);
   report.checks.push('Renderer geometry, texture and material counts stayed stable after 24 tier switches');
