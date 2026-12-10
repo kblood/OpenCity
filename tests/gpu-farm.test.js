@@ -8,7 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
-  JOB_CLAIM_MAX_MS, JobQueue, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
+  JOB_CLAIM_MAX_MS, JobQueue, VENDOR_DIRS, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms,
 } from '../scripts/gpu-farm/core.mjs';
@@ -782,6 +782,13 @@ test('gpu-run sends scheduling facts with a job: class (raise-only), world, port
   const missing = schedulingFacts([['node', 'scripts/no-such-smoke.mjs']], { root, learned: {}, env: {} });
   assert.equal(missing.ports, null, 'unknown ports');
   assert.equal(schedulingFacts([['blender', '--python', 'scripts/x.py']], { root, repo: 'gamesystems', learned: {}, env: {} }).class, 'blender');
+});
+
+test('the runner keeps every folder the vendor lock restores out of its git clean', () => {
+  const lock = JSON.parse(readFileSync(new URL('../vendor.lock.json', import.meta.url), 'utf8'));
+  for (const dest of Object.keys(lock.copies)) {
+    assert.ok(VENDOR_DIRS.some(dir => dest === dir || dest.startsWith(`${dir}/`)), `${dest} is restored by fetch-vendor but not in VENDOR_DIRS`);
+  }
 });
 
 test('OpenCityUnity: a Unity player smoke with display, backend and log options, run from an artifact', () => {

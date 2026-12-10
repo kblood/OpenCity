@@ -870,6 +870,38 @@ export function createTrafficSystem({ graph, scheduler, parallelSpacing, laneOff
       }
       return best;
     },
+    /**
+     * The lane car `id` drives to for `point`: of the lanes nearly as near as the nearest one (within `slack` metres: both sides of
+     * a street, its parallel lanes), the one its route reaches soonest. By distance alone a real unit coming south past the street the
+     * player stood on was sent to that street's eastbound lane, 3.4 m nearer than the westbound one it could turn into, and drove
+     * round the block (430 m) instead of passing the player. Without the car (or a route to any) it is nearestLane.
+     */
+    approachLane(id, point, slack = 8) {
+      const car = cars.get(id);
+      const near = [];
+      let nearest = Infinity;
+      for (const lane of network.lanes) {
+        if (network.isClosed(lane.id)) continue;
+        const { s, distance } = projectArc(lane, point);
+        if (distance > nearest + slack) continue;
+        nearest = Math.min(nearest, distance);
+        near.push({ lane, s, distance });
+      }
+      const metres = ({ lane, s }) => {
+        if (!car) return 0;
+        if (lane.id === car.edge) return s >= car.s ? s - car.s : Infinity;
+        const route = network.route(car.edge, lane.id);
+        if (!route) return Infinity;
+        return route.slice(0, -1).reduce((sum, edge) => sum + network.byId.get(edge).length, s - car.s);
+      };
+      let best = null;
+      for (const option of near) {
+        if (option.distance > nearest + slack) continue;
+        const score = metres(option) + option.distance * 2;
+        if (!best || score < best.score || best.score === Infinity && option.distance < best.distance) best = { ...option, score };
+      }
+      return best?.lane ?? null;
+    },
     /** T1: halt a car at s on its lane edge (stopAt = { edge, s }); null releases it. */
     stopAt(id, stop) {
       const car = cars.get(id);

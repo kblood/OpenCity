@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
+import { solidPosts } from '../src/game/props/layout.js';
+import { buildingAhead, colliderBoxes, laneLap } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
   return page.evaluate(async ({ waypoints, limit, stopOnImpact }) => {
@@ -18,7 +21,9 @@ async function followRoute(page, waypoints, limit, stopOnImpact = false) {
     let segment = 0;
     let maxSpeed = 0;
     const reached = [];
-    const deadline = performance.now() + 85_000;
+    // 85 s was set for the 168 m legacy plaza lap; a longer route (a real-world block) gets the same time per metre.
+    const routeMetres = waypoints.reduce((sum, point, i) => sum + Math.hypot(point[0] - points[i][0], point[1] - points[i][1]), 0);
+    const deadline = performance.now() + Math.max(85_000, routeMetres * 506);
     try {
       while (performance.now() < deadline) {
         await new Promise(requestAnimationFrame);
@@ -103,8 +108,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     cancelAnimationFrame(observed.frame);
     delete window.__smokeEntryDoors;
   });
+  // The vehicle table holds the original pool (the legacy kerb cars and one district car each) once, plus the street parking
+  // (T2) cars the parking layer has built round the viewer, each in its own slot. The count was written before T2 and took
+  // every car for a pool car.
   const parked = parkedCars(city);
-  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
+  const street = entered.vehicles.cars.filter(car => car.parkedSlot);
+  assert.equal(entered.vehicles.cars.length - street.length, parked.length + districtParking(city, parked.length + 1).length,
+    `pool cars (${street.length} street-parked cars left out of ${entered.vehicles.cars.length})`);
+  assert.equal(new Set(street.map(car => car.parkedSlot)).size, street.length, 'two street-parked cars share a slot');
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
     return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&
@@ -152,7 +163,11 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   }
   await page.keyboard.press('l');
   await waitFor(id => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08 && !!id, id);
-  assert.ok(Math.abs(current(await state()).position[2] - saved.position[2]) < 0.12);
+  // the quick load put the car back where it was saved (on the ground plane: the legacy Aster faces -z, the real one runs along x,
+  // and a z-only check passed in the real world whatever x the car came back to)
+  const reloaded = current(await state()).position;
+  assert.ok(Math.hypot(reloaded[0] - saved.position[0], reloaded[2] - saved.position[2]) < 0.12,
+    `quick load restores the car (${reloaded} vs ${saved.position})`);
   await page.keyboard.down('r');
   await waitFor(() => window.__opencity.getDriveState().car.speed < -0.85);
   assert.equal(await page.$eval('#gear', node => node.textContent), 'R');
@@ -161,11 +176,29 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await waitFor(() => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08);
   const chase = (await state()).camera.position;
   await page.keyboard.down('c');
-  await waitFor(z => Math.abs(window.__opencity.getState().camera.position[2] - z) > 6, chase[2]);
+  // look-back swings the camera to the car's front: more than 6 m across the ground whichever way the car faces (the check was
+  // on z alone, the legacy Aster's heading; the real one heads along x)
+  await waitFor(([x, z]) => {
+    const [cx, , cz] = window.__opencity.getState().camera.position;
+    return Math.hypot(cx - x, cz - z) > 6;
+  }, [chase[0], chase[2]]);
   await page.keyboard.up('c');
   report.checks.push('Sampled driving load at every tier and verified reverse and look-back');
 
-  const loop = [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]];
+  // A right-turn lap round the block beside the car, read from the lane graph (lib/spots.mjs laneLap): in the legacy world the
+  // plaza block the old literal loop [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]] went round, in the real world a downtown block.
+  const lapStart = current(await state());
+  const [qx, qy, qz, qw] = lapStart.quaternion;
+  // The lap keeps to the line the traffic drives (life.js laneOffsets): a lane with cars parked along it (the vehicle layer's
+  // curbLanes: the pool cars' lanes and every street-parking slot's) 1.25 m in from its centre. The car pulls out from the kerb
+  // first: the street parking (T2) fills the slot ahead of it, and the old lap from the kerb along the lane centre ran into it.
+  const parkedPool = parkedCars(city);
+  const curbLanes = new Set([...parkedPool, ...districtParking(city, parkedPool.length + 1), ...kerbSlots(city), ...lotSlots(city)]
+    .map(entry => entry.lane).filter(Boolean));
+  const lap = laneLap(city, lapStart.position, Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2)),
+    { offset: lane => curbLanes.has(lane.id) ? -1.25 : 0, pullOut: 3 });
+  const loop = lap.points;
+  driving.lap = lap;
   driving.route = await followRoute(page, loop, 8);
   assert.equal(driving.route.reached.length, loop.length);
   for (const [i, [x, z]] of driving.route.reached.entries()) {
@@ -173,16 +206,53 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   }
   assert.ok(driving.route.maxSpeed >= 5);
   const routed = current(await state());
-  assert.ok(routed.core.distanceM - saved.core.distanceM > 155);
-  report.checks.push('Drove a keyboard-scripted lap around the central plaza');
+  // the odometer covered most of the lap (155 m of the legacy plaza lap's 168 m before)
+  assert.ok(routed.core.distanceM - saved.core.distanceM > lap.metres * 0.9, `odometer ${routed.core.distanceM - saved.core.distanceM} m of a ${lap.metres} m lap`);
+  report.checks.push('Drove a keyboard-scripted lap around the block beside the parked car');
 
-  const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[1];
-  driving.wall = await followRoute(page, [[1.8, 0], [building.x, building.z]], 13, true);
+  // The nearest building the car can drive straight into, from the game's own colliders (a block building that B9 sites replaced is
+  // gone from the game, so it is never the target).
+  // The parked cars are in the way too (the street parking lines the kerbs, a car in about two slots of five): every other car
+  // in the vehicle table, as a box a car wide where it stands. From the lap's end on along its first lane (the car carries on
+  // round the block), the first spot with a building it can drive straight into through a gap; the run goes there first.
+  // The bollards and signal poles are solid metal posts in the street (props/layout.js solidPosts), not in the city's collider chunks.
+  // The street parking builds its cars only near the player: a slot further on holds no car yet, but its planned car stands there by
+  // the time the run passes (the real run met one), so the plan's cars count as well as the live ones.
+  const lapEnd = routed.position;
+  const carBox = (position, orientation) => ({ center: [position[0], 0.75, position[2]], size: [2, 1.5, 4.6], orientation });
+  const planned = await page.evaluate(([x, z]) => window.__opencity.parkedPlan(x, z, 200), [lapEnd[0], lapEnd[2]]);
+  const obstacles = [...colliderBoxes(city), ...solidPosts(city)];
+  // the cars block the line inside a building's parcel too (a real site's lot or drive in front of its wall: the run met one there)
+  const movers = [...(await state()).vehicles.cars.filter(car => car.id !== id && car.position).map(car => carBox(car.position, car.quaternion)),
+    ...planned.map(({ position, yaw }) => carBox(position, [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)]))];
+  // Only a building ahead of the car on its lane (buildingAhead's heading cone): the nearest one in any direction from the legacy
+  // lap's end stood behind it, and the run's U-turn towards it hit the plaza block's wall on the way, before the camera check.
+  // The car carries on round the block, leg by leg (from the lap's end on its first lane, then each corner on), to the first spot
+  // with one: the real downtown's first lane has none past its parked cars and bollards on some loads.
+  const points = lap.points;
+  const legs = [[points.at(-1), points[1]], ...points.slice(1, -1).map((corner, i) => [corner, points[i + 2]])];
+  let building = null, runFrom = null, via = [], searched = 0;
+  for (const [k, [[ex, ez], [cx, cz]]] of legs.entries()) {
+    const leg = Math.hypot(cx - ex, cz - ez), yaw = Math.atan2(cx - ex, cz - ez);
+    for (let ahead = 0; ahead < leg - 6 && !building; ahead += 4) {
+      runFrom = ahead || k ? [ex + (cx - ex) * ahead / leg, ez + (cz - ez) * ahead / leg] : [lapEnd[0], lapEnd[2]];
+      try { building = buildingAhead(city, [runFrom[0], 0, runFrom[1]], { boxes: obstacles, movers, yaw }); } catch { building = null; }
+    }
+    searched += leg;
+    if (building) { via = points.slice(1, k + 1); break; }
+  }
+  assert.ok(building, `a building the car can drive straight into from the lap (${searched.toFixed(0)} m searched)`);
+  // round the corners and on to the run's start at the lap's pace (the run at 13 m/s from a corner swung wide into a signal pole)
+  if (via.length) await followRoute(page, [...via, runFrom], 8);
+  const atEnd = via.length ? true : runFrom[0] === lapEnd[0] && runFrom[1] === lapEnd[2];
+  driving.wall = { ...await followRoute(page, [...(atEnd ? [] : [runFrom]), [building.x, building.z]], 13, true),
+    target: building, from: runFrom, via };
   assert.ok(driving.wall.hit, 'vehicle reported a wall impact');
   const crash = await state();
   driving.wall.impact = crash.vehicles.events.filter(event => event.type === 'vehicle:impact' && event.id === id).at(-1);
   driving.wall.health = current(crash).health;
-  assert.equal(driving.wall.impact.surface, 'concrete');
+  assert.equal(driving.wall.impact.surface, 'concrete', `the run met ${JSON.stringify(driving.wall.impact)} at ${current(crash).position}, ` +
+    `not the wall of ${JSON.stringify(building)} (from ${runFrom})`);
   assert.ok(driving.wall.health < 1, 'collision damaged the car');
   await page.keyboard.down('s');
   await page.keyboard.down('Space');
@@ -190,7 +260,7 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await page.keyboard.up('Space');
   await page.keyboard.up('s');
   await page.screenshot({ path: resolve(out, 'aster-wall-impact.png') });
-  await page.evaluate(({ building, sensitivity }) => {
+  await page.evaluate(({ building, runFrom, sensitivity }) => {
     const game = window.__opencity;
     const { car } = game.getDriveState();
     const { camera } = game.getState();
@@ -198,15 +268,23 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     const { clamp } = game.THREE.MathUtils;
     const wallX = clamp(x, building.x - building.width / 2, building.x + building.width / 2);
     const wallZ = clamp(z, building.z - building.depth / 2, building.z + building.depth / 2);
-    const wallYaw = Math.atan2(x - wallX, z - wallZ);
+    // A site's footprint is its parcel and the car stands inside it, at the wall the run met: back along the run from there.
+    const wallYaw = building.site ? Math.atan2(runFrom[0] - building.wall[0], runFrom[1] - building.wall[1]) : Math.atan2(x - wallX, z - wallZ);
     const forward = new game.THREE.Vector3(0, 0, 1)
       .applyQuaternion(new game.THREE.Quaternion().fromArray(car.quaternion));
     const carYaw = Math.atan2(forward.x, forward.z);
     const turn = camera.vehicleYaw + carYaw - wallYaw;
     // The impact can rotate the car. Aim the camera boom towards the wall from its resting pose.
     document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) / sensitivity) }));
-  }, { building, sensitivity: VEHICLE_ORBIT.sensitivity });
-  await waitFor(() => window.__opencity.getState().camera.obstructed);
+  }, { building, runFrom, sensitivity: VEHICLE_ORBIT.sensitivity });
+  try {
+    await waitFor(() => window.__opencity.getState().camera.obstructed);
+  } catch (error) {
+    const now = await state();
+    const car = current(now);
+    throw new Error(`${error.message}: the camera aimed at the wall never met it; camera ${JSON.stringify(now.camera)}, car at ` +
+      `${car.position} speed ${car.speed}, target ${JSON.stringify(building)} from ${runFrom}, impact ${JSON.stringify(driving.wall.impact)}`);
+  }
   driving.wall.cameraClearance = (await state()).camera.distance;
   await page.keyboard.press('f');
   await waitFor(() => window.__opencity.getDriveState().car === undefined);
@@ -253,8 +331,12 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     const { pose, dynamics } = saved.state.driving;
     const car = dynamics.vehicles.find(car => car.id === id);
     const [x, , z] = car.motion.position;
-    pose.position = [x, 0, z - 5.2];
-    car.motion.linear = [0, 0, -8];
+    // ahead of the car along its own heading (the legacy Aster faces -z; the real one faces +x, and a push along -z slid it sideways
+    // into the far kerb's parked cars, where its tyres stopped it short of the player)
+    const [qx, qy, qz, qw] = car.motion.quaternion;
+    const forward = [2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)];
+    pose.position = [x + forward[0] * 5.2, 0, z + forward[1] * 5.2];
+    car.motion.linear = [forward[0] * 8, 0, forward[1] * 8];
     car.coreMotion.speed = 8;
     window.__pedestrianHit = null;
     window.__opencity.on('player:knock-down', event => { window.__pedestrianHit = { id: event.id, speed: event.speed }; });

@@ -351,7 +351,9 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
   let last;
   let cost = 0, costMax = 0; // the whole per-frame transit cost in ms (smoothed, and the worst recent frame), for the debug panel and the bench
   const observers = [{ x: 0, z: 0 }];
-  function tick(now) {
+  /** `ambient: false` (?debug=1&ambient=off, the ambient-free fixture) holds the timetable still and draws no buses or trains, as the
+   *  city's other ambient traffic is held; the player's own ride or driver shift still runs, and the stops still offer J and F. */
+  function tick(now, { ambient = true } = {}) {
     const began = performance.now();
     const dt = last === undefined ? 0 : Math.min(0.25, Math.max(0, now - last));
     last = now;
@@ -360,15 +362,22 @@ export function mountTransit({ parent, scene, life, vehicles, player, pedestrian
     observers[0].z = target.z;
     // something else took the player out of the seat (a teleport, a respawn): the ride is over
     if (riding && !player.isSeated) { core.alight(riding.handle); riding = null; seatPose = null; player.setRider(null); }
-    core.update(dt, { hour: timeWeather.hour, observers });
-    layer.sync();
+    const running = ambient || Boolean(riding) || Boolean(shifts.active);
+    if (running) {
+      core.update(dt, { hour: timeWeather.hour, observers });
+      layer.sync();
+    }
     shifts.tick(now);
-    collect(now);
+    if (running) collect(now);
+    else if (items.length) {
+      items.length = 0;
+      visuals.sync(items, { now, lampsOn: timeWeather.lampsOn });
+    }
     if (riding) {
       const item = items.find(entry => entry.run === riding.run);
       if (item) placeSeat(item);
     }
-    passengers.tick(target);
+    if (running) passengers.tick(target);
     trouble(now);
     prompts(target, now);
     const spent = performance.now() - began;

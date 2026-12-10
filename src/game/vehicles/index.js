@@ -98,6 +98,20 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   const impostorKey = car => (car.parkedSlot ? `slot:${car.parkedSlot}` : `car:${car.id}`);
   const slotGhosts = new Set();
   let lodClock = 0, ghostView = null;
+  // Models a car or slot past the mesh LODs waits on (start-up, or a tier switch rebakes them all). A bake lands between
+  // frames, and in a still scene no LOD pass followed it: the far cars stayed on their LOD2 meshes and the kerb slots past the
+  // parking radius stayed empty until the player moved. Once they are baked the game draws a frame and the pass runs again
+  // (only for a model not baked yet: a full batch also refuses `show`, and that must not wake the game every frame).
+  const impostorsDue = new Set();
+  let impostorWait = null;
+  function awaitImpostors() {
+    if (impostorWait || !impostorsDue.size) return;
+    impostorWait = impostors.prepare([...impostorsDue]).finally(() => {
+      impostorWait = null;
+      if (ghostView) ghostView.pending = true;
+      invalidate();
+    });
+  }
   const cars = parkedCars(city);
   const districtCars = districtParking(city, cars.length + 1);
   cars.push(...districtCars);
@@ -201,7 +215,10 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       }
     }
     if (['vehicle:impact', 'vehicle:engine-fire', 'vehicle:destroyed', 'vehicle:pedestrian-hit'].includes(name)) {
-      events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface });
+      // where, and what it met (the other body's ids): a smoke that expects a wall can tell a lamp post or a passing car from it
+      const other = detail.other?.userData;
+      events.push({ type: name, id: detail.id, speed: detail.speed, surface: detail.surface, point: detail.point ?? null,
+        other: other ? { vehicleId: other.vehicleId, pedestrianId: other.pedestrianId, player: other.player } : null });
       if (events.length > 32) events.shift();
     }
     if (name === 'vehicle:destroyed' && detail.id === ownedId) {
@@ -1230,7 +1247,11 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     let pending = false;
     for (const ghost of parking.farSlots(observer, lod.lod2 * 0.92, lod.view)) {
       const key = `slot:${ghost.slot}`;
-      if (!impostors.show(key, ghost.modelId, ghost.paint, ghost.position, ghost.yaw, { now: lodClock })) { pending = true; continue; }
+      if (!impostors.show(key, ghost.modelId, ghost.paint, ghost.position, ghost.yaw, { now: lodClock })) {
+        pending = true;
+        if (!impostors.ready(ghost.modelId)) impostorsDue.add(ghost.modelId);
+        continue;
+      }
       seen.add(key);
     }
     for (const key of slotGhosts) if (!seen.has(key) && !liveSlotKeys.has(key)) impostors.hide(key, { now: lodClock });
@@ -1245,10 +1266,14 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
   // The slot's district picks the table: wealthy districts park more sports cars (catalog parkingWeights).
   const parkingPick = (random, slot) => ({ modelId: chooseModel(parkingWeights(slot?.district).filter(([id]) => id !== 'tolvan_box'), random()),
     paint: parkingPaints(random)[0] });
+  // ?parking=off leaves the street empty (before/after comparisons); the legacy kerb cars stay.
+  const streetParking = !(typeof location !== 'undefined' && new URLSearchParams(location.search).get('parking') === 'off');
   const parking = createParking({
     seed: city.seed,
     pick: parkingPick,
-    rebake: exclusions => kerbSlots(city, exclusions),
+    // An exclusion (a transit stop) rebakes the kerb slots; with the street parking off there are none to rebake. The rebake
+    // used to register the whole kerb plan anyway, and the street filled with parked cars on a ?parking=off page.
+    rebake: streetParking ? exclusions => kerbSlots(city, exclusions) : undefined,
     host: {
       emit,
       curbLane: lane => curbLanes.add(lane),
@@ -1321,8 +1346,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       },
     },
   });
-  // ?parking=off leaves the street empty (before/after comparisons); the legacy kerb cars stay.
-  if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('parking') === 'off')) {
+  if (streetParking) {
     parking.registerSlots('kerb', kerbSlots(city));
     parking.registerSlots('lot', lotSlots(city));
   }
@@ -1354,8 +1378,9 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           const animated = animatedCar(entry.vehicleId);
           const body = doorPose();
           const start = { position: player.getPose().position, yaw: player.facing, velocity: body.velocity };
+          const speed = lookup.get(entry.vehicleId).state.speed;
           if (carjack.begin({ id: entry.vehicleId, door: entry.door, occupied: entry.occupied, locked: entry.locked,
-            speed: lookup.get(entry.vehicleId).state.speed, animated, moving: entry.moving, limit: ENTER_MAX })) {
+            speed, animated, moving: entry.moving, limit: ENTER_MAX })) {
             if (animated && !startJack(entry, start)) carjack.abort();
             // a moving car's driver sees the carjacker coming: floors it or rolls on (B11); a stopped one stays put
             const reaction = entry.moving && carjack.state ? jackReaction(entry.vehicleId) : null;
@@ -1363,7 +1388,8 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
             core.setControls(entry.vehicleId, reaction === 'floor' ? FLOOR_IT : reaction === 'coast' ? COAST_ON : PARKED);
             message(entry.locked ? 'Breaking the window…' : entry.seat === modelFor(entry.vehicleId).driver.id ? 'Pulling the driver out…' :
               'Pulling the passenger out…');
-            emit('vehicle:entry-started', { ...carjack.state, position: entry.position });
+            // speed: the car's when the carjack began (on the run when it was still rolling then, B11)
+            emit('vehicle:entry-started', { ...carjack.state, position: entry.position, speed });
             return true;
           }
           return false;
@@ -2021,6 +2047,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       if (now !== undefined) parkClock = now;
       lodClock = performance.now() / 1000;
       impostors?.setTier(quality);
+      impostorsDue.clear();
       parking.update(observer, quality, parkClock);
       liveSlotKeys.clear();
       for (const car of cars) if (car.parkedSlot && !car.ambient) liveSlotKeys.add(impostorKey(car));
@@ -2058,6 +2085,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
           if (car.visual && impostors.opaque(key)) { car.visual.dispose(); car.visual = null; }
           continue;
         }
+        if (mesh === 'impostor' && impostors && !impostors.ready(car.modelId)) impostorsDue.add(car.modelId);
         // Start-up (impostor bakes held until the first frames are drawn): a car past the LOD0 range waits, drawn by neither
         // mesh nor impostor. Its LOD1/LOD2 model would load and link every model's programs (the start-up prewarm compiles the
         // whole scene) while the first frame waits on them; the cars come in a moment after it.
@@ -2081,6 +2109,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
         }
       }
       updateSlotGhosts(observer, quality);
+      awaitImpostors();
     },
     setWeatherLighting(enabled) {
       if (enabled === weatherLights) return;
@@ -2180,10 +2209,12 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
     },
     debug() {
       return {
-        currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts,
+        currentId: interaction.id, protectedId: interaction.protectedId, rays, activeImpacts, impostorsBaking: Boolean(impostorWait),
         transfer: carEntry.debug(), npcScenes: [...npcScenes].map(([id, { scene, seat }]) => ({ id, seat, phase: scene.phase, landed: scene.landed, position: scene.position })), puppets: puppets ? { ready: puppets.ready, busy: puppets.busy } : null, npcRefusal,
         events: [...events], debris: models.debrisCount,
-        cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, core: core.state(car.id) })),
+        // parkedSlot: the street-parking slot a car stands in (game/parking), null for every other car.
+        cars: cars.map(car => ({ ...car.state, mesh: car.visual?.lod ?? null, paint: car.paint, parkedSlot: car.parkedSlot ?? null,
+          core: core.state(car.id) })),
       };
     },
     dispose() {

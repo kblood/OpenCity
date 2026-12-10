@@ -1,6 +1,9 @@
+// The all-red interval in which pedestrians may start across (WALK) is marked in the plan. It used to be read off the length
+// (an all-red over 4 s): R7-7a-2 cut the real plans' tail to 2.4 s, and real-world pedestrians then waited at every signal for good.
+const WALK = 'walk';
 const PHASES = Object.freeze([
   ['x', 9], [null, 1.6], ['x:1', 3.8], [null, 1.2], ['x:-1', 3.8], [null, 1.2],
-  ['z', 9], [null, 1.6], ['z:1', 3.8], [null, 1.2], ['z:-1', 3.8], [null, 4.5],
+  ['z', 9], [null, 1.6], ['z:1', 3.8], [null, 1.2], ['z:-1', 3.8], [null, 4.5, WALK],
 ]);
 const CYCLE = PHASES.reduce((sum, [, seconds]) => sum + seconds, 0);
 
@@ -9,7 +12,7 @@ const CYCLE = PHASES.reduce((sum, [, seconds]) => sum + seconds, 0);
 // a smaller street favours the arterial (21 s to 8 s in a 49 s cycle, down from 34 s to 12 s in 69 s: a car arriving at random waits half as long) so the through road keeps moving; protected lefts follow each through green.
 const makePlan = (x, z) => Object.freeze([
   ['x', x], [null, 1.3], ['x:1', 3.1], [null, 1], ['x:-1', 3.1], [null, 1],
-  ['z', z], [null, 1.3], ['z:1', 3.1], [null, 1], ['z:-1', 3.1], [null, 2.4],
+  ['z', z], [null, 1.3], ['z:1', 3.1], [null, 1], ['z:-1', 3.1], [null, 2.4, WALK],
 ]);
 export const REAL_PHASES = makePlan(12, 12);
 const MAJOR = Object.freeze({ x: makePlan(21, 8), z: makePlan(8, 21) });
@@ -24,8 +27,8 @@ const planCycle = new Map([[PHASES, CYCLE], ...[REAL_PHASES, MAJOR.x, MAJOR.z].m
 export function signalPhase(now, offset = 0, plan = PHASES) {
   const cycle = planCycle.get(plan) ?? CYCLE;
   let time = ((now + offset) % cycle + cycle) % cycle;
-  for (const [green, duration] of plan) {
-    if (time < duration) return { green, pedestrian: !green && duration > 4, remaining: duration - time };
+  for (const [green, duration, walk] of plan) {
+    if (time < duration) return { green, pedestrian: walk === WALK, remaining: duration - time };
     time -= duration;
   }
   return { green: null, pedestrian: true, remaining: 0 };

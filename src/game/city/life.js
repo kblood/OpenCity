@@ -238,7 +238,7 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const heading = wanted.heading;
         const goal = wanted.state === 'pursuit' && heading !== undefined
           ? { x: target.x + Math.sin(heading) * 14, y: target.y, z: target.z + Math.cos(heading) * 14 } : target;
-        const lane = traffic.nearestLane(goal);
+        const lane = traffic.approachLane(car.id, goal);
         if (lane) traffic.retarget(car.id, lane.id);
         unit.retargetAt = now + 1.2;
       }
@@ -466,9 +466,10 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       wanted.tick(time, { position: vehicles.target, ...suspect });
       return wanted.stats();
     },
-    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId } = {}) {
+    // `along`: where on the nearest lane the car starts, as a fraction of its length.
+    traffic(point, role, { speed = role === 'police' ? 5 : 2, paint, passenger, rear, patrol = false, modelId, along = 0.53 } = {}) {
       const lane = traffic.nearestLane(point);
-      const car = traffic.spawn(lane.id, lane.length * 0.53, { role, speed });
+      const car = traffic.spawn(lane.id, lane.length * along, { role, speed });
       if (paint !== undefined) car.paint = paint;
       if (passenger !== undefined) car.passenger = passenger;
       if (rear !== undefined) car.rear = rear;

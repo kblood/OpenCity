@@ -331,7 +331,7 @@ export function anchorProblems(city, layout) {
 }
 
 /** Is a standing volume (x, y .. y + height, radius) inside any solid box? Handles the yawed boxes (quaternion orientation). */
-function insideAny(boxes, x, y, z, height, radius) {
+export function insideAny(boxes, x, y, z, height, radius) {
   for (const { center: [cx, cy, cz], size: [w, h, d], orientation } of boxes) {
     if (y > cy + h / 2 || y + height < cy - h / 2) continue;
     let lx = x - cx, lz = z - cz;
