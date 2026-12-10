@@ -1,0 +1,13 @@
+{
+  "source": "GameSystems/extensions/lod",
+  "gameSystemsCommit": "c48c30f2b5592f0b82bb959189924416769bd4a7",
+  "extensionCommit": "c48c30f2b5592f0b82bb959189924416769bd4a7",
+  "files": {
+    "LICENSE-NOTES.md": "91e6b9776be4201fb0dca447c6e0aaf2008dd3f47bd4cfb35f5ce3766ddd1f03",
+    "hide-bones.js": "e7a55d5d2640a786dec74e8862e844723244b6a3720b5121a7a403e038cd87d2",
+    "index.js": "8fcabe7e5627b16f2a18b75b0e2a956a42aec2f53dc1f8dac6aa431cf0b23364",
+    "matrix-cache.js": "b547551d4f9fe00ad761d67b11150a8ea087af0317a69563ca77e9fee2f6f74f",
+    "meshopt_simplifier.module.js": "c1d23d1a1ead1251def1f98fa427b6e61d9e6f53ff32e69aaf7159d502cd77ca",
+    "simplify.js": "17e0453b9c6b17ad20c28a62d836412047c81419492d9b25316089f623c2597a"
+  }
+}
