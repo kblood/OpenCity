@@ -1,0 +1,139 @@
+{
+  "at": [
+    303.2,
+    252.7
+  ],
+  "shots": [
+    {
+      "file": "cycle-00.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "x",
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "green",
+        "remaining": 0
+      }
+    },
+    {
+      "file": "cycle-01.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": null,
+        "pedestrian": true,
+        "stage": "x",
+        "interval": "ped",
+        "remaining": 3.1
+      }
+    },
+    {
+      "file": "cycle-02.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": null,
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "pedclear",
+        "remaining": 0
+      }
+    },
+    {
+      "file": "cycle-03.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "z:-1",
+        "pedestrian": false,
+        "stage": "z:-1",
+        "interval": "green",
+        "remaining": 0
+      }
+    },
+    {
+      "file": "cycle-04.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "x",
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "green",
+        "remaining": 4.2
+      }
+    },
+    {
+      "file": "cycle-05.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "x",
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "green",
+        "remaining": 0.5
+      }
+    },
+    {
+      "file": "cycle-06.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "x",
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "green",
+        "remaining": 0
+      }
+    },
+    {
+      "file": "cycle-07.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": "x",
+        "pedestrian": false,
+        "stage": "x",
+        "interval": "green",
+        "remaining": 0
+      }
+    },
+    {
+      "file": "cycle-08.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": null,
+        "pedestrian": true,
+        "stage": "x",
+        "interval": "ped",
+        "remaining": 4.3
+      }
+    },
+    {
+      "file": "cycle-09.png",
+      "phase": {
+        "id": "j:303.198:252.679",
+        "mode": "signal",
+        "distance": 0,
+        "green": null,
+        "pedestrian": true,
+        "stage": "x",
+        "interval": "ped",
+        "remaining": 0.6000000000000001
+      }
+    }
+  ],
+  "errors": []
+}
