@@ -14,7 +14,7 @@ import { PROCEDURAL } from './procedural.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, canonicalModelId, chooseModel, parkingPaints, parkingWeights, trafficModel, trafficRear, vehicleModel } from './catalog.js';
 import { transferCargo } from './cargo.js';
 import { createDrivingCheckpoint } from './checkpoint.js';
-import { SERVICES, serviceForVehicle } from '../emergency/config.js';
+import { SITE_CLEARANCE, SERVICES, serviceForVehicle } from '../emergency/config.js';
 import { newDamage, reportDamage } from '../../vendor/extensions/vehicle-damage/index.js';
 import { DAMAGE_STAGES, engineMisfire, engineStage, hasChassisDamage } from './damage.js';
 import { bodyTuning } from './collider-tuning.js';
@@ -2168,7 +2168,7 @@ export function createCityVehicles({ city, scene, renderer, physics, player, inp
       const previous = lookup.get(id);
       if (previous && interaction.id === id) return null;
       if (cars.some(car => car !== previous && car.state &&
-          Math.hypot(car.state.position[0] - bay[0], car.state.position[2] - bay[2]) < 5)) return null;
+          Math.hypot(car.state.position[0] - bay[0], car.state.position[2] - bay[2]) < SITE_CLEARANCE)) return null;
       if (previous) forget(previous);
       const car = { id, modelId, paint, position: bay, yaw, mission: true };
       lookup.set(id, car);

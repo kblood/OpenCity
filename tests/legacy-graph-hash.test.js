@@ -5,6 +5,8 @@ import test from 'node:test';
 // multi-lane work (measured on the unmodified master e80543b). A change here means the legacy city changed.
 // BUS-2 (on purpose): no car is parked where a bus pulls in to a stop (parking/city-slots.js busStopExclusions), so the expanded
 // kerb slots and the combined hash moved; the graphs, traffic and sidewalks did not.
+// SMOKE-FIX missions (on purpose): the slots on the depots' service bays and the emergency call sites are gone too, as street
+// parking there blocked the paramedic and firefighter jobs (emergency/config.js emergencySiteExclusions). Nothing else moved.
 const BASELINE = {
   combined: '30333d3ddf94401dadd0066be43a395158810b2649b3084713b391a7935916b3',
   'plain.laneGraph': '92364b3ed0ae45ebb50ccb30fd625430bb57427a478e1f666b613c6d7cefbfc1',
