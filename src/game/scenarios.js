@@ -748,6 +748,13 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
         if (!collision) throw new Error('No collision layout for the runway search');
         return findRunway(city, collision, { yard: [x, z], ground, ...(props ? { props: props.layout.props } : {}), ...options });
       },
+      // SMOKE-FIX: the first solid thing on a straight line, any collision group (walls, kerbs, props, parked and moving cars, people). `buildingAt`
+      // only knows the legacy block buildings; the real city's buildings are B9 sites, so a smoke that needs a clear run at a wall asks the physics.
+      rayFirst(from, to) {
+        const hit = physics.raycast(from, to);
+        return hit && { point: hit.point, distanceM: hit.distanceM, surface: hit.surface, vehicle: hit.handle?.userData?.vehicleId ?? null,
+          person: hit.handle?.userData?.pedestrianId ?? null };
+      },
       // axis-aligned footprints only (the consumers walk their faces along the world axes)
       buildingRects: () => buildings().filter(box => !box.orientation)
         .map(({ center: [x, , z], size: [width, height, depth] }) => ({ x, z, width, depth, height })),
