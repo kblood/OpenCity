@@ -162,7 +162,11 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   }
   await page.keyboard.press('l');
   await waitFor(id => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08 && !!id, id);
-  assert.ok(Math.abs(current(await state()).position[2] - saved.position[2]) < 0.12);
+  // the quick load put the car back where it was saved (on the ground plane: the legacy Aster faces -z, the real one runs along x,
+  // and a z-only check passed in the real world whatever x the car came back to)
+  const reloaded = current(await state()).position;
+  assert.ok(Math.hypot(reloaded[0] - saved.position[0], reloaded[2] - saved.position[2]) < 0.12,
+    `quick load restores the car (${reloaded} vs ${saved.position})`);
   await page.keyboard.down('r');
   await waitFor(() => window.__opencity.getDriveState().car.speed < -0.85);
   assert.equal(await page.$eval('#gear', node => node.textContent), 'R');
@@ -171,7 +175,12 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   await waitFor(() => Math.abs(window.__opencity.getDriveState().car.speed) < 0.08);
   const chase = (await state()).camera.position;
   await page.keyboard.down('c');
-  await waitFor(z => Math.abs(window.__opencity.getState().camera.position[2] - z) > 6, chase[2]);
+  // look-back swings the camera to the car's front: more than 6 m across the ground whichever way the car faces (the check was
+  // on z alone, the legacy Aster's heading; the real one heads along x)
+  await waitFor(([x, z]) => {
+    const [cx, , cz] = window.__opencity.getState().camera.position;
+    return Math.hypot(cx - x, cz - z) > 6;
+  }, [chase[0], chase[2]]);
   await page.keyboard.up('c');
   report.checks.push('Sampled driving load at every tier and verified reverse and look-back');
 
@@ -246,7 +255,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     // The impact can rotate the car. Aim the camera boom towards the wall from its resting pose.
     document.dispatchEvent(new MouseEvent('mousemove', { movementX: Math.round(Math.atan2(Math.sin(turn), Math.cos(turn)) / sensitivity) }));
   }, { building, sensitivity: VEHICLE_ORBIT.sensitivity });
-  await waitFor(() => window.__opencity.getState().camera.obstructed);
+  try {
+    await waitFor(() => window.__opencity.getState().camera.obstructed);
+  } catch (error) {
+    const now = await state();
+    const car = current(now);
+    throw new Error(`${error.message}: the camera aimed at the wall never met it; camera ${JSON.stringify(now.camera)}, car at ` +
+      `${car.position} speed ${car.speed}, target ${JSON.stringify(building)} from ${runFrom}, impact ${JSON.stringify(driving.wall.impact)}`);
+  }
   driving.wall.cameraClearance = (await state()).camera.distance;
   await page.keyboard.press('f');
   await waitFor(() => window.__opencity.getDriveState().car === undefined);
