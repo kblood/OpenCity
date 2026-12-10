@@ -17,7 +17,6 @@ import { acquirePatiently } from './a7f-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { freshPage } from './smoke-page.mjs';
 import { WORLD } from './lib/world.mjs';
-import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;

@@ -15,7 +15,6 @@ import { missionPlaces } from '../src/game/missions/places.js';
 import { acquireBuildLock } from './build-lock.mjs';
 import { freshPage } from './smoke-page.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
-import { freshPage } from './smoke-page.mjs';
 
 const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
