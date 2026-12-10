@@ -20,7 +20,8 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 const release = await acquireBuildLock(root);
 const report = { checks: [], tiers: {}, errors: [], passed: false };
-const cases = new Set(process.argv.slice(2));
+// Case names only: world-matrix passes --world=<world>, which is not a case and must not filter every case out.
+const cases = new Set(process.argv.slice(2).filter(arg => !arg.startsWith('--')));
 let server, browser, page;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 9000 }, ...args);
@@ -58,8 +59,14 @@ async function start(tier, isolated = true) {
   assert.equal((await read()).selected, 'fists');
 }
 
-async function place(type, yaw = 0, reach = 1.04) {
-  const player = await yardAt(page, { dx: -2, dz: -7.2 });   // R7-8b: fixture-yard offset (legacy plaza block centre [24, 24]; real: the spawn)
+// The fights stand 2 m west and 7.2 m south of `plaza-centre`: in legacy that is the plaza block centre [24, 24] (the same point as
+// `fixture-yard`), so nothing moves there. Off `fixture-yard` (the spawn) the real offset landed on the street among kerb-parked
+// cars, where a parked car stood between the player and the fixture, so the pistol whip never reached it; the real plaza pavement
+// in front of the plaza row is open slab.
+const YARD = 'plaza-centre';
+
+async function place(type, yaw = 0, reach = 1.04, spot = { name: YARD, dx: -2, dz: -7.2 }) {
+  const player = await yardAt(page, spot);
   const target = [player[0] + Math.sin(yaw) * reach, player[1], player[2] + Math.cos(yaw) * reach];
   const id = await page.evaluate(({ type, player, target, yaw }) => {
     window.__opencity.player.teleport({ position: player, yaw });
@@ -77,6 +84,21 @@ async function captureMelee(name, move, at) {
   }, move, at);
   await snap(name);
 }
+
+// Resolves once the page has drawn `span` ms of frames none longer than 50 ms. The first draw of each people rig LOD with body
+// morphs builds its morph texture on the main thread (three.js morph targets: 250-360 ms tasks on the 5090), and a rig drawn
+// for the first time right after a load or a fixture spawn stalls input for that long.
+const steady = (span = 1000) => page.evaluate(span => new Promise((done, fail) => {
+  const give = setTimeout(() => fail(new Error('frames never settled under 50 ms')), 20_000);
+  let last = null, since = null;
+  const tick = now => {
+    if (last !== null && now - last > 50) since = now;
+    since ??= now;
+    last = now;
+    if (now - since >= span) { clearTimeout(give); done(); } else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}), span);
 
 async function sideCamera(id, side = 1) {
   await page.evaluate((id, side) => {
@@ -133,11 +155,11 @@ try {
     await register('tiers', tier + ' contact and guard', async () => {
       if (index) await start(tier);
       if (tier === 'MEDIUM') {
-        const ids = await page.evaluate(() => {
-          const at = (dx, dz) => window.__opencityTest.anchor('fixture-yard', { dx, dz }).position;
+        const ids = await page.evaluate(yard => {
+          const at = (dx, dz) => window.__opencityTest.anchor(yard, { dx, dz }).position;
           window.__opencity.player.teleport({ position: at(-2, -7.2), yaw: 0 });
           return window.__opencityTest.meleeTargets([at(-2.65, -6), at(-1.35, -6)]);
-        });
+        }, YARD);
         await wait(ids => ids.every(id => window.__opencityTest.person(id)?.visible), ids);
         await page.mouse.down({ button: 'right' });
         await wait(ids => ids.includes(window.__opencity.combat.getState().melee.target), ids);
@@ -260,10 +282,31 @@ try {
   await register('weapons', 'firearm switch interrupts swing; whip and reload preserve ammo', async () => {
     await start('MEDIUM');
     const id = await place(3);
+    // The switch has to reach the game inside the jab's first 145 ms, so the swing waits until the fixture's rig has drawn.
+    await steady();
+    // The jab opens its contact window 145 ms after its swing event. Seen from the test process (the 100 ms polling floor
+    // plus a round trip), the swing is often reported after it has already landed, so the switch key (Digit1, a real
+    // keydown on the window as the input layer reads it) is sent inside the page as its own task right after the swing
+    // event, as a player pressing 1 mid-swing.
+    await page.evaluate(() => {
+      window.__b3Switch = null;
+      window.__opencity.on('combat:melee-swing', event => {
+        if (window.__b3Switch !== null || event.source !== 'player' || event.kind !== 'jab') return;
+        window.__b3Switch = { at: performance.now() };
+        setTimeout(() => {
+          window.__b3Switch.sent = performance.now();
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', key: '1', bubbles: true }));
+          window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Digit1', key: '1', bubbles: true }));
+        }, 0);
+      });
+    });
     await trigger();
-    await wait(() => window.__opencity.combat.getState().melee.move === 'jab');
-    await page.keyboard.press('1');
+    await wait(() => window.__b3Switch?.sent);
+    const switched = await page.evaluate(() => window.__b3Switch.sent - window.__b3Switch.at);
+    assert.ok(switched < 145, `the switch key went in ${switched.toFixed(0)} ms after the swing, after the jab's contact window opened`);
+    await wait(() => window.__opencity.combat.getState().selected !== 'fists');
     await delay(360);
+    assert.equal((await read()).melee.landed, 0, 'the interrupted jab never landed');
     assert.equal((await person(id)).health, 100);
     await page.keyboard.press('i');
     await captureMelee('pistol-whip', 'whip', .19);
@@ -284,7 +327,10 @@ try {
 
   await register('arrest', 'assault witness generates one star; responding police arrest player', async () => {
     await start('MEDIUM', false);
-    const id = await place(3);
+    // The responding patrol car is dispatched through traffic and deploys within 22 m of the scene, so this fight stands on a
+    // street's pavement (`downtown-street`, beside the lanes in both worlds). The real plaza-centre lies 37 m from the nearest lane,
+    // out of a car's reach: the unit drove round the block for 90 s and never arrived (probe, ?world=real).
+    const id = await place(3, 0, 1.04, { name: 'downtown-street' });
     await trigger();
     await wait(id => window.__opencityTest.person(id).health < 100, id);
     await wait(() => window.__opencityTest.wanted().stars === 1);
@@ -338,7 +384,8 @@ try {
     await snap('police-approach-arrest');
   });
 
-  report.passed = report.errors.length === 0;
+  // a run in which no case ran (a stray argument filtered them all out) proves nothing
+  report.passed = report.errors.length === 0 && report.checks.length > 0;
   if (!report.passed) process.exitCode = 1;
 } catch (error) {
   report.errors.push(error.stack);

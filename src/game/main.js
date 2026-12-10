@@ -89,9 +89,9 @@ async function start() {
   const preferences = loadSettings();
   let pausedAt, pausedDuration = 0;
   const gameTime = (wallTime = performance.now()) => (pausedAt ?? wallTime) - pausedDuration;
-  // R7-5: ?world=real builds the real-scale city (real-city.js). Legacy B9 sites, B10 shops, transit, missions, activities and
-  // the economy are tuned to the 96 m grid and stay off there until R7-6 and R7-7a port them. R7-7b turned water, animals,
-  // police, the map and the sound zones back on; ?realWorld=off is the R7-5 city, for A/B runs.
+  // R7-5: ?world=real builds the real-scale city (real-city.js). R7-6/R7-7 ported the B9 sites, the B10 shops, transit and the
+  // economy; R7-7b turned water, animals, police, the map and the sound zones back on. The missions (missions/places.js) and the
+  // C7 activities (activities/courses.js) run on the real downtown grid. ?realWorld=off is the R7-5 city, for A/B runs.
   // R4-5: the switches are plain data (city/tile-builder.js) so the tile workers generate this same city from them.
   const worldSettings = citySettings(params, { seed });
   const { real, realWorld } = worldSettings;
@@ -261,10 +261,17 @@ async function start() {
   let fpsFrames = 0;
   let fps = 0;
   let renders = 0;
+  // Debug: what made the last frame render (getState().wake), so a smoke that finds an idle page still drawing can say why.
+  let wakeReasons = [];
+  const debugWake = params.get('debug') === '1';
   let steps = 0;
   let onFrame = frame;
   let unprofiledFrame;
   let shadowDraw = null;
+  // The draws of the last game frame, taken right after it renders. renderer.info is not reset between frames
+  // (autoReset is off for the shadow pass), so off-frame renders such as impostor bakes (renderTiles) add to it
+  // after the frame: read live, a quality switch in the real world reported 26-60 k "calls" for a frame of a few hundred.
+  let frameDraw = { calls: 0, triangles: 0 };
   const shadowFocus = new THREE.Vector2(Infinity, Infinity);
   const shadowDirection = new THREE.Vector3();
   let sunShadowLive = false;
@@ -531,6 +538,7 @@ async function start() {
     const refresh = settings.shadows && renderer.shadowMap.needsUpdate;
     renderer.info.reset();
     renderer.render(scene, camera);
+    frameDraw = drawStats();
     if (!renders) performance.measure('OpenCity first frame', { start: 0, end: performance.now() });
     if (refresh) shadowDraw = drawStats();
     dirty = false;
@@ -580,7 +588,7 @@ async function start() {
       inView: renderVisibility.includes });
     const combatChanged = combat.tick(now, legacyRender ? undefined : renderVisibility.includes);
     social?.frame(now / 1000);
-    transit?.tick(now / 1000);
+    transit?.tick(now / 1000, { ambient: ambientEnabled });
     const economyChanged = economy?.tick(now, input.locked && !spectator);
     const businessChanged = businesses?.tick(now, input.locked && !spectator && !economy?.arresting, { arrested: Boolean(economy?.arresting) });
     missions?.tick(now, !spectator && (input.locked || gamepad?.using));
@@ -602,7 +610,8 @@ async function start() {
       accumulator = 0;
       lastFrame = undefined;
     }
-    const waterChanged = water?.tick(now) ?? false;
+    // The waves' idle redraw is ambient motion: a debug ambient=off fixture holds still (the water still draws with every other frame).
+    const waterChanged = (water?.tick(now) ?? false) && ambientEnabled;
     const activityChanged = activities?.tick(now, !spectator && (input.locked || gamepad?.using), QUALITY_NAMES[level]);
 
     if (telemetry) telemetry.sampleFrame(now / 1000, life.telemetryAgents, telemetryCounts, QUALITY_NAMES[level]);
@@ -617,11 +626,19 @@ async function start() {
     const visibleMotion = !legacyRender && (life.visualActivity || combat.pedestrians.visualActivity || timeWeather.animating ||
       animatePlayerIdle() || vehicleOrbit.animating || props.visualActivity || Boolean(animals?.visualActivity) || Boolean(transit?.active));
     const idleHz = legacyRender ? Math.max(settings.idleHz, combat.idleHz, life.idleHz, timeWeather.precipitation > 0.01 ? 30 : 0)
-      : Math.max(combat.idleHz, life.idleHz, water?.idleHz ?? 0);
+      : Math.max(combat.idleHz, life.idleHz, ambientEnabled ? water?.idleHz ?? 0 : 0);
     const idleDelay = idleHz > 0 ? 1000 / idleHz : Infinity;
     const maintenance = legacyRender ? now - lastRender >= Math.min(2498, idleDelay - 2) : timeWeather.lightingChanged || waterChanged;
     if (forceRender || dirty || maintenance || lifeChanged || economyChanged || businessChanged || combatChanged || activityChanged ||
         animalsChanged || movedOnFoot || movedInVehicle || active || visibleMotion || orbit.settling || legacyRender && simulate) {
+      if (debugWake) {
+        wakeReasons = Object.entries({ forceRender, dirty, maintenance, lifeChanged, economyChanged, businessChanged, combatChanged,
+          activityChanged, animalsChanged, movedOnFoot, movedInVehicle, active, orbitSettling: orbit.settling, simulate,
+          lifeVisual: life.visualActivity, pedestriansVisual: combat.pedestrians.visualActivity, weatherAnimating: timeWeather.animating,
+          playerIdle: !legacyRender && animatePlayerIdle(), vehicleOrbit: vehicleOrbit.animating, propsVisual: props.visualActivity,
+          animalsVisual: animals?.visualActivity, transit: transit?.active, legacyRender }).filter(([, on]) => on).map(([name]) => name);
+        if (combatChanged) wakeReasons.push(...combat.wokeBy.map(part => `combat.${part}`));
+      }
       render(now, simulate ? accumulator / FIXED_STEP : 1);
     }
     recordingTime = undefined;
@@ -746,12 +763,17 @@ async function start() {
       return;
     }
     try {
-      if (transit?.action(code, shifted)) { dirty = true; wake(); return; }
+      // F at a car's door (its "Get in" prompt is up, a metre or two away) is the car's, not a bus dwelling up to 16 m off: in the real
+      // world the Wren Flat bay is by the Central stop, and F there boarded the D1 instead of getting into the car at the bay.
+      const atCarDoor = code === 'KeyF' && !transit?.riding && !vehicles.driving && Boolean(vehicles.hud().nearby);
+      if (!atCarDoor && transit?.action(code, shifted)) { dirty = true; wake(); return; }
       if (missions?.action(code)) { dirty = true; wake(); return; }
       if (businesses?.action(code)) { dirty = true; wake(); return; } // before activities and transit: J at a counter, pump or ATM is the shop's
       if (activities?.action(code, shifted)) { dirty = true; wake(); return; }
-      if (transit?.job(code)) { dirty = true; wake(); return; }
+      // A shop counter in reach (its J prompt is the one on screen) before a bus shift from a stop up to 22 m away: the real world's
+      // Wren Flat garage desk stands by a bus stop, and J there started a shift instead of opening the garage.
       if (economy?.action(code)) { dirty = true; wake(); return; }
+      if (transit?.job(code)) { dirty = true; wake(); return; }
       if (buildings?.action(code)) { dirty = true; wake(); return; }
       if (social?.action(code)) { dirty = true; wake(); return; }
       if (animals?.action(code)) { dirty = true; wake(); return; }
@@ -905,7 +927,8 @@ async function start() {
     physics.onTileLeave(tile => props.resetTile(tile));
     host.on('city:quick-load', () => { props.reset(); dirty = true; });
     // C14: real-world cats and dogs (creature-kit) that read the player's approach; E feeds, then pets (docs/C14_ANIMALS_NOTES.md).
-    if (params.get('animals') !== 'off' && (!real || realWorld)) animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
+    // ?debug=1&ambient=off (the ambient-free fixture) has no ambient animals either, as it has no traffic or pedestrians.
+    if (params.get('animals') !== 'off' && ambientEnabled && (!real || realWorld)) animals = createAnimals({ scene, camera, city, host, player, vehicles, scheduler,
       parent: elements.game, prepare: root => prepareRoot(renderer, scene, camera, root, events.signal), tier: QUALITY_NAMES[level],
       aiming: () => combat.aiming, keyLabel: () => keyLabel(preferences.bindings.KeyE ?? 'KeyE'),
       hints: () => params.get('animalHints') !== 'off', captions: () => preferences.subtitles && params.get('captions') !== 'off',
@@ -971,7 +994,8 @@ async function start() {
     });
     elements.game.style.setProperty('--hud-scale', preferences.hudScale);
     elements.game.dataset.reducedMotion = preferences.reducedMotion;
-    if (!real) missions = mountMissions({
+    // Both need the economy (arrests, the wallet's shops): a real city built with ?buildings=off has none.
+    if (economy) missions = mountMissions({
       parent: elements.game, city, scene, vehicles, combat, life, economy, wallet, navigation, host,
       clock: timeWeather, subtitles: () => preferences.subtitles,
       openMap: () => navigationHud.menu.toggle(),
@@ -979,13 +1003,14 @@ async function start() {
       sideJobActive: () => activities?.active,
       appearance: playerLook,
     });
-    if (!real) activities = mountActivities({
+    if (economy) activities = mountActivities({
       parent: elements.game, scene, physics: physics.adapter, courses, progress: activityProgress, vehicles,
       combat, life, economy, wallet, host, navigation, missionActive: () => missions.active,
       key: () => keyLabel(preferences.bindings.KeyJ ?? 'KeyJ'),
     });
     transit = mountTransit({ data: real ? city.transitData : undefined, parent: elements.game, scene, life, vehicles, player, pedestrians: combat.pedestrians, wallet, input, host, navigation, timeWeather,
-      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16 });
+      message: vehicleMessage, tier: QUALITY_NAMES[level], test: Boolean(test), camera, beams, curb: city.grid?.curb ?? 0.16,
+      pavement: city.grid?.sidewalk ?? 0 });
     const activityMarks = scene.getObjectByName('City activities');
     if (activityMarks) nearRoots.push(activityMarks);
     navigationHud.glyphs(false);
@@ -1057,7 +1082,7 @@ async function start() {
     else openEntry();
     if (test) {
       const { createTestScenarios } = await import('./scenarios.js');
-      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, player, vehicles, combat, life, props,
+      const scenarios = createTestScenarios({ hooks: test, city, physics: physics.adapter, collision: physics.layout, player, vehicles, combat, life, props,
         wake: () => { dirty = true; wake(); },
         vehicleMessage, message: () => elements['vehicle-message'].textContent });
       scenarios.api.capture = () => ({ recording: recording.metrics(), viewer: captureViewer?.inspect(), steps, time: recordingTime ?? gameTime() });
@@ -1143,7 +1168,8 @@ async function start() {
           scenarios.api.approachSeat(car, 'driver');
           vehicles.toggle();
           if (vehicles.current?.id !== car) throw new Error('Could not enter the respray fixture car');
-          test.life.wanted(1, { x: zone.x + 29, y: .16, z: zone.z });
+          // Between the respray's shrunken search circle and the full one; both scale with city.policeScale (the real world's 2.2).
+          test.life.wanted(1, { x: zone.x + 29 * (city.policeScale ?? 1), y: .16, z: zone.z });
           wake();
         },
       };
@@ -1195,12 +1221,20 @@ async function start() {
         // C15: the water debug API; `programs` names every linked program (the smoke reports any that link in play)
         water: water && { inspect: water.inspect, world: water.world,
           programs: () => renderer.info.programs.map(p => p.name) },
+        // Every linked program by name and cache key (the leak check names the programs a tier switch added, and what in the key
+        // differs from the program of that name it already had).
+        programs: () => renderer.info.programs.map(p => ({ id: p.id, name: p.name, key: p.cacheKey, used: p.usedTimes })),
+        // The ids of the programs a material holds (three keeps one per cache key it has been drawn with, until it is disposed).
+        programsOf: material => [...(renderer.properties.get(material).programs?.values() ?? [])].map(program => program.id),
         getFrameCount: () => renders,
         getStreaming: streaming,
         waitForActivation: () => Promise.all([activationReady, facadesLinked]),
         getDriveState: () => ({ car: vehicles.current, impacts: vehicles.impacts, steps }),
+        // The street-parking plan within `radius` of x, z: the occupied slots whose car is not built yet (past the parking radius),
+        // { slot, modelId, position, yaw }. A car stands there as soon as the player comes near, so a planned run must avoid it.
+        parkedPlan: (x, z, radius) => vehicles.parking.farSlots({ x, z }, 0, radius),
         navigation: { metrics: navigationHud.metrics, route: () => navigation.points, waypoint: () => navigation.waypoint },
-        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats,
+        combat: { getState: combat.stats, aimAt: combat.aimAt, audioStats: combat.audioStats, rigRoots: () => combat.pedestrians.rigRoots,
           gunshot: combat.gunshot, resetAudioPeak: combat.resetAudioPeak, grantWeapon: id => combat.shop.grantWeapon(id),
           get aiming() { return combat.aiming; }, get aimPoint() { return combat.aimPoint; }, get reloading() { return combat.reloading; } },
         getState() {
@@ -1216,11 +1250,12 @@ async function start() {
             combat: combat.stats(),
             traffic: life.debug(), simulation: scheduler.stats(),
             memory: { ...renderer.info.memory, materials: materials.size, programs: renderer.info.programs?.length },
-            ...drawStats(), shadowDraw, visibleChunks: cityView.visibleChunks,
+            ...frameDraw, shadowDraw, visibleChunks: cityView.visibleChunks,
             streaming: streaming(),
             camera: { position: camera.position.toArray(), distance: orbit.distance, obstructed: orbit.obstructed,
               sweeps: orbit.sweeps, fov: camera.fov, vehicleYaw: vehicleOrbit.yaw, vehiclePitch: vehicleOrbit.pitch },
             pointerLocked: document.pointerLockElement === renderer.domElement,
+            wake: wakeReasons,
           };
         },
       };
@@ -1252,7 +1287,14 @@ async function start() {
       activationReady = firstFrames
         .then(() => {
           events.signal.throwIfAborted();
-          return warmActivation(renderer, scene, camera, [...combat.pedestrians.warmRoots, ...life.warmRoots, ...(props?.warmRoots ?? [])],
+          // the people's rig levels come one rig a slice, each built as its turn comes (warmLevels)
+          const actorRoots = (function* () {
+            yield* combat.pedestrians.warmRoots;
+            yield* combat.pedestrians.warmLevels();
+            yield* life.warmRoots;
+            yield* props?.warmRoots ?? [];
+          })();
+          return warmActivation(renderer, scene, camera, actorRoots,
             vehicles.warmRoots(QUALITY_NAMES[level], events.signal, gateEntry ? { retain: true, phase: damageLater ? 'base' : 'all' } : undefined), combat.warmGore,
             events.signal, { gated: gateEntry, parallel: gateEntry });
         }).catch(error => {

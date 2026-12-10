@@ -118,13 +118,28 @@ try {
     step('theft', { taken: afterTheft.taken, owed: afterTheft.owed, live: afterTheft.live });
 
     // 3. Drive into another parked car. Set the stolen car down 22 m behind it on its own kerb line, then drive in.
+    // SMOKE-FIX: the victim is a kerb car whose own slot gives the heading, and whose 22 m run-up holds no other parked car. The real
+    // streets park every kerb slot nose to tail, so the nearest slot (which could be a neighbour) and an unchecked run-up drove the
+    // stolen car into the car behind the victim, and the victim's health never moved.
     const others = (await parking()).cars.filter(car => car.id !== target.id && car.position);
     const mine = (await carState(target.id)).position;
     others.sort((a, b) => flat(a.position, mine) - flat(b.position, mine));
-    const victim = others.find(car => flat(car.position, mine) > 10) ?? others[0];
-    assert.ok(victim, 'another parked car');
+    const slotOf = car => page.evaluate((x, z, id) => window.__opencityTest.parkingSlots(x, z, 12).find(slot => slot.id === id),
+      car.slotPosition?.[0] ?? car.position[0], car.slotPosition?.[2] ?? car.position[2], car.slot);
+    const runUpClear = (car, yaw) => others.every(other => {
+      if (other === car) return true;
+      const dx = other.position[0] - car.position[0], dz = other.position[2] - car.position[2];
+      const along = -(dx * Math.sin(yaw) + dz * Math.cos(yaw)), across = Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw));
+      return !(along > 0 && along < 24 && across < 2.6);
+    });
+    let victim = null, slot = null;
+    for (const car of others) {
+      if (flat(car.position, mine) <= 10) continue;
+      const own = await slotOf(car);
+      if (own?.kind === 'curb' && runUpClear(car, own.yaw)) { victim = car; slot = own; break; }
+    }
+    assert.ok(victim, 'another parked car at the kerb with a clear run-up behind it');
     const victimBefore = await carState(victim.id);
-    const slot = (await page.evaluate((x, z) => window.__opencityTest.parkingSlots(x, z, 8), victim.position[0], victim.position[2]))[0];
     const yaw = slot.yaw;
     const behind = [victim.position[0] - Math.sin(yaw) * 22, victim.position[1] + 0.4, victim.position[2] - Math.cos(yaw) * 22];
     await page.evaluate(({ id, behind, yaw }) => window.__opencityTest.placeCar(id, behind, yaw), { id: target.id, behind, yaw });

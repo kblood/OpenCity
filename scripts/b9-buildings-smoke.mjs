@@ -17,7 +17,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, worldFor } from './lib/world.mjs';
 import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -31,11 +31,52 @@ const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Appli
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
 const report = { steps: [], errors: [], shots: [], tiers: [], passed: false };
 
-// World points (seed 1704, expanded city). The Wren Flat garage door faces -x; its cars stand nose out (yaw -PI/2).
-const WREN = { id: 'wren-garage', door: 'wren-garage:garage-door', cell: 'wren-garage:garage', doorX: -38.275, centreZ: -36, entry: [-41.275, 0.16, -36] };
-const EAST = Math.PI / 2, WEST = -Math.PI / 2, SOUTH = 0, NORTH = Math.PI;
-// B9-2 plaza row: shop fronts (door plane) at z 25.6 facing -z, each door on its economy origin's x; `inside` is 1.6 m in.
-const PLAZA = { doors: { store: 21, armory: 35.25, outfitter: 13.5, barber: 29 }, front: 25.6, inside: 27.2 };
+// SMOKE-FIX: every place is found through the world's anchors and site data, in both worlds, and every point is written in the
+// frame of its door: `d` metres inward through the door (negative: outside), `s` metres to the side. A door's yaw points out of the
+// building in both worlds. Legacy reads exactly as before: the Wren Flat door faces -x at x -38.275, so d = x + 38.275 and s = z + 36.
+const city = await worldFor();
+const siteBy = id => city.buildingSites.find(site => site.id === id);
+const siteOfSlot = slotId => city.buildingSites.find(site => site.businesses?.some(slot => slot.id === slotId));
+function doorFrame(site, doorId) {
+  const door = site.doors.find(item => item.id === doorId);
+  assert.ok(door, `${doorId} on ${site.id}`);
+  const out = [Math.sin(door.yaw), Math.cos(door.yaw)], inward = [-out[0], -out[1]], side = [out[1], -out[0]];
+  const yawOf = (di, ds) => Math.atan2(inward[0] * di + side[0] * ds, inward[1] * di + side[1] * ds);
+  return {
+    door: doorId, at: door.at,
+    /** The world point `d` m in through the door and `s` m to its side, at height `y`. */
+    P: (d, s = 0, y = 0.2) => [door.at[0] + inward[0] * d + side[0] * s, y, door.at[2] + inward[1] * d + side[1] * s],
+    /** How far a position is in through the door (negative outside). */
+    depth: p => (p[0] - door.at[0]) * inward[0] + (p[2] - door.at[2]) * inward[1],
+    IN: yawOf(1, 0), OUT: yawOf(-1, 0), yawOf,
+  };
+}
+// The Wren Flat safehouse garage (legacy wren-garage; real: the garage-wren anchor's site). Its cars stand nose out.
+const wrenSite = siteBy(city.anchors['garage-wren'].ref);
+const wrenGarage = wrenSite.garages[0];
+const WREN = { ...doorFrame(wrenSite, wrenGarage.door), id: wrenGarage.id, cell: wrenGarage.cell };
+// A lock-up for sale (legacy: Sunray Storage, bought) or to rent (real: its unit comes with a rent property and opens its rent page).
+const lockSite = siteBy(city.anchors['garage-lockups'].ref);
+const lockUnit = lockSite.garages[0];
+const lockRental = lockSite.properties?.find(item => item.id === lockUnit.property) ?? null;
+const LOCKUP = { unit: lockUnit.id, rental: Boolean(lockRental), ...doorFrame(lockSite, lockUnit.door ?? lockRental.door) };
+// The motel's first room, and the Heron Fuel store (the site whose fuel slot the gas-heron pumps belong to).
+const motelSite = siteBy(city.anchors['motel-sawgrass'].ref);
+const motelRoom = motelSite.properties.find(item => item.kind === 'rent' && item.safehouse);
+const MOTEL = { room: motelRoom.id, ...doorFrame(motelSite, motelRoom.door) };
+const fuelSite = siteOfSlot(city.anchors['gas-heron-pump-1'].ref.split('/')[0]);
+const FUEL = doorFrame(fuelSite, fuelSite.doors.find(door => door.id.endsWith(':store-door')).id);
+// B9-2 plaza row: each shop's door (the shop-<name>-door anchor's slot); `inside` is 1.6 m in through the door.
+const PLAZA = Object.fromEntries([['store', 'market'], ['armory', 'armory'], ['outfitter', 'outfitter'], ['barber', 'barber']].map(([id, name]) => {
+  const slot = city.anchors[`shop-${name}-door`].ref;
+  return [id, { cell: slot, ...doorFrame(siteOfSlot(slot), `${slot}-door`) }];
+}));
+const INSIDE = 1.6;
+// Far from the garage (stored cars leave the world past the display radius plus 25 m; legacy walked 144 m): the first walk anchor
+// by name that is 130 to 300 m from the garage door.
+const FAR = Object.values(city.anchors).filter(a => a.kind === 'walk').sort((a, b) => a.name.localeCompare(b.name))
+  .find(a => { const d = Math.hypot(a.position[0] - WREN.at[0], a.position[2] - WREN.at[2]); return d > 130 && d < 300; });
+assert.ok(FAR, 'a walk anchor 130 to 300 m from the garage');
 
 let server, browser, page;
 const wait = (fn, timeout = 20_000, ...args) => page.waitForFunction(fn, { timeout, polling: 50 }, ...args);
@@ -171,20 +212,20 @@ async function driveTo(id, progress, goal, { key = 'KeyW', brake = 'KeyS', timeo
 async function waitDoorOpen(id, timeout = 8000) {
   await wait(id => window.__opencityTest.buildings.doors().find(d => d.id === id)?.openness > 0.95, timeout, id);
 }
-/** Teleports into the garage mouth at lane `z` (clear of the cars) facing out and walks out with W until clear of the cell. */
-async function walkOut(z) {
-  await teleport([WREN.doorX + 0.9, 0.2, z], WEST);
+/** Teleports into the garage mouth at lane `side` (clear of the cars) facing out and walks out with W until clear of the cell. */
+async function walkOut(side) {
+  await teleport(WREN.P(0.9, side), WREN.OUT);
   await page.keyboard.down('KeyW');
   let blocked = null;
   try {
-    await wait(() => window.__opencityTest.player().position[0] < -44.5, 8000).catch(async () => { blocked = (await me()).position; });
+    await walkedTo(WREN, -6.225, { out: true, timeout: 8000 }).catch(async () => { blocked = (await me()).position; });
   } finally { await page.keyboard.up('KeyW'); }
   if (blocked) {
     // Out through the door but someone on the apron is in the way (a pedestrian stopping to chat): step round them.
     // Still stuck in the doorway is a real failure.
-    if (blocked[0] > WREN.doorX - 2) throw new Error(`walking out at z ${z}, player stuck at ${blocked.map(v => v.toFixed(2))}`);
-    step('walk-out-blocked', { z, at: blocked });
-    await teleport([-46, 0.2, z], WEST);
+    if (WREN.depth(blocked) > -2) throw new Error(`walking out at side ${side}, player stuck at ${blocked.map(v => v.toFixed(2))}`);
+    step('walk-out-blocked', { side, at: blocked });
+    await teleport(WREN.P(-7.725, side), WREN.OUT);
   }
   await delay(1600); // the half-second display pass moves a car left in the aisle to its bay
 }
@@ -205,36 +246,36 @@ async function flow() {
   await shot('01-spawn');
 
   // 1. Walk into the safehouse garage: the owner's roller door opens and the runtime knows the player is inside.
-  await teleport([-45.5, 0.2, WREN.centreZ], EAST);
+  await teleport(WREN.P(-7.225), WREN.IN);
   await settle();
   await page.keyboard.down('KeyW');
-  try { await wait(() => window.__opencityTest.player().position[0] > -35.5, 9000); } finally { await page.keyboard.up('KeyW'); }
+  try { await walkedTo(WREN, 2.775); } finally { await page.keyboard.up('KeyW'); }
   await delay(500);
   const inside = await b9();
   step('walked-in', { door: await door(WREN.door), inside: inside.inside, prompt: inside.prompt });
   assert.ok(JSON.stringify(inside.inside ?? '').includes(WREN.cell), `inside() should name ${WREN.cell}`);
   await shot('02-walked-in');
   await page.keyboard.down('KeyS');
-  try { await wait(() => window.__opencityTest.player().position[0] < -43, 9000); } finally { await page.keyboard.up('KeyS'); }
+  try { await walkedTo(WREN, -4.725, { out: true }); } finally { await page.keyboard.up('KeyS'); }
   step('walked-out', { position: (await me()).position });
 
   // 2. Car A: drive in down the centre and store it with J.
-  const a = await test(() => window.__opencityTest.spawnCar([-45, 0.45, -36], { yaw: Math.PI / 2, paint: '#b5452c' }));
+  const a = await test(([at, yaw]) => window.__opencityTest.spawnCar(at, { yaw, paint: '#b5452c' }), [WREN.P(-6.725, 0, 0.45), WREN.IN]);
   await settle();
   await enter(a);
   await waitDoorOpen(WREN.door);
   await shot('03-car-a-at-door');
-  let at = await driveTo(a, p => p[0], -33.6);
+  let at = await driveTo(a, WREN.depth, 4.675);
   await storePrompt();
   step('car-a-parked', { at, prompt: (await b9()).prompt });
-  assert.ok(at[0] > -37.6, `car A stopped short of the cell (x ${at[0].toFixed(2)})`);
+  assert.ok(WREN.depth(at) > 0.675, `car A stopped short of the cell (${WREN.depth(at).toFixed(2)} m in)`);
   assert.match((await b9()).prompt, /Store car/);
   await shot('04-car-a-inside');
   await page.keyboard.press('KeyJ');
   await leftCar();
   step('car-a-stored', { message: await message() });
   assert.equal((await stored()).length, 1);
-  await walkOut(-37.95); // car A still stands where it stopped, on the centre line; the lane beside it is clear
+  await walkOut(-1.95); // car A still stands where it stopped, on the centre line; the lane beside it is clear
   let state = await b9();
   const recordA = state.vehicles.find(v => v.status === 'stored');
   const posA = (await car(recordA.worldId)).position;
@@ -243,35 +284,35 @@ async function flow() {
   await shot('05-car-a-bay');
 
   // 3. Car B: down the bay-2 lane, J again.
-  const b = await test(() => window.__opencityTest.spawnCar([-45, 0.45, -34.55], { yaw: Math.PI / 2, paint: '#2d5fa8', modelId: 'vireo_coupe' }));
+  const b = await test(([at, yaw]) => window.__opencityTest.spawnCar(at, { yaw, paint: '#2d5fa8', modelId: 'vireo_coupe' }), [WREN.P(-6.725, 1.45, 0.45), WREN.IN]);
   await settle();
   await enter(b);
   await waitDoorOpen(WREN.door);
-  at = await driveTo(b, p => p[0], -33.6);
+  at = await driveTo(b, WREN.depth, 4.675);
   await storePrompt();
   const parkedB = await b9();
   step('car-b-parked', { at, prompt: parkedB.prompt, place: await test(() => window.__opencityTest.buildings.place()),
     probe: await test(() => window.__opencityTest.buildings.probe()), vehicles: parkedB.vehicles.map(v => [v.id, v.status, v.slot, v.worldId]) });
-  assert.ok(at[0] > -37.6, `car B stopped short of the cell (x ${at[0].toFixed(2)})`);
+  assert.ok(WREN.depth(at) > 0.675, `car B stopped short of the cell (${WREN.depth(at).toFixed(2)} m in)`);
   assert.match(parkedB.prompt, /Store car/);
   await page.keyboard.press('KeyJ');
   await leftCar();
   step('car-b-stored', { message: await message() });
-  await walkOut(-36);
+  await walkOut(0);
   state = await b9();
   assert.equal((await stored()).length, 2, 'two cars stored');
   assert.equal(state.vehicles.filter(v => v.worldId).length, 2, 'both stored cars on display');
-  await test(() => window.__opencityTest.lookAt([-40.5, 2.1, -36], [-30, 0.9, -36]));
+  await test(([eye, target]) => window.__opencityTest.lookAt(eye, target), [WREN.P(-2.225, 0, 2.1), WREN.P(8.275, 0, 0.9)]);
   await settle(30);
   await delay(800);
   await shot('06-two-cars-stored');
 
   // 4. Car C pulls up at the full garage: the prompt says so and J refuses.
-  const c = await test(() => window.__opencityTest.spawnCar([-50, 0.45, -33.2], { yaw: Math.PI / 2, paint: '#d8c9a3' }));
+  const c = await test(([at, yaw]) => window.__opencityTest.spawnCar(at, { yaw, paint: '#d8c9a3' }), [WREN.P(-11.725, 2.8, 0.45), WREN.IN]);
   await settle();
   await enter(c);
   // Up to the apron: the full-garage prompt shows within 4.5 m of the door's centre, and this lane is 2.8 m off it.
-  at = await driveTo(c, p => p[0], -43.6);
+  at = await driveTo(c, WREN.depth, -5.325);
   await delay(400);
   const fullPrompt = (await b9()).prompt;
   await page.keyboard.press('KeyJ');
@@ -293,15 +334,15 @@ async function flow() {
   step('car-a-retrieved', { record: state.vehicles.find(v => v.id === recordA.id), message: await message() });
   assert.equal(state.vehicles.find(v => v.id === recordA.id).status, 'out');
   await waitDoorOpen(WREN.door);
-  at = await driveTo(displayedA, p => -p[0], 42.5);
+  at = await driveTo(displayedA, p => -WREN.depth(p), 4.225);
   step('car-a-out', { at });
-  assert.ok(at[0] < -39.5, `car A did not leave the garage (x ${at[0].toFixed(2)})`);
+  assert.ok(WREN.depth(at) < -1.225, `car A did not leave the garage (${WREN.depth(at).toFixed(2)} m in)`);
   await shot('08-car-a-out');
   let reversed = null;
   try {
-    reversed = await driveTo(displayedA, p => p[0], -34.5, { key: 'KeyS', brake: 'KeyW', timeout: 12_000 });
+    reversed = await driveTo(displayedA, WREN.depth, 3.775, { key: 'KeyS', brake: 'KeyW', timeout: 12_000 });
   } catch (error) { step('reverse-in-failed', { error: error.message }); }
-  if (reversed && reversed[0] > -37.4) {
+  if (reversed && WREN.depth(reversed) > 0.875) {
     await delay(300);
     await page.keyboard.press('KeyJ');
     await leftCar();
@@ -311,7 +352,7 @@ async function flow() {
     await leftCar();
     step('car-a-left-out', { at: reversed });
   }
-  await walkOut(-36);
+  await walkOut(0);
   const before = await b9();
 
   // 6. Quick-save (K), reload the page, quick-load (L): the registry, the bays and the cars come back.
@@ -330,9 +371,9 @@ async function flow() {
   step('loaded', { message: await message(), vehicles: after.vehicles.map(v => ({ id: v.id, status: v.status, garage: v.garage, worldId: v.worldId })),
     player: (await me()).position });
   assert.deepEqual(after.vehicles.map(v => [v.id, v.status, v.garage]), before.vehicles.map(v => [v.id, v.status, v.garage]), 'registry survives save and load');
-  await teleport([-45.5, 0.2, -36], EAST);
+  await teleport(WREN.P(-7.225), WREN.IN);
   await delay(1500);
-  await test(() => window.__opencityTest.lookAt([-40.5, 2.1, -36], [-30, 0.9, -36]));
+  await test(([eye, target]) => window.__opencityTest.lookAt(eye, target), [WREN.P(-2.225, 0, 2.1), WREN.P(8.275, 0, 0.9)]);
   await settle(30);
   await delay(800);
   await shot('09-after-load');
@@ -340,40 +381,41 @@ async function flow() {
   assert.equal(shown, (await stored()).length, 'every stored car is on display after loading');
 
   // 7. Walk far away (teleport) and back: stored cars leave the world, then stand in their bays again.
-  await teleport([106, 0.2, -36], 0);
+  await teleport([FAR.position[0], 0.2, FAR.position[2]], FAR.yaw);
   await delay(2000);
   const far = await b9();
-  step('far', { displayed: far.stats.displayed, stored: far.stats.stored });
+  step('far', { anchor: FAR.name, displayed: far.stats.displayed, stored: far.stats.stored });
   assert.equal(far.vehicles.filter(v => v.status === 'stored' && v.worldId).length, 0, 'stored cars leave the world far away');
-  await teleport([-47, 0.2, -40], EAST);
+  await teleport(WREN.P(-8.725, -4), WREN.IN);
   await delay(2500);
   const back = await b9();
   step('back', { displayed: back.stats.displayed, stored: back.stats.stored });
   assert.equal(back.vehicles.filter(v => v.status === 'stored' && v.worldId).length, back.stats.stored, 'stored cars back on display');
 
-  // 8. Buy a lock-up on its garage page (J), then its door opens for the owner.
+  // 8. Take a lock-up on its page (J): legacy buys it, the real world rents it (its unit comes with a rent property). Its door then
+  // opens for the owner.
   await test(() => window.__opencityTest.moneyFixture.grantCash(20000));
-  const unit = 'cinder-lockups:unit-1';
-  await teleport([-133.6, 0.2, -148.6], Math.PI); // unit 1 of the four-unit row: block x -120, offset -8.5, unit centre -5.1
+  const unit = LOCKUP.unit;
+  await teleport(LOCKUP.P(-3.2), LOCKUP.IN); // 3.2 m out in front of unit 1's door, at its entry
   await settle();
   await delay(400);
   const salePrompt = (await b9()).prompt;
   await page.keyboard.press('KeyJ');
   await wait(() => document.querySelector('.b9-dialog')?.open, 5000);
   await shot('10-lockup-page');
-  await page.click('.b9-dialog button[data-command="buy"]');
+  await page.click(`.b9-dialog button[data-command="${LOCKUP.rental ? 'rent-1' : 'buy'}"]`);
   await delay(300);
   const feedback = await test(() => document.querySelector('.b9-dialog .shop-feedback')?.textContent);
   await test(() => [...document.querySelectorAll('.b9-dialog button')].find(b => b.textContent === 'Back to city').click());
   await capture();
   step('lockup-bought', { prompt: salePrompt, feedback, owned: (await test(id => window.__opencityTest.buildings.garage(id), unit)).owned });
-  assert.match(salePrompt, /\$/);
+  assert.match(salePrompt, LOCKUP.rental ? /\$\d+\/day/ : /\$/);
   assert.ok((await test(id => window.__opencityTest.buildings.garage(id), unit)).owned, 'lock-up owned after buying');
-  await waitDoorOpen(`${unit}-door`);
+  await waitDoorOpen(LOCKUP.door);
   await shot('11-lockup-open');
 
   // 9. Rent a motel room (J at its door), make it the safehouse; the room door then opens for the tenant.
-  await teleport([-220.4, 0.2, -11.1], WEST);
+  await teleport(MOTEL.P(-1.6), MOTEL.IN);
   await settle();
   await delay(400);
   const roomPrompt = (await b9()).prompt;
@@ -389,67 +431,77 @@ async function flow() {
   await capture();
   step('room-rented', { prompt: roomPrompt, feedback: roomFeedback });
   assert.match(roomPrompt, /room 1/);
-  await waitDoorOpen('sawgrass-motel:room-1-door');
+  await waitDoorOpen(MOTEL.door);
   await page.keyboard.down('KeyW');
-  try { await wait(() => window.__opencityTest.player().position[0] < -223.5, 6000); } finally { await page.keyboard.up('KeyW'); }
+  try { await walkedTo(MOTEL, 1.5, { timeout: 6000 }); } finally { await page.keyboard.up('KeyW'); }
   await delay(400);
   step('in-room', { inside: (await b9()).inside });
   await shot('13-motel-room');
 
   // 10. The fuel shop's sliding door opens in trading hours; walk to the till.
-  await teleport([-169.5, 0.2, -68.8], WEST);
+  await teleport(FUEL.P(-3.5), FUEL.IN);
   await settle();
   await page.keyboard.down('KeyW');
-  try { await wait(() => window.__opencityTest.player().position[0] < -175, 8000); } finally { await page.keyboard.up('KeyW'); }
+  try { await walkedTo(FUEL, 2, { timeout: 8000 }); } finally { await page.keyboard.up('KeyW'); }
   await delay(400);
-  step('in-shop', { door: await door('heron-fuel:store-door'), inside: (await b9()).inside });
+  step('in-shop', { door: await door(FUEL.door), inside: (await b9()).inside });
   await shot('14-fuel-shop');
 
   // 11. B9-2: walk into each plaza shop from the square with W, to the counter or fitting spot.
-  for (const [i, id] of Object.keys(PLAZA.doors).entries()) {
+  for (const [i, id] of Object.keys(PLAZA).entries()) {
     await walkInto(id);
     await shot(`${15 + i}-plaza-${id}`);
   }
   // 12. The armory shuts at 21 while the player is inside: its door still lets them out, then stays shut from the square.
   await test(() => window.__opencityTest.setEnvironment({ hour: 22, weather: 'clear' }));
   await settle();
-  await teleport([PLAZA.doors.armory, 0.2, PLAZA.inside + 0.4], NORTH);
+  await teleport(PLAZA.armory.P(INSIDE + 0.4), PLAZA.armory.OUT);
   await settle();
   await page.keyboard.down('KeyW');
-  try { await wait(z => window.__opencityTest.player().position[2] < z, 8000, PLAZA.front - 1.6); } finally { await page.keyboard.up('KeyW'); }
-  step('armory-left-after-hours', { door: await door('plaza-row:armory-door') });
+  try { await walkedTo(PLAZA.armory, -1.6, { out: true, timeout: 8000 }); } finally { await page.keyboard.up('KeyW'); }
+  step('armory-left-after-hours', { door: await door(PLAZA.armory.door) });
   await walkInto('armory', { expect: false });
   await page.close();
 }
 
 /** Walks from the square through a plaza-row shop door with W; `expect: false` checks the door holds instead. */
 async function walkInto(id, { expect = true } = {}) {
-  await teleport([PLAZA.doors[id], 0.2, PLAZA.front - 4], SOUTH);
+  const shop = PLAZA[id];
+  await teleport(shop.P(-4), shop.IN);
   await settle();
   await page.keyboard.down('KeyW');
   try {
-    await wait(z => window.__opencityTest.player().position[2] > z, 8000, PLAZA.inside).catch(error => { if (expect) throw error; });
+    await walkedTo(shop, INSIDE, { timeout: 8000 }).catch(error => { if (expect) throw error; });
   } finally { await page.keyboard.up('KeyW'); }
   await delay(400);
   const { inside } = await b9();
   const at = (await me()).position;
-  step(`plaza-${id}${expect ? '' : '-shut'}`, { door: await door(`plaza-row:${id}-door`), inside, at });
-  assert.equal(JSON.stringify(inside ?? '').includes(`plaza-row:${id}`), expect, `${id}: inside ${JSON.stringify(inside)} at ${at}`);
-  if (!expect) assert.ok(at[2] < PLAZA.front, `${id}: through a shut door at ${at}`);
+  step(`plaza-${id}${expect ? '' : '-shut'}`, { door: await door(shop.door), inside, at });
+  assert.equal(JSON.stringify(inside ?? '').includes(`"${shop.cell}"`), expect, `${id}: inside ${JSON.stringify(inside)} at ${at}`);
+  if (!expect) assert.ok(shop.depth(at) < 0, `${id}: through a shut door at ${at}`);
+}
+
+/** Waits (the walk key held by the caller) until the player is `goal` m in through `frame`'s door (`out`: back out past it). */
+function walkedTo(frame, goal, { out = false, timeout = 9000 } = {}) {
+  return wait(({ at, inward, goal, out }) => {
+    const p = window.__opencityTest.player().position;
+    const depth = (p[0] - at[0]) * inward[0] + (p[2] - at[2]) * inward[1];
+    return out ? depth < goal : depth > goal;
+  }, timeout, { at: frame.at, inward: [frame.P(1)[0] - frame.at[0], frame.P(1)[2] - frame.at[2]], goal, out });
 }
 
 /** One walk into the garage per tier, at night (the lit garage and the signs), with the frame stats. */
 async function tierPass(tier) {
   const start = report.errors.length;
   await open({ quality: tier.toUpperCase(), hour: '21.5' });
-  await teleport([-47.5, 0.2, -38.5], Math.atan2(9, 2.5));
+  await teleport(WREN.P(-9.225, -2.5), WREN.yawOf(9, 2.5));
   await settle(30);
   await delay(800);
   await shot(`tier-${tier}-front`);
-  await teleport([-45.5, 0.2, -36], EAST);
+  await teleport(WREN.P(-7.225), WREN.IN);
   await settle();
   await page.keyboard.down('KeyW');
-  try { await wait(() => window.__opencityTest.player().position[0] > -35.5, 9000); } finally { await page.keyboard.up('KeyW'); }
+  try { await walkedTo(WREN, 2.775); } finally { await page.keyboard.up('KeyW'); }
   await delay(600);
   const state = await b9();
   const frame = await test(() => { const s = window.__opencity.getState(); return { calls: s.calls, triangles: s.triangles, programs: s.memory?.programs, fps: s.fps }; });

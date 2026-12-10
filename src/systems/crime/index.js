@@ -3,7 +3,7 @@ import { BEHAVIORS } from './behaviors.js';
 import { CRIME_QUALITY, UNITS_WANTED, allocateUnits } from './dispatch.js';
 import { createDirector } from './director.js';
 import { INCIDENT_EVENTS, INCIDENT_EXTRA_EVENTS, INCIDENT_SEVERITY, createIncident, eventDetail, snapshot, transition } from './incident.js';
-import { RESPONSE, createResponse, evade, startFoot, stepDisabled, stepResponse } from './response.js';
+import { RESPONSE, createResponse, evade, scaleResponse, startFoot, stepDisabled, stepResponse } from './response.js';
 import { createCrimeRng } from './rng.js';
 
 export * from './behaviors.js';
@@ -19,9 +19,9 @@ const HISTORY = 24;
 // Ambient crime. `world` is injected (see docs/AMBIENT_CRIME.md for the contract), so the
 // whole system runs without three.js. Nothing here touches the player's wanted state.
 export function createCrimeSystem({ world, emit = () => {}, seed = 1, rate = 1, quality = 'MEDIUM', config = {},
-  director: directorOptions = {} } = {}) {
+  director: directorOptions = {}, rangeScale = 1 } = {}) {
   if (!world) throw new TypeError('createCrimeSystem needs a world');
-  const settings = { ...RESPONSE, range: 175, ...config };
+  const settings = scaleResponse({ ...RESPONSE, range: 175, ...config }, rangeScale);
   const rng = createCrimeRng(seed);
   const director = createDirector({ rng: rng.fork('director'), rate, ...directorOptions });
   const active = new Map(), history = [];

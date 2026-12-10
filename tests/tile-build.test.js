@@ -11,10 +11,14 @@ import { createJobPool } from '../src/vendor/extensions/stream-jobs/index.js';
 import { viewHashes, withDocument } from '../tools/tile-view-hash.mjs';
 
 // tools/tile-view-hash.mjs --root on master b81df3f4 (its own synchronous view.js, after BUS-2; every instance matrix, colour, facade attribute and bounding
-// sphere of every tile, in tile order).
+// sphere of every tile, in tile order). Changed on purpose by SMOKE-FIX people: the legacy plaza ATMs (and their B10 booths) moved off
+// the walk strip (economy/locations.js) and the real downtown benches moved to the back of the sidewalk (city/real-props.js);
+// with master's two files the old pins come back exactly. Then again on purpose: bus shelters stand off the footway or not at all
+// (transit/structures.js stopLayout: none on the legacy 2.45 m pavement, on the verge or at the back of the real pavements) and
+// real street furniture and trees keep out of them (city/real-props.js, city/real-city.js).
 const PINNED = {
-  legacy: { hash: 'b35ce5eadc1831bff4b3f82ac1ec92a5cee77b29a10f3ac12ed8fc6bcbec3646', groups: 54, meshes: 92, instances: 15379 },
-  real: { hash: '904bb3710e380dec9cc23623f04095e9583a30ad7b6984dedfcee556f13f5404', groups: 50, meshes: 96, instances: 239135 },
+  legacy: { hash: '0259f59724e82955ad8beee2035b365d5acbd44d5bfe258a310d6616e01f1d43', groups: 54, meshes: 92, instances: 14625 },
+  real: { hash: '85c4a2e916f880801d282f946422e51287229e756510b1e7c73e86cb3f7f5f8f', groups: 50, meshes: 96, instances: 239141 },
 };
 
 test('the synchronous view (?tileWorker=off) builds the pre-R4-5 tile buffers bit for bit', async () => {

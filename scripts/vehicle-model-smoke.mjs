@@ -68,7 +68,11 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     await page.keyboard.down('Shift');
     await page.keyboard.press('f');
     await page.keyboard.up('Shift');
-    await waitFor(id => window.__opencityTest.car(id).occupants['rear-left'] === 'player', car);
+    await waitFor(id => window.__opencityTest.car(id).occupants['rear-left'] === 'player', car).catch(async error => {
+      const why = await page.evaluate(id => ({ player: window.__opencityTest.player(), occupants: window.__opencityTest.car(id).occupants,
+        position: window.__opencityTest.car(id).position }), car);
+      throw new Error(`${error.message}: ${modelId} rear-left never took the player: ${JSON.stringify(why)}`, { cause: error });
+    });
     await settled();
     const rear = await seat(car, 'rear-left');
     const riding = await carState(car);
@@ -140,14 +144,22 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
     assert.equal((await carState(target.car)).tires.FL.damage, 0.28, JSON.stringify(lastShot));
     await waitFor(id => !window.__opencityTest.car(id).driver, target.car);
 
+    // B11 (d9272d1d): a driver who sees a runner floors it or rolls on, a hash of the car id (SHAKE_CHANCE), and one who floors
+    // it gets away. This check takes the driver who rolls on, as the scenario smoke's moving carjack does (the floor-it escape is
+    // b11-moving-car-smoke's): left to the hash, one model's car got away in legacy and the player never took the wheel.
     const theft = await page.evaluate(modelId => {
+      window.__opencityTest.jackReaction('coast');
       const fixture = window.__opencityTest.run('carjack', { modelId, variant: 'moving' });
       // Dispatch the same input action before the moving fixture can drive away.
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f' }));
       return fixture;
     }, modelId);
-    assert.ok(theft.initialSpeed > 0.5);
-    await waitFor(id => window.__opencityTest.car(id).occupants.driver === 'player', theft.car);
+    try {
+      assert.ok(theft.initialSpeed > 0.5);
+      await waitFor(id => window.__opencityTest.car(id).occupants.driver === 'player', theft.car);
+    } finally {
+      await page.evaluate(() => window.__opencityTest.jackReaction(null));
+    }
     assert.equal((await carState(theft.car)).driver, false);
     results[modelId] = { driverDoor: driver.door, entryLocalX: driver.entry[0] - initial.position[0],
       driverLocalX: driver.position[0] - initial.position[0], rearDoor: rear.door, folded: Boolean(rear.requiresFrontSeatFolded),
@@ -156,7 +168,13 @@ export async function smokeVehicleModels({ page, waitFor, report, base, startupT
   }
 
   const chain = await run('explosion-chain', { count: MODELS.length, models: MODELS });
-  await waitFor(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed), chain.cars);
+  await waitFor(ids => ids.every(id => window.__opencityTest.car(id)?.destroyed), chain.cars).catch(async error => {
+    const cars = await page.evaluate(ids => ids.map(id => {
+      const car = window.__opencityTest.car(id);
+      return car && { id, destroyed: car.destroyed, health: car.health, engineStage: car.engineStage, position: car.position };
+    }), chain.cars);
+    throw new Error(`${error.message}: the explosion chain left ${JSON.stringify(cars)}`, { cause: error });
+  });
   report.checks.push('One ignition destroyed a mixed-model fleet through the normal explosion chain');
   for (const modelId of MODELS.slice(1)) {
     const tipped = await run('tipped-car', { modelId, orientation: 'side' });

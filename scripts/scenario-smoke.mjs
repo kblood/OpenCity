@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { generateCity } from '../src/game/city/generate.js';
 import { parkedCars } from '../src/game/vehicles/parking.js';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, gameCity } from './lib/world.mjs';
 
 export async function smokeScenarios({ page, waitFor, report, base, startupTimeout = 36_000, fresh }) {
   const setup = (name, options) => page.evaluate((name, options) => window.__opencityTest.run(name, options), name, options);
@@ -19,8 +18,9 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     { polling: 50, timeout: transferTimeout });
   // one game load per page (docs/GPU_FARM.md, the C16 pattern): every load starts on a page from the caller's fresh()
   if (typeof fresh !== 'function') throw new Error('smokeScenarios needs a fresh() callback that returns a new page');
-  const open = async tier => {
+  const open = async (tier, setup) => {
     page = await fresh();
+    setup?.(page); // listeners that must see the load's own requests go on the tab that makes them
     await page.goto(new URL(`?test=1&debug=1&quality=${tier}&world=${WORLD}`, base).href, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__opencityTest && window.__opencity.getFrameCount() > 0,
       { polling: 120, timeout: startupTimeout });
@@ -51,8 +51,15 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   await stopped(enclosed.car);
   await settled();
   await page.keyboard.press('f');
-  assert.equal((await player()).car, enclosed.car);
-  assert.match((await player()).message, /Both exits are blocked/);
+  // What the press did, read once it has: the refusal names both doors; anything else says where the blockers stood.
+  const refusal = await waitFor(() => { const pose = window.__opencityTest.player(); return pose.message || pose.car === null || pose.transfer?.kind && pose.transfer.kind !== 'seated'; })
+    .then(() => player());
+  if (!/Both exits are blocked/.test(refusal.message ?? '')) {
+    const around = await page.evaluate(ids => ids.map(id => { const car = window.__opencityTest.car(id); return { id, position: car?.position, yaw: car?.yaw }; }),
+      [enclosed.car, ...enclosed.blockers]);
+    throw new Error(`the enclosed exit was not refused: ${JSON.stringify({ message: refusal.message, car: refusal.car, transfer: refusal.transfer, around })}`);
+  }
+  assert.equal(refusal.car, enclosed.car);
   report.checks.push('Exit used the free door beside a wall or car and preserved the seat when both doors were blocked');
 
   for (const [scenario, message] of [['burning-car', /on fire/], ['destroyed-car', /destroyed/]]) {
@@ -89,7 +96,11 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   await waitFor(id => {
     const { quaternion: [x, , z], ambient } = window.__opencityTest.car(id);
     return ambient && 1 - 2 * (x * x + z * z) > 0.95;
-  }, ai.car);
+  }, ai.car).catch(async error => {
+    const car = await carState(ai.car);
+    throw new Error(`${error.message}: the civilian never righted the tipped car ${JSON.stringify(car && { ambient: car.ambient,
+      driver: car.driver, quaternion: car.quaternion, position: car.position, speed: car.speed, running: car.running })}`, { cause: error });
+  });
   report.checks.push('Player exited an overturned Mote and both player and civilian recovery righted cars');
 
   const seated = await setup('seated-death');
@@ -153,38 +164,74 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const flat = await setup('traffic-flat');
   assert.equal((await carState(flat.car)).tires.FL.state, 'flat');
   await waitFor(id => !window.__opencityTest.car(id)?.driver, flat.car);
+  await page.evaluate(() => {
+    window.__carLog = [];
+    for (const type of ['vehicle:removed', 'traffic:despawned']) {
+      window.__opencity.on(type, detail => window.__carLog.push({ type, id: detail?.id, reason: detail?.reason, frame: window.__opencity.getFrameCount() }));
+    }
+    window.__scenarioPlayerLog = [];
+    for (const type of ['wanted:state', 'player:hurt', 'player:knock-down']) {
+      window.__opencity.on(type, detail => window.__scenarioPlayerLog.push({ type, state: detail?.state, cause: detail?.cause,
+        frame: window.__opencity.getFrameCount() }));
+    }
+  });
   for (const [role, key, amount] of [['civilian', '1', 0.28], ['police', '2', 0.52]]) {
     await capture();
-    const target = await setup('traffic-car', { role });
-    const { speed: startMps, driver } = await carState(target.car);
-    assert.ok(driver && startMps > 0.5);
-    if (role === 'police') {
-      const wanted = await page.evaluate(() => window.__opencityTest.wanted());
-      assert.equal(wanted.state, 'pursuit');
-      assert.ok(wanted.units >= 1);
-    }
+    // The gun is drawn before the car comes. A police car that finds a one-star suspect on foot beside it stops and its
+    // officer walks up and makes the arrest (economy: arrestEligible), and the arrest clears the aim: drawn after the setup,
+    // the draw lost that race (the police shot never fired, aiming false, wanted back to clear). The setup's reset respawns the
+    // player, which clears the held aim but not the drawn gun, so the aim is taken again after it.
     await page.keyboard.press(key);
     if (role === 'police') await page.keyboard.press('b');
     await page.mouse.down({ button: 'right' });
+    let target, startMps;
     try {
+      await waitFor(() => !document.querySelector('#crosshair').hidden && window.__opencity.combat.getState().readyToFire &&
+        (window.__opencity.combat.getState().weaponPose?.ready ?? true));
+      target = await setup('traffic-car', { role });
+      await page.mouse.up({ button: 'right' });
+      await page.mouse.down({ button: 'right' });
+      const start = await carState(target.car);
+      startMps = start.speed;
+      assert.ok(start.driver && startMps > 0.5);
+      if (role === 'police') {
+        const wanted = await page.evaluate(() => window.__opencityTest.wanted());
+        assert.equal(wanted.state, 'pursuit');
+        assert.ok(wanted.units >= 1);
+      }
       const frames = await page.evaluate(id => {
         window.__opencityTest.trackWheel(id, 'FL');
         return window.__opencity.getFrameCount();
-      }, target.car);
+      }, target.car).catch(async error => {
+        const log = await page.evaluate(id => ({ frame: window.__opencity.getFrameCount(), events: window.__carLog.filter(event => event.id === id) }), target.car);
+        throw new Error(`${error.message}: the ${role} target ${target.car} is gone ${JSON.stringify(log)}`, { cause: error });
+      });
       await waitFor(frames => window.__opencity.getFrameCount() > frames &&
         !document.querySelector('#crosshair').hidden, frames);
       for (let attempt = 0; attempt < 4; attempt++) {
         const shots = await page.evaluate(() => window.__opencity.combat.getState().shots);
-        await waitFor(() => window.__opencity.combat.getState().readyToFire);
+        // The gun has to be up as well: a press during the draw is kept for only a second (combat tick).
+        await waitFor(() => { const { readyToFire, weaponPose } = window.__opencity.combat.getState(); return readyToFire && (weaponPose?.ready ?? true); });
         await page.mouse.down();
         await page.mouse.up();
-        await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots);
+        await waitFor(shots => window.__opencity.combat.getState().shots > shots, shots).catch(async error => {
+          const why = await page.evaluate(() => {
+            const { selected, drawn, aiming, shots, readyToFire, weaponPose, weapons } = window.__opencity.combat.getState();
+            const { health, armor, dead } = window.__opencity.combat.getState();
+            return { selected, drawn, aiming: Boolean(aiming), aimHeld: Boolean(window.__opencity.combat.aiming), shots, readyToFire,
+              weaponPose: weaponPose && { ready: weaponPose.ready, state: weaponPose.state },
+              weapon: weapons.find(weapon => weapon.id === selected), pointerLocked: window.__opencity.getState().pointerLocked,
+              health, armor, dead, wanted: window.__opencityTest.wanted(), busted: document.querySelector('.wallet-busted')?.hidden === false,
+              events: window.__scenarioPlayerLog };
+          });
+          throw new Error(`${error.message}: the ${role} shot ${attempt + 1} never fired ${JSON.stringify(why)}`, { cause: error });
+        });
         if ((await carState(target.car)).tires.FL.damage) break;
       }
     } finally { await page.mouse.up({ button: 'right' }); }
     const damaged = await carState(target.car);
     const lastShot = await page.evaluate(() => window.__opencity.combat.getState().lastShot);
-    assert.equal(damaged.tires.FL.damage, amount, `Expected a round to puncture the ${role} tire: ${JSON.stringify(lastShot)}`);
+    assert.equal(damaged.tires.FL.damage, amount, `Expected a round to puncture the ${role} tire: ${JSON.stringify(lastShot)} from ${JSON.stringify(target.shootFrom)} at ${JSON.stringify(damaged.position)}`);
     assert.equal(damaged.health, 1, 'a tire shot leaves chassis health intact');
     await page.keyboard.press('k');
     const savedTire = (await carState(target.car)).tires.FL;
@@ -196,7 +243,10 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     await waitFor(id => window.__opencityTest.car(id)?.tires.FL.state === 'flat' &&
       Number.isFinite(window.__opencityTest.tireVisualScale(id, 'FL')), target.car);
     const deflated = await carState(target.car);
-    assert.ok(deflated.tires.FL.radiusDropM > 0.07);
+    // A flat runs at 0.78 of the tyre's radius (vehicle/dynamics-tuning.js): a drop of over a fifth of the intact radius, whatever
+    // the model. The fixed 0.07 m was set for the Aster; the Mote's 0.315 m tyre drops 0.069 m, so it failed on every flat.
+    const { radiusM: flatRadius, radiusDropM } = deflated.tires.FL;
+    assert.ok(radiusDropM > 0.2 * (flatRadius + radiusDropM), `a flat must drop the wheel: ${radiusDropM} m of ${flatRadius + radiusDropM} m`);
     const rubberScale = await page.evaluate(id => {
       const test = window.__opencityTest;
       return test.tireVisualScale(id, 'FL') / test.tireVisualScale(id, 'FR');
@@ -269,9 +319,13 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       await trackScenarioEvents();
       await capture();
     }
+    // B11: a driver who sees a runner floors it or rolls on, a hash of the car id (SHAKE_CHANCE). This case takes the
+    // driver who rolls on; the floor-it escape is b11-moving-car-smoke's.
+    if (variant === 'moving') await page.evaluate(() => window.__opencityTest.jackReaction('coast'));
     const { car, initialSpeed } = await setup('carjack', { variant });
     assert.equal((await carState(car)).driver, variant !== 'locked');
     assert.equal((await carState(car)).locked, variant === 'locked');
+    const speedAtF = (await carState(car)).speed;
     await page.keyboard.press('f');
     try {
       await waitFor(id => window.__opencityTest.player().car === id, car);
@@ -304,7 +358,23 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       assert.ok(ejection?.driverId, `Expected an ejected ${variant} driver`);
       assert.equal(ejection.police, variant === 'police');
       assert.equal(ejection.fight, variant === 'fighting');
-      if (variant === 'moving') assert.ok(initialSpeed > 1 && Math.abs(ejection.speed) < 0.5);
+      if (variant === 'moving') {
+        // Before B11 (d9272d1d) every carjack waited for the car to stop (CARJACK_STOPPED) before the pull, so the eject
+        // came at under 0.5 m/s. Now a car still rolling at F is jacked on the run: the driver takes the foot off and the
+        // car coasts on until the attacker has the wheel. A car that stood at F (a light, a car ahead) still gets the
+        // stopped B1 pull-out. Rolling or stopped is the car's speed when the carjack began (the event's): the speed read before
+        // the key press raced the frame that handled it (0.63 m/s read, stopped when F was handled, on a car braking).
+        const entry = await page.evaluate(() => window.__scenarioEvents.entry);
+        const detail = JSON.stringify({ initialSpeed, speedAtF, entry, ejectSpeed: ejection.speed });
+        assert.ok(initialSpeed > 1, `The moving carjack car should start rolling: ${detail}`);
+        assert.equal(entry?.id, car, `The carjack should start on the scenario car: ${detail}`);
+        assert.ok(Number.isFinite(entry.speed), `The carjack start reports the car's speed: ${detail}`);
+        assert.equal(entry.moving, Math.abs(entry.speed) > 0.5, `A car rolling at F is jacked on the run, a stopped one is not: ${detail}`);
+        if (entry.moving) assert.ok(Math.abs(ejection.speed) <= Math.abs(entry.speed) + 0.1,
+          `The driver pulled out on the run rolls on without braking or flooring it: ${detail}`);
+        else assert.ok(Math.abs(ejection.speed) < 0.5, `A stopped carjack ejects at a standstill: ${detail}`);
+        await page.evaluate(() => window.__opencityTest.jackReaction(null));
+      }
       if (variant === 'passenger') {
         assert.ok(ejection.passengerId);
         assert.notEqual(ejection.passengerId, ejection.driverId);
@@ -331,12 +401,24 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
   const waiting = await page.evaluate(id => window.__opencityTest.person(id), walk.id);
   assert.deepEqual(waiting.position, walk.from);
   assert.equal(waiting.crossing, null);
-  await page.waitForFunction(id => window.__opencityTest.crossing(id).start,
-    { polling: 120, timeout: 55_000 }, walk.intersection);
+  try {
+    await page.waitForFunction(id => window.__opencityTest.crossing(id).start,
+      { polling: 120, timeout: 55_000 }, walk.intersection);
+  } catch (error) {
+    // why the walker never stepped off: the phase it saw, the cars in the junction and its own state
+    const stuck = await page.evaluate(({ id, intersection }) => {
+      const test = window.__opencityTest, now = test.crossing(intersection);
+      return { ...now, person: test.person(id), cars: now.traffic.map(car => { try { const state = test.car(car);
+        return { id: car, speed: state?.speed, position: state?.position, driver: state?.driver }; } catch { return { id: car }; } }) };
+    }, { id: walk.id, intersection: walk.intersection });
+    error.message += ` (no crossing started: ${JSON.stringify({ walk, stuck })})`;
+    throw error;
+  }
   const crossing = await page.evaluate(id => window.__opencityTest.crossing(id), walk.intersection);
-  assert.deepEqual(crossing.start, { id: walk.id, intersection: walk.intersection, phase: {
-    green: null, pedestrian: true, remaining: crossing.start.phase.remaining,
-  }, traffic: [] });
+  // SIG-1's actuated controller (real world) also reports its interval and stage; only the walk fields matter here.
+  const { green, pedestrian, remaining } = crossing.start.phase;
+  assert.deepEqual({ ...crossing.start, phase: { green, pedestrian, remaining } }, { id: walk.id, intersection: walk.intersection,
+    phase: { green: null, pedestrian: true, remaining }, traffic: [] });
   assert.ok(crossing.start.phase.remaining > 0);
   await page.waitForFunction(({ id, to }) => {
     const person = window.__opencityTest.person(id);
@@ -347,8 +429,21 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
 
   await page.evaluate(() => { window.__scenarioEvents.police.length = 0; });
   await setup('wanted-level', { stars: 3 });
-  await page.waitForFunction(() => ['police:dispatched', 'police:roadblock', 'police:on-foot'].every(name =>
-    window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
+  try {
+    await page.waitForFunction(() => ['police:dispatched', 'police:roadblock', 'police:on-foot'].every(name =>
+      window.__scenarioEvents.police.some(event => event.name === name)), { polling: 160, timeout: 55_000 });
+  } catch (error) {
+    // which of the three never came, and what did
+    const seen = await page.evaluate(() => {
+      const test = window.__opencityTest, police = window.__scenarioEvents.police;
+      const ids = new Set(police.filter(event => event.name === 'police:dispatched').map(event => event.id));
+      const units = window.__opencity.life.getState().cars.filter(car => ids.has(car.id))
+        .map(({ id, position, speed, edge, s, stationary, physics }) => ({ id, position, speed, edge, s, stationary, physics }));
+      return { police, units, wanted: test.wanted(), player: test.player().position ?? test.player() };
+    });
+    error.message += ` (police events: ${JSON.stringify(seen)})`;
+    throw error;
+  }
   measured.policeSpawns = await page.evaluate(() => window.__scenarioEvents.police.map(event => {
     const [x, y, z] = event.position;
     return { ...event, building: window.__opencityTest.buildingAt([x, y + 0.9, z]) };
@@ -362,15 +457,37 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
     const file = new URL(request.url()).pathname.split('/').at(-1);
     if (Object.hasOwn(requests, file)) requests[file]++;
   };
-  page.on('request', countRequests);
-  const geometries = [];
+  const geometries = [], rigLevelUploads = [], animalUploads = [];
   try {
-    await open('high');
+    // on the fresh tab of this load: a listener left on the previous tab counted none of its requests ([0, 0])
+    await open('high', tab => tab.on('request', countRequests));
     // Measure LOD reuse after the unrelated background uploads have settled.
     await page.evaluate(() => window.__opencity.waitForActivation());
-    const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(generateCity())[0];
+    // the first parked car of the world the page loaded (generateCity() is only the legacy grid without its sites and lots)
+    const { id: parkedId, position: [parkedX, parkedY, parkedZ] } = parkedCars(await gameCity())[0];
     // Both positions stay inside their intended LOD bands with or without vehicle batching.
-    for (const offset of [18, 4, 18, 4]) {
+    for (const [step, offset] of [18, 4, 18, 4].entries()) {
+      // From the repeat on, every geometry made is noted with where it was made, until it is disposed: on a failure the
+      // ones still alive name what grew.
+      if (step === 2) await page.evaluate(() => {
+        const { THREE } = window.__opencity, born = window.__lodBorn = new Map(), proto = THREE.BufferGeometry.prototype;
+        const where = () => new Error().stack.split(String.fromCharCode(10)).slice(3, 11).map(line => line.trim().replace(/^at /, '').replace(/\(?https?:\/\/[^/]+\//, '(')).join(' < ');
+        const originals = { setAttribute: proto.setAttribute, setIndex: proto.setIndex, dispose: proto.dispose };
+        window.__lodBornRestore = () => { Object.assign(proto, originals); delete proto.addEventListener; };
+        for (const method of ['setAttribute', 'setIndex']) {
+          const original = originals[method];
+          proto[method] = function (...args) { if (!born.has(this)) born.set(this, where()); return original.apply(this, args); };
+        }
+        proto.dispose = function () { born.delete(this); return originals.dispose.call(this); };
+        // The people's rig mesh levels the renderer uploads from here on (its upload is the first 'dispose' listener a geometry
+        // gets): a rig builds them the first time it is seen 12 m off or more and keeps them for its life (rig-lod.js), so
+        // pedestrians walking around the two spots add some between the steps, apart from the car's LOD.
+        const rigUploads = window.__rigLevelUploads = new Set(), addEventListener = THREE.EventDispatcher.prototype.addEventListener;
+        proto.addEventListener = function (type, listener) {
+          if (type === 'dispose' && this.userData?.lodOf && !this._listeners?.dispose?.length) rigUploads.add(this);
+          return addEventListener.call(this, type, listener);
+        };
+      });
       await page.evaluate(position => {
         window.__opencity.player.teleport({ position, yaw: -Math.PI / 2 });
       }, [parkedX + offset, parkedY, parkedZ]);
@@ -380,14 +497,46 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       await page.waitForFunction(frame => window.__opencity.getFrameCount() >= frame + 5,
         { polling: 150, timeout: 36_000 }, frame);
       geometries.push(await page.evaluate(() => window.__opencity.getState().memory.geometries));
+      rigLevelUploads.push(await page.evaluate(() => window.__rigLevelUploads?.size ?? 0));
+      // The animals' models (a dog walked on a leash, a cat) load the first time an individual of that model comes near, as the
+      // people's rig levels do, apart from the car's LOD: the uploaded geometries made since the repeat under an animal's root.
+      animalUploads.push(await page.evaluate(() => {
+        const born = window.__lodBorn, uploaded = new Set();
+        if (!born) return 0;
+        window.__opencity.scene.traverse(object => {
+          if (object.name.startsWith('animal:')) object.traverse(part => {
+            if (part.geometry && born.has(part.geometry) && part.geometry._listeners?.dispose?.length) uploaded.add(part.geometry);
+          });
+        });
+        return uploaded.size;
+      }));
     }
   } finally {
     page.off('request', countRequests);
   }
   measured.geometries = geometries;
+  measured.rigLevelUploads = rigLevelUploads;
+  measured.animalUploads = animalUploads;
   measured.defaultCarRequests = requests;
   assert.deepEqual(Object.values(requests), [1, 1], 'each default-car GLB must load only once for the page');
   const warmed = Math.max(...geometries.slice(0, 2));
-  assert.deepEqual(geometries.slice(2), [warmed, warmed], 'repeated LOD switches must reuse the uploaded geometry');
+  measured.lodBorn = await page.evaluate(() => {
+    const held = new Set();
+    window.__opencity.scene.traverse(object => { if (object.geometry) held.add(object.geometry); });
+    const groups = {};
+    for (const [geometry, stack] of window.__lodBorn ?? []) {
+      const key = `${held.has(geometry) ? 'in scene' : 'dropped'} ${geometry.type}:${geometry.name} ${stack}`;
+      groups[key] = (groups[key] ?? 0) + 1;
+    }
+    window.__lodBornRestore?.();
+    window.__lodBorn = window.__rigLevelUploads = null;
+    return Object.fromEntries(Object.entries(groups).sort((a, b) => b[1] - a[1]).slice(0, 10));
+  });
+  // The renderer's geometries at the repeat, less the people's rig levels and the animals' models uploaded since it began (none of
+  // them the car's).
+  assert.deepEqual(geometries.slice(2).map((count, i) => count - rigLevelUploads[i + 2] - animalUploads[i + 2]), [warmed, warmed],
+    `repeated LOD switches must reuse the uploaded geometry (renderer ${JSON.stringify(geometries)}, people's rig levels uploaded ` +
+    `since the repeat ${JSON.stringify(rigLevelUploads)}, animal models ${JSON.stringify(animalUploads)}); made since the repeat ` +
+    `and not disposed: ${JSON.stringify(measured.lodBorn)}`);
   report.checks.push('Repeated default-car LOD switches reused both GLBs and their uploaded geometry');
 }

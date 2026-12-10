@@ -52,7 +52,6 @@ try {
   // the market counter: the player's spot at the till, and the clerk behind it (R7-8b: from the shop-market-counter anchor in either world)
   const till = (await anchor('shop-market-counter')).position;
   const store = [till[0], till[1], till[2] + 0.7];
-  const clerk = [till[0], 1.6, till[2] + 1.55];
   console.log('WebGL renderer:', await page.evaluate(() => {
     const gl = document.querySelector('#game canvas').getContext('webgl2');
     const info = gl?.getExtension('WEBGL_debug_renderer_info');
@@ -68,21 +67,36 @@ try {
   }
   await page.keyboard.press('q');
   await page.waitForFunction(() => document.querySelector('#quality').textContent === 'HIGH');
+  // SMOKE-FIX: in both worlds the market is a walk-in storefront whose B10 clerk owns the robbery (business/stickup.js); the old kiosk
+  // holdup ("filling" in .wallet-prompt, a cash pickup to collect) stands down there, as it ran a second robbery at the same till.
+  // Rob the clerk the B10 way: hold the pistol on them until the stick-up starts, rush with U; the takings go straight to the wallet.
+  const market = (await anchor('shop-market-counter')).ref;
+  const robbery = () => page.evaluate(id => window.__opencityBusiness.debug.robbery(id), market);
   await placeExact([store[0], store[1], store[2] - 2.6]);
   await page.keyboard.press('1');
   await page.mouse.down({ button: 'right' });
-  await page.evaluate(point => window.__opencityTest.aimAt(point), clerk);
-  await page.waitForFunction(() => document.querySelector('.wallet-prompt').textContent.includes('filling'));
+  await page.evaluate(id => window.__opencityBusiness.debug.forceTemperament(id, 'comply'), market);   // the deterministic clerk
+  const cashBefore = await cash();
+  let state = await robbery();
+  for (let tries = 0; tries < 80 && state.state === 'idle'; tries++) {
+    await page.evaluate(id => {
+      const [x, y, z] = window.__opencityBusiness.debug.staffAt(id)[0];
+      window.__opencity.combat.aimAt([x, y + 1.4, z]);
+    }, market);
+    await delay(100);
+    state = await robbery();
+  }
+  assert.equal(state.state, 'filling', 'the stick-up starts when the market clerk is aimed at: ' + JSON.stringify(state));
+  await page.waitForFunction(() => document.querySelector('.biz-prompt')?.textContent.includes('filling'));
+  assert.ok(!(await page.$eval('.wallet-prompt', node => node.textContent)).includes('Hurry the clerk'), 'one robbery at the till, not two');
   await delay(950);
   await snap('holdup');
   await page.keyboard.press('u');
-  await page.waitForFunction(() => window.__opencity.economy.getBlips().some(blip => blip.kind === 'cash'));
+  await page.waitForFunction(id => window.__opencityBusiness.debug.robbery(id).state === 'robbed', {}, market);
   await page.mouse.up({ button: 'right' });
-  await page.keyboard.down('w');
-  try {
-    await page.waitForFunction(() => window.__opencity.economy.cash > 350);
-  } finally { await page.keyboard.up('w'); }
-  await page.waitForFunction(() => window.__opencityTest.wanted().stars >= 2);
+  assert.ok(await cash() > cashBefore, 'the rushed bag was paid into the wallet');
+  assert.ok(!await page.evaluate(() => window.__opencity.economy.getBlips().some(blip => blip.kind === 'cash')), 'no second payout dropped at the till');
+  await page.waitForFunction(() => window.__opencityTest.wanted().stars >= 2, { timeout: 25000 });   // the clerk calls 4-9 s after paying out
   const robberyCash = await cash();
   console.log('Holdup, rushing, cash collection', robberyCash);
   await page.keyboard.press('k');

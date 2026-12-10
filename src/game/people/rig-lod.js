@@ -29,6 +29,20 @@ function levelsOf(mesh) {
   return levels;
 }
 
+function meshesOf(root) {
+  const meshes = [];
+  root.traverse(object => { if (object.isMesh && object.geometry?.attributes.position) meshes.push(object); });
+  return meshes;
+}
+
+function pose(meshes, to) {
+  for (const mesh of meshes) {
+    const levels = levelsOf(mesh);
+    mesh.geometry = levels[Math.min(to, levels.length - 1)];
+    if (NEAR_ONLY.test(mesh.name)) mesh.visible = to === 0;
+  }
+}
+
 /** The level for `distance` with rig distance `rigDistance`, holding the current one 10 % past its edges. */
 export function rigLevel(distance, rigDistance, current = 0) {
   const [one, two] = RIG_LOD_SHARES.map(share => share * rigDistance);
@@ -53,21 +67,39 @@ export function createRigLODs({ budget = 1, link = null } = {}) {
   return {
     begin() { built = 0; },
     level: root => levelOf.get(root) ?? 0,
+    /** True when every mesh under `root` has its levels built: setting a level on it builds and uploads nothing new. */
+    built(root) {
+      let meshes = 0, missing = 0;
+      root.traverse(object => {
+        if (!object.isMesh || !object.geometry?.attributes.position) return;
+        meshes++;
+        if (!cache.has(object.geometry.userData.lodOf ?? object.geometry)) missing++;
+      });
+      return meshes > 0 && missing === 0;
+    },
+    /**
+     * For an activation warm-up: builds `root`'s levels now (outside the per-frame budget) and poses it at `level` for the
+     * caller to compile and draw there, so the level's programs link and its indices upload before play, not at the rig's
+     * first far-people bake or first step 12 m off. Returns the function that puts it back at its current level (and marks
+     * it linked: call it once the compile is done), or null while the simplifier loads.
+     */
+    warm(root, level) {
+      if (!ready) return null;
+      const meshes = meshesOf(root);
+      pose(meshes, level);
+      return () => {
+        pose(meshes, levelOf.get(root) ?? 0);
+        linked.set(root, true);
+      };
+    },
     set(root, level) {
       if ((levelOf.get(root) ?? 0) === level) return true;
       if (level > 0 && !ready) return false;
-      const meshes = [];
-      root.traverse(object => { if (object.isMesh && object.geometry?.attributes.position) meshes.push(object); });
+      const meshes = meshesOf(root);
       const fresh = level > 0 && meshes.some(mesh => !cache.has(mesh.geometry.userData.lodOf ?? mesh.geometry));
       if (fresh && built >= budget) return false;
       if (fresh) built++;
-      const swap = to => {
-        for (const mesh of meshes) {
-          const levels = levelsOf(mesh);
-          mesh.geometry = levels[Math.min(to, levels.length - 1)];
-          if (NEAR_ONLY.test(mesh.name)) mesh.visible = to === 0;
-        }
-      };
+      const swap = to => pose(meshes, to);
       if (level > 0 && link && linked.get(root) !== true) {
         if (linked.get(root) === 'linking') return false;
         // Posed at the level just for the (synchronous) start of the link, then back where it was until it is done.

@@ -89,6 +89,16 @@ export function signalPoles(city) {
   return poles;
 }
 
+/**
+ * The street's unbreakable posts, the bollards and traffic signal poles: { tile, center, size } boxes. The physics city gives each a
+ * static metal collider; anything that plans a straight run through the street (a smoke's wall run) must steer clear of them too.
+ */
+export function solidPosts(city) {
+  const signalBase = city.grid.curb;
+  return [...streetProps(city).bollards, ...signalPoles(city).map(({ x, z, tile }) => ({
+    tile, center: [x, signalBase + SIGNAL_POLE.collider[1] / 2, z], size: SIGNAL_POLE.collider }))];
+}
+
 export function streetProps(city) {
   if (cache.has(city)) return cache.get(city);
   if (city.real) { const real = realStreetProps(city); cache.set(city, real); return real; }

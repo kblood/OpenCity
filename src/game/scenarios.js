@@ -1,32 +1,82 @@
 import { Quaternion, Vector3 } from 'three';
 import { WHEEL_NAMES } from '../vendor/extensions/vehicle-dynamics/index.js';
+import { blocked as kerbBlocked } from '../vendor/extensions/parking/curb.js';
 import { COLLISION } from './physics.js';
 import { wheelHub } from './vehicles/trace.js';
 import { DEFAULT_MODEL, PARKING_WEIGHTS, vehicleModel } from './vehicles/catalog.js';
+import { insideAny, surfaceAt } from './city/anchors.js';
+import { buildingBoxAt, buildingBoxes, colliderBoxes, openRun, segmentHitsBox, wallFacingEast } from './city/spots.js';
+import { shopCollisionLayout } from './economy/locations.js';
+import { findRunway } from './runway.js';
 
 const length = (value, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new RangeError(`Expected an integer from ${min} to ${max}`);
   return value;
 };
 
+/** A lane spawn heading +z (yaw 0, the 'vehicle' scenario's heading) with road under every point of the 260 m ahead, nearest the player's start. */
+export function realDrivingStart(city) {
+  const [sx, , sz] = city.spawns.player.position;
+  let best = null, bestDistance = Infinity;
+  for (const { position: [px, , pz], yaw } of city.spawns.vehicles) {
+    if (Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) > 0.01) continue;
+    const distance = Math.hypot(px - sx, pz - sz);
+    if (distance >= bestDistance) continue;
+    let clear = true;
+    for (let d = -10; d <= 260 && clear; d += 4) clear = surfaceAt(city, px, pz + d) === 'road';
+    if (clear) { best = [px, 0.02, pz]; bestDistance = distance; }
+  }
+  if (!best) throw new Error('This city has no straight +z street for the drive start');
+  return best;
+}
+
+// Where the traffic-car fixture tries to start its car on the lane by the yard (fractions of the lane), first to last.
+const LINE_OF_FIRE_STARTS = [0.53, 0.42, 0.64, 0.31, 0.2, 0.75, 0.1];
+// The parking exclusion owner the traffic-car fixture keeps its kerb clear with (a loading zone, as the economy's home bay is).
+const LINE_OF_FIRE_KERB = 'scenario-line-of-fire';
+
 const LEGACY_YARD = [24, 24];   // the legacy plaza block centre, the origin the old smoke literals were written from
 
-export function createTestScenarios({ hooks, city, physics, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
+export function createTestScenarios({ hooks, city, physics, collision, player, vehicles, combat, life, props, wake, vehicleMessage, message }) {
   // R7-5: the real city has no plaza; fixtures are placed round the player's start.
   const { x, z } = city.blocks.find(block => block.plaza) ?? { x: city.spawns.player.position[0], z: city.spawns.player.position[2] };
   const ground = city.grid.curb;
   const at = (dx = 0, dz = 0) => [x + dx, ground, z + dz];
   const fixtureIds = new Set();
   const trafficIds = new Set();
+  const closedLanes = [];
+  const yardKerbs = [];
   const intervals = [];
-  const buildings = city.blocks.flatMap(block => block.buildings);
+  // The buildings as the game collides with them (B9 sites and B10 lots replace block.buildings; the real world's are tile
+  // structures), worked out on first use.
+  let buildingCache;
+  const buildings = () => buildingCache ??= buildingBoxes(city);
+  // Every solid the cars collide with that a fixture could be parked into (the tiles' boxes and, as physics.js adds them, the shops).
+  let solidCache;
+  const solids = () => solidCache ??= [...colliderBoxes(city), ...(city.real && !city.economy ? [] : shopCollisionLayout(city).flatMap(shop => shop.boxes))];
   let lastFrame, tracking, crossingStart;
   let benchmark, view;
-  // Short straight legs between junctions keep normal traffic in view without crossing its path.
-  const drivingStart = [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
+  // Short straight legs between junctions keep normal traffic in view without crossing its path. The real world has no 48 m grid
+  // (pitch 0 put this on the pavement in front of the spawn): there it is the +z lane spawn nearest the spawn with 260 m of street ahead.
+  const drivingStart = city.real ? realDrivingStart(city) : [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
-  // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway').
-  const highwayStart = () => [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
+  // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway'). Real: the arterial's inner
+  // northbound lane from its south end, 1.1 km of straight road for a 60+ km/h run.
+  const highwayStart = () => arterial ? [arterial[0], 0.05, -540] : [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
+
+  // A test car set rolling on the driving leg meets only what the test puts there: the leg's lanes close to traffic for `ahead` metres
+  // (+z) until the next scenario. R7-8b: on the real arterial's kerb lane a bus dwelling at its stop 20 m ahead stopped b11's rolling
+  // car before the player reached its door (HIGH).
+  function clearLeg(start, ahead = 45) {
+    return clearYard([start, [start[0], start[1], start[2] + ahead]], 4, { closeRoads: true });
+  }
+
+  // The 'vehicle' fixture's spot: the yard when the car has 20 m of open ground ahead there, else the nearest yard spot that has
+  // (the legacy plaza's R7-6 shop row stands 1.6 m in front of the yard centre, so a car parked there could not drive off).
+  function parkedSpot(yaw) {
+    const [px, pz] = openRun(city, at(), yaw, { boxes: solids() });
+    return [px, ground, pz];
+  }
 
   function drivingLeg(car) {
     hooks.vehicles.pose(car, { position: drivingStart, quaternion: [0, 0, 0, 1], linear: [0, 0, 8], angular: [0, 0, 0] });
@@ -36,6 +86,29 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     const id = hooks.vehicles.spawn(position, options);
     fixtureIds.add(id);
     return id;
+  }
+
+  // The yard is shared with the city: the first kerb car parks by the spawn (legacy: on the plaza's own street, in the crash
+  // smokes' run-up), refills and district cars park near it, and traffic passes. A fixture clears the box round the points it uses
+  // (plus `margin` metres) before it places anything, so its cars meet only what it placed.
+  // With `closeRoads` the lanes through that box are closed to traffic as well, until the next scenario: a fixture whose drive crosses
+  // a street (the legacy plaza is 36 m across, so a 56 m run-up to a wall leaves it) would otherwise meet whatever traffic is passing.
+  function clearYard(points, margin = 4, { closeRoads = false } = {}) {
+    const xs = points.map(point => point[0]), zs = points.map(point => point.at(-1));
+    const box = [Math.min(...xs) - margin, Math.min(...zs) - margin, Math.max(...xs) + margin, Math.max(...zs) + margin];
+    const keep = [...fixtureIds, ...trafficIds];
+    if (closeRoads) closedLanes.push(...lifeTest.closeArea(box, keep).closed);
+    // The kerb in the box stays clear until the next scenario (a parking exclusion, as a bus stop's): clearArea removes only the cars
+    // standing there now, and the parking manager builds a slot's car whenever the viewer comes near it, so a slot it had not yet
+    // built when the yard was cleared filled in later, in the run-up. Only while kerb parking is on (registering rebakes the kerb).
+    const parking = vehicles.parking;
+    if (parking?.registry?.ownedBy?.('kerb')?.length > 0) {
+      yardKerbs.push({ min: [box[0], box[1]], max: [box[2], box[3]], source: 'fixture-yard' });
+      parking.registerExclusions('fixture-yard', [...yardKerbs]);
+    }
+    const cars = hooks.vehicles.clearArea(box, keep);
+    const traffic = lifeTest.removeNear((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.hypot(box[2] - box[0], box[3] - box[1]) / 2, keep);
+    return [...cars, ...traffic];
   }
 
   function approach(id, seat = 'driver', extra = 0.27) {
@@ -58,19 +131,25 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
   function tip(id, orientation) {
     if (!['roof', 'side'].includes(orientation)) throw new RangeError('Expected roof or side');
     const angle = orientation === 'roof' ? Math.PI : Math.PI / 2;
-    const [x, y, z] = hooks.vehicles.read(id).position;
+    const { position: [x, y, z], quaternion } = hooks.vehicles.read(id);
+    // Roll the car about its own length, keeping its heading: a car tipped on a lane still lies along that lane. (A bare world-Z roll
+    // turned a lane car crosswise, onto the legacy kerb lamp beside it, where recovery rightly found no clear spot.)
+    const roll = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), angle);
     hooks.vehicles.pose(id, { position: [x, y + (orientation === 'roof' ? 1.39 : 1.02), z],
-      quaternion: [0, 0, Math.sin(angle / 2), Math.cos(angle / 2)], linear: [0, 0, 0], angular: [0, 0, 0] });
+      quaternion: new Quaternion().fromArray(quaternion).multiply(roll).toArray(), linear: [0, 0, 0], angular: [0, 0, 0] });
   }
 
   function reset() {
     if (combat.dead) throw new Error('Wait for the hospital respawn before setting up another scenario');
     vehicles.respawn(city.spawns.player);
     for (const id of trafficIds) lifeTest.remove(id);
+    lifeTest.reopen(closedLanes.splice(0));
+    if (yardKerbs.splice(0).length) vehicles.parking.unregisterExclusions('fixture-yard');
     for (const id of [...fixtureIds, ...trafficIds]) hooks.vehicles.remove(id);
     fixtureIds.clear();
     trafficIds.clear();
     lifeTest.wanted(0);
+    vehicles.parking.unregisterExclusions(LINE_OF_FIRE_KERB);
     hooks.clearEmergency();
     hooks.resetPeople();
     hooks.combat.reset();
@@ -133,9 +212,10 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
     'vehicle'({ modelId = DEFAULT_MODEL, yaw = 0, road = false }) {
       const { definition, driver, seats } = vehicleModel(modelId);
       if (!Number.isFinite(yaw)) throw new TypeError('Expected a finite vehicle heading');
-      if (road === 'highway' && !city.highway) throw new Error('This city has no highway');
+      if (road === 'highway' && !city.highway && !arterial) throw new Error('This city has no highway');
+      if (road && road !== 'highway') clearLeg(drivingStart);
       const car = road === 'highway' ? spawn(highwayStart(), { modelId, yaw: 0 }) :
-        road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(at(), { modelId, yaw });
+        road ? spawn(drivingStart, { modelId, yaw: 0 }) : spawn(parkedSpot(yaw), { modelId, yaw });
       approach(car, driver.id);
       return { car, modelId, driver: driver.id, seats: seats.map(seat => seat.id), cargoPart: definition.cargo.part };
     },
@@ -159,6 +239,7 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       vehicleModel(modelId);
       if (!Number.isFinite(speed) || speed < 0 || speed > 12) throw new RangeError('Expected a speed from 0 to 12 m/s');
       if (!Number.isFinite(behind) || behind < 0 || behind > 30) throw new RangeError('Expected 0 to 30 metres behind');
+      clearLeg(drivingStart);
       const car = spawn(drivingStart, { modelId, yaw: 0 });
       const { entry, exit } = hooks.vehicles.entry(car, seat);
       const out = Math.sign(exit[0] - entry[0]) || -1;
@@ -166,10 +247,13 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       hooks.vehicles.cruise(car, speed);
       return { car, speed, seat };
     },
+    // The player watches from `distance` metres south, facing north: C16 put the plaza market's shell on the north side
+    // (z + 2 to z + 11), where the old spot (z + 9.5, facing south) stood the player inside it with the camera in its walls.
     'vehicle-damage'({ stage = 'clean', distance = 9.5 }) {
       const models = [DEFAULT_MODEL, 'vireo_coupe', 'mote_hatch', 'halden_suv'];
+      clearYard([at(-4.65), at(4.65), at(0, -distance - 5)]);
       const cars = models.map((modelId, i) => spawn(at((i - 1.5) * 3.1), { modelId }));
-      player.teleport({ position: at(0, distance), yaw: Math.PI });
+      player.teleport({ position: at(0, -distance), yaw: 0 });
       for (const id of cars) hooks.vehicles.setDamageStage(id, stage);
       return { cars };
     },
@@ -199,11 +283,14 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       else player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
       return { car, wall: { center, size }, face, start, speedKmh, drift };
     },
-    'vehicle-crash'({ cars, watch = [-9, -9], tuning }) {
+    // `clear`: more [dx, dz] points the yard must be clear to (where a car will be driven), beside the cars and the player's spot.
+    // `closeRoads`: close the lanes through that box to traffic until the next scenario (a drive that crosses a street).
+    'vehicle-crash'({ cars, watch = [-9, -9], tuning, clear = [], closeRoads = false }) {
       if (!Array.isArray(cars) || cars.length < 1 || cars.length > 4) throw new RangeError('Expected one to four cars');
+      const cleared = clearYard([...cars.map(({ at: [dx, dz] }) => at(dx, dz)), at(...watch), ...clear.map(([dx, dz]) => at(dx, dz))], 4, { closeRoads });
       const ids = cars.map(({ modelId = DEFAULT_MODEL, at: [dx, dz], yaw = 0 }) => spawn(at(dx, dz), { modelId, yaw, tuning }));
       player.teleport({ position: at(...watch), yaw: Math.atan2(-watch[0], -watch[1]) });
-      return { cars: ids, origin: at() };
+      return { cars: ids, origin: at(), cleared };
     },
     // A civilian traffic car on its lane and a plain test car on the same lane, `gap` metres ahead of it (role 'rammer': the traffic
     // car drives into the parked car's tail) or behind it (role 'victim': the test car is launched into the traffic car's tail).
@@ -226,13 +313,14 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       const heading = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
       const yaw = Math.atan2(heading.x, heading.z);
       const place = new Vector3().fromArray(pose.position).addScaledVector(heading, role === 'rammer' ? gap : -gap);
+      const cleared = clearYard([pose.position, place.toArray()]);
       const other = spawn([place.x, pose.position[1] + 0.05, place.z], { modelId: testModel, yaw });
-      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position };
+      return { traffic: car, other, heading: heading.toArray(), yaw, start: pose.position, cleared };
     },
     'wall-exit'() {
-      const building = city.blocks.find(block => block.row === 2 && block.column === 3).buildings[0];
-      const wall = building.x + building.width / 2;
-      const car = spawn([wall + 1.13, ground, building.z]);
+      // The building nearest the fixture yard with open ground east of its wall; the car parks against that wall, passenger side.
+      const { wall, z: wallZ } = wallFacingEast(city, { from: at(), boxes: buildings() });
+      const car = spawn([wall + 1.13, ground, wallZ]);
       enter(car, 'front-passenger');
       return { car, wallX: wall };
     },
@@ -344,10 +432,22 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       if (!WHEEL_NAMES.includes(wheel)) throw new RangeError('Unknown wheel');
       vehicleModel(modelId);
       if (role === 'police') lifeTest.wanted(1);
-      const car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId });
-      trafficIds.add(car);
-      const pose = hooks.vehicles.read(car);
-      const out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+      // The shooter stands 4.7 m off the car's FL side, which is its kerb. Since T2 that kerb is lined with parked cars, so the
+      // fixture keeps the kerb beside the next 20 m of the car's path clear (a parking exclusion, as a loading zone is: the parking
+      // layer retires those cars on its next scan) and starts the car where nothing else (a lamp, a post, another car) stands
+      // between that spot, or the chase camera behind it, and the FL tire over the 16 m it drives.
+      let car, pose, out, kerb;
+      for (const along of LINE_OF_FIRE_STARTS) {
+        if (car) { lifeTest.remove(car); trafficIds.delete(car); }
+        car = lifeTest.traffic({ x, z: z - city.grid.pitch / 2 + 3.5 }, role, { modelId, along });
+        trafficIds.add(car);
+        pose = hooks.vehicles.read(car);
+        out = new Vector3(-1, 0, 0).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+        kerb = kerbCorridor(pose, out);
+        if (lineOfFire(car, pose, out, kerb)) break;
+        if (along === LINE_OF_FIRE_STARTS.at(-1)) throw new Error('No start on the lane by the yard has a clear line of fire to its kerb');
+      }
+      vehicles.parking.registerExclusions(LINE_OF_FIRE_KERB, kerb);
       const [px, py, pz] = new Vector3().fromArray(pose.position).addScaledVector(out, 4.7).toArray();
       const floor = physics.raycast([px, py + 1, pz], [px, py - 1, pz], { mask: COLLISION.city });
       const shootFrom = floor?.point ?? [px, py, pz];
@@ -359,6 +459,37 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       return setups['traffic-car']({ flat: true, wheel, modelId });
     },
   };
+
+  // Clear 2D lines from the shooter's spot and from the chase camera 4 m behind it to the FL tire as the car drives 0-16 m on.
+  // Exclusion circles along the kerb between the car's path and the shooter, from 4 m behind the car to 20 m ahead of it.
+  function kerbCorridor(pose, out) {
+    const [cx, , cz] = pose.position;
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+    const circles = [];
+    for (let d = -4; d <= 20; d += 2) circles.push({ x: cx + ahead.x * d + out.x * 2.8, z: cz + ahead.z * d + out.z * 2.8, r: 1.6, fit: true });
+    return circles;
+  }
+
+  function lineOfFire(id, pose, out, kerb) {
+    const [cx, , cz] = pose.position;
+    const ahead = new Vector3(0, 0, 1).applyQuaternion(new Quaternion().fromArray(pose.quaternion));
+    const band = box => box.center[1] - box.size[1] / 2 < 2.6 && box.center[1] + box.size[1] / 2 > 0.2;
+    // a parked car on a kerb slot the corridor excludes is retired by the parking layer before the shot
+    const cleared = carId => {
+      const slot = vehicles.parking.manages(carId) && vehicles.parking.slotOf(carId);
+      return Boolean(slot) && slot.kind === 'curb' && kerbBlocked(slot, kerb);
+    };
+    const cars = vehicles.combatCars.filter(car => car.id !== id && car.position && !cleared(car.id)).map(car => ({ center: car.position,
+      size: vehicleModel(car.modelId ?? DEFAULT_MODEL).definition.dimensionsM, orientation: car.quaternion }));
+    const obstacles = [...solids().filter(band), ...cars];
+    const from = [4.7, 8.7].map(metres => [cx + out.x * metres, cz + out.z * metres]);
+    if (solids().some(box => band(box) && insideAny([box], from[0][0], 0.5, from[0][1], 1.5, 0.6))) return false;
+    for (let d = 0; d <= 16; d += 2) {
+      const tire = [cx + ahead.x * (d + 1.4) + out.x * 0.9, cz + ahead.z * (d + 1.4) + out.z * 0.9];
+      if (from.some(start => obstacles.some(box => segmentHitsBox(start, tire, box, 0.15)))) return false;
+    }
+    return true;
+  }
 
   function effects() {
     const state = combat.stats();
@@ -386,6 +517,8 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
         return setups[name](options);
       },
       reset,
+      // Report crimes for `stars` at the player's position, keeping the fixtures (the 'wanted-level' scenario resets them first).
+      setWanted: stars => lifeTest.wanted(length(stars, 0, 5)),
       // Give a placed car speed along +z (the scratch smoke's launched scrape); not a scenario, because run() resets the fixtures first.
       scratchLaunch({ car, speedKmh = 40, drift = 0.35 }) {
         const pose = hooks.vehicles.read(car);
@@ -504,6 +637,39 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
           wake();
           return { car, start, yaw, target: [prop.x, prop.z] };
         },
+        // What stands in the way of the run `stage` would set up: static city (trees, bollards, poles, walls) that rays along the car's
+        // middle and both sides meet short of the prop, and the props on that line that stop a car or stand in for the target: a
+        // bollard (it never breaks) and one of the prop's own kind (a legacy fence stands in a row of three, 2.55 m apart along the
+        // very line the run takes). A lamp, bin or bench on the way is not counted: the car breaks through it and still arrives (b8
+        // real drove such runs at hydrant-17, bin-6 and bench-44 without a retry). An armed prop's body is looked through, by the
+        // same rule. Empty: a clean run.
+        runUp(id, { run = 24, lateral = 6.2, side = 1, halfWidth = 1.1 } = {}) {
+          const prop = props.layout.props.find(item => item.id === id);
+          if (!prop) throw new Error('Unknown prop');
+          const nx = Math.sin(prop.yaw), nz = Math.cos(prop.yaw);
+          const sx = prop.x + nx * lateral + nz * run * side, sz = prop.z + nz * lateral - nx * run * side;
+          const dx = prop.x - sx, dz = prop.z - sz, length = Math.hypot(dx, dz);
+          const ux = dx / length, uz = dz / length, end = length - 2; // stops short of the prop's own body (a fence is 2.4 m long)
+          const blocked = [];
+          for (const offset of [-halfWidth, 0, halfWidth]) {
+            const ox = sx - uz * offset, oz = sz + ux * offset;
+            for (let from = 0, tries = 0; from < end && tries < 6; tries++) {
+              const hit = physics.raycast([ox + ux * from, 0.7, oz + uz * from], [ox + ux * end, 0.7, oz + uz * end], { mask: COLLISION.city });
+              if (!hit) break;
+              if (hit.handle?.userData?.smashable === undefined) {
+                blocked.push({ kind: 'static', point: hit.point.map(value => Math.round(value * 100) / 100) });
+                break;
+              }
+              from += hit.distanceM + 0.8; // past the armed prop (the widest is a 1.8 m bench seen end on)
+            }
+          }
+          for (const other of props.layout.props) {
+            if (other.id === id || (other.kind !== 'bollard' && other.kind !== prop.kind)) continue;
+            const t = Math.max(0, Math.min(end, (other.x - sx) * ux + (other.z - sz) * uz));
+            if (Math.hypot(other.x - sx - ux * t, other.z - sz - uz * t) < halfWidth + 0.6) blocked.push({ kind: other.kind, id: other.id });
+          }
+          return { start: [sx, sz], blocked };
+        },
         // Stands the player `distance` metres from the prop on the road side, facing it.
         stand(id, { distance = 7, side = 0 } = {}) {
           const prop = props.layout.props.find(item => item.id === id);
@@ -571,11 +737,27 @@ export function createTestScenarios({ hooks, city, physics, player, vehicles, co
       crossing(intersection) {
         return { phase: life.phase(intersection), traffic: lifeTest.crossingTraffic(intersection), start: crossingStart ?? null };
       },
-      buildingAt([x, y, z]) {
-        return buildings.find(building => y >= ground && y <= ground + building.height &&
-          Math.abs(x - building.x) < building.width / 2 && Math.abs(z - building.z) < building.depth / 2) ?? null;
+      buildingAt(point) {
+        const box = buildingBoxAt(buildings(), point);
+        return box && { x: box.center[0], z: box.center[2], width: box.size[0], depth: box.size[2], height: box.size[1], yawed: !!box.orientation };
       },
-      buildingRects: () => buildings.map(({ x, z, width, depth, height }) => ({ x, z, width, depth, height })),
+      // R7-8b: a straight run out of the yard for the crash smokes, from the static collision layout and the street props, the
+      // same way in both worlds (src/game/runway.js): `{ kind: 'park' }` for a run-up into a parked car on pavement, `{ kind: 'wall' }`
+      // for a run-up into a building wall. Yard offsets along the line, like the fixtures take.
+      runway(options = {}) {
+        if (!collision) throw new Error('No collision layout for the runway search');
+        return findRunway(city, collision, { yard: [x, z], ground, ...(props ? { props: props.layout.props } : {}), ...options });
+      },
+      // SMOKE-FIX: the first solid thing on a straight line, any collision group (walls, kerbs, props, parked and moving cars, people). `buildingAt`
+      // only knows the legacy block buildings; the real city's buildings are B9 sites, so a smoke that needs a clear run at a wall asks the physics.
+      rayFirst(from, to) {
+        const hit = physics.raycast(from, to);
+        return hit && { point: hit.point, distanceM: hit.distanceM, surface: hit.surface, vehicle: hit.handle?.userData?.vehicleId ?? null,
+          person: hit.handle?.userData?.pedestrianId ?? null };
+      },
+      // axis-aligned footprints only (the consumers walk their faces along the world axes)
+      buildingRects: () => buildings().filter(box => !box.orientation)
+        .map(({ center: [x, , z], size: [width, height, depth] }) => ({ x, z, width, depth, height })),
       wheelPoint,
       tireVisualScale: hooks.vehicles.tireVisualScale,
       flatTire: hooks.vehicles.flatTire,

@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { transitStructures, entranceOf, stopPanes, platformCentre, RAIL } from '../src/game/transit/structures.js';
+import { transitStructures, entranceOf, stopPanes, stopLayout, platformCentre, RAIL } from '../src/game/transit/structures.js';
 import { BUS_SHELTER } from '../src/vendor/extensions/transit/index.js';
 import { busStopExclusions } from '../src/game/parking/city-slots.js';
+import { LEGACY_SCALE } from '../src/game/city/scale.js';
 import data from '../src/game/transit/data/opencity.transit.json' with { type: 'json' };
 
 const CURB = 0.16;
-const items = transitStructures(data, { curb: CURB });
+const PAVEMENT = LEGACY_SCALE.grid.sidewalk;
+const items = transitStructures(data, { curb: CURB, pavement: PAVEMENT });
+// SMOKE-FIX: a shelter stands only where it leaves the walk line and a clear footway free (structures.js stopLayout); the legacy
+// grid's 2.45 m pavements hold none (a shelter there closed the pavement: pedestrian-smoke stallEvents 9), so the shelter checks
+// below run on the real city's stops, which keep theirs (on the arterials' verge, at the back of the 3.7 m downtown pavement).
+let real;
+const realStops = async () => {
+  if (!real) {
+    const city = (await import('../src/game/city/real-city.js')).generateRealCity();
+    real = { data: city.transitData, items: transitStructures(city.transitData, { curb: CURB }) };
+  }
+  return real;
+};
 
 test('structures: every item is a finite box a city tile can draw', () => {
   assert.ok(items.length > 100);
@@ -46,25 +59,45 @@ test('structures: each station has two platforms at rail level and a street entr
   assert.ok(Math.abs(gate.z - -136.6) < 0.01);
 });
 
-test('structures: bus stops stand on the pavement beside the lane: a shelter, a bench and one stop pole each, on the kerb', () => {
+test('structures: bus stops stand on the pavement beside the lane: one stop pole each, on the kerb; no shelter on the legacy pavement', () => {
   const stops = data.stops.filter(stop => stop.kind === 'bus');
   const { pole } = BUS_SHELTER;
   const poles = items.filter(item => Math.abs(item.height - pole.height) < 1e-9 && item.width === 0.076);
   assert.equal(poles.length, stops.length);
   for (const item of poles) assert.ok(Math.abs(item.y - item.height / 2 - CURB) < 1e-9, 'the pole stands on the pavement, not in it');
-  // the shelter's walls and panel collide (the hidden colliders and the panel housing); the roof, frame and bench are drawn only
   for (const stop of stops) {
+    assert.equal(stopLayout(stop, PAVEMENT).shelter, false, `${stop.id}: 2.45 m leaves no clear footway beside a shelter`);
     const near = items.filter(item => Math.hypot(item.x - stop.at[0], item.z - stop.at[1]) < 6);
-    assert.ok(near.some(item => item.solid && item.hidden), `${stop.id}: a shelter wall collider`);
-    assert.ok(near.some(item => !item.solid && item.width > 1.2 && item.depth > 4 && item.height < 0.2), `${stop.id}: a roof`);
+    assert.ok(!near.some(item => item.solid && item.hidden), `${stop.id}: no shelter wall on the pavement`);
   }
 });
 
-test('structures: each stop has its glass, a lit map and advert, the flag and a timetable for the shelter view', () => {
+test('structures: real stops have a shelter, a bench and one stop pole each, off the footway', async () => {
+  const { data: realData, items: realItems } = await realStops();
+  const stops = realData.stops.filter(stop => stop.kind === 'bus');
+  assert.ok(stops.length >= 10);
+  const { pole } = BUS_SHELTER;
+  assert.equal(realItems.filter(item => Math.abs(item.height - pole.height) < 1e-9 && item.width === 0.076).length, stops.length);
+  // the shelter's walls and panel collide (the hidden colliders and the panel housing); the roof, frame and bench are drawn only
+  for (const stop of stops) {
+    assert.ok(stopLayout(stop).shelter, `${stop.id}: a ${stop.pavement} m pavement with a ${stop.verge} m verge holds a shelter`);
+    const near = realItems.filter(item => Math.hypot(item.x - stop.at[0], item.z - stop.at[1]) < 6);
+    assert.ok(near.some(item => item.solid && item.hidden), `${stop.id}: a shelter wall collider`);
+    assert.ok(near.some(item => !item.solid && item.width > 1.2 && item.depth > 4 && item.height < 0.2), `${stop.id}: a roof`);
+    assert.ok(near.some(item => item.color === BUS_SHELTER.colors.bench), `${stop.id}: a bench`);
+  }
+});
+
+test('structures: each stop has the flag and a timetable; each real stop its glass, a lit map and advert for the shelter view', async () => {
   const stops = data.stops.filter(stop => stop.kind === 'bus');
-  const panes = stopPanes(data, { curb: CURB });
-  for (const kind of ['glass', 'map', 'advert', 'flag', 'timetable']) assert.ok(panes.filter(pane => pane.kind === kind).length >= stops.length, kind);
-  for (const pane of panes) for (const key of ['x', 'y', 'z', 'width', 'height', 'yaw']) assert.ok(Number.isFinite(pane[key]), key);
+  const panes = stopPanes(data, { curb: CURB, pavement: PAVEMENT });
+  for (const kind of ['flag', 'timetable']) assert.ok(panes.filter(pane => pane.kind === kind).length >= stops.length, kind);
+  for (const kind of ['glass', 'map', 'advert']) assert.equal(panes.filter(pane => pane.kind === kind).length, 0, `no ${kind} without a shelter`);
+  const { data: realData } = await realStops();
+  const realPanes = stopPanes(realData, { curb: CURB });
+  const realCount = realData.stops.filter(stop => stop.kind === 'bus').length;
+  for (const kind of ['glass', 'map', 'advert', 'flag', 'timetable']) assert.ok(realPanes.filter(pane => pane.kind === kind).length >= realCount, kind);
+  for (const pane of [...panes, ...realPanes]) for (const key of ['x', 'y', 'z', 'width', 'height', 'yaw']) assert.ok(Number.isFinite(pane[key]), key);
   const flag = panes.find(pane => pane.kind === 'flag' && pane.row?.stop === stops[0].name || pane.kind === 'flag');
   assert.ok(flag.row.lines.length >= 1, 'the flag lists the lines serving the stop');
 });
