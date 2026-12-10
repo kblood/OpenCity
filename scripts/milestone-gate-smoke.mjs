@@ -85,13 +85,14 @@ try {
   const cars = (await state()).vehicles.cars.filter(c => c.position && !c.destroyed);
   cars.sort((a, b) => flat(a.position, position) - flat(b.position, position));
   assert.ok(cars.length, 'no car in the city');
-  const id = cars[0].id;
+  // The nearest kerb car, whatever its model (kerb cars keep the `aster-N` id series, which is a serial, not the model).
+  const { id, modelId } = cars[0];
   await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), id);
   await wait(() => !document.getElementById('vehicle-prompt').hidden, 10_000);
   await page.keyboard.press('KeyF');
   await wait(id => { const p = window.__opencityTest.player(); return p.car === id && p.transfer?.kind === 'seated'; }, 20_000, id);
   await delay(500);
-  step('entered', { car: id });
+  step('entered', { car: id, modelId });
   await shot('03-seated');
 
   const before = (await car(id)).position;
