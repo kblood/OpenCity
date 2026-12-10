@@ -28,7 +28,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
   tiers: { type: 'string', default: 'high,medium,low,minimal' }, hours: { type: 'string', default: '14,21.5' },
   spots: { type: 'string', default: 'downtown,midrise,suburb' }, modes: { type: 'string', default: 'drive,bus' },
-  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, port: { type: 'string', default: String(slotPort(5777)) }, seconds: { type: 'string', default: '300' },
+  'existing-dist': { type: 'boolean' }, 'drive-seconds': { type: 'string', default: '45' }, trace: { type: 'boolean' }, port: { type: 'string', default: String(slotPort(5777)) }, seconds: { type: 'string', default: '300' },
   out: { type: 'string', default: 'test-results/r7-7a/player' }, width: { type: 'string', default: '1600' }, height: { type: 'string', default: '900' },
 } }).values;
 const tiers = options.tiers.toUpperCase().split(',');
@@ -143,7 +143,8 @@ try {
       await delay(3500);
       // A kerb-parked car is boxed in by its own row, so the player takes a car put on the nearest long travel lane instead.
       const lane = drivePoint(spot);
-      const near = await page.evaluate(l => { const id = window.__opencityTest.spawnCar([l.x, 0.4, l.z], { yaw: l.yaw }); return { id, d: 0 }; }, lane).catch(e => { run.errors.push(String(e)); return null; });
+      const spawnNear = () => page.evaluate(l => { const id = window.__opencityTest.spawnCar([l.x, 0.4, l.z], { yaw: l.yaw }); return { id, d: 0 }; }, lane).catch(e => { run.errors.push(String(e)); return null; });
+      let near = await spawnNear();
       await page.evaluate(l => window.__opencity.player.teleport({ position: [l.x - Math.sin(l.yaw) * 3, 0.16, l.z - Math.cos(l.yaw) * 3], yaw: l.yaw }), lane);
       await delay(1500);
       const drive = { spot: name, car: near?.id ?? null, carDistance: null, lane: lane.edge, class: lane.class };
@@ -153,6 +154,20 @@ try {
         await page.keyboard.press('KeyF');
         await delay(1500);
         drive.entered = await page.evaluate(() => window.__opencity.getDriveState().car != null);
+        // The spawned car is an ordinary traffic car: when it has pulled away before the player reached it ("too fast to get in") the harness puts
+        // another on the lane, up to twice, so a race at the start is not counted as a held drive.
+        for (let attempt = 0; !drive.entered && attempt < 2; attempt++) {
+          await page.evaluate(id => window.__opencityTest.removeCar?.(id), near.id).catch(() => null);
+          near = await spawnNear() ?? near;
+          await page.evaluate(l => window.__opencity.player.teleport({ position: [l.x - Math.sin(l.yaw) * 3, 0.16, l.z - Math.cos(l.yaw) * 3], yaw: l.yaw }), lane);
+          await delay(1500);
+          await page.evaluate(id => window.__opencityTest.approachSeat(id, 'driver'), near.id);
+          await delay(500);
+          await page.keyboard.press('KeyF');
+          await delay(1500);
+          drive.entered = await page.evaluate(() => window.__opencity.getDriveState().car != null);
+          drive.car = near.id;
+        }
         await snap(`${name}-drive0`);
         const speeds = [];
         let from = await page.evaluate(id => window.__opencityTest.car(id)?.position ?? null, near.id);
@@ -160,7 +175,8 @@ try {
         drive.dbg = { lane: [lane.x, lane.z], r0: [route[0].x, route[0].z], car: await page.evaluate(id => window.__opencityTest.car(id)?.position, near.id) };
         const keys = { KeyW: false, KeyS: false, KeyA: false, KeyD: false };
         const hold = async (code, down) => { if (keys[code] === down) return; keys[code] = down; await page.keyboard[down ? 'down' : 'up'](code); };
-        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0;
+        let off = 0, travelled = 0, prev = null, heading = lane.yaw, hint = 0, stillTicks = 0;
+        const trail = [];
         const ticks = Math.round(Number(options['drive-seconds']) / 0.2);
         for (let i = 0; i < ticks; i++) {
           await delay(150);
@@ -173,14 +189,35 @@ try {
           let best = hint, bestD = Infinity;
           for (let k = i === 0 ? 0 : Math.max(0, hint - 5); k < (i === 0 ? route.length : Math.min(route.length, hint + 60)); k++) { const d = Math.hypot(route[k].x - px, route[k].z - pz); if (d < bestD) { bestD = d; best = k; } }
           hint = best;
+          if (i % 5 === 0) { const nan = await page.evaluate(() => (window.__opencity.life?.trafficProbe?.() ?? []).filter(q => !Number.isFinite(q.x) || !Number.isFinite(q.z) || !Number.isFinite(q.speed) || !Number.isFinite(q.toEnd)).map(q => ({ id: q.id, edge: q.edge, kind: q.kind, speed: q.speed, x: q.x, z: q.z, toEnd: q.toEnd, physics: q.physics })).slice(0, 3)).catch(() => []); if (nan.length) (drive.nan ??= []).push({ t: +(i * 0.2).toFixed(1), nan }); }
           if (bestD > 7) { if (++off > 6) break; } else { off = 0; speeds.push(speed); }
+          if (options.trace && speed < 1 && bestD <= 7 && i % 5 === 0) (drive.trace ??= []).push(await page.evaluate(([id, bot]) => { const c = window.__opencityTest.car(id), p = c.position; const near = (window.__opencity.life.trafficProbe() ?? []).filter(q => Math.hypot(q.x - p[0], q.z - p[2]) < 40).sort((a, b) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(b.x - p[0], b.z - p[2])).slice(0, 4).map(q => ({ id: q.id, k: q.kind, sp: +q.speed.toFixed(1), e: q.edge, sig: q.signal, g: q.green, grp: q.group, te: q.toEnd, held: q.held, w: q.waited, gate: q.gate, role: q.role, st: q.stationary, bl: q.blockers, dx: Math.round(q.x - p[0]), dz: Math.round(q.z - p[2]) })); return { bot, x: +p[0].toFixed(1), z: +p[2].toFixed(1), junction: window.__opencity.life.signalProbe?.(p[0], p[2], 45) ?? null, near }; }, [near.id, { keys: Object.keys(keys).filter(k => keys[k]).join(""), h: +heading.toFixed(2), bd: +bestD.toFixed(1), brg: +Math.atan2(route[Math.min(route.length - 1, best + 3)].x - px, route[Math.min(route.length - 1, best + 3)].z - pz).toFixed(2), still: stillTicks }]).then(r => ({ t: +(i * 0.2).toFixed(1), ...r })).catch(() => null));
           let target = route[Math.min(route.length - 1, best + 1)], acc = 0;
           for (let k = best; k < route.length - 1 && acc < 6 + speed * 0.9; k++) { acc += Math.hypot(route[k + 1].x - route[k].x, route[k + 1].z - route[k].z); target = route[k + 1]; }
           let err = Math.atan2(target.x - px, target.z - pz) - heading;
           err = Math.atan2(Math.sin(err), Math.cos(err));
           await hold('KeyA', err > 0.07); await hold('KeyD', err < -0.07);
-          await hold('KeyW', speed < route[best].limit * 0.95 && Math.abs(err) < 0.9);
-          await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2);
+          // A turn is taken at a crawl: with a heading error past 0.9 rad the old rule let go of the throttle for good (the heading only updates
+          // while moving), so a car stopped before a sharp right turn sat there for 15 s or more. Below 3 m/s the bot keeps its foot down.
+          stillTicks = speed < 0.8 ? stillTicks + 1 : 0;
+          // Still for 2 s with the heading error past 1.9 rad: the heading estimate is stale (it only updates while moving), so creep on anyway.
+          await hold('KeyW', speed < route[best].limit * 0.95 && (Math.abs(err) < 0.9 || speed < 3 && (Math.abs(err) < 1.9 || stillTicks > 10)));
+          await hold('KeyS', speed > route[best].limit * 1.1 || Math.abs(err) > 1.2 && speed >= 3);
+          // Stuck on street furniture or a kerb (no car within 11 m in its path, throttle down, not 0.4 m further on in 5 s): back off and steer the other way
+          // for 1.4 s, as a person would, then face the way of the route again (the reversing must not turn the heading estimate round). A car held
+          // by a queue or a signal ahead has a car within 11 m, so the hold counts only what traffic does.
+          trail.push([px, pz]);
+          if (trail.length > 25 && keys.KeyW && Math.hypot(px - trail[trail.length - 26][0], pz - trail[trail.length - 26][1]) < 0.4 &&
+              !(await page.evaluate(([id, h]) => { const p = window.__opencityTest.car(id).position, sx = Math.sin(h), sz = Math.cos(h); return (window.__opencity.life.trafficProbe() ?? []).some(q => { const ax = q.x - p[0], az = q.z - p[2], f = ax * sx + az * sz; return f > 0 && f < 11 && Math.abs(ax * sz - az * sx) < 3.5; }); }, [near.id, heading]).catch(() => true))) {
+            drive.recoveries = (drive.recoveries ?? 0) + 1;
+            for (const code of ['KeyW', 'KeyA', 'KeyD']) await hold(code, false);
+            await hold('KeyS', true); await hold(err > 0 ? 'KeyD' : 'KeyA', true);
+            await delay(1400);
+            for (const code of ['KeyS', 'KeyA', 'KeyD']) await hold(code, false);
+            heading = Math.atan2(route[Math.min(route.length - 1, best + 1)].x - route[best].x, route[Math.min(route.length - 1, best + 1)].z - route[best].z);
+            prev = null;
+            trail.length = 0;
+          }
           if (i === Math.round(ticks * 0.4)) drive.shot = await snap(`${name}-drive`);
         }
         for (const code of Object.keys(keys)) await hold(code, false);
@@ -265,6 +302,7 @@ try {
         if (Math.floor(t / (seconds / 3)) !== leg) { leg = Math.min(2, Math.floor(t / (seconds / 3))); await teleport(route[leg]); }
         const probe = await page.evaluate(() => window.__opencity.life?.trafficProbe?.() ?? []);
         soak.maxSimultaneous = Math.max(soak.maxSimultaneous, probe.length);
+        for (const q of probe) if (!Number.isFinite(q.x) || !Number.isFinite(q.z) || !Number.isFinite(q.speed) || !Number.isFinite(q.toEnd)) (soak.nan ??= []).push({ t: Math.round(t), id: q.id, edge: q.edge, kind: q.kind, speed: q.speed, x: q.x, z: q.z, toEnd: q.toEnd, physics: q.physics });
         for (const car of probe) {
           if (car.kind === 'connector' && car.signal && !seen.has(`${car.id}|${car.intersection}`)) {
             seen.set(`${car.id}|${car.intersection}`, true);
@@ -272,10 +310,11 @@ try {
             if (car.green !== car.group && (car.sinceGreen === null || car.sinceGreen > 2.6) && !car.reckless) soak.redLight.push({ id: car.id, at: car.intersection, green: car.green, group: car.group, sinceGreen: car.sinceGreen, t: Math.round(t), physics: car.physics, speed: car.speed, edge: car.edge, committed: car.committed, toEnd: car.toEnd, previous: prevProbe.get(car.id) ?? null });
           }
           const key = car.id;
-          if (car.speed < 0.3) {
+          // a unit posted on purpose (a police car on station, a roadblock) is stationary by design, not stuck
+          if (car.speed < 0.3 && !car.stationary) {
             const was = stationary.get(key);
             if (!was || Math.hypot(was.x - car.x, was.z - car.z) > 1) stationary.set(key, { x: car.x, z: car.z, since: t });
-            else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since) });
+            else if (t - was.since > 100 && !soak.stuck.some(s => s.id === key)) soak.stuck.push({ id: key, edge: car.edge, signal: car.signal, green: car.green, group: car.group, seconds: Math.round(t - was.since), role: car.role, held: car.held, waited: car.waited, gate: car.gate, stationary: car.stationary, toEnd: car.toEnd, at: [car.x, car.z], blockers: car.blockers });
           } else stationary.delete(key);
         }
         for (const car of probe) prevProbe.set(car.id, { edge: car.edge, speed: car.speed, toEnd: car.toEnd, physics: car.physics });

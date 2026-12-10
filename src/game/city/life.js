@@ -486,6 +486,8 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
     crosswalk() {
       const signals = [...traffic.network.intersections.values()].filter(item => item.mode === 'signal' &&
         !traffic.phase(item.id).pedestrian);
+      // An actuated signal cannot be read ahead: take one that is green now; the waiting pedestrian calls the pedestrian interval.
+      if (traffic.actuated) return (signals.find(item => traffic.phase(item.id).green) ?? signals[0])?.id;
       // Start on a vehicle green with time to observe the pedestrian waiting.
       for (let delay = 3; delay <= 40; delay++) {
         const signal = signals.find(item => traffic.phase(item.id).green &&
@@ -668,11 +670,17 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
       return car ? { x: car.pose.x, y: car.pose.y ?? 0, z: car.pose.z } : null;
     },
     phase(id) { return traffic.phase(id); },
+    /** SIG-1: the signal controllers' state as JSON (null for fixed-time signals), and its restore. Ambient cars are not saved, so a load restarts them at rest. */
+    signalState() { return traffic.signalState(); },
+    restoreSignals(saved) { traffic.restoreSignals(saved); },
     /** V2 social: a civilian car's driver reacts (the traffic system's own react(): 'flee' drives off). */
     reactTraffic(id, reaction, seconds) { return traffic.react(id, reaction, seconds); },
     canCross(id, jaywalk = false) {
       const phase = traffic.phase(id);
-      if (!jaywalk && phase && !phase.pedestrian) return false;
+      if (!jaywalk && phase && !phase.pedestrian) {
+        traffic.callPedestrian(id);
+        return false;
+      }
       for (const car of traffic.cars) {
         if (traffic.network.byId.get(car.edge).intersection === id ||
             (jaywalk && traffic.network.byId.get(car.committed)?.intersection === id)) return false;
@@ -800,17 +808,30 @@ export async function createCityLife({ city, scene, renderer, vehicles, combat, 
         const intersection = edge?.intersection ? traffic.network.intersections.get(edge.intersection) : null;
         let sinceGreen = null, green = null;
         if (intersection?.mode === 'signal') {
-          const plan = traffic.planOf(intersection), offset = signalOffset(intersection, plan);
-          green = signalPhase(time, offset, plan).green;
-          for (let back = 0; back <= 60; back += 0.1) {
-            if (signalPhase(time - back, offset, plan).green === edge.group) { sinceGreen = +back.toFixed(1); break; }
-          }
+          green = traffic.phase(intersection.id).green;
+          sinceGreen = traffic.sinceGreen(intersection.id, edge.group);
         }
         out.push({ id: car.id, edge: car.edge, kind: edge?.kind ?? null, intersection: intersection?.id ?? null, signal: intersection?.mode === 'signal',
           group: edge?.group ?? null, green, sinceGreen, speed: +car.speed.toFixed(2), physics: car.physics ?? null,
           reckless: Boolean(car.criminal?.reckless || car.pursuit?.reckless), x: +car.pose.x.toFixed(1), z: +car.pose.z.toFixed(1),
-          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2) });
+          committed: car.committed ?? null, toEnd: edge ? +(edge.length - car.s).toFixed(2) : null, time: +time.toFixed(2),
+          // SIG-1 debug: why a car is standing still: a hold timer, a body, a gate it waits at, and what stands within 14 m of it
+          ...(car.speed < 0.5 ? { held: +Math.max(0, (car.heldUntil ?? 0) - time).toFixed(1), waited: car.waited ?? null, gate: car.gate ?? null, role: car.role ?? null,
+            stationary: Boolean(car.stationary), blockers: scheduler.spatial.query(car.pose.x, car.pose.z, 14, item => item !== car).slice(0, 4)
+              .map(item => `${item.kind ?? '?'}${item.obstacle ? '!' : ''}@${Math.round(Math.hypot((item.pose?.x ?? item.x ?? 0) - car.pose.x, (item.pose?.z ?? item.z ?? 0) - car.pose.z))}`) } : {}) });
       }
+      return out;
+    },
+    /** Debug: the nearest junction within `radius` metres of a point, with its mode and (when signalled) its phase. */
+    signalProbe(x, z, radius = 45) {
+      let best = null;
+      for (const item of traffic.network.intersections.values()) {
+        const distance = Math.hypot(item.x - x, item.z - z);
+        if (distance < radius && (!best || distance < best.distance)) best = { item, distance };
+      }
+      if (!best) return null;
+      const out = { id: best.item.id, mode: best.item.mode, distance: Math.round(best.distance) };
+      if (best.item.mode === 'signal') Object.assign(out, traffic.phase(best.item.id));
       return out;
     },
     spawnStopped(laneId) {

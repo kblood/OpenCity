@@ -6,13 +6,13 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { createRealLaneGraph } from '../src/game/city/real-graph.js';
 import { createSimulationScheduler } from '../src/systems/scheduler/index.js';
-import { createTrafficSystem, signalOffset, signalPhase } from '../src/systems/traffic/index.js';
+import { createTrafficSystem } from '../src/systems/traffic/index.js';
 
 function rng(seed) { let s = seed >>> 0; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 2 ** 32; }; }
 
-export function runRealTraffic({ seconds = 240, seed = 7, observer = { x: 0, z: 0 }, city = createRealLaneGraph() } = {}) {
+export function runRealTraffic({ seconds = 240, seed = 7, observer = { x: 0, z: 0 }, city = createRealLaneGraph(), signalControl = 'actuated', signals } = {}) {
   const scheduler = createSimulationScheduler();
-  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
+  const traffic = createTrafficSystem({ graph: city.laneGraph, scheduler, random: rng(seed), parallelSpacing: 0, groupedJunctions: true, signalControl, signals, adapter: { visible: pose => Math.hypot(pose.x - observer.x, pose.z - observer.z) < 60 } });
   const byId = traffic.network.byId;
   const report = { seconds, entries: { signal: 0, stop: 0, yield: 0 }, redLight: 0, rolledStop: 0, turnLane: { ok: 0, bad: 0 }, lanesUsed: {}, carsSeen: new Set(),
     stoppedAtStop: 0, minSpeedBeforeStop: [], maxCars: 0 };
@@ -38,10 +38,11 @@ export function runRealTraffic({ seconds = 240, seed = 7, observer = { x: 0, z: 
         const inter = traffic.network.intersections.get(edge.intersection);
         report.entries[inter.mode]++;
         if (inter.mode === 'signal') {
-          const phase = signalPhase(now, signalOffset(inter, traffic.planOf(inter)), traffic.planOf(inter));
+          const phase = traffic.phase(inter.id);
           // A car that was committed on green may clear the junction through the all-red interval: only an entry on a group that was not
-          // green in the two seconds before counts as running the light.
-          const was = [0.8, 1.6, 2.4].some(back => signalPhase(now - back, signalOffset(inter, traffic.planOf(inter)), traffic.planOf(inter)).green === edge.group);
+          // green in the two and a half seconds before counts as running the light.
+          const since = traffic.sinceGreen(inter.id, edge.group);
+          const was = since !== null && since <= 2.4;
           if (phase.green !== edge.group && !was && car.role === 'civilian') report.redLight++;
         } else if (inter.mode === 'stop') {
           const slow = approachSpeed.get(car.id) ?? 99;

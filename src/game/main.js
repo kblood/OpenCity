@@ -1186,7 +1186,7 @@ async function start() {
           get character() { return player.character; } },
         on: host.on,
         world: world.inspect,
-        life: { getState: life.debug, spawnStopped: life.spawnStopped, trafficProbe: life.trafficProbe },
+        life: { getState: life.debug, spawnStopped: life.spawnStopped, trafficProbe: life.trafficProbe, signalProbe: life.signalProbe },
         economy: economy && { get cash() { return wallet.cash; }, getBlips: economy.getBlips },
         wardrobe: playerLook && { capture: () => playerLook.capture(), worn: () => ({ ...playerLook.wardrobe.worn }),
           hidden: () => [...playerLook.wardrobe.hidden], wetness: () => playerLook.wardrobe.wetness },
