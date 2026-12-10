@@ -295,7 +295,9 @@ try {
         } else {
           await wait(car => window.__opencityTest.player().transfer?.kind === 'seated' && window.__opencityTest.player().car === car, 15000, car);
           assert.equal((await T()).transfer.seat, 'driver', 'took the wheel');
-          await wait(() => window.__b1.filter(e => e.type === 'vehicle:occupant-landed').length >= 2, 10000);
+          // the others climb out where their own exit ends: the pulled passenger is not one of them, so the two-seat Mote has one
+          const others = modelId === 'halden_suv' ? 2 : 1;
+          await wait(n => window.__b1.filter(e => e.type === 'vehicle:occupant-landed').length >= n, 10000, others);
         }
         await exitWithF(car);
         await page.evaluate(() => { window.__b1.length = 0; });
