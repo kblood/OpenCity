@@ -10,6 +10,7 @@ import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = join(root, 'test-results/c7-activities');
@@ -38,12 +39,15 @@ try {
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => { report.errors.push(error.message); console.error(error); });
-  page.on('response', response => {
-    if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
-  });
-  page.setDefaultTimeout(20000);
+  // Every load (and the one that replaces the save test's reload) gets a page of its own in the same browser context
+  // (same localStorage): a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
+  const watch = tab => {
+    tab.on('pageerror', error => { report.errors.push(error.message); console.error(error); });
+    tab.on('response', response => {
+      if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
+    });
+    tab.setDefaultTimeout(20000);
+  };
   const normal = new URL('?test=1&debug=1&world=' + WORLD, server.resolvedUrls.local[0]);
   const url = new URL(normal);
   url.searchParams.set('ambient', 'off');
@@ -106,6 +110,7 @@ try {
     try { await press('j'); } finally { await page.keyboard.up('Shift'); }
   }
 
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(normal.href);
   await capture();
   assert.equal(await page.$eval('#quality', node => node.textContent), 'MEDIUM');
@@ -119,6 +124,7 @@ try {
   } finally { await page.keyboard.up('w'); }
   await snap('default-city');
   console.log('Default MEDIUM, hardware GPU:', report.renderer);
+  page = await freshPage(browser, page, { setup: watch });
   await page.goto(url.href);
   await capture();
   const { courses } = await inspect();
@@ -245,7 +251,9 @@ try {
     await press('o');
     await click('Quick-save to slot 1');
     await locked();
-    await page.reload();
+    const again = page.url();
+    page = await freshPage(browser, page, { setup: watch });
+    await page.goto(again);
     await capture();
     await press('l');
     assert.deepEqual((await inspect()).progress, before);

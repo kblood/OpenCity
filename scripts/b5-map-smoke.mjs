@@ -9,6 +9,7 @@ import { preview } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { acquireBuildLock } from './build-lock.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = new URL('../', import.meta.url);
 const out = new URL('test-results/b5/', root);
@@ -32,14 +33,16 @@ try {
   const { gpu } = await session.send('SystemInfo.getInfo');
   report.gpu = gpu.devices;
   report.renderer = gpu.auxAttributes?.glRenderer;
-  const page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  await page.evaluateOnNewDocument(() => {
-    const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
-    const pad = { index: 0, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
-    window.virtualPad = pad;
-    Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
-  });
+  const setup = async tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    await tab.evaluateOnNewDocument(() => {
+      const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+      const pad = { index: 0, mapping: 'standard', axes: [0, 0, 0, 0], buttons };
+      window.virtualPad = pad;
+      Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+    });
+  };
+  let page = await freshPage(browser, null, { setup });
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 30000 }, ...args);
   const state = () => page.evaluate(() => window.__opencity.getState());
   const pressPad = async (id, value) => page.evaluate((id, value) => {
@@ -132,7 +135,11 @@ try {
   await page.click('[data-page="controls"] label button');
   await page.keyboard.press('i');
   assert.equal(await page.$eval('[data-page="controls"] label button', button => button.textContent), 'I');
-  await page.reload();
+  // The settings must survive a new load. A new page in the same browser context (same localStorage) instead of a
+  // reload, which would keep the first load alive in the tab (docs/GPU_FARM.md, the C16 pattern).
+  const again = page.url();
+  page = await freshPage(browser, page, { setup });
+  await page.goto(again);
   await wait(() => window.__opencity?.getState().quality === 'HIGH');
   await page.keyboard.press('Escape');
   await page.waitForSelector('.pause-menu[open]');
