@@ -244,7 +244,7 @@ export async function smokeScenarios({ page, waitFor, report, base, startupTimeo
       Number.isFinite(window.__opencityTest.tireVisualScale(id, 'FL')), target.car);
     const deflated = await carState(target.car);
     // A flat runs at 0.78 of the tyre's radius (vehicle/dynamics-tuning.js): a drop of over a fifth of the intact radius, whatever
-    // the model. The fixed 0.07 m was the Aster's (0.40 m); the Mote's 0.315 m tyre drops 0.069 m, so it failed on every flat.
+    // the model. The fixed 0.07 m was set for the Aster; the Mote's 0.315 m tyre drops 0.069 m, so it failed on every flat.
     const { radiusM: flatRadius, radiusDropM } = deflated.tires.FL;
     assert.ok(radiusDropM > 0.2 * (flatRadius + radiusDropM), `a flat must drop the wheel: ${radiusDropM} m of ${flatRadius + radiusDropM} m`);
     const rubberScale = await page.evaluate(id => {
