@@ -6,7 +6,9 @@ import { generateRealCity } from '../src/game/city/real-city.js';
 import { generateLegacyWorld } from '../src/game/city/legacy-world.js';
 import { surfaceAt } from '../src/game/city/anchors.js';
 import { axisAligned, buildingAhead, buildingBoxAt, buildingBoxes, colliderBoxes, laneLap, openRun, segmentHitsBox, wallFacingEast } from '../src/game/city/spots.js';
-import { parkedCars } from '../src/game/vehicles/parking.js';
+import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
+import { vehicleModel } from '../src/game/vehicles/catalog.js';
 import { shopCollisionLayout } from '../src/game/economy/locations.js';
 import { insideAny } from '../src/game/city/anchors.js';
 
@@ -62,6 +64,31 @@ for (const [world, city] of Object.entries(worlds)) {
     const end = lap.points.at(-1);
     const target = buildingAhead(city, [end[0], 0, end[1]]);
     assert.ok(target.height > 3, 'a building to drive into after the lap');
+  });
+
+  test(`spots (${world}): the lap on the traffic line pulls out from the kerb and passes clear of every street-parking slot`, () => {
+    const [sx, , sz] = city.spawns.player.position;
+    const pool = parkedCars(city);
+    const car = [...pool].sort((a, b) => Math.hypot(a.position[0] - sx, a.position[2] - sz) - Math.hypot(b.position[0] - sx, b.position[2] - sz))[0];
+    const slots = [...kerbSlots(city), ...lotSlots(city)];
+    const curb = new Set([...pool, ...districtParking(city, pool.length + 1), ...slots].map(entry => entry.lane).filter(Boolean));
+    const lap = laneLap(city, car.position, car.yaw, { offset: lane => curb.has(lane.id) ? -1.25 : 0, pullOut: 3 });
+    assert.equal(lap.points.length, 6, 'the pull-out, four corners and back');
+    // Each slot holds a car of up to the widest model's half width; the lap's car (the Aster) passes it with room to spare, from the
+    // pull-out on (the leg from the kerb to the pull-out starts beside the car's own slot).
+    const half = vehicleModel().definition.dimensionsM[0] / 2;
+    const points = lap.points;
+    for (let i = 1; i < points.length; i++) {
+      const [ax, az] = points[i - 1], [bx, bz] = points[i];
+      const length = Math.hypot(bx - ax, bz - az);
+      for (const slot of slots) {
+        const [px, , pz] = slot.position;
+        const t = Math.max(0, Math.min(1, ((px - ax) * (bx - ax) + (pz - az) * (bz - az)) / (length * length)));
+        const gap = Math.hypot(ax + (bx - ax) * t - px, az + (bz - az) * t - pz);
+        // a slot beside the lap's line (not one it passes end-on at a corner) keeps a car's width plus a margin from it
+        if (t > 0 && t < 1) assert.ok(gap > half * 2 + 0.2, `${world}: leg ${i} passes ${slot.id} ${gap.toFixed(2)} m from its centre`);
+      }
+    }
   });
 
   test(`spots (${world}): the vehicle fixture parks where a car has 20 m of open ground ahead, near the fixture yard`, () => {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { VEHICLE_ORBIT } from '../src/game/camera.js';
 import { districtParking, parkedCars } from '../src/game/vehicles/parking.js';
+import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
 import { buildingAhead, laneLap } from './lib/spots.mjs';
 
 async function followRoute(page, waypoints, limit, stopOnImpact = false) {
@@ -178,7 +179,14 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
   // plaza block the old literal loop [[2.3, 0], [48, 0], [48, 48], [0, 48], [0, 20]] went round, in the real world a downtown block.
   const lapStart = current(await state());
   const [qx, qy, qz, qw] = lapStart.quaternion;
-  const lap = laneLap(city, lapStart.position, Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2)));
+  // The lap keeps to the line the traffic drives (life.js laneOffsets): a lane with cars parked along it (the vehicle layer's
+  // curbLanes: the pool cars' lanes and every street-parking slot's) 1.25 m in from its centre. The car pulls out from the kerb
+  // first: the street parking (T2) fills the slot ahead of it, and the old lap from the kerb along the lane centre ran into it.
+  const parkedPool = parkedCars(city);
+  const curbLanes = new Set([...parkedPool, ...districtParking(city, parkedPool.length + 1), ...kerbSlots(city), ...lotSlots(city)]
+    .map(entry => entry.lane).filter(Boolean));
+  const lap = laneLap(city, lapStart.position, Math.atan2(2 * (qw * qy + qx * qz), 1 - 2 * (qx ** 2 + qy ** 2)),
+    { offset: lane => curbLanes.has(lane.id) ? -1.25 : 0, pullOut: 3 });
   const loop = lap.points;
   driving.lap = lap;
   driving.route = await followRoute(page, loop, 8);

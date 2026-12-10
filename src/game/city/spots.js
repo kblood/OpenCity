@@ -135,8 +135,11 @@ export function buildingAhead(city, from, { boxes = colliderBoxes(city), min = 1
  * A lap round the block beside a car: from the lane under `from` heading `yaw` (atan2(x, z)), take the `turn` ('right' by default,
  * straight on where a junction has none) at every junction until the lap is back on its first lane. Returns `points` (the corners
  * where one lane's line meets the next, then the start again) and `metres`. Read from the lane graph, so it works in both worlds.
+ * `offset(lane)` moves a lane's line sideways as the traffic does (metres, traffic's `lateral` sign: negative is left of the lane's
+ * direction): a kerb lane is driven 1.25 m in from its centre, clear of the cars parked along it. `pullOut` (metres) starts the lap
+ * with a point that far along that line ahead of `from`, so a car parked at the kerb steers out into the lane first.
  */
-export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12 } = {}) {
+export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12, offset = () => 0, pullOut = 0 } = {}) {
   const { nodes, edges } = city.laneGraph;
   const node = new Map(nodes.map(n => [n.id, n]));
   const out = new Map();
@@ -144,17 +147,24 @@ export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12 } = {})
     if (!out.has(edge.from)) out.set(edge.from, []);
     out.get(edge.from).push(edge);
   }
-  const ends = lane => [node.get(lane.from), node.get(lane.to)];
+  const centre = lane => [node.get(lane.from), node.get(lane.to)];
+  const ends = lane => {
+    const [a, b] = centre(lane);
+    const lateral = offset(lane);
+    if (!lateral) return [a, b];
+    const along = Math.atan2(b.x - a.x, b.z - a.z), dx = -Math.cos(along) * lateral, dz = Math.sin(along) * lateral;
+    return [{ x: a.x + dx, z: a.z + dz }, { x: b.x + dx, z: b.z + dz }];
+  };
   const heading = [Math.sin(yaw), Math.cos(yaw)];
   const [fx, , fz] = from;
   const offLine = lane => {
-    const [a, b] = ends(lane);
+    const [a, b] = centre(lane);
     const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
     const t = Math.max(0, Math.min(1, ((fx - a.x) * dx + (fz - a.z) * dz) / (length * length)));
     return Math.hypot(a.x + dx * t - fx, a.z + dz * t - fz);
   };
   const start = edges.filter(edge => edge.kind === 'lane').filter(lane => {
-    const [a, b] = ends(lane);
+    const [a, b] = centre(lane);
     const length = Math.hypot(b.x - a.x, b.z - a.z);
     return length > 1 && ((b.x - a.x) * heading[0] + (b.z - a.z) * heading[1]) / length > 0.9;
   }).sort((p, q) => offLine(p) - offLine(q))[0];
@@ -169,6 +179,12 @@ export function laneLap(city, from, yaw, { turn = 'right', maxLanes = 12 } = {})
     return [a.x + r[0] * t, a.z + r[1] * t];
   };
   const points = [];
+  if (pullOut > 0) {
+    const [a, b] = ends(start);
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    const t = ((fx - a.x) * dx + (fz - a.z) * dz) / length + pullOut;
+    points.push([a.x + dx / length * t, a.z + dz / length * t]);
+  }
   let lane = start;
   for (let i = 0; i < maxLanes; i++) {
     const exits = (out.get(lane.to) ?? []).filter(edge => edge.kind === 'connector' && !edge.uTurn);
