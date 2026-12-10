@@ -29,10 +29,11 @@
 //     -screen-height 1440 -logFile test-results/smoke/player.log -- --smoke --tier=HIGH --out test-results/smoke
 // The zip goes to the broker (PUT /artifacts/<sha256>); a runner downloads, checks and unpacks it. On this PC the zip is
 // unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout, headless: gpu-run
-// adds --offscreen and starts the player hidden (SW_HIDE), so no window shows and the desktop's focus never moves (the
-// player's cameras render off screen). A step that says --windowed after -- (perf benches: present, frame pacing, GPU
-// timing) gets a normal window; headless and windowed steps go in separate jobs. Remote runners run the steps as given
-// (a step may say --offscreen itself; runners on this code then start it hidden).
+// adds --offscreen and starts the player on a private desktop (scripts/lib/private-desktop.ps1), so no window shows and
+// the desktop's focus never moves; there the player renders as windowed (its shots are the windowed pixels). A step
+// that says --windowed after -- (perf benches: present, frame pacing, GPU timing) gets a normal window; headless and
+// windowed steps go in separate jobs. Remote runners run the steps as given (a step may say --offscreen itself; Windows
+// runners on this code then start it on a private desktop too).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -372,12 +373,13 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
         const modes = new Set(playerDisplayModes(command));
         // One process tree starts hidden or not: a windowed step started hidden would draw nothing.
         if (modes.size > 1) { log('headless and --windowed player steps need separate jobs (the job starts hidden or shown as a whole)'); return 2; }
-        log(`player display: ${[...modes][0]} on this PC${modes.has('headless') ? ' (started hidden; a step says --windowed for a window)' : ''}`);
+        log(`player display: ${[...modes][0]} on this PC${modes.has('headless') ? ' (on a private desktop; a step says --windowed for a window)' : ''}`);
       }
       log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
     } catch (error) { log(error.message); return 2; }
   } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
-  else if (options.artifact) { log('--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
+  // A refused step (remoteProblem) names what is wrong with it; only a valid job without players is "not a player job".
+  else if (options.artifact) { log(remoteProblem ? `--artifact: ${remoteProblem}` : '--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
   let machine = options.machine ?? process.env.OPENCITY_GPU_FARM_MACHINE ?? null;
   const gpuClass = options['gpu-class'] ?? process.env.OPENCITY_GPU_FARM_GPU_CLASS ?? null;
   const sameAs = options['same-machine-as'] ?? null;
