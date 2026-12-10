@@ -364,6 +364,19 @@ async function smoke() {
     url.searchParams.set('ambient', 'off');
     history.replaceState(null, '', url.href);
   });
+  if (process.argv.includes('--driving-only')) {
+    // The driving part alone (enter the spawn car with F, drive on every tier, wall, exit), from a MINIMAL boot: the full run
+    // reaches it after the tier captures, which cycle HIGH to MINIMAL.
+    await page.goto(new URL('?quality=minimal&debug=1&daySeconds=1e15', base).href, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { polling: 120, timeout: startupTimeout });
+    await page.evaluate(() => window.__opencity.waitForActivation());
+    await page.click('#capture');
+    await waitFor(() => window.__opencity.getState().pointerLocked);
+    await smokeDriving({ page, state, waitFor, sampleFrameTimes, city, report, out });
+    assert.deepEqual(report.errors, []);
+    report.checks.push('No console, page or asset errors');
+    return;
+  }
   if (process.argv.includes('--combat-only')) {
     await smokeCombat({ page, state, waitFor, sampleFrameTimes, city, report, out, base, startupTimeout });
     assert.deepEqual(report.errors, []);

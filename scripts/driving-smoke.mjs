@@ -104,7 +104,9 @@ export async function smokeDriving({ page, state, waitFor, sampleFrameTimes, cit
     delete window.__smokeEntryDoors;
   });
   const parked = parkedCars(city);
-  assert.equal(entered.vehicles.cars.length, parked.length + districtParking(city, parked.length + 1).length);
+  // The fixture and district cars are all there; the street-parking manager adds kerb cars round the player on top of them.
+  const planned = parked.length + districtParking(city, parked.length + 1).length;
+  assert.ok(entered.vehicles.cars.length >= planned, `${entered.vehicles.cars.length} cars, ${planned} planned`);
   await waitFor(id => {
     const { vehicles } = window.__opencity.getState();
     return (!vehicles.transfer || vehicles.transfer.kind === 'seated') &&
