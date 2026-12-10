@@ -165,6 +165,13 @@ target. Report: [`runs/load-memory-medium.json`](runs/load-memory-medium.json).
 **Unit suite** (`node --test --test-concurrency=3`): **715 of 715 pass**. An earlier run on this branch had one failure in
 `tests/slot-batch.test.js` (a hold-cap timing check under load); it passed when run again on its own and in the full rerun.
 
+**After merging master** (`6e6987da`, GameSystems still `4dc4f15`), the gate and L1 ran again on the farm's RTX 5090, and
+the unit suite here:
+- gate: **PASS**, every check in both worlds (heap 522 MB legacy, 799 MB real);
+- L1: **PASS** on every tier, LOD0 at the car. HIGH 49.9 km/h, because a crossing car hit the Linden at 52 km/h on the way;
+  MEDIUM 71.9, LOW 70.6, MINIMAL 71.6 km/h;
+- unit suite: **728 of 728 pass**.
+
 **Look shots and crash** (`scripts/m1e-shots.mjs --mine=linden_saloon --target=halden_suv`, all four tiers, day 14:00 and night
 22:00): **PASS** in both worlds, 8 of 8 runs. On each run the player drives the Linden by key input into a parked Halden SUV
 at 38-39 km/h, and the run takes 13 shots: street, chase-cam drive and orbit, crash. The car stands still before and after,
