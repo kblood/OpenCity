@@ -28,7 +28,11 @@
 //   node <OpenCity>/scripts/gpu-run.mjs --artifact=Builds/win64-<sha>.zip -- OpenCity.exe -screen-width 2560 \
 //     -screen-height 1440 -logFile test-results/smoke/player.log -- --smoke --tier=HIGH --out test-results/smoke
 // The zip goes to the broker (PUT /artifacts/<sha256>); a runner downloads, checks and unpacks it. On this PC the zip is
-// unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout.
+// unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout, headless: gpu-run
+// adds --headless and starts the player hidden (SW_HIDE), so no window shows and the desktop's focus never moves (the
+// player's cameras render off screen). A step that says --windowed after -- (perf benches: present, frame pacing, GPU
+// timing) gets a normal window; headless and windowed steps go in separate jobs. Remote runners run the steps as given
+// (a step may say --headless itself; runners on this code then start it hidden).
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -39,8 +43,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath, splitSteps, tierAllowed,
-  validateSteps,
+  TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
+  splitSteps, tierAllowed, validateSteps, withHeadlessPlayer,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
@@ -78,7 +82,7 @@ function localVendor(root, repo) {
  * OPENCITY_PEAKS=0 turns both off). An exclusive job (a bench, an A/B pair, a probe) is never sampled: the sampler's
  * process and GPU-counter queries every 1.5 s would show up in its frame times.
  */
-async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive' } = {}) {
+async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive', hide = false } = {}) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
   const holder = !process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1';
@@ -86,7 +90,7 @@ async function runLocal(command, root, release, { id = null, lockRoot = root, cl
   if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const measure = shouldMeasure(command, { cls });
   const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure, cls,
-    env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32' });
+    env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32', windowsHide: hide });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
 }
@@ -263,6 +267,27 @@ export function withPlayerExe(command, exe) {
   return command.map((word, i) => (i === 0 || command[i - 1] === '&&' ? exe : word));
 }
 
+/**
+ * The command with every Unity player step (OpenCity.exe / OpenCity.x86_64 as the step's first word) made headless
+ * (withHeadlessPlayer: --headless, unless the step says --windowed or --headless already).
+ */
+export function withHeadlessPlayers(command) {
+  const out = [];
+  let step = [];
+  const flush = () => out.push(...(isPlayerExe(step[0]) ? [step[0], ...withHeadlessPlayer(step.slice(1))] : step));
+  for (const word of command) {
+    if (word === '&&') { flush(); out.push(word); step = []; } else step.push(word);
+  }
+  flush();
+  return out;
+}
+
+/** Is `word` (a bare name or a path) a Unity player executable? */
+const isPlayerExe = word => Object.values(PLAYER_NAMES).some(name => name.toLowerCase() === String(word ?? '').split(/[\\/]/).pop().toLowerCase());
+
+/** Display mode of each player step of a command: 'headless' or 'windowed' (empty for a command without players). */
+export const playerDisplayModes = command => splitSteps(command).filter(step => isPlayerExe(step[0])).map(step => playerDisplayMode(step.slice(1)));
+
 export async function preparePlayer(zip, platform, { unpack = process.platform === (platform === 'win64' ? 'win32' : 'linux') } = {}) {
   if (!existsSync(zip) || !/\.zip$/i.test(zip)) throw new Error(`--artifact=${zip}: not a .zip file`);
   const sha256 = await sha256File(zip);
@@ -328,7 +353,14 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     try {
       const prepared = await preparePlayer(resolve(String(options.artifact)), platforms[0]);
       artifact = prepared.artifact;
-      if (prepared.exe) command = withPlayerExe(command, prepared.exe);
+      // Run here: headless unless a step says --windowed (no window, no focus taken from whoever uses this PC).
+      if (prepared.exe) {
+        command = withPlayerExe(withHeadlessPlayers(command), prepared.exe);
+        const modes = new Set(playerDisplayModes(command));
+        // One process tree starts hidden or not: a windowed step started hidden would draw nothing.
+        if (modes.size > 1) { log('headless and --windowed player steps need separate jobs (the job starts hidden or shown as a whole)'); return 2; }
+        log(`player display: ${[...modes][0]} on this PC${modes.has('headless') ? ' (started hidden; a step says --windowed for a window)' : ''}`);
+      }
       log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
     } catch (error) { log(error.message); return 2; }
   } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
@@ -390,6 +422,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const record = async (code, durationMs, peaks = null, extra = {}) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
       class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, ...extra, finished: new Date().toISOString() };
+    if (platforms.length) meta.playerDisplay = playerDisplayModes(command);
     if (peaks && code === 0 && sched.localCostKey) {
       appendCosts(undefined, [{ key: sched.localCostKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
         ranAlone: true, code, source: 'gpu-run --local' } }]);
@@ -405,7 +438,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
   const local = async release => {
-    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class });
+    const hide = platforms.length > 0 && playerDisplayModes(command).every(mode => mode === 'headless');
+    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class, hide });
     if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
     await record(code, durationMs, peaks);
     return code;

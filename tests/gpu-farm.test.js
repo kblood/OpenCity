@@ -12,7 +12,7 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, preparePlayer, resolveTarget, schedulingFacts, submitJob, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -750,15 +750,35 @@ test('step: windows start hidden, except a Unity player (a player started with S
     assert.equal(await runStep([process.execPath, job.script], { cwd: job.dir, dir: job.dir, spawnImpl, hide: false }), 0);
   } finally { rmSync(job.dir, { recursive: true, force: true }); }
   assert.deepEqual(seen, [true, false]);
-  // The runner's unity-player step is the one that passes hide: false.
+  // The runner's unity-player step is the one that passes hide: false, unless the player is headless (no window at all).
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
-  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: false,/);
+  assert.match(runner, /const headless = playerDisplayMode\(step\.argv\) === 'headless';/);
+  assert.match(runner, /await run\(\[player, \.\.\.args\], \{ env, hide: headless,/);
 });
 
 test('gpu-run: a local player job runs the unpacked executable in every step, not only the first', () => {
   const command = ['OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'OpenCity.exe', '--', '--smoke', '--tier=HIGH'];
   assert.deepEqual(withPlayerExe(command, 'C:/x/OpenCity.exe'),
     ['C:/x/OpenCity.exe', '--', '--smoke', '--tier=LOW', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--tier=HIGH']);
+});
+
+test('gpu-run: a local player step runs headless (--headless, started hidden) unless it says --windowed; old command lines still run', () => {
+  const command = ['OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street', '--tier', 'LOW',
+    '&&', 'OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
+    '&&', 'OpenCity.exe', '--', '--smoke', '--headless'];
+  const local = withPlayerExe(withHeadlessPlayers(command), 'C:/x/OpenCity.exe');
+  assert.deepEqual(local, ['C:/x/OpenCity.exe', '-screen-width', '2560', '-logFile', 'test-results/a/player.log', '--', '--smoke', 'city-street',
+    '--tier', 'LOW', '--headless', '&&', 'C:/x/OpenCity.exe', '--', '--smoke', 'city-rebase', '--windowed',
+    '&&', 'C:/x/OpenCity.exe', '--', '--smoke', '--headless']);
+  assert.deepEqual(playerDisplayModes(local), ['headless', 'windowed', 'headless']);
+  assert.deepEqual(withHeadlessPlayers(['node', 'scripts/x.mjs', '--', '--smoke']), ['node', 'scripts/x.mjs', '--', '--smoke'], 'only player steps');
+  assert.deepEqual(playerDisplayModes(['node', 'scripts/x.mjs']), []);
+  // The farm takes --headless (runners on this code start such a step hidden); -batchmode and -nographics give the Null
+  // graphics device, so they are refused, and so is a step that asks for both modes.
+  const step = normalizeStep(['OpenCity.exe', ...withHeadlessPlayers(['OpenCity.exe', '--', '--smoke']).slice(1)], {}, 'opencityunity');
+  assert.deepEqual(step.argv, ['--', '--smoke', '--headless']);
+  for (const flag of ['-batchmode', '-nographics']) assert.throws(() => normalizeStep(['OpenCity.exe', flag, '--', '--smoke'], {}, 'opencityunity'), /Null graphics device/);
+  assert.throws(() => normalizeStep(['OpenCity.exe', '--', '--smoke', '--headless', '--windowed'], {}, 'opencityunity'), /exclude each other/);
 });
 
 test('removeTree never throws: a temp dir Chrome still holds (EPERM) must not stop a job from reporting', () => {

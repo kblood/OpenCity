@@ -99,7 +99,13 @@ export const siblingUrl = (originUrl, repo) => String(originUrl).trim().replace(
 //                                         the player from the job's artifact zip (sha256-checked); player options are
 //                                         -screen-width/-screen-height N, -screen-fullscreen 0|1, -window-mode
 //                                         exclusive|windowed|borderless, -force-d3d12|-force-d3d11|-force-vulkan and
-//                                         -logFile <test-results/...>; the args after -- must include --smoke
+//                                         -logFile <test-results/...>; the args after -- must include --smoke.
+//                                         --headless after -- is the headless display mode: the player starts with its
+//                                         window hidden (SW_HIDE) and its cameras render off screen (OpenCityUnity's
+//                                         SmokeDisplay), so no window shows and the focus never moves; --windowed asks
+//                                         for a normal window. gpu-run makes a local player step headless unless it says
+//                                         --windowed (withHeadlessPlayer). -batchmode and -nographics are refused: a
+//                                         Unity 6 player in batch mode forces the Null graphics device.
 const SCRIPT = /^scripts\/[A-Za-z0-9][\w.-]*\.mjs$/;
 const BLENDER_SCRIPT = /^(scripts|tools\/blender)\/([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.py$/;
 const BLEND_FILE = /^([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.blend$/;
@@ -220,6 +226,9 @@ function normalizePlayerArgs(words) {
   for (let i = 0; i < head.length; i += 1) {
     const word = head[i];
     if (PLAYER_FLAGS.has(word)) { out.push(word); continue; }
+    if (word === '-nographics' || word === '-batchmode') {
+      throw new Error(`${word}: the player then runs on the Null graphics device and renders nothing (a headless smoke says --headless after --)`);
+    }
     const pattern = PLAYER_VALUES[word];
     const value = String(head[i + 1] ?? '').replace(/\\/g, '/');
     if (!pattern) throw new Error(`player option not allowed on the farm: ${word} (${[...PLAYER_FLAGS, ...Object.keys(PLAYER_VALUES)].join(', ')})`);
@@ -241,7 +250,25 @@ function normalizePlayerArgs(words) {
     } else smoke.push(tail[i]);
   }
   if (!smoke.includes('--smoke')) throw new Error('a Unity player step must run the smoke harness (--smoke after --)');
+  if (smoke.includes('--headless') && smoke.includes('--windowed')) throw new Error('--headless and --windowed exclude each other');
   return [...out, '--', ...smoke];
+}
+
+/**
+ * A Unity player step's display mode: 'headless' (--headless after --: started hidden, cameras render off screen) or
+ * 'windowed'. `argv` is the player's args (everything after the executable).
+ */
+export const playerDisplayMode = (argv = []) => (argv.indexOf('--') >= 0 && argv.slice(argv.indexOf('--') + 1).includes('--headless') ? 'headless' : 'windowed');
+
+/**
+ * A player's args made headless: --headless at the end of the smoke args. The caller then starts the player hidden
+ * (SW_HIDE), so it shows no window and takes no focus; its cameras render off screen (OpenCityUnity's SmokeDisplay).
+ * Args that already say --headless or --windowed, or that have no `--` part, come back unchanged.
+ */
+export function withHeadlessPlayer(argv = []) {
+  const cut = argv.indexOf('--');
+  if (cut < 0 || argv.slice(cut + 1).some(word => word === '--windowed' || word === '--headless')) return argv;
+  return [...argv, '--headless'];
 }
 
 /**

@@ -217,8 +217,19 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 - **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
   `test-results/gpu-farm/<job>.{json,log}`.
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
-- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
-  desktop cannot render it.
+- **Headless by default.** With `--local` on this PC, gpu-run adds `--headless` after `--` to every player step that
+  does not say `--windowed`, and starts the step hidden (`windowsHide`).
+  - The player window never shows and never takes focus. The harness renders the cameras into a RenderTexture on the
+    GPU and reads the shots from it. Input System events still arrive (background behaviour `IgnoreFocus`).
+  - `results.json` records it as `display.mode` (`headless` or `windowed`), with the window samples and how frames
+    were rendered.
+  - `--windowed` keeps the visible window, for perf benches whose GPU timings need the normal render loop. One job runs
+    one mode: mixing them is refused (exit 2).
+  - Farm runners run a step that says `--headless` hidden too. They start doing so at the next coordinated restart.
+    Until then, give `--headless` explicitly on farm jobs: the harness honours it either way.
+  - Never `-batchmode` or `-nographics`: Unity 6 then forces the Null graphics device and renders nothing.
+- **The player needs a desktop session**, even when hidden, because it still makes a (hidden) window and a D3D device.
+  A runner started as a service without a logged-in desktop cannot render it.
 
 The allow-list for OpenCityUnity is the player only:
 
@@ -226,8 +237,8 @@ The allow-list for OpenCityUnity is the player only:
 |---|---|
 | executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
 | options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
-| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
-| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+| refused | `-batchmode` and `-nographics` (the Null graphics device renders nothing), `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`, and may hold `--headless` or `--windowed` (not both). Same rules as above (no `..`, no absolute paths, no shell syntax). |
 
 ### OpenCityUnity editor jobs (`unity-editor` jobs)
 
