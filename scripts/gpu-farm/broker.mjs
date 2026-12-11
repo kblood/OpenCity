@@ -20,7 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { JobQueue, repoInfo, safeResultPath, validateSteps } from './core.mjs';
 import { loadConfig } from './config.mjs';
 import { LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, MIN_RUNNER_LAUNCHER, clientProblem, runnerProblem } from '../lib/launcher-version.mjs';
-import { keepMainFresh } from './main-ff.mjs';
+import { keepMainFresh, unityMainCheckout } from './main-ff.mjs';
 
 const config = loadConfig();
 const queue = new JobQueue({ file: join(config.spool, 'state.json') });
@@ -334,4 +334,9 @@ const refusedRunners = new Set();
 // scripts/gpu-run.mjs never run a stale launcher (scripts/gpu-farm/main-ff.mjs; OPENCITY_MAIN_FF=0 turns it off).
 if (process.env.OPENCITY_MAIN_FF !== '0' && config.mainFastForward !== false) {
   keepMainFresh({ here: fileURLToPath(new URL('../../', import.meta.url)) });
+  // The OpenCityUnity main checkout too (on main): a lane that runs its tools/unity-run.mjs gets the current editor launcher.
+  if (config.unityMainFastForward !== false) {
+    const here = fileURLToPath(new URL('../../', import.meta.url));
+    keepMainFresh({ here, branch: 'main', resolveRoot: () => unityMainCheckout(here, { configured: config.unityMain ?? null }) });
+  }
 }

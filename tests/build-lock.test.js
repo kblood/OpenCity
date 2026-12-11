@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { acquireBuildLock } from '../scripts/build-lock.mjs';
+import { acquireBuildLock as acquireRaw, LOCK, QUEUE, lockClientProblem, lockNames } from '../scripts/build-lock.mjs';
+import { LAUNCHER_VERSION, MIN_LOCK_LAUNCHER } from '../scripts/lib/launcher-version.mjs';
+
+// Every real caller names its launcher version; a bare call is refused (see the test below).
+const acquireBuildLock = (root, options = {}) => acquireRaw(root, { launcher: LAUNCHER_VERSION, ...options });
+const OLD_LOCK = lockNames(3).lock;
 
 // The lock prefers OPENCITY_LOCK_ROOT over the root it is given; clear it so
 // these tests lock their temp folders, never the shared GPU lock.
@@ -14,7 +19,7 @@ delete process.env.OPENCITY_LOCK_HELD;
 const fresh = () => mkdtempSync(join(tmpdir(), 'build-lock-'));
 
 async function deadPid() {
-  const child = spawn(process.execPath, ['-e', '0']);
+  const child = spawn(process.execPath, ['-e', '0'], { windowsHide: true });
   await new Promise((done) => child.once('exit', done));
   return child.pid;
 }
@@ -22,9 +27,9 @@ async function deadPid() {
 test('acquire and release leave no lock directory', async () => {
   const root = fresh();
   const release = await acquireBuildLock(root, { pollMs: 20 });
-  assert.equal(readdirSync(join(root, '.build-lock')).length, 1);
+  assert.equal(readdirSync(join(root, LOCK)).length, 1);
   release();
-  assert.equal(existsSync(join(root, '.build-lock')), false);
+  assert.equal(existsSync(join(root, LOCK)), false);
   release(); // idempotent
   rmSync(root, { recursive: true });
 });
@@ -32,7 +37,7 @@ test('acquire and release leave no lock directory', async () => {
 test('release survives a lock directory that vanished', async () => {
   const root = fresh();
   const release = await acquireBuildLock(root, { pollMs: 20 });
-  rmSync(join(root, '.build-lock'), { recursive: true });
+  rmSync(join(root, LOCK), { recursive: true });
   assert.doesNotThrow(release);
   rmSync(root, { recursive: true });
 });
@@ -40,7 +45,7 @@ test('release survives a lock directory that vanished', async () => {
 test('release leaves a rebuilt lock that belongs to another owner', async () => {
   const root = fresh();
   const release = await acquireBuildLock(root, { pollMs: 20 });
-  const lock = join(root, '.build-lock');
+  const lock = join(root, LOCK);
   rmSync(lock, { recursive: true });
   mkdirSync(lock);
   writeFileSync(join(lock, `owner-${process.pid}-1-aaaa.json`), '{}');
@@ -51,7 +56,7 @@ test('release leaves a rebuilt lock that belongs to another owner', async () => 
 
 test('a dead owner is reclaimed and the lock is taken', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
+  const lock = join(root, LOCK);
   mkdirSync(lock);
   writeFileSync(join(lock, `owner-${await deadPid()}-1-aaaa.json`), '{}');
   const release = await acquireBuildLock(root, { pollMs: 20, timeoutMs: 5000 });
@@ -62,7 +67,7 @@ test('a dead owner is reclaimed and the lock is taken', async () => {
 
 test('a live owner blocks acquisition until it releases, and a vanishing lock never throws', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
+  const lock = join(root, LOCK);
   const first = await acquireBuildLock(root, { pollMs: 20 });
   let got = false;
   const second = acquireBuildLock(root, { pollMs: 20, timeoutMs: 5000 }).then((release) => { got = true; return release; });
@@ -80,7 +85,7 @@ test('a live owner blocks acquisition until it releases, and a vanishing lock ne
 
 test('an empty lock directory left by a crash is reclaimed after the grace period', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
+  const lock = join(root, LOCK);
   mkdirSync(lock);
   const old = new Date(Date.now() - 60_000);
   (await import('node:fs')).utimesSync(lock, old, old);
@@ -92,7 +97,7 @@ test('an empty lock directory left by a crash is reclaimed after the grace perio
 
 test('many contenders each get the lock exactly once while it is torn down under them', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
+  const lock = join(root, LOCK);
   let inside = 0;
   let overlap = 0;
   const runs = Array.from({ length: 6 }, async () => {
@@ -112,7 +117,7 @@ test('many contenders each get the lock exactly once while it is torn down under
 });
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const queueOf = (root) => join(root, '.build-lock-queue');
+const queueOf = (root) => join(root, QUEUE);
 
 test('waiters are served in arrival order and a greedy re-acquirer queues behind them', async () => {
   const root = fresh();
@@ -151,7 +156,7 @@ test('acquirePatiently waits in the same queue', async () => {
   // A slow plain poller first; the old fs.watch wrapper used to grab the lock ahead of it within a millisecond.
   const plain = acquireBuildLock(root, { pollMs: 1000, timeoutMs: 10_000 }).then((release) => { order.push('plain'); release(); });
   await wait(30);
-  const patient = acquirePatiently(root).then((release) => { order.push('patient'); release(); });
+  const patient = acquirePatiently(root, { launcher: LAUNCHER_VERSION }).then((release) => { order.push('patient'); release(); });
   await wait(30);
   first();
   await Promise.all([plain, patient]);
@@ -173,18 +178,34 @@ test('tickets of dead or stalled waiters are reaped', async () => {
   rmSync(root, { recursive: true });
 });
 
-test('a holder running older code (no ticket) is still respected, and a timed-out waiter leaves the queue', async () => {
+test('a holder running older code (the v3 lock) is still respected, then its lock name is retired', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
-  mkdirSync(lock);
-  writeFileSync(join(lock, `owner-${process.pid}-1-aaaa.json`), '{}');
-  await assert.rejects(acquireBuildLock(root, { pollMs: 20, timeoutMs: 200 }), /Timed out/);
-  assert.deepEqual(readdirSync(queueOf(root)), []);
+  const old = join(root, OLD_LOCK);
+  mkdirSync(old);
+  writeFileSync(join(old, `owner-${process.pid}-1-aaaa.json`), '{}');
+  await assert.rejects(acquireBuildLock(root, { pollMs: 20, timeoutMs: 200 }), /Timed out.*retired lock/);
+  assert.equal(existsSync(queueOf(root)), false, 'it never queued for the new lock');
   const waiting = acquireBuildLock(root, { pollMs: 20, timeoutMs: 5000 });
   await wait(100);
-  rmSync(lock, { recursive: true }); // the old holder releases
+  rmSync(old, { recursive: true }); // the old holder releases
   (await waiting)();
-  assert.equal(existsSync(lock), false);
+  assert.equal(existsSync(join(root, LOCK)), false);
+  assert.equal(statSync(old).isFile(), true, 'the old name is now a plain file');
+  assert.match(readFileSync(old, 'utf8'), /launcher/i);
+  // Old code lists the lock directory first: on a file that is ENOTDIR, which it does not swallow, so it stops.
+  assert.throws(() => readdirSync(old), { code: 'ENOTDIR' });
+  rmSync(root, { recursive: true });
+});
+
+test('a caller that does not name a current launcher is refused before it touches the lock', async () => {
+  const root = fresh();
+  await assert.rejects(acquireRaw(root, { pollMs: 20, timeoutMs: 200 }), { code: 'ELAUNCHER' });
+  await assert.rejects(acquireRaw(root, { pollMs: 20, timeoutMs: 200, launcher: MIN_LOCK_LAUNCHER - 1 }), { code: 'ELAUNCHER' });
+  assert.deepEqual(readdirSync(root), []);
+  assert.equal(lockClientProblem(MIN_LOCK_LAUNCHER, { env: {} }), null);
+  assert.match(lockClientProblem(3, { env: {}, script: 'x.mjs' }), /x\.mjs/);
+  assert.equal(lockClientProblem(0, { env: { OPENCITY_ALLOW_VISIBLE: '1' } }), null);
+  assert.notEqual(LOCK, OLD_LOCK);
   rmSync(root, { recursive: true });
 });
 
@@ -194,7 +215,7 @@ function startHolder(root, { grandchild = false, exit = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'build-lock-holder-'));
   const lockUrl = new URL('../scripts/build-lock.mjs', import.meta.url).href;
   writeFileSync(join(dir, 'job.mjs'), `import { spawn } from 'node:child_process';
-const extra = ${grandchild} ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }) : null;
+const extra = ${grandchild} ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { windowsHide: true, stdio: 'ignore' }) : null;
 console.log('grandchild ' + (extra?.pid ?? 0));
 setTimeout(() => {}, 60000);
 `);
@@ -203,12 +224,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { acquireBuildLock } from ${JSON.stringify(lockUrl)};
 const root = ${JSON.stringify(root)};
-const release = await acquireBuildLock(root, { pollMs: 20 });
+const release = await acquireBuildLock(root, { pollMs: 20, launcher: ${LAUNCHER_VERSION} });
 // detached: Node's own Windows job object would kill the job with this holder. On Windows only the holder's direct
 // child dies with it; what that child started survives (silent breakaway), and that is what this job stands in for.
-const job = spawn(process.execPath, [${JSON.stringify(join(dir, 'job.mjs'))}], { stdio: ['ignore', 'pipe', 'inherit'], detached: true });
+const job = spawn(process.execPath, [${JSON.stringify(join(dir, 'job.mjs'))}], { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'], detached: true });
 release.adopt(job);
-const lock = join(root, '.build-lock');
+const lock = join(root, ${JSON.stringify(LOCK)});
 const guard = readdirSync(lock).map((name) => JSON.parse(readFileSync(join(lock, name), 'utf8'))).find((entry) => entry.guard)?.pid ?? 0;
 job.stdout.once('data', (data) => {
   console.log('job ' + job.pid + ' guard ' + guard + ' ' + String(data).trim());
@@ -216,7 +237,7 @@ job.stdout.once('data', (data) => {
 });
 setTimeout(() => {}, 60000);
 `);
-  const holder = spawn(process.execPath, [join(dir, 'holder.mjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const holder = spawn(process.execPath, [join(dir, 'holder.mjs')], { windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'] });
   const pids = new Promise((done) => holder.stdout.on('data', (data) => {
     const match = /job (\d+) guard (\d+) grandchild (\d+)/.exec(String(data));
     if (match) done({ job: Number(match[1]), guard: Number(match[2]), grandchild: Number(match[3]) });
@@ -232,7 +253,7 @@ test('a holder killed outright (Stop-Process) leaves the lock held until its gua
   const { holder, pids, dir } = startHolder(root, { grandchild: true });
   const { job, guard, grandchild } = await pids;
   assert.ok(guard > 0, 'adopt started a guard');
-  assert.equal(readdirSync(join(root, '.build-lock')).length, 3, 'the holder, its job and the guard each own an entry');
+  assert.equal(readdirSync(join(root, LOCK)).length, 3, 'the holder, its job and the guard each own an entry');
   const gone = new Promise((done) => holder.once('exit', done));
   holder.kill('SIGKILL'); // TerminateProcess on Windows: no exit handler runs, as with Stop-Process
   await gone;
@@ -258,15 +279,15 @@ test('a holder that ends early stops its whole job tree and its guard before it 
   assert.equal(running(job), false, 'the job was stopped');
   assert.equal(running(grandchild), false, 'and what the job started');
   assert.equal(running(guard), false, 'and the guard');
-  assert.equal(existsSync(join(root, '.build-lock')), false, 'then the lock was released');
+  assert.equal(existsSync(join(root, LOCK)), false, 'then the lock was released');
   rmSync(root, { recursive: true });
   rmSync(dir, { recursive: true });
 });
 
 test('a job entry whose pid now belongs to a later process does not hold the lock', async () => {
   const root = fresh();
-  const lock = join(root, '.build-lock');
-  const later = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  const lock = join(root, LOCK);
+  const later = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { windowsHide: true, stdio: 'ignore' });
   await wait(300);
   mkdirSync(lock);
   writeFileSync(join(lock, `owner-${await deadPid()}-1-aaaa.json`), '{}'); // the killed holder

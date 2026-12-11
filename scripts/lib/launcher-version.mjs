@@ -14,11 +14,20 @@
 //      farm job runs only on a Windows runner's private desktop (runner `privateDesktop: true`); player steps are
 //      headless on the farm too unless they say --windowed; Unity editor steps need an OpenCityUnity checkout whose
 //      unity-run starts the editor on a private desktop; opencity-gpu-bench --headed refuses the user's desktop
+//   4  the GPU lock itself is the gate (scripts/build-lock.mjs): it is named after MIN_LOCK_LAUNCHER (.build-lock-v4),
+//      the old name `.build-lock` is retired (made a plain file, so v1-v3 code fails before it starts anything), and
+//      acquireBuildLock refuses a caller that is not a launcher (a smoke run bare); gpu-run refuses an OpenCityUnity
+//      checkout whose unity-run launcher marker is older than its origin/main's; every child process starts hidden
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const LAUNCHER_VERSION = 3;
+export const LAUNCHER_VERSION = 4;
+/**
+ * The oldest launcher that can take this PC's GPU lock: the lock's directory carries this number (scripts/build-lock.mjs
+ * lockNames), so code from before it does not even know where the lock is, and the older names are retired files.
+ */
+export const MIN_LOCK_LAUNCHER = 4;
 /**
  * The oldest client whose jobs the broker queues and runners run. Clients before v3 do not send their version, so a job
  * without one is from a launcher that may start Chrome or a player on the user's desktop (an out-of-date checkout).
@@ -58,10 +67,20 @@ export function checkoutVersion(root) {
 }
 
 /** The marker on `ref` (default origin/master, as last fetched; no network) of the repo at `root`, or null when unknown. */
-export function refVersion(root, ref = 'origin/master') {
+export function refVersion(root, ref = 'origin/master', file = LAUNCHER_FILE) {
   try {
-    return versionIn(execFileSync('git', ['-C', root, 'show', `${ref}:${LAUNCHER_FILE}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }));
+    return versionIn(execFileSync('git', ['-C', root, 'show', `${ref}:${file}`], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }));
   } catch { return null; }
+}
+
+/** Where OpenCityUnity keeps its editor launcher's marker (same `export const LAUNCHER_VERSION = n;` line). */
+export const UNITY_LAUNCHER_FILE = 'tools/launcher-version.mjs';
+
+/** An OpenCityUnity checkout's editor launcher version: its marker, else 1 with the private-desktop launcher, else 0. */
+export function unityCheckoutVersion(root) {
+  const file = join(root, UNITY_LAUNCHER_FILE);
+  if (existsSync(file)) return versionIn(readFileSync(file, 'utf8'));
+  return existsSync(join(root, 'tools', 'private-desktop.ps1')) ? 1 : 0;
 }
 
 /**

@@ -19,9 +19,9 @@ import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
 import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, privateDesktopLaunch, runHiddenSteps, stepLaunch, visibleProblem, visibleStep } from '../scripts/lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
 import { desktopProblem, headedProblem } from '../scripts/lib/chrome-args.mjs';
-import { fastForwardMain } from '../scripts/gpu-farm/main-ff.mjs';
+import { fastForwardMain, unityMainCheckout } from '../scripts/gpu-farm/main-ff.mjs';
 
 const sha = 'a'.repeat(40);
 // A broker started by these tests must never fast-forward the real main checkout (scripts/gpu-farm/main-ff.mjs).
@@ -88,14 +88,14 @@ test('GameSystems: Blender scripts only, with a fixed set of Blender options', (
 test('gpu-run: a Blender script path picks the GameSystems checkout and becomes relative to it', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-gs-'));
   try {
-    execFileSync('git', ['init', '-q', dir]);
-    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/someone/GameSystems.git']);
+    execFileSync('git', ['init', '-q', dir], { windowsHide: true });
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/someone/GameSystems.git'], { windowsHide: true });
     mkdirSync(join(dir, 'scripts'));
     writeFileSync(join(dir, 'scripts', 'carkit_build.py'), '');
     const target = resolveTarget([['C:/Tools/Blender/blender.exe', '-b', '--python', join(dir, 'scripts', 'carkit_build.py'), '--',
       '--out', join(dir, 'renders', 'farm'), `--save=${join(dir, 'renders', 'a.blend')}`]], process.cwd());
     assert.equal(target.repo, 'gamesystems');
-    assert.equal(target.root.toLowerCase(), execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
+    assert.equal(target.root.toLowerCase(), execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim()
       .replace(/\//g, join('a', 'b').slice(1, 2)).toLowerCase());
     assert.deepEqual(target.steps[0].slice(1), ['-b', '--python', 'scripts/carkit_build.py', '--', '--out', 'renders/farm', '--save=renders/a.blend']);
     assert.deepEqual(validateSteps(target.steps, {}, target.repo)[0].argv, ['scripts/carkit_build.py', '--out', 'renders/farm', '--save=renders/a.blend']);
@@ -221,7 +221,7 @@ test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async 
   const port = 47800 + Math.floor(Math.random() * 150);
   const configFile = join(dir, 'config.json');
   writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
-  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { windowsHide: true, env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   const json = async (path, options = {}) => {
     const response = await fetch(base + path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
@@ -241,7 +241,7 @@ test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async 
     const refusedClaim = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'oldrunner', gpu: 'g', waitMs: 0, launcherVersion: 1 }) });
     assert.equal(refusedClaim.body.job, null);
     assert.match(refusedClaim.body.refused, /older than v2/);
-    assert.equal((await json('/health')).body.minClientLauncher, LAUNCHER_VERSION);
+    assert.equal((await json('/health')).body.minClientLauncher, MIN_CLIENT_LAUNCHER);
     const submitted = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ lane: 't' })) });
     assert.equal(submitted.status, 200);
     const id = submitted.body.id;
@@ -337,7 +337,7 @@ function brokerConfig() {
   return { dir, file, base: `http://127.0.0.1:${port}` };
 }
 const runChild = (code, env) => new Promise((done, fail) => {
-  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { cwd: process.cwd(), env: { ...process.env, ...env } });
+  const child = spawn(process.execPath, ['--input-type=module', '-e', code], { windowsHide: true, cwd: process.cwd(), env: { ...process.env, ...env } });
   let out = '';
   let err = '';
   child.stdout.on('data', data => { out += data; });
@@ -414,8 +414,8 @@ test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --a
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-fallback-'));
   const origin = join(dir, 'origin.git');
   const root = join(dir, 'lane');
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
-  execFileSync('git', ['init', '--quiet', '--bare', origin]);
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true, stdio: 'ignore' });
+  execFileSync('git', ['init', '--quiet', '--bare', origin], { windowsHide: true });
   mkdirSync(join(root, 'scripts'), { recursive: true });
   git(root, 'init', '--quiet');
   git(root, 'config', 'user.email', 'farm@example.invalid');
@@ -449,12 +449,12 @@ test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --a
     const liveFile = join(dir, 'live.json');
     writeFileSync(liveFile, JSON.stringify({ broker: broker.config.broker, spool: join(dir, 'spool') }));
     process.env.OPENCITY_GPU_FARM_CONFIG = liveFile;
-    const busy = await acquireBuildLock(dir, { pollMs: 20 });
+    const busy = await acquireBuildLock(dir, { pollMs: 20, launcher: LAUNCHER_VERSION });
     const started = Date.now();
     assert.equal(await gpuRun(command, { root, options: { lane: 't' }, submit: { attempts: 2, backoffMs: 10 } }), 3);
     assert.ok(Date.now() - started < 20_000);
     assert.ok(broker.posts() >= 2);
-    assert.equal(execFileSync('git', ['-C', origin, 'branch', '--list', 'gpu/*'], { encoding: 'utf8' }).trim(), '', 'the snapshot ref is deleted');
+    assert.equal(execFileSync('git', ['-C', origin, 'branch', '--list', 'gpu/*'], { windowsHide: true, encoding: 'utf8' }).trim(), '', 'the snapshot ref is deleted');
     const fallback = gpuRun(command, { root, options: { lane: 't', 'allow-local-fallback': true }, submit: { attempts: 2, backoffMs: 10 } });
     await delay(500);
     busy(); // the lane asked to fall back, so it waits for this PC's lock and runs once it is free
@@ -472,8 +472,8 @@ test('gpu-run: a job the broker dropped for client silence, while the client was
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-resubmit-'));
   const origin = join(dir, 'origin.git');
   const root = join(dir, 'lane');
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
-  execFileSync('git', ['init', '--quiet', '--bare', origin]);
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true, stdio: 'ignore' });
+  execFileSync('git', ['init', '--quiet', '--bare', origin], { windowsHide: true });
   mkdirSync(join(root, 'scripts'), { recursive: true });
   git(root, 'init', '--quiet');
   git(root, 'config', 'user.email', 'farm@example.invalid');
@@ -539,7 +539,7 @@ test('exit: a client that just used fetch() exits with its own code (Windows: pr
       exitWith(7);
     });`;
   const codes = await Promise.all(Array.from({ length: 6 }, () => new Promise((done) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', body], { stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = spawn(process.execPath, ['--input-type=module', '-e', body], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     let stderr = '';
     child.stderr.on('data', (chunk) => { stderr += chunk; });
     child.on('exit', (code) => done({ code, stderr }));
@@ -654,7 +654,7 @@ test('chrome wrapper: feature lists merge into the caller\'s last-wins switches,
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-wrapper-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'w.sh'), script);
-  const run = (...args) => spawnSync('sh', [join(dir, 'w.sh'), ...args], { encoding: 'utf8' });
+  const run = (...args) => spawnSync('sh', [join(dir, 'w.sh'), ...args], { windowsHide: true, encoding: 'utf8' });
   if (run().error) { t.skip('no sh here'); return; }
   assert.deepEqual(run('--headless', '--enable-features=A,B', '--disable-features=C', '--y=a b').stdout.split('\n').slice(0, -1),
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=A,B,Vulkan,HigherRendererMemoryLimit', '--disable-features=C', '--y=a b']);
@@ -664,7 +664,7 @@ test('chrome wrapper: feature lists merge into the caller\'s last-wins switches,
   assert.deepEqual(run('--use-angle=d3d11', '--headless', '--x=1').stdout.split('\n').slice(0, -1),
     ['--use-angle=vulkan', "--x=it's", '--headless', '--enable-features=Vulkan,HigherRendererMemoryLimit']);
   writeFileSync(join(dir, 'plain.sh'), chromeWrapper('printf', ['%s\n', '--use-angle=vulkan']));
-  assert.deepEqual(spawnSync('sh', [join(dir, 'plain.sh'), '--use-angle=d3d11', '--enable-gpu'], { encoding: 'utf8' }).stdout.split('\n').slice(0, -1),
+  assert.deepEqual(spawnSync('sh', [join(dir, 'plain.sh'), '--use-angle=d3d11', '--enable-gpu'], { windowsHide: true, encoding: 'utf8' }).stdout.split('\n').slice(0, -1),
     ['--use-angle=vulkan', '--enable-gpu']);
 });
 
@@ -720,7 +720,7 @@ function fakeJob(tail) {
     `writeFileSync(${JSON.stringify(join(dir, 'report.json'))}, '{"ok":true}');`,
     "console.log('wrote report');",
     // a grandchild that inherits stdout and never ends
-    "const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });",
+    "const kid = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { windowsHide: true, stdio: 'inherit' });",
     `writeFileSync(${JSON.stringify(pidFile)}, String(kid.pid));`,
     tail,
   ];
@@ -987,7 +987,7 @@ test('broker over HTTP: artifacts are content-addressed, uploaded from loopback,
   const port = 47800 + Math.floor(Math.random() * 150);
   const configFile = join(dir, 'config.json');
   writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
-  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { windowsHide: true, env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
   const base = `http://127.0.0.1:${port}`;
   try {
     for (let i = 0; i < 40; i += 1) { try { await fetch(base + '/health'); break; } catch { await delay(100); } }
@@ -1019,7 +1019,7 @@ test('gpu-run: --artifact hashes the zip and unpacks the player for a run on thi
     mkdirSync(join(dir, 'build', 'win64', 'OpenCity_Data'), { recursive: true });
     writeFileSync(join(dir, 'build', 'win64', 'OpenCity.exe'), 'MZ');
     const zip = join(dir, 'b.zip');
-    execFileSync(process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-a', '-c', '-f', zip, '-C', join(dir, 'build'), 'win64']);
+    execFileSync(process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar', ['-a', '-c', '-f', zip, '-C', join(dir, 'build'), 'win64'], { windowsHide: true });
     const remote = await preparePlayer(zip, 'win64', { unpack: false });
     assert.match(remote.artifact.sha256, /^[0-9a-f]{64}$/);
     assert.equal(remote.exe, null);
@@ -1035,8 +1035,8 @@ test('gpu-run: --artifact hashes the zip and unpacks the player for a run on thi
 test('gpu-run: --artifact with a refused player step names the refusal, not "only for Unity player jobs"', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-refused-'));
   try {
-    execFileSync('git', ['init', '-q', dir]);
-    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/x/OpenCityUnity.git']);
+    execFileSync('git', ['init', '-q', dir], { windowsHide: true });
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/x/OpenCityUnity.git'], { windowsHide: true });
     writeFileSync(join(dir, 'b.zip'), 'PK');
     writeFileSync(join(dir, 'farm.json'), JSON.stringify({ broker: 'http://127.0.0.2:9', spool: join(dir, 'spool') }));
     const env = { ...process.env, OPENCITY_GPU_FARM_CONFIG: join(dir, 'farm.json'), OPENCITY_LOCK_ROOT: dir };
@@ -1096,7 +1096,7 @@ test('queue: a Unity editor job needs no artifact and goes only to a runner that
 test('gpu-run: a Unity editor job runs here through unity-run without the GPU lock, and publishes the player it built', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-editor-'));
   const root = join(dir, 'OpenCityUnity');
-  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore' });
+  const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true, stdio: 'ignore' });
   mkdirSync(join(root, 'tools'), { recursive: true });
   git(root, 'init', '--quiet');
   git(root, 'config', 'user.email', 'farm@example.invalid');
@@ -1143,14 +1143,14 @@ writeFileSync(join('test-results', 'unity-run', job + '.json'), JSON.stringify({
   process.env.OPENCITY_GPU_FARM_CONFIG = configFile;
   const quiet = console.error;
   console.error = () => {};
-  const busy = await acquireBuildLock(dir, { pollMs: 20 }); // the GPU lock is busy the whole time: an editor job never waits for it
+  const busy = await acquireBuildLock(dir, { pollMs: 20, launcher: LAUNCHER_VERSION }); // the GPU lock is busy the whole time: an editor job never waits for it
   try {
     const command = ['Unity.exe', '-executeMethod', 'OpenCity.EditorTools.Ci.BuildWindows', '-buildTarget', 'StandaloneWindows64', '--', '--out', 'Builds/win64'];
     const started = Date.now();
     assert.equal(await gpuRun(command, { root, options: { lane: 'u0' } }), 0);
     assert.ok(Date.now() - started < 20_000);
     const recordDir = join(root, 'test-results', 'gpu-farm');
-    const [recordFile] = execFileSync('git', ['-C', root, 'ls-files', '--others', '--ignored', '--exclude-standard', 'test-results/gpu-farm'], { encoding: 'utf8' })
+    const [recordFile] = execFileSync('git', ['-C', root, 'ls-files', '--others', '--ignored', '--exclude-standard', 'test-results/gpu-farm'], { windowsHide: true, encoding: 'utf8' })
       .split('\n').filter(name => name.endsWith('.json'));
     const record = JSON.parse(readFileSync(join(root, recordFile), 'utf8'));
     assert.ok(recordFile.startsWith('test-results/gpu-farm/'), recordDir);
@@ -1291,7 +1291,7 @@ test('launcher v3: opencity-gpu-bench --headed refuses the user desktop; farm he
   assert.equal(headedProblem({ OPENCITY_DESKTOP: 'OpenCitySmoke-1' }), null);
   assert.match(headedProblem({ OPENCITY_FARM_JOB: 'j1', OPENCITY_ALLOW_VISIBLE: '1' }), /private desktop/, 'the client opt-in does not travel to a runner');
   assert.equal(headedProblem({ OPENCITY_FARM_JOB: 'j1', OPENCITY_DESKTOP: 'OpenCitySmoke-2' }), null);
-  const run = spawnSync(process.execPath, ['scripts/opencity-gpu-bench.mjs', '--headed'], { encoding: 'utf8',
+  const run = spawnSync(process.execPath, ['scripts/opencity-gpu-bench.mjs', '--headed'], { windowsHide: true, encoding: 'utf8',
     env: { ...process.env, OPENCITY_DESKTOP: '', OPENCITY_FARM_JOB: '', OPENCITY_ALLOW_VISIBLE: '' }, timeout: 60_000 });
   assert.equal(run.status, 2, run.stderr);
   assert.match(run.stderr, /REFUSED \(nothing was started\)/);
@@ -1301,13 +1301,43 @@ test('launcher v3: gpu-run refuses an OpenCityUnity checkout whose unity-run has
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-ocu-'));
   try {
     mkdirSync(join(dir, 'tools'), { recursive: true });
-    writeFileSync(join(dir, 'tools', 'unity-run.mjs'), 'spawn(exe, args)\n');
+    writeFileSync(join(dir, 'tools', 'unity-run.mjs'), 'spawn(exe, args, { windowsHide: true })\n');
     assert.match(unityRunProblem(dir, { platform: 'win32' }), /rebase it on origin\/main/);
     assert.equal(unityRunProblem(dir, { platform: 'linux' }), null);
     writeFileSync(join(dir, 'tools', 'private-desktop.ps1'), '#\n');
     writeFileSync(join(dir, 'tools', 'unity-run.mjs'), "join(here, 'private-desktop.ps1')\n");
     assert.equal(unityRunProblem(dir, { platform: 'win32' }), null);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('launcher v4: gpu-run refuses an OpenCityUnity checkout whose editor launcher marker is older than its origin/main', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-ocu-'));
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore', windowsHide: true });
+  try {
+    mkdirSync(join(dir, 'tools'), { recursive: true });
+    writeFileSync(join(dir, 'tools', 'private-desktop.ps1'), '#\n');
+    writeFileSync(join(dir, 'tools', 'unity-run.mjs'), "join(here, 'private-desktop.ps1')\n");
+    git('init', '--quiet');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'v1');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    assert.equal(unityRunProblem(dir, { platform: 'win32' }), null, 'same marker as origin/main');
+    writeFileSync(join(dir, 'tools', 'launcher-version.mjs'), 'export const LAUNCHER_VERSION = 2;\n');
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'v2');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '--quiet', 'HEAD~1');
+    assert.match(unityRunProblem(dir, { platform: 'win32' }), /rebase it on origin\/main/, 'origin/main has a newer marker');
+    git('checkout', '--quiet', '-');
+    assert.equal(unityRunProblem(dir, { platform: 'win32' }), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('main-ff: the OpenCityUnity main checkout sits next to the OpenCity one unless configured, and must exist', async () => {
+  const git = async (root, args) => (args.includes('--git-common-dir') ? 'C:/x/OpenCity/.git' : '.git');
+  const configured = await unityMainCheckout('C:/x/OpenCity/test-results/w', { configured: 'D:/u/OpenCityUnity', git, exists: () => true });
+  assert.equal(configured.split(String.fromCharCode(92)).join('/'), 'D:/u/OpenCityUnity');
+  assert.equal(await unityMainCheckout('C:/x/OpenCity', { configured: 'D:/u/none', git, exists: () => false }), null);
 });
 
 test('main-ff: the shared main checkout only fast-forwards, on master, with a clean tree, never with local commits', async () => {
@@ -1360,4 +1390,38 @@ test('desktop-watch: summarize counts only test windows and focus changes inside
   const early = summarize(events, { roots: new Set([42]), from: 1_800_000_000_000, to: 1_800_000_001_500 });
   assert.equal(early.testWindows, 0);
   assert.equal(early.ok, true, 'Unix-ms bounds are taken relative to the start epoch');
+});
+
+test('desktop-watch: hook events count, a hidden test window passes, an agent-started console or focus grab fails', async () => {
+  const { summarize, owner, AGENT_ANCESTORS } = await import('../scripts/desktop-watch.mjs');
+  const ancestors = AGENT_ANCESTORS;
+  const events = [
+    { ev: 'start', desktop: 'Default', input: 'Default', intervalMs: 200, hooks: true, epoch: 1_800_000_000_000 },
+    { ev: 'fg', t: 10, pid: 5, name: 'explorer.exe', chain: ['5:explorer.exe'] },
+    // A hidden player window on the user's desktop: counted, but not a failure.
+    { ev: 'hookcreate', t: 100, pid: 9, name: 'OpenCity.exe', cls: 'UnityWndClass', visible: false, gone: false, chain: ['9:OpenCity.exe', '42:node.exe'] },
+    // Steam taking the focus is someone else's.
+    { ev: 'hookfg', t: 200, pid: 11, name: 'steamwebhelper.exe', cls: 'Chrome_WidgetWin_1', visible: true, chain: ['11:steamwebhelper.exe', '10:steam.exe'], tpid: 5, tname: 'explorer.exe', tchain: ['5:explorer.exe'] },
+    { ev: 'tick', t: 1000, samples: 5, hookEvents: 2 },
+    // A console a node script (an agent's child) opened, shown and then in front.
+    { ev: 'hookshow', t: 2000, pid: 77, name: 'git.exe', cls: 'ConsoleWindowClass', visible: true, gone: false, chain: ['77:git.exe', '76:node.exe', '75:claude.exe'], tpid: 0, tname: '', tchain: [] },
+    { ev: 'hookfg', t: 2050, pid: 77, name: 'git.exe', cls: 'ConsoleWindowClass', visible: true, chain: ['77:git.exe', '76:node.exe', '75:claude.exe'], tpid: 11, tname: 'steamwebhelper.exe', tchain: ['11:steamwebhelper.exe'] },
+    { ev: 'tick', t: 3000, samples: 15, hookEvents: 4 },
+  ];
+  assert.equal(owner(events[5], new Set(), { ancestors }), 'test', 'a process whose parent chain holds node.exe is ours');
+  assert.equal(owner({ ...events[3], chain: ['42:node.exe'] }, new Set(), { ancestors }), 'other', 'node.exe itself in front is not a child');
+  assert.equal(owner(events[3], new Set(), { ancestors }), 'other');
+  const early = summarize(events, { roots: new Set([42]), ancestors, from: 1_800_000_000_000, to: 1_800_000_001_500 });
+  assert.equal(early.hooks, true);
+  assert.equal(early.testWindows, 1);
+  assert.equal(early.testWindowsVisible, 0);
+  assert.equal(early.testForegroundChanges, 0);
+  assert.equal(early.otherForegroundChanges, 1, 'Steam is listed, not ours');
+  assert.equal(early.ok, true);
+  const all = summarize(events, { roots: new Set([42]), ancestors });
+  assert.equal(all.hookEvents, 4, 'the count the watcher reports');
+  assert.equal(all.testWindowsVisible, 1);
+  assert.equal(all.testForegroundChanges, 1);
+  assert.equal(all.ok, false);
+  assert.equal(summarize(events, { roots: new Set([42]) }).testForegroundChanges, 0, 'without ancestors only roots and test programs count');
 });

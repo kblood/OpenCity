@@ -26,12 +26,24 @@ GameSystems and OpenCityUnity lanes call it the same way from their own checkout
 `cd <your worktree> && node <your OpenCity worktree>/scripts/gpu-run.mjs -- node scripts/x-smoke.mjs`.
 - A stale copy refuses to start (launcher version, below), and since launcher v3 the broker also refuses jobs and local
   records from a client that does not send `launcherVersion` 3+ (HTTP 409, "stale launcher"), and runners refuse such
-  jobs (exit 2). A launcher older than v2 checks nothing itself and can still run a job on this PC's lock outside the
-  farm: that is why a shared or old copy is no place to run from.
+  jobs (exit 2).
+- **Launcher v4: the lock itself refuses old code.** This PC's GPU lock is `.build-lock-v4` (queue `.build-lock-v4-queue`).
+  The first v4 acquire waits for any holder of the old `.build-lock` to finish, then turns that name into a plain file,
+  so code from before v4 (which checks nothing itself, or only v3's checks) fails at once with `ENOTDIR` before it
+  starts anything, instead of running its job on the user's desktop next to the real holder (2026-12-11: a v1
+  worktree's gpu-run did). `acquireBuildLock` also refuses (`ELAUNCHER`, nothing started) a caller that does not pass
+  `launcher: LAUNCHER_VERSION`: only gpu-run, with-build-lock, a7g-locked, m1c-locked and the farm runner do, so a
+  smoke started bare (`node scripts/x-smoke.mjs`) is refused; under gpu-run it holds `OPENCITY_LOCK_HELD=1` and runs.
+  `OPENCITY_ALLOW_VISIBLE=1` is the owner's opt-in.
+- **A GPU, browser or player job run on this PC without the lock, or with a client that cannot take it (an old copy,
+  a hand-rolled `acquireBuildLock`, `OPENCITY_LOCK_HELD=1` set by hand), breaks the rules**, whatever it prints.
 - The main checkout is kept on origin/master all the same: the broker fast-forwards it every 5 min
   (`scripts/gpu-farm/main-ff.mjs`: `--ff-only`, only on `master`, only with no modified or staged tracked file and no git
   operation in progress; it never resets or stashes). By hand: `node scripts/gpu-farm/main-ff.mjs [--dry-run]`.
   `OPENCITY_MAIN_FF=0` in the broker's environment, or `"mainFastForward": false` in its config, turns it off.
+- The broker keeps the OpenCityUnity main checkout (`<OpenCity main>/../OpenCityUnity`, or `"unityMain"` in its config)
+  on origin/main the same way (only on `main`, only clean); `"unityMainFastForward": false` turns that off. By hand:
+  `node scripts/gpu-farm/main-ff.mjs --unity [--dry-run]`.
 
 What happens:
 
@@ -106,10 +118,9 @@ again (a chain of benches or smokes) queues behind everyone already waiting.
   runner all go through `scripts/build-lock.mjs`.
 - **Reaping:** a ticket whose process died, or whose waiter stopped refreshing it for 60 s, is reaped.
 - **Wake-up:** the waiter whose turn it is checks every 100 ms and also wakes when the lock directory changes.
-- **Older code:** a process still running code from before the queue (a lane started earlier, or a worktree on an
-  older commit) does not take a ticket. It can still grab a free lock out of turn until it exits or the worktree is
-  rebased.
-- **Unchanged:** the lock directory, the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
+- **Older code:** since launcher v4 the lock is `.build-lock-v4` and the old `.build-lock` name is a plain file, so
+  code from before v4 cannot take the lock at all (it stops with `ENOTDIR`); see "For lanes".
+- **Unchanged:** the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
   hold rule.
 - **Worktrees share the main checkout's lock.** Without `OPENCITY_LOCK_ROOT`, a linked git worktree used to get a lock
   of its own, so `with-build-lock` in a worktree and `gpu-run --local` in the main checkout ran Chrome side by side
@@ -294,8 +305,15 @@ node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 -- Unity.exe -runTes
     user's desktop it took the foreground and kept it, and keystrokes went to an invisible window (2026-12-11). On its
     own desktop the editor cannot touch the user's focus. Only the editor is in the launcher's kill-on-close job object
     (`OPENCITY_DESKTOP_BREAKAWAY=1`): the `Unity.Licensing.Client` it may start is shared by every editor.
-  - gpu-run refuses (exit 2) an editor step from an OpenCityUnity checkout whose unity-run has no private desktop yet:
-    rebase it on origin/main. `UNITY_RUN_PRIVATE_DESKTOP=0` needs `OPENCITY_ALLOW_VISIBLE=1`.
+  - gpu-run refuses (exit 2) an editor step from an OpenCityUnity checkout whose unity-run has no private desktop yet,
+    or whose editor launcher marker (`tools/launcher-version.mjs`) is older than its origin/main: rebase it on
+    origin/main. unity-run itself refuses the same (it fetches origin/main at most every 5 min), and every editor slot
+    carries a git reference-transaction hook (the slot guard, `C:/UnitySlots/.guard/hooks`) that refuses to check out a
+    snapshot without the private-desktop launcher, so an old unity-run fails at the slot checkout before any editor starts.
+  - When the editor cannot reach the Package Manager ("Could not connect to IPC stream ... after 30 seconds"), unity-run
+    retries the run once (`--upm-retries=N`, `UNITY_RUN_UPM_RETRIES`); the Package Manager log is `upm.log` next to
+    `editor.log`. The private desktop is not the cause: of 23 private-desktop runs one failed (an early cold slot), and
+    the user-desktop runs before it had none in 185 (2026-12-11). `UNITY_RUN_PRIVATE_DESKTOP=0` needs `OPENCITY_ALLOW_VISIBLE=1`.
   The step holds **no GPU lock**, only the editor slot, so a 10-minute IL2CPP build never blocks a smoke. Its cap is
   90 min per step instead of 15.
 - **Where.** gpu-run runs it on this PC directly. A runner takes one only when its config sets `unityEditor` (the editor
@@ -863,9 +881,13 @@ worktree, as above). Runners restart by themselves when those files change on or
 - Since v3 `scripts/opencity-gpu-bench.mjs` refuses to start Chrome on Windows outside a private desktop or farm job, and
   `--headed` anywhere except on a private desktop (this PC through gpu-run, or a Windows runner's), unless
   `OPENCITY_ALLOW_VISIBLE=1` outside the farm (`headedProblem` in scripts/lib/chrome-args.mjs).
-- `node scripts/desktop-watch.mjs --out=<file.jsonl>` samples the Default desktop every 200 ms (foreground window and every
-  new top-level window, never titles); `--summarize=<file> --roots=<pids>` says whether a test or daemon took a window or
-  the focus (the proof table in docs/evidence/no-window-v3/).
+- `node scripts/desktop-watch.mjs --out=<file.jsonl>` watches the Default desktop: a SetWinEventHook (foreground changes,
+  every top-level window created or shown, as they happen) plus a 200 ms poll, never titles; every event names the
+  window's process chain and, for a foreground change, the chain of the process that was in front before.
+  `--summarize=<file> --roots=<pids>` says whether a test or daemon took a window or the focus (`ok`: none shown, no
+  focus taken); a process counts as ours when a root or a test program is in its chain, or an agent host
+  (`--ancestors=node.exe,claude.exe,codex.exe`, the default; `none` turns it off) is a parent. The proof tables are in
+  docs/evidence/no-window-v3/ and docs/evidence/focus-guard-v4/.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the

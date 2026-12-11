@@ -51,7 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, checkLauncher } from './lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, refVersion, unityCheckoutVersion } from './lib/launcher-version.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -70,7 +70,7 @@ const log = message => console.error(`[farm] ${message}`);
 const BENCH = /bench|soak|scratch-ab|[-_]ab[-_.]|profile/i;
 
 function localGpu() {
-  const result = spawnSync('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader'], { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader'], { windowsHide: true, encoding: 'utf8', timeout: 10_000 });
   const [gpu = 'unknown GPU', driver = null] = result.status === 0 ? result.stdout.split(/\r?\n/)[0].split(',').map(s => s.trim()) : [];
   return { gpu, driver };
 }
@@ -195,7 +195,7 @@ export async function submitJob(config, body, { attempts = 6, backoffMs = 500, r
 }
 
 const toplevel = dir => {
-  try { return resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
+  try { return resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
   catch { return null; }
 };
 const isBlender = step => /(^|[\\/])blender(\.exe)?$/i.test(String(step[0] ?? ''));
@@ -232,14 +232,14 @@ export function resolveTarget(steps, root, cwd = process.cwd()) {
   };
   const out = target === root ? steps : steps.map(step => isBlender(step) ? [step[0], ...step.slice(1).map(rewrite)] : step);
   let repo = 'opencity';
-  try { repo = repoFromUrl(execFileSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? 'opencity'; }
+  try { repo = repoFromUrl(execFileSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? 'opencity'; }
   catch { /* no origin: treat as OpenCity */ }
   return { root: target, repo, steps: out };
 }
 
 /** Commits the working tree (without touching HEAD, the index or any branch) and pushes it as gpu/<lane>/<id>. */
 function snapshot(root, lane, id) {
-  const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, ...options }).trim();
+  const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28, ...options }).trim();
   const head = git(['rev-parse', 'HEAD']);
   const index = join(tmpdir(), `gpu-farm-index-${process.pid}-${randomUUID().slice(0, 8)}`);
   const env = { ...process.env, GIT_INDEX_FILE: index };
@@ -309,13 +309,19 @@ export { hiddenStepsCommand };
  * Why the OpenCityUnity checkout at `root` must not run an editor step from this PC, or null: on Windows its
  * tools/unity-run.mjs has to start the editor on a private desktop (tools/private-desktop.ps1, OpenCityUnity 2026-12-11).
  */
-export function unityRunProblem(root, { platform = process.platform } = {}) {
+export function unityRunProblem(root, { platform = process.platform, origin = undefined } = {}) {
   if (platform !== 'win32') return null;
   const runner = join(root, 'tools', 'unity-run.mjs');
   let text = '';
   try { text = readFileSync(runner, 'utf8'); } catch { return `${runner} is missing`; }
   if (!existsSync(join(root, 'tools', 'private-desktop.ps1')) || !/private-desktop\.ps1/.test(text)) {
     return `${root} runs the Unity editor on the user's desktop (its tools/unity-run.mjs has no private desktop): rebase it on origin/main and run again`;
+  }
+  // Launcher v4: the checkout's editor launcher marker must not be older than its origin/main's (as last fetched).
+  const latest = origin === undefined ? refVersion(root, 'origin/main', UNITY_LAUNCHER_FILE) : origin;
+  const mine = unityCheckoutVersion(root);
+  if (latest !== null && latest > mine) {
+    return `${root} has editor launcher v${mine}, its origin/main v${latest} (tools/launcher-version.mjs): rebase it on origin/main and run again`;
   }
   return null;
 }
@@ -335,7 +341,7 @@ export async function preparePlayer(zip, platform, { unpack = process.platform =
   if (!existsSync(join(dir, '.ok'))) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    const result = spawnSync(TAR, ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    const result = spawnSync(TAR, ['-xf', zip, '-C', dir], { windowsHide: true, encoding: 'utf8', timeout: 10 * 60_000 });
     if (result.status !== 0) throw new Error(`unpacking ${zip} failed: ${(result.stderr || '').trim().slice(0, 300)}`);
   }
   writeFileSync(join(dir, '.ok'), new Date().toISOString());
@@ -432,7 +438,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     cleanupRef?.();
     if (allowFallback && localOk) {
       log(`${message}; --allow-local-fallback: waiting for this PC's lock instead`);
-      return local(await acquirePatiently(lockRoot));
+      return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
     }
     log(`ERROR: ${message}. Not falling back to this PC's lock (pass --allow-local-fallback for that).`);
     return 3;
@@ -554,16 +560,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const preferFarm = gui && remoteOk && localOk;
   if (preferFarm) log(`GUI job: farm first (${runners.map(runner => runner.machine).join(', ')} can take it); --local runs it on this PC's private desktop`);
   if (!remoteOk && !options.local && !broker) return farmFailed(`the broker at ${config.broker} is not answering and could not be started`);
-  if (!remoteOk) return local(await acquirePatiently(lockRoot));
+  if (!remoteOk) return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
   if (localOk && !preferFarm) {
     // GPU free here right now: no push, no queue.
-    try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300 })); }
+    try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300, launcher: LAUNCHER_VERSION })); }
     catch (error) { if (!error.message.includes('Timed out')) throw error; }
   }
 
   // Remote (racing this PC's lock when this PC may run it too).
   const lane = String(options.lane ?? process.env.OPENCITY_GPU_FARM_LANE ?? (() => {
-    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(); return branch || basename(root); }
+    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { windowsHide: true, encoding: 'utf8' }).trim(); return branch || basename(root); }
     catch { return basename(root); }
   })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
   if (artifact) {
@@ -574,7 +580,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   try { pushed = snapshot(root, lane, id); }
   catch (error) { return farmFailed(`snapshot push failed (${error.message.split('\n')[0]})`); }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
-  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
+  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { windowsHide: true, stdio: 'ignore', timeout: 60_000 });
   let job;
   const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact, launcherVersion: LAUNCHER_VERSION,
     class: sched.class, world: sched.world, ports: sched.ports, slotSafe: sched.slotSafe, cost: sched.cost, costKey: sched.costKey });
@@ -612,7 +618,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     (async () => {
       for (;;) {
         try {
-          const release = await acquireBuildLock(lockRoot, { signal: abort.signal, timeoutMs: 6 * 3600_000 });
+          const release = await acquireBuildLock(lockRoot, { signal: abort.signal, timeoutMs: 6 * 3600_000, launcher: LAUNCHER_VERSION });
           if (abort.signal.aborted) release(); else localRelease = release;
           return;
         }
@@ -672,7 +678,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
         cleanup();
         if (preferFarm && cancelled) {
           log('no matching runner for 30 min; running it on this PC (private desktop)');
-          return local(await acquirePatiently(lockRoot));
+          return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
         }
         log('no matching runner for 30 min; giving up');
         return 1;
@@ -732,7 +738,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else {
     // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
     let root = here;
-    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); } catch { /* not in git */ }
+    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim(); } catch { /* not in git */ }
     const code = await gpuRun(command, { root: resolve(root), options });
     exitWith(process.exitCode === 130 ? 130 : code); // a signal's 130 wins over a local child's own code
   }

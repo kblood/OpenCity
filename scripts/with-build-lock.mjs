@@ -10,7 +10,7 @@ import { governSelf } from './gpu-farm/governor.mjs';
 import { classifyJob } from './lib/job-class.mjs';
 import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
 import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
-import { checkLauncher } from './lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, checkLauncher } from './lib/launcher-version.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const split = process.argv.indexOf('--');
@@ -30,7 +30,7 @@ async function main() {
   const refused = checkLauncher({ here: root, log: message => console.error(`[lock] ${message}`) })
     ?? (visibleProblem(splitSteps(command)) && `REFUSED: ${visibleProblem(splitSteps(command))}`);
   if (refused) { console.error(`[lock] ${refused}`); return 2; }
-  const release = await acquirePatiently(root);
+  const release = await acquirePatiently(root, { launcher: LAUNCHER_VERSION });
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).

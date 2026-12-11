@@ -188,7 +188,7 @@ async function fetchPlayer(artifact, note) {
   } else writeFileSync(ok, new Date().toISOString()); // most recently used
   const exe = findPlayer(dir, PLAYER_NAMES[artifact.platform]);
   if (!exe) throw new Error(`no ${PLAYER_NAMES[artifact.platform]} in the artifact`);
-  if (!windows) spawnSync('chmod', ['+x', exe]);
+  if (!windows) spawnSync('chmod', ['+x', exe], { windowsHide: true });
   // Keep the three most recently used builds.
   const kept = readdirSync(artifactsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name))
     .map(entry => ({ dir: join(artifactsDir, entry.name), used: existsSync(join(artifactsDir, entry.name, '.ok')) ? statSync(join(artifactsDir, entry.name, '.ok')).mtimeMs : 0 }))
@@ -371,7 +371,7 @@ async function runJob(job) {
     if (editorJob(steps)) note('Unity editor job: no GPU lock; unity-run takes an editor slot');
     else {
       note(`waiting for the build lock at ${lockRoot}`);
-      release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal }); // the log flusher keeps the claim alive
+      release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal: stop.signal, launcher: LAUNCHER_VERSION }); // the log flusher keeps the claim alive
       note('build lock held');
     }
     // A fresh temp dir per job, deleted afterwards. Puppeteer puts each Chrome profile (and its crash dumps) under TMPDIR,

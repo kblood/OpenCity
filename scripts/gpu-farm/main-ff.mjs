@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 // Keeps the shared main checkout (C:/Devstuff/GameDev/OpenCity, the one every worktree of this repo hangs off) on
 // origin/master, so a lane that still calls its scripts never runs an out-of-date launcher. The broker runs it every
-// 5 min (OPENCITY_MAIN_FF=0 turns that off); by hand:
+// 5 min (OPENCITY_MAIN_FF=0 turns that off), and the same for the OpenCityUnity main checkout next to it on origin/main
+// (its tools/unity-run.mjs starts the Unity editor; config `unityMain`, `"unityMainFastForward": false` turns it off).
+// By hand:
 //
-//   node scripts/gpu-farm/main-ff.mjs [--root=<checkout>] [--dry-run]
+//   node scripts/gpu-farm/main-ff.mjs [--root=<checkout>] [--branch=master|main] [--dry-run]
+//   node scripts/gpu-farm/main-ff.mjs --unity [--dry-run]        (the OpenCityUnity main checkout, branch main)
 //
 // Fast-forward only, and only when it is safe: the checkout is on master, no tracked file is modified or staged (another
 // lane's work in the shared index stays untouched), no git operation is running there (index.lock, a merge or rebase),
@@ -51,17 +54,27 @@ export async function fastForwardMain(root, { git = runGit, exists = existsSync,
   return { action: 'fast-forwarded', from: head, to: target };
 }
 
-/** Every `intervalMs`, one attempt on `root` (resolved lazily from this checkout); logs only what changes. Returns the timer. */
-export function keepMainFresh({ here, intervalMs = 5 * 60_000, log = console.log } = {}) {
-  let root = null;
+/** The OpenCityUnity main checkout: `configured`, else OpenCityUnity next to the OpenCity main checkout; null if absent. */
+export async function unityMainCheckout(here, { configured = null, git = runGit, exists = existsSync } = {}) {
+  const root = configured ? resolve(configured) : resolve(await mainCheckout(here, git), '..', 'OpenCityUnity');
+  return exists(join(root, '.git')) ? root : null;
+}
+
+/**
+ * Every `intervalMs`, one attempt on `root` (or, lazily, `resolveRoot()`, default: this checkout's main checkout) on
+ * `branch`; logs only what changes. Returns the timer.
+ */
+export function keepMainFresh({ here, root: given = null, resolveRoot = null, branch = 'master', intervalMs = 5 * 60_000, log = console.log } = {}) {
+  let root = given;
   let last = '';
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      root ??= await mainCheckout(here);
-      const result = await fastForwardMain(root);
+      root ??= resolveRoot ? await resolveRoot() : await mainCheckout(here);
+      if (!root) return;
+      const result = await fastForwardMain(root, { branch });
       const line = result.action === 'fast-forwarded' ? `fast-forwarded ${result.from.slice(0, 10)} -> ${result.to.slice(0, 10)}`
         : result.action === 'skipped' ? `not fast-forwarded: ${result.reason}` : 'up to date';
       if (result.action === 'fast-forwarded' || line !== last) log(`${new Date().toISOString()} main checkout ${root}: ${line}`);
@@ -81,8 +94,11 @@ export function keepMainFresh({ here, intervalMs = 5 * 60_000, log = console.log
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = Object.fromEntries(process.argv.slice(2).map(arg => { const [k, v = 'true'] = arg.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
   try {
-    const root = args.root ? resolve(args.root) : await mainCheckout(resolve(fileURLToPath(new URL('../../', import.meta.url))));
-    const result = await fastForwardMain(root, { dryRun: args['dry-run'] === 'true' });
+    const here = resolve(fileURLToPath(new URL('../../', import.meta.url)));
+    const unity = args.unity === 'true';
+    const root = args.root ? resolve(args.root) : unity ? await unityMainCheckout(here) : await mainCheckout(here);
+    if (!root) throw new Error('no OpenCityUnity main checkout next to the OpenCity one (pass --root=<checkout>)');
+    const result = await fastForwardMain(root, { dryRun: args['dry-run'] === 'true', branch: args.branch ?? (unity ? 'main' : 'master') });
     console.log(JSON.stringify({ root, ...result }));
     process.exitCode = result.action === 'skipped' ? 1 : 0;
   } catch (error) {
