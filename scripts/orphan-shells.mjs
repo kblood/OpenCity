@@ -24,7 +24,7 @@
 //   node scripts/orphan-shells.mjs --uninstall
 // Every kill (and every orphan left alone) is logged to ~/.opencity/orphan-shells/log.jsonl. Exit 0; 2 bad arguments.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
