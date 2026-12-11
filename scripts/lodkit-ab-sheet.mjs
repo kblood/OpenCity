@@ -6,7 +6,8 @@
 // numbers.json averages the runs of --label and each --repeats label (the same job again with the variant order reversed,
 // ABBA): per tier, model, band and variant the field's added draw calls, triangles and GPU/CPU ms, and the frame and GPU time
 // percentiles with the field. --sheets composes one JPEG per tier in the browser (as scripts/ast0-shots.mjs does, so a
-// browser job, run through gpu-run): a row per model and band, columns carkit zoom | kit zoom | carkit field | kit field.
+// browser job, run through gpu-run): a row per model and band, columns carkit zoom | kit zoom | carkit field | kit field;
+// and per tier <tier>-windscreen.jpg and <tier>-rear.jpg, native-resolution crops of the zoom and rear shots, carkit | kit.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -62,6 +63,8 @@ if (options.sheets) {
   const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
   const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: chromeArgs() });
   const W = 560, H = 315, LEFT = 150, HEAD = 30;
+  // Crop windows in the 1920x1080 shots: the windscreen and A-pillars in the zoom, the rear haunch and arch in the rear shot.
+  const CROPS = { windscreen: { shot: 'zoom', x: 560, y: 240, w: 860, h: 420 }, rear: { shot: 'rear', x: 500, y: 230, w: 920, h: 620 } };
   const columns = [['carkit', 'zoom'], ['kit', 'zoom'], ['carkit', 'field'], ['kit', 'field']];
   const escape = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   try {
@@ -99,6 +102,41 @@ if (options.sheets) {
       await page.screenshot({ path: resolve(out, `${tier}.jpg`), type: 'jpeg', quality: 84, fullPage: true });
       await page.close();
       console.log('sheet', resolve(out, `${tier}.jpg`));
+      // Crops at native resolution (1:1 pixels of the 1920x1080 shots, nothing scaled): the windscreen from the zoom, the rear
+      // haunch and wheel arch from the rear shot, carkit | kit side by side, a row per model and band.
+      for (const [kind, crop] of Object.entries(CROPS)) {
+        const rows = [];
+        for (const key of keys) {
+          const [modelId, band] = key.split('|');
+          const row = variant => first.rows.find(r => r.modelId === modelId && r.band === band && r.variant === variant);
+          rows.push(`<div class="side"><b>${escape(modelId)}</b><br>${band}<br>${row('kit')?.distance ?? ''} m</div>`);
+          for (const variant of ['carkit', 'kit']) {
+            const png = resolve(root, `test-results/lodkit-ab/${options.label}/${tier}/${modelId}-${band}-${variant}-${crop.shot}.png`);
+            const data = existsSync(png) ? (await readFile(png)).toString('base64') : '';
+            const level = row(variant)?.[crop.shot === 'rear' ? 'rearLod' : 'heroLod'];
+            rows.push(`<div class="tile" style="background-image:url(data:image/png;base64,${data});background-position:-${crop.x}px -${crop.y}px">`
+              + `<span>${variant} · drawn at level ${level ?? '?'}</span></div>`);
+          }
+        }
+        const width = LEFT + crop.w * 2;
+        const page = await browser.newPage();
+        await page.setViewport({ width, height: HEAD * 2 + keys.length * crop.h, deviceScaleFactor: 1 });
+        await page.setContent(`<style>body{margin:0;background:#151515;color:#eee;font:14px Arial,sans-serif}
+          .grid{display:grid;grid-template-columns:${LEFT}px repeat(2,${crop.w}px);grid-auto-rows:${crop.h}px}
+          .head{height:${HEAD}px;line-height:${HEAD}px;padding-left:8px;font-size:16px}
+          .cols{display:grid;grid-template-columns:${LEFT}px repeat(2,${crop.w}px);height:${HEAD}px;line-height:${HEAD}px}
+          .side{padding:8px;font-size:14px;line-height:1.5}
+          .tile{position:relative;background-repeat:no-repeat;background-size:1920px 1080px;image-rendering:pixelated}
+          .tile span{position:absolute;left:0;bottom:0;background:rgba(0,0,0,.62);padding:3px 8px;font-size:13px}</style>
+          <div class="head">${tier.toUpperCase()} · ${kind} at 1:1 · kit (GameSystems ${gsCommit}) vs carkit · order ${first.order.join(' then ')}</div>
+          <div class="cols"><div></div><div style="padding-left:8px">carkit</div><div style="padding-left:8px">kit</div></div>
+          <div class="grid">${rows.join('')}</div>`);
+        await delay(300);
+        const file = resolve(out, `${tier}-${kind}.jpg`);
+        await page.screenshot({ path: file, type: 'jpeg', quality: 92, fullPage: true });
+        await page.close();
+        console.log('crops', file);
+      }
     }
   } finally {
     await browser.close();

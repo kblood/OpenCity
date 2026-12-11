@@ -6,6 +6,8 @@
 // CAR_LOD), on the 'lod-sweep' straight:
 //   - zoom.png   the parked car photographed from the band distance through a narrow lens (the LOD observer, the player,
 //                stands beside the camera, so the car is drawn at the band's level) to compare the two meshes on screen;
+//   - rear.png   the near side's rear quarter (haunch, wheel arch) through a narrow lens from 5 m, the player still at the
+//                band distance (the level is the observer's, not the camera's);
 //   - field.png  a field of the same model parked across the deck, every car inside the band, at the normal field of view;
 //   - perf       `?perf=1` captures of the same view without and with the field (frame, GPU and CPU time p50/p95, renderer
 //                calls and triangles); `delta` is what the field adds. The level each field car was drawn with is recorded.
@@ -15,7 +17,7 @@
 // The city runs with `ambient=off` (no traffic, pedestrians, buses or animals; parked cars stay) so the with/without-field
 // difference is the field's, not traffic that drove into the view between the two captures (`--ambient on` keeps them).
 //
-// Writes test-results/lodkit-ab/<label>/<tier>/<model>-<band>-<variant>-{zoom,field}.png and <label>/<tier>.json.
+// Writes test-results/lodkit-ab/<label>/<tier>/<model>-<band>-<variant>-{zoom,rear,field}.png and <label>/<tier>.json.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -195,6 +197,22 @@ try {
             return out.sort();
           }, [carX, ty, tz]) : undefined;
           await page.screenshot({ path: resolve(dir, `${stem}-zoom.png`) });
+          // Rear: the rear quarter of the side the zoom sees (haunch, arch, liner, tail lamp) from 5 m, inside the deck's outer rail
+          // (the far side faces the median barrier). Only the camera moves; the player stays where it was, so the car keeps the
+          // band's level (recorded as rearLod). The car's yaw is the scenario's 0.6.
+          const yaw = 0.6, R = 5;
+          const back = [-Math.sin(yaw), -Math.cos(yaw)], near = [-Math.cos(yaw), Math.sin(yaw)];
+          const look = [back[0] + 0.9 * near[0], back[1] + 0.9 * near[1]], len = Math.hypot(...look);
+          const aim = [carX + back[0] * 1.2 + near[0] * 0.6, ty + 0.55, tz + back[1] * 1.2 + near[1] * 0.6];
+          await page.evaluate((eye, target, R) => {
+            const { camera } = window.__opencity;
+            window.__opencityTest.lookAt(eye, target);
+            camera.fov = 2 * Math.atan(1.35 / R) * 180 / Math.PI;
+            camera.updateProjectionMatrix();
+          }, [aim[0] + look[0] / len * R, ty + 1.2, aim[2] + look[1] / len * R], aim, R);
+          await frames(20, 800);
+          const rearLod = await page.evaluate(id => window.__opencityTest.car(id)?.lod ?? null, sweep.car);
+          await page.screenshot({ path: resolve(dir, `${stem}-rear.png`) });
           await page.evaluate(fov => { const { camera } = window.__opencity; camera.fov = fov; camera.updateProjectionMatrix(); }, fov);
           // Field: rows of the same model across the deck from b.from to b.to metres from the observer, all facing the camera.
           // The same view is measured first without the field (base) and then with it; the difference is what the field costs,
@@ -219,7 +237,7 @@ try {
           const delta = Object.fromEntries(['calls', 'triangles', 'gpuP50', 'frameP50', 'cpuP50']
             .map(key => [key, perf[key] == null || base[key] == null ? null : +(perf[key] - base[key]).toFixed(3)]));
           const counts = levels.reduce((out, level) => ({ ...out, [level]: (out[level] ?? 0) + 1 }), {});
-          const row = { tier, variant, modelId, band: name, distance: +d.toFixed(1), heroLod: hero, ...(loose ? { loose } : {}), field: field.length, fieldLods: counts, ...perf, base, delta, ...(partsDelta ? { partsDelta } : {}) };
+          const row = { tier, variant, modelId, band: name, distance: +d.toFixed(1), heroLod: hero, rearLod, ...(loose ? { loose } : {}), field: field.length, fieldLods: counts, ...perf, base, delta, ...(partsDelta ? { partsDelta } : {}) };
           rows.push(row);
           console.log(JSON.stringify(row));
           await page.evaluate(() => window.__opencityTest.clearLookAt());
