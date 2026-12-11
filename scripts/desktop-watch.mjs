@@ -1,62 +1,98 @@
 #!/usr/bin/env node
-// desktop-watch: proves that tests and the farm/deploy daemons stay off the user's desktop on this PC. A sampler
-// (scripts/lib/desktop-watch.ps1) reads the foreground window and every new top-level window of the Default desktop
-// every 200 ms; this script starts it, and judges what it saw.
+// desktop-watch: proves that tests and the farm/deploy daemons stay off the user's desktop on this PC. A watcher
+// (scripts/lib/desktop-watch.ps1) hooks the Default desktop's foreground, window-create and window-show events
+// (SetWinEventHook, so a window that flashes for a few ms or a focus change shorter than any poll is still caught) and
+// also polls the foreground window and every new top-level window every 200 ms; this script starts it, and judges
+// what it saw.
 //
 //   node scripts/desktop-watch.mjs --out=<file.jsonl> [--interval-ms=200] [--max-s=7200] [--stop-file=<path>]
-//   node scripts/desktop-watch.mjs --summarize=<file.jsonl> [--roots=<pid,pid,...>] [--from=<ms>] [--to=<ms>]
+//   node scripts/desktop-watch.mjs --summarize=<file.jsonl> [--roots=<pid,pid,...>] [--ancestors=node,claude,codex|none]
+//                                  [--from=<ms>] [--to=<ms>]
 //
-// A window or foreground change is a test's when its process is a Unity editor or player, or when its process chain
-// holds one of --roots (the gpu-run / unity-run clients of the runs being proved, the broker, the milestone watcher).
-// Exit (summarize): 0 when no test window appeared on the Default desktop and the foreground never went to a test
-// process; 1 otherwise; 2 bad arguments. The user's own windows are counted apart and never named by title.
+// A window or foreground change is ours (a test's, a daemon's, an agent's) when its process is a Unity editor or
+// player, when its process chain (or the chain of the thread that raised the event) holds one of --roots (the gpu-run /
+// unity-run clients of the runs being proved, the broker, the milestone watcher), or when a process in that chain
+// above the window's own was started by one of --ancestors (default node.exe, claude.exe, codex.exe: every lane, tool
+// and daemon of ours runs under one of them; the user's own programs run under explorer.exe).
+// Exit (summarize): 0 when none of our windows was shown on the Default desktop and the foreground never went to one
+// of our processes; 1 otherwise; 2 bad arguments. Hidden windows of ours are counted apart (they cannot take the focus
+// or be seen), and so are the user's own windows and focus changes, never named by title.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const SAMPLER = join(here, 'lib', 'desktop-watch.ps1');
 const TEST_PROGRAMS = /^(Unity|OpenCity|Unity\.Licensing\.Client|UnityShaderCompiler|bee_backend|UnityCrashHandler64|UnityPackageManager)\.exe$/i;
+/** The processes ours run under (an ancestor of the window's process, never the window's process itself). */
+export const AGENT_ANCESTORS = ['node.exe', 'claude.exe', 'codex.exe'];
 
-/** Whose is this event: 'test' (Unity/player, or a chain through a root pid) or 'other'. */
-export function owner(event, roots = new Set()) {
-  if (TEST_PROGRAMS.test(event.name ?? '')) return 'test';
-  for (const link of event.chain ?? []) {
-    const pid = Number(String(link).split(':')[0]);
-    if (roots.has(pid)) return 'test';
+const exeOf = link => String(link).split(':').slice(1).join(':').toLowerCase();
+const pidOf = link => Number(String(link).split(':')[0]);
+
+/**
+ * Whose is this event: 'test' (ours: a Unity program, a chain through a root pid, or a process started under one of
+ * `ancestors`) or 'other'. Hook events also carry the chain of the thread that raised them (`tchain`).
+ */
+export function owner(event, roots = new Set(), { ancestors = [] } = {}) {
+  if (TEST_PROGRAMS.test(event.name ?? '') || TEST_PROGRAMS.test(event.tname ?? '')) return 'test';
+  const wanted = new Set(ancestors.map(name => name.toLowerCase()));
+  for (const chain of [event.chain ?? [], event.tchain ?? []]) {
+    for (const [i, link] of chain.entries()) {
+      if (roots.has(pidOf(link))) return 'test';
+      if (i > 0 && wanted.has(exeOf(link))) return 'test';
+    }
   }
   return 'other';
 }
 
-/** Summary of one sampler file (events = parsed JSON lines), optionally within [from, to]: ms after the sampler
+/** Was the window on screen: shown by the hook (however briefly), or visible when the poll or hook looked. */
+const shown = event => event.ev === 'hookshow' || event.visible === true;
+
+/** Summary of one watcher file (events = parsed JSON lines), optionally within [from, to]: ms after the watcher
  * started, or Unix ms (anything past 1e12) when the start event carries its epoch. */
-export function summarize(events, { roots = new Set(), from = 0, to = Infinity } = {}) {
+export function summarize(events, { roots = new Set(), ancestors = [], from = 0, to = Infinity } = {}) {
   const start = events.find(event => event.ev === 'start') ?? {};
   if (start.epoch && from > 1e12) from -= start.epoch;
   if (start.epoch && to > 1e12 && Number.isFinite(to)) to -= start.epoch;
   const inRange = event => typeof event.t === 'number' && event.t >= from && event.t <= to;
-  const windows = events.filter(event => (event.ev === 'win' || event.ev === 'show') && inRange(event));
-  // The first fg line is the foreground the sampler found when it started (no change); later ones are changes.
+  const ours = event => owner(event, roots, { ancestors }) === 'test';
+  const windows = events.filter(event => ['win', 'show', 'hookcreate', 'hookshow'].includes(event.ev) && inRange(event));
+  // The first poll fg line is the foreground the watcher found when it started (no change); later ones are changes.
   const initial = events.find(event => event.ev === 'fg');
-  const fg = events.filter(event => event.ev === 'fg' && event !== initial && inRange(event));
+  const pollFg = events.filter(event => event.ev === 'fg' && event !== initial && inRange(event));
+  const hookFg = events.filter(event => event.ev === 'hookfg' && inRange(event));
+  const fg = start.hooks ? hookFg : pollFg;
   const last = events.filter(event => typeof event.t === 'number').at(-1);
-  const testWindows = windows.filter(event => owner(event, roots) === 'test');
-  const testFg = fg.filter(event => owner(event, roots) === 'test');
-  const brief = event => ({ t: event.t, ev: event.ev, pid: event.pid, name: event.name, cls: event.cls, visible: event.visible, chain: event.chain });
-  const otherByName = {};
-  for (const event of windows.filter(e => owner(e, roots) !== 'test')) otherByName[event.name] = (otherByName[event.name] ?? 0) + 1;
+  const testWindows = windows.filter(ours);
+  const testShown = testWindows.filter(shown);
+  // A focus change to one of ours counts from either source (the poll is the hooks' cross-check).
+  const testFg = [...hookFg, ...pollFg].filter(ours);
+  const chainNames = event => (event.chain?.length ? event.chain : event.tchain ?? []).map(exeOf).join('<');
+  const brief = event => ({ t: event.t, ev: event.ev, pid: event.pid, name: event.name, cls: event.cls, visible: event.visible, chain: event.chain,
+    ...(event.tchain?.length ? { tchain: event.tchain } : {}) });
+  const tally = list => {
+    const out = {};
+    for (const event of list) { const key = `${event.name || event.tname || '?'} ${event.cls || '-'} <${chainNames(event).split('<').slice(1, 4).join('<')}`; out[key] = (out[key] ?? 0) + 1; }
+    return out;
+  };
+  const otherShown = windows.filter(event => !ours(event) && shown(event));
+  const otherFg = fg.filter(event => !ours(event));
   return {
-    desktop: start.desktop ?? null, input: start.input ?? null, intervalMs: start.intervalMs ?? null,
-    initialForeground: initial ? { pid: initial.pid, name: initial.name, owner: owner(initial, roots) } : null,
+    desktop: start.desktop ?? null, input: start.input ?? null, intervalMs: start.intervalMs ?? null, hooks: Boolean(start.hooks),
+    initialForeground: initial ? { pid: initial.pid, name: initial.name, owner: owner(initial, roots, { ancestors }) } : null,
     spanS: last ? Math.round((Math.min(last.t, to) - from) / 100) / 10 : 0,
     samples: events.filter(event => event.ev === 'tick' || event.ev === 'stop').at(-1)?.samples ?? null,
-    testWindows: testWindows.length, testWindowsVisible: testWindows.filter(event => event.visible).length,
+    hookEvents: events.filter(event => event.ev === 'tick' || event.ev === 'stop').at(-1)?.hookEvents ?? null,
+    testWindows: testWindows.length, testWindowsVisible: testShown.length, testWindowsHidden: testWindows.length - testShown.length,
+    testHiddenByProcess: tally(testWindows.filter(event => !shown(event))),
     testForegroundChanges: testFg.length,
-    foregroundChanges: fg.length, otherForegroundChanges: fg.length - testFg.length,
-    otherWindows: windows.length - testWindows.length, otherWindowsByProcess: otherByName,
-    tests: [...testWindows, ...testFg].map(brief),
-    ok: testWindows.length === 0 && testFg.length === 0,
+    foregroundChanges: fg.length, pollForegroundChanges: pollFg.length, otherForegroundChanges: otherFg.length,
+    otherForegroundByProcess: tally(otherFg),
+    otherWindows: windows.length - testWindows.length, otherWindowsVisible: otherShown.length, otherVisibleByProcess: tally(otherShown),
+    tests: [...testShown, ...testFg].map(brief),
+    ok: testShown.length === 0 && testFg.length === 0,
   };
 }
 
@@ -66,7 +102,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = Object.fromEntries(process.argv.slice(2).map(arg => { const [k, v = 'true'] = arg.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
   if (args.summarize) {
     const roots = new Set(String(args.roots ?? '').split(',').filter(Boolean).map(Number));
-    const summary = summarize(parse(readFileSync(resolve(args.summarize), 'utf8')), { roots, from: Number(args.from ?? 0), to: Number(args.to ?? Infinity) });
+    const ancestors = args.ancestors === 'none' ? [] : args.ancestors ? String(args.ancestors).split(',').map(name => (/\.exe$/i.test(name) ? name : `${name}.exe`)) : AGENT_ANCESTORS;
+    const summary = summarize(parse(readFileSync(resolve(args.summarize), 'utf8')), { roots, ancestors, from: Number(args.from ?? 0), to: Number(args.to ?? Infinity) });
     console.log(JSON.stringify(summary, null, 2));
     process.exitCode = summary.ok ? 0 : 1;
   } else if (args.out && process.platform === 'win32') {
@@ -75,7 +112,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     { stdio: 'inherit', windowsHide: true });
     child.on('exit', code => { process.exitCode = code ?? 1; });
   } else {
-    console.error('usage: node scripts/desktop-watch.mjs --out=<file.jsonl> [--stop-file=<path>] | --summarize=<file.jsonl> [--roots=<pids>] (Windows)');
+    console.error('usage: node scripts/desktop-watch.mjs --out=<file.jsonl> [--stop-file=<path>] | --summarize=<file.jsonl> [--roots=<pids>] [--ancestors=<exe,...>|none] (Windows)');
     process.exitCode = 2;
   }
 }
