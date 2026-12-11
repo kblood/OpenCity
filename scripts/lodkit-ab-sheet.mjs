@@ -19,6 +19,7 @@ const options = parseArgs({ options: {
   label: { type: 'string', default: 'ab' }, repeats: { type: 'string', default: '' }, sheets: { type: 'boolean' },
   out: { type: 'string', default: 'test-results/lodkit-ab/report' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
 } }).values;
+const gsCommit = JSON.parse(await readFile(resolve(root, 'vendor.lock.json'), 'utf8')).sources.GameSystems.commit.slice(0, 7);
 const labels = [options.label, ...options.repeats.split(',').filter(Boolean)];
 const out = resolve(root, options.out);
 await mkdir(out, { recursive: true });
@@ -91,7 +92,7 @@ if (options.sheets) {
         .side{padding:8px;font-size:14px;line-height:1.5}
         .tile{position:relative;background-position:center;background-repeat:no-repeat}
         .tile span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);padding:4px 8px;font-size:13px}</style>
-        <div class="head">${tier.toUpperCase()} · kit (GameSystems lod-kit 0.4.0, ?carLods=kit) vs carkit LOD1/LOD2 · order ${first.order.join(' then ')} · ${escape(adapter)}</div>
+        <div class="head">${tier.toUpperCase()} · kit (GameSystems ${gsCommit} lod-kit, ?carLods=kit) vs carkit LOD1/LOD2 · order ${first.order.join(' then ')} · ${escape(adapter)}</div>
         <div class="cols"><div></div>${columns.map(([v, k]) => `<div style="padding-left:8px">${v} ${k}</div>`).join('')}</div>
         <div class="grid">${cells.join('')}</div>`);
       await delay(300);
