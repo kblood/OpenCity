@@ -16,7 +16,7 @@ const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Appli
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 if (!chrome) throw new Error('Set CHROME_PATH to Chrome/Edge.');
 const minutes = Number(process.argv.find(arg => arg.startsWith('--minutes='))?.split('=')[1] ?? 10);
-const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: root, encoding: 'utf8' }).trim(),
   minutes, samples: [], errors: [], browser: null, renderer: 'ANGLE SwiftShader' };
 let server, browser;
 try {

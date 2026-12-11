@@ -4,5 +4,5 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 const { values } = parseArgs({ options: { world: { type: 'string', default: 'both' }, parts: { type: 'string', default: '' }, lane: { type: 'string', default: 'gate' }, tier: { type: 'string', default: '' }, local: { type: 'boolean' } } });
 const args = [`--world=${values.world}`, '--out=test-results/gate', ...(values.parts ? [`--parts=${values.parts}`] : []), ...(values.tier ? [`--tier=${values.tier}`] : [])];
-const run = spawnSync(process.execPath, ['scripts/gpu-run.mjs', `--lane=${values.lane}`, ...(values.local ? ['--local'] : []), '--', 'npx', 'vite', 'build', '&&', 'node', 'scripts/gate-smoke.mjs', ...args], { stdio: 'inherit' });
+const run = spawnSync(process.execPath, ['scripts/gpu-run.mjs', `--lane=${values.lane}`, ...(values.local ? ['--local'] : []), '--', 'npx', 'vite', 'build', '&&', 'node', 'scripts/gate-smoke.mjs', ...args], { windowsHide: true, stdio: 'inherit' });
 process.exit(run.status ?? 1);

@@ -35,7 +35,7 @@ const chrome = process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Applic
 const port = Number(process.env.OPENCITY_S1_PORT ?? 5581);
 
 // The pre-S1 shot cues, from git (so the OLD side stays the old code even after this lane changes the files).
-const oldFile = path => execFileSync('git', ['show', `38f8ac3:${path}`], { cwd: root, encoding: 'utf8' });
+const oldFile = path => execFileSync('git', ['show', `38f8ac3:${path}`], { windowsHide: true, cwd: root, encoding: 'utf8' });
 const oldSynthesis = oldFile('src/game/sound/synthesis.js');
 const oldRecipes = oldFile('src/game/sound/recipes.js') + `
 // W2 branch (w2/weapons bfbe0d3) recipes for the classes master did not have yet.

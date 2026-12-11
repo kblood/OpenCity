@@ -23,7 +23,7 @@ const norm = p => p.split(sep).join('/');
 
 function listFiles() {
   try {
-    const out = execFileSync('git', ['ls-files', '-z', '--', ...ROOTS], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+    const out = execFileSync('git', ['ls-files', '-z', '--', ...ROOTS], { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
     const files = out.split('\0').filter(Boolean);
     if (files.length) return files;
   } catch { /* not a git checkout: fall back to walking the folders */ }

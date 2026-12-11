@@ -92,7 +92,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   compareCity: Boolean(options['compare-city']), ambientOff: Boolean(options['ambient-off']), repeats,
   executablePath, backends: [], errors: [] };
 
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
+const git = (...args) => execFileSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' }).trimEnd();
 const sourcePaths = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js'];
 
 async function sourceIdentity() {
@@ -621,7 +621,7 @@ try {
     assert.ok(existsSync(resolve(bundleDir, 'index.html')), `Existing bundle required at ${bundleDir}`);
     report.build = { existingDist: true };
   } else {
-    execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
+    execFileSync(process.execPath, ['tools/sync.mjs'], { windowsHide: true, cwd: root, stdio: 'inherit' });
     report.build = await sourceIdentity();
     await build({ root, build: { outDir: bundleDir } });
     const afterBuild = await sourceIdentity();

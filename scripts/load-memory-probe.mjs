@@ -46,12 +46,12 @@ $rows = foreach ($p in $all) { if ($keep.ContainsKey([int]$p.ProcessId)) {
   $g = Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue
   if ($g) { [pscustomobject]@{ pid = $p.ProcessId; cmd = $p.CommandLine; priv = $g.PrivateMemorySize64; ws = $g.WorkingSet64 } } } }
 $rows | ConvertTo-Json -Compress`;
-    const text = execFileSync('powershell', ['-NoProfile', '-Command', script], { encoding: 'utf8', timeout: 30_000 }).trim();
+    const text = execFileSync('powershell', ['-NoProfile', '-Command', script], { windowsHide: true, encoding: 'utf8', timeout: 30_000 }).trim();
     const rows = text ? [].concat(JSON.parse(text)) : [];
     return rows.map(row => ({ pid: row.pid, type: /--type=([\w-]+)/.exec(row.cmd ?? '')?.[1] ?? 'browser',
       privateMb: row.priv / 1048576, workingMb: row.ws / 1048576 }));
   }
-  const rows = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8' }).split('\n').filter(Boolean)
+  const rows = execFileSync('ps', ['-eo', 'pid=,ppid=,rss=,args='], { windowsHide: true, encoding: 'utf8' }).split('\n').filter(Boolean)
     .map(line => { const [pid, ppid, rss, ...args] = line.trim().split(/\s+/); return { pid: +pid, ppid: +ppid, rss: +rss, cmd: args.join(' ') }; });
   const keep = new Set([rootPid]);
   for (let grew = true; grew;) { grew = false; for (const row of rows) if (!keep.has(row.pid) && keep.has(row.ppid)) { keep.add(row.pid); grew = true; } }

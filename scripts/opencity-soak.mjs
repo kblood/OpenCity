@@ -20,7 +20,7 @@ const chrome = process.env.CHROME_PATH || [
 ].find(existsSync);
 if (!chrome) throw new Error('Set CHROME_PATH to Chrome/Edge.');
 
-const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
+const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: root, encoding: 'utf8' }).trim(),
   minutes, samples: [], errors: [], browser: null };
 let server, browser;
 try {

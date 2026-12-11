@@ -23,7 +23,7 @@ const release = await acquireBuildLock(process.cwd());
 let server, browser;
 try {
   if (!process.env.OPENCITY_SMOKE_BUILD) {
-    const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
+    const build = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { windowsHide: true, stdio: 'inherit' });
     assert.equal(build.status, 0, 'Vite build');
   }
   await mkdir(out, { recursive: true });

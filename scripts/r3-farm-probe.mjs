@@ -25,14 +25,14 @@ if (process.platform === 'win32') {
   processes = safe(() => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
     'Get-CimInstance Win32_Process | Where-Object { $_.Name -match "node|chrome|taskkill|powershell" } | ForEach-Object { "$($_.ProcessId) <- $($_.ParentProcessId) $($_.Name) $($_.CreationDate.ToString(\'s\')) $(($_.CommandLine + \'\').Substring(0, [Math]::Min(160, ($_.CommandLine + \'\').Length)))" }'],
     { encoding: 'utf8', timeout: 30_000, windowsHide: true }).stdout);
-} else processes = safe(() => execFileSync('ps', ['-eo', 'pid,ppid,etime,args', '--width', '200'], { encoding: 'utf8' }));
+} else processes = safe(() => execFileSync('ps', ['-eo', 'pid,ppid,etime,args', '--width', '200'], { windowsHide: true, encoding: 'utf8' }));
 show('processes (node, chrome, helpers)', processes);
 
 const code = join(process.cwd(), '..');
 show('runner code head', safe(() => {
   const dirs = [...new Set(processes.split(/\r?\n/).map(line => /gpu-farm[\/]+(?:runner|supervise)\.mjs/.test(line)
     ? /([A-Za-z]:[\/][^"\s]*?)[\/]scripts[\/]gpu-farm/.exec(line)?.[1] ?? /(\/\S*?)\/scripts\/gpu-farm/.exec(line)?.[1] : null).filter(Boolean))];
-  return dirs.map(dir => `${dir}: ${execFileSync('git', ['-C', dir, 'log', '-1', '--format=%h %cI %s'], { encoding: 'utf8' }).trim()}; `
-    + `status: ${execFileSync('git', ['-C', dir, 'status', '--short', '--', 'scripts'], { encoding: 'utf8' }).trim() || 'clean'}`).join('\n') || `no runner process found (${code})`;
+  return dirs.map(dir => `${dir}: ${execFileSync('git', ['-C', dir, 'log', '-1', '--format=%h %cI %s'], { windowsHide: true, encoding: 'utf8' }).trim()}; `
+    + `status: ${execFileSync('git', ['-C', dir, 'status', '--short', '--', 'scripts'], { windowsHide: true, encoding: 'utf8' }).trim() || 'clean'}`).join('\n') || `no runner process found (${code})`;
 }));
 console.log('probe done');

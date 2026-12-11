@@ -30,7 +30,7 @@ for (const name of scripts) {
   for (const world of worlds) {
     const log = createWriteStream(resolve(out, `${name}${suffix}.${world}.log`));
     const started = Date.now();
-    const child = spawn(process.execPath, [`scripts/${name}.mjs`, `--world=${world}`, ...extra], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
+    const child = spawn(process.execPath, [`scripts/${name}.mjs`, `--world=${world}`, ...extra], { windowsHide: true, cwd: root, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, OPENCITY_WORLD: world, OPENCITY_B10_WORLD: world } });
     child.stdout.pipe(log, { end: false }); child.stderr.pipe(log, { end: false });
     let timedOut = false;

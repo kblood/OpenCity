@@ -29,7 +29,7 @@ try {
   if (!process.env.OPENCITY_C7_EXISTING_DIST && !process.env.OPENCITY_SMOKE_BUILD) {
     const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
     const args = existsSync(npm) ? [npm, '--ignore-scripts', 'run', 'build'] : ['node_modules/vite/bin/vite.js', 'build'];
-    const build = spawnSync(process.execPath, args, { cwd: root, stdio: 'inherit' });
+    const build = spawnSync(process.execPath, args, { windowsHide: true, cwd: root, stdio: 'inherit' });
     assert.equal(build.status, 0, 'Vite build');
   }
   server = await preview({ root, build: { outDir: process.env.OPENCITY_SMOKE_BUILD ?? 'dist' },

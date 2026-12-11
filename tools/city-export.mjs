@@ -59,8 +59,8 @@ export const SECTIONS = Object.freeze({
 
 function generatorCommit() {
   try {
-    const commit = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    const dirty = execFileSync('git', ['-C', ROOT, 'status', '--porcelain', '--', 'src', 'tools/city-export.mjs'], { encoding: 'utf8' }).trim() !== '';
+    const commit = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], { windowsHide: true, encoding: 'utf8' }).trim();
+    const dirty = execFileSync('git', ['-C', ROOT, 'status', '--porcelain', '--', 'src', 'tools/city-export.mjs'], { windowsHide: true, encoding: 'utf8' }).trim() !== '';
     return { commit, dirty };
   } catch { return { commit: null, dirty: true }; }
 }

@@ -13,6 +13,6 @@ if (!missing.length) {
   console.log('restore-vendor: every synced file is there');
 } else {
   console.log(`restore-vendor: ${missing.length} synced file(s) missing (e.g. ${missing.slice(0, 3).join(', ')}); running tools/fetch-vendor.mjs`);
-  const run = spawnSync(process.execPath, ['tools/fetch-vendor.mjs'], { cwd: root, stdio: 'inherit' });
+  const run = spawnSync(process.execPath, ['tools/fetch-vendor.mjs'], { windowsHide: true, cwd: root, stdio: 'inherit' });
   process.exitCode = run.status ?? 1;
 }

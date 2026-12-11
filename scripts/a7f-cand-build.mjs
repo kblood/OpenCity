@@ -13,7 +13,7 @@ const paths = ['src/game/economy/index.js', 'src/game/economy/storefronts.js', '
 for (const path of paths) cpSync(resolve(root, path), resolve(worktree, path));
 const unlock = await acquirePatiently(root);
 try {
-  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build'], { cwd: worktree, stdio: 'inherit' });
+  execFileSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build'], { windowsHide: true, cwd: worktree, stdio: 'inherit' });
 } finally { unlock(); }
 const out = resolve(root, process.argv[2]);
 rmSync(out, { recursive: true, force: true });

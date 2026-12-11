@@ -21,14 +21,14 @@ test('the export hash is the same in two separate processes, and --check accepts
   const dir = mkdtempSync(join(tmpdir(), 'mission-export-'));
   try {
     const locks = [1, 2].map(n => {
-      execFileSync(process.execPath, ['tools/mission-export.mjs', '--out', join(dir, String(n))], { cwd: ROOT, stdio: 'pipe' });
+      execFileSync(process.execPath, ['tools/mission-export.mjs', '--out', join(dir, String(n))], { windowsHide: true, cwd: ROOT, stdio: 'pipe' });
       return JSON.parse(readFileSync(join(dir, String(n), 'missions.lock.json'), 'utf8'));
     });
     assert.equal(locks[0].exportSha256, locks[1].exportSha256);
     assert.equal(locks[0].exportSha256, built.lock.exportSha256, 'in-process build matches the CLI');
     const text = readFileSync(join(dir, '1', 'missions.json'));
     assert.equal(createHash('sha256').update(text).digest('hex'), locks[0].exportSha256, 'the hash is over the file bytes');
-    assert.match(execFileSync(process.execPath, ['tools/mission-export.mjs', '--check', join(dir, '1')], { cwd: ROOT, encoding: 'utf8' }), /matches/);
+    assert.match(execFileSync(process.execPath, ['tools/mission-export.mjs', '--check', join(dir, '1')], { windowsHide: true, cwd: ROOT, encoding: 'utf8' }), /matches/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

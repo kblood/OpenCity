@@ -11,7 +11,7 @@ for (let i = Number(o.first); i <= Number(o.runs); i++) {
       const args = ['scripts/opencity-gpu-bench.mjs', '--uncapped', '--existing-dist', '--out-dir', o[mode], '--port', o.port, '--tiers', o.tiers,
         '--scenarios', o.scenarios, '--duration', o.duration, '--results-dir', `${o.out}/${mode}-${i}`];
       console.log(new Date().toISOString(), 'run', i, mode, 'attempt', attempt);
-      const r = spawnSync('node', args, { stdio: 'inherit' });
+      const r = spawnSync('node', args, { windowsHide: true, stdio: 'inherit' });
       if (r.status === 0) break;
       console.log('exit', r.status);
     }

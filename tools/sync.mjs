@@ -114,7 +114,7 @@ async function listFiles(dir, { recursive = true, skip = [] } = {}) {
 function git(source, ...args) {
   try {
     // trimEnd, not trim: porcelain output starts with a status column that may be a space.
-    return execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trimEnd();
+    return execFileSync('git', ['-C', source, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trimEnd();
   } catch {
     return null;
   }
@@ -184,7 +184,7 @@ function liveReader(gameSystems) {
 /** GameSystems files as committed at `rev`: git blobs, untouched by the working tree, core.autocrlf or other lanes' WIP. */
 function committedReader(gameSystems, rev) {
   const run = (args, input) => {
-    const result = spawnSync('git', ['-C', gameSystems, ...args], { input, maxBuffer: 1 << 30 });
+    const result = spawnSync('git', ['-C', gameSystems, ...args], { windowsHide: true, input, maxBuffer: 1 << 30 });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr?.toString().trim()}`);
     return result.stdout;
   };

@@ -104,7 +104,7 @@ test('exclusive entries run alone in the concurrent phase', async () => {
 
 test('a guard breach stops the youngest job by its own tree, ends the phase, and spares a process outside the tree', async () => {
   const root = fresh();
-  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { windowsHide: true, stdio: 'ignore' });
   try {
     // Free commit falls under the concurrent floor once two job trees are tracked.
     const report = await runBatch({ ...options(root), phases: ['concurrent'], slots: 2,
@@ -129,7 +129,7 @@ test('the pool stops every recorded child tree when the host goes down', async (
   const root = fresh();
   const pool = new SlotPool({ tempBase: root, sweep: noSweep, guard: null });
   const handle = pool.start({ id: 'long', argv: ['node', '-e', 'setTimeout(() => {}, 60000)'], cwd: root, slot: 1 });
-  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { windowsHide: true, stdio: 'ignore' });
   pool.killAllSync('test');
   const result = await handle.done;
   assert.notEqual(result.code, 0);

@@ -16,14 +16,14 @@ const node = process.execPath;
 const SKIPPED = Symbol('skipped');
 
 function run(args, options = {}) {
-  const result = spawnSync(node, args, { cwd: root, stdio: 'inherit', ...options });
+  const result = spawnSync(node, args, { windowsHide: true, cwd: root, stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   return result.status === 0;
 }
 
 function trackedScripts() {
   try {
-    const out = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+    const out = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs'], { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
     const files = out.split('\0').filter(Boolean);
     if (files.length) return files;
   } catch { /* no git: walk */ }
@@ -52,7 +52,7 @@ const steps = {
       while (next < files.length) {
         const file = files[next++];
         await new Promise(done => {
-          const child = spawn(node, ['--check', file], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+          const child = spawn(node, ['--check', file], { windowsHide: true, cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
           let stderr = '';
           child.stderr.on('data', chunk => { stderr += chunk; });
           child.on('close', code => { if (code !== 0) failures.push(`${file}\n${stderr}`); done(); });

@@ -41,10 +41,10 @@ const CURB = 0.16;
 async function buildBoth() {
   rmSync(baseTree, { recursive: true, force: true });
   mkdirSync(baseTree, { recursive: true });
-  try { execFileSync('git', ['cat-file', '-e', `${options.base}^{commit}`], { cwd: root, stdio: 'ignore' }); } catch { execFileSync('git', ['fetch', 'origin', options.base], { cwd: root, stdio: 'inherit' }); }
+  try { execFileSync('git', ['cat-file', '-e', `${options.base}^{commit}`], { windowsHide: true, cwd: root, stdio: 'ignore' }); } catch { execFileSync('git', ['fetch', 'origin', options.base], { windowsHide: true, cwd: root, stdio: 'inherit' }); }
   const tar = resolve(cache, 'bus2-base.tar');
-  execFileSync('git', ['archive', '--format=tar', '-o', tar, options.base, 'index.html', 'src', 'docs/evidence/w0/world-macro.v1.json'], { cwd: root, stdio: 'inherit' });
-  execFileSync('tar', ['-xf', '../bus2-base.tar'], { cwd: baseTree, stdio: 'inherit' }); // relative: GNU tar reads "C:" as a host
+  execFileSync('git', ['archive', '--format=tar', '-o', tar, options.base, 'index.html', 'src', 'docs/evidence/w0/world-macro.v1.json'], { windowsHide: true, cwd: root, stdio: 'inherit' });
+  execFileSync('tar', ['-xf', '../bus2-base.tar'], { windowsHide: true, cwd: baseTree, stdio: 'inherit' }); // relative: GNU tar reads "C:" as a host
   rmSync(tar, { force: true });
   cpSync(resolve(root, 'src/vendor'), resolve(baseTree, 'src/vendor'), { recursive: true });
   const define = { __OPENCITY_BUILD__: JSON.stringify(resolveBuildInfo({ root })) };

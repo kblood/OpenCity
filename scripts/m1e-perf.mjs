@@ -21,12 +21,12 @@ for (const side of order) if (!['on', 'off'].includes(side)) throw new Error(`--
 const failed = [];
 if (process.argv.includes('--build')) {
   console.log('[m1e-perf] npx vite build');
-  const built = spawnSync('npx', ['vite', 'build'], { stdio: 'inherit', shell: process.platform === 'win32' });
+  const built = spawnSync('npx', ['vite', 'build'], { windowsHide: true, stdio: 'inherit', shell: process.platform === 'win32' });
   if (built.status !== 0) throw new Error(`vite build failed: exit ${built.status ?? built.signal}`);
 }
 function run(script, args) {
   console.log(`[m1e-perf] node ${script} ${args.join(' ')}`);
-  const result = spawnSync(process.execPath, [script, ...args], { stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [script, ...args], { windowsHide: true, stdio: 'inherit' });
   if (result.status !== 0) failed.push(`${script} ${args.join(' ')}: exit ${result.status ?? result.signal}`);
 }
 for (const side of order) {

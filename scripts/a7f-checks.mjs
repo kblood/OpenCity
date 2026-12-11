@@ -17,7 +17,7 @@ for (const [name, args, env, wrap] of steps) {
   if (only.length && !only.includes(name)) continue;
   const unlock = wrap ? await acquirePatiently(root) : null;
   console.log(new Date().toISOString(), 'START', name);
-  const r = spawnSync('node', args, { cwd: root, stdio: 'inherit', env: { ...process.env, ...env, ...(wrap ? { OPENCITY_LOCK_HELD: '1' } : {}) } });
+  const r = spawnSync('node', args, { windowsHide: true, cwd: root, stdio: 'inherit', env: { ...process.env, ...env, ...(wrap ? { OPENCITY_LOCK_HELD: '1' } : {}) } });
   unlock?.();
   console.log(new Date().toISOString(), 'END', name, 'exit', r.status);
 }

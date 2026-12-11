@@ -61,7 +61,7 @@ test('runHygienic: own TMP, removed afterwards; leftovers swept before release()
 test('runHygienic stops an orphan the command left behind, and nothing else', { skip: process.platform !== 'win32' && 'orphans re-parent on Linux; the farm step sweep covers them' }, async () => {
   const base = fresh();
   const pidFile = join(base, 'orphan.pid');
-  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const outsider = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { windowsHide: true, stdio: 'ignore' });
   try {
     // The command starts a detached grandchild and exits at once: the grandchild is an orphan with our child as ppid.
     const script = `const c = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { detached: true, stdio: 'ignore' });

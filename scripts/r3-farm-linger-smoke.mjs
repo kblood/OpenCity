@@ -30,7 +30,7 @@ if (mode === 'escape' && process.platform === 'win32') {
   const command = `Start-Process -WindowStyle Hidden -FilePath ${quote(process.execPath)} -WorkingDirectory ${quote(tmpdir())} -ArgumentList ${quote(`"${holderFile}" "${mark}"`)}`;
   spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], { stdio: 'ignore', windowsHide: true, timeout: 60_000 });
 } else {
-  spawn(process.execPath, [holderFile, mark], { cwd: tmpdir(), stdio: 'inherit', detached: mode === 'escape' }).unref();
+  spawn(process.execPath, [holderFile, mark], { windowsHide: true, cwd: tmpdir(), stdio: 'inherit', detached: mode === 'escape' }).unref();
 }
 // Let the leftover start before this script ends.
 for (let i = 0; i < 100 && !existsSync(mark); i += 1) await new Promise(done => setTimeout(done, 100));

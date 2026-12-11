@@ -21,13 +21,13 @@ test('the export hash is the same in two separate processes', () => {
   const dir = mkdtempSync(join(tmpdir(), 'city-export-'));
   try {
     const hashes = [1, 2].map(n => {
-      execFileSync(process.execPath, ['tools/city-export.mjs', '--out', join(dir, String(n))], { cwd: ROOT, stdio: 'pipe' });
+      execFileSync(process.execPath, ['tools/city-export.mjs', '--out', join(dir, String(n))], { windowsHide: true, cwd: ROOT, stdio: 'pipe' });
       return JSON.parse(readFileSync(join(dir, String(n), 'city.lock.json'), 'utf8'));
     });
     assert.equal(hashes[0].exportSha256, hashes[1].exportSha256);
     assert.deepEqual(hashes[0].files, hashes[1].files);
     assert.equal(hashes[0].exportSha256, built.lock.exportSha256, 'in-process build matches the CLI');
-    const check = execFileSync(process.execPath, ['tools/city-export.mjs', '--check', join(dir, '1')], { cwd: ROOT, encoding: 'utf8' });
+    const check = execFileSync(process.execPath, ['tools/city-export.mjs', '--check', join(dir, '1')], { windowsHide: true, cwd: ROOT, encoding: 'utf8' });
     assert.match(check, /matches/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
