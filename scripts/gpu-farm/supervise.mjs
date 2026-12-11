@@ -31,7 +31,7 @@ const say = message => appendFileSync(logFile, `${new Date().toISOString()} supe
 for (;;) {
   if (existsSync(join(home, 'STOP'))) { say('STOP file present, exiting'); process.exit(0); }
   if (existsSync(logFile) && statSync(logFile).size > 20 * 1024 * 1024) renameSync(logFile, `${logFile}.1`);
-  const pull = spawnSync('git', ['-C', repo, 'pull', '--ff-only', '--quiet', 'origin', 'master'], { encoding: 'utf8' });
+  const pull = spawnSync('git', ['-C', repo, 'pull', '--ff-only', '--quiet', 'origin', 'master'], { encoding: 'utf8', windowsHide: true });
   if (pull.status !== 0) say(`git pull failed (running the code that is here): ${pull.stderr.trim()}`);
   const log = createWriteStream(logFile, { flags: 'a' });
   const child = spawn(process.execPath, [join(repo, 'scripts', 'gpu-farm', 'runner.mjs')], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });

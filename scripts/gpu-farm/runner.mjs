@@ -48,7 +48,7 @@ delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 
 const say = message => console.log(`${new Date().toISOString()} runner: ${message}`);
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const sha256 = file => existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : 'none';
 const stamp = (name, value) => {
   const file = join(work, '.farm', name);
@@ -58,7 +58,7 @@ const stamp = (name, value) => {
 };
 
 function nvidia(args) {
-  const result = spawnSync('nvidia-smi', args, { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync('nvidia-smi', args, { encoding: 'utf8', windowsHide: true, timeout: 10_000 });
   return result.status === 0 ? result.stdout : '';
 }
 // AMD on Linux (Mint's RX 7900 XTX) has no nvidia-smi: read the amdgpu sysfs of the card with the most VRAM.
@@ -78,19 +78,19 @@ const gpuInfo = () => {
   const [name = null, driver = null] = nvidia(['--query-gpu=name,driver_version', '--format=csv,noheader']).split(/\r?\n/)[0].split(',').map(s => s.trim());
   if (name) return { gpu: config.gpu || name, driver };
   let lspci = '';
-  if (process.platform === 'linux') lspci = spawnSync('lspci', [], { encoding: 'utf8' }).stdout ?? '';
+  if (process.platform === 'linux') lspci = spawnSync('lspci', [], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
   const vga = lspci.split('\n').filter(line => /VGA|Display|3D/.test(line)).map(line => line.split(': ').slice(1).join(': '));
   return { gpu: config.gpu || vga.find(line => /Navi|Radeon|GeForce|RTX/i.test(line)) || vga[0] || 'unknown GPU',
-    driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8' }).stdout?.trim()}` : null };
+    driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8', windowsHide: true }).stdout?.trim()}` : null };
 };
 const { gpu, driver } = gpuInfo();
 
 // Blender for GameSystems render jobs: `blender` in the config, else the portable install at C:\Tools\Blender, else
 // blender on PATH (Linux). A runner without it never claims Blender jobs.
 const blenderPath = config.blender || (windows ? 'C:\\Tools\\Blender\\blender.exe'
-  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8' }).stdout ?? '').trim());
+  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim());
 const blender = blenderPath && existsSync(blenderPath)
-  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
+  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
   : null;
 
 // GPU back-off (Mint shares its GPU with TTS voice generation): yield while another process holds VRAM or keeps the GPU
@@ -174,9 +174,9 @@ async function fetchPlayer(artifact, note) {
       createWriteStream(zip));
     const got = hash.digest('hex');
     if (got !== artifact.sha256) { rmSync(zip, { force: true }); throw new Error(`artifact content is ${got.slice(0, 12)}, not ${artifact.sha256.slice(0, 12)}`); }
-    const unpack = windows || spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout?.includes('bsdtar')
-      ? spawnSync(windows ? TAR : 'tar', ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 })
-      : spawnSync('unzip', ['-q', '-o', zip, '-d', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    const unpack = windows || spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true }).stdout?.includes('bsdtar')
+      ? spawnSync(windows ? TAR : 'tar', ['-xf', zip, '-C', dir], { encoding: 'utf8', windowsHide: true, timeout: 10 * 60_000 })
+      : spawnSync('unzip', ['-q', '-o', zip, '-d', dir], { encoding: 'utf8', windowsHide: true, timeout: 10 * 60_000 });
     rmSync(zip, { force: true });
     if (unpack.status !== 0) throw new Error(`unpacking the artifact failed: ${(unpack.stderr || unpack.error?.message || '').trim().slice(0, 300)}`);
     writeFileSync(ok, new Date().toISOString());
@@ -295,7 +295,7 @@ async function runJob(job) {
       mkdirSync(work, { recursive: true });
       const origin = git(repo, 'remote', 'get-url', 'origin');
       const url = opencity ? origin : config.repos?.[repoId] || siblingUrl(origin, repoId);
-      execFileSync('git', ['clone', '--no-checkout', '--quiet', url, work], { stdio: 'ignore' });
+      execFileSync('git', ['clone', '--no-checkout', '--quiet', url, work], { stdio: 'ignore', windowsHide: true });
     }
     const ref = isSha(job.ref) ? job.ref : `refs/heads/${job.ref}`;
     if (await run(['git', 'fetch', '--no-tags', '--quiet', 'origin', ref], { cap: 5 * 60_000 }) !== 0) throw new Error(`git fetch ${job.ref} failed`);
@@ -547,7 +547,7 @@ function codeChanged() {
     git(repo, 'fetch', '--quiet', 'origin', 'master');
     return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs', 'tools/vendor-dirs.mjs',
       'scripts/lib/hidden-steps.mjs', 'scripts/lib/private-desktop.ps1', 'scripts/lib/launcher-version.mjs'],
-      { stdio: 'ignore' }).status === 1;
+      { stdio: 'ignore', windowsHide: true }).status === 1;
   } catch { return false; }
 }
 
