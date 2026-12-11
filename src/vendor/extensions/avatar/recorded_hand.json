@@ -1,0 +1,5 @@
+{
+  "schema": "gamesystems.hand-recordings.v1",
+  "note": "Hand poses and hand animations recorded with GameSystems/apps/grasp-studio (written by its dev-server endpoint /api/hand). Same clip format as hand_poses.json; each recording is a variant <name>@rec-<stamp> and never replaces the library clip unless a game picks it (handposes.js buildLibrary, setHandVariants, ?handvariant=).",
+  "clips": []
+}

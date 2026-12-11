@@ -1,0 +1,12 @@
+{
+  "source": "GameSystems/extensions/melee",
+  "gameSystemsCommit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc",
+  "extensionCommit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc",
+  "files": {
+    "brain.js": "762c791036bf19a40030e24a2481dd4d9faa1e279ff458032688df5092e963ed",
+    "controller.js": "853e37c04a0a49f2578f0d56465b30dc6dab2e19c9dc72fe7cce457f741d622e",
+    "index.js": "0acee452a427fb20034fd130ca1e31226b6037a81fd13899848adaa1e056e52d",
+    "poses.js": "61f81139e9a07456cc7544a0c2c4805d4d6ae4e5c28901fd4bb3f2234ff86b5a",
+    "reaction.js": "cbc770c4584c6c677489f59d440ee85daea36f9ef762db644fff2209b724a746"
+  }
+}

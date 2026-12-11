@@ -1,0 +1,287 @@
+{
+  "asset": "linden_saloon",
+  "schema": 2,
+  "name": "Linden",
+  "dimensionsM": [
+    2.153,
+    1.487,
+    5.427
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheelRadiusM": 0.3688,
+  "wheelbaseM": 3.2,
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.8947,
+        0.8015,
+        1.1425
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.8947,
+        0.8015,
+        1.1425
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_rl": {
+      "node": "Door_RL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.8451,
+        0.8205,
+        -0.039
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "door_rr": {
+      "node": "Door_RR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.8451,
+        0.8205,
+        -0.039
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.75,
+      "lockable": true
+    },
+    "fuel_flap": {
+      "node": "FuelFlap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "pivot": [
+        0.9584,
+        0.8141,
+        -1.9037
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.4,
+      "openSeconds": 0.4,
+      "lockable": false
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0.0,
+        0.9696,
+        1.0521
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.0,
+      "openSeconds": 0.9,
+      "lockable": false
+    },
+    "trunk": {
+      "node": "Trunk",
+      "kind": "trunk",
+      "side": "rear",
+      "pivot": [
+        0.0,
+        1.0778,
+        -2.0626
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": 1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    }
+  },
+  "cargo": {
+    "node": "Cargo",
+    "part": "trunk",
+    "sizeM": [
+      1.3,
+      0.55,
+      0.45
+    ],
+    "offsetM": [
+      0,
+      0.275,
+      0
+    ],
+    "capacityL": 296,
+    "accessFraction": 0.6,
+    "maxItemM": [
+      1.2,
+      0.5,
+      0.42
+    ]
+  },
+  "fuel": {
+    "capacityL": 80,
+    "kind": "petrol"
+  },
+  "battery": {
+    "capacityWh": 1100,
+    "voltage": 12.6
+  },
+  "dynamics": {
+    "massKg": 2250,
+    "centerM": [
+      0,
+      0.52,
+      0.02
+    ],
+    "restM": 0.26,
+    "compressionM": 0.15,
+    "droopM": 0.17,
+    "springNPerM": 42000,
+    "damperNsPerM": 6200,
+    "antiRollNPerM": 14000,
+    "grip": 1.02,
+    "longitudinalStiffnessN": 72000,
+    "corneringStiffnessN": 46000,
+    "wheelInertia": 1.5,
+    "brakeN": 8200,
+    "handbrakeN": 6200,
+    "rollingN": 30,
+    "handbrakeGrip": 0.5,
+    "maxSteerRad": 0.52,
+    "drag": 0.28,
+    "downforce": 0.02,
+    "finalDrive": 2.82,
+    "reverseRatio": 3.3,
+    "efficiency": 0.9,
+    "reverseLimitMps": 10,
+    "ratios": [
+      4.7,
+      3.1,
+      2.1,
+      1.67,
+      1.29,
+      1.0,
+      0.84,
+      0.67
+    ],
+    "torqueCurve": [
+      [
+        650,
+        360
+      ],
+      [
+        1300,
+        640
+      ],
+      [
+        2000,
+        700
+      ],
+      [
+        4300,
+        700
+      ],
+      [
+        5600,
+        610
+      ],
+      [
+        6400,
+        0
+      ]
+    ],
+    "idleRpm": 650,
+    "launchRpm": 1500,
+    "shiftUpRpm": 5200,
+    "shiftDownRpm": 2000,
+    "wheelbaseM": 3.2,
+    "trackM": 1.66,
+    "radiusM": 0.3688,
+    "chassisSizeM": [
+      1.993,
+      0.92,
+      5.307
+    ],
+    "chassisOffsetM": [
+      0,
+      0.7,
+      -0.094
+    ]
+  },
+  "source": "vehicles/linden_saloon/design.blend",
+  "model": "export/vehicles/linden_saloon.glb",
+  "lods": [
+    "export/vehicles/linden_saloon.glb",
+    "export/vehicles/linden_saloon_lod1.glb",
+    "export/vehicles/linden_saloon_lod2.glb"
+  ],
+  "lodStats": {
+    "0": {
+      "triangles": 99205,
+      "materials": 33,
+      "textures": 0
+    },
+    "1": {
+      "triangles": 44519,
+      "materials": 32,
+      "textures": 0
+    },
+    "2": {
+      "triangles": 7883,
+      "materials": 21,
+      "textures": 0
+    }
+  },
+  "materialNotes": "Single tintable Paint. Lamp covers are alpha-blended (no transmission); emitters carry their colour at strength 1 under the Lamp_* channel nodes (DRL is always on, not a channel). Authored uv1 (TEXCOORD_1) on every paint and trim mesh, one metric atlas per LOD. LOD2 glass is opaque dark (no cabin).",
+  "license": "CC0-1.0 - original geometry and materials generated by scripts/carkit from vehicles/linden_saloon"
+}
