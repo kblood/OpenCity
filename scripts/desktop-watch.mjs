@@ -37,7 +37,9 @@ export function summarize(events, { roots = new Set(), from = 0, to = Infinity }
   if (start.epoch && to > 1e12 && Number.isFinite(to)) to -= start.epoch;
   const inRange = event => typeof event.t === 'number' && event.t >= from && event.t <= to;
   const windows = events.filter(event => (event.ev === 'win' || event.ev === 'show') && inRange(event));
-  const fg = events.filter(event => event.ev === 'fg' && inRange(event));
+  // The first fg line is the foreground the sampler found when it started (no change); later ones are changes.
+  const initial = events.find(event => event.ev === 'fg');
+  const fg = events.filter(event => event.ev === 'fg' && event !== initial && inRange(event));
   const last = events.filter(event => typeof event.t === 'number').at(-1);
   const testWindows = windows.filter(event => owner(event, roots) === 'test');
   const testFg = fg.filter(event => owner(event, roots) === 'test');
@@ -46,6 +48,7 @@ export function summarize(events, { roots = new Set(), from = 0, to = Infinity }
   for (const event of windows.filter(e => owner(e, roots) !== 'test')) otherByName[event.name] = (otherByName[event.name] ?? 0) + 1;
   return {
     desktop: start.desktop ?? null, input: start.input ?? null, intervalMs: start.intervalMs ?? null,
+    initialForeground: initial ? { pid: initial.pid, name: initial.name, owner: owner(initial, roots) } : null,
     spanS: last ? Math.round((Math.min(last.t, to) - from) / 100) / 10 : 0,
     samples: events.filter(event => event.ev === 'tick' || event.ev === 'stop').at(-1)?.samples ?? null,
     testWindows: testWindows.length, testWindowsVisible: testWindows.filter(event => event.visible).length,

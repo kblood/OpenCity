@@ -2,7 +2,7 @@
 # Every IntervalMs it reads the foreground window (GetForegroundWindow) and every top-level window of this desktop
 # (EnumWindows), and writes one JSON line per event to Out:
 #   {"ev":"start", desktop, input, epoch}      the desktop this sampler runs on, the input desktop (the screen), start in Unix ms (t is ms after it)
-#   {"ev":"fg", t, hwnd, pid, name, chain}     the foreground window changed (chain: its process's ancestors, pid:name)
+#   {"ev":"fg", t, hwnd, pid, name, chain}     the foreground window changed; the first one is the foreground at start (chain: ancestors, pid:name)
 #   {"ev":"win", t, hwnd, pid, name, cls, visible, chain}   a top-level window that was not there at the start appeared
 #   {"ev":"show", t, hwnd, ...}                a window that appeared hidden became visible
 #   {"ev":"tick", t, samples}                  every 10 s

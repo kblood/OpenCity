@@ -64,6 +64,7 @@ public static class OpenCityPrivateDesktop
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32.dll", SetLastError = true)] static extern uint ResumeThread(IntPtr thread);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
     [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr CreateJobObjectW(IntPtr sa, string name);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool SetInformationJobObject(IntPtr job, int cls, ref EXTENDED_LIMIT info, int size);
     [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
@@ -113,6 +114,9 @@ public static class OpenCityPrivateDesktop
             si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
             si.wShowWindow = (short)(hide ? SW_HIDE : SW_SHOWNORMAL);
             si.hStdInput = GetStdHandle(-10); si.hStdOutput = GetStdHandle(-11); si.hStdError = GetStdHandle(-12);
+            // Inherited by the program and its children: no fault or critical-error dialog. A dotnet child of a Unity
+            // editor on its private desktop crashed and its WerFault window was made on the user desktop (2026-12-11).
+            SetErrorMode(0x0001 | 0x0002 | 0x8000); // SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX
             PROCESS_INFORMATION pi;
             if (!CreateProcessW(null, new StringBuilder(string.Join(" ", parts)), IntPtr.Zero, IntPtr.Zero, true, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
                 IntPtr.Zero, null, ref si, out pi))

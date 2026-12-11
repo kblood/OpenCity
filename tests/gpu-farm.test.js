@@ -1354,7 +1354,8 @@ test('desktop-watch: summarize counts only test windows and focus changes inside
   const all = summarize(events, { roots: new Set([42]) });
   assert.equal(all.testWindows, 2);
   assert.equal(all.testForegroundChanges, 1);
-  assert.equal(all.otherForegroundChanges, 1);
+  assert.equal(all.otherForegroundChanges, 0, 'the first fg line is the starting foreground, not a change');
+  assert.equal(all.initialForeground.name, 'explorer.exe');
   assert.equal(all.ok, false);
   const early = summarize(events, { roots: new Set([42]), from: 1_800_000_000_000, to: 1_800_000_001_500 });
   assert.equal(early.testWindows, 0);
