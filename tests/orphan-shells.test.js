@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultScopes, findOrphans, launcherVbs, norm, sweep } from '../scripts/orphan-shells.mjs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { EVERY_MIN, MIN_AGE_MIN, defaultScopes, findClones, findOrphans, launcherVbs, norm, projectsDir, retireCloneLocks, sweep } from '../scripts/orphan-shells.mjs';
 
 const MIN = 60_000;
 const now = 1_800_000_000_000;
@@ -52,4 +55,49 @@ test('orphan-shells: an old Git Bash loop whose agent exited is killable; live, 
 test('orphan-shells: the scheduled task runs node through wscript with a hidden window', () => {
   const vbs = launcherVbs('C:\\node\\node.exe', 'C:\\h\\orphan-shells.mjs', '--kill');
   assert.match(vbs, /\.Run """C:\\node\\node\.exe"" ""C:\\h\\orphan-shells\.mjs"" --kill", 0, True/);
+});
+
+test('orphan-shells (launcher v5): an orphan is ended after 15 min, swept every 5 min', () => {
+  assert.equal(MIN_AGE_MIN, 15);
+  assert.equal(EVERY_MIN, 5);
+  const procs = [proc(30, 99, 'bash.exe', now - 16 * MIN, { cmd: `"${GIT}bash.exe" /c/Users/u/AppData/Local/Temp/claude/s1/scratchpad/wait.sh` }),
+    proc(31, 30, 'sleep.exe', now - 0.1 * MIN)];
+  assert.equal(findOrphans(procs, { now, scopes })[0].killable, true, '16 min: ended by default');
+  assert.equal(findOrphans(procs, { now: now - 2 * MIN, scopes })[0].killable, false, '14 min: not yet');
+  assert.equal(projectsDir('C:\\Projects\\OpenCity\\test-results\\lane'), 'C:\\Projects'.replace(/\\/g, sep));
+});
+
+test('orphan-shells (launcher v5): the old lock names in separate clones become files unless a live job holds one', () => {
+  const projects = mkdtempSync(join(tmpdir(), 'orphan-clones-'));
+  try {
+    const clone = (path, gitFile = false) => {
+      mkdirSync(join(path, 'scripts'), { recursive: true });
+      writeFileSync(join(path, 'scripts', 'build-lock.mjs'), '');
+      if (gitFile) writeFileSync(join(path, '.git'), 'gitdir: x\n'); else mkdirSync(join(path, '.git'));
+      return path;
+    };
+    const a = clone(join(projects, 'OpenCity'));
+    const b = clone(join(projects, 'temp', 'opencity-release'));
+    clone(join(projects, 'temp', 'wt'), true); // a worktree: its lock was its main checkout's
+    clone(join(projects, 'a', 'b', 'too-deep'));
+    mkdirSync(join(projects, 'node_modules', 'x', '.git'), { recursive: true });
+    assert.deepEqual(findClones(projects).sort(), [a, b].sort());
+    // a: nothing there yet; b: a live v4 holder (this process) and an abandoned v3 lock (a dead pid).
+    mkdirSync(join(b, '.build-lock-v4'));
+    writeFileSync(join(b, '.build-lock-v4', `owner-${process.pid}-1-ab.json`), '{}');
+    mkdirSync(join(b, '.build-lock'));
+    writeFileSync(join(b, '.build-lock', 'owner-4000000-1-ab.json'), '{}');
+    const isAlive = pid => pid === process.pid;
+    assert.deepEqual(retireCloneLocks(a, { isAlive }), [{ name: '.build-lock', state: 'retired' }, { name: '.build-lock-v4', state: 'retired' }]);
+    assert.deepEqual(retireCloneLocks(b, { isAlive }), [{ name: '.build-lock', state: 'retired' }, { name: '.build-lock-v4', state: 'held' }]);
+    assert.equal(statSync(join(b, '.build-lock-v4')).isDirectory(), true, 'a live job keeps its lock until it ends');
+    assert.throws(() => readdirSync(join(a, '.build-lock-v4')), { code: 'ENOTDIR' }, 'old code stops there before it starts anything');
+    assert.match(readFileSync(join(a, '.build-lock-v4'), 'utf8'), /~\/\.opencity\/locks/);
+    assert.deepEqual(retireCloneLocks(a, { isAlive }).map(entry => entry.state), ['file', 'file']);
+    // An empty lock directory: a crash between mkdir and the owner write, or a client about to write; abandoned after a minute.
+    rmSync(join(b, '.build-lock-v4'), { recursive: true });
+    mkdirSync(join(b, '.build-lock-v4'));
+    assert.equal(retireCloneLocks(b, { isAlive })[1].state, 'held');
+    assert.equal(retireCloneLocks(b, { isAlive, now: Date.now() + 120_000 })[1].state, 'retired');
+  } finally { rmSync(projects, { recursive: true, force: true }); }
 });

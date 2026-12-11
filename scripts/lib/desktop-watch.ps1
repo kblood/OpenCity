@@ -12,6 +12,10 @@
 #   {"ev":"fg", t, hwnd, pid, name, cls, chain}     the foreground changed between two polls; the first is the foreground at start
 #   {"ev":"win", t, hwnd, pid, name, cls, visible, baseline, chain}   a top-level window that was not there at the start appeared
 #   {"ev":"show", t, hwnd, ...}                     a window that appeared hidden became visible (poll)
+#   any window event of a Windows Firewall prompt (rundll32 FirewallControlPanel.dll) also has "fw": the program it asks
+#   about, and "fwCreated": when the prompt's process started (Unix ms)
+#   {"ev":"fwprompt", t, pid, name, baseline, chain, fw, fwCreated}   a firewall prompt process (at the start: baseline;
+#                                                   then every 10 s), whether or not a window event named it
 #   {"ev":"tick", t, samples, hookEvents, refreshes, reusedPids}   every 10 s (reusedPids: entries found to be another
 #                                                   process with the same pid, so the process table was read again)
 # t is ms after the start; chain is ["pid:exe", parent, ...]; a parent whose pid now names a newer process (the real
@@ -159,6 +163,63 @@ public static class OpenCityDesktopWatch
         }
         return b.Append(']').ToString();
     }
+    // Windows Firewall's "allow access" prompt is rundll32.exe FirewallControlPanel.dll,ShowNotificationDialog ... "<exe>",
+    // started by the firewall service, so its chain never names who opened the socket; its command line does (launcher
+    // v5). The command line is read (NtQueryInformationProcess, ProcessCommandLineInformation) for rundll32 only, once
+    // per process.
+    [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr process, int cls, IntPtr buffer, int length, out int needed);
+    static Dictionary<uint, string> prompts = new Dictionary<uint, string>();
+    static string CommandLine(uint pid)
+    {
+        IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return null;
+        IntPtr buffer = Marshal.AllocHGlobal(65536);
+        try
+        {
+            int needed;
+            if (NtQueryInformationProcess(h, 60, buffer, 65536, out needed) != 0) return null;
+            int bytes = (ushort)Marshal.ReadInt16(buffer);
+            IntPtr text = Marshal.ReadIntPtr(buffer, IntPtr.Size);
+            return text == IntPtr.Zero ? null : Marshal.PtrToStringUni(text, bytes / 2);
+        }
+        finally { Marshal.FreeHGlobal(buffer); CloseHandle(h); }
+    }
+    /** For a firewall prompt's process: `,"fw":"<the program it asks about>"`; else "". */
+    static string Firewall(uint pid)
+    {
+        if (pid == 0 || !string.Equals(Name(pid), "rundll32.exe", StringComparison.OrdinalIgnoreCase)) return "";
+        string subject;
+        if (!prompts.TryGetValue(pid, out subject))
+        {
+            string cmd = CommandLine(pid) ?? "";
+            subject = null;
+            if (cmd.IndexOf("FirewallControlPanel.dll", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                int end = cmd.LastIndexOf('"');
+                int start = end > 0 ? cmd.LastIndexOf('"', end - 1) : -1;
+                subject = start >= 0 ? cmd.Substring(start + 1, end - start - 1) : "?";
+            }
+            prompts[pid] = subject;
+        }
+        if (subject == null) return "";
+        Proc p; long created = procs.TryGetValue(pid, out p) ? p.Created : 0; // FILETIME; written as Unix ms (fwCreated)
+        return ",\"fw\":" + Q(subject) + ",\"fwCreated\":" + (created > 0 ? (created - 116444736000000000L) / 10000 : 0);
+    }
+    /** Firewall prompts not yet written (the processes, whether or not a window event named them): one "fwprompt" line each. */
+    static void ScanPrompts(long now, bool atStart)
+    {
+        Refresh(true);
+        var pids = new List<uint>();
+        foreach (var entry in procs) if (string.Equals(entry.Value.Exe, "rundll32.exe", StringComparison.OrdinalIgnoreCase) && !prompts.ContainsKey(entry.Key)) pids.Add(entry.Key);
+        foreach (uint pid in pids)
+        {
+            if (Created(pid) == 0) continue; // exited (or protected): not a prompt on screen now
+            string fw = Firewall(pid);
+            if (fw.Length == 0) continue;
+            w.WriteLine("{\"ev\":\"fwprompt\",\"t\":" + now + ",\"pid\":" + pid + ",\"name\":\"rundll32.exe\",\"baseline\":" + (atStart ? "true" : "false")
+                + ",\"chain\":" + Chain(pid) + fw + "}");
+        }
+    }
     static uint ThreadPid(uint thread)
     {
         IntPtr h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, thread);
@@ -190,7 +251,7 @@ public static class OpenCityDesktopWatch
             w.WriteLine("{\"ev\":\"" + kind + "\",\"t\":" + clock.ElapsedMilliseconds + ",\"hwnd\":" + hwnd.ToInt64() + ",\"pid\":" + pid + ",\"name\":" + Q(pid == 0 ? "" : Name(pid))
                 + ",\"cls\":" + Q(hwnd == IntPtr.Zero || gone ? "" : Class(hwnd)) + ",\"visible\":" + (hwnd != IntPtr.Zero && IsWindowVisible(hwnd) ? "true" : "false")
                 + ",\"gone\":" + (gone ? "true" : "false") + ",\"chain\":" + (pid == 0 ? "[]" : Chain(pid))
-                + ",\"tpid\":" + tpid + ",\"tname\":" + Q(tpid == 0 ? "" : Name(tpid)) + ",\"tchain\":" + (tpid == 0 || tpid == pid ? "[]" : Chain(tpid)) + "}");
+                + ",\"tpid\":" + tpid + ",\"tname\":" + Q(tpid == 0 ? "" : Name(tpid)) + ",\"tchain\":" + (tpid == 0 || tpid == pid ? "[]" : Chain(tpid)) + Firewall(pid) + "}");
             w.Flush();
         }
         catch { }
@@ -217,6 +278,7 @@ public static class OpenCityDesktopWatch
                 + ",\"intervalMs\":" + intervalMs + ",\"baselineWindows\":" + baseline.Count + ",\"pid\":" + Process.GetCurrentProcess().Id
                 + ",\"hooks\":" + (fgHook != IntPtr.Zero && winHook != IntPtr.Zero ? "true" : "false") + ",\"epoch\":" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + "}");
             if (input != IntPtr.Zero) CloseDesktop(input);
+            ScanPrompts(0, true);
             w.Flush();
             while (true)
             {
@@ -235,7 +297,7 @@ public static class OpenCityDesktopWatch
                 {
                     uint pid; GetWindowThreadProcessId(fg, out pid);
                     w.WriteLine("{\"ev\":\"fg\",\"t\":" + now + ",\"hwnd\":" + fg.ToInt64() + ",\"pid\":" + pid + ",\"name\":" + Q(pid == 0 ? "" : Name(pid))
-                        + ",\"cls\":" + Q(fg == IntPtr.Zero ? "" : Class(fg)) + ",\"chain\":" + (pid == 0 ? "[]" : Chain(pid)) + "}");
+                        + ",\"cls\":" + Q(fg == IntPtr.Zero ? "" : Class(fg)) + ",\"chain\":" + (pid == 0 ? "[]" : Chain(pid)) + Firewall(pid) + "}");
                     lastFg = fg.ToInt64();
                 }
                 EnumWindows((h, l) =>
@@ -248,11 +310,11 @@ public static class OpenCityDesktopWatch
                     string ev = known.ContainsKey(key) ? "show" : "win";
                     known[key] = vis;
                     w.WriteLine("{\"ev\":\"" + ev + "\",\"t\":" + now + ",\"hwnd\":" + key + ",\"pid\":" + pid + ",\"name\":" + Q(Name(pid)) + ",\"cls\":" + Q(Class(h))
-                        + ",\"visible\":" + (vis ? "true" : "false") + ",\"baseline\":" + (baseline.Contains(key) ? "true" : "false") + ",\"chain\":" + Chain(pid) + "}");
+                        + ",\"visible\":" + (vis ? "true" : "false") + ",\"baseline\":" + (baseline.Contains(key) ? "true" : "false") + ",\"chain\":" + Chain(pid) + Firewall(pid) + "}");
                     return true;
                 }, IntPtr.Zero);
                 samples++;
-                if (now - lastTick >= 10000) { w.WriteLine("{\"ev\":\"tick\",\"t\":" + now + ",\"samples\":" + samples + ",\"hookEvents\":" + hookEvents + ",\"refreshes\":" + refreshes + ",\"reusedPids\":" + reused + "}"); lastTick = now; }
+                if (now - lastTick >= 10000) { ScanPrompts(now, false); w.WriteLine("{\"ev\":\"tick\",\"t\":" + now + ",\"samples\":" + samples + ",\"hookEvents\":" + hookEvents + ",\"refreshes\":" + refreshes + ",\"reusedPids\":" + reused + "}"); lastTick = now; }
                 w.Flush();
             }
             if (fgHook != IntPtr.Zero) UnhookWinEvent(fgHook);

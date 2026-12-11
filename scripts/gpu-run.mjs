@@ -51,7 +51,8 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, originMarker, unityCheckoutVersion, unknownOriginProblem } from './lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, checkoutTop, originMarker, originUrl, unityCheckoutVersion, unknownOriginProblem } from './lib/launcher-version.mjs';
+import { guardPlayer, playerArgsProblem } from './lib/player-network.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -231,9 +232,9 @@ export function resolveTarget(steps, root, cwd = process.cwd()) {
     return inside(text);
   };
   const out = target === root ? steps : steps.map(step => isBlender(step) ? [step[0], ...step.slice(1).map(rewrite)] : step);
-  let repo = 'opencity';
-  try { repo = repoFromUrl(execFileSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? 'opencity'; }
-  catch { /* no origin: treat as OpenCity */ }
+  // From .git/config, not a git process (launcher v5: no git spawns before the launcher check; they are slow under load).
+  const url = originUrl(target);
+  const repo = (url && repoFromUrl(url)) ?? 'opencity'; // no origin: treat as OpenCity
   return { root: target, repo, steps: out };
 }
 
@@ -379,7 +380,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
   const config = loadConfig();
   const me = config.machine;
-  const stale = health => checkLauncher({ here, root: repo === 'opencity' ? root : null, health, machine: me, log });
+  // Launcher v5: origin/master's marker is read once, first (no git at all when the ref still names the commit read
+  // last; else one git process with a 4 s cap), and a marker that cannot be told refuses before the broker is asked.
+  const originRead = originMarker(here);
+  if (originRead.source === 'unknown') { log(`REFUSED (stale launcher, nothing was started): ${unknownOriginProblem(originRead.problem, `origin/master of ${here}`)}`); return 2; }
+  const stale = health => checkLauncher({ here, root: repo === 'opencity' ? root : null, health, machine: me, log, marker: originRead });
   if (process.env.OPENCITY_LOCK_HELD === '1') { // a wrapper holds the lock
     const refused = stale(null);
     if (refused) { log(refused); return 2; }
@@ -411,6 +416,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const editor = normalized ? editorJob(normalized) : false; // Unity editor steps (OpenCityUnity builds and tests)
   const visibleJob = normalized ? visibleFarmJob(normalized) : false;
   let artifact = null;
+  // Launcher v5: a player step on this PC may not listen on a non-loopback interface (Windows Firewall prompts on the user's
+  // desktop): its arguments may not open the player connection or a debugger, and a development build's boot.config is
+  // held to 127.0.0.1 (scripts/lib/player-network.mjs). What still would listen does not run here.
+  let networkProblem = splitSteps(command).filter(step => isPlayerExe(step[0])).map(step => playerArgsProblem(step.slice(1))).find(Boolean) ?? null;
   if (platforms.length === 1 && options.artifact) {
     try {
       const prepared = await preparePlayer(resolve(String(options.artifact)), platforms[0]);
@@ -422,6 +431,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
         // One process tree starts hidden or not: a windowed step started hidden would draw nothing.
         if (modes.size > 1) { log('headless and --windowed player steps need separate jobs (the job starts hidden or shown as a whole)'); return 2; }
         log(`player display: ${[...modes][0]} on this PC${modes.has('headless') ? ' (on a private desktop; a step says --windowed for a window)' : ''}`);
+        const network = guardPlayer(prepared.exe);
+        if (network.patched) log('development player: its player connection is held to 127.0.0.1 (boot.config of the unpacked copy), no multicast, no debugger');
+        networkProblem ??= network.problem;
       }
       log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
     } catch (error) { log(error.message); return 2; }
@@ -470,7 +482,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const localPlatform = process.platform === 'win32' ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
   // A step that would show a window on this PC's desktop runs here only with OPENCITY_ALLOW_VISIBLE=1 (hidden-steps.mjs).
   const shown = editor ? null : visibleProblem(splitSteps(command));
-  const localOk = !options.remote && !shown && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
+  const localOk = !options.remote && !shown && !networkProblem && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
     && tierAllowed(tier, config.maxTier);
   const runners = (broker?.runners ?? []).filter(fits);
   const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(tier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
@@ -486,6 +498,12 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 2;
   }
   if (shown) log(`not on this PC (${shown}); a farm runner takes it`);
+  if (networkProblem && !remoteOk) {
+    log(`REFUSED (nothing was started): not on this PC: ${networkProblem}; a local job may not listen on the network (Windows Firewall prompts on the `
+      + `user's desktop)${options.local ? '' : `, and no farm runner can take it (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`}`);
+    return 2;
+  }
+  if (networkProblem) log(`not on this PC (${networkProblem}); a farm runner takes it`);
   if (!localOk && !remoteOk) {
     log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${tier ? `tier ${tier}` : ''} has no live runner`
       + `${capped.length ? ` (capped below ${tier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
@@ -745,8 +763,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     exitWith(2);
   } else {
     // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
-    let root = here;
-    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8' }).trim(); } catch { /* not in git */ }
+    const root = checkoutTop(process.cwd()) ?? here; // from the file system: no git process before the launcher check
     const code = await gpuRun(command, { root: resolve(root), options });
     exitWith(process.exitCode === 130 ? 130 : code); // a signal's 130 wins over a local child's own code
   }

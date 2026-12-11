@@ -36,7 +36,7 @@ import { excludedRanges, jobPorts, portExcluded, portsForSlot } from './lib/job-
 import { DEFAULT_GUARD, MachineTracker, startSampler } from './lib/peaks.mjs';
 import { freeSlotIndex, logPath, SlotPool } from './lib/slot-pool.mjs';
 import { portInSlot } from './lib/slot-port.mjs';
-import { lockBase } from './build-lock.mjs';
+import { checkoutLockBase } from './build-lock.mjs';
 import { farmHome } from './gpu-farm/config.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -205,7 +205,7 @@ export async function runBatch(options, deps = {}) {
   let gpuBusyAt = 0;
   let phaseTracker = null;
   const samplesFile = join(out, 'samples.ndjson');
-  const pool = new SlotPool({ tempBase: lockBase(root, env), guard, platform, log, ...(deps.sweep ? { sweep: deps.sweep } : {}), ...(deps.killTree ? { killTree: deps.killTree } : {}),
+  const pool = new SlotPool({ tempBase: checkoutLockBase(root, env), guard, platform, log, ...(deps.sweep ? { sweep: deps.sweep } : {}), ...(deps.killTree ? { killTree: deps.killTree } : {}),
     onSample: (sample, running) => {
       machine.add(sample, running.map(job => job.usage));
       phaseTracker?.add(sample, running.map(job => job.usage));

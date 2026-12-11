@@ -31,6 +31,7 @@ import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
 import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
 import { buildPlatform, publishBuild } from './unity-build.mjs';
+import { guardPlayer, playerArgsProblem } from '../lib/player-network.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
@@ -189,6 +190,10 @@ async function fetchPlayer(artifact, note) {
   const exe = findPlayer(dir, PLAYER_NAMES[artifact.platform]);
   if (!exe) throw new Error(`no ${PLAYER_NAMES[artifact.platform]} in the artifact`);
   if (!windows) spawnSync('chmod', ['+x', exe], { windowsHide: true });
+  // Launcher v5: a development player's connection stays on 127.0.0.1 (no Windows Firewall prompt on this desktop).
+  const network = guardPlayer(exe);
+  if (network.patched) note('development player: its player connection is held to 127.0.0.1 (boot.config), no multicast');
+  if (network.problem) throw Object.assign(new Error(`refused: ${network.problem}`), { refused: true });
   // Keep the three most recently used builds.
   const kept = readdirSync(artifactsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name))
     .map(entry => ({ dir: join(artifactsDir, entry.name), used: existsSync(join(artifactsDir, entry.name, '.ok')) ? statSync(join(artifactsDir, entry.name, '.ok')).mtimeMs : 0 }))
@@ -329,7 +334,9 @@ async function runJob(job) {
     }
     if (steps.some(step => step.kind === 'unity-player')) {
       if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
-      player = await fetchPlayer(job.artifact, note);
+      const argsProblem = steps.filter(step => step.kind === 'unity-player').map(step => playerArgsProblem(step.argv ?? [])).find(Boolean);
+      if (argsProblem) { exitCode = 2; throw new Error(`refused: ${argsProblem}`); }
+      try { player = await fetchPlayer(job.artifact, note); } catch (caught) { if (caught.refused) exitCode = 2; throw caught; }
     }
 
     // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).

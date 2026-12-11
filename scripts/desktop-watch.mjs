@@ -16,12 +16,17 @@
 // and daemon of ours runs under one of them; the user's own programs run under explorer.exe). A Git Bash shell
 // (bash.exe, sh.exe, sleep.exe, cygwin-console-helper.exe) in the chain counts as ours too unless the chain runs
 // through mintty.exe (the user's own Git Bash): an agent's orphaned background loop has no agent host left above it.
-// Exit (summarize): 0 when none of our windows was shown on the Default desktop and the foreground never went to one
-// of our processes; 1 otherwise; 2 bad arguments. Hidden windows of ours are counted apart (they cannot take the focus
+// A Windows Firewall "allow access" prompt (rundll32 FirewallControlPanel.dll, started by the firewall service, so its
+// chain never names us) is ours when the program it names is ours (OUR_PLACES: ~/.opencity, an agent scratchpad, the
+// projects folder; or a Unity program) or ran in one of our windows' processes in the 120 s before it (launcher v5).
+// Prompts already up when the watcher started are an earlier run's: counted apart, never a change made by us now.
+// Exit (summarize): 0 when none of our windows was shown on the Default desktop, the foreground never went to one
+// of our processes and no firewall prompt of ours appeared; 1 otherwise; 2 bad arguments. Hidden windows of ours are counted apart (they cannot take the focus
 // or be seen), and so are the user's own windows and focus changes, never named by title.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +41,17 @@ export const AGENT_ANCESTORS = ['node.exe', 'claude.exe', 'codex.exe'];
  */
 const AGENT_SHELLS = /^(bash|sh|sleep|cygwin-console-helper)\.exe$/i;
 
+/**
+ * Where our programs live (launcher v5): a Windows Firewall prompt names the program that opened a socket; one of these
+ * places (a farm artifact under ~/.opencity, an agent's scratchpad, a checkout or worktree in the projects folder) or a
+ * Unity program makes it ours. The prompt's own process chain (rundll32 < svchost) never names us.
+ */
+export const OUR_PLACES = [join(homedir(), '.opencity'), join(tmpdir(), 'claude'), dirname(resolve(here, '..').replace(/[\\/]test-results[\\/][^\\/]+$/, ''))];
+const slashes = path => String(path ?? '').split('\\').join('/').toLowerCase().replace(/\/*$/, '/');
+/** Is the program a firewall prompt asks about one of ours? */
+export const ourProgram = (path, places = OUR_PLACES) => TEST_PROGRAMS.test(basename(String(path ?? '').split('\\').join('/')))
+  || places.some(place => slashes(path).startsWith(slashes(place)));
+
 const exeOf = link => String(link).split(':').slice(1).join(':').toLowerCase();
 const pidOf = link => Number(String(link).split(':')[0]);
 
@@ -44,8 +60,9 @@ const pidOf = link => Number(String(link).split(':')[0]);
  * `ancestors`, or with `shells` (on whenever `ancestors` is) a Git Bash shell outside mintty) or 'other'. Hook events
  * also carry the chain of the thread that raised them (`tchain`).
  */
-export function owner(event, roots = new Set(), { ancestors = [], shells = ancestors.length > 0 } = {}) {
+export function owner(event, roots = new Set(), { ancestors = [], shells = ancestors.length > 0, places = OUR_PLACES } = {}) {
   if (TEST_PROGRAMS.test(event.name ?? '') || TEST_PROGRAMS.test(event.tname ?? '')) return 'test';
+  if (event.fw && ourProgram(event.fw, places)) return 'test'; // a firewall prompt about one of our programs
   const wanted = new Set(ancestors.map(name => name.toLowerCase()));
   for (const chain of [event.chain ?? [], event.tchain ?? []]) {
     for (const [i, link] of chain.entries()) {
@@ -63,13 +80,37 @@ const shown = event => event.ev === 'hookshow' || event.visible === true;
 
 /** Summary of one watcher file (events = parsed JSON lines), optionally within [from, to]: ms after the watcher
  * started, or Unix ms (anything past 1e12) when the start event carries its epoch. */
-export function summarize(events, { roots = new Set(), ancestors = [], from = 0, to = Infinity } = {}) {
+export function summarize(events, { roots = new Set(), ancestors = [], from = 0, to = Infinity, places = OUR_PLACES } = {}) {
   const start = events.find(event => event.ev === 'start') ?? {};
   if (start.epoch && from > 1e12) from -= start.epoch;
   if (start.epoch && to > 1e12 && Number.isFinite(to)) to -= start.epoch;
   const inRange = event => typeof event.t === 'number' && event.t >= from && event.t <= to;
-  const ours = event => owner(event, roots, { ancestors }) === 'test';
+  // A firewall prompt that was already up before the watcher started (or before `from`) is an earlier run's: it is
+  // counted apart (earlierFirewallPrompts), and the user's own clicks on it are not changes made by us now.
+  const earlier = event => Boolean(event.fw) && (event.baseline === true || (start.epoch && event.fwCreated && event.fwCreated < start.epoch + from));
+  // A prompt about a program that one of our windows' processes ran in the 120 s before it is ours too (a node.exe or
+  // chrome.exe outside our places, started by us).
+  const ourRecent = new Map();
+  for (const event of events) if (!event.fw && event.name && typeof event.t === 'number' && owner(event, roots, { ancestors, places }) === 'test') ourRecent.set(event.name.toLowerCase(), event.t);
+  const followsOurs = event => {
+    if (!event.fw || !start.epoch || !event.fwCreated) return false;
+    const seen = ourRecent.get(basename(String(event.fw).split('\\').join('/')).toLowerCase());
+    return seen !== undefined && seen <= event.fwCreated - start.epoch && event.fwCreated - start.epoch - seen <= 120_000;
+  };
+  const ours = event => !earlier(event) && (owner(event, roots, { ancestors, places }) === 'test' || followsOurs(event));
   const windows = events.filter(event => ['win', 'show', 'hookcreate', 'hookshow'].includes(event.ev) && inRange(event));
+  // Firewall prompts, one entry per prompt process (from fwprompt lines and from window events that named one).
+  const prompts = new Map();
+  for (const event of events) {
+    if (!event.fw || !(inRange(event) || event.baseline === true)) continue;
+    const seen = prompts.get(event.pid) ?? { pid: event.pid, program: event.fw, created: event.fwCreated ?? null, earlier: false, ours: false, shown: false, foreground: false };
+    seen.earlier ||= earlier(event);
+    seen.ours ||= !earlier(event) && ours(event);
+    seen.shown ||= shown(event);
+    seen.foreground ||= ['hookfg', 'fg'].includes(event.ev);
+    prompts.set(event.pid, seen);
+  }
+  const firewallPrompts = [...prompts.values()];
   // The first poll fg line is the foreground the watcher found when it started (no change); later ones are changes.
   const initial = events.find(event => event.ev === 'fg');
   const pollFg = events.filter(event => event.ev === 'fg' && event !== initial && inRange(event));
@@ -103,7 +144,10 @@ export function summarize(events, { roots = new Set(), ancestors = [], from = 0,
     otherForegroundByProcess: tally(otherFg),
     otherWindows: windows.length - testWindows.length, otherWindowsVisible: otherShown.length, otherVisibleByProcess: tally(otherShown),
     tests: [...testShown, ...testFg].map(brief),
-    ok: testShown.length === 0 && testFg.length === 0,
+    firewallPrompts: firewallPrompts.length, firewallPromptsOurs: firewallPrompts.filter(prompt => prompt.ours).length,
+    earlierFirewallPrompts: firewallPrompts.filter(prompt => prompt.earlier).length,
+    firewall: firewallPrompts,
+    ok: testShown.length === 0 && testFg.length === 0 && !firewallPrompts.some(prompt => prompt.ours),
   };
 }
 

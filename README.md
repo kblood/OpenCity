@@ -17,7 +17,7 @@ commits and the sha256 of every vendored file.
 git clone https://github.com/kblood/OpenCity.git && cd OpenCity
 npm ci
 node tools/fetch-vendor.mjs # Fetch GameSystems and CharacterCreator at the locked commits, sync, verify every hash
-npm run dev                 # Start Vite at http://localhost:5173/ (the sync step accepts the verified copy)
+npm run dev                 # Start Vite at http://127.0.0.1:5173/ (the sync step accepts the verified copy); `npm run dev:lan` serves the LAN (a headset)
 npm test                    # Unit tests
 npm run build               # Build dist/
 ```

@@ -9,7 +9,7 @@
 /public/facade-assets/
 /public/animal-assets/
 /.build-lock
-/.build-lock-v*/
+/.build-lock-v*
 /.build-lock-queue/
 /.build-tmp/
 /.vendor-cache/

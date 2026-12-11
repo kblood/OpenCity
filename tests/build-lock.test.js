@@ -303,3 +303,25 @@ test('a job entry whose pid now belongs to a later process does not hold the loc
   later.kill();
   rmSync(root, { recursive: true, force: true });
 });
+
+test('launcher v5: the old lock names in an old per-checkout lock folder are retired too, after their holder finishes', async () => {
+  const base = fresh();
+  const checkout = fresh();
+  const v4 = join(checkout, lockNames(4).lock);
+  mkdirSync(v4);
+  writeFileSync(join(v4, `owner-${process.pid}-1-aaaa.json`), '{}'); // a v4 job still running in a separate clone
+  await assert.rejects(acquireBuildLock(checkout, { base, legacy: [checkout], pollMs: 20, timeoutMs: 200 }), /Timed out.*retired lock/);
+  const waiting = acquireBuildLock(checkout, { base, legacy: [checkout], pollMs: 20, timeoutMs: 5000 });
+  await wait(100);
+  rmSync(v4, { recursive: true });
+  const release = await waiting;
+  assert.equal(existsSync(join(base, LOCK)), true, 'the lock is taken in the per-user folder, not the checkout');
+  assert.equal(existsSync(join(checkout, LOCK)), false);
+  release();
+  for (const old of [lockNames(3).lock, lockNames(4).lock]) {
+    assert.equal(statSync(join(checkout, old)).isFile(), true, `${old} is a file in the old folder`);
+    assert.throws(() => readdirSync(join(checkout, old)), { code: 'ENOTDIR' }, 'v4 code stops there');
+  }
+  rmSync(base, { recursive: true });
+  rmSync(checkout, { recursive: true });
+});

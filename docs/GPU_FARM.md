@@ -17,8 +17,17 @@ something, use your agent's own tracked background task (Claude Code `run_in_bac
 task) or a node script, and stop it before you finish. A shell loop outlives the agent session that started it, and
 once its agent is gone it has no console left: every `sleep`, `grep` or subshell it starts then gets a new console
 window, which flashes on the user's desktop and takes the focus (focus-guard round 4: a loop orphaned at 07:49 still
-forked `sleep 20` ten hours later). A watchdog ends such loops on this PC (`scripts/orphan-shells.mjs`, below), but only
-after hours.
+forked `sleep 20` ten hours later). A watchdog ends such loops on this PC (`scripts/orphan-shells.mjs`, below)
+15 min after their agent is gone (swept every 5 min since launcher v5).
+
+**Nothing you start may listen on the network (launcher v5).** A process that opens a socket on a non-loopback
+interface makes Windows Firewall show an "allow access" prompt on the user's desktop, which takes the focus, once per new
+program path (2026-12-11: two prompts, each naming a development OpenCity.exe under
+`~/.opencity/gpu-farm/artifacts/<sha256>/`, whose player connection listened on every interface). The firewall is the
+user's to change, never ours. So servers bind `127.0.0.1` (tests/loopback-servers.test.js checks every server in
+`scripts/` and `tools/`; `npm run dev` binds 127.0.0.1, `npm run dev:lan` is the owner's for a headset), and a
+Unity development player is held to loopback (below, "OpenCityUnity player smokes"). The broker is the one exception:
+runners on the LAN and the tailnet reach it.
 
 ```sh
 # Instead of: node scripts/with-build-lock.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
@@ -44,6 +53,23 @@ GameSystems and OpenCityUnity lanes call it the same way from their own checkout
   `launcher: LAUNCHER_VERSION`: only gpu-run, with-build-lock, a7g-locked, m1c-locked and the farm runner do, so a
   smoke started bare (`node scripts/x-smoke.mjs`) is refused; under gpu-run it holds `OPENCITY_LOCK_HELD=1` and runs.
   `OPENCITY_ALLOW_VISIBLE=1` is the owner's opt-in.
+- **Launcher v5: one lock folder per user, whatever the checkout.** The lock is `~/.opencity/locks/.build-lock-v5`
+  (queue `.build-lock-v5-queue`) for every clone, worktree and `OPENCITY_LOCK_ROOT` alike, so a separate clone
+  (`temp/opencity-release`, `OpenCity-docs/opencity`) can no longer hold a lock of its own next to the real one. A v5
+  acquire turns the old names (`.build-lock`, `.build-lock-v4`) into plain files in that folder and in every old lock
+  folder it knows (`OPENCITY_LOCK_ROOT`, the main checkout of the job's and of the launcher's repo), after any old holder
+  there finishes; the orphan-shells watchdog does the same in the separate clones it finds in the projects folder. So
+  old code stops with `ENOTDIR` wherever it runs from. Under node's test runner the lock stays where the test puts it
+  (`OPENCITY_TEST_LOCKS_DIR`, else the old per-checkout place), never the real one.
+- **Launcher v5: fail closed, fast.** The origin marker is read with one git process (`git cat-file --batch`: the ref's
+  commit and the marker file together) capped at 4 s, and not at all while the ref still names the commit read last
+  (read from `.git/refs` / `packed-refs`, exact at any age). A slow read falls back to the cached version only when it
+  is at most 30 min old; older, or none, refuses ("retry in a minute"). The cache also keeps the newest origin commit
+  seen by any clone of the repo, so a clone that never fetches is refused once another clone has seen a newer launcher.
+- **Launcher v5: a local player job never listens on the network.** gpu-run refuses (exit 2, nothing started) a player
+  step whose arguments open the player connection or a debugger (`-player-connection-*`, `-wait-for-managed-debugger`,
+  `--debugger-agent`, `-monoProfiler`), and rewrites a development build's unpacked `boot.config` to loopback before
+  it runs (scripts/lib/player-network.mjs); what still would listen goes to a farm runner, or is refused with `--local`.
 - **A GPU, browser or player job run on this PC without the lock, or with a client that cannot take it (an old copy,
   a hand-rolled `acquireBuildLock`, `OPENCITY_LOCK_HELD=1` set by hand), breaks the rules**, whatever it prints.
 - The main checkout is kept on origin/master all the same: the broker fast-forwards it every 5 min
@@ -127,14 +153,14 @@ again (a chain of benches or smokes) queues behind everyone already waiting.
   runner all go through `scripts/build-lock.mjs`.
 - **Reaping:** a ticket whose process died, or whose waiter stopped refreshing it for 60 s, is reaped.
 - **Wake-up:** the waiter whose turn it is checks every 100 ms and also wakes when the lock directory changes.
-- **Older code:** since launcher v4 the lock is `.build-lock-v4` and the old `.build-lock` name is a plain file, so
-  code from before v4 cannot take the lock at all (it stops with `ENOTDIR`); see "For lanes".
-- **Unchanged:** the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
-  hold rule.
-- **Worktrees share the main checkout's lock.** Without `OPENCITY_LOCK_ROOT`, a linked git worktree used to get a lock
-  of its own, so `with-build-lock` in a worktree and `gpu-run --local` in the main checkout ran Chrome side by side
-  (2026-12-05). `lockBase()` in `build-lock.mjs` now follows the worktree's `.git` file to the main checkout, so every
-  checkout of one clone queues on one lock. `OPENCITY_LOCK_ROOT` still wins when set.
+- **Older code:** since launcher v5 the lock is `~/.opencity/locks/.build-lock-v5` and the old `.build-lock` and
+  `.build-lock-v4` names are plain files, so code from before v5 cannot take the lock at all (it stops with
+  `ENOTDIR`); see "For lanes".
+- **Unchanged:** the owner files, `OPENCITY_LOCK_HELD` and the 15-minute hold rule.
+- **One lock per user (launcher v5).** `lockBase()` in `build-lock.mjs` is `~/.opencity/locks` for every checkout.
+  Before v5 it followed a worktree's `.git` file to its main checkout (2026-12-05: a worktree had a lock of its own and
+  ran Chrome next to the main checkout's), but a separate clone still had its own; `checkoutLockBase()` keeps that old
+  rule for job temp folders and for retiring the old names. `OPENCITY_LOCK_ROOT` no longer moves the lock.
 - **Chrome outside the lock warns.** Smokes that do not take the lock themselves call `gpuGuard(import.meta.url)`
   (`scripts/gpu-guard.mjs`). Run by hand, with no lock held and no farm job, they print
   `[gpu-guard] WARNING: ... opens Chrome without the GPU lock or the farm`. `OPENCITY_GPU_GUARD=refuse` makes that
@@ -201,8 +227,7 @@ it become relative. What happens:
   - Blender resolves a plain relative output path against the drive root, not its working directory. The runner
     therefore passes the script, the `.blend` and every argument under a result root (`--out renders/x`,
     `--out=tests/out/x`) as absolute paths in its checkout. Lanes keep writing relative paths.
-- **The lock.** It is still OpenCity's lock: `OPENCITY_LOCK_ROOT` if set, else the OpenCity checkout that holds
-  `gpu-run.mjs`.
+- **The lock.** It is still this PC's one GPU lock, `~/.opencity/locks` (launcher v5).
 - **Results** come back under `renders/` and `tests/out/` in the lane's checkout. Both are gitignored there.
   - The job record and log go to `tests/out/gpu-farm/<job>.{json,log}`.
   - Other files the script changed (e.g. `export/vehicles/*.glb`) come back under `tests/out/gpu-farm/<job>/extra/`,
@@ -250,6 +275,17 @@ node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/wi
 - **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
   `test-results/gpu-farm/<job>.{json,log}`.
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
+- **No network (launcher v5).** A development build's `boot.config` has `player-connection-mode=Listen`: the player
+  listens for the editor and the profiler on every interface and multicasts its address, and on this PC that showed a
+  Windows Firewall prompt for each new build. So:
+  - OpenCityUnity's `PlayerConnectionGuard` (a build postprocessor) writes `player-connection-listen-address=127.0.0.1`,
+    `player-connection-multicast=false`, `player-connection-debug=0` and `wait-for-managed-debugger=0` into every
+    development build and drops the `player-connection-ip` lines; a release build has no player connection.
+  - gpu-run (this PC) and every Windows runner do the same to the unpacked copy before it runs, for builds made before
+    that (scripts/lib/player-network.mjs `guardPlayer`), and refuse a player whose boot.config they cannot hold to
+    loopback, or whose arguments set the player connection or a debugger.
+  - The editor's Attach to player and the profiler still connect from this PC. For a profile without a live
+    connection: `-profiler-enable -profiler-log-file test-results/<x>/profile.raw [-profiler-capture-frame-count N]`.
 - **Headless by default.** gpu-run adds `--offscreen` after `--` to every player step that does not say `--windowed`
   (on the farm too since launcher v3), and on this PC starts the step on a **private desktop**.
   - A `--windowed` player job, like a `--headed` / `--windowed` node step, goes only to a Windows runner that reports
@@ -881,10 +917,12 @@ runner reports its own when it asks for work. gpu-run, with-build-lock, a7g-lock
 anything (exit 2, "stale launcher ... pull it") when the checkout they run from, the checkout the job runs in,
 origin/master (as last fetched), the broker or a runner on this machine has a newer version; an older broker only warns.
 The origin/master check (and gpu-run's check of an OpenCityUnity checkout against its origin/main) **fails closed**:
-when `git show` cannot read the marker within 10 s, the launcher uses the last version it read from that repo
-(`~/.opencity/launcher-origin.json`, warning "using the last version read") and, with none cached, refuses with
-"cannot tell whether origin/master has a newer launcher ... retry in a minute". A missing marker file on the ref counts
-as v0; the check is never skipped.
+it reads the ref's commit and the marker in one `git cat-file --batch` capped at 4 s, or nothing at all while the ref
+(`.git/refs`, `packed-refs`) still names the commit it read last. When git is slower, it uses the last version it read
+from that repo if that read is at most 30 min old (`~/.opencity/launcher-origin.json`, warning "using the last version
+read"); older, or none, refuses with "cannot tell whether origin/master has a newer launcher ... retry in a minute". The
+same file keeps the newest origin commit any clone of the repo has read, and a launcher older than that refuses too
+("git fetch first"). A missing marker file on the ref counts as v0; the check is never skipped.
 Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
 (`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again hidden from that
 worktree, as above). Runners restart by themselves when those files change on origin/master.
@@ -907,13 +945,21 @@ worktree, as above). Runners restart by themselves when those files change on or
   sampler checks each cached process against the live process's creation time before naming it (Windows reuses pids),
   reads the table again when it finds another process under a known pid (`reusedPids` in the tick lines), and ends a
   chain at `pid:(exited)` where a parent pid now names a process younger than its child.
-- `node scripts/orphan-shells.mjs [--kill] [--min-age-min=180]` lists agents' Git Bash shells whose Windows parent has
+  Since launcher v5 it also catches Windows Firewall prompts (rundll32 `FirewallControlPanel.dll,ShowNotificationDialog`,
+  started by the firewall service, so the chain never names us): it reads their command line, which names the program
+  that opened a socket (`fw` on the window events, one `fwprompt` line per prompt at the start and every 10 s). A
+  prompt is ours when that program is in `~/.opencity`, an agent scratchpad or the projects folder, is a Unity
+  program, or ran in one of our windows' processes in the 120 s before it; `ok` then fails. Prompts already up when
+  the watcher started are counted apart (`earlierFirewallPrompts`).
+- `node scripts/orphan-shells.mjs [--kill] [--min-age-min=15]` lists agents' Git Bash shells whose Windows parent has
   exited, whose command line points into the Claude scratchpad, `~/.claude`, `~/.codex` or the projects folder, and that
   are older than the limit. `--kill` ends one (taskkill /T) only when its whole tree is Git's MSYS programs (a loop of
-  bash, sleep, grep); a tree running node, Unity or Chrome is reported and left alone. `--install [--every-min=10]`
+  bash, sleep, grep); a tree running node, Unity or Chrome is reported and left alone. `--install [--every-min=5]`
   copies it to `~/.opencity/orphan-shells/` and registers the scheduled task "OpenCity orphan shells" (`wscript //B`
-  starting node with a hidden window, no focus change) that runs `--kill` every 10 min; `--uninstall` removes the task.
-  Every kill or orphan left alone goes to `~/.opencity/orphan-shells/log.jsonl`.
+  starting node with a hidden window, no focus change) that runs `--kill` every 5 min; `--uninstall` removes the task.
+  Every kill or orphan left alone goes to `~/.opencity/orphan-shells/log.jsonl`. With `--kill` it also retires the
+  pre-v5 lock names in the separate OpenCity clones under the projects folder (`--projects=<dir>`, two levels deep),
+  when a name is absent or abandoned; a lock a live job holds is left for the next sweep.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the

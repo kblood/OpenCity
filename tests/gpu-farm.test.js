@@ -14,13 +14,14 @@ import {
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand, visibleFarmJob,
 } from '../scripts/gpu-farm/core.mjs';
 import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
-import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
+import { LOCKS_HOME, acquireBuildLock, checkoutLockBase, legacyLockBases, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
 import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, privateDesktopLaunch, runHiddenSteps, stepLaunch, visibleProblem, visibleStep } from '../scripts/lib/hidden-steps.mjs';
 import { LAUNCHER_FILE, LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, originMarker, versionIn } from '../scripts/lib/launcher-version.mjs';
 import { desktopProblem, headedProblem } from '../scripts/lib/chrome-args.mjs';
+import { LOOPBACK_LINES, bootConfigOf, bootProblem, guardPlayer, isDevBoot, loopbackOnly, playerArgsProblem } from '../scripts/lib/player-network.mjs';
 import { fastForwardMain, unityMainCheckout } from '../scripts/gpu-farm/main-ff.mjs';
 
 const sha = 'a'.repeat(40);
@@ -626,7 +627,7 @@ test('governor: CPU cap in percent, 0 = off, 100 = no cap', () => {
   assert.equal(cpuPercentFrom('junk'), 50);
 });
 
-test('lock base: a linked worktree shares its main checkout lock', t => {
+test('lock base: one per-user lock folder whatever the checkout (launcher v5); the old per-checkout folder is still known', t => {
   const dir = mkdtempSync(join(tmpdir(), 'lockbase-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const main = join(dir, 'main');
@@ -636,10 +637,22 @@ test('lock base: a linked worktree shares its main checkout lock', t => {
   const wt = join(dir, 'wt', 'lane');
   mkdirSync(wt, { recursive: true });
   writeFileSync(join(wt, '.git'), `gitdir: ${linked}\n`);
-  assert.equal(lockBase(wt, {}), main);
-  assert.equal(lockBase(main, {}), main, 'the main checkout keeps its own');
-  assert.equal(lockBase(join(dir, 'plain'), {}), join(dir, 'plain'), 'not a checkout: unchanged');
-  assert.equal(lockBase(wt, { OPENCITY_LOCK_ROOT: join(dir, 'x') }), join(dir, 'x'), 'OPENCITY_LOCK_ROOT still wins');
+  // Outside node's test runner: always ~/.opencity/locks (a separate clone, a worktree, OPENCITY_LOCK_ROOT alike).
+  for (const root of [wt, main, join(dir, 'plain')]) assert.equal(lockBase(root, {}, []), LOCKS_HOME);
+  assert.equal(lockBase(wt, { OPENCITY_LOCK_ROOT: join(dir, 'x') }, []), LOCKS_HOME, 'OPENCITY_LOCK_ROOT no longer moves the lock');
+  assert.match(LOCKS_HOME.split('\\').join('/'), /\/\.opencity\/locks$/);
+  // Under the test runner a test keeps its own folder.
+  assert.equal(lockBase(wt, { NODE_TEST_CONTEXT: 'child-v8', OPENCITY_TEST_LOCKS_DIR: join(dir, 'y') }, []), join(dir, 'y'));
+  assert.equal(lockBase(wt, { OPENCITY_LOCK_ROOT: join(dir, 'x') }, ['--test']), join(dir, 'x'));
+  // The pre-v5 folder (where old code looks, and where the old names are retired): the main checkout of a worktree.
+  assert.equal(checkoutLockBase(wt, {}), main);
+  assert.equal(checkoutLockBase(main, {}), main, 'the main checkout keeps its own');
+  assert.equal(checkoutLockBase(join(dir, 'plain'), {}), join(dir, 'plain'), 'not a checkout: unchanged');
+  assert.equal(checkoutLockBase(wt, { OPENCITY_LOCK_ROOT: join(dir, 'x') }), join(dir, 'x'));
+  const legacy = legacyLockBases(wt, {}, []);
+  assert.ok(legacy.includes(main), 'the job checkout\'s old lock folder is retired too');
+  assert.ok(!legacy.map(base => base.toLowerCase()).includes(LOCKS_HOME.toLowerCase()));
+  assert.deepEqual(legacyLockBases(wt, { NODE_TEST_CONTEXT: 'child' }, []), [], 'tests name their own');
 });
 
 test('gpu guard: Chrome scripts are unguarded only outside the lock and the farm', () => {
@@ -1315,26 +1328,51 @@ test('launcher v3: gpu-run refuses an OpenCityUnity checkout whose unity-run has
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('launcher checks fail closed: a slow or failed git read of the origin marker uses the cache, else refuses', () => {
+test('launcher checks fail closed: one git read of the origin marker, a 30 min cache bound, exact reads without git, newest seen across clones', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-lv-'));
   const cacheFile = join(dir, 'cache.json');
   const slow = () => { const error = new Error('spawnSync git ETIMEDOUT'); error.code = 'ETIMEDOUT'; throw error; };
-  const fine = n => () => `export const LAUNCHER_VERSION = ${n};\n`;
+  const commit = (sha, seconds) => ({ sha, type: 'commit', text: `tree x\nauthor a <a> ${seconds} +0100\ncommitter c <c> ${seconds} +0100\n\nmsg\n` });
+  const blob = n => ({ sha: 'f'.repeat(40), type: 'blob', text: `export const LAUNCHER_VERSION = ${n};\n` });
+  const fine = (n, sha = 'a'.repeat(40), seconds = 1000) => (root, specs) => { assert.equal(specs.length, 2, 'one batch: the ref and the file'); return [commit(sha, seconds), blob(n)]; };
+  const t0 = Date.now();
+  const options = extra => ({ cacheFile, refSha: () => null, repo: null, now: t0, ...extra });
   try {
-    const none = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: slow });
+    const none = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: slow }));
     assert.equal(none.source, 'unknown', 'nothing cached yet');
-    assert.match(none.problem, /took longer than 10 s, and no earlier read/);
-    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: fine(7) }), { version: 7, source: 'git', problem: null });
-    const cached = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: slow });
-    assert.equal(cached.version, 7);
-    assert.equal(cached.source, 'cache');
-    assert.equal(originMarker(dir, 'origin/main', LAUNCHER_FILE, { cacheFile, show: slow }).source, 'unknown', 'the cache is per ref');
-    const absent = () => { const error = new Error('git'); error.status = 128; error.stderr = "fatal: path 'x' exists on disk, but not in 'origin/master'"; throw error; };
-    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: absent }), { version: 0, source: 'absent', problem: null });
+    assert.match(none.problem, /took longer than 4 s to read origin\/master.*, and no earlier read/);
+    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: fine(7) })), { version: 7, source: 'git', problem: null, latest: null });
+    const cached = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: slow, now: t0 + 29 * 60_000 }));
+    assert.deepEqual([cached.version, cached.source], [7, 'cache']);
+    assert.match(cached.problem, /29 min ago, v7/);
+    // Bounded: older than 30 min, the cache no longer stands in (a stale cache once passed while origin had moved).
+    const old = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: slow, now: t0 + 31 * 60_000 }));
+    assert.deepEqual([old.version, old.source], [null, 'unknown']);
+    assert.match(old.problem, /\(v7\) is 31 min old, more than 30 min/);
+    assert.equal(originMarker(dir, 'origin/main', LAUNCHER_FILE, options({ read: slow })).source, 'unknown', 'the cache is per ref');
+    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: () => [commit('b'.repeat(40), 1), null] })),
+      { version: 0, source: 'absent', problem: null, latest: null });
+    assert.match(originMarker(dir, 'origin/x', LAUNCHER_FILE, options({ read: () => [null, null] })).problem, /there is no origin\/x/);
+    // The ref still names the commit read last: exact at any age, no git process at all.
+    originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: fine(5, 'c'.repeat(40)) }));
+    const exact = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: () => assert.fail('no git expected'), refSha: () => 'c'.repeat(40), now: t0 + 86400_000 }));
+    assert.deepEqual([exact.version, exact.source], [5, 'exact']);
+    assert.equal(originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: slow, refSha: () => 'd'.repeat(40), now: t0 + 86400_000 })).source, 'unknown', 'moved on, git slow, cache too old');
+    // Newest seen: another clone of the same repo read a newer origin/master; this clone's older one does not replace it.
+    const other = join(dir, 'other');
+    mkdirSync(other);
+    const repo = 'kblood/opencity';
+    originMarker(other, 'origin/master', LAUNCHER_FILE, options({ read: fine(LAUNCHER_VERSION + 1, 'e'.repeat(40), 5000), repo }));
+    const behind = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: fine(LAUNCHER_VERSION, '1'.repeat(40), 2000), repo }));
+    assert.equal(behind.version, LAUNCHER_VERSION);
+    assert.equal(behind.latest.version, LAUNCHER_VERSION + 1);
+    const here = fileURLToPath(new URL('../', import.meta.url));
+    assert.match(checkLauncher({ here, log: () => {}, marker: behind }), /REFUSED .*origin\/master had launcher v\d+ at eeeeeeeeee.*git fetch first/);
+    const revert = originMarker(dir, 'origin/master', LAUNCHER_FILE, options({ read: fine(LAUNCHER_VERSION, '2'.repeat(40), 9000), repo }));
+    assert.equal(revert.latest.version, LAUNCHER_VERSION, 'a newer commit with a lower marker (a revert) replaces it');
     // checkLauncher: unknown refuses (nothing starts); a cached version is used (newer than this code: refused as stale).
     const mine = LAUNCHER_VERSION;
-    const here = fileURLToPath(new URL('../', import.meta.url));
-    const unknown = () => ({ version: null, source: 'unknown', problem: 'git show took longer than 10 s, and no earlier read is cached' });
+    const unknown = () => ({ version: null, source: 'unknown', problem: 'git took longer than 4 s, and no earlier read is cached' });
     assert.match(checkLauncher({ here, log: () => {}, marker: unknown }), /REFUSED \(stale launcher, nothing was started\): cannot tell whether origin\/master .* retry in a minute/);
     const warnings = [];
     assert.equal(checkLauncher({ here, log: message => warnings.push(message), marker: () => ({ version: mine, source: 'cache', problem: 'slow; using v' }) }), null);
@@ -1343,6 +1381,27 @@ test('launcher checks fail closed: a slow or failed git read of the origin marke
     assert.match(launcherProblems({ mine, originUnknown: 'x' }).refuse[0], /cannot tell/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('launcher marker: a real repo is read with one git process, then from the ref alone', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-lvr-'));
+  const cacheFile = join(dir, 'cache.json');
+  const git = args => execFileSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    git(['init', '--quiet']);
+    mkdirSync(join(dir, 'scripts', 'lib'), { recursive: true });
+    writeFileSync(join(dir, LAUNCHER_FILE), 'export const LAUNCHER_VERSION = 9;\n');
+    git(['add', '-A']);
+    git(['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '--quiet', '-m', 'x']);
+    git(['update-ref', 'refs/remotes/origin/master', 'HEAD']);
+    const first = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile });
+    assert.deepEqual([first.version, first.source], [9, 'git']);
+    const second = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, read: () => assert.fail('no git expected') });
+    assert.deepEqual([second.version, second.source], [9, 'exact']);
+    git(['pack-refs', '--all']);
+    assert.equal(originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, read: () => assert.fail('no git expected') }).source, 'exact', 'packed refs too');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 
 test('launcher v4: gpu-run refuses an OpenCityUnity checkout whose editor launcher marker is older than its origin/main', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-ocu-'));
@@ -1469,4 +1528,104 @@ test('desktop-watch: an orphaned agent shell loop (no agent host left in its cha
   assert.equal(owner({ ...orphanConsole, chain: [] }, new Set(), { ancestors }), 'test', 'a shell whose chain is unknown');
   assert.equal(owner({ ...orphanConsole, chain: ['31:bash.exe', '20:mintty.exe', '5:explorer.exe'] }, new Set(), { ancestors }), 'other', 'the user Git Bash');
   assert.equal(owner(orphanConsole, new Set(), { ancestors: [] }), 'other', '--ancestors=none: roots and test programs only');
+});
+
+test('launcher v5: a development player is held to 127.0.0.1 (no Windows Firewall prompt), a release player is left alone', () => {
+  const dev = ['gfx-enable-gfx-jobs=1', 'player-connection-mode=Listen', 'player-connection-guid=123', 'player-connection-debug=0',
+    'player-connection-ip=192.168.50.10', 'player-connection-ip=100.64.0.3', 'wait-for-managed-debugger=0', ''].join('\n');
+  assert.match(bootProblem(dev), /listens on every interface, it multicasts its address/);
+  const fixed = loopbackOnly(dev);
+  assert.equal(bootProblem(fixed), null);
+  assert.equal(loopbackOnly(fixed), fixed, 'idempotent');
+  assert.doesNotMatch(fixed, /player-connection-ip/);
+  for (const line of LOOPBACK_LINES) assert.ok(fixed.includes(line), line);
+  assert.match(fixed, /gfx-enable-gfx-jobs=1\nplayer-connection-mode=Listen\nplayer-connection-guid=123\n/, 'other lines are kept, in order');
+  assert.match(bootProblem(`${fixed}player-connection-listen-address=0.0.0.0\n`), /listens on 0\.0\.0\.0/);
+  assert.match(bootProblem(`${fixed}player-connection-debug=1\n`), /managed debugger/);
+  const release = 'gfx-enable-gfx-jobs=1\nscripting-runtime-version=latest\n';
+  assert.equal(bootProblem(release), null);
+  assert.equal(loopbackOnly(release), release);
+  assert.equal(isDevBoot(release), false);
+  assert.equal(bootConfigOf('C:/a/win64/OpenCity.exe').replace(/\\/g, '/'), 'C:/a/win64/OpenCity_Data/boot.config');
+
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-boot-'));
+  try {
+    const exe = join(dir, 'OpenCity.exe');
+    assert.match(guardPlayer(exe).problem, /cannot tell whether this player listens/, 'no boot.config: refused, not guessed');
+    mkdirSync(join(dir, 'OpenCity_Data'));
+    writeFileSync(bootConfigOf(exe), dev);
+    assert.deepEqual(guardPlayer(exe, { patch: false }), { dev: true, patched: false, problem: bootProblem(dev) });
+    assert.deepEqual(guardPlayer(exe), { dev: true, patched: true, problem: null });
+    assert.equal(readFileSync(bootConfigOf(exe), 'utf8'), fixed);
+    assert.deepEqual(guardPlayer(exe), { dev: true, patched: false, problem: null }, 'already held: nothing to write');
+    writeFileSync(bootConfigOf(exe), dev);
+    assert.match(guardPlayer(exe, { write: () => { throw new Error('EPERM'); } }).problem, /rewriting .* failed \(EPERM\)/);
+    writeFileSync(bootConfigOf(exe), release);
+    assert.deepEqual(guardPlayer(exe), { dev: false, patched: false, problem: null });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+
+  assert.equal(playerArgsProblem(['-logFile', 'x.log', '--', '--smoke']), null);
+  for (const bad of ['-player-connection-ip=10.0.0.1', '-wait-for-managed-debugger', '--debugger-agent=transport=dt_socket', '-monoProfiler'])
+    assert.match(playerArgsProblem(['-logFile', 'x', bad]), /would open the player connection or a debugger/, bad);
+});
+
+test('launcher v5: gpu-run --local refuses a player step that would listen on the network; nothing starts', { skip: process.platform !== 'win32' }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-net-'));
+  try {
+    execFileSync('git', ['init', '-q', dir], { windowsHide: true });
+    execFileSync('git', ['-C', dir, 'remote', 'add', 'origin', 'https://example.invalid/x/OpenCityUnity.git'], { windowsHide: true });
+    const build = join(dir, 'build');
+    mkdirSync(join(build, 'win64', 'OpenCity_Data'), { recursive: true });
+    writeFileSync(join(build, 'win64', 'OpenCity.exe'), 'MZ');
+    writeFileSync(join(build, 'win64', 'OpenCity_Data', 'boot.config'), 'player-connection-mode=Listen\nplayer-connection-ip=192.168.50.10\n');
+    execFileSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-c', '-f', join(dir, 'b.zip'), '-C', build, 'win64'], { windowsHide: true });
+    writeFileSync(join(dir, 'farm.json'), JSON.stringify({ broker: 'http://127.0.0.2:9', spool: join(dir, 'spool') }));
+    const env = { ...process.env, OPENCITY_GPU_FARM_CONFIG: join(dir, 'farm.json'), OPENCITY_LOCK_ROOT: dir };
+    delete env.OPENCITY_LOCK_HELD;
+    const run = step => spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/gpu-run.mjs', import.meta.url)), '--local', '--artifact=b.zip', '--', ...step],
+      { cwd: dir, env, encoding: 'utf8', windowsHide: true, timeout: 60_000 });
+    const refused = run(['OpenCity.exe', '-player-connection-ip=192.168.50.10', '-logFile', 'p.log', '--', '--smoke', '--tier=low']);
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /player-connection-ip=192\.168\.50\.10/);
+    assert.match(refused.stderr, /REFUSED|not allowed/);
+    assert.equal(existsSync(join(dir, 'p.log')), false, 'the player never started');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our programs is ours; an earlier one and the user\'s are not', async () => {
+  const { summarize, ourProgram } = await import('../scripts/desktop-watch.mjs');
+  const places = ['C:\\Users\\u\\.opencity', 'C:\\Users\\u\\AppData\\Local\\Temp\\claude', 'C:\\Projects'];
+  assert.equal(ourProgram('C:\\users\\u\\.opencity\\gpu-farm\\artifacts\\655b\\opencity.exe', places), true);
+  assert.equal(ourProgram('D:\\Games\\OpenCity.exe', places), true, 'a Unity player of ours by name');
+  assert.equal(ourProgram('C:\\Projects\\OpenCity\\node_modules\\x\\server.exe', places), true);
+  assert.equal(ourProgram('C:\\Program Files\\Steam\\steam.exe', places), false);
+  const epoch = 1_800_000_000_000;
+  const prompt = (t, pid, fw, created, extra = {}) => ({ ev: 'hookfg', t, pid, name: 'rundll32.exe', cls: '#32770', visible: true,
+    chain: [`${pid}:rundll32.exe`, '3548:svchost.exe'], fw, fwCreated: created, ...extra });
+  const events = [
+    { ev: 'start', hooks: true, epoch },
+    // Up before the watcher started (an earlier run's): the user clicks it.
+    { ev: 'fwprompt', t: 0, pid: 28008, name: 'rundll32.exe', baseline: true, chain: ['28008:rundll32.exe'], fw: 'C:\\users\\u\\.opencity\\gpu-farm\\artifacts\\655b\\opencity.exe', fwCreated: epoch - 3_600_000 },
+    prompt(5000, 28008, 'C:\\users\\u\\.opencity\\gpu-farm\\artifacts\\655b\\opencity.exe', epoch - 3_600_000),
+    // The user's own program.
+    prompt(9000, 500, 'C:\\Program Files\\Steam\\steam.exe', epoch + 8900),
+  ];
+  const clean = summarize(events, { places });
+  assert.equal(clean.ok, true, JSON.stringify(clean.firewall));
+  assert.deepEqual([clean.firewallPrompts, clean.firewallPromptsOurs, clean.earlierFirewallPrompts], [2, 0, 1]);
+  assert.equal(clean.testForegroundChanges, 0, 'a click on an earlier prompt is not a change made by us now');
+  // A new prompt about a player we unpacked: ours, and the run fails.
+  const fresh = summarize([...events, prompt(20_000, 600, 'C:\\users\\u\\.opencity\\gpu-farm\\artifacts\\0f8b\\opencity.exe', epoch + 19_900)], { places });
+  assert.equal(fresh.ok, false);
+  assert.equal(fresh.firewallPromptsOurs, 1);
+  assert.equal(fresh.testForegroundChanges, 1);
+  // Found by the process scan alone (no window event): still ours.
+  const scanned = summarize([...events, { ev: 'fwprompt', t: 30_000, pid: 700, name: 'rundll32.exe', baseline: false, chain: [], fw: 'C:\\Projects\\x\\a.exe', fwCreated: epoch + 25_000 }], { places });
+  assert.equal(scanned.ok, false);
+  // A program outside our places that one of our processes ran just before the prompt (node.exe under node): ours.
+  const node = 'C:\\Program Files\\nodejs\\node.exe';
+  const after = summarize([...events, { ev: 'hookcreate', t: 40_000, pid: 800, name: 'node.exe', visible: false, chain: ['800:node.exe', '10:node.exe'] },
+    prompt(41_000, 900, node, epoch + 40_500)], { places, ancestors: ['node.exe'] });
+  assert.equal(after.firewallPromptsOurs, 1);
+  assert.equal(after.ok, false);
 });

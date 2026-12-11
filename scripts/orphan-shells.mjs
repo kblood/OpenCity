@@ -14,27 +14,44 @@
 //   - its Windows parent has exited (no process with that pid, or one created after it: the pid was reused);
 //   - its command line points into the Claude scratchpad (%TEMP%/claude/...), an agent shell snapshot (~/.claude/...)
 //     or a worktree under the projects directory (--scope; default: the folder that holds this OpenCity checkout);
-//   - it is older than --min-age-min (default 180).
+//   - it is older than --min-age-min (default 15; launcher v5: an orphan forks a console every few seconds, 180 min
+//     of that was too long).
 // It is killed (--kill: taskkill /T /F on that pid, which ends its children) only when its whole process tree is Git's
 // MSYS programs (bash, sleep, grep, ...) and their console hosts: a tree that runs node, Unity, Chrome or anything else
 // is a job someone may still want, so it is reported and left alone.
 //
-//   node scripts/orphan-shells.mjs [--kill] [--min-age-min=180] [--scope=<dir>]... [--json]
-//   node scripts/orphan-shells.mjs --install [--every-min=10] [--min-age-min=180]   a hidden scheduled task (wscript, no window)
+// With --kill each sweep also retires the pre-v5 GPU lock names (.build-lock, .build-lock-v4) in separate OpenCity
+// clones under the projects directory (two levels deep; worktrees use their main checkout): launcher v5 queues in
+// ~/.opencity/locks, and a never-fetched clone running old code would otherwise take its own old lock and start a job
+// on the user's desktop. A name is turned into a plain file (old code then fails with ENOTDIR before it starts
+// anything) only when it is absent or an abandoned lock (empty, or every owner pid gone); a held one is left for the
+// next sweep.
+//
+//   node scripts/orphan-shells.mjs [--kill] [--min-age-min=15] [--scope=<dir>]... [--json]
+//   node scripts/orphan-shells.mjs --install [--every-min=5] [--min-age-min=15]   a hidden scheduled task (wscript, no window)
 //   node scripts/orphan-shells.mjs --uninstall
 // Every kill (and every orphan left alone) is logged to ~/.opencity/orphan-shells/log.jsonl. Exit 0; 2 bad arguments.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TASK_NAME = 'OpenCity orphan shells';
 export const HOME_DIR = join(homedir(), '.opencity', 'orphan-shells');
+export const MIN_AGE_MIN = 15;
+export const EVERY_MIN = 5;
 const SHELLS = /^(bash|sh)\.exe$/i;
+// Kept in step with scripts/build-lock.mjs RETIRED_LOCKS (this file imports node built-ins only: the task runs a copy).
+export const OLD_LOCKS = ['.build-lock', '.build-lock-v4'];
+const OLD_LOCK_TEXT = 'RETIRED (scripts/orphan-shells.mjs): this PC\'s GPU lock is ~/.opencity/locks (launcher v5+). This clone runs '
+  + 'out-of-date code: git fetch and rebase it on origin/master, then use its own scripts/gpu-run.mjs (docs/GPU_FARM.md).\n';
 
 /** A path or command line in one comparable form: forward slashes, MSYS `/c/...` as `c:/...`, lower case. */
 export const norm = text => String(text ?? '').split('\\').join('/').replace(/(^|[\s"'=:;(])\/([a-z])\//gi, (m, pre, drive) => `${pre}${drive}:/`).toLowerCase();
+
+/** The projects directory: the folder that holds the OpenCity checkout this script sits in (its main checkout for a worktree). */
+export const projectsDir = (here = dirname(dirname(fileURLToPath(import.meta.url)))) => dirname(resolve(here).replace(/[\\/]test-results[\\/][^\\/]+[\\/]?$/, ''));
 
 /**
  * The places an agent's shell runs from: the Claude scratchpad root, the agent shell snapshots, and the projects
@@ -49,7 +66,7 @@ export function defaultScopes({ here = dirname(dirname(fileURLToPath(import.meta
  * The orphaned agent shells in a process list ([{ pid, ppid, name, path, cmd, created (ms) }]): returns
  * [{ pid, ageMin, cmd, tree: [processes], killable, why }] for each orphan root in scope, oldest first.
  */
-export function findOrphans(procs, { now = Date.now(), minAgeMin = 180, scopes = defaultScopes() } = {}) {
+export function findOrphans(procs, { now = Date.now(), minAgeMin = MIN_AGE_MIN, scopes = defaultScopes() } = {}) {
   const byPid = new Map(procs.map(proc => [proc.pid, proc]));
   const children = new Map();
   for (const proc of procs) {
@@ -95,8 +112,56 @@ export function killTree(pid) {
   return spawnSync('taskkill.exe', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 60_000 }).status ?? 1;
 }
 
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+
+/**
+ * The separate OpenCity clones under `projects` (a folder with a `.git` directory and scripts/build-lock.mjs), at most
+ * `depth` levels down. A linked worktree (`.git` is a file) is skipped: its old lock was its main checkout's.
+ */
+export function findClones(projects, { depth = 2 } = {}) {
+  const found = [];
+  const walk = (dir, level) => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    const names = new Set(entries.map(entry => entry.name));
+    if (names.has('.git') && entries.find(entry => entry.name === '.git').isDirectory() && existsSync(join(dir, 'scripts', 'build-lock.mjs'))) found.push(dir);
+    if (level >= depth) return;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.') || /^(node_modules|test-results|dist)$/i.test(entry.name)) continue;
+      walk(join(dir, entry.name), level + 1);
+    }
+  };
+  walk(projects, 0);
+  return found;
+}
+
+/**
+ * Turns each old lock name in `base` into a plain file when it is absent or abandoned (an empty directory older than
+ * a minute, or one whose owner files all name exited pids). Returns [{ name, state }]: state retired | file | held.
+ */
+export function retireCloneLocks(base, { names = OLD_LOCKS, isAlive = alive, now = Date.now() } = {}) {
+  const out = [];
+  for (const name of names) {
+    const path = join(base, name);
+    let stat = null;
+    try { stat = statSync(path); } catch { /* absent */ }
+    if (stat?.isFile()) { out.push({ name, state: 'file' }); continue; }
+    if (stat) {
+      let entries = [];
+      try { entries = readdirSync(path); } catch { out.push({ name, state: 'held' }); continue; }
+      const owners = entries.map(entry => /^owner-(\d+)-/.exec(entry));
+      const abandoned = entries.length === 0 ? now - stat.mtimeMs > 60_000 : owners.every(Boolean) && owners.every(match => !isAlive(Number(match[1])));
+      if (!abandoned) { out.push({ name, state: 'held' }); continue; }
+      try { rmSync(path, { recursive: true, force: true }); } catch { out.push({ name, state: 'held' }); continue; }
+    }
+    try { writeFileSync(path, OLD_LOCK_TEXT, { flag: 'wx' }); out.push({ name, state: 'retired' }); }
+    catch { out.push({ name, state: 'held' }); } // an old client took the name a moment ago: next sweep
+  }
+  return out;
+}
+
 /** One sweep: lists, judges, kills the killable ones when `kill`. Returns the orphans found (with `killed`). */
-export function sweep({ kill = false, minAgeMin = 180, scopes = defaultScopes(), procs = listProcesses(), now = Date.now(), end = killTree, record = log } = {}) {
+export function sweep({ kill = false, minAgeMin = MIN_AGE_MIN, scopes = defaultScopes(), procs = listProcesses(), now = Date.now(), end = killTree, record = log } = {}) {
   const orphans = findOrphans(procs, { now, minAgeMin, scopes });
   for (const orphan of orphans) {
     if (kill && orphan.killable) orphan.killed = end(orphan.pid) === 0;
@@ -109,13 +174,13 @@ export function sweep({ kill = false, minAgeMin = 180, scopes = defaultScopes(),
 export const launcherVbs = (node, script, args) => `' OpenCity orphan-shells sweep (scripts/orphan-shells.mjs --install). Runs node hidden: no window, no focus change.\r\n`
   + `CreateObject("WScript.Shell").Run """${node}"" ""${script}"" ${args}", 0, True\r\n`;
 
-function install({ everyMin = 10, minAgeMin = 180 } = {}) {
+function install({ everyMin = EVERY_MIN, minAgeMin = MIN_AGE_MIN, projects = projectsDir() } = {}) {
   mkdirSync(HOME_DIR, { recursive: true });
   // A copy outside any worktree (this file imports node built-ins only), so removing a worktree never breaks the task.
   const script = join(HOME_DIR, 'orphan-shells.mjs');
   copyFileSync(fileURLToPath(import.meta.url), script);
   const vbs = join(HOME_DIR, 'run.vbs');
-  writeFileSync(vbs, launcherVbs(process.execPath, script, `--kill --min-age-min=${minAgeMin} ${defaultScopes().map(scope => `--scope=${scope}`).join(' ')}`));
+  writeFileSync(vbs, launcherVbs(process.execPath, script, `--kill --min-age-min=${minAgeMin} --projects=""${projects}"" ${defaultScopes().map(scope => `--scope=${scope}`).join(' ')}`));
   const result = spawnSync('schtasks.exe', ['/Create', '/F', '/TN', TASK_NAME, '/SC', 'MINUTE', '/MO', String(everyMin), '/TR', `wscript.exe //B //Nologo "${vbs}"`],
     { windowsHide: true, encoding: 'utf8', timeout: 60_000 });
   console.log((result.stdout || result.stderr || '').trim());
@@ -134,13 +199,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const flag = name => argv.includes(`--${name}`);
   const value = (name, fallback) => argv.find(arg => arg.startsWith(`--${name}=`))?.slice(name.length + 3) ?? fallback;
   const scopes = argv.filter(arg => arg.startsWith('--scope=')).map(arg => norm(resolve(arg.slice(8))).replace(/\/*$/, '/'));
-  const minAgeMin = Number(value('min-age-min', 180));
+  const minAgeMin = Number(value('min-age-min', MIN_AGE_MIN));
+  const projects = value('projects', projectsDir()).replace(/^"|"$/g, '');
   if (process.platform !== 'win32') { console.error('orphan-shells: Windows only'); process.exit(0); }
   if (!Number.isFinite(minAgeMin) || minAgeMin < 0) { console.error('orphan-shells: --min-age-min=<minutes>'); process.exit(2); }
-  if (flag('install')) process.exit(install({ everyMin: Number(value('every-min', 10)), minAgeMin }));
+  if (flag('install')) process.exit(install({ everyMin: Number(value('every-min', EVERY_MIN)), minAgeMin, projects }));
   if (flag('uninstall')) process.exit(uninstall());
   const orphans = sweep({ kill: flag('kill'), minAgeMin, scopes: scopes.length ? scopes : defaultScopes() });
-  if (flag('json')) console.log(JSON.stringify(orphans, null, 2));
+  // Launcher v5: the old lock names in separate clones become files (a never-fetched clone cannot take them).
+  const locks = flag('kill') ? findClones(projects).map(clone => ({ clone, names: retireCloneLocks(clone) })) : [];
+  for (const { clone, names } of locks) for (const { name, state } of names) if (state !== 'file') log({ clone, lock: name, state });
+  if (flag('json')) console.log(JSON.stringify({ orphans, locks }, null, 2));
   else if (!orphans.length) console.log('orphan-shells: no orphaned agent shell');
   else for (const orphan of orphans) {
     console.log(`orphan-shells: pid ${orphan.pid} (${orphan.ageMin} min, parent ${orphan.ppid} gone): ${orphan.killed ? 'KILLED' : orphan.killable ? 'would kill (--kill)' : 'left alone'}: ${orphan.why}; tree ${orphan.tree.join(' ')}\n  ${orphan.cmd}`);

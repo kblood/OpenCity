@@ -7,7 +7,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { lockBase } from '../build-lock.mjs';
+import { checkoutLockBase } from '../build-lock.mjs';
 import { descendantPids } from '../gpu-farm/core.mjs';
 import { guardCheck, PeakTracker, startSampler } from './peaks.mjs';
 
@@ -130,7 +130,7 @@ export function pruneTempDirs(base, { maxAgeMs = 24 * 3600_000, now = Date.now()
 export async function runHygienic(command, { cwd, lockRoot = cwd, id = null, release = () => {}, measure = false, env = {}, shell = false, windowsHide = false, stdio = 'inherit',
   guard = {}, cls = 'gpu', log = message => console.error(`[lock] ${message}`), spawnImpl = spawn, sweep = sweepLeftovers, sampler: makeSampler = startSampler,
   stop = stopPid, platform = process.platform } = {}) {
-  const base = lockBase(lockRoot);
+  const base = checkoutLockBase(lockRoot);
   pruneTempDirs(base);
   const tmp = jobTempDir(base, id ?? `local-${process.pid}-${Date.now().toString(36)}`);
   let tracker = null;
