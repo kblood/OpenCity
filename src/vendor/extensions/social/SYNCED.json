@@ -1,0 +1,15 @@
+{
+  "source": "GameSystems/extensions/social",
+  "gameSystemsCommit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc",
+  "extensionCommit": "c48c30f2b5592f0b82bb959189924416769bd4a7",
+  "files": {
+    "conversation.js": "207fd16f4bde63416834fca4b6bb01050b713912e207ad47ae83c36bc7989210",
+    "dialogue.js": "23d8bbbf7d98d12bf28549a807cf97ef8a4f476ed0bd5f88403d19ac2daaf7ee",
+    "follow.js": "18baea0f70a5ddbd2221cd8af77484e20ad2a567636a580730ff5791fc87b070",
+    "index.js": "988008696f51e888004607cce9c36c8724721bf3bc7beae7c2ce3c3ad8130edb",
+    "initiative.js": "c7d2a671477365f4e4fc367a1be9aa287c15d54a8399c1c09edc6d4ee24e4f02",
+    "interaction.js": "3abb8dddcd25126808065bed3a4ec839d1fab937f6ed35a199d0d9fbcfe95f3b",
+    "memory.js": "f80ec9c433ff9cfba5ec7c78ccac73908856710b74a94b8672b981de66dd603c",
+    "temperament.js": "fb345d2a04f7351c5d62fcd964085db751b8eaba5cca93e9be14618c9d7a0311"
+  }
+}
