@@ -1,0 +1,88 @@
+// The local launcher's version: how jobs started on this PC are kept off the user's desktop. Every launcher (gpu-run,
+// with-build-lock, a7g-locked, m1c-locked, slot-batch) refuses to start anything when the checkout it runs from, the
+// checkout it runs in, origin/master, the broker or a runner on this machine has a newer version than its own: an
+// out-of-date checkout once ran OpenCity.exe the old way and opened a 2560x1440 window on the user's desktop.
+//
+// Bump LAUNCHER_VERSION in the same commit as any change to how local jobs are shown, hidden or placed on a desktop
+// (scripts/lib/hidden-steps.mjs, scripts/lib/private-desktop.ps1, the visible opt-in), then redeploy the broker
+// (docs/GPU_FARM.md). History:
+//   1  headless Unity players run on a private desktop (85343ba6); no marker yet
+//   2  every local step on Windows runs on a private desktop; --windowed / --headed / OPENCITY_PRIVATE_DESKTOP=0 need
+//      OPENCITY_ALLOW_VISIBLE=1; GUI jobs prefer farm runners; this staleness guard
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+export const LAUNCHER_VERSION = 2;
+/** Where the marker lives in an OpenCity checkout. */
+export const LAUNCHER_FILE = 'scripts/lib/launcher-version.mjs';
+
+/** The version a copy of this file declares (0 when the text has no marker). */
+export const versionIn = text => Number(/^export const LAUNCHER_VERSION = (\d+);/m.exec(String(text ?? ''))?.[1] ?? 0);
+
+/**
+ * The launcher version of the OpenCity checkout at `root`: its marker, else 1 when it has the private-desktop launcher
+ * without a marker (85343ba6 .. this file), else 0.
+ */
+export function checkoutVersion(root) {
+  const file = join(root, LAUNCHER_FILE);
+  if (existsSync(file)) return versionIn(readFileSync(file, 'utf8'));
+  return existsSync(join(root, 'scripts', 'lib', 'private-desktop.ps1')) ? 1 : 0;
+}
+
+/** The marker on `ref` (default origin/master, as last fetched; no network) of the repo at `root`, or null when unknown. */
+export function refVersion(root, ref = 'origin/master') {
+  try {
+    return versionIn(execFileSync('git', ['-C', root, 'show', `${ref}:${LAUNCHER_FILE}`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }));
+  } catch { return null; }
+}
+
+/**
+ * Why this launcher must not start anything, or null. `mine` is this code's version; the others are what was found
+ * (null: not known, skipped). `root` is the checkout the job runs in (an OpenCity checkout only), `origin` origin/master's
+ * marker, `broker` the broker's, `runners` [{ machine, launcherVersion }] of runners on this machine.
+ * Returns { refuse: [messages], warn: [messages] }.
+ */
+export function launcherProblems({ mine = LAUNCHER_VERSION, here = null, root = null, rootVersion = null, origin = null, broker = null,
+  brokerKnown = false, runners = [] } = {}) {
+  const refuse = [];
+  const warn = [];
+  const pull = where => `${where} is out of date: pull it (git pull --ff-only, or rebase your branch on origin/master) and run again`;
+  if (rootVersion !== null && rootVersion < mine) {
+    refuse.push(`the checkout this job runs in (${root}) has launcher v${rootVersion}${rootVersion ? '' : ' (no private-desktop launcher)'}, `
+      + `this gpu-run has v${mine}: ${pull('that checkout')}`);
+  }
+  if (rootVersion !== null && rootVersion > mine) {
+    refuse.push(`the checkout this job runs in (${root}) has launcher v${rootVersion}, newer than the v${mine} of the script you started`
+      + `${here ? ` (${here})` : ''}: ${pull('the checkout of that script')}, or run your own checkout's scripts/gpu-run.mjs`);
+  }
+  if (origin !== null && origin > mine) {
+    refuse.push(`origin/master has launcher v${origin}, this code v${mine}: ${pull(here ? `the checkout ${here}` : 'this checkout')}`);
+  }
+  if (brokerKnown && broker > mine) refuse.push(`the broker runs launcher v${broker}, this code v${mine}: ${pull(here ? `the checkout ${here}` : 'this checkout')}`);
+  else if (brokerKnown && broker < mine) {
+    warn.push(`the broker runs launcher v${broker || 'none'} (older than this v${mine}): redeploy it from origin/master (docs/GPU_FARM.md "Broker")`);
+  }
+  for (const runner of runners) {
+    const version = Number(runner.launcherVersion ?? 0);
+    if (version > mine) refuse.push(`this machine's runner ${runner.machine} has launcher v${version}, this code v${mine}: ${pull(here ? `the checkout ${here}` : 'this checkout')}`);
+    else if (version < mine) warn.push(`this machine's runner ${runner.machine} has launcher v${version || 'none'}; it updates itself from origin/master`);
+  }
+  return { refuse, warn };
+}
+
+/**
+ * The checks every launcher runs before it starts a job. `here` is the launcher's own checkout, `root` the OpenCity
+ * checkout the job runs in (null for a GameSystems or OpenCityUnity job), `health` the broker's /health when one answered,
+ * `machine` this machine's runner name. Logs warnings; returns the refusal text (one string) or null.
+ */
+export function checkLauncher({ here, root = null, health = null, machine = null, log = message => console.error(`[launcher] ${message}`) }) {
+  const { refuse, warn } = launcherProblems({
+    here, root, rootVersion: root && root !== here ? checkoutVersion(root) : null, origin: refVersion(here),
+    brokerKnown: Boolean(health), broker: Number(health?.launcherVersion ?? 0),
+    runners: (health?.runners ?? []).filter(runner => machine && String(runner.machine).toLowerCase() === String(machine).toLowerCase()),
+  });
+  for (const message of warn) log(`warning: ${message}`);
+  if (!refuse.length) return null;
+  return `REFUSED (stale launcher, nothing was started): ${refuse.join('; ')}`;
+}

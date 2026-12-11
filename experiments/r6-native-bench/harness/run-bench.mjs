@@ -18,6 +18,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import puppeteer from 'puppeteer-core';
+import { desktopProblem } from '../../../scripts/lib/chrome-args.mjs';
+
+// Its targets open windows (headed Chrome, Electron, native exes): on Windows only on gpu-run's private desktop, in a farm
+// job, or with OPENCITY_ALLOW_VISIBLE=1 (docs/GPU_FARM.md "No windows on the user's desktop").
+if (desktopProblem()) { console.error(`run-bench: ${desktopProblem()}`); process.exit(2); }
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);

@@ -18,6 +18,7 @@ import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JobQueue, repoInfo, safeResultPath, validateSteps } from './core.mjs';
 import { loadConfig } from './config.mjs';
+import { LAUNCHER_VERSION } from '../lib/launcher-version.mjs';
 
 const config = loadConfig();
 const queue = new JobQueue({ file: join(config.spool, 'state.json') });
@@ -87,7 +88,8 @@ async function handle(req, res) {
   if (req.method === 'GET' && url.pathname === '/health') {
     const counts = {};
     for (const job of queue.jobs.values()) counts[job.status] = (counts[job.status] ?? 0) + 1;
-    return send(res, 200, { ok: true, pid: process.pid, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
+    // launcherVersion: gpu-run refuses to start anything from a checkout older than the broker (scripts/lib/launcher-version.mjs).
+    return send(res, 200, { ok: true, pid: process.pid, launcherVersion: LAUNCHER_VERSION, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
       lastStall: queue.lastStall ?? null });
   }
   if (req.method === 'GET' && url.pathname === '/runners') return send(res, 200, queue.liveRunners());

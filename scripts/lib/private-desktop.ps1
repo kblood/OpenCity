@@ -11,6 +11,7 @@
 # The desktop is named OpenCitySmoke-<this pid> (OpenCityUnity's SmokeDesktop looks for that prefix) and goes away with
 # its last window. The program runs in a job object that kills it when this script exits or is stopped (taskkill /T
 # also reaches it: it is this process's child).
+# The program (and whatever it starts) gets OPENCITY_DESKTOP=<that name> in its environment.
 # Its stdout/stderr are this script's. OPENCITY_DESKTOP_SHOW=hide starts it with SW_HIDE (default: SW_SHOWNORMAL).
 # Exit: the program's exit code; 127 when it cannot start; 2 for a bad OPENCITY_DESKTOP_ARGV.
 $ErrorActionPreference = 'Stop'
@@ -97,6 +98,8 @@ public static class OpenCityPrivateDesktop
         if (desktop == IntPtr.Zero) { log("CreateDesktop failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message); return 127; }
         try
         {
+            // What the program and its children see: chrome-args.mjs requireGpu refuses a Windows Chrome without it.
+            Environment.SetEnvironmentVariable("OPENCITY_DESKTOP", name);
             var parts = new List<string>();
             foreach (var arg in argv) parts.Add(Quote(arg));
             var si = new STARTUPINFO();

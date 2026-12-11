@@ -18,7 +18,9 @@ import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
-import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, runHiddenSteps, stepLaunch } from '../scripts/lib/hidden-steps.mjs';
+import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, privateDesktopLaunch, runHiddenSteps, stepLaunch, visibleProblem, visibleStep } from '../scripts/lib/hidden-steps.mjs';
+import { LAUNCHER_VERSION, checkLauncher, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
+import { desktopProblem } from '../scripts/lib/chrome-args.mjs';
 
 const sha = 'a'.repeat(40);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
@@ -356,6 +358,12 @@ test('four parallel clients with the broker down start it once and all submit', 
   }
 });
 
+// A lane checkout on this launcher version (else gpu-run refuses it as stale: scripts/lib/launcher-version.mjs).
+function withLauncherMarker(root) {
+  mkdirSync(join(root, 'scripts', 'lib'), { recursive: true });
+  writeFileSync(join(root, 'scripts', 'lib', 'launcher-version.mjs'), `export const LAUNCHER_VERSION = ${LAUNCHER_VERSION};\n`);
+}
+
 // A broker stand-in that drops the first `drops` POST /jobs connections without answering (or all of them).
 async function droppingBroker(drops) {
   let posts = 0;
@@ -400,6 +408,7 @@ test('gpu-run: a farm failure exits 3 instead of queueing on this PC, unless --a
   git(root, 'config', 'user.name', 'farm test');
   writeFileSync(join(root, 'package.json'), '{}');
   writeFileSync(join(root, 'scripts', 'mark-smoke.mjs'), "import { writeFileSync } from 'node:fs'; writeFileSync('ran.txt', 'yes');\n");
+  withLauncherMarker(root);
   git(root, 'add', '.');
   git(root, 'commit', '--quiet', '-m', 'lane');
   git(root, 'remote', 'add', 'origin', origin);
@@ -457,6 +466,7 @@ test('gpu-run: a job the broker dropped for client silence, while the client was
   git(root, 'config', 'user.name', 'farm test');
   writeFileSync(join(root, 'package.json'), '{}');
   writeFileSync(join(root, 'scripts', 'mark-smoke.mjs'), '');
+  withLauncherMarker(root);
   git(root, 'add', '.');
   git(root, 'commit', '--quiet', '-m', 'lane');
   git(root, 'remote', 'add', 'origin', origin);
@@ -805,7 +815,7 @@ test('gpu-run: a hidden player job runs its steps through hidden-steps.mjs, each
     setImmediate(() => child.emit('exit', codes.shift(), null));
     return child;
   };
-  assert.equal(await runHiddenSteps([['a.exe', '1'], ['b.exe'], ['c.exe']], { spawnImpl: fake([0, 3, 0]), log: () => {} }), 3);
+  assert.equal(await runHiddenSteps([['a.exe', '1'], ['b.exe'], ['c.exe']], { spawnImpl: fake([0, 3, 0]), platform: 'linux', log: () => {} }), 3);
   assert.deepEqual(calls.map(call => call.cmd), ['a.exe', 'b.exe'], 'stops at the first failing step');
   for (const call of calls) { assert.equal(call.options.windowsHide, true); assert.equal(call.options.shell, false); }
 });
@@ -822,9 +832,13 @@ test('hidden-steps: a headless Windows player step runs on a private desktop (it
   assert.match(PRIVATE_DESKTOP_SCRIPT.split(/[\\/]/).slice(-3).join('/'), /^scripts\/lib\/private-desktop\.ps1$/);
   assert.deepEqual(JSON.parse(env.OPENCITY_DESKTOP_ARGV), player, 'argv travels as JSON: no shell quoting');
   assert.equal(env.OPENCITY_DESKTOP_SHOW, 'normal', 'shown on its own desktop, where the render loop draws to it');
-  assert.deepEqual(stepLaunch(player, { platform: 'win32', env: { OPENCITY_PRIVATE_DESKTOP: '0' } }), [player[0], player.slice(1), {}], 'opt-out');
-  assert.deepEqual(stepLaunch(player, { platform: 'linux', env: {} }), [player[0], player.slice(1), {}]);
-  assert.deepEqual(stepLaunch(['C:/x/OpenCity.exe', '--', '--smoke', '--windowed'], { platform: 'win32', env: {} })[0], 'C:/x/OpenCity.exe');
+  assert.throws(() => stepLaunch(player, { platform: 'win32', env: { OPENCITY_PRIVATE_DESKTOP: '0' } }), /OPENCITY_ALLOW_VISIBLE=1/, 'no opt-out alone');
+  assert.deepEqual(stepLaunch(player, { platform: 'win32', env: { OPENCITY_PRIVATE_DESKTOP: '0', OPENCITY_ALLOW_VISIBLE: '1' } }),
+    [player[0], player.slice(1), {}, true], 'opt-out with the visible opt-in');
+  assert.deepEqual(stepLaunch(player, { platform: 'linux', env: {} }), [player[0], player.slice(1), {}, false]);
+  const windowed = ['C:/x/OpenCity.exe', '--', '--smoke', '--windowed'];
+  assert.throws(() => stepLaunch(windowed, { platform: 'win32', env: {} }), /asks for a window/, 'a windowed player needs the opt-in');
+  assert.deepEqual(stepLaunch(windowed, { platform: 'win32', env: { OPENCITY_ALLOW_VISIBLE: '1' } }), [windowed[0], windowed.slice(1), {}, true]);
   const calls = [];
   const spawnImpl = (cmd, args2, options) => {
     calls.push({ cmd, args: args2, options });
@@ -833,10 +847,10 @@ test('hidden-steps: a headless Windows player step runs on a private desktop (it
     return child;
   };
   assert.equal(await runHiddenSteps([player, ['b.exe']], { spawnImpl, platform: 'win32', env: { KEEP: '1' }, log: () => {} }), 0);
-  assert.deepEqual(calls.map(call => call.cmd), ['powershell.exe', 'b.exe']);
+  assert.deepEqual(calls.map(call => call.cmd), ['powershell.exe', 'powershell.exe'], 'every step on a private desktop, not only players');
   assert.equal(calls[0].options.env.KEEP, '1');
   assert.equal(JSON.parse(calls[0].options.env.OPENCITY_DESKTOP_ARGV)[0], player[0]);
-  assert.equal(calls[1].options.env.OPENCITY_DESKTOP_ARGV, undefined);
+  assert.deepEqual(JSON.parse(calls[1].options.env.OPENCITY_DESKTOP_ARGV), ['b.exe']);
   for (const call of calls) { assert.equal(call.options.windowsHide, true); assert.equal(call.options.shell, false); }
 });
 
@@ -1144,4 +1158,81 @@ writeFileSync(join('test-results', 'unity-run', job + '.json'), JSON.stringify({
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('no visible windows: a step asking for a window needs OPENCITY_ALLOW_VISIBLE=1; every other Windows step goes on a private desktop', async () => {
+  assert.equal(visibleStep(['C:/x/OpenCity.exe', '--', '--smoke', '--windowed']), true);
+  assert.equal(visibleStep(['C:/x/OpenCity.exe', '-screen-width', '2560']), true, 'a raw player (no --offscreen) opens a window');
+  assert.equal(visibleStep(['C:/x/OpenCity.exe', '--', '--smoke', '--offscreen']), false);
+  assert.equal(visibleStep(['node', 'scripts/opencity-gpu-bench.mjs', '--headed']), true);
+  assert.equal(visibleStep(['node', 'scripts/opencity-smoke.mjs']), false);
+  const bench = [['node', 'scripts/opencity-gpu-bench.mjs', '--headed']];
+  assert.match(visibleProblem(bench, { platform: 'win32', env: {} }), /OPENCITY_ALLOW_VISIBLE=1/);
+  assert.equal(visibleProblem(bench, { platform: 'win32', env: { OPENCITY_ALLOW_VISIBLE: '1' } }), null);
+  assert.equal(visibleProblem(bench, { platform: 'linux', env: {} }), null, 'Linux runners run steps as given');
+  assert.match(visibleProblem([['node', 'scripts/x.mjs']], { platform: 'win32', env: { OPENCITY_PRIVATE_DESKTOP: '0' } }), /OPENCITY_ALLOW_VISIBLE=1/);
+  // A refused job starts nothing at all, not even its harmless first step.
+  const calls = [];
+  const spawnImpl = (cmd, args, options) => { calls.push(cmd); const child = new EventEmitter(); setImmediate(() => child.emit('exit', 0, null)); return child; };
+  const logged = [];
+  assert.equal(await runHiddenSteps([['node', 'scripts/a.mjs'], bench[0]], { spawnImpl, platform: 'win32', env: {}, log: m => logged.push(m) }), 2);
+  assert.deepEqual(calls, []);
+  assert.match(logged.join('\n'), /ERROR: refused/);
+  // With the opt-in it runs, the visible step shown (not SW_HIDE) after a loud banner.
+  const seen = [];
+  const spawn2 = (cmd, args, options) => { seen.push([cmd, options.windowsHide]); const child = new EventEmitter(); setImmediate(() => child.emit('exit', 0, null)); return child; };
+  const loud = [];
+  assert.equal(await runHiddenSteps([['node', 'scripts/a.mjs'], bench[0]], { spawnImpl: spawn2, platform: 'win32', env: { OPENCITY_ALLOW_VISIBLE: '1' }, log: m => loud.push(m) }), 0);
+  assert.deepEqual(seen, [['powershell.exe', true], ['node', false]]);
+  assert.match(loud.join('\n'), /WINDOWS ON THE USER'S DESKTOP/);
+  // npx / npm are .cmd files CreateProcess cannot start: they go through cmd.exe, on the private desktop too.
+  assert.deepEqual(JSON.parse(privateDesktopLaunch(['npx', 'vite', 'build'])[2].OPENCITY_DESKTOP_ARGV), ['cmd.exe', '/d', '/c', 'npx', 'vite', 'build']);
+  assert.deepEqual(JSON.parse(privateDesktopLaunch(['node', 'scripts/x.mjs'])[2].OPENCITY_DESKTOP_ARGV), ['node', 'scripts/x.mjs']);
+  assert.deepEqual(JSON.parse(privateDesktopLaunch(['node', 'x.mjs', '>', 'o.txt'])[2].OPENCITY_DESKTOP_ARGV)[0], 'cmd.exe', 'redirections need a shell');
+});
+
+test('no visible windows: Chrome on Windows needs a private desktop, a farm job or the visible opt-in', () => {
+  assert.match(desktopProblem({}, 'win32'), /gpu-run/);
+  assert.equal(desktopProblem({ OPENCITY_DESKTOP: 'OpenCitySmoke-1' }, 'win32'), null);
+  assert.equal(desktopProblem({ OPENCITY_FARM_JOB: 'j1' }, 'win32'), null);
+  assert.equal(desktopProblem({ OPENCITY_ALLOW_VISIBLE: '1' }, 'win32'), null);
+  assert.equal(desktopProblem({}, 'linux'), null);
+  const ps1 = readFileSync(PRIVATE_DESKTOP_SCRIPT, 'utf8');
+  assert.match(ps1, /Environment\.SetEnvironmentVariable\("OPENCITY_DESKTOP", name\);/, 'the private desktop names itself to what it starts');
+});
+
+test('launcher version: a stale checkout, origin/master, broker or local runner ahead of this code refuses the job', () => {
+  assert.equal(versionIn(`// x\nexport const LAUNCHER_VERSION = 7;\n`), 7);
+  assert.equal(versionIn('nothing'), 0);
+  const dir = mkdtempSync(join(tmpdir(), 'launcher-version-'));
+  try {
+    assert.equal(checkoutVersion(dir), 0, 'no launcher at all');
+    mkdirSync(join(dir, 'scripts', 'lib'), { recursive: true });
+    writeFileSync(join(dir, 'scripts', 'lib', 'private-desktop.ps1'), '');
+    assert.equal(checkoutVersion(dir), 1, 'the private-desktop launcher before the marker');
+    writeFileSync(join(dir, 'scripts', 'lib', 'launcher-version.mjs'), 'export const LAUNCHER_VERSION = 9;\n');
+    assert.equal(checkoutVersion(dir), 9);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const mine = LAUNCHER_VERSION;
+  assert.deepEqual(launcherProblems({ mine, rootVersion: mine, origin: mine, brokerKnown: true, broker: mine }), { refuse: [], warn: [] });
+  assert.match(launcherProblems({ mine, root: 'C:/old', rootVersion: 1 }).refuse[0], /C:\/old.*pull/);
+  assert.match(launcherProblems({ mine, rootVersion: mine + 1 }).refuse[0], /newer than/);
+  assert.match(launcherProblems({ mine, origin: mine + 1 }).refuse[0], /origin\/master has launcher/);
+  assert.match(launcherProblems({ mine, brokerKnown: true, broker: mine + 1 }).refuse[0], /broker runs launcher/);
+  assert.equal(launcherProblems({ mine, brokerKnown: true, broker: 0 }).refuse.length, 0, 'an older broker only warns');
+  assert.match(launcherProblems({ mine, brokerKnown: true, broker: 0 }).warn[0], /redeploy/);
+  assert.match(launcherProblems({ mine, runners: [{ machine: 'ME', launcherVersion: mine + 1 }] }).refuse[0], /runner ME/);
+  assert.equal(launcherProblems({ mine, origin: null, rootVersion: null }).refuse.length, 0, 'unknown values are skipped');
+  // This checkout against itself and its own origin/master: never refused.
+  const here = fileURLToPath(new URL('../', import.meta.url));
+  assert.equal(checkLauncher({ here, root: here, log: () => {} }), null);
+  assert.match(checkLauncher({ here, health: { launcherVersion: mine + 1, runners: [] }, log: () => {} }), /REFUSED \(stale launcher/);
+});
+
+test('broker and runner report their launcher version (gpu-run compares them with its own)', () => {
+  const broker = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/broker.mjs', import.meta.url)), 'utf8');
+  assert.match(broker, /launcherVersion: LAUNCHER_VERSION, runners: queue\.liveRunners\(\)/);
+  const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
+  assert.match(runner, /browser: config\.browser !== false, launcherVersion: LAUNCHER_VERSION,/);
+  assert.match(runner, /'scripts\/lib\/hidden-steps\.mjs', 'scripts\/lib\/private-desktop\.ps1', 'scripts\/lib\/launcher-version\.mjs'/, 'a runner updates itself when they change');
 });

@@ -9,6 +9,8 @@ import { splitSteps } from './gpu-farm/core.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
 import { classifyJob } from './lib/job-class.mjs';
 import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
+import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
+import { checkLauncher } from './lib/launcher-version.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const split = process.argv.indexOf('--');
@@ -23,6 +25,11 @@ async function main() {
     const { gpuRun } = await import('./gpu-run.mjs');
     return gpuRun(command, { root });
   }
+  // Nothing it starts may show on this PC's desktop (docs/GPU_FARM.md): a stale checkout or a step that asks for a window
+  // without OPENCITY_ALLOW_VISIBLE=1 is refused before the lock is even taken.
+  const refused = checkLauncher({ here: root, log: message => console.error(`[lock] ${message}`) })
+    ?? (visibleProblem(splitSteps(command)) && `REFUSED: ${visibleProblem(splitSteps(command))}`);
+  if (refused) { console.error(`[lock] ${refused}`); return 2; }
   const release = await acquirePatiently(root);
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
@@ -34,8 +41,10 @@ async function main() {
   let cls = 'exclusive';
   try { cls = classifyJob(splitSteps(command), { root }).class; } catch { /* unreadable: exclusive, unmeasured */ }
   const measure = shouldMeasure(command, { cls });
-  const { code, peaks, guard } = await runHygienic(command, { cwd: root, lockRoot: root, release, measure, cls, env: { OPENCITY_LOCK_HELD: '1' },
-    shell: process.platform === 'win32' });
+  // Windows: every step on a private desktop, Chrome and players included (scripts/lib/hidden-steps.mjs).
+  const windows = process.platform === 'win32';
+  const [argv, env] = windows ? hiddenStepsCommand(command, { OPENCITY_LOCK_HELD: '1' }) : [command, { OPENCITY_LOCK_HELD: '1' }];
+  const { code, peaks, guard } = await runHygienic(argv, { cwd: root, lockRoot: root, release, measure, cls, env, shell: false, windowsHide: windows });
   if (peaks) console.error(`[lock] peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
   if (guard) console.error(`[lock] the guard stopped the command: ${guard.reason}`);
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);

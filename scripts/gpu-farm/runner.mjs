@@ -26,6 +26,7 @@ import {
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
 import { privateDesktopLaunch } from '../lib/hidden-steps.mjs';
+import { LAUNCHER_VERSION } from '../lib/launcher-version.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
 import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
@@ -544,7 +545,8 @@ function codeChanged() {
   lastUpdateCheck = Date.now();
   try {
     git(repo, 'fetch', '--quiet', 'origin', 'master');
-    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs', 'tools/vendor-dirs.mjs'],
+    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', 'scripts/gpu-farm', 'scripts/build-lock.mjs', 'tools/vendor-dirs.mjs',
+      'scripts/lib/hidden-steps.mjs', 'scripts/lib/private-desktop.ps1', 'scripts/lib/launcher-version.mjs'],
       { stdio: 'ignore' }).status === 1;
   } catch { return false; }
 }
@@ -590,7 +592,7 @@ for (;;) {
   if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false, launcherVersion: LAUNCHER_VERSION,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);

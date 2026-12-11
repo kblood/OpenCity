@@ -34,6 +34,14 @@
 // that says --windowed after -- (perf benches: present, frame pacing, GPU timing) gets a normal window; headless and
 // windowed steps go in separate jobs. Remote runners run the steps as given (a step may say --offscreen itself; Windows
 // runners on this code then start it on a private desktop too).
+// Nothing a job starts may show on this PC's desktop (docs/GPU_FARM.md "No windows on the user's desktop"):
+//  - every local step on Windows runs on a private desktop (scripts/lib/hidden-steps.mjs), Chrome and Blender included;
+//    a step that asks for a window (--windowed, --headed, a player without --offscreen) or OPENCITY_PRIVATE_DESKTOP=0
+//    needs OPENCITY_ALLOW_VISIBLE=1 and prints a loud warning; without it the job goes to a runner or is refused (exit 2);
+//  - a GUI job (a node script that may open Chrome, a Unity player) goes to a farm runner when one can take it, and runs
+//    here (on the private desktop) only with --local, when it is pinned here, or when no runner can take it;
+//  - a stale launcher refuses to start anything (exit 2, scripts/lib/launcher-version.mjs): this checkout, the checkout
+//    the job runs in, origin/master, the broker and this machine's runner must not be on a newer launcher version.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -42,7 +50,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
-import { STEPS_ENV } from './lib/hidden-steps.mjs';
+import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
+import { LAUNCHER_VERSION, checkLauncher } from './lib/launcher-version.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -92,11 +101,13 @@ async function runLocal(command, root, release, { id = null, lockRoot = root, cl
   if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const measure = shouldMeasure(command, { cls });
   const env = { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' };
-  // A hidden (headless player) job runs its steps through hidden-steps.mjs, each spawned without a shell: cmd.exe does not
-  // pass SW_HIDE on to what it starts, so `cmd /c player && player` showed the player's window.
-  const [argv, runEnv] = hide ? hiddenStepsCommand(command, env) : [command, env];
+  // On Windows every local job runs its steps through hidden-steps.mjs: each on a private desktop (Chrome, players and
+  // Blender included), spawned without a shell (cmd.exe does not pass SW_HIDE on to what it starts, so
+  // `cmd /c player && player` showed the player's window). Elsewhere a hidden (headless player) job does the same.
+  const steps = hide || process.platform === 'win32';
+  const [argv, runEnv] = steps ? hiddenStepsCommand(command, env) : [command, env];
   const run = await runHygienic(argv, { cwd: root, lockRoot, id, release, measure, cls, env: runEnv,
-    shell: !hide && process.platform === 'win32', windowsHide: hide });
+    shell: !steps && process.platform === 'win32', windowsHide: steps });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
 }
@@ -292,9 +303,7 @@ export function withHeadlessPlayers(command) {
  * The command and env that run `command`'s steps hidden, one by one without a shell (scripts/lib/hidden-steps.mjs):
  * [[node, hidden-steps.mjs], { ...env, OPENCITY_HIDDEN_STEPS: JSON of the steps }].
  */
-export function hiddenStepsCommand(command, env = {}) {
-  return [[process.execPath, join(here, 'scripts', 'lib', 'hidden-steps.mjs')], { ...env, [STEPS_ENV]: JSON.stringify(splitSteps(command)) }];
-}
+export { hiddenStepsCommand };
 
 /** Is `word` (a bare name or a path) a Unity player executable? */
 const isPlayerExe = word => Object.values(PLAYER_NAMES).some(name => name.toLowerCase() === String(word ?? '').split(/[\\/]/).pop().toLowerCase());
@@ -337,9 +346,14 @@ function parseArgs(argv) {
  */
 export async function gpuRun(command, { root: given = here, options = {}, submit = {} } = {}) {
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
-  if (process.env.OPENCITY_LOCK_HELD === '1') return (await runLocal(command, root, () => {})).code; // a wrapper holds the lock
   const config = loadConfig();
   const me = config.machine;
+  const stale = health => checkLauncher({ here, root: repo === 'opencity' ? root : null, health, machine: me, log });
+  if (process.env.OPENCITY_LOCK_HELD === '1') { // a wrapper holds the lock
+    const refused = stale(null);
+    if (refused) { log(refused); return 2; }
+    return (await runLocal(command, root, () => {})).code;
+  }
   const records = repoInfo(repo).records;
   // The GPU lock is per machine: OpenCity's, also for a GameSystems checkout (OPENCITY_LOCK_ROOT, else this script's).
   const lockRoot = process.env.OPENCITY_LOCK_ROOT || (repo === 'opencity' ? root : here);
@@ -404,6 +418,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 3;
   };
   const broker = options.local ? null : await reachBroker(config);
+  // Stale launcher: refuse before anything starts. With --local the broker is only asked (never started) for its version.
+  const health = broker ?? await call(config, '/health', { timeout: 1500, retries: 0 }).catch(() => null);
+  const refused = stale(health);
+  if (refused) { log(refused); return 2; }
   // A runner the broker knows but has not heard from for 2 min is down (stopped, crashed, rebooted, cut off): say so,
   // so a lane that ends up on this PC's queue knows why.
   for (const runner of broker?.stale ?? []) {
@@ -416,7 +434,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
   const { gpu, driver } = localGpu();
   const localPlatform = process.platform === 'win32' ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
-  const localOk = !options.remote && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
+  // A step that would show a window on this PC's desktop runs here only with OPENCITY_ALLOW_VISIBLE=1 (hidden-steps.mjs).
+  const shown = editor ? null : visibleProblem(splitSteps(command));
+  const localOk = !options.remote && !shown && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
     && tierAllowed(tier, config.maxTier);
   const runners = (broker?.runners ?? []).filter(fits);
   const capped = (broker?.runners ?? []).filter(runner => !tierAllowed(tier, runner.maxTier)).map(runner => `${runner.machine} (max ${runner.maxTier})`);
@@ -426,6 +446,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`--remote: cannot leave this PC (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`);
     return 2;
   }
+  if (shown && !remoteOk) {
+    log(`REFUSED: not on this PC: ${shown}${options.local ? '' : `; no farm runner can take it either (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`}`);
+    return 2;
+  }
+  if (shown) log(`not on this PC (${shown}); a farm runner takes it`);
   if (!localOk && !remoteOk) {
     log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${tier ? `tier ${tier}` : ''} has no live runner`
       + `${capped.length ? ` (capped below ${tier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
@@ -453,7 +478,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
   const local = async release => {
-    const hide = platforms.length > 0 && playerDisplayModes(command).every(mode => mode === 'headless');
+    // hidden-steps prints the loud banner for a step let onto the user's desktop (OPENCITY_ALLOW_VISIBLE=1).
+    if (process.platform === 'win32') log(`running on ${me} on a private desktop (launcher v${LAUNCHER_VERSION}): no window shows, the focus stays put`);
+    const hide =platforms.length > 0 && playerDisplayModes(command).every(mode => mode === 'headless');
     const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class, hide });
     if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
     await record(code, durationMs, peaks);
@@ -496,9 +523,14 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return code;
   }
 
+  // A GUI job (a node script that may open Chrome, a Unity player) leaves a Windows PC that is somebody's desktop when a
+  // runner can take it: no race with this PC's lock, and it runs here (on a private desktop) only when no runner can.
+  const gui = process.platform === 'win32' && Array.isArray(normalized) && normalized.some(step => ['node', 'unity-player'].includes(step.kind));
+  const preferFarm = gui && remoteOk && localOk;
+  if (preferFarm) log(`GUI job: farm first (${runners.map(runner => runner.machine).join(', ')} can take it); --local runs it on this PC's private desktop`);
   if (!remoteOk && !options.local && !broker) return farmFailed(`the broker at ${config.broker} is not answering and could not be started`);
   if (!remoteOk) return local(await acquirePatiently(lockRoot));
-  if (localOk) {
+  if (localOk && !preferFarm) {
     // GPU free here right now: no push, no queue.
     try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300 })); }
     catch (error) { if (!error.message.includes('Timed out')) throw error; }
@@ -551,7 +583,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // Race: this PC's lock against a runner's claim.
   const abort = new AbortController();
   let localRelease = null;
-  if (localOk) {
+  if (localOk && !preferFarm) {
     (async () => {
       for (;;) {
         try {
@@ -608,12 +640,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       continue;
     }
     if (job.status !== 'pending') abort.abort();
-    else if (!localOk && Date.now() - pendingSince > 30 * 60_000) {
+    else if ((!localOk || preferFarm) && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
       if (!health.runners.some(fits)) {
-        await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => {});
-        log('no matching runner for 30 min; giving up');
+        const { cancelled } = await call(config, `/jobs/${id}/cancel`, { method: 'POST' }).catch(() => ({ cancelled: false }));
         cleanup();
+        if (preferFarm && cancelled) {
+          log('no matching runner for 30 min; running it on this PC (private desktop)');
+          return local(await acquirePatiently(lockRoot));
+        }
+        log('no matching runner for 30 min; giving up');
         return 1;
       }
       pendingSince = Date.now();

@@ -8,6 +8,9 @@ the same `test-results/...` paths.
 
 ## For lanes
 
+**No windows on the user's desktop.** Never start OpenCity.exe, Chrome or Blender yourself: run them through `gpu-run.mjs` from an up-to-date checkout (it refuses a stale one, exit 2); GUI jobs go to a farm runner first, and run on this PC only on a private desktop (`--local`), never on the user's screen.
+A visible window (`--windowed`, `--headed`, `OPENCITY_PRIVATE_DESKTOP=0`) needs `OPENCITY_ALLOW_VISIBLE=1` and prints a loud warning; the Unity editor runs only through `tools/unity-run.mjs` (always `-batchmode -nographics`).
+
 ```sh
 # Instead of: node scripts/with-build-lock.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
 node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
@@ -233,9 +236,13 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
   - `results.json` records `display.mode` (`headless` or `windowed`) and `display.desktop` (`OpenCitySmoke-<pid>`, or
     `Default` for the user's desktop).
   - `OPENCITY_PRIVATE_DESKTOP=0` turns the private desktop off (the old hidden start: SW_HIDE, the harness's window
-    guard and an off-screen RenderTexture).
-  - `--windowed` keeps the visible window on the user's desktop, for benches that need it seen. One job runs one mode:
-    mixing them is refused (exit 2).
+    guard and an off-screen RenderTexture); on this PC only together with `OPENCITY_ALLOW_VISIBLE=1`.
+  - `--windowed` keeps the visible window on the user's desktop, for benches that need it seen: here only with
+    `OPENCITY_ALLOW_VISIBLE=1` (a loud warning first); without it the job goes to a runner or is refused (exit 2). One
+    job runs one mode: mixing them is refused (exit 2).
+  - Since launcher v2 every local step on Windows runs on a private desktop, not only players: node scripts and their
+    Chrome, Blender, `npx`/`npm` (through cmd.exe there). Chrome's `requireGpu` (scripts/lib/chrome-args.mjs) refuses a
+    Windows Chrome outside a private desktop (`OPENCITY_DESKTOP`) or a farm job.
   - Farm runners on Windows start a step that says `--offscreen` on a private desktop too, from their next coordinated
     restart. A runner on older code starts it hidden, and the harness falls back to its window guard and RenderTexture.
   - Never `-batchmode`, `-nographics` or `-headless`/`--headless`: Unity 6 then forces the Null graphics device and
@@ -816,6 +823,14 @@ run from the shared checkout's working tree.
 - First check that each file still matches a committed version (`git hash-object`), so you do not overwrite another
   lane's local edits.
 - Then restart the broker while no runner is uploading results.
+
+**Launcher version (`scripts/lib/launcher-version.mjs`).** `/health` carries the broker's `launcherVersion` and every
+runner reports its own when it asks for work. gpu-run, with-build-lock, a7g-locked and m1c-locked refuse to start
+anything (exit 2, "stale launcher ... pull it") when the checkout they run from, the checkout the job runs in,
+origin/master (as last fetched), the broker or a runner on this machine has a newer version; an older broker only warns.
+Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
+(`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again from that worktree).
+Runners restart by themselves when those files change on origin/master.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the
