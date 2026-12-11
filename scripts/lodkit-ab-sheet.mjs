@@ -1,76 +1,105 @@
-// Contact sheets and a numbers table for the LOD-kit A/B (scripts/lodkit-ab.mjs). One JPEG per tier: a row per model and
-// band, columns carkit zoom | kit zoom | carkit field | kit field, each labelled with its level, draw calls and GPU time.
+// Numbers table and contact sheets for the LOD-kit A/B (scripts/lodkit-ab.mjs).
 //
-//   node scripts/lodkit-ab-sheet.mjs --label ab --out docs/lodkit-ab
+//   node scripts/lodkit-ab-sheet.mjs --label ab2 --repeats ab3 --out test-results/lodkit-ab/report            numbers only
+//   node scripts/gpu-run.mjs -- node scripts/lodkit-ab-sheet.mjs --label ab2 --repeats ab3 --sheets ...        and the sheets
 //
-// Reads test-results/lodkit-ab/<label>/<tier>.json and its PNGs; writes <out>/<tier>.jpg and <out>/numbers.json.
+// numbers.json averages the runs of --label and each --repeats label (the same job again with the variant order reversed,
+// ABBA): per tier, model, band and variant the field's added draw calls, triangles and GPU/CPU ms, and the frame and GPU time
+// percentiles with the field. --sheets composes one JPEG per tier in the browser (as scripts/ast0-shots.mjs does, so a
+// browser job, run through gpu-run): a row per model and band, columns carkit zoom | kit zoom | carkit field | kit field.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import sharp from 'sharp';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
-  label: { type: 'string', default: 'ab' }, out: { type: 'string', default: 'docs/lodkit-ab' },
-  tiers: { type: 'string', default: 'high,medium,low,minimal' },
+  label: { type: 'string', default: 'ab' }, repeats: { type: 'string', default: '' }, sheets: { type: 'boolean' },
+  out: { type: 'string', default: 'test-results/lodkit-ab/report' }, tiers: { type: 'string', default: 'high,medium,low,minimal' },
 } }).values;
-const source = resolve(root, `test-results/lodkit-ab/${options.label}`);
+const labels = [options.label, ...options.repeats.split(',').filter(Boolean)];
 const out = resolve(root, options.out);
 await mkdir(out, { recursive: true });
-const W = 640, H = 360, HEAD = 34, LEFT = 150;
-const escape = text => String(text).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-const label = (text, width, height = 26, size = 17) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">`
-  + `<rect width="100%" height="100%" fill="#000" fill-opacity="0.62"/><text x="8" y="${height - 8}" font-family="Arial, sans-serif" `
-  + `font-size="${size}" fill="#fff">${escape(text)}</text></svg>`);
-const numbers = [];
+const mean = values => { const v = values.filter(x => x != null); return v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(3) : null; };
+const load = async (name, tier) => {
+  const path = resolve(root, `test-results/lodkit-ab/${name}/${tier}.json`);
+  return existsSync(path) ? JSON.parse(await readFile(path, 'utf8')) : null;
+};
+
+const numbers = [], tiers = [];
 for (const tier of options.tiers.split(',')) {
-  const file = resolve(source, `${tier}.json`);
-  if (!existsSync(file)) { console.warn('missing', file); continue; }
-  const { rows, order } = JSON.parse(await readFile(file, 'utf8'));
-  const shots = rows.filter(row => row.band);
-  const runs = rows.filter(row => !row.band);
+  const runs = (await Promise.all(labels.map(name => load(name, tier)))).filter(Boolean);
+  if (!runs.length) { console.warn('no runs for', tier); continue; }
+  const first = runs[0];
+  const shots = first.rows.filter(row => row.band);
   const keys = [...new Set(shots.map(row => `${row.modelId}|${row.band}`))];
-  const composites = [];
-  const columns = [['carkit', 'zoom'], ['kit', 'zoom'], ['carkit', 'field'], ['kit', 'field']];
-  composites.push({ input: label(`${tier.toUpperCase()}  ·  order ${order.join(' then ')}  ·  ${runs[0]?.adapter ?? ''}`, LEFT + W * 4, HEAD, 18), left: 0, top: 0 });
-  for (const [c, [variant, kind]] of columns.entries()) {
-    composites.push({ input: label(`${variant} ${kind}`, W, HEAD, 18), left: LEFT + c * W, top: HEAD });
-  }
-  for (const [r, key] of keys.entries()) {
+  for (const run of runs) for (const row of run.rows) if (!row.band && row.errors?.length) console.warn(tier, row.variant, 'page errors', row.errors);
+  for (const key of keys) {
     const [modelId, band] = key.split('|');
-    const top = HEAD * 2 + r * H;
-    composites.push({ input: label(`${modelId}`, LEFT, 26, 14), left: 0, top: top + 4 });
-    const pair = Object.fromEntries(['carkit', 'kit'].map(v => [v, shots.find(row => row.modelId === modelId && row.band === band && row.variant === v)]));
-    composites.push({ input: label(`${band} @ ${pair.kit?.distance ?? pair.carkit?.distance} m`, LEFT, 26, 14), left: 0, top: top + 34 });
-    for (const [c, [variant, kind]] of columns.entries()) {
-      const png = resolve(source, tier, `${modelId}-${band}-${variant}-${kind}.png`);
-      if (!existsSync(png)) continue;
-      // The zoom frames the car in the middle: keep the central half. The field keeps the whole frame.
-      const image = kind === 'zoom'
-        ? sharp(png).extract({ left: 480, top: 270, width: 960, height: 540 }).resize(W, H)
-        : sharp(png).resize(W, H);
-      composites.push({ input: await image.toBuffer(), left: LEFT + c * W, top });
-      const row = pair[variant];
-      if (row) {
-        const text = kind === 'zoom' ? `car level ${row.heroLod}`
-          : `${row.field} cars ${JSON.stringify(row.fieldLods).replace(/"/g, '')} · ${row.calls} calls · ${Math.round(row.triangles / 1000)}k tris · gpu ${row.gpuP50} ms`;
-        composites.push({ input: label(text, W, 26, 15), left: LEFT + c * W, top: top + H - 26 });
-      }
-    }
     for (const variant of ['carkit', 'kit']) {
-      const row = pair[variant];
-      if (row) numbers.push({ tier, modelId, band, variant, distance: row.distance, heroLod: row.heroLod, field: row.field, fieldLods: row.fieldLods,
-        calls: row.calls, triangles: row.triangles, frameP50: row.frameP50, frameP95: row.frameP95, gpuP50: row.gpuP50, gpuP95: row.gpuP95, cpuP50: row.cpuP50, fps: row.fps });
+      const rows = runs.map(run => run.rows.find(r => r.modelId === modelId && r.band === band && r.variant === variant)).filter(Boolean);
+      if (!rows.length) continue;
+      const pick = k => mean(rows.map(row => row[k]));
+      const pickDelta = k => mean(rows.map(row => row.delta?.[k]));
+      numbers.push({ tier, modelId, band, variant, runs: rows.length, distance: rows[0].distance, heroLod: rows[0].heroLod,
+        field: rows[0].field, fieldLods: rows[0].fieldLods, fieldCalls: pickDelta('calls'), fieldTriangles: pickDelta('triangles'),
+        fieldGpuMs: pickDelta('gpuP50'), fieldCpuMs: pickDelta('cpuP50'), gpuP50: pick('gpuP50'), gpuP95: pick('gpuP95'),
+        frameP50: pick('frameP50'), frameP95: pick('frameP95'), calls: pick('calls'), triangles: pick('triangles') });
     }
   }
-  const width = LEFT + W * 4, height = HEAD * 2 + keys.length * H;
-  await sharp({ create: { width, height, channels: 3, background: '#202020' } }).composite(composites).jpeg({ quality: 82 })
-    .toFile(resolve(out, `${tier}.jpg`));
-  for (const run of runs) if (run.errors?.length) console.warn(tier, run.variant, 'errors', run.errors);
-  console.log('sheet', resolve(out, `${tier}.jpg`));
+  tiers.push({ tier, first, keys, adapter: first.rows.find(row => row.adapter)?.adapter ?? '' });
 }
-await writeFile(resolve(out, 'numbers.json'), JSON.stringify(numbers, null, 2) + '\n');
-console.table(numbers.map(({ tier, modelId, band, variant, heroLod, field, calls, triangles, gpuP50, gpuP95, frameP50, frameP95 }) =>
-  ({ tier, modelId, band, variant, heroLod, field, calls, triangles, gpuP50, gpuP95, frameP50, frameP95 })));
+await writeFile(resolve(out, 'numbers.json'), JSON.stringify({ labels, numbers }, null, 2) + '\n');
+console.table(numbers.map(({ tier, modelId, band, variant, runs, field, fieldCalls, fieldTriangles, fieldGpuMs, gpuP50, gpuP95, frameP50, frameP95 }) =>
+  ({ tier, modelId, band, variant, runs, field, fieldCalls, fieldTriangles, fieldGpuMs, gpuP50, gpuP95, frameP50, frameP95 })));
+
+if (options.sheets) {
+  const { default: puppeteer } = await import('puppeteer-core');
+  const { chromeArgs } = await import('./lib/chrome-args.mjs');
+  const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe'].find(existsSync);
+  const browser = await puppeteer.launch({ executablePath: chrome, headless: true, args: chromeArgs() });
+  const W = 560, H = 315, LEFT = 150, HEAD = 30;
+  const columns = [['carkit', 'zoom'], ['kit', 'zoom'], ['carkit', 'field'], ['kit', 'field']];
+  const escape = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  try {
+    for (const { tier, first, keys, adapter } of tiers) {
+      const cells = [];
+      for (const key of keys) {
+        const [modelId, band] = key.split('|');
+        const row = variant => first.rows.find(r => r.modelId === modelId && r.band === band && r.variant === variant);
+        cells.push(`<div class="side"><b>${escape(modelId)}</b><br>${band}<br>${row('kit')?.distance ?? ''} m</div>`);
+        for (const [variant, kind] of columns) {
+          const png = resolve(root, `test-results/lodkit-ab/${options.label}/${tier}/${modelId}-${band}-${variant}-${kind}.png`);
+          const data = existsSync(png) ? (await readFile(png)).toString('base64') : '';
+          const r = row(variant);
+          const caption = !r ? '' : kind === 'zoom' ? `${variant} · drawn at level ${r.heroLod}`
+            : `${variant} · ${r.field} cars ${JSON.stringify(r.fieldLods).replace(/"/g, '')} · field +${r.delta?.calls} calls, +${Math.round((r.delta?.triangles ?? 0) / 1000)}k tris`;
+          // The zoom keeps the middle half of the frame (the car); the field shows the whole frame.
+          cells.push(`<div class="tile" style="background-image:url(data:image/png;base64,${data});background-size:${kind === 'zoom' ? '200%' : '100%'}">`
+            + `<span>${escape(caption)}</span></div>`);
+        }
+      }
+      const width = LEFT + W * 4;
+      const page = await browser.newPage();
+      await page.setViewport({ width, height: HEAD * 2 + keys.length * H });
+      await page.setContent(`<style>body{margin:0;background:#151515;color:#eee;font:14px Arial,sans-serif}
+        .grid{display:grid;grid-template-columns:${LEFT}px repeat(4,${W}px);grid-auto-rows:${H}px}
+        .head{height:${HEAD}px;line-height:${HEAD}px;padding-left:8px;font-size:16px}
+        .cols{display:grid;grid-template-columns:${LEFT}px repeat(4,${W}px);height:${HEAD}px;line-height:${HEAD}px}
+        .side{padding:8px;font-size:14px;line-height:1.5}
+        .tile{position:relative;background-position:center;background-repeat:no-repeat}
+        .tile span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.62);padding:4px 8px;font-size:13px}</style>
+        <div class="head">${tier.toUpperCase()} · kit (GameSystems lod-kit 0.4.0, ?carLods=kit) vs carkit LOD1/LOD2 · order ${first.order.join(' then ')} · ${escape(adapter)}</div>
+        <div class="cols"><div></div>${columns.map(([v, k]) => `<div style="padding-left:8px">${v} ${k}</div>`).join('')}</div>
+        <div class="grid">${cells.join('')}</div>`);
+      await delay(300);
+      await page.screenshot({ path: resolve(out, `${tier}.jpg`), type: 'jpeg', quality: 84, fullPage: true });
+      await page.close();
+      console.log('sheet', resolve(out, `${tier}.jpg`));
+    }
+  } finally {
+    await browser.close();
+  }
+}

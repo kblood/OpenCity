@@ -1,0 +1,321 @@
+{
+  "asset": "tolvan_box",
+  "schema": 2,
+  "dimensionsM": [
+    3.11,
+    3.4,
+    7.62
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheelRadiusM": 0.42,
+  "wheelbaseM": 4.2,
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -1.15,
+        2.0,
+        3.06
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        1.15,
+        2.0,
+        3.06
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0.0,
+        1.8,
+        3.342
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.05,
+      "openSeconds": 1.2,
+      "lockable": false
+    },
+    "tailgate": {
+      "node": "RollDoor",
+      "kind": "tailgate",
+      "side": "rear",
+      "pivot": [
+        0.0,
+        3.12,
+        -4.005
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.5,
+      "openSeconds": 2.6,
+      "lockable": true
+    },
+    "fuel_flap": {
+      "node": "FuelCap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "pivot": [
+        0.92,
+        0.86,
+        0.38
+      ],
+      "axis": [
+        0,
+        0,
+        -1
+      ],
+      "openAngleRad": 1.3,
+      "openSeconds": 0.5,
+      "lockable": true
+    }
+  },
+  "cargo": {
+    "node": "Cargo",
+    "part": "tailgate",
+    "sizeM": [
+      2.28,
+      2.05,
+      5.34
+    ],
+    "offsetM": [
+      0.0,
+      2.275,
+      -1.27
+    ],
+    "capacityL": 24959,
+    "accessFraction": 0.6,
+    "maxItemM": [
+      2.16,
+      1.87,
+      5.34
+    ]
+  },
+  "fuel": {
+    "capacityL": 150,
+    "amountL": 90,
+    "kind": "diesel"
+  },
+  "battery": {
+    "capacityWh": 1680,
+    "voltage": 12.6
+  },
+  "dynamics": {
+    "massKg": 6000,
+    "wheelbaseM": 4.2,
+    "trackM": 1.94,
+    "radiusM": 0.42,
+    "centerM": [
+      0,
+      1.2,
+      0.21
+    ],
+    "chassisSizeM": [
+      2.44,
+      2.95,
+      7.58
+    ],
+    "chassisOffsetM": [
+      0,
+      1.925,
+      -0.31
+    ],
+    "chassisClearance": 0.2,
+    "chassisBelly": 0.2,
+    "chassisBellyLength": 1.75,
+    "restM": 0.3,
+    "compressionM": 0.2,
+    "droopM": 0.12,
+    "springNPerM": 150000,
+    "damperNsPerM": 9000,
+    "antiRollNPerM": 45000,
+    "grip": 0.78,
+    "longitudinalStiffnessN": 200000,
+    "corneringStiffnessN": 120000,
+    "wheelInertia": 12.0,
+    "brakeN": 11500,
+    "handbrakeN": 14000,
+    "rollingN": 130,
+    "handbrakeGrip": 0.56,
+    "maxSteerRad": 0.66,
+    "drag": 3.4,
+    "downforce": 0,
+    "finalDrive": 4.1,
+    "reverseRatio": 5.5,
+    "efficiency": 0.86,
+    "reverseLimitMps": 5.0,
+    "ratios": [
+      6.2,
+      3.9,
+      2.5,
+      1.7,
+      1.25,
+      1.0
+    ],
+    "torqueCurve": [
+      [
+        650,
+        330
+      ],
+      [
+        1200,
+        640
+      ],
+      [
+        1900,
+        640
+      ],
+      [
+        2400,
+        520
+      ],
+      [
+        2600,
+        0
+      ]
+    ],
+    "idleRpm": 650,
+    "launchRpm": 1100,
+    "shiftUpRpm": 2250,
+    "shiftDownRpm": 1150,
+    "rearDrive": 1,
+    "crushThresholdMps": 5,
+    "crushStrength": 3.5
+  },
+  "vehicleClass": "truck",
+  "axles": [
+    {
+      "id": "front",
+      "zM": 2.1,
+      "wheels": [
+        "FL",
+        "FR"
+      ],
+      "steer": true,
+      "driven": false,
+      "trackM": 2.0,
+      "tires": 1
+    },
+    {
+      "id": "rear",
+      "zM": -2.1,
+      "wheels": [
+        "RL",
+        "RR"
+      ],
+      "steer": false,
+      "driven": true,
+      "trackM": 1.88,
+      "tires": 2,
+      "dualSpacingM": 0.28
+    }
+  ],
+  "payloadKg": 1500,
+  "source": "src/vehicles/tolvan_box.blend",
+  "model": "export/vehicles/tolvan_box.glb",
+  "lods": [
+    "export/vehicles/tolvan_box.glb",
+    "export/vehicles/tolvan_box_lod1.glb",
+    "export/vehicles/tolvan_box_lod2.glb"
+  ],
+  "lodStats": {
+    "lod0": {
+      "triangles": 166164,
+      "materials": 23,
+      "materialNames": [
+        "Box_Skin",
+        "Bumper_Steel",
+        "Cargo_Floor",
+        "Cargo_Liner",
+        "Cavity_Black",
+        "Chassis_Black",
+        "Glass_Tinted",
+        "Interior_Plastic",
+        "Lamp_LED_Brake",
+        "Lamp_LED_Head",
+        "Lamp_LED_Indicator",
+        "Lamp_LED_Reverse",
+        "Lamp_LED_Tail",
+        "Lens_Clear",
+        "Lens_Red",
+        "Metal_Alu",
+        "Metal_Chrome",
+        "Paint",
+        "Plastic_Textured",
+        "Rubber_Tire",
+        "Seat_Fabric",
+        "Wheel_Steel",
+        "__cargo_volume"
+      ]
+    },
+    "lod1": {
+      "triangles": 51951,
+      "materials": 11,
+      "materialNames": [
+        "Box_Skin",
+        "Bumper_Steel",
+        "Chassis_Black",
+        "Glass_Tinted",
+        "Lamp_LED_Head",
+        "Lamp_LED_Indicator",
+        "Lamp_LED_Tail",
+        "Metal_Alu",
+        "Paint",
+        "Plastic_Textured",
+        "Rubber_Tire"
+      ]
+    },
+    "lod2": {
+      "triangles": 9322,
+      "materials": 4,
+      "materialNames": [
+        "LOD_Atlas",
+        "Lamp_LED_Head",
+        "Lamp_LED_Tail",
+        "Paint"
+      ]
+    }
+  },
+  "materialNotes": "Cab and fairing use the single tintable Paint; the box uses Box_Skin. Lamp functions use separate emissive materials at strength 0. Glass uses KHR transmission. CargoVolume uses __cargo_volume and is hidden.",
+  "license": "MIT - original geometry and materials generated by scripts/car_tolvan_box.py"
+}
