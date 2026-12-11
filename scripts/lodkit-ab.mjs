@@ -69,8 +69,14 @@ try {
     await mkdir(dir, { recursive: true });
     const rows = [];
     const order = (Number(options.first) + index) % 2 ? ['kit', 'carkit'] : ['carkit', 'kit'];
-    for (const variant of order) {
-      const page = await browser.newPage(); // a fresh game per variant
+    // A page whose WebGL context failed (shader programs that do not validate, a lost context, a stalled frame loop) draws
+    // cars without their materials: dark paint, black chrome. Seen on a busy shared GPU, on either variant. Such a page is
+    // thrown away and the variant runs again on a fresh one, up to three tries.
+    const gpuFault = errors => errors.some(e => /VALIDATE_STATUS false|CONTEXT_LOST|context lost|reading 'trim'/i.test(e));
+    for (const variant of order) for (let attempt = 1, mark = rows.length; ; attempt++) {
+      let page;
+      try {
+      page = await browser.newPage(); // a fresh game per variant
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') errors.push(`console: ${message.text()}`); });
@@ -219,8 +225,16 @@ try {
         }
       }
       if (errors.length) console.warn(tier, variant, 'page errors', errors.slice(0, 8));
-      rows.push({ tier, variant, adapter, loaded: [...new Set(loaded)].sort(), errors: errors.slice(0, 12) });
+      if (gpuFault(errors)) throw new Error(`GPU fault on the ${variant} page: ${errors.find(e => gpuFault([e])).split('\n')[0]}`);
+      rows.push({ tier, variant, adapter, attempt, loaded: [...new Set(loaded)].sort(), errors: errors.slice(0, 12) });
       await page.close();
+      break;
+      } catch (error) {
+        await page?.close().catch(() => {});
+        rows.length = mark;
+        if (attempt >= 3) throw error;
+        console.warn(tier, variant, `attempt ${attempt} failed, retrying on a fresh page:`, error.message.split('\n')[0]);
+      }
     }
     await writeFile(resolve(outDir, `${tier.toLowerCase()}.json`), JSON.stringify({ label: options.label, tier, order, rows }, null, 2) + '\n');
   }
