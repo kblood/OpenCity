@@ -66,7 +66,12 @@ async function shoot(tier) {
   url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, weather: options.weather, tips: 'off',
     ...(options['free-clock'] ? {} : { hour: String(hour), daySeconds: '1e15' }) });
   await page.goto(url.href, { waitUntil: 'load' });
-  await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled, 240_000);
+  // A still scene (MINIMAL by day: no clouds, no rain) draws no frames on its own: wake the loop as the frame waits do.
+  await wait(() => {
+    if (window.__opencityTest && window.__opencity?.getFrameCount() > 30 && !document.getElementById('capture').disabled) return true;
+    window.dispatchEvent(new Event('resize'));
+    return false;
+  }, 240_000);
   await page.evaluate(() => window.__opencity.waitForActivation());
   await page.mouse.move(width / 2, height / 2);
   // Click in, as the player does: before that the loop only renders on demand.
