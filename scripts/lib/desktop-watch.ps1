@@ -135,8 +135,9 @@ public static class OpenCityDesktopWatch
         if (!procs.TryGetValue(pid, out p)) { Refresh(); return; }
         long created = Created(pid);
         if (created == 0 || p.Created == created) return;
-        reused++;
-        Refresh(true);
+        // An entry recorded without a creation time (the process could not be opened then) is read again, throttled;
+        // one with a different creation time is another process under the same pid: read again now.
+        if (p.Created == 0) Refresh(); else { reused++; Refresh(true); }
         if (procs.TryGetValue(pid, out p)) p.Created = created; // the live process (a reused pid with the same parent and exe keeps its entry)
     }
     static string Name(uint pid) { Fresh(pid); Proc p; return procs.TryGetValue(pid, out p) ? p.Exe : "?"; }
