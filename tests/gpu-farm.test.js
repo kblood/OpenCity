@@ -13,7 +13,7 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand, visibleFarmJob,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, guardLocalPlayers, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { LOCKS_HOME, acquireBuildLock, checkoutLockBase, legacyLockBases, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -1592,6 +1592,34 @@ test('launcher v5: gpu-run --local refuses a player step that would listen on th
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('focus guard round 6: gpu-run guards every local player by path, with or without --artifact', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard6-'));
+  try {
+    const dev = ['player-connection-mode=Listen', 'player-connection-ip=192.168.50.10', ''].join('\n');
+    const make = (name, boot) => { mkdirSync(join(dir, name, 'Game_Data'), { recursive: true }); writeFileSync(join(dir, name, 'Game.exe'), 'MZ'); if (boot !== null) writeFileSync(join(dir, name, 'Game_Data', 'boot.config'), boot); return join(dir, name, 'Game.exe'); };
+    // A development build of any name next to a Unity data folder: held to 127.0.0.1, then allowed.
+    const exe = make('dev', dev);
+    assert.equal(guardLocalPlayers(['dev/Game.exe', '--', '--smoke'], [dir]), null);
+    assert.equal(bootProblem(readFileSync(bootConfigOf(exe), 'utf8')), null);
+    assert.match(readFileSync(bootConfigOf(exe), 'utf8'), /player-connection-listen-address=127\.0\.0\.1/);
+    // Named like a player, no boot.config readable: refused (not guessed).
+    mkdirSync(join(dir, 'x', 'OpenCity_Data'), { recursive: true });
+    writeFileSync(join(dir, 'x', 'OpenCity.exe'), 'MZ');
+    assert.match(guardLocalPlayers([join(dir, 'x', 'OpenCity.exe')], []), /cannot tell whether this player listens/);
+    assert.match(guardLocalPlayers(['OpenCity.exe'], [dir]), /cannot tell/, 'a bare player name that is not here is refused too');
+    // A Unity data folder without boot.config is refused; a plain program is not a player.
+    make('noboot', null);
+    assert.match(guardLocalPlayers(['noboot/Game.exe'], [dir]), /Game\.exe: no .*boot\.config/);
+    writeFileSync(join(dir, 'tool.exe'), 'MZ');
+    assert.equal(guardLocalPlayers(['tool.exe', 'a'], [dir]), null);
+    assert.equal(guardLocalPlayers(['node', 'x.mjs', '&&', 'dev/Game.exe'], [dir]), null, 'every step is looked at');
+    assert.match(guardLocalPlayers(['node', 'x.mjs', '&&', 'noboot/Game.exe'], [dir]), /Game\.exe/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(MIN_CLIENT_LAUNCHER, 5);
+  assert.match(clientProblem(4), /stale launcher/);
+  assert.equal(clientProblem(5), null);
+});
+
 test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our programs is ours; an earlier one and the user\'s are not', async () => {
   const { summarize, ourProgram } = await import('../scripts/desktop-watch.mjs');
   const places = ['C:\\Users\\u\\.opencity', 'C:\\Users\\u\\AppData\\Local\\Temp\\claude', 'C:\\Projects'];
@@ -1624,6 +1652,12 @@ test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our pr
   assert.equal(scanned.ok, false);
   // A program outside our places that one of our processes ran just before the prompt (node.exe under node): ours.
   const node = 'C:\\Program Files\\nodejs\\node.exe';
+  // Round 6: any firewall prompt within 120 s after one of our process starts is ours, whatever it names; 121 s is not.
+  const chromeStart = { ev: 'hookcreate', t: 50_000, pid: 810, name: 'chrome.exe', visible: false, chain: ['810:chrome.exe', '10:node.exe'] };
+  const anyProgram = summarize([...events, chromeStart, prompt(120_000, 901, 'D:/Other/thing.exe', epoch + 169_000)], { places, ancestors: ['node.exe'] });
+  assert.equal(anyProgram.firewallPromptsOurs, 1);
+  const tooLate = summarize([...events, chromeStart, prompt(180_000, 902, 'D:/Other/thing.exe', epoch + 171_000)], { places, ancestors: ['node.exe'] });
+  assert.equal(tooLate.firewallPromptsOurs, 0);
   const after = summarize([...events, { ev: 'hookcreate', t: 40_000, pid: 800, name: 'node.exe', visible: false, chain: ['800:node.exe', '10:node.exe'] },
     prompt(41_000, 900, node, epoch + 40_500)], { places, ancestors: ['node.exe'] });
   assert.equal(after.firewallPromptsOurs, 1);

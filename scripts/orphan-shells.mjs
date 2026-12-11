@@ -21,7 +21,7 @@
 // is a job someone may still want, so it is reported and left alone.
 //
 // With --kill each sweep also retires the pre-v5 GPU lock names (.build-lock, .build-lock-v4) in separate OpenCity
-// clones under the projects directory (two levels deep; worktrees use their main checkout): launcher v5 queues in
+// clones and worktrees under the projects directory (any depth, bounded: findClones; launcher v6): launcher v5 queues in
 // ~/.opencity/locks, and a never-fetched clone running old code would otherwise take its own old lock and start a job
 // on the user's desktop. A name is turned into a plain file (old code then fails with ENOTDIR before it starts
 // anything) only when it is absent or an abandoned lock (empty, or every owner pid gone); a held one is left for the
@@ -32,7 +32,7 @@
 //   node scripts/orphan-shells.mjs --uninstall
 // Every kill (and every orphan left alone) is logged to ~/.opencity/orphan-shells/log.jsonl. Exit 0; 2 bad arguments.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -114,25 +114,51 @@ export function killTree(pid) {
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
+/** Folders a clone search never enters: dependencies, Unity caches, git internals, vendored copies, build output. */
+const SKIP_DIRS = /^(node_modules|Library|Logs|obj|dist|build|Builds|\.git|\.vendor-cache|\.asset-sources|\.tools|test-results|__pycache__)$/i;
+
 /**
- * The separate OpenCity clones under `projects` (a folder with a `.git` directory and scripts/build-lock.mjs), at most
- * `depth` levels down. A linked worktree (`.git` is a file) is skipped: its old lock was its main checkout's.
+ * Every OpenCity clone and worktree under `projects` (a folder with scripts/build-lock.mjs and a `.git`, a directory or a
+ * linked worktree's file), at any depth up to `depth`, bounded: at most `maxDirs` folders read and `budgetMs` spent, never
+ * inside node_modules, Library, .git, .vendor-cache, test-results, build output or a Unity project (ProjectSettings).
+ * A clone is not entered; its linked worktrees (also those under its test-results/) come from its .git/worktrees/<n>/gitdir
+ * files, so no git process runs. Old code in any of them could still take its own lock and start a job on the user's desktop
+ * (round 6: four clones deeper than two levels did).
  */
-export function findClones(projects, { depth = 2 } = {}) {
-  const found = [];
+export function findClones(projects, { depth = 8, maxDirs = 40_000, budgetMs = 15_000, now = () => Date.now() } = {}) {
+  const found = new Set();
+  const isClone = dir => existsSync(join(dir, '.git')) && existsSync(join(dir, 'scripts', 'build-lock.mjs'));
+  const deadline = now() + budgetMs;
+  let read = 0;
+  const worktrees = clone => {
+    const base = join(clone, '.git', 'worktrees');
+    let names;
+    try { names = readdirSync(base); } catch { return; }
+    for (const name of names) {
+      try {
+        const gitFile = readFileSync(join(base, name, 'gitdir'), 'utf8').trim();
+        const dir = resolve(dirname(gitFile.replace(/^﻿/, '')));
+        if (isClone(dir)) found.add(dir);
+      } catch { /* a pruned worktree */ }
+    }
+  };
   const walk = (dir, level) => {
+    if (read >= maxDirs || now() > deadline) return;
     let entries;
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    const names = new Set(entries.map(entry => entry.name));
-    if (names.has('.git') && entries.find(entry => entry.name === '.git').isDirectory() && existsSync(join(dir, 'scripts', 'build-lock.mjs'))) found.push(dir);
-    if (level >= depth) return;
+    try { entries = readdirSync(dir, { withFileTypes: true }); read++; } catch { return; }
+    if (isClone(dir)) {
+      found.add(dir);
+      if (entries.some(entry => entry.name === '.git' && entry.isDirectory())) worktrees(dir);
+      return;
+    }
+    if (level >= depth || entries.some(entry => entry.name === 'ProjectSettings')) return;
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith('.') || /^(node_modules|test-results|dist)$/i.test(entry.name)) continue;
+      if (!entry.isDirectory() || SKIP_DIRS.test(entry.name)) continue;
       walk(join(dir, entry.name), level + 1);
     }
   };
   walk(projects, 0);
-  return found;
+  return [...found];
 }
 
 /**

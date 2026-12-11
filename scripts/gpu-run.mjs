@@ -52,7 +52,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
 import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, checkoutTop, originMarker, originUrl, unityCheckoutVersion, unknownOriginProblem } from './lib/launcher-version.mjs';
-import { guardPlayer, playerArgsProblem } from './lib/player-network.mjs';
+import { bootConfigOf, guardPlayer, playerArgsProblem } from './lib/player-network.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -338,6 +338,30 @@ export function unityRunProblem(root, { platform = process.platform, origin = un
 /** Is `word` (a bare name or a path) a Unity player executable? */
 const isPlayerExe = word => Object.values(PLAYER_NAMES).some(name => name.toLowerCase() === String(word ?? '').split(/[\\/]/).pop().toLowerCase());
 
+/**
+ * Focus guard round 6: every player a local job would start goes through guardPlayer, with or without --artifact. A step is a
+ * player when its program is named like one (OpenCity.exe, OpenCity.x86_64) or, as a path, has a Unity data folder next to
+ * it (<name>_Data, or UnityPlayer.dll): an unguarded dev build ('--local -- build/OpenCity.exe -- --smoke') would listen on every
+ * interface and open a Windows Firewall prompt on the user's desktop. A development build's boot.config is rewritten to
+ * 127.0.0.1 (its folder is ours to change: the job asked to run it); one that cannot be made safe, or whose boot.config
+ * cannot be read, is refused. Returns the first problem, or null. `dirs` are where a relative program is looked for.
+ */
+export function guardLocalPlayers(command, dirs, { guard = guardPlayer, exists = existsSync } = {}) {
+  const problems = [];
+  for (const step of splitSteps(command)) {
+    const word = step[0];
+    if (!word || !/\.(exe|x86_64)$/i.test(word)) continue;
+    const candidates = isAbsolute(word) ? [word] : dirs.map(dir => resolve(dir, word));
+    const found = candidates.find(path => exists(path));
+    const exe = found ?? candidates[0];
+    const unity = exists(bootConfigOf(exe)) || exists(join(dirname(exe), 'UnityPlayer.dll')) || exists(join(dirname(exe), `${basename(exe).replace(/\.(exe|x86_64)$/i, '')}_Data`));
+    if (!isPlayerExe(word) && !unity) continue;
+    const result = guard(exe);
+    if (result.problem) problems.push(`${basename(exe)}: ${result.problem}`);
+  }
+  return problems[0] ?? null;
+}
+
 /** Display mode of each player step of a command: 'headless' or 'windowed' (empty for a command without players). */
 export const playerDisplayModes = command => splitSteps(command).filter(step => isPlayerExe(step[0])).map(step => playerDisplayMode(step.slice(1)));
 
@@ -440,6 +464,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
   // A refused step (remoteProblem) names what is wrong with it; only a valid job without players is "not a player job".
   else if (options.artifact) { log(remoteProblem ? `--artifact: ${remoteProblem}` : '--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
+  // Focus guard round 6: a player run by path (no --artifact) is guarded the same way (an unpacked artifact already was: guardPlayer is idempotent).
+  networkProblem ??= guardLocalPlayers(command, [root, process.cwd(), given]);
   let machine = options.machine ?? process.env.OPENCITY_GPU_FARM_MACHINE ?? null;
   const gpuClass = options['gpu-class'] ?? process.env.OPENCITY_GPU_FARM_GPU_CLASS ?? null;
   const sameAs = options['same-machine-as'] ?? null;

@@ -78,10 +78,23 @@ test('orphan-shells (launcher v5): the old lock names in separate clones become 
     };
     const a = clone(join(projects, 'OpenCity'));
     const b = clone(join(projects, 'temp', 'opencity-release'));
-    clone(join(projects, 'temp', 'wt'), true); // a worktree: its lock was its main checkout's
-    clone(join(projects, 'a', 'b', 'too-deep'));
+    const wt = clone(join(projects, 'temp', 'wt'), true); // a linked worktree: found too (old code may use its own folder)
+    const deep = clone(join(projects, 'a', 'b', 'c', 'd', 'deep'));
+    clone(join(projects, 'a', 'node_modules', 'x'));
+    clone(join(projects, 'u', 'Library', 'x'));
+    clone(join(projects, 'v', '.vendor-cache', 'x'));
     mkdirSync(join(projects, 'node_modules', 'x', '.git'), { recursive: true });
-    assert.deepEqual(findClones(projects).sort(), [a, b].sort());
+    // a Unity project is not entered; a clone's worktree under its test-results comes from .git/worktrees
+    mkdirSync(join(projects, 'unity', 'ProjectSettings'), { recursive: true });
+    clone(join(projects, 'unity', 'inner'));
+    const under = clone(join(a, 'test-results', 'wt-x'), true);
+    mkdirSync(join(a, '.git', 'worktrees', 'wt-x'), { recursive: true });
+    writeFileSync(join(a, '.git', 'worktrees', 'wt-x', 'gitdir'), `${join(under, '.git')}
+`);
+    assert.deepEqual(findClones(projects).sort(), [a, b, wt, deep, under].sort());
+    assert.deepEqual(findClones(projects, { depth: 2 }).sort(), [a, b, wt, under].sort(), 'depth bounds the walk');
+    assert.deepEqual(findClones(projects, { maxDirs: 1 }), [], 'bounded by folders read');
+    assert.deepEqual(findClones(projects, { budgetMs: -1 }), [], 'bounded by time');
     // a: nothing there yet; b: a live v4 holder (this process) and an abandoned v3 lock (a dead pid).
     mkdirSync(join(b, '.build-lock-v4'));
     writeFileSync(join(b, '.build-lock-v4', `owner-${process.pid}-1-ab.json`), '{}');

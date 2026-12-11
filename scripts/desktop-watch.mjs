@@ -18,7 +18,7 @@
 // through mintty.exe (the user's own Git Bash): an agent's orphaned background loop has no agent host left above it.
 // A Windows Firewall "allow access" prompt (rundll32 FirewallControlPanel.dll, started by the firewall service, so its
 // chain never names us) is ours when the program it names is ours (OUR_PLACES: ~/.opencity, an agent scratchpad, the
-// projects folder; or a Unity program) or ran in one of our windows' processes in the 120 s before it (launcher v5).
+// projects folder; or a Unity program) or follows any process start of ours (a window, hook or scan event owned by us) within 120 s (focus guard round 6).
 // Prompts already up when the watcher started are an earlier run's: counted apart, never a change made by us now.
 // Exit (summarize): 0 when none of our windows was shown on the Default desktop, the foreground never went to one
 // of our processes and no firewall prompt of ours appeared; 1 otherwise; 2 bad arguments. Hidden windows of ours are counted apart (they cannot take the focus
@@ -88,14 +88,14 @@ export function summarize(events, { roots = new Set(), ancestors = [], from = 0,
   // A firewall prompt that was already up before the watcher started (or before `from`) is an earlier run's: it is
   // counted apart (earlierFirewallPrompts), and the user's own clicks on it are not changes made by us now.
   const earlier = event => Boolean(event.fw) && (event.baseline === true || (start.epoch && event.fwCreated && event.fwCreated < start.epoch + from));
-  // A prompt about a program that one of our windows' processes ran in the 120 s before it is ours too (a node.exe or
-  // chrome.exe outside our places, started by us).
-  const ourRecent = new Map();
-  for (const event of events) if (!event.fw && event.name && typeof event.t === 'number' && owner(event, roots, { ancestors, places }) === 'test') ourRecent.set(event.name.toLowerCase(), event.t);
+  // A prompt that follows one of our process starts (any window, hook or scan event owned by us) within 120 s is ours too,
+  // whatever program it names (a node.exe or chrome.exe outside our places, a child of a child): focus guard round 6.
+  const ourStarts = [];
+  for (const event of events) if (!event.fw && typeof event.t === 'number' && event.ev !== 'tick' && event.ev !== 'start' && owner(event, roots, { ancestors, places }) === 'test') ourStarts.push(event.t);
   const followsOurs = event => {
     if (!event.fw || !start.epoch || !event.fwCreated) return false;
-    const seen = ourRecent.get(basename(String(event.fw).split('\\').join('/')).toLowerCase());
-    return seen !== undefined && seen <= event.fwCreated - start.epoch && event.fwCreated - start.epoch - seen <= 120_000;
+    const at = event.fwCreated - start.epoch;
+    return ourStarts.some(seen => seen <= at && at - seen <= 120_000);
   };
   const ours = event => !earlier(event) && (owner(event, roots, { ancestors, places }) === 'test' || followsOurs(event));
   const windows = events.filter(event => ['win', 'show', 'hookcreate', 'hookshow'].includes(event.ev) && inRange(event));

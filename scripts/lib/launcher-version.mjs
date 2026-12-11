@@ -26,6 +26,10 @@
 //      (CACHE_MAX_AGE_MS) and read with one git process (REF_TIMEOUT_MS), and the newest marker any clone of the repo
 //      read on this PC counts too (originMarker latest)
 //
+// Round 6 kept v5 and tightened it: every local player (with or without --artifact) is guarded (gpu-run guardLocalPlayers),
+// the watchdog retires the old lock names in every clone and worktree under the projects folder (any depth, bounded), and
+// the broker refuses clients below v5.
+//
 // The origin marker checks fail closed (2026-12-11): when git cannot read origin/master's (or origin/main's) marker in
 // time (a busy disk, a gc, a held lock), a launcher uses the last version it read from that repo (originMarker, cached
 // in ~/.opencity/launcher-origin.json) when that read is at most 30 min old and, without one, refuses with a retry
@@ -44,8 +48,10 @@ export const MIN_LOCK_LAUNCHER = 5;
 /**
  * The oldest client whose jobs the broker queues and runners run. Clients before v3 do not send their version, so a job
  * without one is from a launcher that may start Chrome or a player on the user's desktop (an out-of-date checkout).
+ * Focus guard round 6: v5, the version that holds players to loopback and retires the old lock names (a v3 or v4 checkout
+ * got a 409 only when it was older than 3, so a stale lane kept submitting; it now gets the rebase message).
  */
-export const MIN_CLIENT_LAUNCHER = 3;
+export const MIN_CLIENT_LAUNCHER = 5;
 /** The oldest runner the broker hands jobs to (v2: private desktop for headless players, version reported on claims). */
 export const MIN_RUNNER_LAUNCHER = 2;
 
