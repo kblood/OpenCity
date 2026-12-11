@@ -19,13 +19,15 @@ import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
 import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, privateDesktopLaunch, runHiddenSteps, stepLaunch, visibleProblem, visibleStep } from '../scripts/lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
+import { LAUNCHER_FILE, LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, originMarker, versionIn } from '../scripts/lib/launcher-version.mjs';
 import { desktopProblem, headedProblem } from '../scripts/lib/chrome-args.mjs';
 import { fastForwardMain, unityMainCheckout } from '../scripts/gpu-farm/main-ff.mjs';
 
 const sha = 'a'.repeat(40);
 // A broker started by these tests must never fast-forward the real main checkout (scripts/gpu-farm/main-ff.mjs).
 process.env.OPENCITY_MAIN_FF = '0';
+// Launcher marker reads of temp repos must not land in this PC's real cache (~/.opencity/launcher-origin.json).
+process.env.OPENCITY_LAUNCHER_CACHE = join(tmpdir(), `gpu-farm-test-launcher-cache-${process.pid}.json`);
 const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], launcherVersion: LAUNCHER_VERSION, ...extra });
 
 test('allow-list: repo scripts, vite build and npm scripts that map to them', () => {
@@ -1122,6 +1124,7 @@ writeFileSync(join('test-results', 'unity-run', job + '.json'), JSON.stringify({
   git(root, 'commit', '--quiet', '-m', 'lane');
   git(root, 'remote', 'add', 'origin', 'https://example.invalid/someone/OpenCityUnity.git');
   const uploads = [];
+  git(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD'); // gpu-run reads origin/main's editor launcher marker (fails closed without it)
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://broker');
     if (url.pathname === '/health') return res.end(JSON.stringify({ ok: true, pid: 1, runners: [{ machine: 'FARM', gpu: 'NVIDIA GeForce RTX 5090', unityPlayer: 'win64' }] }));
@@ -1306,7 +1309,38 @@ test('launcher v3: gpu-run refuses an OpenCityUnity checkout whose unity-run has
     assert.equal(unityRunProblem(dir, { platform: 'linux' }), null);
     writeFileSync(join(dir, 'tools', 'private-desktop.ps1'), '#\n');
     writeFileSync(join(dir, 'tools', 'unity-run.mjs'), "join(here, 'private-desktop.ps1')\n");
-    assert.equal(unityRunProblem(dir, { platform: 'win32' }), null);
+    assert.equal(unityRunProblem(dir, { platform: 'win32', marker: () => ({ version: 1, source: 'git', problem: null }) }), null);
+    // Not a git checkout: origin/main's marker cannot be read and nothing is cached, so it fails closed.
+    assert.match(unityRunProblem(dir, { platform: 'win32' }), /cannot tell whether origin\/main .* Nothing was started; retry/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('launcher checks fail closed: a slow or failed git read of the origin marker uses the cache, else refuses', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-lv-'));
+  const cacheFile = join(dir, 'cache.json');
+  const slow = () => { const error = new Error('spawnSync git ETIMEDOUT'); error.code = 'ETIMEDOUT'; throw error; };
+  const fine = n => () => `export const LAUNCHER_VERSION = ${n};\n`;
+  try {
+    const none = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: slow });
+    assert.equal(none.source, 'unknown', 'nothing cached yet');
+    assert.match(none.problem, /took longer than 10 s, and no earlier read/);
+    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: fine(7) }), { version: 7, source: 'git', problem: null });
+    const cached = originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: slow });
+    assert.equal(cached.version, 7);
+    assert.equal(cached.source, 'cache');
+    assert.equal(originMarker(dir, 'origin/main', LAUNCHER_FILE, { cacheFile, show: slow }).source, 'unknown', 'the cache is per ref');
+    const absent = () => { const error = new Error('git'); error.status = 128; error.stderr = "fatal: path 'x' exists on disk, but not in 'origin/master'"; throw error; };
+    assert.deepEqual(originMarker(dir, 'origin/master', LAUNCHER_FILE, { cacheFile, show: absent }), { version: 0, source: 'absent', problem: null });
+    // checkLauncher: unknown refuses (nothing starts); a cached version is used (newer than this code: refused as stale).
+    const mine = LAUNCHER_VERSION;
+    const here = fileURLToPath(new URL('../', import.meta.url));
+    const unknown = () => ({ version: null, source: 'unknown', problem: 'git show took longer than 10 s, and no earlier read is cached' });
+    assert.match(checkLauncher({ here, log: () => {}, marker: unknown }), /REFUSED \(stale launcher, nothing was started\): cannot tell whether origin\/master .* retry in a minute/);
+    const warnings = [];
+    assert.equal(checkLauncher({ here, log: message => warnings.push(message), marker: () => ({ version: mine, source: 'cache', problem: 'slow; using v' }) }), null);
+    assert.match(warnings[0], /warning: slow/);
+    assert.match(checkLauncher({ here, log: () => {}, marker: () => ({ version: mine + 1, source: 'cache', problem: 'slow' }) }), /origin\/master has launcher/);
+    assert.match(launcherProblems({ mine, originUnknown: 'x' }).refuse[0], /cannot tell/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -1424,4 +1458,15 @@ test('desktop-watch: hook events count, a hidden test window passes, an agent-st
   assert.equal(all.testForegroundChanges, 1);
   assert.equal(all.ok, false);
   assert.equal(summarize(events, { roots: new Set([42]) }).testForegroundChanges, 0, 'without ancestors only roots and test programs count');
+});
+
+test('desktop-watch: an orphaned agent shell loop (no agent host left in its chain) is ours; the user Git Bash is not', async () => {
+  const { owner, AGENT_ANCESTORS } = await import('../scripts/desktop-watch.mjs');
+  const ancestors = AGENT_ANCESTORS;
+  const orphanConsole = { ev: 'hookshow', pid: 31, name: 'bash.exe', cls: 'ConsoleWindowClass', visible: true, chain: ['31:bash.exe', '30:bash.exe'] };
+  assert.equal(owner(orphanConsole, new Set(), { ancestors }), 'test');
+  assert.equal(owner({ ...orphanConsole, name: 'sleep.exe', chain: ['32:sleep.exe', '30:bash.exe', '29:(exited)'] }, new Set(), { ancestors }), 'test');
+  assert.equal(owner({ ...orphanConsole, chain: [] }, new Set(), { ancestors }), 'test', 'a shell whose chain is unknown');
+  assert.equal(owner({ ...orphanConsole, chain: ['31:bash.exe', '20:mintty.exe', '5:explorer.exe'] }, new Set(), { ancestors }), 'other', 'the user Git Bash');
+  assert.equal(owner(orphanConsole, new Set(), { ancestors: [] }), 'other', '--ancestors=none: roots and test programs only');
 });

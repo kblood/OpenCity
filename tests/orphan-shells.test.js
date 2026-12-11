@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { defaultScopes, findOrphans, launcherVbs, norm, sweep } from '../scripts/orphan-shells.mjs';
+
+const MIN = 60_000;
+const now = 1_800_000_000_000;
+const GIT = 'C:\\Program Files\\Git\\usr\\bin\\';
+const scopes = defaultScopes({ here: 'C:/Projects/OpenCity/test-results/lane', tmp: 'C:\\Users\\u\\AppData\\Local\\Temp', home: 'C:\\Users\\u' });
+
+const proc = (pid, ppid, name, created, extra = {}) => ({ pid, ppid, name, path: `${GIT}${name}`, cmd: `"${GIT}${name}"`, created, ...extra });
+
+test('orphan-shells: scopes and command lines compare in one form (MSYS /c/ paths, backslashes, case)', () => {
+  assert.deepEqual(scopes, ['c:/users/u/appdata/local/temp/claude/', 'c:/users/u/.claude/', 'c:/users/u/.codex/', 'c:/projects/']);
+  assert.equal(norm('"C:\\Program Files\\Git\\usr\\bin\\bash.exe" /c/Users/U/AppData/Local/Temp/claude/x.sh'),
+    '"c:/program files/git/usr/bin/bash.exe" c:/users/u/appdata/local/temp/claude/x.sh');
+});
+
+test('orphan-shells: an old Git Bash loop whose agent exited is killable; live, young, foreign and busy shells are not', () => {
+  const loop = '/c/Users/u/AppData/Local/Temp/claude/s1/scratchpad/wait.sh';
+  const procs = [
+    proc(10, 1, 'claude.exe', now - 600 * MIN, { path: 'C:\\x\\claude.exe' }),
+    // A tracked background task: its claude.exe parent lives.
+    proc(20, 10, 'bash.exe', now - 300 * MIN, { cmd: `bash.exe -c "source /c/Users/u/.claude/shell-snapshots/s.sh && sleep 5"` }),
+    // The orphan: parent 99 is gone, a sleep running under it.
+    proc(30, 99, 'bash.exe', now - 600 * MIN, { cmd: `"${GIT}bash.exe" ${loop}` }),
+    proc(31, 30, 'sleep.exe', now - 0.2 * MIN),
+    // Parent pid 10 reused by a process created after this shell: an orphan too, but too young.
+    proc(40, 10, 'bash.exe', now - 700 * MIN, { cmd: `"${GIT}bash.exe" ${loop}` }),
+    // An orphan running a real job (node): reported, never killed.
+    proc(50, 98, 'bash.exe', now - 900 * MIN, { cmd: `"${GIT}bash.exe" /c/Projects/OpenCity/test-results/lane/bench.sh` }),
+    proc(51, 50, 'node.exe', now - 899 * MIN, { path: 'C:\\Program Files\\nodejs\\node.exe' }),
+    // The user's own shell outside our scopes: ignored.
+    proc(60, 97, 'bash.exe', now - 900 * MIN, { cmd: `"${GIT}bash.exe" --login -i` }),
+  ];
+  const found = findOrphans(procs, { now, minAgeMin: 180, scopes });
+  assert.deepEqual(found.map(orphan => orphan.pid), [50, 40, 30], 'oldest first; 20 (live parent) and 60 (out of scope) are not orphans of ours');
+  const byPid = Object.fromEntries(found.map(orphan => [orphan.pid, orphan]));
+  assert.equal(byPid[30].killable, true);
+  assert.deepEqual(byPid[30].tree, ['30:bash.exe', '31:sleep.exe']);
+  assert.equal(byPid[40].killable, true, 'pid 10 belongs to a newer process: the shell is orphaned');
+  assert.equal(byPid[50].killable, false);
+  assert.match(byPid[50].why, /node\.exe \(a job: left alone\)/);
+  assert.equal(findOrphans(procs, { now, minAgeMin: 650, scopes }).find(orphan => orphan.pid === 30).killable, false, 'younger than the limit');
+  // sweep kills only the killable ones.
+  const killed = [];
+  const swept = sweep({ kill: true, minAgeMin: 180, scopes, procs, now, end: pid => { killed.push(pid); return 0; }, record: () => {} });
+  assert.deepEqual(killed.sort(), [30, 40]);
+  assert.equal(swept.find(orphan => orphan.pid === 30).killed, true);
+  assert.deepEqual(sweep({ kill: false, minAgeMin: 180, scopes, procs, now, end: () => assert.fail('report only'), record: () => {} }).filter(o => o.killed).length, 0);
+});
+
+test('orphan-shells: the scheduled task runs node through wscript with a hidden window', () => {
+  const vbs = launcherVbs('C:\\node\\node.exe', 'C:\\h\\orphan-shells.mjs', '--kill');
+  assert.match(vbs, /\.Run """C:\\node\\node\.exe"" ""C:\\h\\orphan-shells\.mjs"" --kill", 0, True/);
+});

@@ -18,9 +18,14 @@
 //      the old name `.build-lock` is retired (made a plain file, so v1-v3 code fails before it starts anything), and
 //      acquireBuildLock refuses a caller that is not a launcher (a smoke run bare); gpu-run refuses an OpenCityUnity
 //      checkout whose unity-run launcher marker is older than its origin/main's; every child process starts hidden
+//
+// The origin marker checks fail closed (2026-12-11): when git cannot read origin/master's (or origin/main's) marker in
+// time (a busy disk, a gc, a held lock), a launcher uses the last version it read from that repo (originMarker, cached
+// in ~/.opencity/launcher-origin.json) and, with none cached, refuses with a retry message. It never skips the check.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const LAUNCHER_VERSION = 4;
 /**
@@ -66,12 +71,75 @@ export function checkoutVersion(root) {
   return existsSync(join(root, 'scripts', 'lib', 'private-desktop.ps1')) ? 1 : 0;
 }
 
-/** The marker on `ref` (default origin/master, as last fetched; no network) of the repo at `root`, or null when unknown. */
-export function refVersion(root, ref = 'origin/master', file = LAUNCHER_FILE) {
+/** How long one `git show` of a marker may take before the cached version is used instead. */
+export const REF_TIMEOUT_MS = 10_000;
+
+/** Where the last marker read from each repo's origin is kept (OPENCITY_LAUNCHER_CACHE overrides it; tests use a temp file). */
+export const originCacheFile = (env = process.env) => env.OPENCITY_LAUNCHER_CACHE || join(homedir(), '.opencity', 'launcher-origin.json');
+
+/** The git common dir of the checkout at `root`, read from the file system (no git process): the cache key of its repo. */
+export function commonDir(root) {
+  const dotGit = join(root, '.git');
   try {
-    return versionIn(execFileSync('git', ['-C', root, 'show', `${ref}:${file}`], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }));
-  } catch { return null; }
+    if (statSync(dotGit).isDirectory()) return resolve(dotGit);
+    const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+    if (!gitdir) return resolve(root);
+    const dir = isAbsolute(gitdir) ? gitdir : resolve(root, gitdir);
+    const common = existsSync(join(dir, 'commondir')) ? readFileSync(join(dir, 'commondir'), 'utf8').trim() : '.';
+    return resolve(isAbsolute(common) ? common : join(dir, common));
+  } catch { return resolve(root); }
 }
+
+const readCache = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return {}; } };
+function writeCache(file, key, version, now) {
+  try {
+    const cache = readCache(file);
+    if (cache[key]?.version === version && now - (cache[key]?.at ?? 0) < 60_000) return;
+    cache[key] = { version, at: now };
+    mkdirSync(dirname(file), { recursive: true });
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, `${JSON.stringify(cache, null, 1)}\n`);
+    renameSync(temp, file);
+  } catch { /* a cache that cannot be written only costs the fallback */ }
+}
+
+const showFile = (root, spec, timeout) => execFileSync('git', ['-C', root, 'show', spec],
+  { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout });
+
+/**
+ * The marker `file` on `ref` (as last fetched; no network) of the repo at `root`, failing closed. Returns
+ * { version, source, problem }: source 'git' (read now, and cached), 'absent' (the ref is there without the file:
+ * version 0), 'cache' (git failed or took longer than `timeoutMs`: the last version read from this repo's `ref`), or
+ * 'unknown' (git failed and nothing is cached: version null, `problem` says why; every launcher refuses then).
+ */
+export function originMarker(root, ref = 'origin/master', file = LAUNCHER_FILE,
+  { timeoutMs = REF_TIMEOUT_MS, cacheFile = originCacheFile(), now = Date.now(), show = showFile } = {}) {
+  const key = `${commonDir(root).split('\\').join('/').toLowerCase()}|${ref}|${file}`;
+  let why;
+  try {
+    const version = versionIn(show(root, `${ref}:${file}`, timeoutMs));
+    writeCache(cacheFile, key, version, now);
+    return { version, source: 'git', problem: null };
+  } catch (error) {
+    const stderr = String(error?.stderr ?? '');
+    // The ref is there but the file is not (a ref from before the marker): no marker, so nothing newer to protect.
+    if (error?.status === 128 && /exists on disk, but not in|does not exist in/.test(stderr)) return { version: 0, source: 'absent', problem: null };
+    why = error?.code === 'ETIMEDOUT' || (error?.signal && error?.status == null) ? `git show ${ref}:${file} took longer than ${timeoutMs >= 1000 ? `${Math.round(timeoutMs / 1000)} s` : `${timeoutMs} ms`}`
+      : `git show ${ref}:${file} failed (${stderr.trim().split(/\r?\n/)[0] || error?.code || error?.message || 'unknown error'})`;
+  }
+  const cached = readCache(cacheFile)[key];
+  if (Number.isFinite(cached?.version)) return { version: cached.version, source: 'cache', problem: `${why}; using the last version read from it, v${cached.version}` };
+  return { version: null, source: 'unknown', problem: `${why}, and no earlier read of ${ref} in ${root} is cached` };
+}
+
+/** The marker on `ref` of the repo at `root` (originMarker's version: from git or the cache), or null when unknown. */
+export function refVersion(root, ref = 'origin/master', file = LAUNCHER_FILE, options = {}) {
+  return originMarker(root, ref, file, options).version;
+}
+
+/** The refusal for an origin marker that could not be read nor taken from the cache (originMarker source 'unknown'). */
+export const unknownOriginProblem = (problem, where = 'origin/master') => `cannot tell whether ${where} has a newer launcher: ${problem}. `
+  + 'Nothing was started; retry in a minute (git is slow while the disk is busy or a git gc runs), or run git fetch in that checkout first';
 
 /** Where OpenCityUnity keeps its editor launcher's marker (same `export const LAUNCHER_VERSION = n;` line). */
 export const UNITY_LAUNCHER_FILE = 'tools/launcher-version.mjs';
@@ -89,10 +157,12 @@ export function unityCheckoutVersion(root) {
  * marker, `broker` the broker's, `runners` [{ machine, launcherVersion }] of runners on this machine.
  * Returns { refuse: [messages], warn: [messages] }.
  */
-export function launcherProblems({ mine = LAUNCHER_VERSION, here = null, root = null, rootVersion = null, origin = null, broker = null,
-  brokerKnown = false, runners = [] } = {}) {
+export function launcherProblems({ mine = LAUNCHER_VERSION, here = null, root = null, rootVersion = null, origin = null, originUnknown = null,
+  broker = null, brokerKnown = false, runners = [] } = {}) {
   const refuse = [];
   const warn = [];
+  // Fail closed: an origin marker that could not be read (nor taken from the cache) refuses, it is never skipped.
+  if (originUnknown) refuse.push(unknownOriginProblem(originUnknown, `origin/master of ${here ?? 'this checkout'}`));
   const pull = where => `${where} is out of date: pull it (git pull --ff-only, or rebase your branch on origin/master) and run again`;
   if (rootVersion !== null && rootVersion < mine) {
     refuse.push(`the checkout this job runs in (${root}) has launcher v${rootVersion}${rootVersion ? '' : ' (no private-desktop launcher)'}, `
@@ -122,9 +192,12 @@ export function launcherProblems({ mine = LAUNCHER_VERSION, here = null, root = 
  * checkout the job runs in (null for a GameSystems or OpenCityUnity job), `health` the broker's /health when one answered,
  * `machine` this machine's runner name. Logs warnings; returns the refusal text (one string) or null.
  */
-export function checkLauncher({ here, root = null, health = null, machine = null, log = message => console.error(`[launcher] ${message}`) }) {
+export function checkLauncher({ here, root = null, health = null, machine = null, log = message => console.error(`[launcher] ${message}`), marker = originMarker }) {
+  const origin = marker(here);
+  if (origin.source === 'cache') log(`warning: ${origin.problem}`);
   const { refuse, warn } = launcherProblems({
-    here, root, rootVersion: root && root !== here ? checkoutVersion(root) : null, origin: refVersion(here),
+    here, root, rootVersion: root && root !== here ? checkoutVersion(root) : null, origin: origin.version,
+    originUnknown: origin.source === 'unknown' ? origin.problem : null,
     brokerKnown: Boolean(health), broker: Number(health?.launcherVersion ?? 0),
     runners: (health?.runners ?? []).filter(runner => machine && String(runner.machine).toLowerCase() === String(machine).toLowerCase()),
   });

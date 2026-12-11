@@ -12,8 +12,10 @@
 #   {"ev":"fg", t, hwnd, pid, name, cls, chain}     the foreground changed between two polls; the first is the foreground at start
 #   {"ev":"win", t, hwnd, pid, name, cls, visible, baseline, chain}   a top-level window that was not there at the start appeared
 #   {"ev":"show", t, hwnd, ...}                     a window that appeared hidden became visible (poll)
-#   {"ev":"tick", t, samples, hookEvents}           every 10 s
-# t is ms after the start; chain is ["pid:exe", parent, ...]. Window titles are never read (the user's windows are
+#   {"ev":"tick", t, samples, hookEvents, refreshes, reusedPids}   every 10 s (reusedPids: entries found to be another
+#                                                   process with the same pid, so the process table was read again)
+# t is ms after the start; chain is ["pid:exe", parent, ...]; a parent whose pid now names a newer process (the real
+# parent exited and Windows reused its pid) ends the chain as "pid:(exited)". Window titles are never read (the user's windows are
 # theirs). Stops when StopFile exists or after MaxS seconds.
 param(
   [Parameter(Mandatory = $true)][string]$Out,
@@ -83,30 +85,76 @@ public static class OpenCityDesktopWatch
     static string Class(IntPtr hwnd) { var b = new StringBuilder(256); GetClassName(hwnd, b, 256); return b.ToString(); }
     static string ObjName(IntPtr h) { var b = new StringBuilder(256); int n; return h != IntPtr.Zero && GetUserObjectInformationW(h, 2, b, 512, out n) ? b.ToString() : "?"; }
 
-    // pid -> (parent pid, exe name), refreshed when a pid is not known. Dead processes stay: a window's owner chain is
-    // still worth naming after a parent (or the process itself, for a window that flashed) exited.
-    static Dictionary<uint, KeyValuePair<uint, string>> procs = new Dictionary<uint, KeyValuePair<uint, string>>();
+    // pid -> (parent pid, exe name, creation time), from Toolhelp snapshots. Dead processes stay: a window's owner chain is
+    // still worth naming after a parent (or the process itself, for a window that flashed) exited. Windows reuses pids,
+    // so an entry is checked against the live process's creation time before it is used (Fresh): a pid whose process
+    // was created after the entry was recorded is another process, and the table is read again. A parent link is cut
+    // where the parent pid's process was created after its child (the real parent exited and its pid was reused).
+    class Proc { public uint Parent; public string Exe; public long Created; public long Seen; }
+    static Dictionary<uint, Proc> procs = new Dictionary<uint, Proc>();
     static long lastRefresh = -1000;
-    static void Refresh()
+    public static long refreshes, reused;
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
+    [DllImport("kernel32.dll")] static extern void GetSystemTimeAsFileTime(out long now);
+    const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    /** The creation time (FILETIME) of the live process `pid`, or 0 when it cannot be opened (exited, or protected). */
+    static long Created(uint pid)
     {
-        if (clock != null && clock.ElapsedMilliseconds - lastRefresh < 50) return; // at most 20 snapshots a second
+        if (pid == 0) return 0;
+        IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (h == IntPtr.Zero) return 0;
+        long created, exited, kernel, user;
+        bool ok = GetProcessTimes(h, out created, out exited, out kernel, out user);
+        CloseHandle(h);
+        return ok ? created : 0;
+    }
+    static void Refresh(bool force = false)
+    {
+        if (!force && clock != null && clock.ElapsedMilliseconds - lastRefresh < 50) return; // at most 20 snapshots a second
         if (clock != null) lastRefresh = clock.ElapsedMilliseconds;
+        refreshes++;
+        long now; GetSystemTimeAsFileTime(out now);
         IntPtr snap = CreateToolhelp32Snapshot(2, 0);
         var e = new PROCESSENTRY32(); e.dwSize = (uint)Marshal.SizeOf(typeof(PROCESSENTRY32));
-        if (Process32FirstW(snap, ref e)) do { procs[e.th32ProcessID] = new KeyValuePair<uint, string>(e.th32ParentProcessID, e.szExeFile); } while (Process32NextW(snap, ref e));
+        if (Process32FirstW(snap, ref e)) do
+        {
+            Proc old;
+            uint pid = e.th32ProcessID;
+            if (procs.TryGetValue(pid, out old) && old.Parent == e.th32ParentProcessID && old.Exe == e.szExeFile) { old.Seen = now; continue; } // Fresh checks its creation time
+            // New, or the pid now belongs to another process: record it with its creation time (cheap: only new pids).
+            procs[pid] = new Proc { Parent = e.th32ParentProcessID, Exe = e.szExeFile, Created = Created(pid), Seen = now };
+        } while (Process32NextW(snap, ref e));
         CloseHandle(snap);
     }
-    static string Name(uint pid) { if (!procs.ContainsKey(pid)) Refresh(); return procs.ContainsKey(pid) ? procs[pid].Value : "?"; }
+    /** Makes the entry for the live process `pid` describe that process, not an earlier one with the same pid. */
+    static void Fresh(uint pid)
+    {
+        if (pid == 0) return;
+        Proc p;
+        if (!procs.TryGetValue(pid, out p)) { Refresh(); return; }
+        long created = Created(pid);
+        if (created == 0 || p.Created == created) return;
+        reused++;
+        Refresh(true);
+        if (procs.TryGetValue(pid, out p)) p.Created = created; // the live process (a reused pid with the same parent and exe keeps its entry)
+    }
+    static string Name(uint pid) { Fresh(pid); Proc p; return procs.TryGetValue(pid, out p) ? p.Exe : "?"; }
     static string Chain(uint pid)
     {
-        if (pid != 0 && !procs.ContainsKey(pid)) Refresh();
+        Fresh(pid);
         var b = new StringBuilder("[");
         var seen = new HashSet<uint>();
-        for (int i = 0; i < 12 && pid != 0 && procs.ContainsKey(pid) && seen.Add(pid); i++)
+        long childCreated = 0;
+        Proc p;
+        for (int i = 0; i < 12 && pid != 0 && procs.TryGetValue(pid, out p) && seen.Add(pid); i++)
         {
+            // A parent created after its child is not its parent: that pid was reused after the real parent exited.
+            if (i > 0 && childCreated != 0 && p.Created != 0 && p.Created > childCreated) { b.Append(",").Append(Q(pid + ":(exited)")); break; }
             if (i > 0) b.Append(',');
-            b.Append(Q(pid + ":" + procs[pid].Value));
-            pid = procs[pid].Key;
+            b.Append(Q(pid + ":" + p.Exe));
+            childCreated = p.Created;
+            pid = p.Parent;
         }
         return b.Append(']').ToString();
     }
@@ -203,7 +251,7 @@ public static class OpenCityDesktopWatch
                     return true;
                 }, IntPtr.Zero);
                 samples++;
-                if (now - lastTick >= 10000) { w.WriteLine("{\"ev\":\"tick\",\"t\":" + now + ",\"samples\":" + samples + ",\"hookEvents\":" + hookEvents + "}"); lastTick = now; }
+                if (now - lastTick >= 10000) { w.WriteLine("{\"ev\":\"tick\",\"t\":" + now + ",\"samples\":" + samples + ",\"hookEvents\":" + hookEvents + ",\"refreshes\":" + refreshes + ",\"reusedPids\":" + reused + "}"); lastTick = now; }
                 w.Flush();
             }
             if (fgHook != IntPtr.Zero) UnhookWinEvent(fgHook);

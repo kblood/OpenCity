@@ -51,7 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
 import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, refVersion, unityCheckoutVersion } from './lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, originMarker, unityCheckoutVersion, unknownOriginProblem } from './lib/launcher-version.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
@@ -309,7 +309,7 @@ export { hiddenStepsCommand };
  * Why the OpenCityUnity checkout at `root` must not run an editor step from this PC, or null: on Windows its
  * tools/unity-run.mjs has to start the editor on a private desktop (tools/private-desktop.ps1, OpenCityUnity 2026-12-11).
  */
-export function unityRunProblem(root, { platform = process.platform, origin = undefined } = {}) {
+export function unityRunProblem(root, { platform = process.platform, origin = undefined, marker = originMarker } = {}) {
   if (platform !== 'win32') return null;
   const runner = join(root, 'tools', 'unity-run.mjs');
   let text = '';
@@ -318,7 +318,15 @@ export function unityRunProblem(root, { platform = process.platform, origin = un
     return `${root} runs the Unity editor on the user's desktop (its tools/unity-run.mjs has no private desktop): rebase it on origin/main and run again`;
   }
   // Launcher v4: the checkout's editor launcher marker must not be older than its origin/main's (as last fetched).
-  const latest = origin === undefined ? refVersion(root, 'origin/main', UNITY_LAUNCHER_FILE) : origin;
+  // Fail closed: when git cannot read origin/main's marker in time, the last version read (cached) stands in; with none
+  // cached the editor step is refused with a retry message, never let through unchecked.
+  let latest = origin;
+  if (origin === undefined) {
+    const read = marker(root, 'origin/main', UNITY_LAUNCHER_FILE);
+    if (read.source === 'unknown') return unknownOriginProblem(read.problem, `origin/main of ${root}`);
+    if (read.source === 'cache') console.error(`[gpu-run] warning: ${read.problem}`);
+    latest = read.version;
+  }
   const mine = unityCheckoutVersion(root);
   if (latest !== null && latest > mine) {
     return `${root} has editor launcher v${mine}, its origin/main v${latest} (tools/launcher-version.mjs): rebase it on origin/main and run again`;

@@ -13,7 +13,9 @@
 // player, when its process chain (or the chain of the thread that raised the event) holds one of --roots (the gpu-run /
 // unity-run clients of the runs being proved, the broker, the milestone watcher), or when a process in that chain
 // above the window's own was started by one of --ancestors (default node.exe, claude.exe, codex.exe: every lane, tool
-// and daemon of ours runs under one of them; the user's own programs run under explorer.exe).
+// and daemon of ours runs under one of them; the user's own programs run under explorer.exe). A Git Bash shell
+// (bash.exe, sh.exe, sleep.exe, cygwin-console-helper.exe) in the chain counts as ours too unless the chain runs
+// through mintty.exe (the user's own Git Bash): an agent's orphaned background loop has no agent host left above it.
 // Exit (summarize): 0 when none of our windows was shown on the Default desktop and the foreground never went to one
 // of our processes; 1 otherwise; 2 bad arguments. Hidden windows of ours are counted apart (they cannot take the focus
 // or be seen), and so are the user's own windows and focus changes, never named by title.
@@ -27,15 +29,22 @@ export const SAMPLER = join(here, 'lib', 'desktop-watch.ps1');
 const TEST_PROGRAMS = /^(Unity|OpenCity|Unity\.Licensing\.Client|UnityShaderCompiler|bee_backend|UnityCrashHandler64|UnityPackageManager)\.exe$/i;
 /** The processes ours run under (an ancestor of the window's process, never the window's process itself). */
 export const AGENT_ANCESTORS = ['node.exe', 'claude.exe', 'codex.exe'];
+/**
+ * Git Bash (MSYS) shells and their helpers: an agent's shell, or an agent's orphaned background loop whose agent exited
+ * (its chain then ends at a bash.exe with no live parent: no agent host left to name). The user's own Git Bash runs in
+ * mintty.exe, so a chain through mintty is theirs.
+ */
+const AGENT_SHELLS = /^(bash|sh|sleep|cygwin-console-helper)\.exe$/i;
 
 const exeOf = link => String(link).split(':').slice(1).join(':').toLowerCase();
 const pidOf = link => Number(String(link).split(':')[0]);
 
 /**
- * Whose is this event: 'test' (ours: a Unity program, a chain through a root pid, or a process started under one of
- * `ancestors`) or 'other'. Hook events also carry the chain of the thread that raised them (`tchain`).
+ * Whose is this event: 'test' (ours: a Unity program, a chain through a root pid, a process started under one of
+ * `ancestors`, or with `shells` (on whenever `ancestors` is) a Git Bash shell outside mintty) or 'other'. Hook events
+ * also carry the chain of the thread that raised them (`tchain`).
  */
-export function owner(event, roots = new Set(), { ancestors = [] } = {}) {
+export function owner(event, roots = new Set(), { ancestors = [], shells = ancestors.length > 0 } = {}) {
   if (TEST_PROGRAMS.test(event.name ?? '') || TEST_PROGRAMS.test(event.tname ?? '')) return 'test';
   const wanted = new Set(ancestors.map(name => name.toLowerCase()));
   for (const chain of [event.chain ?? [], event.tchain ?? []]) {
@@ -43,7 +52,9 @@ export function owner(event, roots = new Set(), { ancestors = [] } = {}) {
       if (roots.has(pidOf(link))) return 'test';
       if (i > 0 && wanted.has(exeOf(link))) return 'test';
     }
+    if (shells && chain.some(link => AGENT_SHELLS.test(exeOf(link))) && !chain.some(link => exeOf(link) === 'mintty.exe')) return 'test';
   }
+  if (shells && !(event.chain?.length) && AGENT_SHELLS.test(event.name ?? '')) return 'test';
   return 'other';
 }
 

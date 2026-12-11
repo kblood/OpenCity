@@ -11,6 +11,15 @@ the same `test-results/...` paths.
 **No windows on the user's desktop.** Never start OpenCity.exe, Chrome or Blender yourself: run them through `gpu-run.mjs` from your own up-to-date worktree (it refuses a stale one, exit 2; so do the broker and runners since launcher v3); GUI jobs go to a farm runner first, and run on this PC only on a private desktop (`--local`), never on the user's screen.
 A visible window (`--windowed`, `--headed`, `OPENCITY_PRIVATE_DESKTOP=0`) needs `OPENCITY_ALLOW_VISIBLE=1` and prints a loud warning; the Unity editor runs only through `tools/unity-run.mjs` (always `-batchmode -nographics`).
 
+**No long-lived shell loops.** Do not leave a loop or a detached job behind in a Git Bash shell: no
+`until ...; do sleep N; done`, no `cmd &`, `nohup`, `setsid` or `disown` that outlives the command you ran. To wait for
+something, use your agent's own tracked background task (Claude Code `run_in_background` or Monitor, a Codex background
+task) or a node script, and stop it before you finish. A shell loop outlives the agent session that started it, and
+once its agent is gone it has no console left: every `sleep`, `grep` or subshell it starts then gets a new console
+window, which flashes on the user's desktop and takes the focus (focus-guard round 4: a loop orphaned at 07:49 still
+forked `sleep 20` ten hours later). A watchdog ends such loops on this PC (`scripts/orphan-shells.mjs`, below), but only
+after hours.
+
 ```sh
 # Instead of: node scripts/with-build-lock.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
 node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
@@ -871,6 +880,11 @@ gpu-run from their own worktrees. When a file of a running checkout must be repl
 runner reports its own when it asks for work. gpu-run, with-build-lock, a7g-locked and m1c-locked refuse to start
 anything (exit 2, "stale launcher ... pull it") when the checkout they run from, the checkout the job runs in,
 origin/master (as last fetched), the broker or a runner on this machine has a newer version; an older broker only warns.
+The origin/master check (and gpu-run's check of an OpenCityUnity checkout against its origin/main) **fails closed**:
+when `git show` cannot read the marker within 10 s, the launcher uses the last version it read from that repo
+(`~/.opencity/launcher-origin.json`, warning "using the last version read") and, with none cached, refuses with
+"cannot tell whether origin/master has a newer launcher ... retry in a minute". A missing marker file on the ref counts
+as v0; the check is never skipped.
 Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
 (`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again hidden from that
 worktree, as above). Runners restart by themselves when those files change on origin/master.
@@ -888,6 +902,18 @@ worktree, as above). Runners restart by themselves when those files change on or
   focus taken); a process counts as ours when a root or a test program is in its chain, or an agent host
   (`--ancestors=node.exe,claude.exe,codex.exe`, the default; `none` turns it off) is a parent. The proof tables are in
   docs/evidence/no-window-v3/ and docs/evidence/focus-guard-v4/.
+  Since round 4 a Git Bash shell (bash, sh, sleep, cygwin-console-helper) in the chain counts as ours too unless the
+  chain runs through `mintty.exe` (the user's own Git Bash): an orphaned agent loop has no agent host left above it. The
+  sampler checks each cached process against the live process's creation time before naming it (Windows reuses pids),
+  reads the table again when it finds another process under a known pid (`reusedPids` in the tick lines), and ends a
+  chain at `pid:(exited)` where a parent pid now names a process younger than its child.
+- `node scripts/orphan-shells.mjs [--kill] [--min-age-min=180]` lists agents' Git Bash shells whose Windows parent has
+  exited, whose command line points into the Claude scratchpad, `~/.claude`, `~/.codex` or the projects folder, and that
+  are older than the limit. `--kill` ends one (taskkill /T) only when its whole tree is Git's MSYS programs (a loop of
+  bash, sleep, grep); a tree running node, Unity or Chrome is reported and left alone. `--install [--every-min=10]`
+  copies it to `~/.opencity/orphan-shells/` and registers the scheduled task "OpenCity orphan shells" (`wscript //B`
+  starting node with a hidden window, no focus change) that runs `--kill` every 10 min; `--uninstall` removes the task.
+  Every kill or orphan left alone goes to `~/.opencity/orphan-shells/log.jsonl`.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the
