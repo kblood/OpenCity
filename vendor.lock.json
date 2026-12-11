@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "c48c30f2b5592f0b82bb959189924416769bd4a7"
+      "commit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -603,14 +603,14 @@
       }
     },
     "lod": {
-      "commit": "489ae34555abd0f3f0d167197273725e056c86b5",
+      "commit": "bc8cad29894dd8487db234d7d35efba8e7d064f4",
       "files": {
         "LICENSE-NOTES.md": "91e6b9776be4201fb0dca447c6e0aaf2008dd3f47bd4cfb35f5ce3766ddd1f03",
         "hide-bones.js": "e7a55d5d2640a786dec74e8862e844723244b6a3720b5121a7a403e038cd87d2",
         "index.js": "8fcabe7e5627b16f2a18b75b0e2a956a42aec2f53dc1f8dac6aa431cf0b23364",
         "matrix-cache.js": "b547551d4f9fe00ad761d67b11150a8ea087af0317a69563ca77e9fee2f6f74f",
         "meshopt_simplifier.module.js": "c1d23d1a1ead1251def1f98fa427b6e61d9e6f53ff32e69aaf7159d502cd77ca",
-        "simplify.js": "17e0453b9c6b17ad20c28a62d836412047c81419492d9b25316089f623c2597a"
+        "simplify.js": "31878eca19e33a0b584254de39f64b67a9e10ec3d6959c36fed20eae94b97010"
       }
     },
     "impostors": {
@@ -638,11 +638,12 @@
       }
     },
     "sky": {
-      "commit": "1443124c7ceed4da86885a02489abacaf19c018a",
+      "commit": "67775c5421e139e9a7ac2aa043e155a1f5df864c",
       "files": {
-        "README.md": "f2f27d4cfa25066b72a9e9acab81364a148d2a326cc5891a00dea33047a11f69",
+        "README.md": "f0d7f4ac13a666b1b969c370a230a98d673a30e73006199ba64824b28c07edac",
+        "clock.js": "09b944bebb451d610052af2e34d67914b07ebdc70f83cac46bf92f77b289d241",
         "core.js": "66e1ac628c0d59d112856f33d8cc8fd127b629358b00eb9b6b07d396fd66afd2",
-        "index.js": "52137b5d3774560c91a945e8a93cfcbad319e854157f6947d031f0482e919c1d",
+        "index.js": "0598298b8e7db2df6d942dd4e04e172b9bd74980732d87d5e461d559157e62b2",
         "three-dome.js": "cf970b2a664f4b8d8dc29bae90be30f1b3b99e1fb9810b2d81511ee8daf8c8fd",
         "three-env.js": "5ca59d09ffc748dfd516b4532735ead1e6f86b0f1199eb3cfa463b485514d1e5"
       }
@@ -664,7 +665,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b",
+      "commit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -683,12 +684,16 @@
         "skarv_gt_lod2.glb": "2c47f18a9b7f9ee06aee1244a647ec44a3277bc0013010d21452c16a291d8ee8",
         "linden_saloon.glb": "42d2f70246a4f649c56e07e4cfa546aa44dea6e07a1edfe45b0e23b0fb4817a4",
         "linden_saloon_lod1.glb": "abd99ab7de8dfd3f8cfef21d8f67622c10d2d23c0be7f49ee0090af314a68582",
-        "linden_saloon_lod2.glb": "6b666098f78da7015acf2fd7c05fddef05bc9e6e3c83394ce662ca30dfdac958"
+        "linden_saloon_lod2.glb": "6b666098f78da7015acf2fd7c05fddef05bc9e6e3c83394ce662ca30dfdac958",
+        "lod-kit/linden_saloon_lod1.glb": "1d92b1e796aa1d52b65c3b055c054fb974026e11e2853467fb602b9008a2bc76",
+        "lod-kit/linden_saloon_lod2.glb": "b2bbc6a05633a1860eda83a793e1048f8c4083527aec074f516cc1c7793fbf26",
+        "lod-kit/skarv_gt_lod1.glb": "f53b91acd53aa1242020fdf4fc163dce495fa72e2fa2ef1444f1bbd2efccb0d0",
+        "lod-kit/skarv_gt_lod2.glb": "b2d9a8b504a86839b8fb18d000377b1322622a8bd52e8778cb9e8581ec99f4ff"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "418abd1033deaca4f5bc7356bda9f21dd7a0451b",
+      "commit": "a6be5252b3265841e8e25b5b5da5a8a7e439f4fc",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",

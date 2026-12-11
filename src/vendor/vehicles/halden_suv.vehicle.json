@@ -1,0 +1,327 @@
+{
+  "asset": "halden_suv",
+  "schema": 2,
+  "dimensionsM": [
+    2.316,
+    1.731,
+    4.767
+  ],
+  "forward": [
+    0,
+    0,
+    1
+  ],
+  "up": [
+    0,
+    1,
+    0
+  ],
+  "wheelRadiusM": 0.37,
+  "wheelbaseM": 2.85,
+  "parts": {
+    "door_fl": {
+      "node": "Door_FL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.9497,
+        0.8,
+        0.93
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "door_fr": {
+      "node": "Door_FR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.9497,
+        0.8,
+        0.93
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.15,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "door_rl": {
+      "node": "Door_RL",
+      "kind": "door",
+      "side": "left",
+      "pivot": [
+        -0.9497,
+        0.8,
+        -0.052
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": 1.18,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "door_rr": {
+      "node": "Door_RR",
+      "kind": "door",
+      "side": "right",
+      "pivot": [
+        0.9497,
+        0.8,
+        -0.052
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.18,
+      "openSeconds": 0.9,
+      "lockable": true
+    },
+    "hood": {
+      "node": "Hood",
+      "kind": "hood",
+      "side": "front",
+      "pivot": [
+        0.0,
+        1.114,
+        0.992
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": -1.0,
+      "openSeconds": 1.4,
+      "lockable": false
+    },
+    "tailgate": {
+      "node": "Tailgate",
+      "kind": "tailgate",
+      "side": "rear",
+      "pivot": [
+        0.0,
+        1.6524,
+        -1.908
+      ],
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "openAngleRad": 1.3,
+      "openSeconds": 4.5,
+      "lockable": true
+    },
+    "fuel_flap": {
+      "node": "FuelFlap",
+      "kind": "fuel_flap",
+      "side": "right",
+      "pivot": [
+        0.9433,
+        0.99,
+        -1.627
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "openAngleRad": -1.4,
+      "openSeconds": 0.5,
+      "lockable": true
+    }
+  },
+  "cargo": {
+    "node": "Cargo",
+    "part": "tailgate",
+    "sizeM": [
+      1.0,
+      0.45,
+      0.85
+    ],
+    "offsetM": [
+      0.0,
+      0.925,
+      -1.725
+    ],
+    "capacityL": 382,
+    "accessFraction": 0.6,
+    "maxItemM": [
+      1.0,
+      0.45,
+      0.85
+    ]
+  },
+  "fuel": {
+    "capacityL": 64,
+    "amountL": 30,
+    "kind": "petrol"
+  },
+  "battery": {
+    "capacityWh": 840,
+    "voltage": 12.6
+  },
+  "dynamics": {
+    "massKg": 1840,
+    "wheelbaseM": 2.85,
+    "trackM": 1.64,
+    "radiusM": 0.37,
+    "centerM": [
+      0,
+      0.7,
+      0.04
+    ],
+    "chassisSizeM": [
+      1.94,
+      1.24,
+      4.7
+    ],
+    "chassisOffsetM": [
+      0,
+      0.93,
+      0
+    ],
+    "restM": 0.3,
+    "compressionM": 0.19,
+    "droopM": 0.18,
+    "springNPerM": 42000,
+    "damperNsPerM": 5300,
+    "antiRollNPerM": 9800,
+    "grip": 0.98,
+    "longitudinalStiffnessN": 60000,
+    "corneringStiffnessN": 36000,
+    "wheelInertia": 1.75,
+    "brakeN": 6900,
+    "handbrakeN": 6400,
+    "rollingN": 34,
+    "handbrakeGrip": 0.56,
+    "maxSteerRad": 0.46,
+    "drag": 0.52,
+    "downforce": 0,
+    "finalDrive": 3.68,
+    "reverseRatio": 3.3,
+    "efficiency": 0.85,
+    "reverseLimitMps": 9.0,
+    "ratios": [
+      4.04,
+      2.37,
+      1.56,
+      1.16,
+      0.85,
+      0.67
+    ],
+    "torqueCurve": [
+      [
+        750,
+        165
+      ],
+      [
+        1500,
+        330
+      ],
+      [
+        2100,
+        350
+      ],
+      [
+        4000,
+        350
+      ],
+      [
+        5200,
+        300
+      ],
+      [
+        6200,
+        0
+      ]
+    ],
+    "idleRpm": 750,
+    "launchRpm": 1500,
+    "shiftUpRpm": 5600,
+    "shiftDownRpm": 2100
+  },
+  "source": "src/vehicles/halden_suv.blend",
+  "model": "export/vehicles/halden_suv.glb",
+  "lods": [
+    "export/vehicles/halden_suv.glb",
+    "export/vehicles/halden_suv_lod1.glb",
+    "export/vehicles/halden_suv_lod2.glb"
+  ],
+  "lodStats": {
+    "lod0": {
+      "triangles": 155934,
+      "materials": 23,
+      "materialNames": [
+        "Carpet",
+        "Cavity_Black",
+        "Display",
+        "Glass_Tinted",
+        "Headliner",
+        "Interior_Plastic",
+        "Lamp_LED_Brake",
+        "Lamp_LED_Head",
+        "Lamp_LED_Indicator",
+        "Lamp_LED_Reverse",
+        "Lamp_LED_Tail",
+        "Leather",
+        "Lens_Clear",
+        "Lens_Red",
+        "Metal_Brake",
+        "Metal_Chrome",
+        "Metal_SatinAlloy",
+        "Paint",
+        "Plastic_Textured",
+        "Rubber_Tire",
+        "Trim_GlossBlack",
+        "Wheel_Alloy",
+        "__cargo_volume"
+      ]
+    },
+    "lod1": {
+      "triangles": 42956,
+      "materials": 12,
+      "materialNames": [
+        "Glass_Tinted",
+        "Lamp_LED_Brake",
+        "Lamp_LED_Head",
+        "Lamp_LED_Indicator",
+        "Lamp_LED_Reverse",
+        "Lamp_LED_Tail",
+        "Leather",
+        "Paint",
+        "Plastic_Textured",
+        "Rubber_Tire",
+        "Trim_GlossBlack",
+        "Wheel_Alloy"
+      ]
+    },
+    "lod2": {
+      "triangles": 7418,
+      "materials": 4,
+      "materialNames": [
+        "LOD_Atlas",
+        "Lamp_LED_Head",
+        "Lamp_LED_Tail",
+        "Paint"
+      ]
+    }
+  },
+  "materialNotes": "Single tintable Paint (metallic clearcoat + flake normal). Lamp functions use separate emissive materials at strength 0. Glass uses KHR transmission. CargoVolume uses __cargo_volume and is hidden.",
+  "license": "MIT - original geometry and materials generated by scripts/car_halden_suv.py"
+}
