@@ -1,0 +1,144 @@
+{
+ "schema": "gamesystems.vehicle-anchors.v1",
+ "asset": "skarv_gt",
+ "derived": "derive_anchors.mjs: door mesh bounds of skarv_gt.glb, door hinges of skarv_gt.vehicle.json, skarv_gt.seats.json, TUNING",
+ "doorMounted": [
+  "handle",
+  "innerHandle"
+ ],
+ "seats": {
+  "driver": {
+   "door": "door_fl",
+   "side": -1,
+   "role": "driver",
+   "hinge": [
+    -0.861,
+    0.665,
+    0.878
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": 1.18,
+   "handle": [
+    -0.896,
+    0.727,
+    -0.342
+   ],
+   "innerHandle": [
+    -0.771,
+    0.612,
+    0.33
+   ],
+   "sill": [
+    -0.781,
+    0.23,
+    0
+   ],
+   "floor": [
+    -0.38,
+    0.195,
+    0.45
+   ],
+   "seat": [
+    -0.36,
+    0.37,
+    -0.05
+   ],
+   "roofEdge": [
+    -0.811,
+    1.128,
+    0.07
+   ],
+   "approach": [
+    -1.261,
+    0,
+    -0.742
+   ],
+   "approachYaw": 1.5707963267948966,
+   "exitPoint": [
+    -1.121,
+    0,
+    0.02
+   ],
+   "wheel": {
+    "center": [
+     -0.36,
+     0.68,
+     0.42
+    ],
+    "radius": 0.185,
+    "tilt": 0.44
+   },
+   "pedals": [
+    -0.36,
+    0.275,
+    0.73
+   ]
+  },
+  "front-passenger": {
+   "door": "door_fr",
+   "side": 1,
+   "role": "passenger",
+   "hinge": [
+    0.861,
+    0.665,
+    0.878
+   ],
+   "hingeAxis": [
+    0,
+    1,
+    0
+   ],
+   "openAngle": -1.18,
+   "handle": [
+    0.896,
+    0.727,
+    -0.342
+   ],
+   "innerHandle": [
+    0.771,
+    0.612,
+    0.33
+   ],
+   "sill": [
+    0.781,
+    0.23,
+    0
+   ],
+   "floor": [
+    0.38,
+    0.195,
+    0.45
+   ],
+   "seat": [
+    0.36,
+    0.37,
+    -0.05
+   ],
+   "roofEdge": [
+    0.811,
+    1.128,
+    0.07
+   ],
+   "approach": [
+    1.261,
+    0,
+    -0.742
+   ],
+   "approachYaw": -1.5707963267948966,
+   "exitPoint": [
+    1.121,
+    0,
+    0.02
+   ],
+   "pedals": [
+    0.36,
+    0.275,
+    0.73
+   ]
+  }
+ }
+}
