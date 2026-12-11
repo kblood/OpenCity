@@ -35,6 +35,9 @@ const { values: options } = parseArgs({ options: {
   'free-clock': { type: 'boolean', default: false },
   views: { type: 'string', default: '' },
   'view-anchor': { type: 'string', default: 'plaza-centre' },
+  // --ambient off: the ambient-free fixture (?debug=1&ambient=off): no traffic, buses, trains or walkers, so a parked bus
+  // does not hide the street (the Unity look has no traffic to compare against).
+  ambient: { type: 'string', default: 'on' },
 } });
 const out = resolve(root, options.out);
 const hour = Number(options.hour), pitch = Number(options.pitch);
@@ -42,7 +45,7 @@ const width = Number(options.width), height = Number(options.height);
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 requireGpu('The U2 anchor shots');
-const report = { hour, pitch, width, height, weather: options.weather, world: 'real', seed: 1704, renderer: null, shots: [], errors: [] };
+const report = { hour, pitch, width, height, weather: options.weather, ambient: options.ambient, world: 'real', seed: 1704, renderer: null, shots: [], errors: [] };
 const started = Date.now();
 let server, browser;
 
@@ -64,6 +67,7 @@ async function shoot(tier) {
   };
   const url = new URL(server.resolvedUrls.local[0]);
   url.search = new URLSearchParams({ test: '1', debug: '1', world: 'real', seed: '1704', quality: tier, weather: options.weather, tips: 'off',
+    ...(options.ambient === 'off' ? { ambient: 'off' } : {}),
     ...(options['free-clock'] ? {} : { hour: String(hour), daySeconds: '1e15' }) });
   await page.goto(url.href, { waitUntil: 'load' });
   // A still scene (MINIMAL by day: no clouds, no rain) draws no frames on its own: wake the loop as the frame waits do.
