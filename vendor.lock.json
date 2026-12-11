@@ -5,7 +5,7 @@
     "GameSystems": {
       "repo": "https://github.com/kblood/GameSystems.git",
       "ref": "main",
-      "commit": "6f4d39910f9f7b742a4583d64e806e5106e4fde9"
+      "commit": "6ee08eedfe076cabde8fd79743227b2194c5063b"
     },
     "CharacterCreator": {
       "repo": "https://github.com/kblood/CharacterCreator.git",
@@ -665,7 +665,7 @@
   "copies": {
     "public/vehicle-assets": {
       "from": "GameSystems/export/vehicles (split by tools/vehicle-rig)",
-      "commit": "6f4d39910f9f7b742a4583d64e806e5106e4fde9",
+      "commit": "6ee08eedfe076cabde8fd79743227b2194c5063b",
       "files": {
         "vireo_coupe.glb": "793cc85ec08c79e7dbad57260eb8c970b316fc174fe3e63920ee082cdae2d535",
         "vireo_coupe_lod1.glb": "dcadd57bb530a18199e80efa0459953c3263d4b5902c951d3d8123a4eb61b649",
@@ -685,15 +685,15 @@
         "linden_saloon.glb": "42d2f70246a4f649c56e07e4cfa546aa44dea6e07a1edfe45b0e23b0fb4817a4",
         "linden_saloon_lod1.glb": "abd99ab7de8dfd3f8cfef21d8f67622c10d2d23c0be7f49ee0090af314a68582",
         "linden_saloon_lod2.glb": "6b666098f78da7015acf2fd7c05fddef05bc9e6e3c83394ce662ca30dfdac958",
-        "lod-kit/linden_saloon_lod1.glb": "7421f665f80b825cd30e49c03f1dff095828ab0db21afa07c4a27c9161268d51",
-        "lod-kit/linden_saloon_lod2.glb": "b928f31548b64d7f76903fb2c972e8080f1876a474e48c4668ccf3655d81653f",
-        "lod-kit/skarv_gt_lod1.glb": "858ede9b982431c8435940445b8ce13085c70674b6daf241aa23d9e106e98a5c",
-        "lod-kit/skarv_gt_lod2.glb": "2f7b5ec3370a7925d519b19b86d888eea1289daaa518a41df152d3f7fa7cf06b"
+        "lod-kit/linden_saloon_lod1.glb": "6b064303135bd0b11b5af9b4f4e2dee511c8beedf6a9c2f20e478f38b39d77b9",
+        "lod-kit/linden_saloon_lod2.glb": "c6657d4895aaaccf227755b62585c4ceec35d76bb5e27b596443c4175219d088",
+        "lod-kit/skarv_gt_lod1.glb": "6f7490f0fecb26c1ac27b99a79f74f3a8cfa89857e00de01514b37f445c0ec54",
+        "lod-kit/skarv_gt_lod2.glb": "1f1d899ca6fdf2d7cce02d75d2c8e3e219c4758a3aaec21880b3a2c16a67ce5b"
       }
     },
     "src/vendor/vehicles": {
       "from": "GameSystems/export/vehicles",
-      "commit": "6f4d39910f9f7b742a4583d64e806e5106e4fde9",
+      "commit": "6ee08eedfe076cabde8fd79743227b2194c5063b",
       "files": {
         "halden_suv.anchors.json": "8eba8f911146f1ed65be5ad23202b11f07848c587f1b934aa89c87981514d4d8",
         "halden_suv.seats.json": "50fd3736ec7612d6ee6ae636b4d5e683e4c4e9cf29605626940db172536f0f85",
