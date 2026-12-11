@@ -125,7 +125,7 @@ const SKIP_DIRS = /^(node_modules|Library|Logs|obj|dist|build|Builds|\.git|\.ven
  * files, so no git process runs. Old code in any of them could still take its own lock and start a job on the user's desktop
  * (round 6: four clones deeper than two levels did).
  */
-export function findClones(projects, { depth = 8, maxDirs = 40_000, budgetMs = 15_000, now = () => Date.now() } = {}) {
+export function findClones(projects, { depth = 6, maxDirs = 40_000, budgetMs = 15_000, now = () => Date.now() } = {}) {
   const found = new Set();
   const isClone = dir => existsSync(join(dir, '.git')) && existsSync(join(dir, 'scripts', 'build-lock.mjs'));
   const deadline = now() + budgetMs;
@@ -151,7 +151,8 @@ export function findClones(projects, { depth = 8, maxDirs = 40_000, budgetMs = 1
       if (entries.some(entry => entry.name === '.git' && entry.isDirectory())) worktrees(dir);
       return;
     }
-    if (level >= depth || entries.some(entry => entry.name === 'ProjectSettings')) return;
+    // Not entered: a Unity project, another repository (it has its own .git and no OpenCity launcher), and below `depth`.
+    if (level >= depth || entries.some(entry => entry.name === 'ProjectSettings' || (level > 0 && entry.name === '.git'))) return;
     for (const entry of entries) {
       if (!entry.isDirectory() || SKIP_DIRS.test(entry.name)) continue;
       walk(join(dir, entry.name), level + 1);

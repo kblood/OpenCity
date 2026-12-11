@@ -82,6 +82,8 @@ test('orphan-shells (launcher v5): the old lock names in separate clones become 
     const deep = clone(join(projects, 'a', 'b', 'c', 'd', 'deep'));
     clone(join(projects, 'a', 'node_modules', 'x'));
     clone(join(projects, 'u', 'Library', 'x'));
+    mkdirSync(join(projects, 'other-repo', '.git'), { recursive: true }); // another repository is not entered
+    clone(join(projects, 'other-repo', 'sub'));
     clone(join(projects, 'v', '.vendor-cache', 'x'));
     mkdirSync(join(projects, 'node_modules', 'x', '.git'), { recursive: true });
     // a Unity project is not entered; a clone's worktree under its test-results comes from .git/worktrees
