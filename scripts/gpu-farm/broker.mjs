@@ -15,10 +15,12 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, readFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { JobQueue, repoInfo, safeResultPath, validateSteps } from './core.mjs';
 import { loadConfig } from './config.mjs';
-import { LAUNCHER_VERSION } from '../lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, MIN_CLIENT_LAUNCHER, MIN_RUNNER_LAUNCHER, clientProblem, runnerProblem } from '../lib/launcher-version.mjs';
+import { keepMainFresh } from './main-ff.mjs';
 
 const config = loadConfig();
 const queue = new JobQueue({ file: join(config.spool, 'state.json') });
@@ -89,7 +91,7 @@ async function handle(req, res) {
     const counts = {};
     for (const job of queue.jobs.values()) counts[job.status] = (counts[job.status] ?? 0) + 1;
     // launcherVersion: gpu-run refuses to start anything from a checkout older than the broker (scripts/lib/launcher-version.mjs).
-    return send(res, 200, { ok: true, pid: process.pid, launcherVersion: LAUNCHER_VERSION, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
+    return send(res, 200, { ok: true, pid: process.pid, launcherVersion: LAUNCHER_VERSION, minClientLauncher: MIN_CLIENT_LAUNCHER, minRunnerLauncher: MIN_RUNNER_LAUNCHER, runners: queue.liveRunners(), stale: queue.staleRunners(), jobs: counts,
       lastStall: queue.lastStall ?? null });
   }
   if (req.method === 'GET' && url.pathname === '/runners') return send(res, 200, queue.liveRunners());
@@ -101,6 +103,14 @@ async function handle(req, res) {
   if (req.method === 'POST' && url.pathname === '/claim') {
     const runner = await readJson(req);
     if (!runner.machine) return send(res, 400, { error: 'machine required' });
+    // A runner on an older launcher gets nothing: it could start a job's windows on its desktop the old way.
+    const stale = runnerProblem(runner.launcherVersion);
+    if (stale) {
+      if (!refusedRunners.has(runner.machine)) { refusedRunners.add(runner.machine); console.log(`${new Date().toISOString()} gpu-farm broker: ${runner.machine}: ${stale}`); }
+      await delay(Math.min(Number(runner.waitMs ?? 15_000), 25_000));
+      return send(res, 200, { job: null, refused: stale });
+    }
+    refusedRunners.delete(runner.machine);
     const hold = heldMachine(runner.machine);
     if (hold) {
       await delay(Math.min(Number(runner.waitMs ?? 15_000), 25_000));
@@ -165,6 +175,13 @@ async function handle(req, res) {
   if (req.method === 'POST' && parts.length === 1) {
     if (!local) return send(res, 403, { error: 'submit from the broker host only' });
     const spec = await readJson(req);
+    // An out-of-date client (no launcherVersion, or an old one) is refused, local records included: such a checkout may
+    // run Chrome or a player on the user's desktop. 409: the client must not retry (gpu-run's submit stops on a 4xx).
+    const stale = clientProblem(spec.launcherVersion);
+    if (stale) {
+      console.log(`${new Date().toISOString()} gpu-farm broker: refused ${spec.status === 'local' ? 'local record' : 'job'} ${String(spec.id ?? '').slice(0, 40)} from lane ${String(spec.lane ?? '?').slice(0, 40)}: launcher v${Number(spec.launcherVersion ?? 0) || '<3'}`);
+      return send(res, 409, { error: stale });
+    }
     try {
       if (spec.status !== 'local') spec.steps = validateSteps(spec.steps, {}, spec.repo ?? 'opencity');
       if (spec.artifact && !(isSha256(spec.artifact.sha256) && existsSync(artifactFile(spec.artifact.sha256)))) {
@@ -312,3 +329,9 @@ server.listen(config.listen.port, config.listen.host, () => {
   console.log(`gpu-farm broker: listening on ${config.listen.host}:${config.listen.port}, spool ${config.spool}`);
 });
 setInterval(reap, 15_000).unref();
+const refusedRunners = new Set();
+// The shared main checkout follows origin/master (fast-forward only, clean tree only): lanes that still call its
+// scripts/gpu-run.mjs never run a stale launcher (scripts/gpu-farm/main-ff.mjs; OPENCITY_MAIN_FF=0 turns it off).
+if (process.env.OPENCITY_MAIN_FF !== '0' && config.mainFastForward !== false) {
+  keepMainFresh({ here: fileURLToPath(new URL('../../', import.meta.url)) });
+}

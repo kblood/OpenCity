@@ -21,12 +21,12 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, playerDisplayMode, unityEditorCommand, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, memoryGuardReason, parseComputeApps, parseMeminfo, repoInfo, shouldYield, siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, farmHome, loadConfig } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
 import { privateDesktopLaunch } from '../lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION } from '../lib/launcher-version.mjs';
+import { LAUNCHER_VERSION, clientProblem } from '../lib/launcher-version.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
 import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
@@ -40,6 +40,11 @@ let work = baseWork; // the checkout of the job being run (OpenCity's, or <check
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
+// A Windows runner starts every step that asks for a window (a --windowed player, --headed / --windowed in a node step)
+// on a private desktop (scripts/lib/private-desktop.ps1): its windows are on nobody's screen. It says so on its claims
+// (`privateDesktop: true`), and only such runners get headed / windowed jobs (core.mjs visibleFarmJob). Linux runners
+// have no private desktop and never take them.
+const privateDesktop = windows && process.env.OPENCITY_PRIVATE_DESKTOP !== '0';
 // The gitignored folders tools/sync.mjs writes (src/vendor, public/weapon-assets, ...): `git clean` keeps them and a missing
 // file restores them. Read from the job's vendor.lock.json, so a new synced folder needs no edit here (a hand-kept list
 // once lacked public/weapon-assets: every job deleted it and dist/weapon-assets/validation.json served index.html).
@@ -290,6 +295,10 @@ async function runJob(job) {
   try {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`);
     if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
+    // A job from an out-of-date client (an older broker may still queue one) is not run: exit 2, nothing started.
+    const stale = clientProblem(job.launcherVersion);
+    if (stale) { exitCode = 2; throw new Error(`refused: ${stale}`); }
+    if (visibleFarmJob(validateSteps(job.steps, {}, repoId)) && !privateDesktop) { exitCode = 2; throw new Error('refused: a headed / windowed job needs a private desktop, and this runner has none'); }
     // 1. Checkout: a separate clone; fetch the pushed ref from origin and insist on the exact sha.
     if (!existsSync(join(work, '.git'))) {
       mkdirSync(work, { recursive: true });
@@ -427,11 +436,12 @@ async function runJob(job) {
         // A headless one (--offscreen) on Windows goes on a private desktop (scripts/lib/private-desktop.ps1): no window
         // shows on the runner's desktop and its focus never moves, and the player renders there as windowed. Elsewhere
         // it is started hidden and its cameras render off screen (OpenCityUnity's SmokeDisplay).
+        // A windowed one (--windowed, a bench) also goes on the private desktop: it renders there exactly as windowed.
         const headless = playerDisplayMode(step.argv) === 'headless';
-        const desktop = headless && windows && process.env.OPENCITY_PRIVATE_DESKTOP !== '0';
-        if (headless) note(`player display: headless (${desktop ? 'private desktop' : 'window hidden, cameras render off screen'})`);
+        const desktop = privateDesktop;
+        note(`player display: ${headless ? 'headless' : 'windowed'} (${desktop ? 'private desktop' : 'window hidden, cameras render off screen'})`);
         const [file, fileArgs, desktopEnv] = desktop ? privateDesktopLaunch([player, ...args]) : [player, args, {}];
-        exitCode = await run([file, ...fileArgs], { env: { ...env, ...desktopEnv }, hide: headless, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
+        exitCode = await run([file, ...fileArgs], { env: { ...env, ...desktopEnv }, hide: headless || desktop, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
@@ -447,7 +457,11 @@ async function runJob(job) {
           exitCode = await build(dir === 'dist' ? null : dir);
           if (exitCode !== 0) break;
         }
-        exitCode = await run([node, ...step.argv], { env, label: `node ${step.argv.join(' ')}` });
+        // --headed / --windowed: on the private desktop (headed Chrome there is on no screen; OPENCITY_DESKTOP tells
+        // the script so). A plain node step runs as before, hidden.
+        const [file, fileArgs, desktopEnv] = visibleFarmStep(step) && privateDesktop ? privateDesktopLaunch([node, ...step.argv]) : [node, step.argv, {}];
+        if (file !== node) note('headed step: on the private desktop of this runner');
+        exitCode = await run([file, ...fileArgs], { env: { ...env, ...desktopEnv }, label: `node ${step.argv.join(' ')}` });
       }
       if (exitCode !== 0) break;
     }
@@ -592,7 +606,7 @@ for (;;) {
   if (state !== lastState) { say(state); writeStatus(state); lastState = state; }
   try {
     const { job } = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false, launcherVersion: LAUNCHER_VERSION,
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false, launcherVersion: LAUNCHER_VERSION, privateDesktop,
       yielding: !!reason, reason, waitMs: reason ? 0 : 15_000 } });
     if (job) {
       say(`claimed ${job.id} (${job.ref})`);

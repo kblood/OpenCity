@@ -335,6 +335,15 @@ function normalizeEditorArgs(words) {
 export const editorJob = (steps = []) => steps.some(step => step?.kind === 'unity-editor');
 
 /**
+ * Does this validated step ask for a window someone would see: a player without --offscreen, or --headed / --windowed in
+ * a node step's args? On a farm runner such a step runs only on a private desktop (a Windows runner that reports
+ * `privateDesktop: true`); every other runner never claims the job.
+ */
+export const visibleFarmStep = step => (step?.kind === 'unity-player' ? playerDisplayMode(step.argv) === 'windowed'
+  : step?.kind === 'node' && (step.argv ?? []).slice(1).some(word => word === '--headed' || word === '--windowed'));
+export const visibleFarmJob = (steps = []) => steps.some(visibleFarmStep);
+
+/**
  * The command a runner (or gpu-run on the licensed PC) runs for a unity-editor step, in the OpenCityUnity checkout:
  * that repo's tools/unity-run.mjs, with the farm job id as the unity-run job id (its record is then
  * test-results/unity-run/<id>.json) and the lane for the slot snapshot's name.
@@ -629,11 +638,13 @@ export class JobQueue {
       ref: spec.ref ?? null, sha: spec.sha ?? null, steps: spec.steps, env: filterEnv(spec.env),
       machine: this.resolvePin(spec), gpuClass: spec.gpuClass ?? null, sameMachineAs: spec.sameMachineAs ?? null,
       attempts: 0, ranOn: spec.ranOn ?? null, gpu: spec.gpu ?? null, clientSeen: this.now(), tier: null, artifact: null,
+      launcherVersion: Number(spec.launcherVersion ?? 0) || 0, visible: false,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
       job.steps = validateSteps(job.steps, {}, job.repo);
       job.tier = jobTier(job.steps, spec.tier); // from the validated steps: a client cannot declare a job lighter than it is
+      job.visible = visibleFarmJob(job.steps); // also from the steps: only a runner with a private desktop takes it
       const platforms = playerPlatforms(job.steps);
       if (platforms.length > 1) throw new Error(`one player build per job (steps need ${platforms.join(' and ')})`);
       if (platforms.length) {
@@ -656,6 +667,8 @@ export class JobQueue {
     // Unity editor jobs go only to the runner with the Unity licence, which says so (`unityEditor`: its editor version).
     if (editorJob(job.steps) && !runner.unityEditor) return false;
     if (!tierAllowed(job.tier, runner.maxTier)) return false; // a runner capped below the job's tier never takes it
+    // A headed / windowed job runs only where its window lands on a private desktop of the runner (nobody's screen).
+    if ((job.visible || visibleFarmJob(job.steps)) && runner.privateDesktop !== true) return false;
     // A runner with `browser: false` takes builds and Blender only, unless the job is pinned to it (how it is re-qualified).
     if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
     return gpuMatches(runner.gpu, job.gpuClass);

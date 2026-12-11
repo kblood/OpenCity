@@ -23,6 +23,23 @@ export function desktopProblem(env = process.env, platform = process.platform) {
     + `(a farm runner, or this PC's private desktop with --local); OPENCITY_ALLOW_VISIBLE=1 accepts a window the user sees.`;
 }
 
+/**
+ * Why a HEADED Chrome (a real browser window) may not start now, or null. Only on a private desktop (OPENCITY_DESKTOP:
+ * gpu-run's local steps, or a Windows runner that started the step there), or, outside a farm job, with the explicit
+ * OPENCITY_ALLOW_VISIBLE=1 of the person at this PC. A farm job without a private desktop is refused even with that
+ * opt-in (it is the client's env, forwarded; the runner's desktop belongs to someone else).
+ */
+export function headedProblem(env = process.env) {
+  if (env.OPENCITY_DESKTOP) return null;
+  if (env.OPENCITY_FARM_JOB) {
+    return `a headed Chrome in farm job ${env.OPENCITY_FARM_JOB} would open on the desktop of ${env.OPENCITY_FARM_MACHINE ?? 'the runner'}; `
+      + 'it runs only on a Windows runner that starts it on its private desktop (gpu-run routes it there)';
+  }
+  if (env.OPENCITY_ALLOW_VISIBLE === '1') return null;
+  return 'a headed Chrome opens a window on the user desktop. Run it through "node scripts/gpu-run.mjs --lane=<lane> -- <cmd>" '
+    + '(a private desktop here with --local, or on a runner), or set OPENCITY_ALLOW_VISIBLE=1 to accept a window the user sees';
+}
+
 /** Fail fast with a clear message when a rendering script has no GPU requested, or would open Chrome on the user's desktop. */
 export function requireGpu(who = 'This script') {
   if (!gpuEnabled()) {

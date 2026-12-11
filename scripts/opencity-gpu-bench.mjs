@@ -12,6 +12,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { desktopProblem, headedProblem } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -31,6 +32,14 @@ const options = parseArgs({ options: {
   'overlap-activation': { type: 'boolean' },
   query: { type: 'string' },
 } }).values;
+// No browser window on anyone's screen (docs/GPU_FARM.md "No windows on the user's desktop"). --headed runs only on a
+// private desktop (gpu-run: this PC's with --local, or a Windows runner's) or with OPENCITY_ALLOW_VISIBLE=1 outside the
+// farm; any Chrome on Windows only through gpu-run (private desktop, farm job) or with that opt-in. Checked before any
+// build or lock, so a refused run starts nothing.
+{
+  const problem = options.headed ? headedProblem() : desktopProblem();
+  if (problem) { console.error(`opencity-gpu-bench: REFUSED (nothing was started): ${problem}`); process.exit(2); }
+}
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
 if (options['out-dir'] !== undefined) {

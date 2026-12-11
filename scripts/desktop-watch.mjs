@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// desktop-watch: proves that tests and the farm/deploy daemons stay off the user's desktop on this PC. A sampler
+// (scripts/lib/desktop-watch.ps1) reads the foreground window and every new top-level window of the Default desktop
+// every 200 ms; this script starts it, and judges what it saw.
+//
+//   node scripts/desktop-watch.mjs --out=<file.jsonl> [--interval-ms=200] [--max-s=7200] [--stop-file=<path>]
+//   node scripts/desktop-watch.mjs --summarize=<file.jsonl> [--roots=<pid,pid,...>] [--from=<ms>] [--to=<ms>]
+//
+// A window or foreground change is a test's when its process is a Unity editor or player, or when its process chain
+// holds one of --roots (the gpu-run / unity-run clients of the runs being proved, the broker, the milestone watcher).
+// Exit (summarize): 0 when no test window appeared on the Default desktop and the foreground never went to a test
+// process; 1 otherwise; 2 bad arguments. The user's own windows are counted apart and never named by title.
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const SAMPLER = join(here, 'lib', 'desktop-watch.ps1');
+const TEST_PROGRAMS = /^(Unity|OpenCity|Unity\.Licensing\.Client|UnityShaderCompiler|bee_backend|UnityCrashHandler64|UnityPackageManager)\.exe$/i;
+
+/** Whose is this event: 'test' (Unity/player, or a chain through a root pid) or 'other'. */
+export function owner(event, roots = new Set()) {
+  if (TEST_PROGRAMS.test(event.name ?? '')) return 'test';
+  for (const link of event.chain ?? []) {
+    const pid = Number(String(link).split(':')[0]);
+    if (roots.has(pid)) return 'test';
+  }
+  return 'other';
+}
+
+/** Summary of one sampler file (events = parsed JSON lines), optionally within [from, to]: ms after the sampler
+ * started, or Unix ms (anything past 1e12) when the start event carries its epoch. */
+export function summarize(events, { roots = new Set(), from = 0, to = Infinity } = {}) {
+  const start = events.find(event => event.ev === 'start') ?? {};
+  if (start.epoch && from > 1e12) from -= start.epoch;
+  if (start.epoch && to > 1e12 && Number.isFinite(to)) to -= start.epoch;
+  const inRange = event => typeof event.t === 'number' && event.t >= from && event.t <= to;
+  const windows = events.filter(event => (event.ev === 'win' || event.ev === 'show') && inRange(event));
+  const fg = events.filter(event => event.ev === 'fg' && inRange(event));
+  const last = events.filter(event => typeof event.t === 'number').at(-1);
+  const testWindows = windows.filter(event => owner(event, roots) === 'test');
+  const testFg = fg.filter(event => owner(event, roots) === 'test');
+  const brief = event => ({ t: event.t, ev: event.ev, pid: event.pid, name: event.name, cls: event.cls, visible: event.visible, chain: event.chain });
+  const otherByName = {};
+  for (const event of windows.filter(e => owner(e, roots) !== 'test')) otherByName[event.name] = (otherByName[event.name] ?? 0) + 1;
+  return {
+    desktop: start.desktop ?? null, input: start.input ?? null, intervalMs: start.intervalMs ?? null,
+    spanS: last ? Math.round((Math.min(last.t, to) - from) / 100) / 10 : 0,
+    samples: events.filter(event => event.ev === 'tick' || event.ev === 'stop').at(-1)?.samples ?? null,
+    testWindows: testWindows.length, testWindowsVisible: testWindows.filter(event => event.visible).length,
+    testForegroundChanges: testFg.length,
+    foregroundChanges: fg.length, otherForegroundChanges: fg.length - testFg.length,
+    otherWindows: windows.length - testWindows.length, otherWindowsByProcess: otherByName,
+    tests: [...testWindows, ...testFg].map(brief),
+    ok: testWindows.length === 0 && testFg.length === 0,
+  };
+}
+
+const parse = text => text.split(/\r?\n/).filter(Boolean).map(line => { try { return JSON.parse(line); } catch { return null; } }).filter(Boolean);
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const args = Object.fromEntries(process.argv.slice(2).map(arg => { const [k, v = 'true'] = arg.replace(/^--/, '').split(/=(.*)/s); return [k, v]; }));
+  if (args.summarize) {
+    const roots = new Set(String(args.roots ?? '').split(',').filter(Boolean).map(Number));
+    const summary = summarize(parse(readFileSync(resolve(args.summarize), 'utf8')), { roots, from: Number(args.from ?? 0), to: Number(args.to ?? Infinity) });
+    console.log(JSON.stringify(summary, null, 2));
+    process.exitCode = summary.ok ? 0 : 1;
+  } else if (args.out && process.platform === 'win32') {
+    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', SAMPLER, '-Out', resolve(args.out),
+      '-IntervalMs', String(args['interval-ms'] ?? 200), '-MaxS', String(args['max-s'] ?? 7200), ...(args['stop-file'] ? ['-StopFile', resolve(args['stop-file'])] : [])],
+    { stdio: 'inherit', windowsHide: true });
+    child.on('exit', code => { process.exitCode = code ?? 1; });
+  } else {
+    console.error('usage: node scripts/desktop-watch.mjs --out=<file.jsonl> [--stop-file=<path>] | --summarize=<file.jsonl> [--roots=<pids>] (Windows)');
+    process.exitCode = 2;
+  }
+}

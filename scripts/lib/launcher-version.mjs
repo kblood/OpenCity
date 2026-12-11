@@ -9,11 +9,38 @@
 //   1  headless Unity players run on a private desktop (85343ba6); no marker yet
 //   2  every local step on Windows runs on a private desktop; --windowed / --headed / OPENCITY_PRIVATE_DESKTOP=0 need
 //      OPENCITY_ALLOW_VISIBLE=1; GUI jobs prefer farm runners; this staleness guard
+//   3  jobs and local records carry launcherVersion, and the broker refuses a submit without it (MIN_CLIENT_LAUNCHER) and
+//      a claim from an older runner (MIN_RUNNER_LAUNCHER); runners refuse jobs from older clients; a headed / windowed
+//      farm job runs only on a Windows runner's private desktop (runner `privateDesktop: true`); player steps are
+//      headless on the farm too unless they say --windowed; Unity editor steps need an OpenCityUnity checkout whose
+//      unity-run starts the editor on a private desktop; opencity-gpu-bench --headed refuses the user's desktop
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const LAUNCHER_VERSION = 2;
+export const LAUNCHER_VERSION = 3;
+/**
+ * The oldest client whose jobs the broker queues and runners run. Clients before v3 do not send their version, so a job
+ * without one is from a launcher that may start Chrome or a player on the user's desktop (an out-of-date checkout).
+ */
+export const MIN_CLIENT_LAUNCHER = 3;
+/** The oldest runner the broker hands jobs to (v2: private desktop for headless players, version reported on claims). */
+export const MIN_RUNNER_LAUNCHER = 2;
+
+/** Why the broker must not queue (or a runner run) a job a client sent with `launcherVersion`, or null. */
+export function clientProblem(launcherVersion) {
+  const version = Number(launcherVersion ?? 0) || 0;
+  if (version >= MIN_CLIENT_LAUNCHER) return null;
+  return `stale launcher: this job comes from gpu-run launcher ${version ? `v${version}` : 'v2 or older (it sends no version)'}, the farm needs v${MIN_CLIENT_LAUNCHER}+ `
+    + '(an out-of-date checkout can open windows on the user desktop). Pull or rebase your OpenCity worktree on origin/master '
+    + 'and run its own scripts/gpu-run.mjs';
+}
+
+/** Why the broker must not hand a job to a runner that claims with `launcherVersion`, or null. */
+export function runnerProblem(launcherVersion) {
+  const version = Number(launcherVersion ?? 0) || 0;
+  return version >= MIN_RUNNER_LAUNCHER ? null : `runner launcher ${version ? `v${version}` : 'v1 or older'} is older than v${MIN_RUNNER_LAUNCHER}: update its checkout (it gets no jobs until then)`;
+}
 /** Where the marker lives in an OpenCity checkout. */
 export const LAUNCHER_FILE = 'scripts/lib/launcher-version.mjs';
 

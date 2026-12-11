@@ -11,19 +11,22 @@ import { fileURLToPath } from 'node:url';
 import {
   JOB_CLAIM_MAX_MS, JobQueue, VENDOR_DIRS, argProblem, chromeWrapper, descendantPids, filterEnv, gpuMatches, normalizeStep, parseComputeApps, rendererMismatch, renderersIn, repoFromUrl, safeResultPath,
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
-  artifactInfo, playerPlatforms, editorJob, unityEditorCommand,
+  artifactInfo, playerPlatforms, editorJob, unityEditorCommand, visibleFarmJob,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { acquireBuildLock, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
 import { unguarded } from '../scripts/gpu-guard.mjs';
 import { PRIVATE_DESKTOP_SCRIPT, STEPS_ENV, headlessPlayerStep, privateDesktopLaunch, runHiddenSteps, stepLaunch, visibleProblem, visibleStep } from '../scripts/lib/hidden-steps.mjs';
-import { LAUNCHER_VERSION, checkLauncher, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
-import { desktopProblem } from '../scripts/lib/chrome-args.mjs';
+import { LAUNCHER_VERSION, checkLauncher, clientProblem, runnerProblem, checkoutVersion, launcherProblems, versionIn } from '../scripts/lib/launcher-version.mjs';
+import { desktopProblem, headedProblem } from '../scripts/lib/chrome-args.mjs';
+import { fastForwardMain } from '../scripts/gpu-farm/main-ff.mjs';
 
 const sha = 'a'.repeat(40);
-const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
+// A broker started by these tests must never fast-forward the real main checkout (scripts/gpu-farm/main-ff.mjs).
+process.env.OPENCITY_MAIN_FF = '0';
+const job = (extra = {}) => ({ ref: 'gpu/lane/j1', sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], launcherVersion: LAUNCHER_VERSION, ...extra });
 
 test('allow-list: repo scripts, vite build and npm scripts that map to them', () => {
   assert.deepEqual(normalizeStep(['node', 'scripts/r1-player-smoke.mjs', '--out=test-results/r1']),
@@ -228,11 +231,22 @@ test('broker over HTTP: submit, claim, log, upload, done, fenced writes', async 
     for (let i = 0; i < 40; i += 1) { try { await fetch(base + '/health'); break; } catch { await delay(100); } }
     const bad = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ steps: [['bash', '-c', 'id']] })) });
     assert.equal(bad.status, 400);
+    // Launcher v3: a client that sends no launcherVersion (v2 and older, an out-of-date checkout) is refused, a local
+    // record included; so is an older runner's claim.
+    const { launcherVersion: _v, ...old } = job({ id: 'old1', lane: 'stale' });
+    const stale = await json('/jobs', { method: 'POST', body: JSON.stringify(old) });
+    assert.equal(stale.status, 409);
+    assert.match(stale.body.error, /stale launcher/);
+    assert.equal((await json('/jobs', { method: 'POST', body: JSON.stringify({ id: 'l1', status: 'local', ranOn: 'X', steps: [], launcherVersion: 2 }) })).status, 409);
+    const refusedClaim = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'oldrunner', gpu: 'g', waitMs: 0, launcherVersion: 1 }) });
+    assert.equal(refusedClaim.body.job, null);
+    assert.match(refusedClaim.body.refused, /older than v2/);
+    assert.equal((await json('/health')).body.minClientLauncher, LAUNCHER_VERSION);
     const submitted = await json('/jobs', { method: 'POST', body: JSON.stringify(job({ lane: 't' })) });
     assert.equal(submitted.status, 200);
     const id = submitted.body.id;
     assert.deepEqual(submitted.body.steps, [{ kind: 'node', argv: ['scripts/r1-player-smoke.mjs'] }]);
-    const { body: { job: claimed } } = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'm', gpu: 'g', waitMs: 0 }) });
+    const { body: { job: claimed } } = await json('/claim', { method: 'POST', body: JSON.stringify({ machine: 'm', gpu: 'g', waitMs: 0, launcherVersion: LAUNCHER_VERSION }) });
     assert.equal(claimed.id, id);
     const q = `?token=${claimed.token}`;
     assert.equal((await fetch(`${base}/jobs/${id}/log?token=wrong`, { method: 'POST', body: 'x' })).status, 409);
@@ -339,7 +353,7 @@ test('four parallel clients with the broker down start it once and all submit', 
     const config = loadConfig();
     const health = await reachBroker(config);
     const job = await submitJob(config, { id: 'j' + process.pid, lane: 't', ref: 'gpu/t/j' + process.pid, sha: '${sha}',
-      steps: [['node', 'scripts/r1-player-smoke.mjs']] });
+      steps: [['node', 'scripts/r1-player-smoke.mjs']], launcherVersion: ${LAUNCHER_VERSION} });
     console.log(JSON.stringify({ broker: health.pid, job: job.id }));`;
   let brokerPid = null;
   try {
@@ -766,9 +780,10 @@ test('step: windows start hidden, except a Unity player (a player started with S
   // a headless one on Windows goes on a private desktop (hidden-steps.mjs privateDesktopLaunch).
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
   assert.match(runner, /const headless = playerDisplayMode\(step\.argv\) === 'headless';/);
-  assert.match(runner, /const desktop = headless && windows && process\.env\.OPENCITY_PRIVATE_DESKTOP !== '0';/);
+  assert.match(runner, /const privateDesktop = windows && process\.env\.OPENCITY_PRIVATE_DESKTOP !== '0';/);
+  assert.match(runner, /const desktop = privateDesktop;/, 'a windowed player on a Windows runner goes on the private desktop too (launcher v3)');
   assert.match(runner, /desktop \? privateDesktopLaunch\(\[player, \.\.\.args\]\) : \[player, args, \{\}\]/);
-  assert.match(runner, /await run\(\[file, \.\.\.fileArgs\], \{ env: \{ \.\.\.env, \.\.\.desktopEnv \}, hide: headless,/);
+  assert.match(runner, /await run\(\[file, \.\.\.fileArgs\], \{ env: \{ \.\.\.env, \.\.\.desktopEnv \}, hide: headless \|\| desktop,/);
 });
 
 test('gpu-run: a local player job runs the unpacked executable in every step, not only the first', () => {
@@ -948,7 +963,7 @@ test('OpenCityUnity: a Unity player smoke with display, backend and log options,
 test('queue: a player job needs its artifact and goes only to runners that run that platform', () => {
   let now = 1000;
   const queue = new JobQueue({ now: () => now });
-  const steps = [['OpenCity.exe', '-screen-width', '2560', '--', '--smoke', '--tier=MEDIUM']];
+  const steps = [['OpenCity.exe', '-screen-width', '2560', '--', '--smoke', '--tier=MEDIUM', '--offscreen']];
   const artifact = { sha256: 'c'.repeat(64), platform: 'win64', name: 'win64.zip', bytes: 100 };
   assert.throws(() => queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps }), /artifact/);
   assert.throws(() => queue.add({ ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps, artifact: { ...artifact, platform: 'linux64' } }), /win64/);
@@ -979,7 +994,7 @@ test('broker over HTTP: artifacts are content-addressed, uploaded from loopback,
     const body = Buffer.from('PK fake player zip');
     const { createHash } = await import('node:crypto');
     const digest = createHash('sha256').update(body).digest('hex');
-    const spec = { ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps: [['OpenCity.exe', '--', '--smoke']],
+    const spec = { ref: 'gpu/u0/j1', sha, repo: 'opencityunity', steps: [['OpenCity.exe', '--', '--smoke', '--offscreen']], launcherVersion: LAUNCHER_VERSION,
       artifact: { sha256: digest, platform: 'win64', name: 'b.zip', bytes: body.length } };
     const submit = () => fetch(`${base}/jobs`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(spec) });
     assert.equal((await submit()).status, 400, 'no job before its artifact is uploaded');
@@ -1086,8 +1101,11 @@ test('gpu-run: a Unity editor job runs here through unity-run without the GPU lo
   git(root, 'init', '--quiet');
   git(root, 'config', 'user.email', 'farm@example.invalid');
   git(root, 'config', 'user.name', 'farm test');
-  // A stand-in for OpenCityUnity's unity-run: records its argv and "builds" a zip the way the real one does.
-  writeFileSync(join(root, 'tools', 'unity-run.mjs'), `import { mkdirSync, writeFileSync } from 'node:fs';
+  // A stand-in for OpenCityUnity's unity-run: records its argv and "builds" a zip the way the real one does. It names
+  // tools/private-desktop.ps1 (gpu-run refuses an OpenCityUnity checkout whose unity-run starts the editor on the user's desktop).
+  writeFileSync(join(root, 'tools', 'private-desktop.ps1'), '# stand-in\n');
+  writeFileSync(join(root, 'tools', 'unity-run.mjs'), `// editor on a private desktop: tools/private-desktop.ps1
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 const argv = process.argv.slice(2);
 const job = argv.find(a => a.startsWith('--job=')).slice(6);
@@ -1231,8 +1249,114 @@ test('launcher version: a stale checkout, origin/master, broker or local runner 
 
 test('broker and runner report their launcher version (gpu-run compares them with its own)', () => {
   const broker = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/broker.mjs', import.meta.url)), 'utf8');
-  assert.match(broker, /launcherVersion: LAUNCHER_VERSION, runners: queue\.liveRunners\(\)/);
+  assert.match(broker, /launcherVersion: LAUNCHER_VERSION, minClientLauncher: MIN_CLIENT_LAUNCHER, minRunnerLauncher: MIN_RUNNER_LAUNCHER, runners: queue\.liveRunners\(\)/);
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
-  assert.match(runner, /browser: config\.browser !== false, launcherVersion: LAUNCHER_VERSION,/);
+  assert.match(runner, /browser: config\.browser !== false, launcherVersion: LAUNCHER_VERSION, privateDesktop,/);
   assert.match(runner, /'scripts\/lib\/hidden-steps\.mjs', 'scripts\/lib\/private-desktop\.ps1', 'scripts\/lib\/launcher-version\.mjs'/, 'a runner updates itself when they change');
+});
+
+test('launcher v3: a headed / windowed farm job goes only to a runner with a private desktop; jobs keep the client version', () => {
+  const queue = new JobQueue({ now: () => 1000 });
+  const headed = queue.add(job({ id: 'headed', steps: [['node', 'scripts/opencity-gpu-bench.mjs', '--headed']] }));
+  assert.equal(headed.visible, true);
+  assert.equal(headed.launcherVersion, LAUNCHER_VERSION);
+  const plain = queue.add(job({ id: 'plain', ref: 'gpu/lane/j2' }));
+  assert.equal(plain.visible, false);
+  const artifact = { sha256: 'd'.repeat(64), platform: 'win64', name: 'w.zip', bytes: 1 };
+  const windowed = queue.add({ ref: 'gpu/u0/w', sha, repo: 'opencityunity', steps: [['OpenCity.exe', '--', '--smoke', '--windowed']], artifact, launcherVersion: LAUNCHER_VERSION });
+  assert.equal(windowed.visible, true);
+  const mint = { machine: 'Mint', gpu: 'AMD', unityPlayer: 'win64' };
+  assert.equal(queue.claim(mint).id, 'plain', 'a runner without a private desktop skips the headed and windowed jobs');
+  assert.equal(queue.claim(mint), null);
+  const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090', unityPlayer: 'win64', privateDesktop: true };
+  assert.equal(queue.claim(big).id, 'headed');
+  assert.equal(queue.claim(big).id, windowed.id);
+  assert.equal(visibleFarmJob([{ kind: 'node', argv: ['scripts/x.mjs', '--headed'] }]), true);
+  assert.equal(visibleFarmJob([{ kind: 'node', argv: ['scripts/headed.mjs'] }]), false, 'the script name is not a flag');
+  assert.equal(visibleFarmJob([{ kind: 'unity-player', argv: ['--', '--smoke', '--offscreen'] }]), false);
+  assert.equal(clientProblem(undefined) !== null && clientProblem(LAUNCHER_VERSION) === null, true);
+  assert.equal(runnerProblem(1) !== null && runnerProblem(2) === null, true);
+  // The runner: version check before anything starts, visible steps on its private desktop, privateDesktop on claims.
+  const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
+  assert.match(runner, /const stale = clientProblem\(job\.launcherVersion\);/);
+  assert.match(runner, /visibleFarmStep\(step\) && privateDesktop \? privateDesktopLaunch\(\[node, \.\.\.step\.argv\]\)/);
+  // gpu-run sends its version with every job and local record.
+  const client = readFileSync(fileURLToPath(new URL('../scripts/gpu-run.mjs', import.meta.url)), 'utf8');
+  assert.equal((client.match(/launcherVersion: LAUNCHER_VERSION/g) ?? []).length, 2);
+});
+
+test('launcher v3: opencity-gpu-bench --headed refuses the user desktop; farm headed needs the runner private desktop', () => {
+  assert.match(headedProblem({}), /OPENCITY_ALLOW_VISIBLE=1/);
+  assert.equal(headedProblem({ OPENCITY_ALLOW_VISIBLE: '1' }), null);
+  assert.equal(headedProblem({ OPENCITY_DESKTOP: 'OpenCitySmoke-1' }), null);
+  assert.match(headedProblem({ OPENCITY_FARM_JOB: 'j1', OPENCITY_ALLOW_VISIBLE: '1' }), /private desktop/, 'the client opt-in does not travel to a runner');
+  assert.equal(headedProblem({ OPENCITY_FARM_JOB: 'j1', OPENCITY_DESKTOP: 'OpenCitySmoke-2' }), null);
+  const run = spawnSync(process.execPath, ['scripts/opencity-gpu-bench.mjs', '--headed'], { encoding: 'utf8',
+    env: { ...process.env, OPENCITY_DESKTOP: '', OPENCITY_FARM_JOB: '', OPENCITY_ALLOW_VISIBLE: '' }, timeout: 60_000 });
+  assert.equal(run.status, 2, run.stderr);
+  assert.match(run.stderr, /REFUSED \(nothing was started\)/);
+});
+
+test('launcher v3: gpu-run refuses an OpenCityUnity checkout whose unity-run has no private desktop', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-ocu-'));
+  try {
+    mkdirSync(join(dir, 'tools'), { recursive: true });
+    writeFileSync(join(dir, 'tools', 'unity-run.mjs'), 'spawn(exe, args)\n');
+    assert.match(unityRunProblem(dir, { platform: 'win32' }), /rebase it on origin\/main/);
+    assert.equal(unityRunProblem(dir, { platform: 'linux' }), null);
+    writeFileSync(join(dir, 'tools', 'private-desktop.ps1'), '#\n');
+    writeFileSync(join(dir, 'tools', 'unity-run.mjs'), "join(here, 'private-desktop.ps1')\n");
+    assert.equal(unityRunProblem(dir, { platform: 'win32' }), null);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('main-ff: the shared main checkout only fast-forwards, on master, with a clean tree, never with local commits', async () => {
+  const calls = [];
+  const fake = state => async (root, args) => {
+    calls.push(args.join(' '));
+    const key = args[0];
+    if (key === 'rev-parse' && args[1] === '--git-dir') return '.git';
+    if (key === 'branch') return state.branch;
+    if (key === 'status') return state.dirty;
+    if (key === 'fetch') return '';
+    if (key === 'rev-parse') return args[1] === 'HEAD' ? state.head : state.target;
+    if (key === 'merge-base') { if (!state.ancestor) throw new Error('not ancestor'); return ''; }
+    if (key === 'merge') return '';
+    throw new Error(`unexpected git ${args.join(' ')}`);
+  };
+  const base = { branch: 'master', dirty: '', head: 'a'.repeat(40), target: 'b'.repeat(40), ancestor: true };
+  const no = () => false;
+  assert.equal((await fastForwardMain('R', { git: fake(base), exists: no })).action, 'fast-forwarded');
+  assert.ok(calls.includes('merge --ff-only --quiet origin/master'));
+  assert.ok(!calls.some(call => /reset|stash|checkout/.test(call)), 'never resets, stashes or checks out');
+  assert.equal((await fastForwardMain('R', { git: fake({ ...base, branch: 'lane/x' }), exists: no })).action, 'skipped');
+  assert.match((await fastForwardMain('R', { git: fake({ ...base, dirty: ' M a.js' }), exists: no })).reason, /modified or staged/);
+  assert.match((await fastForwardMain('R', { git: fake({ ...base, ancestor: false }), exists: no })).reason, /local commits/);
+  assert.equal((await fastForwardMain('R', { git: fake({ ...base, target: base.head }), exists: no })).action, 'up-to-date');
+  assert.match((await fastForwardMain('R', { git: fake(base), exists: path => path.endsWith('index.lock') })).reason, /in progress/);
+  calls.length = 0;
+  assert.equal((await fastForwardMain('R', { git: fake(base), exists: no, dryRun: true })).action, 'skipped');
+  assert.ok(!calls.some(call => call.startsWith('merge ')), 'a dry run merges nothing');
+});
+
+test('desktop-watch: summarize counts only test windows and focus changes inside the window', async () => {
+  const { summarize, owner } = await import('../scripts/desktop-watch.mjs');
+  const events = [
+    { ev: 'start', desktop: 'Default', input: 'Default', intervalMs: 200, epoch: 1_800_000_000_000 },
+    { ev: 'fg', t: 1000, pid: 5, name: 'explorer.exe', chain: ['5:explorer.exe'] },
+    { ev: 'win', t: 2000, pid: 7, name: 'git.exe', cls: 'ConsoleWindowClass', visible: true, chain: ['7:git.exe', '42:node.exe'] },
+    { ev: 'fg', t: 2100, pid: 7, name: 'git.exe', chain: ['7:git.exe', '42:node.exe'] },
+    { ev: 'win', t: 9000, pid: 9, name: 'Unity.exe', cls: 'UnityContainerWndClass', visible: false, chain: ['9:Unity.exe'] },
+    { ev: 'tick', t: 10000, samples: 50 },
+  ];
+  assert.equal(owner(events[4]), 'test', 'a Unity program is a test program without any root');
+  assert.equal(owner(events[2]), 'other');
+  const all = summarize(events, { roots: new Set([42]) });
+  assert.equal(all.testWindows, 2);
+  assert.equal(all.testForegroundChanges, 1);
+  assert.equal(all.otherForegroundChanges, 1);
+  assert.equal(all.ok, false);
+  const early = summarize(events, { roots: new Set([42]), from: 1_800_000_000_000, to: 1_800_000_001_500 });
+  assert.equal(early.testWindows, 0);
+  assert.equal(early.ok, true, 'Unix-ms bounds are taken relative to the start epoch');
 });

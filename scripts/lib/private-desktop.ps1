@@ -13,6 +13,11 @@
 # also reaches it: it is this process's child).
 # The program (and whatever it starts) gets OPENCITY_DESKTOP=<that name> in its environment.
 # Its stdout/stderr are this script's. OPENCITY_DESKTOP_SHOW=hide starts it with SW_HIDE (default: SW_SHOWNORMAL).
+# OPENCITY_DESKTOP_PREFIX replaces the "OpenCitySmoke" name prefix (OpenCityUnity's unity-run uses "OpenCityUnityRun").
+# OPENCITY_DESKTOP_BREAKAWAY=1 puts only the program itself in the job object, not what it starts (a Unity editor starts
+# Unity.Licensing.Client, which every editor on the PC shares and which must outlive this run); default: the whole tree.
+# OPENCITY_DESKTOP_PIDFILE=<path> gets the program's pid once it is started.
+# The same file is tools/private-desktop.ps1 in OpenCityUnity: keep the two identical.
 # Exit: the program's exit code; 127 when it cannot start; 2 for a bad OPENCITY_DESKTOP_ARGV.
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
@@ -65,7 +70,7 @@ public static class OpenCityPrivateDesktop
 
     const uint GENERIC_ALL = 0x10000000, CREATE_SUSPENDED = 0x4, CREATE_UNICODE_ENVIRONMENT = 0x400, INFINITE = 0xFFFFFFFF;
     const int STARTF_USESHOWWINDOW = 0x1, STARTF_USESTDHANDLES = 0x100, SW_HIDE = 0, SW_SHOWNORMAL = 1;
-    const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000;
+    const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000, JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK = 0x1000;
 
     /// <summary>One argument quoted for CommandLineToArgvW / the MSVC runtime.</summary>
     public static string Quote(string arg)
@@ -91,9 +96,9 @@ public static class OpenCityPrivateDesktop
         return GetUserObjectInformationW(GetProcessWindowStation(), 2, buffer, buffer.Capacity * 2, out needed) ? buffer.ToString() : "WinSta0";
     }
 
-    public static int Run(string[] argv, bool hide, Action<string> log)
+    public static int Run(string[] argv, bool hide, string prefix, bool breakaway, string pidFile, Action<string> log)
     {
-        string name = "OpenCitySmoke-" + System.Diagnostics.Process.GetCurrentProcess().Id;
+        string name = prefix + "-" + System.Diagnostics.Process.GetCurrentProcess().Id;
         IntPtr desktop = CreateDesktopW(name, IntPtr.Zero, IntPtr.Zero, 0, GENERIC_ALL, IntPtr.Zero);
         if (desktop == IntPtr.Zero) { log("CreateDesktop failed: " + new Win32Exception(Marshal.GetLastWin32Error()).Message); return 127; }
         try
@@ -115,11 +120,12 @@ public static class OpenCityPrivateDesktop
             // Killed with this script: a job object that ends its processes when its last handle (ours) closes.
             IntPtr job = CreateJobObjectW(IntPtr.Zero, null);
             var limit = new EXTENDED_LIMIT();
-            limit.Basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            limit.Basic.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | (breakaway ? JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK : 0);
             bool jobbed = job != IntPtr.Zero && SetInformationJobObject(job, 9, ref limit, Marshal.SizeOf(typeof(EXTENDED_LIMIT)))
                 && AssignProcessToJobObject(job, pi.hProcess);
             if (!jobbed) log("job object: " + new Win32Exception(Marshal.GetLastWin32Error()).Message + " (the program is not tied to this script)");
-            log("desktop " + name + ": pid " + pi.dwProcessId + (hide ? " (SW_HIDE)" : ""));
+            log("desktop " + name + ": pid " + pi.dwProcessId + (hide ? " (SW_HIDE)" : "") + (breakaway ? " (its children leave the job)" : ""));
+            if (!string.IsNullOrEmpty(pidFile)) { try { System.IO.File.WriteAllText(pidFile, pi.dwProcessId.ToString()); } catch (Exception e) { log("pid file: " + e.Message); } }
             ResumeThread(pi.hThread);
             CloseHandle(pi.hThread);
             WaitForSingleObject(pi.hProcess, INFINITE);
@@ -139,4 +145,5 @@ try {
   $argv = @($parsed | ForEach-Object { $_ }) # Windows PowerShell returns a JSON array as one object: enumerate it
   if (-not $argv.Count -or @($argv | Where-Object { $_ -isnot [string] }).Count) { throw 'not a list of strings' }
 } catch { $log.Invoke("OPENCITY_DESKTOP_ARGV: $($_.Exception.Message)"); exit 2 }
-exit [OpenCityPrivateDesktop]::Run([string[]]$argv, $env:OPENCITY_DESKTOP_SHOW -eq 'hide', $log)
+$prefix = if ($env:OPENCITY_DESKTOP_PREFIX -match '^[A-Za-z][\w.-]{0,40}$') { $env:OPENCITY_DESKTOP_PREFIX } else { 'OpenCitySmoke' }
+exit [OpenCityPrivateDesktop]::Run([string[]]$argv, $env:OPENCITY_DESKTOP_SHOW -eq 'hide', $prefix, $env:OPENCITY_DESKTOP_BREAKAWAY -eq '1', $env:OPENCITY_DESKTOP_PIDFILE, $log)

@@ -55,7 +55,7 @@ import { LAUNCHER_VERSION, checkLauncher } from './lib/launcher-version.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
   TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn, safeResultPath,
-  splitSteps, tierAllowed, validateSteps, withHeadlessPlayer,
+  splitSteps, tierAllowed, validateSteps, visibleFarmJob, withHeadlessPlayer,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
@@ -305,6 +305,21 @@ export function withHeadlessPlayers(command) {
  */
 export { hiddenStepsCommand };
 
+/**
+ * Why the OpenCityUnity checkout at `root` must not run an editor step from this PC, or null: on Windows its
+ * tools/unity-run.mjs has to start the editor on a private desktop (tools/private-desktop.ps1, OpenCityUnity 2026-12-11).
+ */
+export function unityRunProblem(root, { platform = process.platform } = {}) {
+  if (platform !== 'win32') return null;
+  const runner = join(root, 'tools', 'unity-run.mjs');
+  let text = '';
+  try { text = readFileSync(runner, 'utf8'); } catch { return `${runner} is missing`; }
+  if (!existsSync(join(root, 'tools', 'private-desktop.ps1')) || !/private-desktop\.ps1/.test(text)) {
+    return `${root} runs the Unity editor on the user's desktop (its tools/unity-run.mjs has no private desktop): rebase it on origin/main and run again`;
+  }
+  return null;
+}
+
 /** Is `word` (a bare name or a path) a Unity player executable? */
 const isPlayerExe = word => Object.values(PLAYER_NAMES).some(name => name.toLowerCase() === String(word ?? '').split(/[\\/]/).pop().toLowerCase());
 
@@ -345,6 +360,8 @@ function parseArgs(argv) {
  * Resolves to the exit code.
  */
 export async function gpuRun(command, { root: given = here, options = {}, submit = {} } = {}) {
+  // Player steps are headless (--offscreen) unless they say --windowed, here and on the farm alike (launcher v3).
+  command = withHeadlessPlayers(command);
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
   const config = loadConfig();
   const me = config.machine;
@@ -366,6 +383,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const fits = runner => (!machine || runner.machine.toLowerCase() === machine.toLowerCase()) && gpuMatches(runner.gpu, gpuClass)
     && (!blenderJob || runner.blender) && tierAllowed(tier, runner.maxTier) && (!platforms?.length || runner.unityPlayer === platforms[0])
     && (!editor || Boolean(runner.unityEditor))
+    // A headed / windowed job only goes where it lands on the runner's private desktop (core.mjs visibleFarmJob).
+    && (!visibleJob || runner.privateDesktop === true)
     && (runner.browser !== false || Boolean(machine) || !needsBrowser({ steps: normalized ?? steps }));
   let remoteProblem = null;
   let normalized = null;
@@ -376,6 +395,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // A Unity player job: its build comes from --artifact (unpacked here for a local run; uploaded for a remote one).
   const platforms = normalized ? playerPlatforms(normalized) : [];
   const editor = normalized ? editorJob(normalized) : false; // Unity editor steps (OpenCityUnity builds and tests)
+  const visibleJob = normalized ? visibleFarmJob(normalized) : false;
   let artifact = null;
   if (platforms.length === 1 && options.artifact) {
     try {
@@ -447,7 +467,8 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     return 2;
   }
   if (shown && !remoteOk) {
-    log(`REFUSED: not on this PC: ${shown}${options.local ? '' : `; no farm runner can take it either (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`}`);
+    log(`REFUSED: not on this PC: ${shown}${options.local ? '' : `; no farm runner can take it either (${remoteProblem ?? (broker ? 'no matching runner is live'
+      + `${visibleJob ? ': a headed / windowed job needs a Windows runner that runs it on its private desktop' : ''}` : 'no broker')})`}`);
     return 2;
   }
   if (shown) log(`not on this PC (${shown}); a farm runner takes it`);
@@ -469,7 +490,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     }
     try {
       if (broker) {
-        await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null } });
+        await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null, launcherVersion: LAUNCHER_VERSION } });
         await call(config, `/jobs/${id}/finish-local`, { method: 'POST', body: { exitCode: code, durationMs } });
       }
       mkdirSync(join(root, records), { recursive: true });
@@ -491,6 +512,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // in an editor slot that OpenCityUnity's tools/unity-run.mjs holds (FIFO, 50 GB guard). A build it makes is published
   // to the broker's artifact store for the unity-player jobs that run it.
   if (editor && localOk) {
+    // The editor must start on a private desktop (a PlayMode run took the user's foreground from the Default desktop):
+    // an OpenCityUnity checkout whose unity-run predates that is refused, like a stale launcher.
+    const unityStale = unityRunProblem(root);
+    if (unityStale) { log(`REFUSED (stale OpenCityUnity checkout, nothing was started): ${unityStale}`); return 2; }
     const started = Date.now();
     const unity = [];
     let code = 0;
@@ -551,7 +576,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
   const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
   let job;
-  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact,
+  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact, launcherVersion: LAUNCHER_VERSION,
     class: sched.class, world: sched.world, ports: sched.ports, slotSafe: sched.slotSafe, cost: sched.cost, costKey: sched.costKey });
   try {
     job = await submitJob(config, spec(), submit);
