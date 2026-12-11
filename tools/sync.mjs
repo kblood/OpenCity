@@ -292,6 +292,12 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
     if (!rules) throw new Error(`No vehicle split rules for ${file}`);
     glbContents.set(file, Buffer.from(splitVehicle((await reader.readMany([`export/vehicles/${file}`])).get(`export/vehicles/${file}`), rules).buffer));
   }
+  // GameSystems tools/lod (lod-kit) LODs, served under vehicle-assets/lod-kit/ and used with ?carLods=kit. They are copied
+  // as built, not split: they carry KHR_mesh_quantization (Int8/Int16 normals) and the split's tight repack would break
+  // the 4-byte vertex alignment. Nothing in them needs splitting: the damage rigs address LOD0 only.
+  const lodKitFiles = (await reader.list('export/vehicles/lod-kit')).filter(file => /_lod[12]\.glb$/.test(file));
+  for (const [file, data] of await readSource(reader, 'export/vehicles/lod-kit', lodKitFiles)) glbContents.set(`lod-kit/${file}`, data);
+  glbFiles.push(...lodKitFiles.map(file => `lod-kit/${file}`));
   const sidecars = [...VEHICLE_FILES.filter(file => file.endsWith('.json')), ...ANCHOR_FILES].sort();
   const vehicleCommit = (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'export/vehicles')) || rev;
   copies.push(

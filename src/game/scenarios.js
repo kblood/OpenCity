@@ -60,6 +60,13 @@ export function createTestScenarios({ hooks, city, physics, collision, player, v
   // (pitch 0 put this on the pavement in front of the spawn): there it is the +z lane spawn nearest the spawn with 260 m of street ahead.
   const drivingStart = city.real ? realDrivingStart(city) : [x - city.grid.pitch / 2 - 0.4, 0.02, z - city.grid.pitch * 2.5 + 8];
 
+  // R7-8b: the real city has no Outer Reach. Its long straight is the north-south arterial (1.2 km of road with no building on
+  // it), and its northbound lanes head +z like the legacy legs: [inner lane x, outer lane x]. (A merge had dropped this
+  // declaration, so every highwayStart() threw "arterial is not defined".)
+  const arterial = city.real ? city.laneGraph.edges
+    .filter(edge => edge.kind === 'lane' && edge.street === 'arterial.ns' && edge.direction[0] === 0 && edge.direction[1] === 1)
+    .map(edge => edge.path[0].x).filter((value, i, all) => all.indexOf(value) === i).sort((a, b) => Math.abs(a) - Math.abs(b)) : null;
+
   // The inner lane of the Outer Reach's east straight, heading +z (as 'traffic-crash' at: 'highway'). Real: the arterial's inner
   // northbound lane from its south end, 1.1 km of straight road for a 60+ km/h run.
   const highwayStart = () => arterial ? [arterial[0], 0.05, -540] : [city.highway.edge - 2.15, ground + 0.05, -(city.highway.edge - 48) + 40];
