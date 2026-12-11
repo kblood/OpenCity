@@ -1,12 +1,32 @@
 # LOD kit vs carkit: car LODs in game (A/B)
 
-The GameSystems LOD kit (`tools/lod`, `gamesystems-lod-kit@0.5.0`) builds LOD1 / LOD2 of the two carkit cars from their LOD0
+The GameSystems LOD kit (`tools/lod`, `gamesystems-lod-kit@0.5.1`) builds LOD1 / LOD2 of the two carkit cars from their LOD0
 (`export/vehicles/lod-kit/` in GameSystems, vendored into `public/vehicle-assets/lod-kit/`). The game still ships carkit's
 hand-built LODs; `?carLods=kit` swaps in the kit's for the Linden saloon and the Skarv GT (`src/game/vehicles/visuals.js`), so
-players are not affected. This note is the in-game evidence: the 0.4.1 A/B found LOD2 visual regressions against carkit, and
-0.5.0 fixes them.
+players are not affected. This note is the in-game evidence: the 0.4.1 A/B found LOD2 visual regressions against carkit,
+0.5.0 fixed them, and 0.5.1 fixes what the 0.5.0 A/B still showed at zoom.
 
 ## What changed in the kit
+
+### 0.5.1 (GameSystems 6ee08ee): what the 0.5.0 zoom shots still showed
+
+| 0.5.0 LOD2 finding (in game, zoom shots) | 0.5.1 fix (generic, in the kit) | regression test (`tools/lod/test/lod051.test.mjs`) |
+|---|---|---|
+| Skarv: diagonal wedges on the doors and rear haunches. Off-60 was 0 %, so the report did not see them | A metric that does: `shadingDiff` renders LOD0's and the level's vertex normals from 9 views (384 px) and reports the mean angle, the share over 20 / 35 degrees and `seamPct` (hard steps the level adds where LOD0 is smooth); a level over `checks.shadingSeamWarnPct` (1 %) warns. The fix: `normals: "clamp"` (default) keeps LOD0's normal at every corner within `repairNormalsDeg` (45) of its face and turns the others only as far as needed (0.5.0 replaced them with face normals). The vehicle preset gives `Paint*` `ratioScale: 3` at LOD2 (paid by the wheels), so long triangles no longer cut across the haunch | clamp leaves a round sphere byte-identical and turns a ridge only to the limit; a wedge raises `shadingDiff`; the kit report carries it |
+| Linden: wiper arms left as dark triangles on the windscreen base | `rules[].near`: drop islands of given materials lying next to an anchor (`Wiper_*`) below a size; the vehicle preset uses it at LOD2 (Linden 6 islands / 486 triangles, Skarv 4 / 290); cowl strip and sills stay | wiper islands go, the rest stays |
+| Linden: a dark slab (the cabin backer) behind the windscreen | A backer cell whose box shows through the level's glass in a review view is left out, unless it sits right behind a see-through gap (`throughGlass: true` turns the rule off) | a van with a glass nose gets no backer behind the glass, and its shut line stays closed |
+| Door side glass cut to 3-4 triangles, left and right panes different | `minTriangles: 24` on `Glass_*` at LOD2; **near** mirror pairs (triangle counts within 3 %) take the partner's result, mirrored through the median plane of the matched vertices: Linden's doors and panes, Skarv's doors, panes, lamps and wheels | a near mirror pair with an extra clip comes out an exact mirror |
+
+LOD2 `shadingDiff` from the kit reports (mean degrees / share over 35 degrees / seams):
+
+| Car | carkit LOD2 | kit 0.5.0 LOD2 | kit 0.5.1 LOD2 |
+|---|---|---|---|
+| Linden saloon | 3.71 / 0.11 / 0.13 % | 4.91 / 0.26 / 1.42 % | **2.48 / 0.09 / 0.52 %** |
+| Skarv GT | 5.26 / 0.08 / 0.11 % | 6.18 / 0.34 / 1.80 % | **3.58** / 0.43 / **0.48 %** |
+
+0.5.1's LOD2 normals are closer to LOD0's on average than carkit's, and its seams fell to about a third of 0.5.0's, but carkit
+still has fewer hard seams (0.11-0.13 %). Skarv's over-35 share is the cabin backer seen from straight above through the roof
+glass (284 pixels), a view the game does not use; from the street views it is 0.04-0.24 %.
 
 ### 0.5.0 (GameSystems 6f4d399): the LOD2 regressions from the 0.4.1 A/B
 
@@ -34,16 +54,17 @@ From the kit reports (`lod-kit build` / `lod-kit check`). See-through is the lar
 side and rear 3/4 views, where a level shows the background through a hole in its own outline. Off-60 is the share of LOD2's
 surface whose vertex normal is more than 60 degrees off the face it shades.
 
-| Car | Level | carkit tris / draws / bytes | kit 0.5.0 tris / draws / bytes | see-through carkit / kit | off-60, inverted carkit / kit |
+| Car | Level | carkit tris / draws / bytes | kit 0.5.1 tris / draws / bytes | see-through carkit / kit 0.5.1 | kit 0.5.0 tris / draws / bytes |
 |---|---|---|---|---|---|
-| Linden saloon | LOD1 | 44,519 / 139 / 2,383,504 | **35,500 / 102 / 1,392,828** | 0.033 / 0.012 % | - |
-| Linden saloon | LOD2 | 7,883 / 96 / 579,620 | **7,571 / 89 / 393,944** | 0.627 / 0.075 % | 0.02-0.08 %, 0 / **0 %, 0** |
-| Skarv GT | LOD1 | 44,529 / 115 / 2,342,856 | **33,045 / 86 / 1,240,724** | 0.325 / 0 % | - |
-| Skarv GT | LOD2 | 7,913 / 83 / 547,148 | **7,380 / 73 / 358,932** | 1.089 / 0.088 % | 0.02-0.08 %, 0 / **0 %, 0** |
+| Linden saloon | LOD1 | 44,519 / 139 / 2,383,504 | **35,500 / 102 / 1,325,236** | 0.033 / 0.012 % | 35,500 / 102 / 1,392,828 |
+| Linden saloon | LOD2 | 7,883 / 96 / 579,620 | **7,666 / 89 / 399,048** | 0.627 / 0.087 % | 7,571 / 89 / 393,944 |
+| Skarv GT | LOD1 | 44,529 / 115 / 2,342,856 | **33,089 / 86 / 1,176,260** | 0.325 / 0 % | 33,045 / 86 / 1,240,724 |
+| Skarv GT | LOD2 | 7,913 / 83 / 547,148 | **7,406 / 73 / 363,048** | 1.089 / 0.062 % | 7,380 / 73 / 358,932 |
 
-At LOD2 the kit has fewer triangles (-4.0 / -6.7 %), draw calls (-7 / -12 %) and bytes (-32 / -34 %) on both cars (0.4.1: 7,754 /
-80 / 410,320 and 7,676 / 70 / 346,376). 0.4.1's LOD2 had 8.4-8.8 % off-60 and 176 / 212 inverted faces. Every kit level passes
-every check with no warning. (OpenCity serves carkit's files split by `tools/sync.mjs`, 4-12 bytes smaller. The kit's files
+At LOD2 the 0.5.1 kit has fewer triangles (-2.8 / -6.4 %), draw calls (-7 / -12 %) and bytes (-31 / -34 %) than carkit on both
+cars. Against 0.5.0 it spends 26-95 more triangles (kept door glass, paint over wheels). Both kit LOD2s have 0 % off-60 and no
+inverted faces (0.4.1: 8.4-8.8 % and 176 / 212; 0.4.1 LOD2 files: 7,754 / 80 / 410,320 and 7,676 / 70 / 346,376). Every kit level
+passes every check with no warning. (OpenCity serves carkit's files split by `tools/sync.mjs`, 4-12 bytes smaller. The kit's files
 are copied as they are, because the split's tight repack breaks the 4-byte alignment of the quantized accessors.)
 
 ## How the A/B was run
