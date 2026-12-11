@@ -77,55 +77,87 @@ are copied as they are, because the split's tight repack breaks the 4-byte align
 - Per car and band, the camera sits at the middle of that tier's LOD band (`CAR_LOD` with `withLODDetail('balanced')`). A
   narrow-FOV **zoom** shot shows the hero car at the size of a normal shot. Then a 5 s capture runs, a field of 8-12 copies of
   the car is spawned across four lanes (4-8 on LOW / MINIMAL), the **field** shot is taken, and a second capture runs.
-- ABBA order: ab6 alternates which variant goes first per tier, ab7 reverses every tier. Counts are the mean of both runs.
+- Order: 0.5.0 ran ABBA (ab6 alternates which variant goes first per tier, ab7 reverses every tier; counts are the mean of both).
+  0.5.1 ran once (ab8), the variant order alternating per tier (the sheet headers name it). The counts do not depend on the order:
+  carkit's ab8 counts match ab6 / ab7 to the triangle.
 - **Faulted pages are retried.** This machine is also a desktop in use, and the farm runs Chrome there at idle priority. Some pages
   came up with a broken WebGL context: shader programs that did not validate (`VALIDATE_STATUS false`, null info logs), and cars
   drawn without their materials (dark paint, black chrome, no environment). In the first runs this hit the kit page 3 times;
   in later runs it hit carkit pages too, so it is the machine, not the kit's files (which are valid: every index is in range
   and nothing is NaN). The harness now throws such a page away and runs the variant again on a fresh one, up to three tries, and
-  waits up to 120 s for frames (`c3606116`, `782e951f`). The faulted runs (ab6 MEDIUM, ab7 HIGH) were redone. None of the
-  runs in the sheets or numbers has a page error.
+  waits up to 120 s for frames (`c3606116`, `782e951f`). The faulted runs (ab6 MEDIUM, ab7 HIGH) were redone. In ab8 the
+  desktop was also running other lanes' Unity test jobs: MEDIUM lost its WebGL context on all three tries and MINIMAL timed out on
+  three carkit pages, so both tiers were run again (MINIMAL with carkit first). None of the runs in the sheets or numbers has a
+  page error.
 
 ```
 node scripts/gpu-run.mjs -- node scripts/lodkit-ab.mjs --label ab6 --tiers high   --first 0 --build   # and per tier:
 #   ab6: high 0, medium 1, low 0, minimal 1     ab7: high 1, medium 0, low 1, minimal 0   (--first)
 node scripts/gpu-run.mjs --local -- node scripts/lodkit-ab-sheet.mjs --label ab6 --repeats ab7 --sheets
+# 0.5.1: --label ab8, --local (the farm's other browser runners were off), first: high 0, medium 1, low 0, minimal 0
 ```
 
 ## In game: kit vs carkit
 
-RTX 3080 Ti, vendored GameSystems 6f4d399 (kit 0.5.0), runs ab6 + ab7 (mean; the counts are the same in both runs). "Field"
-is what the spawned cars add, and every field car was drawn at the band's level.
+RTX 3080 Ti, vendored GameSystems 6ee08ee (kit 0.5.1), run ab8. "Field" is what the spawned cars add, and every field car was
+drawn at the band's level. The 0.5.0 column is ab6 + ab7.
 
-| Tier | Car | Band (m) | field cars | carkit draws / tris | kit draws / tris | tris change |
-|---|---|---|---|---|---|---|
-| HIGH | Linden | LOD1 (14.5) | 8 | 220 / 386,140 | 220 / 315,436 | -18.3 % |
-| HIGH | Linden | LOD2 (35) | 12 | 348 / 105,708 | 348 / 93,552 | -11.5 % |
-| HIGH | Skarv | LOD1 (14.5) | 8 | 220 / 380,021 | 220 / 291,522 | -23.3 % |
-| HIGH | Skarv | LOD2 (35) | 12 | 348 / 102,708 | 348 / 91,944 | -10.5 % |
-| MEDIUM | Linden | LOD1 (10.5) | 8 | 220 / 341,358 | 220 / 279,010 | -18.3 % |
-| MEDIUM | Linden | LOD2 (26) | 12 | 348 / 105,708 | 348 / 93,552 | -11.5 % |
-| MEDIUM | Skarv | LOD1 (10.5) | 8 | 228 / 340,547 | 230 / 262,258 | -23.0 % |
-| MEDIUM | Skarv | LOD2 (26) | 12 | 348 / 102,708 | 348 / 91,944 | -10.5 % |
-| LOW | Linden | LOD1 (7.3) | 4 | 98 / 147,130 | 98 / 120,750 | -17.9 % |
-| LOW | Linden | LOD2 (17.5) | 8 | 232 / 70,472 | 232 / 62,368 | -11.5 % |
-| LOW | Skarv | LOD1 (7.3) | 4 | 88 / 145,716 | 92 / 112,255 | -23.0 % |
-| LOW | Skarv | LOD2 (17.5) | 8 | 232 / 68,472 | 232 / 61,296 | -10.5 % |
-| MINIMAL | Linden | LOD1 (10) | 4 | 114 / 154,120 | 114 / 127,069 | -17.6 % |
-| MINIMAL | Linden | LOD2 (20) | 8 | 232 / 70,472 | 232 / 62,368 | -11.5 % |
-| MINIMAL | Skarv | LOD1 (10) | 4 | 114 / 151,559 | 116 / 117,601 | -22.4 % |
-| MINIMAL | Skarv | LOD2 (20) | 8 | 232 / 68,472 | 232 / 61,296 | -10.5 % |
+| Tier | Car | Band (m) | field cars | carkit draws / tris | kit 0.5.1 draws / tris | tris change | kit 0.5.0 tris |
+|---|---|---|---|---|---|---|---|
+| HIGH | Linden | LOD1 (14.5) | 8 | 220 / 386,140 | 220 / 315,438 | -18.3 % | 315,436 |
+| HIGH | Linden | LOD2 (35) | 12 | 348 / 105,708 | 348 / 95,952 | -9.2 % | 93,552 |
+| HIGH | Skarv | LOD1 (14.5) | 8 | 220 / 380,021 | 220 / 291,926 | -23.2 % | 291,522 |
+| HIGH | Skarv | LOD2 (35) | 12 | 348 / 102,708 | 348 / 92,472 | -10.0 % | 91,944 |
+| MEDIUM | Linden | LOD1 (10.5) | 8 | 220 / 341,358 | 220 / 279,214 | -18.2 % | 279,010 |
+| MEDIUM | Linden | LOD2 (26) | 12 | 348 / 105,708 | 348 / 95,952 | -9.2 % | 93,552 |
+| MEDIUM | Skarv | LOD1 (10.5) | 8 | 228 / 340,547 | 230 / 262,655 | -22.9 % | 262,258 |
+| MEDIUM | Skarv | LOD2 (26) | 12 | 348 / 102,708 | 348 / 92,472 | -10.0 % | 91,944 |
+| LOW | Linden | LOD1 (7.3) | 4 | 98 / 147,130 | 98 / 121,062 | -17.7 % | 120,750 |
+| LOW | Linden | LOD2 (17.5) | 8 | 232 / 70,472 | 232 / 63,968 | -9.2 % | 62,368 |
+| LOW | Skarv | LOD1 (7.3) | 4 | 88 / 145,716 | 92 / 112,559 | -22.8 % | 112,255 |
+| LOW | Skarv | LOD2 (17.5) | 8 | 232 / 68,472 | 232 / 61,648 | -10.0 % | 61,296 |
+| MINIMAL | Linden | LOD1 (10) | 4 | 114 / 154,120 | 114 / 127,379 | -17.4 % | 127,069 |
+| MINIMAL | Linden | LOD2 (20) | 8 | 232 / 70,472 | 232 / 63,968 | -9.2 % | 62,368 |
+| MINIMAL | Skarv | LOD1 (10) | 4 | 114 / 151,559 | 116 / 117,907 | -22.2 % | 117,601 |
+| MINIMAL | Skarv | LOD2 (20) | 8 | 232 / 68,472 | 232 / 61,648 | -10.0 % | 61,296 |
 
 Timing is in [numbers.json](lodkit-ab/numbers.json) (field GPU ms, frame p50/p95) but is not a result here: on this shared
 desktop, frame p50 ranged from 17.5 ms (vsync) to over 2.9 s when the desktop stalled Chrome (ab7 MEDIUM), and the field's GPU
 time swings by several ms between the two runs of the same row. The 0.4.1 timing on the RTX 5090 (vsync-bound, the field's GPU
-time within noise between the variants) is the reference; 0.5.0 draws fewer triangles than 0.4.1 and the same draw calls.
+time within noise between the variants) is the reference; 0.5.0 and 0.5.1 draw fewer triangles than 0.4.1 and the same draw calls.
 
 Sheets, one per tier (rows: Linden LOD1, Linden LOD2, Skarv LOD1, Skarv LOD2; columns: carkit zoom, kit zoom, carkit field,
-kit field; shots from ab6): [HIGH](lodkit-ab/high.jpg), [MEDIUM](lodkit-ab/medium.jpg), [LOW](lodkit-ab/low.jpg),
+kit field; shots from ab8, kit 0.5.1): [HIGH](lodkit-ab/high.jpg), [MEDIUM](lodkit-ab/medium.jpg), [LOW](lodkit-ab/low.jpg),
 [MINIMAL](lodkit-ab/minimal.jpg).
 
 ## Findings
+
+### 0.5.1 (ab8, zoom and field shots on all four tiers)
+
+- **Fixed in game:**
+  - **Linden's wiper arms** are gone on every tier. The windscreen base shows the cowl strip only.
+  - **Linden's cabin backer** no longer shows as a dark slab through the windscreen or the front side glass. The glass shows the
+    far side of the shell, as carkit's does.
+  - **Door glass** keeps its outline, and left and right match.
+  - **Skarv's doors** have no hard diagonal wedges any more.
+  - **Closed shell:** the shut lines and the grille stay closed (backers plus a dark grille). carkit's LOD2 still shows the road
+    and a wheel through Linden's grille and the street through Skarv's front intakes.
+- **Still visible at zoom (LOD2 only):**
+  - **Linden** has dark creases at the front and rear door handles and a crease on the front fender.
+  - **Skarv** shows a broad lighter facet on the rear haunch and faint diagonal lines on the door below the window.
+  - carkit's LOD2 panels are smoother there. This matches `shadingDiff`: the kit's mean angle is lower than carkit's, but its
+    seam share is 0.48-0.52 % against carkit's 0.11-0.13 %.
+  - At true size, in the field shots, the two variants cannot be told apart on any tier.
+  - The next step for the kit is the seams near small features that cut the panel, the handles and the haunch's long
+    triangles. A higher paint ratio would cost triangles the kit no longer has to spare against carkit.
+- **Triangles, in game.**
+  - **LOD1:** 17-18 % fewer than carkit on Linden and 22-23 % fewer on Skarv, every tier.
+  - **LOD2:** 9.2 % fewer on Linden and 10.0 % fewer on Skarv. 0.5.0 was 11.5 / 10.5 %; 0.5.1 spends the difference on door
+    glass and paint.
+  - **Draw calls:** equal at LOD2, and within 0-4 per field at LOD1, as with 0.5.0.
+- LOD1 is visually equivalent to carkit on every tier.
+
+### 0.5.0 (ab6 + ab7)
 
 - **The 0.4.1 LOD2 regressions are gone in game**, on every tier (zoom column):
   - **Mirrors**: both cars keep their mirror housings and glass at LOD2.
