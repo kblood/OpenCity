@@ -101,7 +101,8 @@ try {
       assert.equal(await page.evaluate(() => window.__opencity.getState().quality), tier);
       const frames = async (count, ms) => {
         const start = await page.evaluate(() => window.__opencity.getFrameCount());
-        await wait(target => window.__opencity.getFrameCount() > target, 30_000, start + count);
+        // 120 s: on a shared desktop the farm runs Chrome at idle priority, and a busy foreground app can stall it for half a minute.
+        await wait(target => window.__opencity.getFrameCount() > target, 120_000, start + count);
         if (ms) await delay(ms);
       };
       const capture = async () => {
