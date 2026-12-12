@@ -55,7 +55,7 @@ import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, checkoutTop, orig
 import { bootConfigOf, guardPlayer, guardStepFolders, playerArgsProblem, resolveToken } from './lib/player-network.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn,
+  TIERS, editorJob, gpuMatches, jobTier, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn,
   routeTier, runnerTakes, safeResultPath, splitSteps, tierAllowed, validateSteps, visibleFarmJob, withHeadlessPlayer,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
@@ -489,7 +489,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // The lane names the snapshot branch and is sent with every cancel: the broker refuses to let another lane (or a client
   // that does not say its lane) cancel a gate job.
   const lane = String(options.lane ?? process.env.OPENCITY_GPU_FARM_LANE ?? (() => {
-    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { encoding: 'utf8' }).trim(); return branch || basename(root); }
+    try { const branch = execFileSync('git', ['-C', root, 'branch', '--show-current'], { windowsHide: true, encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); return branch || basename(root); }
     catch { return basename(root); }
   })()).replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'lane';
   const laneQuery = `lane=${encodeURIComponent(lane)}`;

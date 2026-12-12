@@ -443,7 +443,7 @@ test('reserve.mjs writes the window, refuses another machine, shows and clears i
   const dir = mkdtempSync(join(tmpdir(), 'farm-reserve-'));
   try {
     const env = farmEnv(dir);
-    const run = args => spawnSync(process.execPath, ['scripts/gpu-farm/reserve.mjs', ...args], { env, encoding: 'utf8' });
+    const run = args => spawnSync(process.execPath, ['scripts/gpu-farm/reserve.mjs', ...args], { env, encoding: 'utf8', windowsHide: true });
     assert.equal(run(['--from=+1h', '--minutes=30', '--machine=Other']).status, 2);
     assert.equal(existsSync(join(dir, 'home', 'PAUSE')), false);
     const wrote = run(['--from=+1h', '--minutes=30', '--machine=testbox', '--by=bench']);
@@ -480,15 +480,15 @@ test('wait-idle.mjs returns once status.json shows no running job, and 124 on it
     const status = join(dir, 'home', 'status.json');
     spawnSync(process.execPath, ['-e', `require('fs').mkdirSync(${JSON.stringify(join(dir, 'home'))}, { recursive: true })`]);
     // No runner at all: idle.
-    assert.equal(spawnSync(process.execPath, ['scripts/gpu-farm/wait-idle.mjs'], { env, encoding: 'utf8' }).status, 0);
+    assert.equal(spawnSync(process.execPath, ['scripts/gpu-farm/wait-idle.mjs'], { env, encoding: 'utf8', windowsHide: true }).status, 0);
     // A live runner (this test's pid) with a job: busy until the job ends.
     writeFileSync(status, JSON.stringify({ state: 'running', job: 'j1', jobs: ['j1'], running: 1, pid: process.pid }));
-    assert.equal(spawnSync(process.execPath, ['scripts/gpu-farm/wait-idle.mjs', '--timeout=2s'], { env, encoding: 'utf8' }).status, 124);
-    const waiter = spawn(process.execPath, ['scripts/gpu-farm/wait-idle.mjs', '--timeout=30s'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.equal(spawnSync(process.execPath, ['scripts/gpu-farm/wait-idle.mjs', '--timeout=2s'], { env, encoding: 'utf8', windowsHide: true }).status, 124);
+    const waiter = spawn(process.execPath, ['scripts/gpu-farm/wait-idle.mjs', '--timeout=30s'], { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
     let out = '';
     waiter.stdout.on('data', data => { out += data; });
     const exited = new Promise(done => waiter.once('exit', done));
-    await delay(1500);
+    for (let i = 0; i < 300 && !/waiting for j1/.test(out); i += 1) await delay(100);
     assert.equal(waiter.exitCode, null, 'still waiting while the job runs');
     writeFileSync(status, JSON.stringify({ state: 'idle', job: null, jobs: [], running: 0, pid: process.pid, idleSince: new Date().toISOString() }));
     assert.equal(await exited, 0);
@@ -502,7 +502,7 @@ test('broker over HTTP: admission marker, slot claims, release, gate cancel refu
   const port = 47950 + Math.floor(Math.random() * 40);
   const configFile = join(dir, 'config.json');
   writeFileSync(configFile, JSON.stringify({ listen: { host: '127.0.0.1', port }, spool: join(dir, 'spool'), broker: `http://127.0.0.1:${port}` }));
-  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore' });
+  const broker = spawn(process.execPath, ['scripts/gpu-farm/broker.mjs'], { env: { ...process.env, OPENCITY_GPU_FARM_CONFIG: configFile }, stdio: 'ignore', windowsHide: true });
   const base = `http://127.0.0.1:${port}`;
   const json = async (path, options = {}) => {
     const response = await fetch(base + path, { ...options, headers: { 'content-type': 'application/json', ...options.headers } });
