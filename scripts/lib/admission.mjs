@@ -11,7 +11,8 @@
 //     the cost fits both
 //     its ports do not overlap any running job's ports; unknown ports only start on an empty machine
 //     the same script is not already running in this checkout
-//     the last start was ≥ staggerMs ago, or the previous job's VRAM has plateaued (< plateauMb over the last 10 s)
+//     the last start was ≥ staggerMs ago, or the previous job's VRAM has plateaued (< plateauMb over the last 10 s);
+//     a cpu job is not staggered (its cost is small and fixed; lastStartAt is the last start of a job that is not cpu)
 // A job alone on the machine is admitted even when its (deliberately strict) seed cost does not fit, unless something
 // foreign holds the GPU: that is today's one-at-a-time behaviour. Whoever runs the job must then run the guard's solo
 // floors (job-hygiene runHygienic with `measure`, or the slot pool); the stage-2 runner has to do the same before it
@@ -117,10 +118,11 @@ export function fits(job, machine, capacity = {}) {
     // The same script twice in one checkout shares its out dir and dist.
     const twin = running.find(other => other.script && other.script === job.script && (other.checkout ?? null) === (job.checkout ?? null));
     if (twin) return no(`${job.script} already running (${twin.id})`);
-    // Stagger: let the previous load reach its peak before judging free memory.
+    // Stagger: let the previous load reach its peak before judging free memory. A cpu job (no VRAM, a small fixed commit
+    // cost) does not wait for it.
     const since = now - (machine.lastStartAt ?? 0);
     const plateaued = known(machine.vramRiseMb) && machine.vramRiseMb < cap.plateauMb && since >= cap.quietMs;
-    if (since < cap.staggerMs && !plateaued) return no(`stagger: last start ${Math.round(since / 1000)} s ago`);
+    if (cls !== 'cpu' && since < cap.staggerMs && !plateaued) return no(`stagger: last start ${Math.round(since / 1000)} s ago`);
   }
   return { ok: true, slot };
 }

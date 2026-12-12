@@ -38,7 +38,7 @@ export const MEMORY_PROBES = new Set(['load-memory-probe']);
 // Functional smokes that also report frame numbers: they may share a machine, but those numbers are then flagged.
 export const HYBRID_SCRIPTS = /^(c13-|c14-|c15-|c16-|c9-|t1-|opencity-smoke$|v2-social)/;
 // Scripts that never open a browser.
-export const CPU_SCRIPTS = new Set(['r3-farm-probe', 'r3-farm-linger-smoke', 'tools/fetch-vendor', 'tools/ci']);
+export const CPU_SCRIPTS = new Set(['r3-farm-probe', 'r3-farm-linger-smoke', 'farm-sleep-job', 'tools/fetch-vendor', 'tools/ci']);
 // Flags that turn any job into a measurement.
 const EXCLUSIVE_FLAG = /^--(bench|ab|perf|abba)(=|$)/i;
 

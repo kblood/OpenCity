@@ -1268,7 +1268,9 @@ test('broker and runner report their launcher version (gpu-run compares them wit
   assert.match(broker, /launcherVersion: LAUNCHER_VERSION, minClientLauncher: MIN_CLIENT_LAUNCHER, minRunnerLauncher: MIN_RUNNER_LAUNCHER, runners: queue\.liveRunners\(\)/);
   const runner = readFileSync(fileURLToPath(new URL('../scripts/gpu-farm/runner.mjs', import.meta.url)), 'utf8');
   assert.match(runner, /browser: config\.browser !== false, launcherVersion: LAUNCHER_VERSION, privateDesktop,/);
-  assert.match(runner, /'scripts\/lib\/hidden-steps\.mjs', 'scripts\/lib\/private-desktop\.ps1', 'scripts\/lib\/launcher-version\.mjs'/, 'a runner updates itself when they change');
+  // Stage 2 watches scripts/gpu-farm, the private-desktop script and the closure of the runner's and supervisor's imports
+  // (that covers hidden-steps.mjs, launcher-version.mjs, vendor-dirs.mjs, ...), so a runner updates itself when they change.
+  assert.match(runner, /'scripts\/gpu-farm', 'scripts\/lib\/private-desktop\.ps1', \.\.\.moduleClosure\(repo,/, 'a runner updates itself when they change');
 });
 
 test('launcher v3: a headed / windowed farm job goes only to a runner with a private desktop; jobs keep the client version', () => {
