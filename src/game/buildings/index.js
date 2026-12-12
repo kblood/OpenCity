@@ -21,6 +21,12 @@ const SCHEMA = 'opencity.buildings.v1';
 const RUNTIME_TIER = { MINIMAL: 'minimal', LOW: 'low', MEDIUM: 'mid', HIGH: 'high' };
 /** Stored cars stand in their slots within this distance of the garage (metres); they leave the world 25 m further out. */
 export const DISPLAY_RADIUS = Object.freeze({ MINIMAL: 45, LOW: 60, MEDIUM: 75, HIGH: 95 });
+/**
+ * A garage that comes with a rented room or lock-up (`def.property`) is taken by renting that property, never bought on its
+ * own: its tier price is 0, so its garage page used to offer it for free. Until the player rents it, its spot opens the
+ * property's rent page; once rented (the parking comes with the rent) it is an ordinary garage.
+ */
+export const rentalPlace = (def, owned) => (def?.property && !owned ? { kind: 'room', property: def.property } : null);
 export const PRICES = Object.freeze({ insurance: 400, claimFee: 250, claimDelay: 90, valetFee: 150, valetDelay: 25 });
 const dollars = amount => '$' + Math.round(amount).toLocaleString('en-US');
 const BUILD_SCHEMA = 'opencity.vehicle-build.v1';
@@ -251,7 +257,7 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
       const car = vehicles.current;
       if (!car) return null;
       const zone = zoneOf(car.position, true);
-      if (zone) return { kind: 'store', garage: zone.id };
+      if (zone) return rentalPlace(zone.garage.def, registry.garage(zone.id).owned) ?? { kind: 'store', garage: zone.id };
       // Pulling up at an owned garage's door: only says something when it is full (the door opens otherwise).
       for (const [id, { def }] of garages) {
         if (def.entry && registry.garage(id).owned && flat(def.entry, car.position) < 4.5) return { kind: 'store', garage: id, outside: true };
@@ -261,7 +267,7 @@ export function createCityBuildings({ scene, city, physics, vehicles, host, wall
     const room = nearbyRoom(point);
     if (room) return { kind: 'room', property: room.item.id };
     const zone = zoneOf(point);
-    return zone ? { kind: 'garage', garage: zone.id } : null;
+    return zone ? rentalPlace(zone.garage.def, registry.garage(zone.id).owned) ?? { kind: 'garage', garage: zone.id } : null;
   }
   function promptText(spot) {
     if (!spot) return '';

@@ -8,6 +8,27 @@ the same `test-results/...` paths.
 
 ## For lanes
 
+**No windows on the user's desktop.** Never start OpenCity.exe, Chrome or Blender yourself: run them through `gpu-run.mjs` from your own up-to-date worktree (it refuses a stale one, exit 2; so do the broker and runners since launcher v3); GUI jobs go to a farm runner first, and run on this PC only on a private desktop (`--local`), never on the user's screen.
+A visible window (`--windowed`, `--headed`, `OPENCITY_PRIVATE_DESKTOP=0`) needs `OPENCITY_ALLOW_VISIBLE=1` and prints a loud warning; the Unity editor runs only through `tools/unity-run.mjs` (always `-batchmode -nographics`).
+
+**No long-lived shell loops.** Do not leave a loop or a detached job behind in a Git Bash shell: no
+`until ...; do sleep N; done`, no `cmd &`, `nohup`, `setsid` or `disown` that outlives the command you ran. To wait for
+something, use your agent's own tracked background task (Claude Code `run_in_background` or Monitor, a Codex background
+task) or a node script, and stop it before you finish. A shell loop outlives the agent session that started it, and
+once its agent is gone it has no console left: every `sleep`, `grep` or subshell it starts then gets a new console
+window, which flashes on the user's desktop and takes the focus (focus-guard round 4: a loop orphaned at 07:49 still
+forked `sleep 20` ten hours later). A watchdog ends such loops on this PC (`scripts/orphan-shells.mjs`, below)
+15 min after their agent is gone (swept every 5 min since launcher v5).
+
+**Nothing you start may listen on the network (launcher v5).** A process that opens a socket on a non-loopback
+interface makes Windows Firewall show an "allow access" prompt on the user's desktop, which takes the focus, once per new
+program path (2026-12-11: two prompts, each naming a development OpenCity.exe under
+`~/.opencity/gpu-farm/artifacts/<sha256>/`, whose player connection listened on every interface). The firewall is the
+user's to change, never ours. So servers bind `127.0.0.1` (tests/loopback-servers.test.js checks every server in
+`scripts/` and `tools/`; `npm run dev` binds 127.0.0.1, `npm run dev:lan` is the owner's for a headset), and a
+Unity development player is held to loopback (below, "OpenCityUnity player smokes"). The broker is the one exception:
+runners on the LAN and the tailnet reach it.
+
 ```sh
 # Instead of: node scripts/with-build-lock.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
 node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/r1
@@ -16,9 +37,48 @@ node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/
 OPENCITY_GPU_FARM=1 node scripts/with-build-lock.mjs -- node scripts/c9-radio-smoke.mjs
 ```
 
-Lanes in another worktree can call the main checkout's copy of the script. It runs in, snapshots and copies results
-to the checkout of the current directory:
-`cd <your worktree> && node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs -- node scripts/x-smoke.mjs`.
+**Run gpu-run from your own up-to-date OpenCity worktree**, never from the shared main checkout
+(`C:/Devstuff/GameDev/OpenCity`) or another lane's: rebase on origin/master first (`git fetch && git rebase origin/master`)
+and call your worktree's script. It runs in, snapshots and copies results to the checkout of the current directory, so
+GameSystems and OpenCityUnity lanes call it the same way from their own checkout:
+`cd <your worktree> && node <your OpenCity worktree>/scripts/gpu-run.mjs -- node scripts/x-smoke.mjs`.
+- A stale copy refuses to start (launcher version, below), and since launcher v3 the broker also refuses jobs and local
+  records from a client that does not send `launcherVersion` 3+ (HTTP 409, "stale launcher"), and runners refuse such
+  jobs (exit 2).
+- **Launcher v4: the lock itself refuses old code.** This PC's GPU lock is `.build-lock-v4` (queue `.build-lock-v4-queue`).
+  The first v4 acquire waits for any holder of the old `.build-lock` to finish, then turns that name into a plain file,
+  so code from before v4 (which checks nothing itself, or only v3's checks) fails at once with `ENOTDIR` before it
+  starts anything, instead of running its job on the user's desktop next to the real holder (2026-12-11: a v1
+  worktree's gpu-run did). `acquireBuildLock` also refuses (`ELAUNCHER`, nothing started) a caller that does not pass
+  `launcher: LAUNCHER_VERSION`: only gpu-run, with-build-lock, a7g-locked, m1c-locked and the farm runner do, so a
+  smoke started bare (`node scripts/x-smoke.mjs`) is refused; under gpu-run it holds `OPENCITY_LOCK_HELD=1` and runs.
+  `OPENCITY_ALLOW_VISIBLE=1` is the owner's opt-in.
+- **Launcher v5: one lock folder per user, whatever the checkout.** The lock is `~/.opencity/locks/.build-lock-v5`
+  (queue `.build-lock-v5-queue`) for every clone, worktree and `OPENCITY_LOCK_ROOT` alike, so a separate clone
+  (`temp/opencity-release`, `OpenCity-docs/opencity`) can no longer hold a lock of its own next to the real one. A v5
+  acquire turns the old names (`.build-lock`, `.build-lock-v4`) into plain files in that folder and in every old lock
+  folder it knows (`OPENCITY_LOCK_ROOT`, the main checkout of the job's and of the launcher's repo), after any old holder
+  there finishes; the orphan-shells watchdog does the same in the separate clones it finds in the projects folder. So
+  old code stops with `ENOTDIR` wherever it runs from. Under node's test runner the lock stays where the test puts it
+  (`OPENCITY_TEST_LOCKS_DIR`, else the old per-checkout place), never the real one.
+- **Launcher v5: fail closed, fast.** The origin marker is read with one git process (`git cat-file --batch`: the ref's
+  commit and the marker file together) capped at 4 s, and not at all while the ref still names the commit read last
+  (read from `.git/refs` / `packed-refs`, exact at any age). A slow read falls back to the cached version only when it
+  is at most 30 min old; older, or none, refuses ("retry in a minute"). The cache also keeps the newest origin commit
+  seen by any clone of the repo, so a clone that never fetches is refused once another clone has seen a newer launcher.
+- **Launcher v5: a local player job never listens on the network.** gpu-run refuses (exit 2, nothing started) a player
+  step whose arguments open the player connection or a debugger (`-player-connection-*`, `-wait-for-managed-debugger`,
+  `--debugger-agent`, `-monoProfiler`), and rewrites a development build's unpacked `boot.config` to loopback before
+  it runs (scripts/lib/player-network.mjs); what still would listen goes to a farm runner, or is refused with `--local`.
+- **A GPU, browser or player job run on this PC without the lock, or with a client that cannot take it (an old copy,
+  a hand-rolled `acquireBuildLock`, `OPENCITY_LOCK_HELD=1` set by hand), breaks the rules**, whatever it prints.
+- The main checkout is kept on origin/master all the same: the broker fast-forwards it every 5 min
+  (`scripts/gpu-farm/main-ff.mjs`: `--ff-only`, only on `master`, only with no modified or staged tracked file and no git
+  operation in progress; it never resets or stashes). By hand: `node scripts/gpu-farm/main-ff.mjs [--dry-run]`.
+  `OPENCITY_MAIN_FF=0` in the broker's environment, or `"mainFastForward": false` in its config, turns it off.
+- The broker keeps the OpenCityUnity main checkout (`<OpenCity main>/../OpenCityUnity`, or `"unityMain"` in its config)
+  on origin/main the same way (only on `main`, only clean); `"unityMainFastForward": false` turns that off. By hand:
+  `node scripts/gpu-farm/main-ff.mjs --unity [--dry-run]`.
 
 What happens:
 
@@ -93,15 +153,14 @@ again (a chain of benches or smokes) queues behind everyone already waiting.
   runner all go through `scripts/build-lock.mjs`.
 - **Reaping:** a ticket whose process died, or whose waiter stopped refreshing it for 60 s, is reaped.
 - **Wake-up:** the waiter whose turn it is checks every 100 ms and also wakes when the lock directory changes.
-- **Older code:** a process still running code from before the queue (a lane started earlier, or a worktree on an
-  older commit) does not take a ticket. It can still grab a free lock out of turn until it exits or the worktree is
-  rebased.
-- **Unchanged:** the lock directory, the owner files, `OPENCITY_LOCK_ROOT`, `OPENCITY_LOCK_HELD` and the 15-minute
-  hold rule.
-- **Worktrees share the main checkout's lock.** Without `OPENCITY_LOCK_ROOT`, a linked git worktree used to get a lock
-  of its own, so `with-build-lock` in a worktree and `gpu-run --local` in the main checkout ran Chrome side by side
-  (2026-12-05). `lockBase()` in `build-lock.mjs` now follows the worktree's `.git` file to the main checkout, so every
-  checkout of one clone queues on one lock. `OPENCITY_LOCK_ROOT` still wins when set.
+- **Older code:** since launcher v5 the lock is `~/.opencity/locks/.build-lock-v5` and the old `.build-lock` and
+  `.build-lock-v4` names are plain files, so code from before v5 cannot take the lock at all (it stops with
+  `ENOTDIR`); see "For lanes".
+- **Unchanged:** the owner files, `OPENCITY_LOCK_HELD` and the 15-minute hold rule.
+- **One lock per user (launcher v5).** `lockBase()` in `build-lock.mjs` is `~/.opencity/locks` for every checkout.
+  Before v5 it followed a worktree's `.git` file to its main checkout (2026-12-05: a worktree had a lock of its own and
+  ran Chrome next to the main checkout's), but a separate clone still had its own; `checkoutLockBase()` keeps that old
+  rule for job temp folders and for retiring the old names. `OPENCITY_LOCK_ROOT` no longer moves the lock.
 - **Chrome outside the lock warns.** Smokes that do not take the lock themselves call `gpuGuard(import.meta.url)`
   (`scripts/gpu-guard.mjs`). Run by hand, with no lock held and no farm job, they print
   `[gpu-guard] WARNING: ... opens Chrome without the GPU lock or the farm`. `OPENCITY_GPU_GUARD=refuse` makes that
@@ -149,7 +208,7 @@ GameSystems lanes (the car work: `scripts/carkit_build.py`, `scripts/car_*.py`, 
 client from their GameSystems checkout:
 
 ```bash
-node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=m0 -- C:/Tools/Blender/blender.exe --factory-startup -b \
+node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=m0 -- C:/Tools/Blender/blender.exe --factory-startup -b \
   --python scripts/carkit_build.py -- --vehicle p1_sedan --stage full --out renders/carkit/m0
 ```
 
@@ -168,8 +227,7 @@ it become relative. What happens:
   - Blender resolves a plain relative output path against the drive root, not its working directory. The runner
     therefore passes the script, the `.blend` and every argument under a result root (`--out renders/x`,
     `--out=tests/out/x`) as absolute paths in its checkout. Lanes keep writing relative paths.
-- **The lock.** It is still OpenCity's lock: `OPENCITY_LOCK_ROOT` if set, else the OpenCity checkout that holds
-  `gpu-run.mjs`.
+- **The lock.** It is still this PC's one GPU lock, `~/.opencity/locks` (launcher v5).
 - **Results** come back under `renders/` and `tests/out/` in the lane's checkout. Both are gitignored there.
   - The job record and log go to `tests/out/gpu-farm/<job>.{json,log}`.
   - Other files the script changed (e.g. `export/vehicles/*.glb`) come back under `tests/out/gpu-farm/<job>/extra/`,
@@ -191,8 +249,8 @@ leaves the player as a zip under `Builds/`. A smoke of that player runs through 
 checkout, with the zip as an **artifact**:
 
 ```bash
-cd C:/Devstuff/GameDev/OpenCityUnity
-node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
+cd <your OpenCityUnity worktree>
+node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 --artifact=Builds/win64-<sha10>.zip -- \
   OpenCity.exe -screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -force-d3d12 \
   -logFile test-results/smoke/high/player.log -- --smoke --tier=HIGH --frames 1200 --out test-results/smoke/high
 ```
@@ -217,8 +275,49 @@ node C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs --lane=u0 --artifact=Build
 - **Results** come back under `test-results/` (the smoke's `results.json`, the PNG, `player.log`). The record goes to
   `test-results/gpu-farm/<job>.{json,log}`.
 - **Tier routing.** `--tier X` is rewritten to `--tier=X`, so `maxTier` caps apply as they do for browser smokes.
-- **The player needs a desktop session** because it opens a window. A runner started as a service without a logged-in
-  desktop cannot render it.
+- **No network (launcher v5).** A development build's `boot.config` has `player-connection-mode=Listen`: the player
+  listens for the editor and the profiler on every interface and multicasts its address, and on this PC that showed a
+  Windows Firewall prompt for each new build. So:
+  - OpenCityUnity's `PlayerConnectionGuard` (a build postprocessor) writes `player-connection-listen-address=127.0.0.1`,
+    `player-connection-multicast=false`, `player-connection-debug=0` and `wait-for-managed-debugger=0` into every
+    development build and drops the `player-connection-ip` lines; a release build has no player connection.
+  - gpu-run (this PC) and every Windows runner do the same to the unpacked copy before it runs, for builds made before
+    that (scripts/lib/player-network.mjs `guardPlayer`), and refuse a player whose boot.config they cannot hold to
+    loopback, or whose arguments set the player connection or a debugger.
+  - The editor's Attach to player and the profiler still connect from this PC. For a profile without a live
+    connection: `-profiler-enable -profiler-log-file test-results/<x>/profile.raw [-profiler-capture-frame-count N]`.
+- **Headless by default.** gpu-run adds `--offscreen` after `--` to every player step that does not say `--windowed`
+  (on the farm too since launcher v3), and on this PC starts the step on a **private desktop**.
+  - A `--windowed` player job, like a `--headed` / `--windowed` node step, goes only to a Windows runner that reports
+    `privateDesktop: true` (launcher v3), which starts it on its own private desktop; Linux runners never claim one
+    (broker `eligible`, core.mjs `visibleFarmJob`), and a runner without a private desktop refuses it (exit 2).
+  - `scripts/lib/hidden-steps.mjs` spawns each step itself (no shell). A headless player step goes through
+    `scripts/lib/private-desktop.ps1`: `CreateDesktop("OpenCitySmoke-<pid>")` in the user's window station, then
+    `CreateProcess` with `STARTUPINFO.lpDesktop` set to it, in a kill-on-close job object.
+  - Why a desktop and not a hidden window: Windows keeps the foreground per desktop. On an idle desktop (the foreground
+    lock timeout, 200 s, has expired) any process may take the foreground, and a hidden player did: Unity activates its
+    window during start-up, which took the foreground from the user's window before the harness's window guard could
+    refuse it, so there was no foreground window at all until the player quit (7 of 7 launches, 2026-12-10). On its own
+    desktop the player's shows and activations stay there, from its first instruction.
+  - On that desktop the player runs exactly as windowed (shown window, back buffer, present): headless shots are the
+    windowed pixels and `ms.gpu` is real. The window is on no screen and on no taskbar. Input System events arrive
+    (background behaviour `IgnoreFocus`; the player also has the focus of its own desktop).
+  - `results.json` records `display.mode` (`headless` or `windowed`) and `display.desktop` (`OpenCitySmoke-<pid>`, or
+    `Default` for the user's desktop).
+  - `OPENCITY_PRIVATE_DESKTOP=0` turns the private desktop off (the old hidden start: SW_HIDE, the harness's window
+    guard and an off-screen RenderTexture); on this PC only together with `OPENCITY_ALLOW_VISIBLE=1`.
+  - `--windowed` keeps the visible window on the user's desktop, for benches that need it seen: here only with
+    `OPENCITY_ALLOW_VISIBLE=1` (a loud warning first); without it the job goes to a runner or is refused (exit 2). One
+    job runs one mode: mixing them is refused (exit 2).
+  - Since launcher v2 every local step on Windows runs on a private desktop, not only players: node scripts and their
+    Chrome, Blender, `npx`/`npm` (through cmd.exe there). Chrome's `requireGpu` (scripts/lib/chrome-args.mjs) refuses a
+    Windows Chrome outside a private desktop (`OPENCITY_DESKTOP`) or a farm job.
+  - Farm runners on Windows start a step that says `--offscreen` on a private desktop too, from their next coordinated
+    restart. A runner on older code starts it hidden, and the harness falls back to its window guard and RenderTexture.
+  - Never `-batchmode`, `-nographics` or `-headless`/`--headless`: Unity 6 then forces the Null graphics device and
+    renders nothing. The player reads these anywhere on its command line, after `--` too, so the flag is `--offscreen`.
+- **The player needs a desktop session**, even headless, because it still makes a window and a D3D device (on its
+  private desktop). A runner started as a service without a logged-in desktop cannot render it.
 
 The allow-list for OpenCityUnity is the player only:
 
@@ -226,12 +325,55 @@ The allow-list for OpenCityUnity is the player only:
 |---|---|
 | executable | `OpenCity.exe` (win64) or `OpenCity.x86_64` (linux64), at any path. The runner always runs the one from the artifact. |
 | options before `--` | `-screen-width N`, `-screen-height N` (3 or 4 digits), `-screen-fullscreen 0` or `1`, `-window-mode exclusive`, `windowed` or `borderless`, `-force-d3d12`, `-force-d3d11`, `-force-vulkan`, and `-logFile test-results/<path>.log` (or `.txt`). |
-| refused | `-batchmode`, `-executeMethod` and every other Unity option; any other program. |
-| after `--` | The smoke harness args, which must include `--smoke`. Same rules as above (no `..`, no absolute paths, no shell syntax). |
+| refused | `-batchmode`, `-nographics` and `-headless`/`--headless`, before or after `--` (the Null graphics device renders nothing), `-executeMethod` and every other Unity option; any other program. |
+| after `--` | The smoke harness args, which must include `--smoke`, and may hold `--offscreen` or `--windowed` (not both). Same rules as above (no `..`, no absolute paths, no shell syntax). |
 
-The Unity **editor** (imports, EditMode and PlayMode tests, builds) is not a farm job kind. It runs only on this PC,
-through OpenCityUnity's `tools/unity-run.mjs`: two editor slots under `C:/UnitySlots`, a FIFO semaphore and a 50 GB
-free-space guard. The editor needs this PC's Unity licence and its warm `Library` folders.
+### OpenCityUnity editor jobs (`unity-editor` jobs)
+
+The Unity **editor** (imports, EditMode and PlayMode tests, player builds) needs this PC's Unity licence and the warm
+`Library` folders of its editor slots, so a `unity-editor` job runs only here:
+
+```bash
+cd <your OpenCityUnity worktree>
+# a Windows player build; the zip is published to the broker's artifact store for unity-player jobs
+node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 --   Unity.exe -executeMethod OpenCity.EditorTools.Ci.BuildWindows -buildTarget StandaloneWindows64 -- --out Builds/win64
+# EditMode tests
+node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 -- Unity.exe -runTests -testPlatform EditMode
+```
+
+- **How it runs.** Each step runs OpenCityUnity's own `tools/unity-run.mjs` in the checkout, with the farm job id as its
+  job id: unity-run snapshots the checkout, takes one of the editor slots under `C:/UnitySlots` (a machine-wide FIFO
+  semaphore, a 50 GB free-space guard), runs the editor with `-batchmode -nographics` **on a private desktop**
+  (OpenCityUnity `tools/private-desktop.ps1`, the same launcher as `scripts/lib/private-desktop.ps1`) and copies
+  `test-results/` home.
+  - Why: even with `-batchmode -nographics`, a PlayMode run creates a hidden `UnityContainerWndClass` window. On the
+    user's desktop it took the foreground and kept it, and keystrokes went to an invisible window (2026-12-11). On its
+    own desktop the editor cannot touch the user's focus. Only the editor is in the launcher's kill-on-close job object
+    (`OPENCITY_DESKTOP_BREAKAWAY=1`): the `Unity.Licensing.Client` it may start is shared by every editor.
+  - gpu-run refuses (exit 2) an editor step from an OpenCityUnity checkout whose unity-run has no private desktop yet,
+    or whose editor launcher marker (`tools/launcher-version.mjs`) is older than its origin/main: rebase it on
+    origin/main. unity-run itself refuses the same (it fetches origin/main at most every 5 min), and every editor slot
+    carries a git reference-transaction hook (the slot guard, `C:/UnitySlots/.guard/hooks`) that refuses to check out a
+    snapshot without the private-desktop launcher, so an old unity-run fails at the slot checkout before any editor starts.
+  - When the editor cannot reach the Package Manager ("Could not connect to IPC stream ... after 30 seconds"), unity-run
+    retries the run once (`--upm-retries=N`, `UNITY_RUN_UPM_RETRIES`); the Package Manager log is `upm.log` next to
+    `editor.log`. The private desktop is not the cause: of 23 private-desktop runs one failed (an early cold slot), and
+    the user-desktop runs before it had none in 185 (2026-12-11). `UNITY_RUN_PRIVATE_DESKTOP=0` needs `OPENCITY_ALLOW_VISIBLE=1`.
+  The step holds **no GPU lock**, only the editor slot, so a 10-minute IL2CPP build never blocks a smoke. Its cap is
+  90 min per step instead of 15.
+- **Where.** gpu-run runs it on this PC directly. A runner takes one only when its config sets `unityEditor` (the editor
+  version) and optionally `unitySlots`; no runner does today, and every other runner refuses the step.
+- **The build** (`Ci.BuildWindows -- --out Builds/<x>`): unity-run zips the shippable player to `Builds/<x>-<sha10>.zip`
+  (the IL2CPP `_BackUpThisFolder_ButDontShipItWithYourGame` folder stays out). The client (or runner) hashes it, puts it in
+  the broker's artifact store and writes `test-results/unity-run/<job>.artifact.json` with its sha256, size and the
+  build report (result, IL2CPP or Mono). A smoke of that build is then `gpu-run --artifact=Builds/<x>-<sha10>.zip`.
+- **The record** `test-results/gpu-farm/<job>.json` says `kind: "unity-editor"` and lists, per step, the slot, warm or cold
+  Library, editor and ready times and the build; unity-run's own record is `test-results/unity-run/<job>.json`.
+- **Allow-list** (the same as unity-run's, which checks it again): `Unity.exe` or `Unity` at any path, then `-runTests
+  -testPlatform EditMode|PlayMode|StandaloneWindows64` with optional `-testFilter`, `-testCategory`, `-assemblyNames`, or
+  `-executeMethod OpenCity.EditorTools.Ci.<Name>` with an optional `-buildTarget StandaloneWindows64|StandaloneLinux64`
+  and `--` method args (no `..`, no absolute paths). `-batchmode`, `-projectPath`, `-logFile`, `-quit` and every other
+  option are refused; unity-run adds them. A job holds editor steps only, never editor and player steps together.
 
 ### Test CPU budget
 
@@ -452,6 +594,7 @@ phase, so there is no concurrent number:
   and the machine's commit rose from 75 GB to 91 GB in about 25 s (the job tree: 28 GB and growing, 10.1 GB VRAM,
   1.5 GB spilled). The trial's own watchdog stopped it at 81 % commit. That is the C16 pattern: a second game load in
   one Chrome.
+  Fixed on 2026-12-09: every boot now gets a fresh page (see "A smoke that loads the game more than once" below).
 - **Verdict for the 3080 Ti: DOES-NOT-FIT for game loads.** One game load fills the 12 GB card, so k = 1. On this PC
   the only safe parallelism is one gpu job plus cpu work beside it (builds, `node --test`, farm probes). Concurrent
   game loads belong on the 5090 (32 GB). The 5090 trial is still to run.
@@ -565,6 +708,22 @@ the body has been read), so runners polled every few seconds instead of waiting.
 without a class count as exclusive, so they never share a machine.
 
 **Rollback.** `slots: { gpu: 1, cpu: 0 }` (or no `slots`) in a runner config puts it back to one job at a time.
+
+### Stage 2 rollout (decision 2026-12-11)
+
+Stage 2 (`lane/farm-stage2`, runner slots, tier-aware routing, runner self-update) is approved to merge. It closes a real gap:
+an untiered gate could land on a capped runner and pass without testing MEDIUM or HIGH. The merge is coordinated with the
+owner of the shared desktop runner first, because its runner self-updates onto the new code on the next poll. Order: refresh the
+branch with master and run `tests/gpu-farm-stage2.test.js`; the shared machine's own agent confirms it is idle, sets
+`"autoUpdate": false` or keeps `slots: { gpu: 1, cpu: 0 }` there if it wants one job at a time; merge; restart the supervisors
+(the supervisor only runs new code after a restart); one short smoke per runner. Rollback is `slots: { gpu: 1 }` in that
+runner's config, or `"autoUpdate": false` and a restart on the old commit.
+
+**Status (2026-12-12).** `lane/farm-stage2` is merged with master (launcher v5, focus guard rounds 5-8). Desk 09
+(DESKTOP-N09QOSU, RTX 5090) has `slots: { gpu: 1, cpu: 0 }` and `"autoUpdate": true`: it still runs one job at a time, it
+takes the new code on its next poll, and its own agent restarts its supervisor after the merge lands. The broker on this PC
+needs a restart to run stage 2 (admission, reservations, tier routing); runners that send no `slots` are treated as one gpu
+slot, so the order of restarts does not matter.
 
 ## Machines
 
@@ -727,6 +886,49 @@ watching memory, then go on to the 10.
 from `scripts/smoke-page.mjs` before each `goto`. It closes the old page, which frees that load's memory, and opens a
 new one in the same browser context, so storage and the HTTP cache carry over as before. `w0-world-smoke.mjs` (four
 loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `open()`.
+- **Listeners.** `freshPage(browser, page, { setup })` runs `setup(page)` on the new page. Put the script's
+  `pageerror` / `console` / `response` listeners, `evaluateOnNewDocument` scripts and per-page CDP sessions there, since
+  none of them carry over to a new page. Keys held on the old page are gone too.
+- **A reload counts.** A save test that reloaded the page now opens a new page in the same context and goes to the same
+  URL (`page.url()`). The game keeps its saves and settings in `localStorage`, which the context keeps.
+- **Imported smokes.** `opencity-smoke.mjs` passes a `fresh` callback to the smokes it imports (combat, scenarios,
+  vehicle models). Each of them requires it (it throws without one, instead of loading twice in one tab) and calls it
+  before every load after the page it was handed.
+- **The check.** `tests/load-sites.test.js` runs `scripts/lib/load-sites.mjs` over every script under `scripts/`. It
+  fails on a `page.goto` or `page.reload` that can run on a page that already holds a game load, and on a new tab per load
+  that never closes the old one. It follows each named function to its callers (a `boot(tier)` called in a tier loop)
+  and into the smokes a script imports. Run it by hand with `node scripts/lib/load-sites.mjs`. It reads tokens, not a
+  syntax tree:
+  - Arms of one `if`, `?:` or `switch` (each arm ending in `break`/`return`/`throw`) and an `if` that returns or exits
+    count as never running together.
+  - A fresh page that may not run (`if (tier === 'HIGH') page = await freshPage(...)`, `if (fresh) ...`) does not
+    count, unless every arm of that statement opens one. `if (loads++) page = await freshPage(...)` (every load but the
+    first, which runs on a page the script just opened) counts. Only `freshPage(...)`, `fresh(...)`, `.newPage(...)`
+    and `.launch(...)` are fresh pages; another `fresh...` name is an ordinary call.
+  - A retry loop that leaves with an unconditional `break` or `return` after its `goto` is not a reload.
+  - A helper that returns the tab it opened (`return { page, ... }`, as in `ast0-shots.mjs`) leaves the closing to its
+    callers: the loop or function that calls it must close the tab.
+  - It does not follow dynamic dispatch (`cases[name]()`, a function passed as a value).
+
+  Anything else it gets wrong is accepted with `// fresh-page: ok <why>` on or above the load.
+- **Fixed on 2026-12-09** (26 scripts): a7f-closeups, b1, b2, b3b, b4, b5, b7, b8, b9-buildings, c7, c8, c9, c13, c14,
+  c16-wardrobe, effective-position, m1c-ab, opencity-smoke (with combat-smoke, scenario-smoke and vehicle-model-smoke),
+  r7-7a-player, t1, v2, vehicle-crash and w1-weapon-captures.
+- **Measured on 2026-12-09** on the 3080 Ti PC, `gpu-run --local`, one job at a time. The job steps were c14
+  `--player --tiers=medium,low`, c13 `--shots --tiers=medium,low --weathers=clear,rain` and b8
+  `--tiers=medium,low --kinds=lamp,hydrant`, before (origin/master 051c7bdd) and after the fix. Chrome commit is the
+  automation Chrome's private bytes, sampled every 2 s:
+
+  | Step | Before: Chrome peak | After: Chrome peak | Before / after |
+  | --- | --- | --- | --- |
+  | c14 (2 loads) | 36.8 GB, LOW piled on MEDIUM's 19 GB | 24.3 GB; fell to 2.7 GB when MEDIUM's page closed | passed / passed |
+  | c13 (4 loads) | 41.2 GB at the third load, then the job guard stopped it (one process at 32 GB private) | 21.2 GB | stopped / passed |
+  | b8 (2 loads) | 37.1 GB | 19.2 GB | passed / passed |
+
+  The job-hygiene peaks record (`test-results/gpu-farm/<job>.json`, the whole job tree) showed the same. The before job
+  (c14 + c13, stopped by the guard) peaked at 40.8 GB commit and 10.4 GB VRAM, and the before job for b8 alone at
+  37.3 GB. The after job ran all three steps to exit 0 with a 24.4 GB peak and 10.3 GB VRAM. Machine commit peaked at
+  84.7 / 89.6 / 84.9 GB before, against 74.2 / 69.1 / 67.3 GB after.
 
 ## Pieces
 
@@ -789,6 +991,7 @@ never asked for anything. A job that is already running is not interrupted; it i
   "admission": { "reserve": { "vramMb": 1500, "commitMb": 24000 }, "maxVramPercent": 85 }, // optional (stage 2): DEFAULT_CAPACITY overrides
   "home": "<optional state folder; default ~/.opencity/gpu-farm (PAUSE, STOP, status.json, runner.log)>",
   "autoUpdate": true,                                                 // optional: false = never restart on new runner code
+  "unityEditor": "6000.3.27f1", "unitySlots": 2,                     // optional, the Unity-licensed PC only: unity-editor jobs
   "repos": { "gamesystems": "<optional clone URL; default: OpenCity's origin with the repo name swapped>" },
   "secret": "<optional shared secret; if the broker config has one, every machine needs it>"
 }
@@ -801,16 +1004,20 @@ never asked for anything. A job that is already running is not interrupted; it i
 **Broker (this PC).** `gpu-run` starts it detached if nothing answers on 127.0.0.1:47710.
 - Parallel clients agree through `~/.opencity/gpu-farm/broker/start.lock`, created exclusively. One client starts the
   broker, and the others wait up to 30 s for it to answer. The lock is stale once its client has died or after 20 s.
-- To start it by hand so it outlives the shell:
+- To start it by hand so it outlives the shell, **hidden** (`ShowWindow = 0`). Without that startup info Win32_Process
+  Create opens a visible console: the broker's `cmd.exe` window sat on the user's desktop holding the foreground
+  (found 2026-12-11).
 
 ```powershell
+$hidden = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
 Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
-  CommandLine = 'cmd.exe /d /c ""C:\Program Files\nodejs\node.exe" C:\Devstuff\GameDev\OpenCity\scripts\gpu-farm\broker.mjs >> %USERPROFILE%\.opencity\gpu-farm\broker.log 2>&1"'
-  CurrentDirectory = 'C:\Devstuff\GameDev\OpenCity' }
+  CommandLine = 'cmd.exe /d /c ""C:\Program Files\nodejs\node.exe" scripts\gpu-farm\broker.mjs >> %USERPROFILE%\.opencity\gpu-farm\broker.log 2>&1"'
+  CurrentDirectory = 'C:\Devstuff\GameDev\temp\opencity-broker'; ProcessStartupInformation = $hidden }
 ```
 
-**Updating the farm code on this PC.** The broker and the lanes that call `C:/Devstuff/GameDev/OpenCity/scripts/gpu-run.mjs`
-run from the shared checkout's working tree.
+**Updating the farm code on this PC.** The broker runs from its own worktree (`temp/opencity-broker`, detached at a
+master commit). The shared main checkout follows origin/master by itself (the broker's fast-forward, above); lanes run
+gpu-run from their own worktrees. When a file of a running checkout must be replaced by hand:
 - Replace each file atomically: write a copy beside it, then rename it over the original
   (`git show <sha>:<f> > <f>.new && mv -f <f>.new <f>`). Never edit those files in place.
 - Node reads every module when a process starts. So a client that is already running keeps its code, and only a client
@@ -818,6 +1025,67 @@ run from the shared checkout's working tree.
 - First check that each file still matches a committed version (`git hash-object`), so you do not overwrite another
   lane's local edits.
 - Then restart the broker while no runner is uploading results.
+
+**Launcher version (`scripts/lib/launcher-version.mjs`).** `/health` carries the broker's `launcherVersion` and every
+runner reports its own when it asks for work. gpu-run, with-build-lock, a7g-locked and m1c-locked refuse to start
+anything (exit 2, "stale launcher ... pull it") when the checkout they run from, the checkout the job runs in,
+origin/master (as last fetched), the broker or a runner on this machine has a newer version; an older broker only warns.
+The origin/master check (and gpu-run's check of an OpenCityUnity checkout against its origin/main) **fails closed**:
+it reads the ref's commit and the marker in one `git cat-file --batch` capped at 4 s, or nothing at all while the ref
+(`.git/refs`, `packed-refs`) still names the commit it read last. When git is slower, it uses the last version it read
+from that repo if that read is at most 30 min old (`~/.opencity/launcher-origin.json`, warning "using the last version
+read"); older, or none, refuses with "cannot tell whether origin/master has a newer launcher ... retry in a minute". The
+same file keeps the newest origin commit any clone of the repo has read, and a launcher older than that refuses too
+("git fetch first"). A missing marker file on the ref counts as v0; the check is never skipped.
+Round 6: gpu-run guards every local player it would start, with or without `--artifact` (`guardLocalPlayers`: a program named
+OpenCity.exe/.x86_64, or any .exe/.x86_64 with a Unity data folder or UnityPlayer.dll next to it, has its boot.config held to
+127.0.0.1 or the job is refused, exit 2). Farm runners guard every player step through the artifact they unpack.
+Round 7 (second line of defence, no command-line parsing): `scripts/lib/hidden-steps.mjs`, which every local launcher runs its steps
+through (gpu-run, with-build-lock, a7g-locked, m1c-locked), scans the folders each step names (resolved with PATHEXT like cmd, also
+inside `cmd /c`, `powershell -c`, `node -e` strings and .bat/script files, three levels deep) for Unity players (`*_Data/boot.config`)
+and rewrites any non-loopback boot.config to 127.0.0.1 (logged: "development player: ... rewritten"); one that cannot be made safe
+refuses the step (exit 2). While the step runs a watch (a process query every ~3 s after the last one finished;
+`OPENCITY_FOCUS_WATCH_MS`, 0 = off) stops any Unity player in the step's own process tree whose boot.config is not loopback (exit 137,
+own descendants only). Arguments `-player-connection-*`, `-wait-for-managed-debugger`, `-debugger-agent` are refused in any step. The
+orphan-shells sweep finds clones ten levels deep and under `<clone>/test-results/` (three levels; render folders skipped), about 0.5 s.
+Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
+(`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again hidden from that
+worktree, as above). Runners restart by themselves when those files change on origin/master.
+- Since v3 the broker enforces it too (`MIN_CLIENT_LAUNCHER`, `MIN_RUNNER_LAUNCHER` in launcher-version.mjs; `/health`
+  shows both): a submit or local record without `launcherVersion` >= 5 (round 6; it was 3) gets HTTP 409 "stale launcher", and a runner that
+  claims with a version under 2 gets no job (`refused` in the reply, one line in broker.log). A runner on v3 also
+  refuses a job whose `launcherVersion` is too old (an older broker may still hold one), with exit 2 before anything starts.
+- Since v3 `scripts/opencity-gpu-bench.mjs` refuses to start Chrome on Windows outside a private desktop or farm job, and
+  `--headed` anywhere except on a private desktop (this PC through gpu-run, or a Windows runner's), unless
+  `OPENCITY_ALLOW_VISIBLE=1` outside the farm (`headedProblem` in scripts/lib/chrome-args.mjs).
+- `node scripts/desktop-watch.mjs --out=<file.jsonl>` watches the Default desktop: a SetWinEventHook (foreground changes,
+  every top-level window created or shown, as they happen) plus a 200 ms poll, never titles; every event names the
+  window's process chain and, for a foreground change, the chain of the process that was in front before.
+  `--summarize=<file> --roots=<pids>` says whether a test or daemon took a window or the focus (`ok`: none shown, no
+  focus taken); a process counts as ours when a root or a test program is in its chain, or an agent host
+  (`--ancestors=node.exe,claude.exe,codex.exe`, the default; `none` turns it off) is a parent. The proof tables are in
+  docs/evidence/no-window-v3/ and docs/evidence/focus-guard-v4/.
+  Since round 4 a Git Bash shell (bash, sh, sleep, cygwin-console-helper) in the chain counts as ours too unless the
+  chain runs through `mintty.exe` (the user's own Git Bash): an orphaned agent loop has no agent host left above it. The
+  sampler checks each cached process against the live process's creation time before naming it (Windows reuses pids),
+  reads the table again when it finds another process under a known pid (`reusedPids` in the tick lines), and ends a
+  chain at `pid:(exited)` where a parent pid now names a process younger than its child.
+  Since launcher v5 it also catches Windows Firewall prompts (rundll32 `FirewallControlPanel.dll,ShowNotificationDialog`,
+  started by the firewall service, so the chain never names us): it reads their command line, which names the program
+  that opened a socket (`fw` on the window events, one `fwprompt` line per prompt at the start and every 10 s). A
+  prompt is ours when that program is in `~/.opencity`, an agent scratchpad or the projects folder, is a Unity
+  program, or ran in one of our windows' processes in the 120 s before it; `ok` then fails. Prompts already up when
+  the watcher started are counted apart (`earlierFirewallPrompts`).
+- `node scripts/orphan-shells.mjs [--kill] [--min-age-min=15]` lists agents' Git Bash shells whose Windows parent has
+  exited, whose command line points into the Claude scratchpad, `~/.claude`, `~/.codex` or the projects folder, and that
+  are older than the limit. `--kill` ends one (taskkill /T) only when its whole tree is Git's MSYS programs (a loop of
+  bash, sleep, grep); a tree running node, Unity or Chrome is reported and left alone. `--install [--every-min=5]`
+  copies it to `~/.opencity/orphan-shells/` and registers the scheduled task "OpenCity orphan shells" (`wscript //B`
+  starting node with a hidden window, no focus change) that runs `--kill` every 5 min; `--uninstall` removes the task.
+  Every kill or orphan left alone goes to `~/.opencity/orphan-shells/log.jsonl`. With `--kill` it also retires the
+  pre-v5 lock names in the separate OpenCity clones under the projects folder and worktrees under the projects folder (`--projects=<dir>`; any depth, bounded to 40000 folders and 15 s, never
+  inside node_modules, Library, .git, .vendor-cache, test-results or a Unity project; worktrees are read from each
+  clone's `.git/worktrees/*/gitdir`), when a name is absent or abandoned; a lock a live job holds is left for the next sweep.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the

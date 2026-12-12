@@ -237,6 +237,8 @@ export function createReplayStage({ playScene, scenery, session, vehicles, quali
   const scene = new THREE.Scene();
   scene.background = playScene.background;
   scene.fog = playScene.fog;
+  scene.environment = playScene.environment;
+  scene.environmentIntensity = playScene.environmentIntensity;
   scene.add(...scenery);
   const carSlots = new Map(), personSlots = [], fragments = [];
   const figures = createFigures(scene);

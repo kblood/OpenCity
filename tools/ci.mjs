@@ -9,20 +9,21 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path';
 import { cpus, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { readLock, syncedDirs } from './vendor-dirs.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const node = process.execPath;
 const SKIPPED = Symbol('skipped');
 
 function run(args, options = {}) {
-  const result = spawnSync(node, args, { cwd: root, stdio: 'inherit', ...options });
+  const result = spawnSync(node, args, { windowsHide: true, cwd: root, stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   return result.status === 0;
 }
 
 function trackedScripts() {
   try {
-    const out = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
+    const out = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs'], { windowsHide: true, cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 });
     const files = out.split('\0').filter(Boolean);
     if (files.length) return files;
   } catch { /* no git: walk */ }
@@ -51,7 +52,7 @@ const steps = {
       while (next < files.length) {
         const file = files[next++];
         await new Promise(done => {
-          const child = spawn(node, ['--check', file], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+          const child = spawn(node, ['--check', file], { windowsHide: true, cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
           let stderr = '';
           child.stderr.on('data', chunk => { stderr += chunk; });
           child.on('close', code => { if (code !== 0) failures.push(`${file}\n${stderr}`); done(); });
@@ -67,8 +68,7 @@ const steps = {
   // Restore src/vendor and the synced asset folders from vendor.lock.json. Locally an existing copy is kept: it may be a
   // lane's work in progress (`vendor` then reports whether it matches the lock).
   restore() {
-    const present = existsSync(join(root, 'src/vendor')) && existsSync(join(root, 'public/vehicle-assets'))
-      && existsSync(join(root, 'public/avatar-assets')) && existsSync(join(root, 'public/gunshot-audio')) && existsSync(join(root, 'public/animal-assets'));
+    const present = syncedDirs(readLock(root)).every(dir => existsSync(join(root, dir)));
     if (present && !process.env.CI) {
       console.log('NOTICE: src/vendor is present, so it is kept (not a CI runner). `vendor` checks it against the lock.');
       return SKIPPED;

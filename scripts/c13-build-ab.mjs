@@ -19,12 +19,12 @@ function build(name, rev) {
   const dir = resolve(out, 'src-' + name), dist = resolve(out, 'dist-' + name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const archive = execFileSync('git', ['archive', rev], { cwd: root, maxBuffer: 1 << 30 });
-  execFileSync('tar', ['-x'], { input: archive, cwd: dir }); // cwd, not -C: GNU tar reads a drive letter's colon as a remote host
+  const archive = execFileSync('git', ['archive', rev], { windowsHide: true, cwd: root, maxBuffer: 1 << 30 });
+  execFileSync('tar', ['-x'], { windowsHide: true, input: archive, cwd: dir }); // cwd, not -C: GNU tar reads a drive letter's colon as a remote host
   cpSync(resolve(root, 'src/vendor'), resolve(dir, 'src/vendor'), { recursive: true });
   cpSync(resolve(root, 'public'), resolve(dir, 'public'), { recursive: true });
   const result = spawnSync(process.execPath, [resolve(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', dist, '--emptyOutDir'],
-    { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
+    { windowsHide: true, cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
   if (result.status !== 0 || !existsSync(resolve(dist, 'index.html'))) throw new Error(`build ${name} failed: ${(result.stderr || result.stdout).slice(-800)}`);
   rmSync(dir, { recursive: true, force: true });
   return dist;
@@ -36,7 +36,7 @@ for (let rep = 1; rep <= reps; rep++) {
   for (const name of rep % 2 ? ['before', 'after'] : ['after', 'before']) {
     const dir = resolve(out, `${name}-${rep}`);
     const result = spawnSync(process.execPath, [resolve(root, 'scripts/c13-weather-smoke.mjs'), '--ab', ...(name === 'before' ? ['--legacy'] : []),
-      `--dist=${dists[name]}`, `--tiers=${tiers}`, '--weather=rain', '--rounds=3', '--seconds=6', `--out=${dir}`], { cwd: root, encoding: 'utf8', env: process.env, maxBuffer: 1 << 26 });
+      `--dist=${dists[name]}`, `--tiers=${tiers}`, '--weather=rain', '--rounds=3', '--seconds=6', `--out=${dir}`], { windowsHide: true, cwd: root, encoding: 'utf8', env: process.env, maxBuffer: 1 << 26 });
     process.stdout.write(`${name} #${rep}\n${result.stdout.split('\n').filter(line => /^(minimal|low|medium|high) \{/.test(line)).join('\n')}\n`);
     try { summary.rows.push({ build: name, rep, ab: JSON.parse(readFileSync(resolve(dir, 'report.json'), 'utf8')).ab }); } catch (error) { console.error(name, rep, 'no report', error.message); }
   }

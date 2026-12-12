@@ -4,8 +4,17 @@ Lane: M0 SURFACING (A8 hyper-realistic car models, Opus). Plan: `docs/VEHICLE_SY
 Earlier state: `docs/A8_HANDOFF.md`. This note is for the M0 specs lane, lane C (kit extraction), M1-E (materials) and whoever
 builds the next body.
 
-**Status: spike, waiting for the user's look check.** The code is on GameSystems branch `m0/surfacing`, not on `main`, so
-OpenCity does not vendor it and nothing in OpenCity runs it. Evidence: [`docs/evidence/m0/`](evidence/m0/README.md).
+**Status: look approved by the owner on 2026-12-09 (P1 sedan iter16, the 100k / 45k / 8k export of GameSystems e30defa).
+The M0 gate is passed and the body method is carkit.** `m0/surfacing` is merged into GameSystems `main` (merge 630e0a5,
+then cefdfd6: the LOD0 seat and cargo markers the runtime looks up, see "Parts and nodes"). OpenCity vendors the
+export from then on, but nothing in OpenCity spawns the P1 sedan yet: M1 does that (see "Next step"). Evidence:
+[`docs/evidence/m0/`](evidence/m0/README.md).
+
+**Engine note (2026-12-09).** OpenCity is moving to a Unity desktop client. carkit's GLB exports therefore stay
+engine-neutral: plain glTF 2.0 with the node names, custom properties (extras), `Open_<node>` actions and JSON sidecars
+described below, and no three.js-only or Blender-only data that a Unity importer would have to understand. Runtime
+behaviour (lamp channels, damage rigs, seats) reads those names and sidecars, so the web build and the Unity client can
+consume the same files.
 
 ## What exists
 
@@ -144,6 +153,10 @@ The node contract matches the shipped generator (v2), so the existing loader can
   - Pivots are **computed from the cut panels** (door front edge, bonnet rear edge, boot lid front edge), never typed in,
     so moving a shut line moves its hinge.
 - **Interior**: dash, console, steering wheel (driver side), pedals, four seats, parcel shelf, sill treads, B-pillar trims.
+- **Runtime markers (LOD0 only)**: `Seat_<id>` empties under `Body` at the seats.json points (`Seat_driver`,
+  `Seat_front-passenger`, `Seat_rear-left`, `Seat_rear-right`) and the hidden `CargoVolume` box (material
+  `__cargo_volume`, the sidecar's cargo size) under `Cargo`, as the other cars carry them (`visuals.js`
+  `vehicleVisualNodes`). Added by `export.py` `runtime_markers` after decimation and UV1 (GameSystems cefdfd6).
 - **Engine**: `EngineBay_Tub`, `Engine_*`. **Cargo**: `Trunk_Tub` and the `Cargo` anchor.
 - **Wheels**: `Steer_<label>` > `Wheel_<label>` > `Tire_<label>`, rim, hub, brake disc, and `Steer_<label>_BrakeCaliper`.
 
@@ -219,10 +232,23 @@ near traffic car and the player's car. The P1 sedan's actual counts are in brack
 |---|---|
 | Zebra continuity renders | every round, on the farm; current set in [`evidence/m0/iter15/`](evidence/m0/README.md) |
 | Blind review by a fresh agent (class knowledge; the three failure references: boxy, pillowy, cab-on-body) | 14 rounds, the latest on iter15; see the evidence README for the latest scores and open problems |
-| Human look check | **waiting for the user** |
+| Human look check | **approved by the owner, 2026-12-09** (iter16 look, e30defa export) |
 
-The user's answer decides the body method. If approved: merge carkit to GameSystems `main`, OpenCity vendors the
-export, and lane C extracts the shared kits.
+The owner's yes settles the body method: carkit (direction doc §17, "Still open" 1). carkit is merged to GameSystems
+`main` and OpenCity vendors the export.
+
+## Next step: M1 (car hero H1 on P1)
+
+M0 delivers specs and the surfacing spike, not a game car. The P1 sedan reaches the game in **M1** (direction doc §15):
+- lane C extracts the shared kits (wheels, lamps, mirrors, plates) into `vehicle-render`, with the schema 3 loader and
+  validator;
+- lanes A, B, E, D, F, G: body and panels, kits, materials (M1-E shading of the named lamp and trim slots), physics,
+  build record and the test lane;
+- the M1 gate swaps one catalog car for H1 with no change to V2, C9 or R1 code, with real-key chase smokes on every tier.
+
+The open items from blind review 16 (headlamp top-band strokes, front-corner zebra waves, rear bumper corner lumps, the
+backlight wave, the rear face's tilt) go to M1 lane A. **M2** then adds the P2 and P3 platforms and two or three bodies
+each, each with its own human look check.
 
 ## Asset storage
 

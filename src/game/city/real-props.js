@@ -3,6 +3,7 @@
 // props system and the physics layout read it unchanged. Pure and deterministic.
 import { analyseSection } from '../../vendor/extensions/world-layout/index.js';
 import { CURB, tileIndex } from './real-tiles.js';
+import { insideRects, shelterFootprints } from '../transit/structures.js';
 
 const hash = (...values) => {
   let h = 2166136261;
@@ -21,7 +22,10 @@ function linkFrame(link) {
 
 export function realStreetProps(city) {
   const props = [], lamps = [], counts = {};
+  // No lamp, hydrant, bin or bench inside a bus shelter (city.transitData; transit/structures.js shelterFootprints).
+  const sheltered = insideRects(city.transitData ? shelterFootprints(city.transitData, { pad: 0.4 }) : []);
   const push = (kind, x, z, yaw) => {
+    if (sheltered(x, z)) return null;
     counts[kind] = (counts[kind] ?? 0) + 1;
     const prop = { id: `${kind}-${counts[kind]}`, kind, x, y: kind === 'lamp' ? 0 : CURB, z, yaw, tile: tileKeyAt(x, z), level: { lamp: 0, hydrant: 1, bin: 1, bench: 2 }[kind] };
     props.push(prop);
@@ -43,22 +47,24 @@ export function realStreetProps(city) {
         const [x, z] = point(d, side * (kerb + 0.6));
         const flip = side > 0 ? 1 : -1;   // +1: the arm reaches toward -x / -z (the original), -1 toward +x / +z
         const prop = push('lamp', x, z, (alongX ? Math.PI : -Math.PI / 2) + (flip < 0 ? Math.PI : 0));
-        lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
+        if (prop) lamps.push({ id: prop.id, x, z, yaw: prop.yaw, axis: alongX ? 'z' : 'x', flip, bulb: alongX ? [x, 5.34, z - flip] : [x - flip, 5.34, z] });
       }
     }
-    // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks.
+    // The other kerb: hydrants and bins, spaced with a stable jitter, then benches on downtown sidewalks. Each faces the road (+z
+    // or +x from this kerb), as legacy props do (yaw = the block edge's outward normal): the smashables' staging and the bench seat read it.
     const facing = alongX ? 0 : Math.PI / 2;
     const rng = k => (hash(link.id.length, a[0], a[1], k) % 1000) / 1000;
     let k = 0;
     for (let d = from + 20; d <= to; d += 55, k++) {
       const [x, z] = point(d + rng(k) * 12, -(kerb + 0.7));
-      if (k % 3 === 0) push('hydrant', x, z, alongX ? 0 : Math.PI / 2 * -1 + Math.PI);
-      else push('bin', x, z, alongX ? 0 : -Math.PI / 2);
+      push(k % 3 === 0 ? 'hydrant' : 'bin', x, z, facing);
     }
+    // A bench stands at the back of the sidewalk (its backrest 0.15 m inside the right-of-way edge), facing the road, as on the legacy
+    // blocks. At kerb + 1.6 m it stood on the downtown walk line (the 3.7 m sidewalk's centre, kerb + 1.85 m) and walkers stalled
+    // against it (pedestrian-smoke ?world=real: stallEvents 4 at one bench).
     if (link.class === 'downtown') {
-      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(kerb + 1.6)); push('bench', x, z, alongX ? 0 : -Math.PI / 2); }
+      for (let d = from + 30; d <= to; d += 90) { const [x, z] = point(d, -(info.row / 2 - 0.45)); push('bench', x, z, facing); }
     }
-    void facing;
   }
   return { props, lamps, bollards: [] };
 }

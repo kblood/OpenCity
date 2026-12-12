@@ -35,3 +35,13 @@ export async function cityFor(options) {
   if (WORLD === 'real') return (await import('../../src/game/city/real-city.js')).generateRealCity();
   return (await import('../../src/game/city/generate.js')).generateCity(options);
 }
+
+/** The city exactly as the game builds it for this world at the default URL (seed 1704, buildings on): the legacy world with its B9 sites,
+ *  B10 lots and anchors (`generateLegacyWorld`), or the real city. Use it where a smoke needs anchors, site doors, garages or properties. */
+export async function gameCity() {
+  if (WORLD === 'real') return (await import('../../src/game/city/real-city.js')).generateRealCity();
+  return (await import('../../src/game/city/legacy-world.js')).generateLegacyWorld();
+}
+
+/** The SMOKE-FIX econ lane's name for gameCity(). */
+export const worldFor = gameCity;

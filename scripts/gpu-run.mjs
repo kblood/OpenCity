@@ -28,22 +28,39 @@
 //   node <OpenCity>/scripts/gpu-run.mjs --artifact=Builds/win64-<sha>.zip -- OpenCity.exe -screen-width 2560 \
 //     -screen-height 1440 -logFile test-results/smoke/player.log -- --smoke --tier=HIGH --out test-results/smoke
 // The zip goes to the broker (PUT /artifacts/<sha256>); a runner downloads, checks and unpacks it. On this PC the zip is
-// unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout.
+// unpacked under ~/.opencity/gpu-farm/artifacts and the command runs that OpenCity.exe in the checkout, headless: gpu-run
+// adds --offscreen and starts the player on a private desktop (scripts/lib/private-desktop.ps1), so no window shows and
+// the desktop's focus never moves; there the player renders as windowed (its shots are the windowed pixels). A step
+// that says --windowed after -- (perf benches: present, frame pacing, GPU timing) gets a normal window; headless and
+// windowed steps go in separate jobs. Remote runners run the steps as given (a step may say --offscreen itself; Windows
+// runners on this code then start it on a private desktop too).
+// Nothing a job starts may show on this PC's desktop (docs/GPU_FARM.md "No windows on the user's desktop"):
+//  - every local step on Windows runs on a private desktop (scripts/lib/hidden-steps.mjs), Chrome and Blender included;
+//    a step that asks for a window (--windowed, --headed, a player without --offscreen) or OPENCITY_PRIVATE_DESKTOP=0
+//    needs OPENCITY_ALLOW_VISIBLE=1 and prints a loud warning; without it the job goes to a runner or is refused (exit 2);
+//  - a GUI job (a node script that may open Chrome, a Unity player) goes to a farm runner when one can take it, and runs
+//    here (on the private desktop) only with --local, when it is pinned here, or when no runner can take it;
+//  - a stale launcher refuses to start anything (exit 2, scripts/lib/launcher-version.mjs): this checkout, the checkout
+//    the job runs in, origin/master, the broker and this machine's runner must not be on a newer launcher version.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { acquireBuildLock } from './build-lock.mjs';
+import { hiddenStepsCommand, visibleProblem } from './lib/hidden-steps.mjs';
+import { LAUNCHER_VERSION, UNITY_LAUNCHER_FILE, checkLauncher, checkoutTop, originMarker, originUrl, unityCheckoutVersion, unknownOriginProblem } from './lib/launcher-version.mjs';
+import { bootConfigOf, guardPlayer, guardStepFolders, playerArgsProblem, resolveToken } from './lib/player-network.mjs';
 import { acquirePatiently } from './a7f-lock.mjs';
 import {
-  TIERS, gpuMatches, jobTier, playerPlatforms, repoFromUrl, repoInfo, rendererMismatch, renderersIn, routeTier, runnerTakes, safeResultPath, splitSteps,
-  tierAllowed, validateSteps,
+  TIERS, editorJob, gpuMatches, jobTier, needsBrowser, playerDisplayMode, playerPlatforms, unityEditorCommand, repoFromUrl, repoInfo, rendererMismatch, renderersIn,
+  routeTier, runnerTakes, safeResultPath, splitSteps, tierAllowed, validateSteps, visibleFarmJob, withHeadlessPlayer,
 } from './gpu-farm/core.mjs';
 import { call, droppedConnection, exitWith, loadConfig } from './gpu-farm/config.mjs';
 import { governSelf } from './gpu-farm/governor.mjs';
+import { buildPlatform, publishBuild, sha256File, uploadArtifact, unityRunRecord } from './gpu-farm/unity-build.mjs';
 import { appendCosts, loadCosts } from './lib/costs.mjs';
 import { costFor, describeJob } from './lib/job-class.mjs';
 import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
@@ -54,7 +71,7 @@ const log = message => console.error(`[farm] ${message}`);
 const BENCH = /bench|soak|scratch-ab|[-_]ab[-_.]|profile/i;
 
 function localGpu() {
-  const result = spawnSync('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader'], { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader'], { windowsHide: true, encoding: 'utf8', timeout: 10_000 });
   const [gpu = 'unknown GPU', driver = null] = result.status === 0 ? result.stdout.split(/\r?\n/)[0].split(',').map(s => s.trim()) : [];
   return { gpu, driver };
 }
@@ -77,15 +94,21 @@ function localVendor(root, repo) {
  * OPENCITY_PEAKS=0 turns both off). An exclusive job (a bench, an A/B pair, a probe) is never sampled: the sampler's
  * process and GPU-counter queries every 1.5 s would show up in its frame times.
  */
-async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive' } = {}) {
+async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive', hide = false } = {}) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
   const holder = !process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1';
   // Windows: the command and its Chrome run under a CPU cap at low priority, so this desktop stays usable (governor.mjs).
   if (holder) { const governed = await governSelf(); if (governed) console.error(`[lock] ${governed}`); }
   const measure = shouldMeasure(command, { cls });
-  const run = await runHygienic(command, { cwd: root, lockRoot, id, release, measure, cls,
-    env: { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' }, shell: process.platform === 'win32' });
+  const env = { OPENCITY_LOCK_HELD: '1', OPENCITY_SMOKE_GPU: '1' };
+  // On Windows every local job runs its steps through hidden-steps.mjs: each on a private desktop (Chrome, players and
+  // Blender included), spawned without a shell (cmd.exe does not pass SW_HIDE on to what it starts, so
+  // `cmd /c player && player` showed the player's window). Elsewhere a hidden (headless player) job does the same.
+  const steps = hide || process.platform === 'win32';
+  const [argv, runEnv] = steps ? hiddenStepsCommand(command, env) : [command, env];
+  const run = await runHygienic(argv, { cwd: root, lockRoot, id, release, measure, cls, env: runEnv,
+    shell: !steps && process.platform === 'win32', windowsHide: steps });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
   return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
 }
@@ -173,7 +196,7 @@ export async function submitJob(config, body, { attempts = 6, backoffMs = 500, r
 }
 
 const toplevel = dir => {
-  try { return resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
+  try { return resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()); }
   catch { return null; }
 };
 const isBlender = step => /(^|[\\/])blender(\.exe)?$/i.test(String(step[0] ?? ''));
@@ -209,15 +232,15 @@ export function resolveTarget(steps, root, cwd = process.cwd()) {
     return inside(text);
   };
   const out = target === root ? steps : steps.map(step => isBlender(step) ? [step[0], ...step.slice(1).map(rewrite)] : step);
-  let repo = 'opencity';
-  try { repo = repoFromUrl(execFileSync('git', ['-C', target, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })) ?? 'opencity'; }
-  catch { /* no origin: treat as OpenCity */ }
+  // From .git/config, not a git process (launcher v5: no git spawns before the launcher check; they are slow under load).
+  const url = originUrl(target);
+  const repo = (url && repoFromUrl(url)) ?? 'opencity'; // no origin: treat as OpenCity
   return { root: target, repo, steps: out };
 }
 
 /** Commits the working tree (without touching HEAD, the index or any branch) and pushes it as gpu/<lane>/<id>. */
 function snapshot(root, lane, id) {
-  const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', maxBuffer: 1 << 28, ...options }).trim();
+  const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { windowsHide: true, encoding: 'utf8', maxBuffer: 1 << 28, ...options }).trim();
   const head = git(['rev-parse', 'HEAD']);
   const index = join(tmpdir(), `gpu-farm-index-${process.pid}-${randomUUID().slice(0, 8)}`);
   const env = { ...process.env, GIT_INDEX_FILE: index };
@@ -239,10 +262,6 @@ function snapshot(root, lane, id) {
   } finally { rmSync(index, { force: true }); }
 }
 
-const sha256File = file => new Promise((done, fail) => {
-  const hash = createHash('sha256');
-  createReadStream(file).on('data', chunk => hash.update(chunk)).on('error', fail).on('end', () => done(hash.digest('hex')));
-});
 const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
 // Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
 const TAR = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
@@ -261,6 +280,99 @@ const findPlayer = (dir, name, depth = 0) => {
  * A Unity player job's build: the zip's sha256 and size, and (for a run on this PC) the player unpacked under
  * ~/.opencity/gpu-farm/artifacts/<sha256>. `platform` is what the steps run (win64, linux64).
  */
+/** The command with every step's player name (the first word of each `&&` step) replaced by the unpacked executable. */
+export function withPlayerExe(command, exe) {
+  return command.map((word, i) => (i === 0 || command[i - 1] === '&&' ? exe : word));
+}
+
+/**
+ * The command with every Unity player step (OpenCity.exe / OpenCity.x86_64 as the step's first word) made headless
+ * (withHeadlessPlayer: --offscreen, unless the step says --windowed or --offscreen already).
+ */
+export function withHeadlessPlayers(command) {
+  const out = [];
+  let step = [];
+  const flush = () => out.push(...(isPlayerExe(step[0]) ? [step[0], ...withHeadlessPlayer(step.slice(1))] : step));
+  for (const word of command) {
+    if (word === '&&') { flush(); out.push(word); step = []; } else step.push(word);
+  }
+  flush();
+  return out;
+}
+
+/**
+ * The command and env that run `command`'s steps hidden, one by one without a shell (scripts/lib/hidden-steps.mjs):
+ * [[node, hidden-steps.mjs], { ...env, OPENCITY_HIDDEN_STEPS: JSON of the steps }].
+ */
+export { hiddenStepsCommand };
+
+/**
+ * Why the OpenCityUnity checkout at `root` must not run an editor step from this PC, or null: on Windows its
+ * tools/unity-run.mjs has to start the editor on a private desktop (tools/private-desktop.ps1, OpenCityUnity 2026-12-11).
+ */
+export function unityRunProblem(root, { platform = process.platform, origin = undefined, marker = originMarker } = {}) {
+  if (platform !== 'win32') return null;
+  const runner = join(root, 'tools', 'unity-run.mjs');
+  let text = '';
+  try { text = readFileSync(runner, 'utf8'); } catch { return `${runner} is missing`; }
+  if (!existsSync(join(root, 'tools', 'private-desktop.ps1')) || !/private-desktop\.ps1/.test(text)) {
+    return `${root} runs the Unity editor on the user's desktop (its tools/unity-run.mjs has no private desktop): rebase it on origin/main and run again`;
+  }
+  // Launcher v4: the checkout's editor launcher marker must not be older than its origin/main's (as last fetched).
+  // Fail closed: when git cannot read origin/main's marker in time, the last version read (cached) stands in; with none
+  // cached the editor step is refused with a retry message, never let through unchecked.
+  let latest = origin;
+  if (origin === undefined) {
+    const read = marker(root, 'origin/main', UNITY_LAUNCHER_FILE);
+    if (read.source === 'unknown') return unknownOriginProblem(read.problem, `origin/main of ${root}`);
+    if (read.source === 'cache') console.error(`[gpu-run] warning: ${read.problem}`);
+    latest = read.version;
+  }
+  const mine = unityCheckoutVersion(root);
+  if (latest !== null && latest > mine) {
+    return `${root} has editor launcher v${mine}, its origin/main v${latest} (tools/launcher-version.mjs): rebase it on origin/main and run again`;
+  }
+  return null;
+}
+
+/** Is `word` (a bare name or a path) a Unity player executable? */
+const isPlayerExe = word => Object.values(PLAYER_NAMES).some(name => name.toLowerCase() === String(word ?? '').split(/[\\/]/).pop().toLowerCase());
+
+/**
+ * Focus guard round 6: every player a local job would start goes through guardPlayer, with or without --artifact. A step is a
+ * player when its program is named like one (OpenCity.exe, OpenCity.x86_64) or, as a path, has a Unity data folder next to
+ * it (<name>_Data, or UnityPlayer.dll): an unguarded dev build ('--local -- build/OpenCity.exe -- --smoke') would listen on every
+ * interface and open a Windows Firewall prompt on the user's desktop. A development build's boot.config is rewritten to
+ * 127.0.0.1 (its folder is ours to change: the job asked to run it); one that cannot be made safe, or whose boot.config
+ * cannot be read, is refused. Returns the first problem, or null. `dirs` are where a relative program is looked for.
+ */
+export function guardLocalPlayers(command, dirs, { guard = guardPlayer, exists = existsSync, log = () => {}, folders = guardStepFolders } = {}) {
+  const problems = [];
+  const steps = splitSteps(command);
+  for (const step of steps) {
+    const word = step[0];
+    if (!word) continue;
+    // The program as cmd would find it: as given, then with each PATHEXT extension ('build/OpenCity' runs build/OpenCity.exe).
+    const hits = resolveToken(word, dirs, { exists }).filter(path => /\.(exe|x86_64)$/i.test(path));
+    const exe = hits[0] ?? (/\.(exe|x86_64)$/i.test(word) ? (isAbsolute(word) ? word : resolve(dirs[0] ?? '.', word)) : null);
+    if (!exe) continue;
+    const unity = exists(bootConfigOf(exe)) || exists(join(dirname(exe), 'UnityPlayer.dll')) || exists(join(dirname(exe), `${basename(exe).replace(/\.(exe|x86_64)$/i, '')}_Data`));
+    if (!isPlayerExe(word) && !unity) continue;
+    const result = guard(exe);
+    if (result.patched) log(`development player ${exe}: boot.config rewritten to 127.0.0.1 only (player connection, no multicast, no debugger)`);
+    if (result.problem) problems.push(`${basename(exe)}: ${result.problem}`);
+  }
+  // Round 7: not every way to start a player names it (cmd /c, start, powershell -c "& x", node -e spawn(...), a .bat, a renamed
+  // player): every Unity player under a folder the steps name is guarded too (hidden-steps.mjs repeats this before each step and
+  // watches the step's process tree).
+  const scanned = folders(steps, dirs, { log });
+  problems.push(...scanned.problems);
+  return problems[0] ?? null;
+}
+
+/** Display mode of each player step of a command: 'headless' or 'windowed' (empty for a command without players). */
+export const playerDisplayModes = command => splitSteps(command).filter(step => isPlayerExe(step[0])).map(step => playerDisplayMode(step.slice(1)));
+
 export async function preparePlayer(zip, platform, { unpack = process.platform === (platform === 'win64' ? 'win32' : 'linux') } = {}) {
   if (!existsSync(zip) || !/\.zip$/i.test(zip)) throw new Error(`--artifact=${zip}: not a .zip file`);
   const sha256 = await sha256File(zip);
@@ -270,7 +382,7 @@ export async function preparePlayer(zip, platform, { unpack = process.platform =
   if (!existsSync(join(dir, '.ok'))) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
-    const result = spawnSync(TAR, ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    const result = spawnSync(TAR, ['-xf', zip, '-C', dir], { windowsHide: true, encoding: 'utf8', timeout: 10 * 60_000 });
     if (result.status !== 0) throw new Error(`unpacking ${zip} failed: ${(result.stderr || '').trim().slice(0, 300)}`);
   }
   writeFileSync(join(dir, '.ok'), new Date().toISOString());
@@ -279,13 +391,6 @@ export async function preparePlayer(zip, platform, { unpack = process.platform =
   return { artifact, exe };
 }
 
-/** Uploads an artifact to the broker (content-addressed; a known one is not stored twice). */
-async function uploadArtifact(config, zip, artifact) {
-  const response = await fetch(`${config.broker}/artifacts/${artifact.sha256}`, { method: 'PUT', body: createReadStream(zip), duplex: 'half',
-    headers: { 'content-type': 'application/zip', 'content-length': String(artifact.bytes), ...(config.secret ? { 'x-farm-secret': config.secret } : {}) },
-    signal: AbortSignal.timeout(20 * 60_000) });
-  if (!response.ok) throw new Error(`artifact upload: ${response.status} ${(await response.text()).slice(0, 200)}`);
-}
 
 function parseArgs(argv) {
   const split = argv.indexOf('--');
@@ -302,10 +407,21 @@ function parseArgs(argv) {
  * Resolves to the exit code.
  */
 export async function gpuRun(command, { root: given = here, options = {}, submit = {} } = {}) {
+  // Player steps are headless (--offscreen) unless they say --windowed, here and on the farm alike (launcher v3).
+  command = withHeadlessPlayers(command);
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
-  if (process.env.OPENCITY_LOCK_HELD === '1') return (await runLocal(command, root, () => {})).code; // a wrapper holds the lock
   const config = loadConfig();
   const me = config.machine;
+  // Launcher v5: origin/master's marker is read once, first (no git at all when the ref still names the commit read
+  // last; else one git process with a 4 s cap), and a marker that cannot be told refuses before the broker is asked.
+  const originRead = originMarker(here);
+  if (originRead.source === 'unknown') { log(`REFUSED (stale launcher, nothing was started): ${unknownOriginProblem(originRead.problem, `origin/master of ${here}`)}`); return 2; }
+  const stale = health => checkLauncher({ here, root: repo === 'opencity' ? root : null, health, machine: me, log, marker: originRead });
+  if (process.env.OPENCITY_LOCK_HELD === '1') { // a wrapper holds the lock
+    const refused = stale(null);
+    if (refused) { log(refused); return 2; }
+    return (await runLocal(command, root, () => {})).code;
+  }
   const records = repoInfo(repo).records;
   // The GPU lock is per machine: OpenCity's, also for a GameSystems checkout (OPENCITY_LOCK_ROOT, else this script's).
   const lockRoot = process.env.OPENCITY_LOCK_ROOT || (repo === 'opencity' ? root : here);
@@ -319,7 +435,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // every gate need an uncapped runner), browser:false runners (cpu-class jobs may go there), GPU class.
   const routed = () => ({ steps: normalized ?? [], machine, gpuClass, tier, class: sched?.class ?? null, lane,
     artifact: artifact ?? (platforms?.length ? { platform: platforms[0] } : null) });
-  const fits = runner => (!blenderJob || runner.blender) && runnerTakes(routed(), runner);
+  const fits = runner => (!blenderJob || runner.blender) && runnerTakes(routed(), runner)
+    && (!editor || Boolean(runner.unityEditor))
+    // A headed / windowed job only goes where it lands on the runner's private desktop (core.mjs visibleFarmJob).
+    && (!visibleJob || runner.privateDesktop === true);
   let remoteProblem = null;
   let normalized = null;
   try {
@@ -328,16 +447,35 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   } catch (error) { remoteProblem = error.message; }
   // A Unity player job: its build comes from --artifact (unpacked here for a local run; uploaded for a remote one).
   const platforms = normalized ? playerPlatforms(normalized) : [];
+  const editor = normalized ? editorJob(normalized) : false; // Unity editor steps (OpenCityUnity builds and tests)
+  const visibleJob = normalized ? visibleFarmJob(normalized) : false;
   let artifact = null;
+  // Launcher v5: a player step on this PC may not listen on a non-loopback interface (Windows Firewall prompts on the user's
+  // desktop): its arguments may not open the player connection or a debugger, and a development build's boot.config is
+  // held to 127.0.0.1 (scripts/lib/player-network.mjs). What still would listen does not run here.
+  let networkProblem = splitSteps(command).map(step => playerArgsProblem(step.slice(1))).find(Boolean) ?? null; // any step: a renamed player too
   if (platforms.length === 1 && options.artifact) {
     try {
       const prepared = await preparePlayer(resolve(String(options.artifact)), platforms[0]);
       artifact = prepared.artifact;
-      if (prepared.exe) command = command.map((word, i) => (i === 0 ? prepared.exe : word));
+      // Run here: headless unless a step says --windowed (no window, no focus taken from whoever uses this PC).
+      if (prepared.exe) {
+        command = withPlayerExe(withHeadlessPlayers(command), prepared.exe);
+        const modes = new Set(playerDisplayModes(command));
+        // One process tree starts hidden or not: a windowed step started hidden would draw nothing.
+        if (modes.size > 1) { log('headless and --windowed player steps need separate jobs (the job starts hidden or shown as a whole)'); return 2; }
+        log(`player display: ${[...modes][0]} on this PC${modes.has('headless') ? ' (on a private desktop; a step says --windowed for a window)' : ''}`);
+        const network = guardPlayer(prepared.exe);
+        if (network.patched) log('development player: its player connection is held to 127.0.0.1 (boot.config of the unpacked copy), no multicast, no debugger');
+        networkProblem ??= network.problem;
+      }
       log(`player build ${artifact.name}: ${Math.round(artifact.bytes / 2 ** 20)} MB, sha256 ${artifact.sha256.slice(0, 12)}`);
     } catch (error) { log(error.message); return 2; }
   } else if (platforms.length) remoteProblem ??= 'a Unity player job needs --artifact=<zip of the build>';
-  else if (options.artifact) { log('--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
+  // A refused step (remoteProblem) names what is wrong with it; only a valid job without players is "not a player job".
+  else if (options.artifact) { log(remoteProblem ? `--artifact: ${remoteProblem}` : '--artifact is only for Unity player jobs (OpenCity.exe ... -- --smoke)'); return 2; }
+  // Focus guard round 6: a player run by path (no --artifact) is guarded the same way (an unpacked artifact already was: guardPlayer is idempotent).
+  networkProblem ??= guardLocalPlayers(command, [root, process.cwd(), given], { log });
   let machine = options.machine ?? process.env.OPENCITY_GPU_FARM_MACHINE ?? null;
   const gpuClass = options['gpu-class'] ?? process.env.OPENCITY_GPU_FARM_GPU_CLASS ?? null;
   const sameAs = options['same-machine-as'] ?? null;
@@ -363,12 +501,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     cleanupRef?.();
     if (allowFallback && localOk) {
       log(`${message}; --allow-local-fallback: waiting for this PC's lock instead`);
-      return local(await acquirePatiently(lockRoot));
+      return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
     }
     log(`ERROR: ${message}. Not falling back to this PC's lock (pass --allow-local-fallback for that).`);
     return 3;
   };
   const broker = options.local ? null : await reachBroker(config);
+  // Stale launcher: refuse before anything starts. With --local the broker is only asked (never started) for its version.
+  const health = broker ?? await call(config, '/health', { timeout: 1500, retries: 0 }).catch(() => null);
+  const refused = stale(health);
+  if (refused) { log(refused); return 2; }
   // A runner the broker knows but has not heard from for 2 min is down (stopped, crashed, rebooted, cut off): say so,
   // so a lane that ends up on this PC's queue knows why.
   for (const runner of broker?.stale ?? []) {
@@ -381,7 +523,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   }
   const { gpu, driver } = localGpu();
   const localPlatform = process.platform === 'win32' ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
-  const localOk = !options.remote && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
+  // A step that would show a window on this PC's desktop runs here only with OPENCITY_ALLOW_VISIBLE=1 (hidden-steps.mjs).
+  const shown = editor ? null : visibleProblem(splitSteps(command));
+  const localOk = !options.remote && !shown && !networkProblem && (!platforms.length || platforms[0] === localPlatform) && (!machine || machine.toLowerCase() === me.toLowerCase()) && gpuMatches(gpu, gpuClass)
     && tierAllowed(tier, config.maxTier);
   const runners = (broker?.runners ?? []).filter(fits);
   const needTier = routeTier(routed());
@@ -392,6 +536,18 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`--remote: cannot leave this PC (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`);
     return 2;
   }
+  if (shown && !remoteOk) {
+    log(`REFUSED: not on this PC: ${shown}${options.local ? '' : `; no farm runner can take it either (${remoteProblem ?? (broker ? 'no matching runner is live'
+      + `${visibleJob ? ': a headed / windowed job needs a Windows runner that runs it on its private desktop' : ''}` : 'no broker')})`}`);
+    return 2;
+  }
+  if (shown) log(`not on this PC (${shown}); a farm runner takes it`);
+  if (networkProblem && !remoteOk) {
+    log(`REFUSED (nothing was started): not on this PC: ${networkProblem}; a local job may not listen on the network (Windows Firewall prompts on the `
+      + `user's desktop)${options.local ? '' : `, and no farm runner can take it (${remoteProblem ?? (broker ? 'no matching runner is live' : 'no broker')})`}`);
+    return 2;
+  }
+  if (networkProblem) log(`not on this PC (${networkProblem}); a farm runner takes it`);
   if (!localOk && !remoteOk) {
     log(`nowhere to run: ${machine ? `machine ${machine}` : ''} ${gpuClass ? `gpu-class ${gpuClass}` : ''} ${needTier ? `tier ${needTier}` : ''} has no live runner`
       + `${capped.length ? ` (capped below ${needTier}: ${capped.join(', ')})` : ''}${remoteProblem ? ` (${remoteProblem})` : ''}`);
@@ -400,9 +556,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 
   const newId = () => `j${Date.now().toString(36)}${randomUUID().slice(0, 4)}`;
   let id = newId();
-  const record = async (code, durationMs, peaks = null) => {
+  const record = async (code, durationMs, peaks = null, extra = {}) => {
     const meta = { job: id, machine: me, gpu, driver, where: 'local', command, exitCode: code, durationMs, vendor: localVendor(root, repo),
-      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, finished: new Date().toISOString() };
+      class: sched.class, world: sched.world, costKey: sched.localCostKey, peaks, ...extra, finished: new Date().toISOString() };
+    if (platforms.length) meta.playerDisplay = playerDisplayModes(command);
     if (peaks && code === 0 && sched.localCostKey) {
       appendCosts(undefined, [{ key: sched.localCostKey, sample: { vramMb: peaks.vramMb, commitMb: peaks.commitMb, sharedMb: peaks.sharedMb, at: meta.finished,
         ranAlone: true, code, source: 'gpu-run --local' } }]);
@@ -410,7 +567,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     try {
       if (broker) {
         await call(config, '/jobs', { method: 'POST', body: { id, status: 'local', ranOn: me, gpu, steps: [], lane: options.lane ?? null,
-          costKey: sched.costKey } }); // the broker learns this run's time under its script (reservation windows)
+          costKey: sched.costKey, launcherVersion: LAUNCHER_VERSION } }); // the broker learns this run's time under its script (reservation windows)
         await call(config, `/jobs/${id}/finish-local`, { method: 'POST', body: { exitCode: code, durationMs } });
       }
       mkdirSync(join(root, records), { recursive: true });
@@ -419,17 +576,65 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     log(`job ${id} ran on ${me} (${gpu}): exit ${code}`);
   };
   const local = async release => {
-    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class });
+    // hidden-steps prints the loud banner for a step let onto the user's desktop (OPENCITY_ALLOW_VISIBLE=1).
+    if (process.platform === 'win32') log(`running on ${me} on a private desktop (launcher v${LAUNCHER_VERSION}): no window shows, the focus stays put`);
+    const hide =platforms.length > 0 && playerDisplayModes(command).every(mode => mode === 'headless');
+    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class, hide });
     if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
     await record(code, durationMs, peaks);
     return code;
   };
 
+  // A Unity editor job runs here, on the PC with the Unity licence, without the GPU lock: the editor runs with -nographics
+  // in an editor slot that OpenCityUnity's tools/unity-run.mjs holds (FIFO, 50 GB guard). A build it makes is published
+  // to the broker's artifact store for the unity-player jobs that run it.
+  if (editor && localOk) {
+    // The editor must start on a private desktop (a PlayMode run took the user's foreground from the Default desktop):
+    // an OpenCityUnity checkout whose unity-run predates that is refused, like a stale launcher.
+    const unityStale = unityRunProblem(root);
+    if (unityStale) { log(`REFUSED (stale OpenCityUnity checkout, nothing was started): ${unityStale}`); return 2; }
+    const started = Date.now();
+    const unity = [];
+    let code = 0;
+    const env = { ...process.env };
+    delete env.OPENCITY_LOCK_ROOT; // the slot semaphore is machine-wide, never per lane
+    delete env.OPENCITY_LOCK_HELD;
+    for (const [i, step] of normalized.entries()) {
+      const runId = normalized.length > 1 ? `${id}s${i + 1}` : id;
+      const argv = unityEditorCommand(step, { node: process.execPath, job: runId, lane: options.lane ?? basename(root) });
+      log(`unity-editor step ${i + 1}/${normalized.length} on ${me}, in an editor slot (no GPU lock): ${argv.slice(1).join(' ')}`);
+      code = await new Promise(done => {
+        const child = spawn(argv[0], argv.slice(1), { cwd: root, stdio: 'inherit', windowsHide: true, env });
+        child.on('error', error => { log(`cannot start unity-run: ${error.message}`); done(127); });
+        child.on('exit', (status, signal) => done(status ?? (signal ? 1 : 0)));
+      });
+      const run = unityRunRecord(root, runId);
+      const build = code === 0 ? await publishBuild({ root, id: runId, config, platform: buildPlatform(step),
+        ...(broker ? {} : { upload: async () => { throw new Error('no broker reachable'); } }) }) : null;
+      if (build) {
+        log(`player build ${build.name}: ${(build.bytes / 2 ** 20).toFixed(1)} MB zip, ${((build.playerBytes ?? 0) / 2 ** 20).toFixed(1)} MB player, `
+          + `sha256 ${build.sha256.slice(0, 12)}${build.uploaded ? ' (in the broker artifact store)' : ` (not uploaded: ${build.error})`}`);
+      }
+      unity.push({ job: runId, exitCode: code, record: `test-results/unity-run/${runId}.json`, slot: run?.slot ?? null, warmLibrary: run?.warmLibrary ?? null,
+        editorS: run?.editorS ?? null, readyS: run?.readyS ?? null, requestToReadyS: run?.requestToReadyS ?? null,
+        build: build && { sha256: build.sha256, name: build.name, platform: build.platform, zipBytes: build.bytes, playerBytes: build.playerBytes,
+          uploaded: build.uploaded, backend: build.report?.backend ?? null, result: build.report?.result ?? null } });
+      if (code !== 0) break;
+    }
+    await record(code, Date.now() - started, null, { kind: 'unity-editor', unity });
+    return code;
+  }
+
+  // A GUI job (a node script that may open Chrome, a Unity player) leaves a Windows PC that is somebody's desktop when a
+  // runner can take it: no race with this PC's lock, and it runs here (on a private desktop) only when no runner can.
+  const gui = process.platform === 'win32' && Array.isArray(normalized) && normalized.some(step => ['node', 'unity-player'].includes(step.kind));
+  const preferFarm = gui && remoteOk && localOk;
+  if (preferFarm) log(`GUI job: farm first (${runners.map(runner => runner.machine).join(', ')} can take it); --local runs it on this PC's private desktop`);
   if (!remoteOk && !options.local && !broker) return farmFailed(`the broker at ${config.broker} is not answering and could not be started`);
-  if (!remoteOk) return local(await acquirePatiently(lockRoot));
-  if (localOk) {
+  if (!remoteOk) return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
+  if (localOk && !preferFarm) {
     // GPU free here right now: no push, no queue.
-    try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300 })); }
+    try { return await local(await acquireBuildLock(lockRoot, { timeoutMs: 1500, pollMs: 300, launcher: LAUNCHER_VERSION })); }
     catch (error) { if (!error.message.includes('Timed out')) throw error; }
   }
 
@@ -442,9 +647,9 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   try { pushed = snapshot(root, lane, id); }
   catch (error) { return farmFailed(`snapshot push failed (${error.message.split('\n')[0]})`); }
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => /^(OPENCITY_|VITE_|A7[A-Z]_|C9_|B\d+_)/.test(key)));
-  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { stdio: 'ignore', timeout: 60_000 });
+  const cleanup = () => spawnSync('git', ['-C', root, 'push', '--quiet', '--no-verify', 'origin', '--delete', pushed.ref], { windowsHide: true, stdio: 'ignore', timeout: 60_000 });
   let job;
-  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact,
+  const spec = () => ({ id, lane, repo, ref: pushed.ref, sha: pushed.sha, steps: normalized, env, machine, gpuClass, tier, artifact, launcherVersion: LAUNCHER_VERSION,
     class: sched.class, world: sched.world, ports: sched.ports, slotSafe: sched.slotSafe, cost: sched.cost, costKey: sched.costKey });
   try {
     job = await submitJob(config, spec(), submit);
@@ -476,11 +681,11 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // Race: this PC's lock against a runner's claim.
   const abort = new AbortController();
   let localRelease = null;
-  if (localOk) {
+  if (localOk && !preferFarm) {
     (async () => {
       for (;;) {
         try {
-          const release = await acquireBuildLock(lockRoot, { signal: abort.signal, timeoutMs: 6 * 3600_000 });
+          const release = await acquireBuildLock(lockRoot, { signal: abort.signal, timeoutMs: 6 * 3600_000, launcher: LAUNCHER_VERSION });
           if (abort.signal.aborted) release(); else localRelease = release;
           return;
         }
@@ -539,12 +744,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       pendingSince = Date.now();
     }
     if (job.status !== 'pending') abort.abort();
-    else if (!localOk && Date.now() - pendingSince > 30 * 60_000) {
+    else if ((!localOk || preferFarm) && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
       if (!health.runners.some(fits)) {
-        await call(config, `/jobs/${id}/cancel?${laneQuery}`, { method: 'POST' }).catch(() => {});
-        log('no matching runner for 30 min; giving up');
+        const { cancelled } = await call(config, `/jobs/${id}/cancel?${laneQuery}`, { method: 'POST' }).catch(() => ({ cancelled: false }));
         cleanup();
+        if (preferFarm && cancelled) {
+          log('no matching runner for 30 min; running it on this PC (private desktop)');
+          return local(await acquirePatiently(lockRoot, { launcher: LAUNCHER_VERSION }));
+        }
+        log('no matching runner for 30 min; giving up');
         return 1;
       }
       pendingSince = Date.now();
@@ -601,8 +810,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     exitWith(2);
   } else {
     // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
-    let root = here;
-    try { root = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim(); } catch { /* not in git */ }
+    const root = checkoutTop(process.cwd()) ?? here; // from the file system: no git process before the launcher check
     const code = await gpuRun(command, { root: resolve(root), options });
     exitWith(process.exitCode === 130 ? 130 : code); // a signal's 130 wins over a local child's own code
   }

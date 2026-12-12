@@ -1,0 +1,300 @@
+{
+  "tier": "medium",
+  "world": "legacy",
+  "params": "",
+  "seconds": 40,
+  "platform": "win32",
+  "samples": [
+    {
+      "t": 1,
+      "label": "before load",
+      "processes": 8,
+      "totalPrivateMb": 236,
+      "totalWorkingMb": 356,
+      "rendererPrivateMb": 22,
+      "gpuPrivateMb": 110
+    },
+    {
+      "t": 57,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3628,
+      "totalWorkingMb": 2616,
+      "rendererPrivateMb": 1280,
+      "gpuPrivateMb": 2178
+    },
+    {
+      "t": 63,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3529,
+      "totalWorkingMb": 2459,
+      "rendererPrivateMb": 1244,
+      "gpuPrivateMb": 2122
+    },
+    {
+      "t": 67,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3392,
+      "totalWorkingMb": 2382,
+      "rendererPrivateMb": 1234,
+      "gpuPrivateMb": 1995
+    },
+    {
+      "t": 71,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3317,
+      "totalWorkingMb": 2289,
+      "rendererPrivateMb": 1288,
+      "gpuPrivateMb": 1867
+    },
+    {
+      "t": 74,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3293,
+      "totalWorkingMb": 2272,
+      "rendererPrivateMb": 1310,
+      "gpuPrivateMb": 1820
+    },
+    {
+      "t": 78,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3217,
+      "totalWorkingMb": 2195,
+      "rendererPrivateMb": 1302,
+      "gpuPrivateMb": 1752
+    },
+    {
+      "t": 81,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3214,
+      "totalWorkingMb": 2193,
+      "rendererPrivateMb": 1300,
+      "gpuPrivateMb": 1751
+    },
+    {
+      "t": 84,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3213,
+      "totalWorkingMb": 2192,
+      "rendererPrivateMb": 1299,
+      "gpuPrivateMb": 1751
+    },
+    {
+      "t": 88,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3149,
+      "totalWorkingMb": 2130,
+      "rendererPrivateMb": 1234,
+      "gpuPrivateMb": 1752
+    },
+    {
+      "t": 91,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3143,
+      "totalWorkingMb": 2125,
+      "rendererPrivateMb": 1232,
+      "gpuPrivateMb": 1751
+    },
+    {
+      "t": 94,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3143,
+      "totalWorkingMb": 2117,
+      "rendererPrivateMb": 1234,
+      "gpuPrivateMb": 1749
+    },
+    {
+      "t": 97,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3143,
+      "totalWorkingMb": 2114,
+      "rendererPrivateMb": 1233,
+      "gpuPrivateMb": 1750
+    },
+    {
+      "t": 101,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3186,
+      "totalWorkingMb": 2149,
+      "rendererPrivateMb": 1232,
+      "gpuPrivateMb": 1794
+    },
+    {
+      "t": 104,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3210,
+      "totalWorkingMb": 2164,
+      "rendererPrivateMb": 1233,
+      "gpuPrivateMb": 1817
+    },
+    {
+      "t": 108,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3184,
+      "totalWorkingMb": 2147,
+      "rendererPrivateMb": 1232,
+      "gpuPrivateMb": 1765
+    },
+    {
+      "t": 111,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3184,
+      "totalWorkingMb": 2146,
+      "rendererPrivateMb": 1232,
+      "gpuPrivateMb": 1765
+    },
+    {
+      "t": 115,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3186,
+      "totalWorkingMb": 2148,
+      "rendererPrivateMb": 1235,
+      "gpuPrivateMb": 1764
+    },
+    {
+      "t": 118,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3186,
+      "totalWorkingMb": 2148,
+      "rendererPrivateMb": 1234,
+      "gpuPrivateMb": 1765
+    },
+    {
+      "t": 122,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3188,
+      "totalWorkingMb": 2150,
+      "rendererPrivateMb": 1236,
+      "gpuPrivateMb": 1765
+    },
+    {
+      "t": 125,
+      "label": "running",
+      "processes": 8,
+      "totalPrivateMb": 3188,
+      "totalWorkingMb": 2150,
+      "rendererPrivateMb": 1237,
+      "gpuPrivateMb": 1764
+    },
+    {
+      "t": 129,
+      "label": "end",
+      "processes": 8,
+      "totalPrivateMb": 3190,
+      "totalWorkingMb": 2152,
+      "rendererPrivateMb": 1238,
+      "gpuPrivateMb": 1765
+    }
+  ],
+  "errors": [],
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 3080 Ti (0x00002208) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "quality": "MEDIUM",
+  "heap": {
+    "usedMbBeforeGc": 514,
+    "usedMb": 505,
+    "totalMb": 514
+  },
+  "rendererMemory": {
+    "geometries": 2471,
+    "textures": 207,
+    "materials": 483,
+    "programs": 156
+  },
+  "skinned": {
+    "meshes": 82,
+    "geometries": 692,
+    "attributeMb": 10.088727951049805,
+    "morphMb": 20.92724609375,
+    "morphTargets": 1196
+  },
+  "composition": {
+    "kinds": {
+      "mesh": {
+        "objects": 983,
+        "geometries": 424,
+        "attrMb": 12.1,
+        "morphMb": 0,
+        "morphTextureMb": 0,
+        "instanceMb": 0
+      },
+      "instanced": {
+        "objects": 216,
+        "geometries": 184,
+        "attrMb": 20.5,
+        "morphMb": 0,
+        "morphTextureMb": 0,
+        "instanceMb": 2.2
+      },
+      "other": {
+        "objects": 5,
+        "geometries": 5,
+        "attrMb": 0.4,
+        "morphMb": 0,
+        "morphTextureMb": 0,
+        "instanceMb": 0
+      },
+      "skinned": {
+        "objects": 82,
+        "geometries": 79,
+        "attrMb": 10.1,
+        "morphMb": 20.9,
+        "morphTextureMb": 67.5,
+        "instanceMb": 0
+      }
+    },
+    "sceneGeometries": 692,
+    "sceneTextures": 105,
+    "textureMb": 568,
+    "textureHeapMb": 0,
+    "byImage": {
+      "Object": {
+        "count": 5,
+        "mb": 0
+      },
+      "HTMLCanvasElement": {
+        "count": 3,
+        "mb": 4
+      },
+      "ImageBitmap": {
+        "count": 94,
+        "mb": 556
+      },
+      "OffscreenCanvas": {
+        "count": 3,
+        "mb": 8
+      }
+    }
+  },
+  "heapUsage": {
+    "usedSize": 137893216,
+    "totalSize": 146690048,
+    "embedderHeapUsedSize": 6683800,
+    "backingStorageSize": 391784714
+  },
+  "peak": {
+    "totalPrivateMb": 3628,
+    "totalWorkingMb": 2616,
+    "rendererPrivateMb": 1310,
+    "gpuPrivateMb": 2178
+  },
+  "overBudget": [],
+  "passed": true
+}

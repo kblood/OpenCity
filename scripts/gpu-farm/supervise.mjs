@@ -43,7 +43,7 @@ for (;;) {
   const stop = stopFiles().find(file => existsSync(file));
   if (stop) { say(`STOP file present (${stop}), exiting`); process.exit(0); }
   if (existsSync(logFile) && statSync(logFile).size > 20 * 1024 * 1024) renameSync(logFile, `${logFile}.1`);
-  const pull = spawnSync('git', ['-C', repo, 'pull', '--ff-only', '--quiet', 'origin', 'master'], { encoding: 'utf8' });
+  const pull = spawnSync('git', ['-C', repo, 'pull', '--ff-only', '--quiet', 'origin', 'master'], { encoding: 'utf8', windowsHide: true });
   const env = { ...process.env };
   delete env.OPENCITY_GPU_FARM_UPDATE_AFTER;
   if (pull.status !== 0) {

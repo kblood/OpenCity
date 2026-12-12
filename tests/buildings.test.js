@@ -158,3 +158,19 @@ test('the plaza row takes over the four kiosks round their economy origins', asy
     assert.ok(!overlaps({ min, max }, row.bounds), `${flock.key} inside the row`);
   }
 });
+
+test('a garage that comes with a rental opens its rent page until rented, in both worlds (never bought for free)', async () => {
+  const { rentalPlace } = await import('../src/game/buildings/index.js');
+  const { generateLegacyWorld } = await import('../src/game/city/legacy-world.js');
+  const { generateRealCity } = await import('../src/game/city/real-city.js');
+  for (const city of [generateLegacyWorld(), generateRealCity()]) {
+    const rentals = city.buildingSites.flatMap(site => site.garages.filter(g => g.property).map(g => ({ site, g })));
+    assert.ok(rentals.length > 0);
+    for (const { site, g } of rentals) {
+      assert.ok(site.properties.some(p => p.id === g.property && p.kind === 'rent'), `${g.id} links a rent property of its site`);
+      assert.deepEqual(rentalPlace(g, false), { kind: 'room', property: g.property });
+      assert.equal(rentalPlace(g, true), null, 'once rented it is an ordinary garage');
+    }
+    for (const g of city.buildingSites.flatMap(site => site.garages.filter(g => !g.property))) assert.equal(rentalPlace(g, false), null);
+  }
+});

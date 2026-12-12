@@ -1,0 +1,1280 @@
+{
+  "world": "real",
+  "weather": "clear",
+  "width": 1600,
+  "height": 900,
+  "runs": [
+    {
+      "tier": "HIGH",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "high-day-downtown.jpg",
+          "fps": 60.3,
+          "calls": 245,
+          "triangles": 1446636,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              92.951,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "high-day-suburb.jpg",
+          "fps": 60,
+          "calls": 329,
+          "triangles": 1331273,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              96.804,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "high-day-plaza.jpg",
+          "fps": 60,
+          "calls": 223,
+          "triangles": 1063131,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              100.574,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "high-day-waterfront.jpg",
+          "fps": 60.7,
+          "calls": 149,
+          "triangles": 726752,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              104.294,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "high-day-car.jpg",
+          "fps": 42.8,
+          "calls": 380,
+          "triangles": 2263125,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              110.566,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "high-day-parked.jpg",
+          "fps": 45.3,
+          "calls": 276,
+          "triangles": 1868701,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              114.552,
+              0.953
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-43",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "HIGH",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "high-night-downtown.jpg",
+          "fps": 60,
+          "calls": 247,
+          "triangles": 1446531,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              42.823,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "high-night-suburb.jpg",
+          "fps": 60,
+          "calls": 332,
+          "triangles": 1334204,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              46.576,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "high-night-plaza.jpg",
+          "fps": 60.3,
+          "calls": 227,
+          "triangles": 1064132,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              50.329,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "high-night-waterfront.jpg",
+          "fps": 61.6,
+          "calls": 152,
+          "triangles": 730170,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              54.082,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "high-night-car.jpg",
+          "fps": 25.8,
+          "calls": 382,
+          "triangles": 2252475,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              60.17,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "high-night-parked.jpg",
+          "fps": 49.7,
+          "calls": 265,
+          "triangles": 1769171,
+          "quality": "HIGH",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              64.174,
+              0
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-43",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "medium-day-downtown.jpg",
+          "fps": 60,
+          "calls": 208,
+          "triangles": 983469,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              69.061,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "medium-day-suburb.jpg",
+          "fps": 60.4,
+          "calls": 191,
+          "triangles": 941015,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              72.831,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "medium-day-plaza.jpg",
+          "fps": 60.5,
+          "calls": 212,
+          "triangles": 987836,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              76.584,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "medium-day-waterfront.jpg",
+          "fps": 61.4,
+          "calls": 146,
+          "triangles": 664968,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              80.321,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "medium-day-car.jpg",
+          "fps": 50.4,
+          "calls": 349,
+          "triangles": 1473140,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              86.576,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "medium-day-parked.jpg",
+          "fps": 52.1,
+          "calls": 260,
+          "triangles": 1351925,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              90.479,
+              0.953
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-37",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "medium-night-downtown.jpg",
+          "fps": 59.9,
+          "calls": 211,
+          "triangles": 986400,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              37.673,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "medium-night-suburb.jpg",
+          "fps": 60.3,
+          "calls": 194,
+          "triangles": 944433,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              41.443,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "medium-night-plaza.jpg",
+          "fps": 60,
+          "calls": 216,
+          "triangles": 989811,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              45.179,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "medium-night-waterfront.jpg",
+          "fps": 61.8,
+          "calls": 149,
+          "triangles": 668386,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              48.916,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "medium-night-car.jpg",
+          "fps": 36.8,
+          "calls": 264,
+          "triangles": 1495656,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              55.087,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "medium-night-parked.jpg",
+          "fps": 56.7,
+          "calls": 260,
+          "triangles": 1382040,
+          "quality": "MEDIUM",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              59.057,
+              0
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-37",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "low-day-downtown.jpg",
+          "fps": 60.5,
+          "calls": 186,
+          "triangles": 638681,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              66.928,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "low-day-suburb.jpg",
+          "fps": 61.3,
+          "calls": 148,
+          "triangles": 683088,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              70.097,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "low-day-plaza.jpg",
+          "fps": 60,
+          "calls": 192,
+          "triangles": 649073,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              74.467,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "low-day-waterfront.jpg",
+          "fps": 61.1,
+          "calls": 137,
+          "triangles": 557525,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              78.221,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "low-day-car.jpg",
+          "fps": 58,
+          "calls": 297,
+          "triangles": 1120351,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              85.677,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "low-day-parked.jpg",
+          "fps": 42.9,
+          "calls": 191,
+          "triangles": 1090813,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              89.63,
+              0.953
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-31",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "low-night-downtown.jpg",
+          "fps": 60.4,
+          "calls": 187,
+          "triangles": 641031,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              40.33,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "low-night-suburb.jpg",
+          "fps": 61.3,
+          "calls": 151,
+          "triangles": 686506,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              43.499,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "low-night-plaza.jpg",
+          "fps": 59.1,
+          "calls": 195,
+          "triangles": 652070,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              44.35,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "low-night-waterfront.jpg",
+          "fps": 60.1,
+          "calls": 140,
+          "triangles": 560941,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              51.539,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "low-night-car.jpg",
+          "fps": 60,
+          "calls": 299,
+          "triangles": 1123290,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              57.694,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "low-night-parked.jpg",
+          "fps": 57.2,
+          "calls": 168,
+          "triangles": 1004861,
+          "quality": "LOW",
+          "environment": true,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              61.464,
+              0
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-31",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "minimal-day-downtown.jpg",
+          "fps": 60.4,
+          "calls": 175,
+          "triangles": 609108,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              48.728,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "minimal-day-suburb.jpg",
+          "fps": 61.1,
+          "calls": 111,
+          "triangles": 569672,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              51.831,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "minimal-day-plaza.jpg",
+          "fps": 60,
+          "calls": 133,
+          "triangles": 391754,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              56.185,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "minimal-day-waterfront.jpg",
+          "fps": 60.5,
+          "calls": 123,
+          "triangles": 310970,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              59.254,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "minimal-day-car.jpg",
+          "fps": 59.9,
+          "calls": 309,
+          "triangles": 1250679,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              66.326,
+              0.953
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "minimal-day-parked.jpg",
+          "fps": 59.6,
+          "calls": 196,
+          "triangles": 1077404,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#a8c8de",
+          "fog": "#c3d6e3",
+          "sky": {
+            "zenith": "#4477b9",
+            "colour": "#6494ba",
+            "horizon": "#c3d6e3",
+            "ground": "#696762",
+            "state": [
+              0.06,
+              0,
+              70.13,
+              0.953
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-27",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "minimal-night-downtown.jpg",
+          "fps": 60.4,
+          "calls": 178,
+          "triangles": 612522,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              29.951,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "suburb",
+          "file": "minimal-night-suburb.jpg",
+          "fps": 61.8,
+          "calls": 114,
+          "triangles": 573090,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              33.07,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "plaza",
+          "file": "minimal-night-plaza.jpg",
+          "fps": 60.5,
+          "calls": 136,
+          "triangles": 395178,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              37.39,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "waterfront",
+          "file": "minimal-night-waterfront.jpg",
+          "fps": 60.3,
+          "calls": 126,
+          "triangles": 314384,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              40.443,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "car",
+          "file": "minimal-night-car.jpg",
+          "fps": 60.1,
+          "calls": 222,
+          "triangles": 1217954,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              47.232,
+              0
+            ],
+            "visible": true
+          }
+        },
+        {
+          "spot": "parked",
+          "file": "minimal-night-parked.jpg",
+          "fps": 60.2,
+          "calls": 186,
+          "triangles": 976516,
+          "quality": "MINIMAL",
+          "environment": false,
+          "background": "#14213e",
+          "fog": "#3d3536",
+          "sky": {
+            "zenith": "#0d1939",
+            "colour": "#14213e",
+            "horizon": "#3d3536",
+            "ground": "#25221f",
+            "state": [
+              0.06,
+              1,
+              50.985,
+              0
+            ],
+            "visible": true
+          }
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-25",
+        "position": [
+          298.72654752427417,
+          0.000003116087398558065,
+          277.77670816557037
+        ]
+      }
+    }
+  ]
+}

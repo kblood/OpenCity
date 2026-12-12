@@ -81,7 +81,7 @@ function clipsFor(kind) {
 
 const sha256 = data => createHash('sha256').update(data).digest('hex');
 function git(dir, args, options = {}) {
-  return execFileSync('git', ['-C', dir, ...args], { stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 1 << 28, ...options });
+  return execFileSync('git', ['-C', dir, ...args], { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'], maxBuffer: 1 << 28, ...options });
 }
 function tryGit(dir, ...args) {
   try { return git(dir, args, { encoding: 'utf8' }).trim(); } catch { return null; }
@@ -207,7 +207,7 @@ export async function planAnimalAssets({ root, to, pinned = null }) {
     rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: true });
     const started = Date.now();
-    const run = spawnSync(process.execPath, [SELF, '--bake', source, staging, commit], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
+    const run = spawnSync(process.execPath, [SELF, '--bake', source, staging, commit], { windowsHide: true, cwd: root, stdio: ['ignore', 'inherit', 'inherit'] });
     if (run.status !== 0) {
       rmSync(staging, { recursive: true, force: true });
       throw new Error(`creature-kit bake failed (exit ${run.status ?? run.signal})`);

@@ -60,14 +60,18 @@ export function killStepTree(child, { windows = process.platform === 'win32', di
  *   out(text)       the step's output          note(text)   a runner message for the job log
  *   onStart(child)  the child was spawned      onEnd()      the step is over (resolved or about to)
  *   kill(child)     stops a step's tree (default: killStepTree)
+ *   hide            Windows: start the step's windows hidden (default). A Unity player must not be: a player whose window
+ *                   starts hidden (SW_HIDE) keeps its loop running but draws nothing (0 draw calls, no GPU time, a black
+ *                   back buffer), so its smoke numbers are void.
+ *   spawnImpl       as child_process.spawn (tests)
  */
 export function runStep(argv, { cwd, env = process.env, cap = STEP_CAP_MS, graceMs = STEP_GRACE_MS, windows = process.platform === 'win32', nice = 0,
-  out = () => {}, note = () => {}, onStart = () => {}, onEnd = () => {}, dir = null, kill = null, label = argv.join(' ') } = {}) {
+  out = () => {}, note = () => {}, onStart = () => {}, onEnd = () => {}, dir = null, kill = null, label = argv.join(' '), hide = true, spawnImpl = spawn } = {}) {
   const stop = kill ?? (child => killStepTree(child, { windows, dir }));
   return new Promise(done => {
     note(`$ ${label}`);
     const [command, ...args] = nice ? ['nice', '-n', String(nice), ...argv] : argv;
-    const child = spawn(command, args, { cwd, env, detached: !windows, windowsHide: true, shell: false });
+    const child = spawnImpl(command, args, { cwd, env, detached: !windows, windowsHide: hide, shell: false });
     child.startedAt = Date.now();
     onStart(child);
     child.stdout?.on('data', data => out(data.toString()));

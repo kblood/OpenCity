@@ -1,0 +1,1039 @@
+{
+ "options": {
+  "reps": "3",
+  "world": "legacy",
+  "quality": "HIGH",
+  "out": "test-results/r43/B2-legacy.json",
+  "port": "5843",
+  "net": "none",
+  "warm": "1",
+  "probe": false,
+  "profile": false,
+  "hitch-s": "0",
+  "timeout-s": "240"
+ },
+ "results": {
+  "test-results/r43/dist": [
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 1540
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 2118764
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 1340075
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 25172475
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 746977
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 20873
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 67056652
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 5769477
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist cold #1",
+    "firstFrameMs": 7292,
+    "playableMs": 15197,
+    "wallMs": 15211,
+    "bytesAtPlayable": 102226833,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 102226833,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 35,
+     "totalMs": 7158,
+     "maxMs": 960
+    },
+    "longTasksAll": {
+     "count": 35,
+     "totalMs": 7158,
+     "maxMs": 960
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      7292
+     ],
+     [
+      "OpenCity physics preload",
+      826,
+      1077
+     ],
+     [
+      "OpenCity physics setup",
+      1902,
+      34
+     ],
+     [
+      "OpenCity boot player",
+      1939,
+      228
+     ],
+     [
+      "OpenCity boot combat",
+      2192,
+      744
+     ],
+     [
+      "OpenCity boot life",
+      2955,
+      78
+     ],
+     [
+      "OpenCity boot near tiles",
+      3249,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      3249,
+      76
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      3326,
+      107
+     ],
+     [
+      "OpenCity boot water prewarm",
+      3433,
+      1079
+     ],
+     [
+      "OpenCity boot far field",
+      4512,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      4512,
+      1811
+     ]
+    ],
+    "topResources": [
+     [
+      "vehicle-assets/mote_hatch.glb",
+      15621613
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod1.glb",
+      10604841
+     ],
+     [
+      "vehicle-assets/halden_suv.glb",
+      9315623
+     ],
+     [
+      "avatar-assets/base_body.glb",
+      7234659
+     ],
+     [
+      "vehicle-assets/tolvan_box.glb",
+      5535923
+     ],
+     [
+      "vehicle-assets/halden_suv_lod1.glb",
+      5043027
+     ],
+     [
+      "vehicle-assets/vireo_coupe.glb",
+      5021579
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod2.glb",
+      4143087
+     ],
+     [
+      "vehicle-assets/tolvan_box_lod1.glb",
+      3360039
+     ],
+     [
+      "vehicle-assets/halden_suv_lod2.glb",
+      3204799
+     ],
+     [
+      "vehicle-assets/vireo_coupe_lod1.glb",
+      2456491
+     ],
+     [
+      "avatar-assets/hair_afro01.glb",
+      2060603
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 127
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 1559
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 635
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 11176
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 381
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 127
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 1524
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 762
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist warm #1",
+    "firstFrameMs": 5161,
+    "playableMs": 10739,
+    "wallMs": 10754,
+    "bytesAtPlayable": 16291,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 16291,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 26,
+     "totalMs": 4051,
+     "maxMs": 899
+    },
+    "longTasksAll": {
+     "count": 26,
+     "totalMs": 4051,
+     "maxMs": 899
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      5161
+     ],
+     [
+      "OpenCity physics preload",
+      90,
+      478
+     ],
+     [
+      "OpenCity physics setup",
+      568,
+      35
+     ],
+     [
+      "OpenCity boot player",
+      607,
+      1053
+     ],
+     [
+      "OpenCity boot combat",
+      1685,
+      683
+     ],
+     [
+      "OpenCity boot life",
+      2385,
+      64
+     ],
+     [
+      "OpenCity boot near tiles",
+      2670,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      2670,
+      69
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      2740,
+      40
+     ],
+     [
+      "OpenCity boot water prewarm",
+      2780,
+      576
+     ],
+     [
+      "OpenCity boot far field",
+      3356,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      3356,
+      1333
+     ]
+    ],
+    "topResources": [
+     [
+      "assets/index-Bsj3QI8Y.js",
+      179
+     ],
+     [
+      "assets/rolldown-runtime-XKyaHtl9.js",
+      179
+     ],
+     [
+      "assets/catalog-BEmm2gSg.js",
+      179
+     ],
+     [
+      "assets/physics-shapes-Bm4amxyc.js",
+      179
+     ],
+     [
+      "assets/preload-helper-BaNbYf_w.js",
+      179
+     ],
+     [
+      "assets/index-B9xJOOPD.css",
+      179
+     ],
+     [
+      "assets/jolt-physics.wasm-compat-yG3Niz1p.js",
+      179
+     ],
+     [
+      "assets/world-macro.v1-BgkG1O7q.js",
+      179
+     ],
+     [
+      "?world=legacy&quality=HIGH",
+      127
+     ],
+     [
+      "facade-assets/manifest.json",
+      127
+     ],
+     [
+      "facade-assets/materials-512-albedo.webp",
+      127
+     ],
+     [
+      "facade-assets/materials-512-normal.webp",
+      127
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 1540
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 2118764
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 1340075
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 25172475
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 746977
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 20873
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 67056652
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 5769477
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist cold #2",
+    "firstFrameMs": 7414,
+    "playableMs": 14793,
+    "wallMs": 14802,
+    "bytesAtPlayable": 102226833,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 102226833,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 32,
+     "totalMs": 6689,
+     "maxMs": 982
+    },
+    "longTasksAll": {
+     "count": 32,
+     "totalMs": 6689,
+     "maxMs": 982
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      7414
+     ],
+     [
+      "OpenCity physics preload",
+      873,
+      1068
+     ],
+     [
+      "OpenCity physics setup",
+      1941,
+      38
+     ],
+     [
+      "OpenCity boot player",
+      1982,
+      260
+     ],
+     [
+      "OpenCity boot combat",
+      2269,
+      772
+     ],
+     [
+      "OpenCity boot life",
+      3060,
+      74
+     ],
+     [
+      "OpenCity boot near tiles",
+      3351,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      3351,
+      72
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      3425,
+      105
+     ],
+     [
+      "OpenCity boot water prewarm",
+      3530,
+      998
+     ],
+     [
+      "OpenCity boot far field",
+      4528,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      4528,
+      1897
+     ]
+    ],
+    "topResources": [
+     [
+      "vehicle-assets/mote_hatch.glb",
+      15621613
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod1.glb",
+      10604841
+     ],
+     [
+      "vehicle-assets/halden_suv.glb",
+      9315623
+     ],
+     [
+      "avatar-assets/base_body.glb",
+      7234659
+     ],
+     [
+      "vehicle-assets/tolvan_box.glb",
+      5535923
+     ],
+     [
+      "vehicle-assets/halden_suv_lod1.glb",
+      5043027
+     ],
+     [
+      "vehicle-assets/vireo_coupe.glb",
+      5021579
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod2.glb",
+      4143087
+     ],
+     [
+      "vehicle-assets/tolvan_box_lod1.glb",
+      3360039
+     ],
+     [
+      "vehicle-assets/halden_suv_lod2.glb",
+      3204799
+     ],
+     [
+      "vehicle-assets/vireo_coupe_lod1.glb",
+      2456491
+     ],
+     [
+      "avatar-assets/hair_afro01.glb",
+      2060603
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 127
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 1559
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 635
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 11176
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 381
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 127
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 1524
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 762
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist warm #2",
+    "firstFrameMs": 4744,
+    "playableMs": 9947,
+    "wallMs": 9983,
+    "bytesAtPlayable": 16291,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 16291,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 24,
+     "totalMs": 3915,
+     "maxMs": 880
+    },
+    "longTasksAll": {
+     "count": 24,
+     "totalMs": 3915,
+     "maxMs": 880
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      4744
+     ],
+     [
+      "OpenCity physics preload",
+      73,
+      392
+     ],
+     [
+      "OpenCity physics setup",
+      465,
+      37
+     ],
+     [
+      "OpenCity boot player",
+      507,
+      1027
+     ],
+     [
+      "OpenCity boot combat",
+      1557,
+      663
+     ],
+     [
+      "OpenCity boot life",
+      2239,
+      57
+     ],
+     [
+      "OpenCity boot near tiles",
+      2514,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      2514,
+      70
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      2585,
+      79
+     ],
+     [
+      "OpenCity boot water prewarm",
+      2664,
+      527
+     ],
+     [
+      "OpenCity boot far field",
+      3191,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      3191,
+      1129
+     ]
+    ],
+    "topResources": [
+     [
+      "assets/index-Bsj3QI8Y.js",
+      179
+     ],
+     [
+      "assets/rolldown-runtime-XKyaHtl9.js",
+      179
+     ],
+     [
+      "assets/catalog-BEmm2gSg.js",
+      179
+     ],
+     [
+      "assets/physics-shapes-Bm4amxyc.js",
+      179
+     ],
+     [
+      "assets/preload-helper-BaNbYf_w.js",
+      179
+     ],
+     [
+      "assets/index-B9xJOOPD.css",
+      179
+     ],
+     [
+      "assets/jolt-physics.wasm-compat-yG3Niz1p.js",
+      179
+     ],
+     [
+      "assets/world-macro.v1-BgkG1O7q.js",
+      179
+     ],
+     [
+      "?world=legacy&quality=HIGH",
+      127
+     ],
+     [
+      "facade-assets/manifest.json",
+      127
+     ],
+     [
+      "facade-assets/materials-512-albedo.webp",
+      127
+     ],
+     [
+      "facade-assets/materials-512-normal.webp",
+      127
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 1540
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 2118764
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 1340075
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 25172475
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 746977
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 20873
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 67056652
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 5769477
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist cold #3",
+    "firstFrameMs": 6774,
+    "playableMs": 14550,
+    "wallMs": 14553,
+    "bytesAtPlayable": 102226833,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 102226833,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 33,
+     "totalMs": 6580,
+     "maxMs": 914
+    },
+    "longTasksAll": {
+     "count": 33,
+     "totalMs": 6580,
+     "maxMs": 914
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      6774
+     ],
+     [
+      "OpenCity physics preload",
+      863,
+      786
+     ],
+     [
+      "OpenCity physics setup",
+      1649,
+      26
+     ],
+     [
+      "OpenCity boot player",
+      1677,
+      201
+     ],
+     [
+      "OpenCity boot combat",
+      1899,
+      729
+     ],
+     [
+      "OpenCity boot life",
+      2644,
+      53
+     ],
+     [
+      "OpenCity boot near tiles",
+      2912,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      2912,
+      64
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      2978,
+      124
+     ],
+     [
+      "OpenCity boot water prewarm",
+      3101,
+      1114
+     ],
+     [
+      "OpenCity boot far field",
+      4216,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      4216,
+      1637
+     ]
+    ],
+    "topResources": [
+     [
+      "vehicle-assets/mote_hatch.glb",
+      15621613
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod1.glb",
+      10604841
+     ],
+     [
+      "vehicle-assets/halden_suv.glb",
+      9315623
+     ],
+     [
+      "avatar-assets/base_body.glb",
+      7234659
+     ],
+     [
+      "vehicle-assets/tolvan_box.glb",
+      5535923
+     ],
+     [
+      "vehicle-assets/halden_suv_lod1.glb",
+      5043027
+     ],
+     [
+      "vehicle-assets/vireo_coupe.glb",
+      5021579
+     ],
+     [
+      "vehicle-assets/mote_hatch_lod2.glb",
+      4143087
+     ],
+     [
+      "vehicle-assets/tolvan_box_lod1.glb",
+      3360039
+     ],
+     [
+      "vehicle-assets/halden_suv_lod2.glb",
+      3204799
+     ],
+     [
+      "vehicle-assets/vireo_coupe_lod1.glb",
+      2456491
+     ],
+     [
+      "avatar-assets/hair_afro01.glb",
+      2060603
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   },
+   {
+    "groups": {
+     "(root)": {
+      "files": 91,
+      "bytes": 127
+     },
+     "assets": {
+      "files": 10,
+      "bytes": 1559
+     },
+     "facade-assets": {
+      "files": 5,
+      "bytes": 635
+     },
+     "avatar-assets": {
+      "files": 88,
+      "bytes": 11176
+     },
+     "weapon-assets": {
+      "files": 3,
+      "bytes": 381
+     },
+     "audio": {
+      "files": 1,
+      "bytes": 127
+     },
+     "vehicle-assets": {
+      "files": 12,
+      "bytes": 1524
+     },
+     "animal-assets": {
+      "files": 6,
+      "bytes": 762
+     }
+    },
+    "profile": null,
+    "label": "test-results/r43/dist warm #3",
+    "firstFrameMs": 4553,
+    "playableMs": 9395,
+    "wallMs": 9429,
+    "bytesAtPlayable": 16291,
+    "requestsAtPlayable": 216,
+    "bytesTotal": 16291,
+    "requestsTotal": 216,
+    "longTasksBeforePlayable": {
+     "count": 25,
+     "totalMs": 3607,
+     "maxMs": 589
+    },
+    "longTasksAll": {
+     "count": 25,
+     "totalMs": 3607,
+     "maxMs": 589
+    },
+    "programs": null,
+    "measures": [
+     [
+      "OpenCity first frame",
+      0,
+      4553
+     ],
+     [
+      "OpenCity physics preload",
+      72,
+      470
+     ],
+     [
+      "OpenCity physics setup",
+      542,
+      30
+     ],
+     [
+      "OpenCity boot player",
+      577,
+      724
+     ],
+     [
+      "OpenCity boot combat",
+      1319,
+      618
+     ],
+     [
+      "OpenCity boot life",
+      1956,
+      57
+     ],
+     [
+      "OpenCity boot near tiles",
+      2200,
+      0
+     ],
+     [
+      "OpenCity boot host",
+      2200,
+      69
+     ],
+     [
+      "OpenCity boot weather prewarm",
+      2272,
+      72
+     ],
+     [
+      "OpenCity boot water prewarm",
+      2344,
+      552
+     ],
+     [
+      "OpenCity boot far field",
+      2896,
+      0
+     ],
+     [
+      "OpenCity boot city tiles",
+      2896,
+      1277
+     ]
+    ],
+    "topResources": [
+     [
+      "assets/index-Bsj3QI8Y.js",
+      179
+     ],
+     [
+      "assets/rolldown-runtime-XKyaHtl9.js",
+      179
+     ],
+     [
+      "assets/catalog-BEmm2gSg.js",
+      179
+     ],
+     [
+      "assets/physics-shapes-Bm4amxyc.js",
+      179
+     ],
+     [
+      "assets/preload-helper-BaNbYf_w.js",
+      179
+     ],
+     [
+      "assets/index-B9xJOOPD.css",
+      179
+     ],
+     [
+      "assets/jolt-physics.wasm-compat-yG3Niz1p.js",
+      179
+     ],
+     [
+      "assets/world-macro.v1-BgkG1O7q.js",
+      179
+     ],
+     [
+      "?world=legacy&quality=HIGH",
+      127
+     ],
+     [
+      "facade-assets/manifest.json",
+      127
+     ],
+     [
+      "facade-assets/materials-512-albedo.webp",
+      127
+     ],
+     [
+      "facade-assets/materials-512-normal.webp",
+      127
+     ]
+    ],
+    "errors": [],
+    "hitches": null
+   }
+  ]
+ }
+}

@@ -5,7 +5,7 @@ import { run, root, checkedHardware } from './t6a-runner.mjs';
 await run('c', 'benchmark-guard', async ({ check }) => {
   await check('benchmark-rejects-swiftshader', () => {
     const result = spawnSync(process.execPath, ['scripts/opencity-gpu-bench.mjs', '--existing-dist', '--angles', 'swiftshader',
-      '--tiers', 'high', '--scenarios', 'drive,firefight'], { cwd: root, encoding: 'utf8', timeout: 10_000 });
+      '--tiers', 'high', '--scenarios', 'drive,firefight'], { windowsHide: true, cwd: root, encoding: 'utf8', timeout: 10_000 });
     assert.ifError(result.error);
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Choose from default, d3d11, vulkan \(got swiftshader\)/);

@@ -28,7 +28,7 @@ const lock = JSON.parse(readFileSync(join(root, 'vendor.lock.json'), 'utf8'));
 const log = message => console.log(`fetch-vendor: ${message}`);
 
 function git(dir, ...args) {
-  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+  return execFileSync('git', ['-C', dir, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 }
 
 /** A sparse, shallow, blob-filtered checkout of `commit` in `dir` (re-used when it is already there). */
@@ -78,7 +78,7 @@ try {
   });
   log(`character-cc snapshot: ${snapshot.files.length} files from CharacterCreator ${CharacterCreator.commit.slice(0, 7)}`);
 
-  const result = spawnSync(process.execPath, [join(root, 'tools', 'sync.mjs'), '--locked'], {
+  const result = spawnSync(process.execPath, [join(root, 'tools', 'sync.mjs'), '--locked'], { windowsHide: true,
     cwd: root, stdio: 'inherit',
     env: { ...process.env, GAMESYSTEMS_DIR: gameSystems, CONTRACTS_DIR: contracts, ...(creatureKit ? { CREATURE_KIT_DIR: creatureKit } : {}) },
   });

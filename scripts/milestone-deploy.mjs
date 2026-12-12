@@ -89,7 +89,7 @@ function deployEnv() {
 
 function ssh(command) {
   const env = deployEnv();
-  const result = spawnSync('ssh', ['-i', env.key, '-p', env.port, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', `${env.user}@${env.host}`, command], { encoding: 'utf8' });
+  const result = spawnSync('ssh', ['-i', env.key, '-p', env.port, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new', `${env.user}@${env.host}`, command], { encoding: 'utf8', windowsHide: true });
   if (result.status !== 0) throw new Error(`ssh failed (${result.status}): ${result.stderr.trim().slice(0, 300)}`);
   return result.stdout;
 }
@@ -107,7 +107,7 @@ function deployStaticScript() {
 export const GATE_CLIENT_TIMEOUT_MS = 170 * 60_000;
 
 function spawnLogged(command, args, { cwd, env, logFile, timeoutMs = 30 * 60_000, shell = false }) {
-  const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeoutMs, shell });
+  const result = spawnSync(command, args, { cwd, windowsHide: true, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28, timeout: timeoutMs, shell });
   const text = `$ ${command} ${args.join(' ')}\n${result.stdout ?? ''}${result.stderr ?? ''}\n[exit ${result.status ?? result.signal}]\n`;
   writeFileSync(logFile, text, { flag: 'a' });
   return { status: result.status ?? 1, text };
@@ -171,7 +171,7 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
       && step('npm ci', () => {
         const lockFile = join(work, 'package-lock.json');
         const mark = join(work, 'node_modules', '.milestone-lock');
-        const hash = spawnSync(process.execPath, ['-e', "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))", lockFile], { encoding: 'utf8' }).stdout.trim();
+        const hash = spawnSync(process.execPath, ['-e', "console.log(require('crypto').createHash('sha256').update(require('fs').readFileSync(process.argv[1])).digest('hex'))", lockFile], { encoding: 'utf8', windowsHide: true }).stdout.trim();
         if (existsSync(mark) && readFileSync(mark, 'utf8') === hash) return { skipped: 'package-lock.json unchanged since the last npm ci here' };
         must(spawnLogged('npm', ['ci', '--no-audit', '--no-fund'], { cwd: work, logFile, shell: true }), 'npm ci');
         writeFileSync(mark, hash);
@@ -203,7 +203,7 @@ export function deployMilestone({ ver, ref, sha, label, stable = false, noDeploy
         writeFileSync(join(work, 'dist', 'build.json'), JSON.stringify({ milestone: ver, sha: shortSha(sha), date, ref }, null, 2) + '\n');
         if (target.mkdir) ssh(`mkdir -p '${target.mkdir}'`);
         const result = spawnSync('pwsh', ['-NoProfile', '-File', deployStaticScript(), '-Dir', join(work, 'dist'), '-Name', target.name],
-          { encoding: 'utf8', env: { ...process.env, DEPLOY_REMOTE_BASE: target.remoteBase } });
+          { encoding: 'utf8', windowsHide: true, env: { ...process.env, DEPLOY_REMOTE_BASE: target.remoteBase } });
         writeFileSync(logFile, `$ deploy-static -Name ${target.name}\n${result.stdout}${result.stderr}\n`, { flag: 'a' });
         if (result.status !== 0) throw new Error(`deploy-static failed (exit ${result.status}): ${(result.stderr || result.stdout).trim().split('\n').slice(-4).join(' | ')}`);
         const live = ssh(`cat '${target.remoteBase}/${target.name}/build.json'`);
@@ -268,7 +268,7 @@ function stopWatcher() {
   if (!existsSync(pidFile)) { console.log('no watcher pid file; nothing to stop'); return 0; }
   const pid = Number(readFileSync(pidFile, 'utf8'));
   try {
-    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F']);
+    if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
     else process.kill(pid);
     console.log(`stopped watcher pid ${pid}`);
   } catch (error) { console.log(`watcher pid ${pid} is not running (${error.message})`); }

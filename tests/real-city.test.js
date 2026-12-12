@@ -105,6 +105,22 @@ test('street props and signals read the real network', () => {
   for (const pole of poles) assert.ok(Number.isInteger(pole.tile) || typeof pole.tile === 'string' || pole.tile !== undefined);
 });
 
+test('every real street prop faces its road, as legacy props do (yaw = the outward normal)', () => {
+  // The prop's own street is the nearest one running across its facing (a corner prop is not judged by the cross street); a step
+  // along the yaw must bring the prop closer to that street's centre line.
+  const toStreet = (x, z, [nx, nz]) => Math.min(...city.network.links.map(({ line }) => {
+    const a = line[0], b = line.at(-1), dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    if (Math.abs(nx * dx + nz * dz) / length > 0.5) return Infinity;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / (length * length)));
+    return Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz);
+  }));
+  const away = streetProps(city).props.filter(({ x, z, yaw }) => {
+    const n = [Math.sin(yaw), Math.cos(yaw)];
+    return toStreet(x + n[0], z + n[1], n) >= toStreet(x, z, n);
+  });
+  assert.deepEqual(away.map(prop => prop.id), []);
+});
+
 test('the world adapter: real tiles are kit tiles in a 768 m cell grid anchored at the cell corner -432', () => {
   assert.deepEqual(REAL_GRID.tileAnchor, [-48, -48]);
   assert.equal(REAL_GRID.cell / REAL_GRID.tile, 4);

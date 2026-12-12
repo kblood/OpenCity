@@ -42,11 +42,11 @@ No geometry problem found, so there is nothing to report to the car geometry own
 Real keys: F to enter, W to drive, chase camera. Parked cars and street traffic from a still camera, then the player's own car.
 
 - Legacy world: HIGH, MEDIUM, LOW, MINIMAL.
-- Real world: HIGH, MEDIUM, LOW. Real world MINIMAL: see the follow-up below.
+- Real world: HIGH, MEDIUM, LOW. Real world MINIMAL: `l1` passes on re-run (lane and master with the Mote); see the follow-up below.
 - Across those runs the model census saw Mote 1093, Vireo 759, Halden 297, Tolvan 126 and the player's Mote; nothing named Aster.
 
 Shots in this folder: `real-high-chase.jpg`, `legacy-medium-chase.jpg`, `real-medium-chase.jpg`, `legacy-minimal-chase.jpg`,
-`legacy-high-parked-halden_suv.jpg`, `real-low-traffic-vireo_coupe.jpg`, and the two lineup sheets.
+`legacy-high-parked-halden_suv.jpg`, `real-low-traffic-vireo_coupe.jpg`, `real-minimal-parked-vireo_coupe.jpg`, `real-minimal-chase.jpg` (see below) and the two lineup sheets.
 
 ## Test results
 
@@ -76,6 +76,14 @@ capture button (240 s timeout). It does the same on origin/master (`scripts/boot
 with the same URL without those three parameters. No console errors; the only console line is `[buildings] sign atlas full: 41 px/m, 0 faces left out`.
 The last boot stage reached is the running game with the HUD and "Physics engine Cannon / Jolt" showing. MEM-1 hit the same timeout.
 `scripts/ast0-shots.mjs --free-clock` drops those parameters for the real MINIMAL shots.
+
+## Follow-up (not this lane): real world, MINIMAL, player car intermittently not drawn
+
+`l1 --world=real --tiers=MINIMAL` failed once on the merged lane ("the driven car has a model (lod undefined)"), and `real-minimal-chase.jpg`
+was taken in that state: the driver is shown with no car under. Reruns on this PC (local RTX 3080 Ti) passed on both sides: the lane at
+`8098adce` (`PASS MINIMAL: 68.4 km/h, lod 0`) and master parent `051c7bdd` with the Mote forced (`PASS MINIMAL: 67.8 km/h, lod 0`). The
+lane's code diff against that master parent touches no drawing path (the only `visuals.js` change drops the Aster-only far-wheel option),
+so this is an intermittent real-world MINIMAL boot or model-load race, not an Aster removal effect. Not root-caused; `real-minimal-parked-vireo_coupe.jpg` shows traffic cars draw normally at that tier.
 
 ## Re-running
 

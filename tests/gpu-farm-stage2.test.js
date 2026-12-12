@@ -14,12 +14,13 @@ import {
 import { moduleClosure } from '../scripts/gpu-farm/config.mjs';
 import { fits } from '../scripts/lib/admission.mjs';
 import { classifyJob } from '../scripts/lib/job-class.mjs';
+import { LAUNCHER_VERSION } from '../scripts/lib/launcher-version.mjs';
 
 const sha = 'a'.repeat(40);
 let serial = 0;
-const job = (extra = {}) => ({ ref: `gpu/lane/j${serial += 1}`, sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], ...extra });
+const job = (extra = {}) => ({ ref: `gpu/lane/j${serial += 1}`, sha, steps: [['node', 'scripts/r1-player-smoke.mjs']], launcherVersion: LAUNCHER_VERSION, ...extra });
 const cpuJob = (extra = {}) => job({ steps: [['node', 'scripts/farm-sleep-job.mjs', '--seconds=5']], class: 'cpu', ports: [], slotSafe: true, ...extra });
-const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090', platform: 'win32' };
+const big = { machine: 'Big', gpu: 'NVIDIA GeForce RTX 5090', platform: 'win32', launcherVersion: LAUNCHER_VERSION };
 const mint = { machine: 'Mint', gpu: 'AMD Radeon RX 7900 XTX', platform: 'linux', maxTier: 'MEDIUM' };
 // A slotted runner with plenty of free memory (128 GB commit, 32 GB VRAM, idle desktop at 2 GB / 10 GB).
 const roomy = { vramTotalMb: 32_000, vramUsedMb: 2000, idleVramMb: 2000, commitLimitMb: 128_000, commitUsedMb: 10_000, idleCommitMb: 10_000 };
@@ -550,13 +551,13 @@ test('broker over HTTP: admission marker, slot claims, release, gate cancel refu
     assert.equal(mine.idle, true);
     assert.equal(mine.idleSince, idleSince);
     // An old runner (no slots) still claims through the same endpoint.
-    const old = (await post('/claim', { machine: 'old', gpu: 'NVIDIA GeForce RTX 3080 Ti', waitMs: 0 })).body;
+    const old = (await post('/claim', { machine: 'old', gpu: 'NVIDIA GeForce RTX 3080 Ti', waitMs: 0, launcherVersion: LAUNCHER_VERSION })).body;
     assert.equal(old.job.id, b.id);
     assert.equal(old.job.slot, null);
     // With nothing to claim, the long poll really waits (on Node 24 req.destroyed is true once the body is read; checking
     // it ended every poll at once).
     const started = Date.now();
-    assert.equal((await post('/claim', { machine: 'poller', gpu: 'g', waitMs: 1500 })).body.job, null);
+    assert.equal((await post('/claim', { machine: 'poller', gpu: 'g', waitMs: 1500, launcherVersion: LAUNCHER_VERSION })).body.job, null);
     assert.ok(Date.now() - started >= 1200, `the long poll waited ${Date.now() - started} ms`);
   } finally {
     broker.kill();

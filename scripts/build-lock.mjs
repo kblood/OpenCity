@@ -1,10 +1,14 @@
 import { mkdirSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, utimesSync, watch, writeFileSync, existsSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LAUNCHER_VERSION, MIN_LOCK_LAUNCHER } from './lib/launcher-version.mjs';
 
-// Shared browser-build lock: the directory `<root>/.build-lock` holds one `owner-<pid>-<time>-<uuid>.json`.
+// Shared browser-build lock: the directory `~/.opencity/locks/.build-lock-v5` (lockBase, LOCK below) holds one
+// `owner-<pid>-<time>-<uuid>.json`. One folder per user, whatever checkout a launcher runs from (launcher v5): a separate
+// clone without OPENCITY_LOCK_ROOT used to take a lock of its own in its own folder and ran next to the real holder.
 // The directory can vanish at any moment (another lane reclaims a stale owner, a PowerShell wrapper runs
 // Remove-Item, antivirus holds a handle on Windows). None of that may end a run: ENOENT or a transient
 // EPERM/EBUSY/EACCES while taking or releasing the lock means "look again", never "exit".
@@ -23,7 +27,22 @@ const EMPTY_GRACE_MS = 10_000;
 // is dead or its waiter stopped refreshing it. The lock directory and owner files are unchanged, so processes
 // running older code still interoperate (they just do not queue). If the queue directory is unusable the lock
 // falls back to the old first-come polling rather than failing.
-const QUEUE = '.build-lock-queue';
+// The lock and its queue are named after MIN_LOCK_LAUNCHER (scripts/lib/launcher-version.mjs): only a launcher that
+// knows the current name can take the GPU lock. Older names are RETIRED: `retireOldLocks` turns each into a plain file
+// once nobody holds it, so code from before (v1-v3: `.build-lock`) fails with ENOTDIR the moment it asks for the lock,
+// before anything starts, instead of running its job on this PC's desktop next to the real lock holder (2026-12-11: a
+// v1 worktree's gpu-run took `.build-lock` and ran its job on the user's desktop; the broker's 409 came after).
+// Launcher v5 retires them in the per-user folder and in every old lock folder it knows (OPENCITY_LOCK_ROOT, the main
+// checkout of the job's and of this script's repo); scripts/orphan-shells.mjs retires them in separate clones too.
+export const lockNames = (version = MIN_LOCK_LAUNCHER) => version <= 3
+  ? { lock: '.build-lock', queue: '.build-lock-queue' } : { lock: `.build-lock-v${version}`, queue: `.build-lock-v${version}-queue` };
+export const LOCK = lockNames().lock;
+export const QUEUE = lockNames().queue;
+/** Lock names of older launcher generations: each becomes a file (never a directory again) at the first new acquire. */
+export const RETIRED_LOCKS = [...new Set(Array.from({ length: Math.max(0, MIN_LOCK_LAUNCHER - 3) }, (_, i) => lockNames(3 + i).lock))];
+const RETIRED_TEXT = `RETIRED: this PC's GPU lock is ~/.opencity/locks/${LOCK} (launcher v${MIN_LOCK_LAUNCHER}+). Code that still asks for this name `
+  + 'is an out-of-date checkout and would show windows on the user desktop: rebase your worktree on origin/master and '
+  + 'run its own scripts/gpu-run.mjs. Running a GPU, browser or player job without the lock breaks the rules (docs/GPU_FARM.md).\n';
 const ticketPattern = /^ticket-(\d+)\.json$/;
 const TICKET_STALE_MS = 60_000;
 const HEAD_POLL_MS = 100;
@@ -73,7 +92,7 @@ function takeTicket(queue, base) {
     const n = (tickets(queue).at(-1)?.n ?? 0) + 1;
     const name = `ticket-${n}.json`;
     try {
-      writeFileSync(resolve(queue, name), JSON.stringify({ pid: process.pid, time: Date.now() }), { flag: 'wx' });
+      writeFileSync(resolve(queue, name), JSON.stringify({ pid: process.pid, time: Date.now(), launcher: LAUNCHER_VERSION }), { flag: 'wx' });
       return name;
     } catch (error) {
       if (!transient.has(error.code)) return null;
@@ -181,13 +200,29 @@ export function killTreeSync(pid) {
   for (const each of tree) { try { process.kill(each, 'SIGKILL'); } catch { /* gone */ } }
 }
 
+/** This user's lock folder, the one every launcher on this PC queues in (launcher v5). */
+export const LOCKS_HOME = resolve(homedir(), '.opencity', 'locks');
+
+/** Is this process node's test runner (a test file)? Only then may a lock live anywhere but LOCKS_HOME. */
+export const underTest = (env = process.env, execArgv = process.execArgv) => Boolean(env.NODE_TEST_CONTEXT) || execArgv.some(arg => /^--test\b/.test(arg));
+
 /**
- * The folder whose `.build-lock` a checkout uses: OPENCITY_LOCK_ROOT if set, else the repo's main checkout. A linked git
- * worktree (`.git` is a file naming `<main>/.git/worktrees/<name>`) shares its main checkout's lock, so a lane in a
- * worktree that forgot OPENCITY_LOCK_ROOT still queues with everyone else. Before 2026-12-06 such a lane got a lock of
- * its own, and its with-build-lock or gpu-run --local Chrome ran next to the other lanes' jobs.
+ * The folder that holds this PC's GPU lock: LOCKS_HOME, whatever `root` or OPENCITY_LOCK_ROOT say (a lane that sets
+ * OPENCITY_LOCK_ROOT queues with everyone else). Only under node's test runner does the lock stay where the tests put
+ * it: OPENCITY_TEST_LOCKS_DIR, else the pre-v5 place (checkoutLockBase: OPENCITY_LOCK_ROOT, else the checkout), so a
+ * test never touches this PC's real lock.
  */
-export function lockBase(root, env = process.env) {
+export function lockBase(root, env = process.env, execArgv = process.execArgv) {
+  if (underTest(env, execArgv)) return resolve(env.OPENCITY_TEST_LOCKS_DIR || checkoutLockBase(root ?? '.', env));
+  return LOCKS_HOME;
+}
+
+/**
+ * The folder whose lock a checkout used before launcher v5 (and where its job temp folders still go): OPENCITY_LOCK_ROOT
+ * if set, else the repo's main checkout. A linked git worktree (`.git` is a file naming `<main>/.git/worktrees/<name>`)
+ * maps to its main checkout. Launcher v5 retires the old lock names there (legacyLockBases).
+ */
+export function checkoutLockBase(root, env = process.env) {
   if (env.OPENCITY_LOCK_ROOT) return resolve(env.OPENCITY_LOCK_ROOT);
   const here = resolve(root);
   try {
@@ -202,13 +237,91 @@ export function lockBase(root, env = process.env) {
   } catch { return here; }
 }
 
-export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000 } = {}) {
+/** This script's own checkout (its main checkout's folder is an old lock folder too). */
+const SCRIPT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * The old (pre-v5) lock folders a launcher retires the old lock names in: OPENCITY_LOCK_ROOT, the main checkout of
+ * `root` (the job's checkout) and of this script's checkout, when they exist. Never the current lock folder.
+ */
+export function legacyLockBases(root, env = process.env, execArgv = process.execArgv) {
+  if (underTest(env, execArgv)) return []; // tests pass `legacy` themselves
+  const bases = [env.OPENCITY_LOCK_ROOT ? resolve(env.OPENCITY_LOCK_ROOT) : null, root ? checkoutLockBase(root, { ...env, OPENCITY_LOCK_ROOT: '' }) : null,
+    checkoutLockBase(SCRIPT_ROOT, { ...env, OPENCITY_LOCK_ROOT: '' })];
+  const current = lockBase(root, env, execArgv).toLowerCase();
+  return [...new Set(bases.filter(Boolean))].filter(base => base.toLowerCase() !== current && existsSync(base));
+}
+
+/**
+ * Why a caller may not take the GPU lock, or null. Only a launcher (gpu-run, with-build-lock, a7g-locked, m1c-locked,
+ * the farm runner) passes `launcher` (its LAUNCHER_VERSION): it runs the job on a private desktop under the lock. A
+ * script that asks for the lock by itself (a smoke started bare, `node scripts/x-smoke.mjs`) would start Chrome or a
+ * player on the user's desktop, so it is refused unless OPENCITY_ALLOW_VISIBLE=1 (the owner's visible opt-in).
+ */
+export function lockClientProblem(launcher, { env = process.env, script = process.argv[1] ?? 'this script' } = {}) {
+  if ((Number(launcher) || 0) >= MIN_LOCK_LAUNCHER) return null;
+  if (env.OPENCITY_ALLOW_VISIBLE === '1') return null;
+  const name = String(script).replace(/\\/g, '/').replace(/^.*\/scripts\//, 'scripts/');
+  return `REFUSED (nothing was started): ${name} asked for this PC's GPU lock without a launcher`
+    + `${launcher ? ` (launcher v${launcher}, the lock needs v${MIN_LOCK_LAUNCHER}+)` : ''}. A job holding the lock bare runs on the user's `
+    + `desktop; run it as \`node scripts/gpu-run.mjs -- node ${name} ...\` from your own up-to-date worktree. A GPU, browser or `
+    + 'player job that runs without the lock, or takes it without a launcher, breaks the rules (docs/GPU_FARM.md "For lanes").';
+}
+
+const pauseFor = (ms, signal) => new Promise((done, fail) => {
+  const onAbort = () => { clearTimeout(timer); fail(signal.reason ?? new DOMException('This operation was aborted', 'AbortError')); };
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); done(); }, Math.max(0, ms));
+  signal?.addEventListener('abort', onAbort, { once: true });
+});
+
+/**
+ * Turns every retired lock name under `base` (RETIRED_LOCKS) into a plain file. A retired lock an old holder still has
+ * is waited for (its job runs to the end; nobody can take that name again afterwards). Resolves when every name is a
+ * file; rejects on `signal` or after `deadline` (ms since the epoch).
+ */
+export async function retireOldLocks(base, { names = RETIRED_LOCKS, deadline = Infinity, signal, pollMs = 1000 } = {}) {
+  for (const name of names) {
+    const path = resolve(base, name);
+    for (let spins = 0; ; spins += 1) {
+      signal?.throwIfAborted();
+      let stat = null;
+      try { stat = statSync(path); }
+      catch (error) {
+        if (error.code !== 'ENOENT' && !transient.has(error.code)) throw error;
+        if (!existsSync(base)) throw error;
+      }
+      if (stat?.isFile()) break;
+      if (!stat) {
+        // EEXIST: an old client made it its lock a moment ago; look again.
+        if (attempt(() => writeFileSync(path, RETIRED_TEXT, { flag: 'wx' }))) continue;
+      } else {
+        const seen = inspect(path);
+        if (seen.state === 'stale') { removeLock(path, seen.owners); continue; }
+        if (seen.state === 'gone') continue;
+      }
+      if (Date.now() >= deadline) throw new Error(`Timed out waiting for ${path}: an out-of-date launcher still holds the retired lock`);
+      if (spins === 1) console.error(`[lock] waiting for an out-of-date launcher to finish with the retired ${name}; it is retired after that`);
+      await pauseFor(Math.min(stat ? pollMs : 20, Math.max(0, deadline - Date.now())), signal);
+    }
+  }
+}
+
+export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, pollMs = 2000, launcher = 0, base: given = null, legacy = null } = {}) {
   if (process.env.OPENCITY_LOCK_HELD === '1') return () => {};
-  // One lock per machine: OPENCITY_LOCK_ROOT if set, else the main checkout of `root`'s repo (see lockBase).
-  const base = lockBase(root);
-  const lock = resolve(base, '.build-lock');
+  const refused = lockClientProblem(launcher);
+  if (refused) throw Object.assign(new Error(refused), { code: 'ELAUNCHER' });
+  // One lock per user and machine: ~/.opencity/locks (lockBase), whatever checkout `root` is. `base` is for tests.
+  const base = given ? resolve(given) : lockBase(root);
+  mkdirSync(base, { recursive: true });
+  const lock = resolve(base, LOCK);
   const queue = resolve(base, QUEUE);
   const deadline = Date.now() + timeoutMs;
+  // Old launchers' lock names become files first, here and in the old lock folders: from then on such a client cannot
+  // take the GPU lock at all. The old folders are polled fast: an old waiter there takes a freed name within 100 ms.
+  await retireOldLocks(base, { deadline, signal, pollMs: Math.min(pollMs, 1000) });
+  for (const old of legacy ?? (given ? [] : legacyLockBases(root))) {
+    await retireOldLocks(old, { deadline, signal, pollMs: Math.min(pollMs, 50) });
+  }
   let owner;
   let time;
   let ticket = null;
@@ -237,10 +350,10 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
     signal?.throwIfAborted();
     if (Date.now() >= deadline) throw new Error('Timed out waiting for ' + lock);
     if (!ticket) {
-      ticket = takeTicket(queue, root);
+      ticket = takeTicket(queue, base);
       if (ticket && !watcher) {
         try {
-          watcher = watch(base, (event, name) => { if (!name || name === '.build-lock') wake?.(); });
+          watcher = watch(base, (event, name) => { if (!name || name === LOCK) wake?.(); });
           watcher.on('error', () => {}); // a watcher failure only costs the wake-up; polling still works
         } catch { watcher = null; }
       }
@@ -255,14 +368,14 @@ export async function acquireBuildLock(root, { signal, timeoutMs = 20 * 60_000, 
     let made = false;
     try { mkdirSync(lock); made = true; }
     catch (error) {
-      if (error.code === 'ENOENT' && !existsSync(root)) throw error;
+      if (error.code === 'ENOENT' && !existsSync(base)) throw error;
       if (!transient.has(error.code)) throw error;
     }
     if (made) {
       time = Date.now();
       const name = 'owner-' + process.pid + '-' + time + '-' + randomUUID() + '.json';
       // The directory may be removed between mkdir and this write; then look again from the top.
-      if (attempt(() => writeFileSync(resolve(lock, name), JSON.stringify({ pid: process.pid, time }), { flag: 'wx' }))) {
+      if (attempt(() => writeFileSync(resolve(lock, name), JSON.stringify({ pid: process.pid, time, launcher: LAUNCHER_VERSION }), { flag: 'wx' }))) {
         let entries = [];
         try { entries = readdirSync(lock); } catch { /* checked below */ }
         if (entries.includes(name)) owner = name;

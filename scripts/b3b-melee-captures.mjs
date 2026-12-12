@@ -7,6 +7,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = process.cwd();
 const out = resolve(root, process.env.OPENCITY_B3_OUT ?? 'test-results/b3b-melee/after');
@@ -24,7 +25,7 @@ const readyOnly = requested.delete('--ready-only');
 const baseline = process.env.OPENCITY_B3_BASELINE === '1';
 const captureClock = process.env.OPENCITY_B3_CAPTURE_CLOCK === '1';
 if (captureClock) report.frameIntervalCapMs = 50;
-let server, browser, page;
+let server, browser, page, watch;
 
 const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 8000 }, ...args);
 const settle = ms => captureClock ? page.evaluate(ms => new Promise(done => {
@@ -41,7 +42,9 @@ async function click() {
   await page.mouse.up({ button: 'left' });
 }
 
+// Every tier gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function stage(tier) {
+  page = await freshPage(browser, page, { setup: watch });
   const query = `?debug=1&trace=1&test=1&ambient=off&seed=1704${tier === 'MEDIUM' ? '' : '&quality=' + tier}`;
   await page.goto(new URL(query, server.resolvedUrls.local[0]).href);
   await page.waitForFunction(() => window.__opencity?.getFrameCount() > 0, { timeout: 30_000 });
@@ -150,22 +153,23 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1200, height: 760, deviceScaleFactor: 1 } });
-  page = await browser.newPage();
-  if (captureClock) await page.evaluateOnNewDocument(() => {
-    const request = window.requestAnimationFrame.bind(window);
-    let wall, clock;
-    window.requestAnimationFrame = callback => request(now => {
-      if (now !== wall) {
-        clock = clock === undefined ? now : clock + Math.min(50, now - wall);
-        wall = now;
-      }
-      callback(clock);
+  watch = async tab => {
+    if (captureClock) await tab.evaluateOnNewDocument(() => {
+      const request = window.requestAnimationFrame.bind(window);
+      let wall, clock;
+      window.requestAnimationFrame = callback => request(now => {
+        if (now !== wall) {
+          clock = clock === undefined ? now : clock + Math.min(50, now - wall);
+          wall = now;
+        }
+        callback(clock);
+      });
     });
-  });
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('response', response => {
-    if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
-  });
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('response', response => {
+      if (response.status() >= 400) report.errors.push(`${response.status()} ${response.url()}`);
+    });
+  };
   for (const tier of tiers) {
     if (requested.size && !requested.has(tier)) continue;
     console.log(tier);

@@ -12,6 +12,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquirePatiently } from './a7f-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const [tag, distArg] = process.argv.slice(2).filter(arg => !arg.startsWith('--'));
@@ -32,9 +33,12 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 180_000,
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
     args: ['--enable-gpu', '--enable-webgl', '--ignore-gpu-blocklist', '--use-angle=d3d11'] });
-  const page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  // A page of its own per tier: a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
+  let page;
+  const watch = tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  };
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 60_000, polling: 50 }, ...args);
   const T = (name, ...args) => page.evaluate((name, args) => window.__opencityTest[name](...args), name, args);
   const frames = async count => {
@@ -44,6 +48,7 @@ try {
   for (const tier of tiers) {
     const url = new URL(server.resolvedUrls.local[0]);
     url.search = new URLSearchParams({ test: '1', debug: '1', seed: '1704', hour: '14', daySeconds: '1e15', quality: tier, ambient: 'off' }).toString() + extra;
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(url.href, { waitUntil: 'load' });
     await wait(() => window.__opencityTest && window.__opencity?.getFrameCount() > 0);
     await page.evaluate(() => window.__opencity.waitForActivation());

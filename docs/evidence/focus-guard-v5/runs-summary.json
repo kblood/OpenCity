@@ -1,0 +1,219 @@
+{
+ "chrome": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 16.7,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 2,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 2,
+  "testHiddenByProcess": {
+   "pwsh.exe OleMainThreadWndClass <cmd.exe<claude.exe<t3.exe": 2
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 3,
+  "otherWindowsVisible": 0,
+  "otherVisibleByProcess": {},
+  "tests": [],
+  "ok": true
+ },
+ "chrome2": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 3.3,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 8,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 8,
+  "testHiddenByProcess": {
+   "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 2,
+   "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 1,
+   "conhost.exe IME <cygwin-console-helper.exe<bash.exe<bash.exe": 3,
+   "bash.exe ConsoleWindowClass <bash.exe": 2
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 1,
+  "otherWindowsVisible": 1,
+  "otherVisibleByProcess": {
+   "? - <": 1
+  },
+  "tests": [],
+  "ok": true
+ },
+ "chrome3": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 207.3,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 68,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 68,
+  "testHiddenByProcess": {
+   "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 2,
+   "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 1,
+   "conhost.exe IME <cygwin-console-helper.exe<bash.exe<bash.exe": 29,
+   "bash.exe ConsoleWindowClass <bash.exe": 2,
+   "conhost.exe IME <sleep.exe": 2,
+   "cygwin-console-helper.exe ConsoleWindowClass <bash.exe<bash.exe": 24,
+   "pwsh.exe OleMainThreadWndClass <claude.exe<t3.exe<t3.exe": 2,
+   "pwsh.exe OleMainThreadWndClass <cmd.exe<claude.exe<t3.exe": 2,
+   "conhost.exe IME <node.exe<wscript.exe<svchost.exe": 2,
+   "conhost.exe ConsoleWindowClass <node.exe<wscript.exe<svchost.exe": 2
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 109,
+  "otherWindowsVisible": 1,
+  "otherVisibleByProcess": {
+   "? - <": 1
+  },
+  "tests": [],
+  "ok": true
+ },
+ "task": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 34.1,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 15,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 15,
+  "testHiddenByProcess": {
+   "conhost.exe IME <cygwin-console-helper.exe<bash.exe<bash.exe": 8,
+   "cygwin-console-helper.exe ConsoleWindowClass <bash.exe<bash.exe": 7
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 4,
+  "otherWindowsVisible": 0,
+  "otherVisibleByProcess": {},
+  "tests": [],
+  "ok": true
+ },
+ "orphan": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 100,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 39,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 39,
+  "testHiddenByProcess": {
+   "conhost.exe IME <cygwin-console-helper.exe<bash.exe<bash.exe": 16,
+   "cygwin-console-helper.exe ConsoleWindowClass <bash.exe<bash.exe": 14,
+   "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 1,
+   "conhost.exe IME <bash.exe<powershell.exe<node.exe": 2,
+   "conhost.exe ConsoleWindowClass <bash.exe<powershell.exe<node.exe": 1,
+   "bash.exe ConsoleWindowClass <powershell.exe<node.exe<bash.exe": 1,
+   "powershell.exe OleMainThreadWndClass <node.exe<timeout.exe<timeout.exe": 3,
+   "conhost.exe ConsoleWindowClass <cygwin-console-helper.exe<bash.exe<bash.exe": 1
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 53,
+  "otherWindowsVisible": 4,
+  "otherVisibleByProcess": {
+   "steamwebhelper.exe SDL_app <steam.exe<explorer.exe": 4
+  },
+  "tests": [],
+  "ok": true
+ },
+ "chrome4": {
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+   "pid": 35388,
+   "name": "GoogleDriveFS.exe",
+   "owner": "other"
+  },
+  "spanS": 738.1,
+  "samples": 14841,
+  "hookEvents": 1521,
+  "testWindows": 21,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 21,
+  "testHiddenByProcess": {
+   "pwsh.exe OleMainThreadWndClass <claude.exe<t3.exe<t3.exe": 2,
+   "pwsh.exe OleMainThreadWndClass <cmd.exe<claude.exe<t3.exe": 7,
+   "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 4,
+   "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 2,
+   "pwsh.exe - <cmd.exe<claude.exe<t3.exe": 1,
+   "powershell.exe OleMainThreadWndClass <node.exe<timeout.exe<timeout.exe": 1,
+   "conhost.exe IME <node.exe<wscript.exe<svchost.exe": 2,
+   "conhost.exe ConsoleWindowClass <node.exe<wscript.exe<svchost.exe": 1,
+   "powershell.exe OleMainThreadWndClass <node.exe<wscript.exe<svchost.exe": 1
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 0,
+  "pollForegroundChanges": 0,
+  "otherForegroundChanges": 0,
+  "otherForegroundByProcess": {},
+  "otherWindows": 343,
+  "otherWindowsVisible": 7,
+  "otherVisibleByProcess": {
+   "? - <": 3,
+   "steamwebhelper.exe SDL_app <steam.exe<explorer.exe": 4
+  },
+  "tests": [],
+  "ok": true
+ }
+}

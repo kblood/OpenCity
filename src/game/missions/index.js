@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { missions } from './data.js';
 import { createMissionRunner } from './runner.js';
 import { createSaveSlots, emptyProfile } from './saves.js';
+import { missionPlaces } from './places.js';
 import { createPrompt } from '../../vendor/extensions/onboarding/index.js';
 import './style.css';
 
@@ -11,14 +12,8 @@ const dollars = amount => '$' + amount.toLocaleString();
 
 export function mountMissions({ parent, city, scene, vehicles, combat, life, economy, wallet, navigation, host, pause, openMap, subtitles, clock,
   sideJobActive = () => false, appearance = null }) {
-  const block = Math.floor(city.grid.blocks / 2);
-  const road = ([x, z]) => ({ x: city.coordinates[block + x], y: 0, z: city.coordinates[block + z] });
-  const sidewalk = offset => {
-    const { x, z } = road(offset);
-    return { x: x + 7.3, y: 0.16, z: z + 20 };
-  };
-  const safehouse = sidewalk([-1, -1]);
-  const bed = { ...safehouse, z: safehouse.z - 5 };
+  // The grid offsets in data.js, the Wren Flat phone and the cot, in this world (places.js: legacy grid or the real downtown grid).
+  const { road, sidewalk, parked, safehouse, bed } = missionPlaces(city);
   const slots = createSaveSlots(localStorage, city.seed);
   let profile = emptyProfile();
   let vehicle, actor, rival, last, route, nextRoute = 0, wasWanted = false, report = '', reportTime = 0;
@@ -76,8 +71,9 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.1, .78), new THREE.MeshBasicMaterial({ map: facade, side: THREE.DoubleSide }));
   sign.rotation.y = -Math.PI / 2;
   sign.position.set(safehouse.x + .9, 2.3, safehouse.z);
-  // B9: the Wren Flat shell carries its own plaque, and this free-standing panel would cut through its carport.
-  if (!city.buildingSites?.some(site => site.id === 'wren-garage')) scene.add(sign);
+  // B9: the Wren Flat shell carries its own plaque, and this free-standing panel would cut through its carport (the real city
+  // places the shell from the 'wren-garage' request under its own site id).
+  if (!city.buildingSites?.some(site => site.id === 'wren-garage' || site.site?.request === 'wren-garage')) scene.add(sign);
   const cot = new THREE.Group();
   cot.position.set(bed.x + .7, bed.y, bed.z);
   for (const [size, height, color] of [
@@ -196,8 +192,8 @@ export function mountMissions({ parent, city, scene, vehicles, combat, life, eco
     if (sideJobActive()) throw new Error('Finish or leave your current side activity first.');
     if (!mission.repeat && Object.hasOwn(profile.completed, mission.id)) return false;
     if (mission.model) {
-      const where = sidewalk(mission.vehicle);
-      vehicle = vehicles.spawnMissionVehicle([where.x - 2.5, 0, where.z], {
+      const where = parked(mission.vehicle);
+      vehicle = vehicles.spawnMissionVehicle([where.x, 0, where.z], {
         modelId: mission.model, locked: mission.locked,
       });
     }

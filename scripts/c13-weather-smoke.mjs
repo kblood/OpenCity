@@ -18,6 +18,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -55,7 +56,15 @@ async function check(name, run) {
   catch (error) { report.failures.push({ name, error: error.message }); console.error('FAIL ' + name + ': ' + error.message); }
 }
 
+const watch = tab => {
+  tab.on('pageerror', error => report.errors.push(error.message));
+  tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+};
+
+// Every boot gets a page of its own; a second load in one tab keeps the first alive (docs/GPU_FARM.md, C16 pattern).
 async function boot(quality, query = '') {
+  page = await freshPage(browser, page, { setup: watch });
+  held.clear(); // held keys belonged to the old page's keyboard
   await page.goto(new URL(`?test=1&debug=1&seed=1704&ambient=off&quality=${quality}&hour=${hour}${query}`, server.resolvedUrls.local[0]).href);
   try {
     await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
@@ -316,9 +325,6 @@ try {
     args: chromeArgs({ uncapped: mode === 'bench' || mode === 'ab' }),
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
   report.gpu = (await browser.target().createCDPSession().then(session => session.send('SystemInfo.getInfo'))).gpu?.devices?.[0];
   if (mode === 'lamps') await lamps(); else if (mode === 'ab') await ab(); else if (mode === 'bench') await bench(); else if (mode === 'brake') await brake(); else if (mode === 'all') { await shots(); await brake(); } else await shots();
   // Another lane's water materials fail to link (toneMappingExposure redefinition); that is not the weather's error.

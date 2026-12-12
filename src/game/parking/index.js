@@ -52,7 +52,7 @@ export function createParking({ seed = 0, host, pick, registry = createSlotRegis
     if (claimed.has(slot.id)) return null;
     if (forced.has(slot.id)) return forced.get(slot.id);
     if (emptied.has(slot.id)) return null;
-    return occupantOf(slot, { seed, pick });
+    return occupantOf(slot, { seed, pick: random => pick(random, slot) });
   };
   const position = slot => {
     const occupant = occupancy(slot);
@@ -157,7 +157,7 @@ export function createParking({ seed = 0, host, pick, registry = createSlotRegis
       accept: candidate => candidate.public !== false && !(now - (emptied.get(candidate.id) ?? -Infinity) < REOCCUPY_AFTER) });
     nextRefill = now + limits.refill * (0.7 + random() * 0.6);
     if (!slot) return;
-    const made = occupantOf(slot, { seed: seed + 1 + stats.refills, pick, density: 1 });
+    const made = occupantOf(slot, { seed: seed + 1 + stats.refills, pick: random => pick(random, slot), density: 1 });
     if (!made) return;
     forced.set(slot.id, made);
     emptied.delete(slot.id);

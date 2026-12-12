@@ -47,13 +47,13 @@ const EXTENSIONS = ['host', 'adapters', 'avatar', 'character-cc', 'humanoid', 'a
   'vehicle', 'vehicle-dynamics', 'vehicle-damage', 'checkpoint', 'gore', 'fire-fx', 'thermal', 'pools', 'smoke', 'flow',
   'vehicle-render', 'vehicle-materials', 'anim-graph', 'melee', 'static-instances', 'smashables', 'police-response', 'weather', 'business', 'perception', 'social', 'barks', 'weapon-pose', 'world-layout',
   'weapons', 'gunshot-audio', 'onboarding', 'parking', 'transit', 'fauna', 'fauna-view', 'buildings', 'garages', 'water', 'facades', 'lod',
-  'impostors', 'far-field', 'stream-jobs'];
+  'impostors', 'far-field', 'sky', 'stream-jobs', 'traffic-signals'];
 // Files the game cannot do without. A GameSystems source that lacks them predates what the game needs: vehicle-damage
 // without crumple.js is the old radial dent (goal A3); anim-graph and humanoid without the joint limits are pre-A6b.
 const REQUIRED_FILES = {
   'vehicle-damage': ['crumple.js'], 'anim-graph': ['limits.js'], humanoid: ['joint_limits.js'], vehicle: ['anchors.js'],
 };
-const VEHICLE_IDS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box'];
+const VEHICLE_IDS = ['vireo_coupe', 'mote_hatch', 'halden_suv', 'tolvan_box', 'skarv_gt', 'linden_saloon'];
 const ANCHOR_FILES = VEHICLE_IDS.map(id => `${id}.anchors.json`);
 const VEHICLE_FILES = VEHICLE_IDS.flatMap(id => [
   `${id}.glb`, `${id}.vehicle.json`, `${id}.seats.json`, `${id}_lod1.glb`, `${id}_lod2.glb`,
@@ -114,7 +114,7 @@ async function listFiles(dir, { recursive = true, skip = [] } = {}) {
 function git(source, ...args) {
   try {
     // trimEnd, not trim: porcelain output starts with a status column that may be a space.
-    return execFileSync('git', ['-C', source, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trimEnd();
+    return execFileSync('git', ['-C', source, ...args], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trimEnd();
   } catch {
     return null;
   }
@@ -184,7 +184,7 @@ function liveReader(gameSystems) {
 /** GameSystems files as committed at `rev`: git blobs, untouched by the working tree, core.autocrlf or other lanes' WIP. */
 function committedReader(gameSystems, rev) {
   const run = (args, input) => {
-    const result = spawnSync('git', ['-C', gameSystems, ...args], { input, maxBuffer: 1 << 30 });
+    const result = spawnSync('git', ['-C', gameSystems, ...args], { windowsHide: true, input, maxBuffer: 1 << 30 });
     if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr?.toString().trim()}`);
     return result.stdout;
   };
@@ -292,6 +292,12 @@ async function plan({ gameSystems, contracts, commit: rev, reader }) {
     if (!rules) throw new Error(`No vehicle split rules for ${file}`);
     glbContents.set(file, Buffer.from(splitVehicle((await reader.readMany([`export/vehicles/${file}`])).get(`export/vehicles/${file}`), rules).buffer));
   }
+  // GameSystems tools/lod (lod-kit) LODs, served under vehicle-assets/lod-kit/ and used with ?carLods=kit. They are copied
+  // as built, not split: they carry KHR_mesh_quantization (Int8/Int16 normals) and the split's tight repack would break
+  // the 4-byte vertex alignment. Nothing in them needs splitting: the damage rigs address LOD0 only.
+  const lodKitFiles = (await reader.list('export/vehicles/lod-kit')).filter(file => /_lod[12]\.glb$/.test(file));
+  for (const [file, data] of await readSource(reader, 'export/vehicles/lod-kit', lodKitFiles)) glbContents.set(`lod-kit/${file}`, data);
+  glbFiles.push(...lodKitFiles.map(file => `lod-kit/${file}`));
   const sidecars = [...VEHICLE_FILES.filter(file => file.endsWith('.json')), ...ANCHOR_FILES].sort();
   const vehicleCommit = (rev && git(gameSystems, 'log', '-1', '--format=%H', rev, '--', 'export/vehicles')) || rev;
   copies.push(

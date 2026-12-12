@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CRIME_QUALITY, INCIDENT_EVENTS, allocateUnits, canTransition, createCrimeRng, createCrimeSystem, createDirector,
-  createIncident, eventDetail, playerDemand, snapshot, transition } from '../src/systems/crime/index.js';
+import { CRIME_QUALITY, INCIDENT_EVENTS, RESPONSE, allocateUnits, canTransition, createCrimeRng, createCrimeSystem, createDirector,
+  createIncident, eventDetail, playerDemand, scaleResponse, snapshot, transition } from '../src/systems/crime/index.js';
 import { createFakeWorld, runUntil } from './helpers/crime-world.js';
 
 const CORE_EVENTS = Object.values(INCIDENT_EVENTS);
@@ -343,6 +343,28 @@ test('a suspect only escapes after a sustained loss of sight, never early', () =
   const held = incident.times.resolved - incident.times.reported;
   // Dispatch tracks the suspect for 40 s; far from the player, 12 s of lost sight after that is enough.
   assert.ok(held >= 40 + 12 - 1.5, `escaped after only ${held.toFixed(1)} s`);
+});
+
+test('a real city stretches the response sight and escape distances; legacy keeps its numbers', () => {
+  const scaled = scaleResponse({ ...RESPONSE, range: 175 }, 2.2);
+  assert.equal(scaled.sightRange, RESPONSE.sightRange * 2.2);
+  assert.equal(scaled.range, 175 * 2.2);
+  for (const key of ['engageRange', 'boxRange', 'pitRange', 'deployRange', 'arrestRange', 'trackWindow', 'escapeAfter']) assert.equal(scaled[key], RESPONSE[key], key);
+  assert.equal(scaleResponse(RESPONSE, 1), RESPONSE);
+  assert.throws(() => scaleResponse(RESPONSE, 0), RangeError);
+  // Units that trail the suspect beyond the legacy 55 m sight range: legacy loses it when dispatch's 40 s track window closes;
+  // with the real city's scale the same units still see it from up to 121 m, so the contact lasts longer.
+  const held = rangeScale => {
+    const { world, system } = harness({ policeSpeed: 10 }, { rangeScale });
+    world.sees = () => true;
+    const { id } = system.trigger('carjack', { seed: 2 });
+    runUntil(system, world, () => system.incident(id).state === 'resolved', { limit: 400 });
+    const incident = system.incident(id);
+    return incident.times.resolved - incident.times.reported;
+  };
+  const legacy = held(1), real = held(2.2);
+  assert.ok(legacy < 40 + 12 + 1, `legacy held ${legacy.toFixed(1)} s`);
+  assert.ok(real > legacy + 15, `real held ${real.toFixed(1)} s against legacy ${legacy.toFixed(1)} s`);
 });
 
 test('a disabled suspect car turns into a foot chase instead of being abandoned', () => {

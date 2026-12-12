@@ -21,6 +21,7 @@
 //                                               bank-1, pharmacy-1, liquor-1, pawn-1, corner-1, grocer-1, volt-1, pizza-1)
 //   atm-1, atm-2                                the plaza ATMs
 //   respray, police-station, home-bay, home-desk the economy's service anchors
+//   safehouse, safehouse-bed                    the Wren Flat save phone and cot (the missions' J spots)
 //   gas-1-pump-1..4, gas-heron-pump-1..4        a car stands at the pump (drive); gas-heron is the B9 Heron Fuel site
 //   garage-wren, garage-lockups, garage-warehouse, garage-ledger, motel-sawgrass   the B9 sites by their legacy ids
 //   bus-stop-1..4                               the four bus stops nearest the spawn (walk, on the street before the post, as transit goToStop)
@@ -33,6 +34,7 @@
 // second downtown spot in legacy (marked `alias: 'downtown'`); `corridor-*` is the industrial district there.
 import transitData from '../transit/data/opencity.transit.json' with { type: 'json' };
 import { economyLocations, fittingRooms } from '../economy/locations.js';
+import { missionPlaces } from '../missions/places.js';
 
 const CURB = 0.16;
 const fwd = yaw => [Math.sin(yaw), Math.cos(yaw)];
@@ -207,6 +209,12 @@ export function buildAnchors(city) {
   if (locations.station) put('police-station', 'walk', [locations.station.position[0], CURB, locations.station.position[2] - 3], locations.station.yaw ?? 0);
   if (locations.homeBay) put('home-bay', 'drive', [locations.homeBay[0], CURB, locations.homeBay[2]], Math.PI);
   if (locations.homeDesk) put('home-desk', 'walk', [locations.homeDesk[0], CURB, locations.homeDesk[2]], Math.PI);
+  // the missions' Wren Flat save phone (J: save or load a slot) and the cot (J: rest six hours)
+  {
+    const { safehouse, bed } = missionPlaces(city);
+    put('safehouse', 'walk', [safehouse.x, CURB, safehouse.z], Math.PI);
+    put('safehouse-bed', 'walk', [bed.x, CURB, bed.z], Math.PI);
+  }
 
   // pumps: where a car stands to fuel (the B10 smoke's spot: 2.3 m in front of the pump, 1 m to its right, across the pump's facing)
   const pumps = (name, slot) => {
@@ -331,7 +339,7 @@ export function anchorProblems(city, layout) {
 }
 
 /** Is a standing volume (x, y .. y + height, radius) inside any solid box? Handles the yawed boxes (quaternion orientation). */
-function insideAny(boxes, x, y, z, height, radius) {
+export function insideAny(boxes, x, y, z, height, radius) {
   for (const { center: [cx, cy, cz], size: [w, h, d], orientation } of boxes) {
     if (y > cy + h / 2 || y + height < cy - h / 2) continue;
     let lx = x - cx, lz = z - cz;

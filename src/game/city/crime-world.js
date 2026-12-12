@@ -1,7 +1,7 @@
 import { CARJACK_SPEED, INTERCEPT, boxGoal, createBox, createPit, fromFrame, inFrame, pitGoal, projectArc, sampleArc } from '../../systems/traffic/index.js';
 import { CRIME_QUALITY } from '../../systems/crime/index.js';
 import { paintRoll, trafficModel, trafficRear, vehicleModel } from '../vehicles/catalog.js';
-import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE } from '../vehicles/parking.js';
+import { freshParked, PARKED_REFILL, PARKED_SLOT_POOL, REFILL_CLEARANCE, REFILL_MIN_DISTANCE, REFILL_UNSEEN_DISTANCE } from '../vehicles/parking.js';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -57,6 +57,27 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // Physical stops in progress, keyed by suspect car: { kind, units: Map(unitId -> plan), contactAt, state, damaged }.
   const maneuvers = new Map(), history = [], refusals = {};
   const poseOf = car => ({ x: car.pose.x, z: car.pose.z, yaw: car.pose.yaw, speed: Math.max(0, car.speed) });
+  // What the unit's vehicle core and body are doing: engine, the controls it was last given, its physics tier and attitude.
+  const driveOf = id => {
+    const core = vehicles.trafficCore?.(id), state = vehicles.trafficState?.(id);
+    if (!core) return null;
+    const c = core.controls ?? {}, q = state?.quaternion;
+    return { running: core.running, throttle: +(c.throttle ?? 0).toFixed(2), brake: +(c.brake ?? 0).toFixed(2), handbrake: Boolean(c.handbrake),
+      steer: +(c.steer ?? 0).toFixed(2), gear: c.gear, tier: state?.tier ?? null, y: state && +state.position[1].toFixed(2),
+      up: q ? +(1 - 2 * (q[0] ** 2 + q[2] ** 2)).toFixed(2) : null, fuel: core.fuel?.amountL, stop: core.lastStop ?? null };
+  };
+  // The closest other traffic car within 7 m of a unit (where it sits in the unit's frame), for a unit that stops short.
+  const nearestOther = (unit, suspectId) => {
+    let best = null;
+    for (const car of traffic.cars) {
+      if (car === unit || car.id === suspectId) continue;
+      const d = dist(car.pose, unit.pose);
+      if (d < 7 && (!best || d < best.d)) best = { d, car };
+    }
+    if (!best) return null;
+    const rel = inFrame(poseOf(unit), poseOf(best.car));
+    return { id: best.car.id, along: +rel.along.toFixed(2), across: +rel.across.toFixed(2), physics: best.car.physics ?? null, proxy: Boolean(best.car.proxy) };
+  };
 
   function endManeuver(suspectId) {
     const m = maneuvers.get(suspectId);
@@ -75,6 +96,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       return null;
     }
     const now = time();
+    plan.steps = (plan.steps ?? 0) + 1;
     if (m.contactAt !== null && plan.contactAt === null) plan.contactAt = m.contactAt;
     const step = m.kind === 'pit' ? pitGoal(plan, poseOf(unit), poseOf(suspect), now) : boxGoal(plan, poseOf(unit), poseOf(suspect), now);
     if (m.kind === 'pit') {
@@ -104,6 +126,15 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
   // The contact of a stop: the first touch between a unit and the suspect starts the push and scrapes both cars, lightly and by
   // mass (the contact is gentle enough that the physics alone reports no damage).
   function maneuverContact(detail) {
+    // A unit's other knocks (a kerb, a pole, a parked car) go to the test report: a unit that stops short shows what holds it.
+    for (const m of maneuvers.values()) {
+      const plan = m.units.get(detail.id), unit = plan && traffic.get(detail.id);
+      if (!unit || detail.other?.userData?.vehicleId === m.suspectId) continue;
+      const rel = detail.point ? inFrame(poseOf(unit), { x: detail.point[0], z: detail.point[2] }) : null;
+      plan.knocks = [...(plan.knocks ?? []).slice(-3), { t: +(time() - m.since).toFixed(1), speed: +(detail.speed ?? 0).toFixed(2),
+        other: detail.other?.userData?.vehicleId ?? detail.other?.userData?.surface ?? detail.surface ?? detail.other?.userData?.kind ?? 'static',
+        along: rel && +rel.along.toFixed(2), across: rel && +rel.across.toFixed(2) }];
+    }
     const other = detail.other?.userData?.vehicleId;
     if (!other) return;
     const m = maneuvers.get(detail.id)?.units.has(other) ? maneuvers.get(detail.id) : maneuvers.get(other)?.units.has(detail.id) ? maneuvers.get(other) : null;
@@ -194,13 +225,14 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
 
   // Parks one fresh car at a free kerb slot the player cannot see. Returns true once the tier's population is met
   // (or refilling is off), false while another try is needed.
+  const unseen = (position, viewer) => dist(position, viewer) >= REFILL_UNSEEN_DISTANCE || !visibleAt(position);
   function refill(now) {
     const config = PARKED_REFILL[quality()];
     const have = vehicles.parkedPopulation().length;
     if (!config.max || have >= config.max || !vehicles.addParked) return true;
     const viewer = observer();
     const free = vehicles.parkedSlots().filter(({ slot, occupied, position }) =>
-      slot < PARKED_SLOT_POOL && !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && !visibleAt(position) &&
+      slot < PARKED_SLOT_POOL && !occupied && dist(position, viewer) >= REFILL_MIN_DISTANCE && unseen(position, viewer) &&
       !traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2));
     const spot = free[Math.floor(refillRandom() * free.length)];
     const id = spot && vehicles.addParked(spot.slot, freshParked(refillRandom));
@@ -423,8 +455,24 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
       return true;
     },
     // Test probe: the stops attempted so far and why others could not start.
+    // Each unit's plan phase and where it sits in the suspect's frame tell a stop that never closes in from one that never commits.
+    // Why the kerb refill has not parked a car yet: the tier's cap and every pool slot with what keeps it from being used.
+    refillReport() {
+      const viewer = observer(), now = time();
+      return { dirty: refillDirty, dueIn: refillAt === Infinity ? null : +(refillAt - now).toFixed(1), max: PARKED_REFILL[quality()].max,
+        have: vehicles.parkedPopulation().length, viewer: { x: +viewer.x.toFixed(1), z: +viewer.z.toFixed(1) },
+        slots: vehicles.parkedSlots().filter(({ slot }) => slot < PARKED_SLOT_POOL).map(({ slot, occupied, position }) => ({ slot, occupied,
+          distance: Math.round(dist(position, viewer)), visible: visibleAt(position), unseen: unseen(position, viewer),
+          traffic: traffic.cars.some(car => dist(car.pose, position) < REFILL_CLEARANCE + 2) })) };
+    },
     maneuverReport: () => ({ refusals: { ...refusals }, attempts: history.map(m => ({ kind: m.kind, suspect: m.suspectId, units: [...m.units.keys()],
-      state: m.state, contact: m.contactAt !== null, since: m.since })) }),
+      state: m.state, contact: m.contactAt !== null, since: m.since, plans: [...m.units].map(([id, plan]) => {
+        const unit = traffic.get(id), suspect = traffic.get(m.suspectId);
+        const rel = unit && suspect ? inFrame(poseOf(suspect), poseOf(unit)) : null;
+        return { id, phase: plan.phase, steps: plan.steps ?? 0, along: rel && +rel.along.toFixed(2), across: rel && +rel.across.toFixed(2), physics: Boolean(unit?.physics),
+          speed: unit && +unit.speed.toFixed(2), suspectSpeed: suspect && +suspect.speed.toFixed(2), motion: unit?.telemetryMotion ?? null,
+          blocker: unit ? nearestOther(unit, m.suspectId) : null, drive: unit ? driveOf(unit.id) : null, knocks: plan.knocks ?? [] };
+      }) })) }),
     maneuverState(suspectId) {
       const m = maneuvers.get(suspectId);
       return m && { kind: m.kind, state: m.state, contact: m.contactAt !== null, elapsed: time() - m.since };
@@ -496,7 +544,7 @@ export function createCrimeWorld({ city, traffic, pedestrians, vehicles, host, v
     retargetUnit(id, target) {
       const car = traffic.get(id);
       if (!car || car.stationary || car.intercept) return;
-      const lane = traffic.nearestLane(target);
+      const lane = traffic.approachLane(id, target);
       if (lane) traffic.retarget(id, lane.id);
     },
     deployOfficer(unitId, goal, speed) {

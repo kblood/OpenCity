@@ -240,7 +240,7 @@ export function createCityWater({ city, scene, camera, renderer, adapter, emit, 
     /** In render: after the camera moved and after the game's lighting and fog for the frame. */
     render(dt, now) {
       lastDraw = now;
-      const strength = sun ? sun.intensity / 2.5 : 1;
+      const strength = sun ? sun.intensity / (timeWeather?.sunNoon ?? 2.5) : 1;
       if (sun) sunColor.copy(sun.color).multiplyScalar(Math.max(0.04, strength));
       visuals.setLighting({ sunDirection: timeWeather?.direction, sunColor: sun ? sunColor : undefined, sunStrength: strength,
         sky: scene.background?.isColor ? scene.background : undefined, horizon: scene.fog?.color });

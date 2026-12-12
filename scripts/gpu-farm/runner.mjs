@@ -9,6 +9,9 @@
 // npm/vendor step, run `blender --factory-startup -b --python <script>` and upload renders/ and tests/out/.
 // OpenCityUnity jobs (Unity player smokes) use `<checkout>-opencityunity` for results only: the player comes from the
 // job's artifact zip, downloaded from the broker, sha256-checked and unpacked once under ~/.opencity/gpu-farm/artifacts.
+// OpenCityUnity editor jobs (builds, EditMode/PlayMode tests) run only on a runner whose config names `unityEditor` (the
+// one PC with the Unity licence): each step runs that checkout's tools/unity-run.mjs (an editor slot, not the GPU lock)
+// and a player it builds is published to the broker's artifact store (scripts/gpu-farm/unity-build.mjs).
 // The runner re-validates every step against the allow-list itself; it never runs a shell string from the queue.
 // Stage 2 (slots): the runner reports its slots, running jobs, free VRAM / commit (sampled, scripts/lib/peaks.mjs) and an
 // upcoming reservation with every claim, and the broker runs admission (scripts/lib/admission.mjs) for it. Slot k > 0
@@ -28,16 +31,21 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
-  JOB_CAP_MS, STEP_CAP_MS, chromeWrapper, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
+  JOB_CAP_MS, STEP_CAP_MS, UNITY_EDITOR_CAP_MS, chromeWrapper, editorJob, playerDisplayMode, visibleFarmJob, visibleFarmStep, unityEditorCommand, isGitRef, isSha, lateForWindow, memoryGuardReason, normalizeSlots, parseComputeApps, parseMeminfo, pauseWindow, repoInfo, shouldYield,
   siblingUrl, tierName, validateSteps,
 } from './core.mjs';
 import { call, exitWith, loadConfig, moduleClosure, runnerHome } from './config.mjs';
 import { killStepTree, removeTree, runStep } from './step.mjs';
+import { privateDesktopLaunch } from '../lib/hidden-steps.mjs';
+import { LAUNCHER_VERSION, clientProblem } from '../lib/launcher-version.mjs';
 import { acquireBuildLock } from '../build-lock.mjs';
 import { cpuPercentFrom, governSelf } from './governor.mjs';
 import { classOf } from '../lib/job-class.mjs';
 import { stopPid, sweepLeftovers } from '../lib/job-hygiene.mjs';
 import { DEFAULT_GUARD, guardCheck, PeakTracker, startSampler } from '../lib/peaks.mjs';
+import { missingSyncedFiles, readLock, syncedDirs } from '../../tools/vendor-dirs.mjs';
+import { buildPlatform, publishBuild } from './unity-build.mjs';
+import { guardPlayer, playerArgsProblem } from '../lib/player-network.mjs';
 
 const repo = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const config = loadConfig();
@@ -51,12 +59,20 @@ const MULTI = SLOT_COUNT > 1;
 const lockRoot = resolve(config.lockRoot || repo);
 const stopFile = join(home, 'STOP');
 const windows = process.platform === 'win32';
-const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio', 'public/facade-assets'];
+// A Windows runner starts every step that asks for a window (a --windowed player, --headed / --windowed in a node step)
+// on a private desktop (scripts/lib/private-desktop.ps1): its windows are on nobody's screen. It says so on its claims
+// (`privateDesktop: true`), and only such runners get headed / windowed jobs (core.mjs visibleFarmJob). Linux runners
+// have no private desktop and never take them.
+const privateDesktop = windows && process.env.OPENCITY_PRIVATE_DESKTOP !== '0';
+// The gitignored folders tools/sync.mjs writes (src/vendor, public/weapon-assets, ...): `git clean` keeps them and a missing
+// file restores them. Read from the job's vendor.lock.json, so a new synced folder needs no edit here (a hand-kept list
+// once lacked public/weapon-assets: every job deleted it and dist/weapon-assets/validation.json served index.html).
+let VENDOR_DIRS = syncedDirs(readLock(repo));
 delete process.env.OPENCITY_LOCK_HELD;
 delete process.env.OPENCITY_LOCK_ROOT;
 
 const say = message => console.log(`${new Date().toISOString()} runner: ${message}`);
-const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 // The same, off the event loop: with several slots a checkout of one job must not stall the others' log flushes and claims.
 const execFileAsync = promisify(execFile);
 const gitAsync = async (cwd, ...args) => (await execFileAsync('git', ['-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 256 * 2 ** 20, windowsHide: true })).stdout.trim();
@@ -69,7 +85,7 @@ const stamp = (work, name, value) => {
 };
 
 function nvidia(args) {
-  const result = spawnSync('nvidia-smi', args, { encoding: 'utf8', timeout: 10_000 });
+  const result = spawnSync('nvidia-smi', args, { encoding: 'utf8', windowsHide: true, timeout: 10_000 });
   return result.status === 0 ? result.stdout : '';
 }
 // AMD on Linux (Mint's RX 7900 XTX) has no nvidia-smi: read the amdgpu sysfs of the card with the most VRAM.
@@ -89,19 +105,19 @@ const gpuInfo = () => {
   const [name = null, driver = null] = nvidia(['--query-gpu=name,driver_version', '--format=csv,noheader']).split(/\r?\n/)[0].split(',').map(s => s.trim());
   if (name) return { gpu: config.gpu || name, driver };
   let lspci = '';
-  if (process.platform === 'linux') lspci = spawnSync('lspci', [], { encoding: 'utf8' }).stdout ?? '';
+  if (process.platform === 'linux') lspci = spawnSync('lspci', [], { encoding: 'utf8', windowsHide: true }).stdout ?? '';
   const vga = lspci.split('\n').filter(line => /VGA|Display|3D/.test(line)).map(line => line.split(': ').slice(1).join(': '));
   return { gpu: config.gpu || vga.find(line => /Navi|Radeon|GeForce|RTX/i.test(line)) || vga[0] || 'unknown GPU',
-    driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8' }).stdout?.trim()}` : null };
+    driver: amd ? `amdgpu ${spawnSync('uname', ['-r'], { encoding: 'utf8', windowsHide: true }).stdout?.trim()}` : null };
 };
 const { gpu, driver } = gpuInfo();
 
 // Blender for GameSystems render jobs: `blender` in the config, else the portable install at C:\Tools\Blender, else
 // blender on PATH (Linux). A runner without it never claims Blender jobs.
 const blenderPath = config.blender || (windows ? 'C:\\Tools\\Blender\\blender.exe'
-  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8' }).stdout ?? '').trim());
+  : (spawnSync('sh', ['-c', 'command -v blender'], { encoding: 'utf8', windowsHide: true }).stdout ?? '').trim());
 const blender = blenderPath && existsSync(blenderPath)
-  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
+  ? (spawnSync(blenderPath, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).stdout ?? '').split(/\r?\n/)[0].trim() || null
   : null;
 
 // GPU back-off (Mint shares its GPU with TTS voice generation): yield while another process holds VRAM or keeps the GPU
@@ -145,6 +161,10 @@ function chromePath() {
 // Unity player builds this runner can run (config.unityPlayer: false turns them off). Only the matching platform.
 const unityPlayer = config.unityPlayer === false ? null : windows ? 'win64' : process.platform === 'linux' ? 'linux64' : null;
 const PLAYER_NAMES = { win64: 'OpenCity.exe', linux64: 'OpenCity.x86_64' };
+// The Unity editor (opt-in: config.unityEditor, the editor version such as "6000.3.27f1"; config.unitySlots, default 2).
+// Only the machine with the Unity licence sets it; every other runner never claims an editor job.
+const unityEditor = typeof config.unityEditor === 'string' && /^\d{4}\.\d+\.\d+[a-z]\d+$/.test(config.unityEditor) ? config.unityEditor : null;
+const unitySlots = unityEditor ? Math.min(3, Math.max(1, Number(config.unitySlots ?? 2))) : null;
 const artifactsDir = join(home, 'artifacts');
 // Windows' own bsdtar reads zips; Git Bash puts GNU tar first on PATH, which does not (and takes C: for a host).
 const TAR = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
@@ -181,16 +201,20 @@ async function fetchPlayer(artifact, note) {
       createWriteStream(zip));
     const got = hash.digest('hex');
     if (got !== artifact.sha256) { rmSync(zip, { force: true }); throw new Error(`artifact content is ${got.slice(0, 12)}, not ${artifact.sha256.slice(0, 12)}`); }
-    const unpack = windows || spawnSync('tar', ['--version'], { encoding: 'utf8' }).stdout?.includes('bsdtar')
-      ? spawnSync(windows ? TAR : 'tar', ['-xf', zip, '-C', dir], { encoding: 'utf8', timeout: 10 * 60_000 })
-      : spawnSync('unzip', ['-q', '-o', zip, '-d', dir], { encoding: 'utf8', timeout: 10 * 60_000 });
+    const unpack = windows || spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true }).stdout?.includes('bsdtar')
+      ? spawnSync(windows ? TAR : 'tar', ['-xf', zip, '-C', dir], { encoding: 'utf8', windowsHide: true, timeout: 10 * 60_000 })
+      : spawnSync('unzip', ['-q', '-o', zip, '-d', dir], { encoding: 'utf8', windowsHide: true, timeout: 10 * 60_000 });
     rmSync(zip, { force: true });
     if (unpack.status !== 0) throw new Error(`unpacking the artifact failed: ${(unpack.stderr || unpack.error?.message || '').trim().slice(0, 300)}`);
     writeFileSync(ok, new Date().toISOString());
   } else writeFileSync(ok, new Date().toISOString()); // most recently used
   const exe = findPlayer(dir, PLAYER_NAMES[artifact.platform]);
   if (!exe) throw new Error(`no ${PLAYER_NAMES[artifact.platform]} in the artifact`);
-  if (!windows) spawnSync('chmod', ['+x', exe]);
+  if (!windows) spawnSync('chmod', ['+x', exe], { windowsHide: true });
+  // Launcher v5: a development player's connection stays on 127.0.0.1 (no Windows Firewall prompt on this desktop).
+  const network = guardPlayer(exe);
+  if (network.patched) note('development player: its player connection is held to 127.0.0.1 (boot.config), no multicast');
+  if (network.problem) throw Object.assign(new Error(`refused: ${network.problem}`), { refused: true });
   // Keep the three most recently used builds.
   const kept = readdirSync(artifactsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && /^[0-9a-f]{64}$/.test(entry.name))
     .map(entry => ({ dir: join(artifactsDir, entry.name), used: existsSync(join(artifactsDir, entry.name, '.ok')) ? statSync(join(artifactsDir, entry.name, '.ok')).mtimeMs : 0 }))
@@ -329,7 +353,7 @@ const dropShared = () => {
 async function holdLock(ctx, signal) {
   if (!MULTI) {
     ctx.note(`waiting for the build lock at ${lockRoot}`);
-    const release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal }); // the log flusher keeps the claim alive
+    const release = await acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, signal, launcher: LAUNCHER_VERSION }); // the log flusher keeps the claim alive
     ctx.note('build lock held');
     return release;
   }
@@ -338,7 +362,7 @@ async function holdLock(ctx, signal) {
   try {
     if (!shared.release) {
       ctx.note(`waiting for the build lock at ${lockRoot}`);
-      shared.pending ??= acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000 }).then(release => {
+      shared.pending ??= acquireBuildLock(lockRoot, { timeoutMs: 60 * 60_000, launcher: LAUNCHER_VERSION }).then(release => {
         if (shared.count === 0) { release(); return; } // every waiter gave up meanwhile
         shared.release = release;
         shared.since = Date.now();
@@ -427,8 +451,8 @@ async function runJob(ctx) {
   let player = null; // the unpacked Unity player for unity-player steps
 
   // Runs argv with output into the job log; resolves the exit code (124 on the step cap).
-  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' ') } = {}) => runStep(argv, {
-    cwd, env, cap, label, windows, dir: work, out, note, kill: ctx.kill,
+  const run = (argv, { cwd = work, env = process.env, cap = STEP_CAP_MS, label = argv.join(' '), hide = true } = {}) => runStep(argv, {
+    cwd, env, cap, label, hide, windows, dir: work, out, note, kill: ctx.kill,
     nice: !windows && Number(config.nice ?? (config.yield ? 10 : 0)),
     onStart: child => {
       ctx.child = child;
@@ -468,6 +492,10 @@ async function runJob(ctx) {
     note(`job ${job.id} for lane ${job.lane ?? '?'}: ${info.name} ${job.ref} @ ${job.sha.slice(0, 10)} on ${gpu} (driver ${driver})`
       + `${MULTI ? `; ${ctx.cls} job in a ${ctx.slot} slot (index ${ctx.index}, checkout ${work})` : ''}`);
     if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('bad ref or sha');
+    // A job from an out-of-date client (an older broker may still queue one) is not run: exit 2, nothing started.
+    const stale = clientProblem(job.launcherVersion);
+    if (stale) { exitCode = 2; throw new Error(`refused: ${stale}`); }
+    if (visibleFarmJob(validateSteps(job.steps, {}, repoId)) && !privateDesktop) { exitCode = 2; throw new Error('refused: a headed / windowed job needs a private desktop, and this runner has none'); }
     boundary();
     const steps = await prepareTurn(async () => {
       boundary();
@@ -488,21 +516,26 @@ async function runJob(ctx) {
       if (fetched !== job.sha) throw new Error(`${job.ref} is ${fetched}, the job names ${job.sha}`);
       await gitAsync(work, 'checkout', '--quiet', '--force', '--detach', job.sha);
       if (opencity) {
+        VENDOR_DIRS = syncedDirs(readLock(work));
         await gitAsync(work, 'clean', '-ffdxq', '-e', 'node_modules', '-e', '.vendor-cache', '-e', '.farm', '-e', '/dist',
           ...VENDOR_DIRS.flatMap(dir => ['-e', dir]));
       } else await gitAsync(work, 'clean', '-ffdxq', '-e', '.farm'); // its result roots are gitignored, so this empties them too
       if (opencity) rmSync(join(work, 'test-results'), { recursive: true, force: true });
       const checked = validateSteps(job.steps, {}, repoId);
       for (const step of checked) {
-        for (const file of ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend].filter(Boolean)) { // a player's args are not files
+        const files = step.kind === 'unity-editor' ? ['tools/unity-run.mjs'] : ['vite', 'unity-player'].includes(step.kind) ? [] : [step.argv[0], step.blend];
+        for (const file of files.filter(Boolean)) { // a player's args are not files
           if (!existsSync(join(work, file))) throw new Error(`${file} is not in ${job.sha.slice(0, 10)}`);
         }
         if (step.kind === 'blender' && !blender) throw new Error('no Blender on this runner');
         if (step.kind === 'unity-player' && step.platform !== unityPlayer) throw new Error(`this runner does not run ${step.platform} players`);
+        if (step.kind === 'unity-editor' && !unityEditor) throw new Error('this runner has no Unity editor (config.unityEditor)');
       }
       if (checked.some(step => step.kind === 'unity-player')) {
         if (!job.artifact || job.artifact.platform !== unityPlayer) throw new Error('a Unity player job without a matching artifact');
-        player = await fetchPlayer(job.artifact, note);
+        const argsProblem = checked.filter(step => step.kind === 'unity-player').map(step => playerArgsProblem(step.argv ?? [])).find(Boolean);
+        if (argsProblem) { exitCode = 2; throw new Error(`refused: ${argsProblem}`); }
+        try { player = await fetchPlayer(job.artifact, note); } catch (caught) { if (caught.refused) exitCode = 2; throw caught; }
       }
 
       // 2. node_modules and vendor, only when their locks changed (OpenCity only; outside the GPU lock: CPU and network only).
@@ -518,7 +551,7 @@ async function runJob(ctx) {
         const vendorHash = sha256(join(work, 'vendor.lock.json'));
         const tracksVendor = (await gitAsync(work, 'ls-tree', '--name-only', job.sha, 'src/vendor')) !== '';
         let restored = false;
-        if (stamp(work, 'vendor') !== vendorHash || VENDOR_DIRS.some(dir => !existsSync(join(work, dir)))) {
+        if (stamp(work, 'vendor') !== vendorHash || missingSyncedFiles(work).length) {
           stamp(work, 'vendor', 'restoring'); // a failed or interrupted restore never passes for a good one later
           const code = await run([node, 'tools/fetch-vendor.mjs', '--cache', join(home, 'vendor-cache')], { cap: 10 * 60_000 });
           if (code !== 0) {
@@ -545,6 +578,7 @@ async function runJob(ctx) {
     boundary();
     before = await changedFiles(work);
     for (;;) {
+      if (editorJob(steps)) { ctx.note('Unity editor job: no GPU lock; unity-run takes an editor slot'); break; }
       try { release = await holdLock(ctx, AbortSignal.any([ctx.stop.signal, ctx.yieldCtl.signal])); break; }
       catch (caught) {
         // The wait ended because a reservation began: hand the job back, or wait on if the window is already gone.
@@ -595,6 +629,17 @@ async function runJob(ctx) {
         exitCode = await run([blenderPath, '--factory-startup', '-b', ...(step.blend ? [inWork(step.blend)] : []), '--python-exit-code', '1',
           '--python', inWork(script), '--', ...args.map(rooted)],
           { env, label: `blender ${step.blend ? `${step.blend} ` : ''}--python ${script} -- ${args.join(' ')}` });
+      } else if (step.kind === 'unity-editor') {
+        const runId = steps.length > 1 ? `${job.id}s${steps.indexOf(step) + 1}` : job.id;
+        const editorEnv = { ...env };
+        delete editorEnv.OPENCITY_LOCK_ROOT; // the slot semaphore is machine-wide (unity-run's own lock), never the GPU lock's
+        delete editorEnv.OPENCITY_LOCK_HELD;
+        exitCode = await run(unityEditorCommand(step, { node, job: runId, lane: job.lane ?? 'farm', slots: unitySlots }),
+          { env: editorEnv, cap: UNITY_EDITOR_CAP_MS, label: `unity-run (${unityEditor}) ${step.argv.join(' ')}` });
+        if (exitCode === 0) {
+          const build = await publishBuild({ root: work, id: runId, config, platform: buildPlatform(step) });
+          if (build) note(`player build ${build.name}: sha256 ${build.sha256.slice(0, 12)}, ${build.bytes} bytes${build.uploaded ? ', published' : ` (not published: ${build.error})`}`);
+        }
       } else if (step.kind === 'unity-player') {
         // The player runs with the job checkout as its cwd; result-root paths (-logFile test-results/x, --out test-results/y)
         // become absolute there, since a player resolves some paths against its own folder.
@@ -607,7 +652,16 @@ async function runJob(ctx) {
         const args = step.argv.map((arg, i) => rooted(arg, step.argv[i - 1]));
         const logAt = args.indexOf('-logFile');
         if (logAt >= 0) mkdirSync(dirname(args[logAt + 1]), { recursive: true }); // Unity does not create the log's folder
-        exitCode = await run([player, ...args], { env, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
+        // A windowed player is started shown, not hidden: its loop draws nothing to a hidden window (see runStep's `hide`).
+        // A headless one (--offscreen) on Windows goes on a private desktop (scripts/lib/private-desktop.ps1): no window
+        // shows on the runner's desktop and its focus never moves, and the player renders there as windowed. Elsewhere
+        // it is started hidden and its cameras render off screen (OpenCityUnity's SmokeDisplay).
+        // A windowed one (--windowed, a bench) also goes on the private desktop: it renders there exactly as windowed.
+        const headless = playerDisplayMode(step.argv) === 'headless';
+        const desktop = privateDesktop;
+        note(`player display: ${headless ? 'headless' : 'windowed'} (${desktop ? 'private desktop' : 'window hidden, cameras render off screen'})`);
+        const [file, fileArgs, desktopEnv] = desktop ? privateDesktopLaunch([player, ...args]) : [player, args, {}];
+        exitCode = await run([file, ...fileArgs], { env: { ...env, ...desktopEnv }, hide: headless || desktop, label: `${PLAYER_NAMES[step.platform]} ${step.argv.join(' ')}` });
       } else if (step.kind === 'vite') {
         const at = step.argv.findIndex(arg => arg === '--outDir' || arg.startsWith('--outDir='));
         const outDir = at < 0 ? null : step.argv[at].includes('=') ? step.argv[at].split('=')[1] : step.argv[at + 1];
@@ -623,7 +677,11 @@ async function runJob(ctx) {
           exitCode = await build(dir === 'dist' ? null : dir);
           if (exitCode !== 0) break;
         }
-        exitCode = await run([node, ...step.argv], { env, label: `node ${step.argv.join(' ')}` });
+        // --headed / --windowed: on the private desktop (headed Chrome there is on no screen; OPENCITY_DESKTOP tells
+        // the script so). A plain node step runs as before, hidden.
+        const [file, fileArgs, desktopEnv] = visibleFarmStep(step) && privateDesktop ? privateDesktopLaunch([node, ...step.argv]) : [node, step.argv, {}];
+        if (file !== node) note('headed step: on the private desktop of this runner');
+        exitCode = await run([file, ...fileArgs], { env: { ...env, ...desktopEnv }, label: `node ${step.argv.join(' ')}` });
       }
       if (exitCode !== 0) break;
     }
@@ -746,8 +804,8 @@ function codeChanged() {
   lastUpdateCheck = Date.now();
   try {
     git(repo, 'fetch', '--quiet', 'origin', 'master');
-    const watched = [...new Set(['scripts/gpu-farm', ...moduleClosure(repo, ['scripts/gpu-farm/runner.mjs', 'scripts/gpu-farm/supervise.mjs'])])];
-    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', ...watched], { stdio: 'ignore' }).status === 1;
+    const watched = [...new Set(['scripts/gpu-farm', 'scripts/lib/private-desktop.ps1', ...moduleClosure(repo, ['scripts/gpu-farm/runner.mjs', 'scripts/gpu-farm/supervise.mjs'])])];
+    return spawnSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', ...watched], { stdio: 'ignore', windowsHide: true }).status === 1;
   } catch { return false; }
 }
 
@@ -762,7 +820,7 @@ writeFileSync(join(home, 'runner.pid'), String(process.pid));
 // that is also somebody's desktop stays usable (governor.mjs). Linux steps run at `nice` instead.
 const governed = await governSelf({ cpuPercent: cpuPercentFrom(process.env.OPENCITY_CPU_PERCENT ?? config.cpuPercent) });
 if (governed) say(governed);
-say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${baseWork}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}`
+say(`${config.machine} (${gpu}, driver ${driver}) -> ${config.broker}; checkout ${baseWork}; lock ${lockRoot}; ${blender ?? 'no Blender'}; ${unityPlayer ? `Unity ${unityPlayer} players` : 'no Unity players'}; ${unityEditor ? `Unity editor ${unityEditor} (${unitySlots} slots)` : 'no Unity editor'}`
   + `${config.maxTier ? `; max tier ${tierName(config.maxTier)}` : ''}${config.browser === false ? '; no browser jobs unless pinned here' : ''}; tmp ${tmpRoot}`
   + `; slots ${SLOTS.gpu} gpu + ${SLOTS.cpu} cpu${MULTI ? ' (sampler and guard on)' : ''}; home ${home}${config.autoUpdate === false ? '; no self-update' : ''}`);
 // PAUSE: another program on this machine (a benchmark, a game test) asks the farm to keep off. The file may hold JSON
@@ -900,7 +958,7 @@ for (;;) {
   const index = nextFreeSlot();
   try {
     const answer = await call(config, '/claim', { method: 'POST', timeout: 30_000, body: {
-      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, maxTier: tierName(config.maxTier), browser: config.browser !== false,
+      machine: config.machine, gpu, driver, platform: process.platform, blender, unityPlayer, ...(unityEditor ? { unityEditor, unitySlots } : {}), maxTier: tierName(config.maxTier), browser: config.browser !== false, launcherVersion: LAUNCHER_VERSION, privateDesktop,
       slots: SLOTS, nextSlot: index, running: runningReport(), state: machineReport(), capacity: admissionCapacity,
       reservedInMs: reserve.state === 'upcoming' ? reserve.inMs : null,
       reservation: reserve.state === 'none' ? null : { by: reserve.by ?? null, from: iso(reserve.from), until: iso(reserve.until) },

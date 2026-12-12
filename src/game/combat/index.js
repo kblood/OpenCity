@@ -24,6 +24,7 @@ import { createCityMelee } from './melee.js';
 const HEALTH = 100;
 const ARMOR = 40;
 const DEATH_DELAY = 1.8;
+const WAKE = Object.freeze({ own: 1, pedestrians: 2, fire: 4, throwables: 8, gore: 16, view: 32 });
 // 1 and 2 pick the sidearm and long-gun slots; pressing again cycles the owned weapons of that slot. 3 puts the gun away
 // (fists), and pressing it again walks the owned melee weapons, then the grenades. 4-6 are V2's greet / compliment / insult.
 const SLOT_KEYS = Object.freeze({ Digit1: 'sidearm', Digit2: 'primary' });
@@ -124,7 +125,7 @@ export async function createCombat({ camera, renderer, city, scene, assetsURL, s
   let heldPress = -Infinity;
   let wasAiming = false, recoil = 0, deviceOn = false, deviceLive = false, throwUntil = 0;
   let deadAt = null, revivedAt = -Infinity, hospital = null, deaths = 0;
-  let last = clock(), now = last, aidUntil = 0, hitUntil = 0;
+  let last = clock(), now = last, aidUntil = 0, hitUntil = 0, wokeBy = 0;
   let fxRunning = false;
   let shots = 0, lastShot = null, collected = 0;
   let randomSeed = city.seed >>> 0;
@@ -643,7 +644,7 @@ export async function createCombat({ camera, renderer, city, scene, assetsURL, s
     get reloading() { return Boolean(selected && arsenal.state(selected)?.snapshot().reloadAt != null); },
     get physical() { return pedestrians.physical; },
     get continuous() {
-      return api.aiming || melee.active || pedestrians.melee.active || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting ||
+      return api.aiming || melee.active || pedestrians.melee.active || deadAt !== null || now - revivedAt < 0.48 || pedestrians.reacting || pedestrians.farSettling ||
         fire.active || fxRunning || now < hitUntil || view.active || throwables.active || deviceLive ||
         (gore?.stats().particles ?? 0) > 0;
     },
@@ -679,12 +680,21 @@ export async function createCombat({ camera, renderer, city, scene, assetsURL, s
       const handsFree = !profile || Boolean(profile.melee);
       dirty = melee.tick(now, dt, !vehicles.driving && deadAt === null && !spectator?.() &&
         (input.locked || gamepadActive()), !handsFree, handsFree && input.takeFire(), input.aiming, api.reloading) || dirty;
-      dirty = pedestrians.tick(now, dt, inView) || dirty;
+      // wokeBy: the parts that asked for this frame (a debug readout of what keeps an idle game drawing).
+      let woke = dirty ? WAKE.own : 0;
+      if (pedestrians.tick(now, dt, inView)) woke |= WAKE.pedestrians;
       collect(observer);
-      dirty = fire.tick(dt) || dirty;
-      dirty = throwables.tick(now, dt) || dirty;
-      if (gore && gore.stats().particles > 0) { gore.update(Math.min(dt, 0.1)); dirty = true; }
-      return view.tick(now) || dirty;
+      if (fire.tick(dt)) woke |= WAKE.fire;
+      if (throwables.tick(now, dt)) woke |= WAKE.throwables;
+      if (gore && gore.stats().particles > 0) { gore.update(Math.min(dt, 0.1)); woke |= WAKE.gore; }
+      if (view.tick(now)) woke |= WAKE.view;
+      if (woke) wokeBy = woke;
+      return woke !== 0;
+    },
+    /** The parts that woke the last combat tick that asked for a frame, by name. */
+    get wokeBy() {
+      return Object.keys(WAKE).filter(name => wokeBy & WAKE[name])
+        .flatMap(name => name === 'pedestrians' ? pedestrians.wokeBy.map(part => `pedestrians.${part}`) : [name]);
     },
     render(dt) {
       const aiming = api.aiming;

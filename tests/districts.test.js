@@ -105,3 +105,21 @@ for (const backend of ['cannon', 'jolt']) {
     assert.equal(physics.updateTiles(at), false);
   });
 }
+
+test('the real world names its own districts: the polygon a point is in, the nearest one on an arterial', async () => {
+  const { generateRealCity } = await import('../src/game/city/real-city.js');
+  const { DISTRICTS } = await import('../src/game/city/districts.js');
+  const real = generateRealCity({ buildings: false });
+  for (const { id, polygon } of real.districts) {
+    const [x, z] = [(polygon[0][0] + polygon[2][0]) / 2, (polygon[0][1] + polygon[2][1]) / 2];
+    assert.equal(districtAt(real, { x, z }), id);
+    assert.ok(DISTRICTS[id]?.name, `${id} has a HUD name`);
+    assert.ok(DISTRICTS[id].people > 0);
+  }
+  // the arterial crossing at the origin lies between all four; a point on the east-west arterial east of it is downtown or suburb
+  assert.ok(['downtown', 'suburb'].includes(districtAt(real, { x: 300, z: 0 })));
+  assert.equal(districtAt(real, { x: 300, z: 40 }), 'downtown');
+  assert.equal(districtAt(real, { x: -300, z: -40 }), 'corridor');
+  // the legacy grid is unchanged
+  assert.equal(districtAt(city, { x: 0, z: 0 }), 'downtown');
+});

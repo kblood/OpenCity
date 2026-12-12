@@ -12,6 +12,19 @@ export const RESPONSE = Object.freeze({
   physicalSeconds: 16, physicalMinSpeed: 1.2, physicalRange: 30, boxWaitSeconds: 5,
 });
 
+// The response's sight and escape distances are tuned for the legacy city's 48 m blocks. A real city's blocks are ~200 m and
+// its police come from farther (city.dispatch, city.policeScale): `scale` stretches the distances at which a unit sees the
+// suspect and the observer distance past which the suspect counts as gone, as the wanted system's `rangeScale` does for the
+// player. The contact distances (engage, box, PIT, deploy, arrest) are about two cars meeting and stay as they are.
+export const SCALED_RANGES = Object.freeze(['sightRange', 'range']);
+export function scaleResponse(config, scale = 1) {
+  if (!(scale > 0)) throw new RangeError('A response range scale must be positive');
+  if (scale === 1) return config;
+  const scaled = { ...config };
+  for (const key of SCALED_RANGES) if (Number.isFinite(scaled[key])) scaled[key] *= scale;
+  return scaled;
+}
+
 export function createResponse(now, position) {
   return {
     units: new Map(), nextDispatch: 0, box: 0, haltedAt: null, officers: new Map(), officerTries: 0, nextEvade: 0,

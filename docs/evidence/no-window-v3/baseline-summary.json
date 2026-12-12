@@ -1,0 +1,2086 @@
+{
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "initialForeground": {
+    "pid": 38724,
+    "name": "cmd.exe",
+    "owner": "test"
+  },
+  "spanS": 1799.9,
+  "samples": 8445,
+  "testWindows": 126,
+  "testWindowsVisible": 35,
+  "testForegroundChanges": 31,
+  "foregroundChanges": 32,
+  "otherForegroundChanges": 1,
+  "otherWindows": 299,
+  "otherWindowsByProcess": {
+    "powershell.exe": 55,
+    "wscript.exe": 121,
+    "conhost.exe": 81,
+    "vctip.exe": 4,
+    "bash.exe": 8,
+    "cmd.exe": 4,
+    "WerFault.exe": 9,
+    "StoreDesktopExtension.exe": 1,
+    "?": 2,
+    "opera.exe": 2,
+    "steamwebhelper.exe": 3,
+    "git.exe": 3,
+    "sort.exe": 1,
+    "node.exe": 1,
+    "opera_autoupdate.exe": 2,
+    "sleep.exe": 2
+  },
+  "tests": [
+    {
+      "t": 53121,
+      "ev": "win",
+      "pid": 12852,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "12852:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53121,
+      "ev": "win",
+      "pid": 42360,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "42360:conhost.exe",
+        "12852:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53121,
+      "ev": "win",
+      "pid": 42360,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "42360:conhost.exe",
+        "12852:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53942,
+      "ev": "win",
+      "pid": 11040,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "11040:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53942,
+      "ev": "win",
+      "pid": 44004,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "44004:conhost.exe",
+        "11040:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53942,
+      "ev": "win",
+      "pid": 44004,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "44004:conhost.exe",
+        "11040:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 54764,
+      "ev": "win",
+      "pid": 46724,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "46724:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 54764,
+      "ev": "win",
+      "pid": 43328,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "43328:conhost.exe",
+        "46724:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 54764,
+      "ev": "win",
+      "pid": 43328,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "43328:conhost.exe",
+        "46724:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 124617,
+      "ev": "win",
+      "pid": 12136,
+      "name": "Unity.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "12136:Unity.exe",
+        "37864:node.exe",
+        "44172:nohup.exe"
+      ]
+    },
+    {
+      "t": 125051,
+      "ev": "win",
+      "pid": 42992,
+      "name": "UnityPackageManager.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "42992:UnityPackageManager.exe",
+        "12136:Unity.exe",
+        "37864:node.exe",
+        "44172:nohup.exe"
+      ]
+    },
+    {
+      "t": 234895,
+      "ev": "win",
+      "pid": 39496,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "39496:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 234895,
+      "ev": "win",
+      "pid": 44004,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "44004:conhost.exe",
+        "39496:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 234895,
+      "ev": "win",
+      "pid": 44004,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "44004:conhost.exe",
+        "39496:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 235717,
+      "ev": "win",
+      "pid": 37232,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "37232:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 235717,
+      "ev": "win",
+      "pid": 28944,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "28944:conhost.exe",
+        "37232:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 235717,
+      "ev": "win",
+      "pid": 28944,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "28944:conhost.exe",
+        "37232:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 236538,
+      "ev": "win",
+      "pid": 38868,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "38868:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 236538,
+      "ev": "win",
+      "pid": 28504,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "28504:conhost.exe",
+        "38868:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 236538,
+      "ev": "win",
+      "pid": 28504,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "28504:conhost.exe",
+        "38868:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 416831,
+      "ev": "win",
+      "pid": 7752,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "7752:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 416831,
+      "ev": "win",
+      "pid": 26828,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "26828:conhost.exe",
+        "7752:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 416831,
+      "ev": "win",
+      "pid": 26828,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "26828:conhost.exe",
+        "7752:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 417450,
+      "ev": "win",
+      "pid": 44576,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "44576:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 417450,
+      "ev": "win",
+      "pid": 37276,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "37276:conhost.exe",
+        "44576:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 417450,
+      "ev": "win",
+      "pid": 37276,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "37276:conhost.exe",
+        "44576:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 516053,
+      "ev": "win",
+      "pid": 15576,
+      "name": "Unity.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "15576:Unity.exe",
+        "43656:node.exe",
+        "29632:bash.exe",
+        "40280:bash.exe",
+        "41536:bash.exe"
+      ]
+    },
+    {
+      "t": 516487,
+      "ev": "win",
+      "pid": 40964,
+      "name": "UnityPackageManager.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "40964:UnityPackageManager.exe",
+        "15576:Unity.exe",
+        "43656:node.exe",
+        "29632:bash.exe",
+        "40280:bash.exe",
+        "41536:bash.exe"
+      ]
+    },
+    {
+      "t": 599037,
+      "ev": "win",
+      "pid": 39640,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "39640:conhost.exe",
+        "45772:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 599301,
+      "ev": "show",
+      "pid": 45772,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "45772:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 599301,
+      "ev": "win",
+      "pid": 39640,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "39640:conhost.exe",
+        "45772:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 602403,
+      "ev": "win",
+      "pid": 17008,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "17008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 602403,
+      "ev": "win",
+      "pid": 35864,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "35864:conhost.exe",
+        "17008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 602403,
+      "ev": "win",
+      "pid": 35864,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "35864:conhost.exe",
+        "17008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 606573,
+      "ev": "win",
+      "pid": 42696,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "42696:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 606573,
+      "ev": "win",
+      "pid": 43436,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "43436:conhost.exe",
+        "42696:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 606573,
+      "ev": "win",
+      "pid": 43436,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "43436:conhost.exe",
+        "42696:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608143,
+      "ev": "win",
+      "pid": 16628,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "16628:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608143,
+      "ev": "win",
+      "pid": 36272,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "36272:conhost.exe",
+        "16628:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608143,
+      "ev": "win",
+      "pid": 36272,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "36272:conhost.exe",
+        "16628:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608844,
+      "ev": "win",
+      "pid": 35536,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "35536:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608844,
+      "ev": "win",
+      "pid": 44768,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "44768:conhost.exe",
+        "35536:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 608844,
+      "ev": "win",
+      "pid": 44768,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "44768:conhost.exe",
+        "35536:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 789907,
+      "ev": "win",
+      "pid": 34672,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "34672:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 789907,
+      "ev": "win",
+      "pid": 3424,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "3424:conhost.exe",
+        "34672:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 789907,
+      "ev": "win",
+      "pid": 3424,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "3424:conhost.exe",
+        "34672:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 794220,
+      "ev": "win",
+      "pid": 36516,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "36516:conhost.exe",
+        "9124:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 794220,
+      "ev": "win",
+      "pid": 36516,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "36516:conhost.exe",
+        "9124:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 794470,
+      "ev": "show",
+      "pid": 9124,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "9124:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 794470,
+      "ev": "win",
+      "pid": 36516,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "36516:conhost.exe",
+        "9124:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 798590,
+      "ev": "win",
+      "pid": 5032,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "5032:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 798590,
+      "ev": "win",
+      "pid": 46392,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "46392:conhost.exe",
+        "5032:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 801821,
+      "ev": "win",
+      "pid": 38052,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "38052:conhost.exe",
+        "24008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 801821,
+      "ev": "win",
+      "pid": 38052,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "38052:conhost.exe",
+        "24008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 983410,
+      "ev": "win",
+      "pid": 43668,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "43668:conhost.exe",
+        "44636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 983410,
+      "ev": "win",
+      "pid": 43668,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "43668:conhost.exe",
+        "44636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 983679,
+      "ev": "show",
+      "pid": 44636,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "44636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 983679,
+      "ev": "win",
+      "pid": 43668,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "43668:conhost.exe",
+        "44636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 988514,
+      "ev": "win",
+      "pid": 36352,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "36352:conhost.exe",
+        "38980:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 988514,
+      "ev": "win",
+      "pid": 36352,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "36352:conhost.exe",
+        "38980:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 988765,
+      "ev": "show",
+      "pid": 38980,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "38980:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 988765,
+      "ev": "win",
+      "pid": 36352,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "36352:conhost.exe",
+        "38980:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 993339,
+      "ev": "win",
+      "pid": 45916,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "45916:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 993339,
+      "ev": "win",
+      "pid": 34940,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "34940:conhost.exe",
+        "45916:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 994262,
+      "ev": "win",
+      "pid": 46404,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "46404:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 994262,
+      "ev": "win",
+      "pid": 30936,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "30936:conhost.exe",
+        "46404:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 994262,
+      "ev": "win",
+      "pid": 30936,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "30936:conhost.exe",
+        "46404:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 995186,
+      "ev": "win",
+      "pid": 43220,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "43220:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 995186,
+      "ev": "win",
+      "pid": 42056,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "42056:conhost.exe",
+        "43220:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 995186,
+      "ev": "win",
+      "pid": 42056,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "42056:conhost.exe",
+        "43220:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 996111,
+      "ev": "win",
+      "pid": 34660,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "34660:conhost.exe",
+        "37384:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 996111,
+      "ev": "win",
+      "pid": 34660,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "34660:conhost.exe",
+        "37384:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1177337,
+      "ev": "win",
+      "pid": 38052,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "38052:conhost.exe",
+        "24008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1182495,
+      "ev": "win",
+      "pid": 41292,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "41292:conhost.exe",
+        "40636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1182758,
+      "ev": "win",
+      "pid": 40636,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "40636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1182758,
+      "ev": "win",
+      "pid": 41292,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "41292:conhost.exe",
+        "40636:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1187672,
+      "ev": "win",
+      "pid": 35312,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "35312:conhost.exe",
+        "34252:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1188788,
+      "ev": "win",
+      "pid": 44336,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "44336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1188788,
+      "ev": "win",
+      "pid": 15704,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "15704:conhost.exe",
+        "44336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1188788,
+      "ev": "win",
+      "pid": 15704,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "15704:conhost.exe",
+        "44336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1272204,
+      "ev": "win",
+      "pid": 12136,
+      "name": "Unity.exe",
+      "cls": "WSH-Timer",
+      "visible": false,
+      "chain": [
+        "12136:Unity.exe",
+        "37864:conhost.exe",
+        "45936:powershell.exe",
+        "9804:node.exe",
+        "37516:node.exe",
+        "45364:timeout.exe",
+        "43504:timeout.exe",
+        "37060:sleep.exe",
+        "35892:bash.exe",
+        "15420:bash.exe",
+        "32960:bash.exe",
+        "27932:claude.exe"
+      ]
+    },
+    {
+      "t": 1272204,
+      "ev": "win",
+      "pid": 12136,
+      "name": "Unity.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "12136:Unity.exe",
+        "37864:conhost.exe",
+        "45936:powershell.exe",
+        "9804:node.exe",
+        "37516:node.exe",
+        "45364:timeout.exe",
+        "43504:timeout.exe",
+        "37060:sleep.exe",
+        "35892:bash.exe",
+        "15420:bash.exe",
+        "32960:bash.exe",
+        "27932:claude.exe"
+      ]
+    },
+    {
+      "t": 1286611,
+      "ev": "win",
+      "pid": 36092,
+      "name": "Unity.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "36092:Unity.exe",
+        "35216:node.exe",
+        "33208:bash.exe",
+        "35660:bash.exe",
+        "2784:bash.exe",
+        "27932:claude.exe",
+        "30412:t3.exe",
+        "8280:t3.exe",
+        "10104:conhost.exe",
+        "1864:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe"
+      ]
+    },
+    {
+      "t": 1288666,
+      "ev": "win",
+      "pid": 36796,
+      "name": "UnityPackageManager.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "36796:UnityPackageManager.exe",
+        "36092:Unity.exe",
+        "35216:node.exe",
+        "33208:bash.exe",
+        "35660:bash.exe",
+        "2784:bash.exe",
+        "27932:claude.exe",
+        "30412:t3.exe",
+        "8280:t3.exe",
+        "10104:conhost.exe",
+        "1864:svchost.exe",
+        "800:services.exe"
+      ]
+    },
+    {
+      "t": 1371611,
+      "ev": "win",
+      "pid": 46336,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "46336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1371611,
+      "ev": "win",
+      "pid": 39856,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "39856:conhost.exe",
+        "46336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1371611,
+      "ev": "win",
+      "pid": 39856,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "39856:conhost.exe",
+        "46336:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1377367,
+      "ev": "win",
+      "pid": 46532,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "46532:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1377367,
+      "ev": "win",
+      "pid": 3192,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "3192:conhost.exe",
+        "46532:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1377367,
+      "ev": "win",
+      "pid": 3192,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "3192:conhost.exe",
+        "46532:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1382278,
+      "ev": "win",
+      "pid": 33104,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "33104:conhost.exe",
+        "37760:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1382278,
+      "ev": "win",
+      "pid": 33104,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "33104:conhost.exe",
+        "37760:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1383205,
+      "ev": "win",
+      "pid": 45980,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "45980:conhost.exe",
+        "46908:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1383205,
+      "ev": "win",
+      "pid": 45980,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "45980:conhost.exe",
+        "46908:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1384868,
+      "ev": "win",
+      "pid": 39648,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "39648:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1384868,
+      "ev": "win",
+      "pid": 37644,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "37644:conhost.exe",
+        "39648:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1384868,
+      "ev": "win",
+      "pid": 37644,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "37644:conhost.exe",
+        "39648:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1385937,
+      "ev": "win",
+      "pid": 31036,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "31036:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1385937,
+      "ev": "win",
+      "pid": 45164,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "45164:conhost.exe",
+        "31036:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1385937,
+      "ev": "win",
+      "pid": 45164,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "45164:conhost.exe",
+        "31036:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1567007,
+      "ev": "win",
+      "pid": 16492,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "16492:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1567007,
+      "ev": "win",
+      "pid": 43192,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "43192:conhost.exe",
+        "16492:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1567007,
+      "ev": "win",
+      "pid": 43192,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "43192:conhost.exe",
+        "16492:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1571956,
+      "ev": "win",
+      "pid": 45316,
+      "name": "bee_backend.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "45316:bee_backend.exe",
+        "38072:Unity.exe",
+        "32568:node.exe",
+        "1164:nohup.exe"
+      ]
+    },
+    {
+      "t": 1578979,
+      "ev": "win",
+      "pid": 42468,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "42468:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1578979,
+      "ev": "win",
+      "pid": 39896,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "39896:conhost.exe",
+        "42468:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1578979,
+      "ev": "win",
+      "pid": 39896,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "39896:conhost.exe",
+        "42468:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1581713,
+      "ev": "win",
+      "pid": 40304,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "40304:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1581713,
+      "ev": "win",
+      "pid": 41428,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "41428:conhost.exe",
+        "40304:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1581988,
+      "ev": "show",
+      "pid": 40304,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "40304:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1581988,
+      "ev": "win",
+      "pid": 41428,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "41428:conhost.exe",
+        "40304:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1583969,
+      "ev": "win",
+      "pid": 35640,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "35640:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1583969,
+      "ev": "win",
+      "pid": 40176,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "40176:conhost.exe",
+        "35640:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1583969,
+      "ev": "win",
+      "pid": 40176,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "40176:conhost.exe",
+        "35640:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1586224,
+      "ev": "show",
+      "pid": 45188,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "45188:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1586224,
+      "ev": "win",
+      "pid": 42220,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "42220:conhost.exe",
+        "45188:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1770345,
+      "ev": "win",
+      "pid": 42236,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "42236:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1770345,
+      "ev": "win",
+      "pid": 45288,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "45288:conhost.exe",
+        "42236:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1770345,
+      "ev": "win",
+      "pid": 45288,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "45288:conhost.exe",
+        "42236:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1784982,
+      "ev": "win",
+      "pid": 35312,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "35312:conhost.exe",
+        "34252:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1784982,
+      "ev": "win",
+      "pid": 45568,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "45568:conhost.exe",
+        "35312:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1784982,
+      "ev": "win",
+      "pid": 45568,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "45568:conhost.exe",
+        "35312:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1799666,
+      "ev": "win",
+      "pid": 45996,
+      "name": "conhost.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": false,
+      "chain": [
+        "45996:conhost.exe",
+        "43456:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1799666,
+      "ev": "win",
+      "pid": 45996,
+      "name": "conhost.exe",
+      "cls": "IME",
+      "visible": false,
+      "chain": [
+        "45996:conhost.exe",
+        "43456:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1799932,
+      "ev": "show",
+      "pid": 43456,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "visible": true,
+      "chain": [
+        "43456:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1799932,
+      "ev": "win",
+      "pid": 45996,
+      "name": "conhost.exe",
+      "cls": "MSCTFIME UI",
+      "visible": false,
+      "chain": [
+        "45996:conhost.exe",
+        "43456:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53121,
+      "ev": "fg",
+      "pid": 12852,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "12852:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 53942,
+      "ev": "fg",
+      "pid": 11040,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "11040:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 54562,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 54764,
+      "ev": "fg",
+      "pid": 46724,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "46724:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 54980,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 234895,
+      "ev": "fg",
+      "pid": 39496,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "39496:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 235717,
+      "ev": "fg",
+      "pid": 37232,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "37232:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 236538,
+      "ev": "fg",
+      "pid": 38868,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38868:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 236755,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 416831,
+      "ev": "fg",
+      "pid": 7752,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "7752:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 417450,
+      "ev": "fg",
+      "pid": 44576,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "44576:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 418269,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 601957,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 602403,
+      "ev": "fg",
+      "pid": 17008,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "17008:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 605732,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 606573,
+      "ev": "fg",
+      "pid": 42696,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "42696:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 606823,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 607286,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 607504,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 608844,
+      "ev": "fg",
+      "pid": 35536,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "35536:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 609133,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 789907,
+      "ev": "fg",
+      "pid": 34672,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "34672:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 793327,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 994262,
+      "ev": "fg",
+      "pid": 46404,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "46404:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 994535,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 995186,
+      "ev": "fg",
+      "pid": 43220,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "43220:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 995446,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 1189697,
+      "ev": "fg",
+      "pid": 40496,
+      "name": "git.exe",
+      "cls": "",
+      "chain": [
+        "40496:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1189974,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    },
+    {
+      "t": 1385937,
+      "ev": "fg",
+      "pid": 31036,
+      "name": "git.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "31036:git.exe",
+        "16196:node.exe"
+      ]
+    },
+    {
+      "t": 1386186,
+      "ev": "fg",
+      "pid": 38724,
+      "name": "cmd.exe",
+      "cls": "ConsoleWindowClass",
+      "chain": [
+        "38724:cmd.exe",
+        "4440:WmiPrvSE.exe",
+        "1152:svchost.exe",
+        "800:services.exe",
+        "808:wininit.exe",
+        "928:LsaIso.exe"
+      ]
+    }
+  ],
+  "ok": false
+}

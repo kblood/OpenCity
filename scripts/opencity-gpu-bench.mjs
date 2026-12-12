@@ -12,6 +12,7 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { build, preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
+import { desktopProblem, headedProblem } from './lib/chrome-args.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const options = parseArgs({ options: {
@@ -31,6 +32,14 @@ const options = parseArgs({ options: {
   'overlap-activation': { type: 'boolean' },
   query: { type: 'string' },
 } }).values;
+// No browser window on anyone's screen (docs/GPU_FARM.md "No windows on the user's desktop"). --headed runs only on a
+// private desktop (gpu-run: this PC's with --local, or a Windows runner's) or with OPENCITY_ALLOW_VISIBLE=1 outside the
+// farm; any Chrome on Windows only through gpu-run (private desktop, farm job) or with that opt-in. Checked before any
+// build or lock, so a refused run starts nothing.
+{
+  const problem = options.headed ? headedProblem() : desktopProblem();
+  if (problem) { console.error(`opencity-gpu-bench: REFUSED (nothing was started): ${problem}`); process.exit(2); }
+}
 const existingDist = options['existing-dist'];
 const bundleDir = resolve(root, options['out-dir'] ?? 'dist');
 if (options['out-dir'] !== undefined) {
@@ -83,7 +92,7 @@ const report = { schema: 1, machine, os: `${process.platform} ${release()}`, dat
   compareCity: Boolean(options['compare-city']), ambientOff: Boolean(options['ambient-off']), repeats,
   executablePath, backends: [], errors: [] };
 
-const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trimEnd();
+const git = (...args) => execFileSync('git', args, { windowsHide: true, cwd: root, encoding: 'utf8' }).trimEnd();
 const sourcePaths = ['src', 'public', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js'];
 
 async function sourceIdentity() {
@@ -612,7 +621,7 @@ try {
     assert.ok(existsSync(resolve(bundleDir, 'index.html')), `Existing bundle required at ${bundleDir}`);
     report.build = { existingDist: true };
   } else {
-    execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
+    execFileSync(process.execPath, ['tools/sync.mjs'], { windowsHide: true, cwd: root, stdio: 'inherit' });
     report.build = await sourceIdentity();
     await build({ root, build: { outDir: bundleDir } });
     const afterBuild = await sourceIdentity();

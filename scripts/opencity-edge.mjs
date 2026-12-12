@@ -15,7 +15,7 @@ const out = resolve(root, 'test-results/edge-cases.json');
 const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
 if (!chrome) throw new Error('Set CHROME_PATH to Chrome/Edge.');
-const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), cases: [], errors: [] };
+const report = { commit: execFileSync('git', ['rev-parse', 'HEAD'], { windowsHide: true, cwd: root, encoding: 'utf8' }).trim(), cases: [], errors: [] };
 let server, browser, page;
 const record = (name, status, data = {}) => report.cases.push({ name, status, ...data });
 const state = () => page.evaluate(() => window.__opencity.getState());

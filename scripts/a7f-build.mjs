@@ -8,6 +8,6 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const outDir = resolve(root, process.argv[2] ?? 'test-results/a7f/dist');
 const unlock = await acquireBuildLock(root);
 try {
-  execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit' });
+  execFileSync(process.execPath, ['tools/sync.mjs'], { windowsHide: true, cwd: root, stdio: 'inherit' });
   await build({ root, build: { outDir, emptyOutDir: true } });
 } finally { unlock(); }

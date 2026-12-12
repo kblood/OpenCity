@@ -23,7 +23,9 @@ import { WORLD } from './lib/world.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const arg = (name, fallback) => process.argv.find(item => item.startsWith(`--${name}=`))?.split('=')[1] ?? fallback;
 const flag = name => process.argv.includes(`--${name}`);
-const tiers = arg('tiers', 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
+// OPENCITY_PASSTHROUGH_TIERS picks the tiers when the run comes through world-matrix (which passes only --world): 80 trials over all four
+// tiers run longer than one matrix step may.
+const tiers = arg('tiers', process.env.OPENCITY_PASSTHROUGH_TIERS ?? 'MEDIUM,HIGH,LOW,MINIMAL').split(',');
 const physicsList = arg('physics', 'jolt').split(',');
 const speeds = arg('speeds', '30,60').split(',').map(Number);
 const attempts = Number(arg('attempts', '3'));
@@ -160,14 +162,14 @@ const state = () => page.evaluate(() => {
 });
 
 // Seat the player in a fresh test car with the real F key.
-async function seat() {
-  const info = await page.evaluate(() => {
+async function seat(start) {
+  const info = await page.evaluate(start => {
     const T = window.__opencityTest;
     const [x, , z] = T.plaza();
-    const id = T.spawnCar([x, 0.05, z - 8], { modelId: 'mote_hatch' });
+    const id = T.spawnCar(start ?? [x, 0.05, z - 8], { modelId: 'mote_hatch' });
     T.approachSeat(id, 'driver');
     return { id };
-  });
+  }, start);
   await sleep(300);
   for (let attempt = 0; ; attempt++) {
     await page.keyboard.press('KeyF');
@@ -227,8 +229,7 @@ async function run(playerId, target, kmh, headOn, runUp, shot) {
     const sign = headOn ? 1 : -1;
     const x = target.x + sign * h[0] * dist, z = target.z + sign * h[1] * dist;
     const yaw = headOn ? target.yaw + Math.PI : target.yaw;
-    const live = pt.pose(target.id);
-    T.placeCar(playerId, [x, 0.06, z], yaw);
+    T.placeCar(playerId, [x, target.y ?? 0.06, z], yaw);
     T.launchCar(playerId, fromRest ? 0 : limit * 0.95);
     pt.start(playerId, target.id);
   }, { playerId, target, headOn, dist, limit, fromRest });
@@ -265,20 +266,42 @@ async function run(playerId, target, kmh, headOn, runUp, shot) {
   return { result, ...sample };
 }
 
-// A side impact (a T-bone): a car of `model` stands on the plaza and the player's car comes in at its flank from 20 m. Every side trial boots a
-// fresh page: the plaza is small, so the previous trial's wrecks and the player's damaged car would otherwise skew the next one.
+// A fixture target (the side trials' car, a Tolvan when none is out in traffic) stands 20 m along the yard's runway line (runway 'park':
+// a run-up clear of every solid at bumper height, onto pavement, in either world), and the player's car comes in along that line. `turn` is
+// the target's yaw off the line (pi / 2 for a flank). R7-8b: the old spot, the plaza centre + (6, 0) with the run-up from 20 m west or south,
+// is open plaza in the legacy city; in the real one it is the spawn's pavement, with street trees in both run-ups (a 0.34 m trunk at
+// (6.8, -14.3) and (-5.9, -0.9) from the yard) and ambient traffic across the south one.
+// The fixture goes down through the 'vehicle-crash' scenario, as player-crash's do, so the whole run is a cleared yard: parked cars off it,
+// its kerb held clear (the legacy line, z 18 from x 0, runs between the west kerb slots at x 4.55, whose cars the parking manager builds as
+// the viewer nears them) and, where the line is not on level pavement (legacy: it starts across the west arterial), its road lanes closed
+// to traffic until the next scenario. `start` is the run's start, where the player's test car is made (the old spot, the plaza + (0, -8),
+// is (24, 16) in the legacy city, a metre from a fixture at (20, 18)).
+const FIXTURE_RUN = 20;
+async function placeFixture(model, turn) {
+  return page.evaluate(async ({ model, turn, ahead }) => {
+    const T = window.__opencityTest, [x, y, z] = T.plaza();
+    const line = T.runway({ kind: 'park' });
+    const { heading: [hx, hz], side, back } = line;
+    const along = (a, r = side) => [hx * a + hz * r, hz * a - hx * r];
+    const yaw = Math.atan2(hx, hz);
+    const { cars: [id] } = await T.run('vehicle-crash', { cars: [{ modelId: model, at: along(back + ahead), yaw: yaw + turn }],
+      watch: along(back - 4, side - 5), clear: [along(back - 3)], closeRoads: !line.level });
+    const [sx, sz] = along(back);
+    return { id, y: y + 0.06, start: [x + sx, y + 0.05, z + sz] };
+  }, { model, turn, ahead: FIXTURE_RUN });
+}
+
+// A side impact (a T-bone): a car of `model` stands across the runway line and the player's car comes in at its flank from 20 m. Every side
+// trial boots a fresh page: the yard is small, so the previous trial's wrecks and the player's damaged car would otherwise skew the next one.
 async function sideTrial(spec) {
   const { tier, physics, kind, model, kmh } = spec;
   const label = `${physics}/${tier}/${kind}:${model}@${kmh}`;
-  const id = await page.evaluate(model => {
-    const T = window.__opencityTest, [x, , z] = T.plaza();
-    return T.spawnCar([x + 6, 0.05, z], { modelId: model, yaw: 0 });
-  }, model);
+  const { id, y, start } = await placeFixture(model, -Math.PI / 2);
   await sleep(1200);
   const before = await page.evaluate(id => window.__pt.pose(id), id);
   if (!before) return { label, ...spec, result: 'no-target' };
-  const playerId = await ensureSeated();
-  const r = await run(playerId, { id, x: before.x, z: before.z, yaw: before.yaw + Math.PI / 2 }, kmh, false, 20, impactShot(spec));
+  const playerId = await ensureSeated(start);
+  const r = await run(playerId, { id, x: before.x, z: before.z, y, yaw: before.yaw + Math.PI / 2 }, kmh, false, FIXTURE_RUN, impactShot(spec));
   return { label, ...spec, fixture: true, target: { id, model, physicsAtStart: before.physics }, ...r };
 }
 
@@ -288,7 +311,7 @@ async function trial(spec) {
   const label = `${physics}/${tier}/${kind}${model ? `:${model}` : ''}@${kmh}`;
   let list = [];
   for (let wait = 0; wait < 12 && !list.length; wait++) { list = await candidates(playerCar ?? null, kind, model); if (!list.length) await sleep(1500); }
-  let fixture = false;
+  let fixture = false, start;
   if (!list.length && kind === 'police') {
     // No patrol is out: the scenario puts a police car on the plaza lane (it is held with a full body, as a pursuit unit would be).
     await page.evaluate(() => window.__opencityTest.run('carjack', { variant: 'police' }));
@@ -297,24 +320,22 @@ async function trial(spec) {
     list = await candidates(playerCar ?? null, 'police', model);
   }
   if (!list.length && model) {
-    // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the plaza as a fixture.
-    const spawned = await page.evaluate(model => {
-      const T = window.__opencityTest, [x, , z] = T.plaza();
-      const id = T.spawnCar([x + 6, 0.05, z], { modelId: model, yaw: 0 }); // the open middle of the plaza, as the side trials use
-      return id;
-    }, model);
+    // No organic car of this model is out (a Tolvan is 6% of traffic): park one on the runway line as a fixture, as the side trials do.
+    const { id: spawned, y, start: from } = await placeFixture(model, 0);
+    start = from;
     await sleep(600);
     list = (await page.evaluate(id => { const p = window.__pt.pose(id); return p && [{ id, x: p.x, z: p.z, yaw: p.yaw, model: p.model, physics: p.physics, kind: 'parked' }]; }, spawned)) ?? [];
+    for (const item of list) item.y = y;
     fixture = true;
   }
   if (!list.length) return { label, ...spec, result: 'no-target' };
   const headOn = (kind === 'moving' || kind === 'police') && !fixture;
   let last;
   for (const target of list.slice(0, 6)) {
-    const playerId = await ensureSeated();
+    const playerId = await ensureSeated(start);
     const before = await page.evaluate(id => window.__pt.pose(id), target.id);
     if (!before) continue;
-    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? 20 : undefined, impactShot(spec));
+    const r = await run(playerId, { ...target, ...before, yaw: before.yaw }, kmh, headOn, fixture ? FIXTURE_RUN : undefined, impactShot(spec));
     last = { label, ...spec, fixture, target: { id: target.id, model: target.model, physicsAtStart: target.physics, edge: target.edge }, ...r };
     if (r.result === 'contact') break;
   }
@@ -325,11 +346,11 @@ const impactShot = ({ tier, physics, kind, model, kmh, index }) =>
   resolve(out, `impact-${physics}-${tier}-${kind}${model ? `-${model}` : ''}-${kmh}-${index}${fromRest ? '-rest' : ''}${crashTilt === 'off' ? '-tiltoff' : ''}.png`);
 
 let playerCar;
-async function ensureSeated() {
+async function ensureSeated(start) {
   const cur = await state();
   if (cur.car?.id && cur.car.id === playerCar) return playerCar;
   if (cur.car?.id) await page.keyboard.press('KeyF');
-  playerCar = await seat();
+  playerCar = await seat(start);
   return playerCar;
 }
 

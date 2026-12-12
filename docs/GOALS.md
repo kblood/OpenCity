@@ -157,6 +157,12 @@ Plan, gap table, the business slot contract for B10 and the garage registry: [B9
 | C14-1 | **done** (branch `c14-animals`, landed through C14-2's merge c53cccd) Cats and dogs: creature-kit individuals with three LODs, the GameSystems `fauna` behaviour core (approach reading, befriending, feeding, flee, knock-down by cars and blasts), suburb and park zones, a context key to pet or feed ([C14_ANIMALS_NOTES.md](C14_ANIMALS_NOTES.md)) | Opus C14 | done | 0.3 |
 | C14-2 | **done** (c53cccd…, GameSystems 5899e4f…b4cc766; briefed as C16; left: gulls over C15 water, pigeons on ledges and roofs, sparrows/squirrels/rats have rules but no models) City animals: instanced pigeon flocks on the plaza, sidewalks and park that peck, walk, scatter from a running player, a fast car or a gunshot (`combat:shot`, `npc:gunfire`, explosions, crashes) and land again; gulls perching on Brindle Quay's containers and crane and circling; dogs walked on a leash by pedestrians and strays; cats on Alderbank walls and doorsteps that bolt when approached; a shot dog runs away unharmed. Budgets MINIMAL 20 birds and no pets, HIGH 60 birds and 12 pets; `?animals=off`. Played with real keys on all four tiers ([C16_ANIMALS_NOTES.md](C16_ANIMALS_NOTES.md), docs/evidence/c16) | Opus C16 | done | 0.3 |
 
+## Cover (CV, from [COVER_PLAN.md](COVER_PLAN.md))
+
+| # | Goal and acceptance | Lane | Status | Milestone |
+|---|---|---|---|---|
+| CV | **Cover system** for the player, police and criminals: rails and slots from the real city's walls, new box props and cars, car-aware line of sight, crouched officers, pop-up, lean, blind fire, dash, vault and wrap, the same rules on every tier. 17 lanes CV-C0F … CV-U1; first ship (CV-P2 and CV-N1 green on 4 tiers) about 8-9 lane-days, all about 12-13. Acceptance per lane in [COVER_PLAN.md §12.3](COVER_PLAN.md#123-acceptance-per-lane) | not started | queued: pending owner answers (§14) | — (§14 question 12) |
+
 ## Standing rules for every lane
 
 - GameSystems: work on branches in `temp/` worktrees made from `main`. Never touch the main checkout `GameSystems/`. Use no junctions, and never `worktree remove --force`.

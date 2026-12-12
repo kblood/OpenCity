@@ -63,6 +63,11 @@ export const PARKED_REFILL = Object.freeze({
   HIGH: { max: 9, delay: 45 }, MEDIUM: { max: 9, delay: 75 }, LOW: { max: 7, delay: 120 }, MINIMAL: { max: 0, delay: Infinity },
 });
 export const REFILL_CLEARANCE = 6.5, REFILL_MIN_DISTANCE = 30;
+// Past this a slot counts as unseen even inside the view cone: the street-parking manager (game/parking) refills any slot past its
+// hold radius + 12 m (143 m on HIGH), where no car is drawn live, without a view check at all. From the edge of the real city the
+// whole city lies inside the cone, and a cone-only rule never refilled (crime-smoke ?world=real: every free slot 440-1180 m away
+// was 'visible').
+export const REFILL_UNSEEN_DISTANCE = 150;
 // Kerb spots a refill can use: the ten starting spots first, then more at the same spacing, so a stolen car left standing
 // near its own slot does not stop the city parking a replacement elsewhere.
 export const PARKED_SLOT_POOL = 24;
@@ -78,7 +83,8 @@ export function districtParking(city, firstId) {
     if (district === 'highway' || district === 'downtown' || found.has(district)) continue;
     found.add(district);
     const { lane, yaw } = spawn;
-    const modelId = { suburbs: 'mote_hatch', docks: 'tolvan_box', industrial: 'halden_suv', park: DEFAULT_MODEL }[district];
+    // Mallowmere Park is old money: its kerb car is the Linden saloon.
+    const modelId = { suburbs: 'mote_hatch', docks: 'tolvan_box', industrial: 'halden_suv', park: 'linden_saloon' }[district];
     const offset = city.grid.roadWidth / 4 - vehicleModel().definition.dimensionsM[0] / 2 - 0.46;
     const anchor = [x - Math.cos(yaw) * offset, y, z + Math.sin(yaw) * offset];
     const i = result.length;

@@ -1,0 +1,560 @@
+{
+  "world": "real",
+  "weather": "clear",
+  "width": 1600,
+  "height": 900,
+  "runs": [
+    {
+      "tier": "HIGH",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "high-day-downtown.jpg",
+          "fps": 56.9,
+          "calls": 244,
+          "triangles": 1529322,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "high-day-suburb.jpg",
+          "fps": 56.8,
+          "calls": 327,
+          "triangles": 1406789,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "high-day-plaza.jpg",
+          "fps": 56.2,
+          "calls": 221,
+          "triangles": 1075819,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "high-day-waterfront.jpg",
+          "fps": 57.4,
+          "calls": 147,
+          "triangles": 726868,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "high-day-car.jpg",
+          "fps": 50.6,
+          "calls": 397,
+          "triangles": 1900734,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "high-day-parked.jpg",
+          "fps": 56.4,
+          "calls": 284,
+          "triangles": 1850855,
+          "quality": "HIGH",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-45",
+        "position": [
+          298.6196830411909,
+          0.00000863725343519528,
+          271.87887335406333
+        ]
+      }
+    },
+    {
+      "tier": "HIGH",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "high-night-downtown.jpg",
+          "fps": 56.4,
+          "calls": 246,
+          "triangles": 1529247,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "high-night-suburb.jpg",
+          "fps": 56.8,
+          "calls": 330,
+          "triangles": 1409730,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "high-night-plaza.jpg",
+          "fps": 56.2,
+          "calls": 225,
+          "triangles": 1077824,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "high-night-waterfront.jpg",
+          "fps": 57.1,
+          "calls": 150,
+          "triangles": 730286,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "high-night-car.jpg",
+          "fps": 52.6,
+          "calls": 367,
+          "triangles": 1882378,
+          "quality": "HIGH",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "high-night-parked.jpg",
+          "fps": 56.9,
+          "calls": 262,
+          "triangles": 1731383,
+          "quality": "HIGH",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-45",
+        "position": [
+          298.6196830411909,
+          0.00000863725343519528,
+          271.87887335406333
+        ]
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "medium-day-downtown.jpg",
+          "fps": 56.1,
+          "calls": 207,
+          "triangles": 982288,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "medium-day-suburb.jpg",
+          "fps": 56.7,
+          "calls": 190,
+          "triangles": 940331,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "medium-day-plaza.jpg",
+          "fps": 56.4,
+          "calls": 211,
+          "triangles": 985552,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "medium-day-waterfront.jpg",
+          "fps": 56.4,
+          "calls": 145,
+          "triangles": 662724,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "medium-day-car.jpg",
+          "fps": 53.8,
+          "calls": 302,
+          "triangles": 1272591,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "medium-day-parked.jpg",
+          "fps": 56.6,
+          "calls": 210,
+          "triangles": 1215371,
+          "quality": "MEDIUM",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-39",
+        "position": [
+          298.6196830401321,
+          0.000008678176337428845,
+          271.8788429884664
+        ]
+      }
+    },
+    {
+      "tier": "MEDIUM",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "medium-night-downtown.jpg",
+          "fps": 56,
+          "calls": 210,
+          "triangles": 985704,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "medium-night-suburb.jpg",
+          "fps": 56,
+          "calls": 193,
+          "triangles": 943749,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "medium-night-plaza.jpg",
+          "fps": 56.4,
+          "calls": 215,
+          "triangles": 988034,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "medium-night-waterfront.jpg",
+          "fps": 56.8,
+          "calls": 148,
+          "triangles": 666142,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "medium-night-car.jpg",
+          "fps": 52.7,
+          "calls": 292,
+          "triangles": 1255619,
+          "quality": "MEDIUM",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "medium-night-parked.jpg",
+          "fps": 57.4,
+          "calls": 227,
+          "triangles": 1311330,
+          "quality": "MEDIUM",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-39",
+        "position": [
+          298.6196830401321,
+          0.000008678176337428845,
+          271.8788429884664
+        ]
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "low-day-downtown.jpg",
+          "fps": 56,
+          "calls": 185,
+          "triangles": 636379,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "low-day-suburb.jpg",
+          "fps": 57.2,
+          "calls": 147,
+          "triangles": 680796,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "low-day-plaza.jpg",
+          "fps": 56.7,
+          "calls": 191,
+          "triangles": 647248,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "low-day-waterfront.jpg",
+          "fps": 57,
+          "calls": 136,
+          "triangles": 555233,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "low-day-car.jpg",
+          "fps": 53.4,
+          "calls": 266,
+          "triangles": 1009391,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "low-day-parked.jpg",
+          "fps": 57,
+          "calls": 236,
+          "triangles": 1077334,
+          "quality": "LOW",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-33",
+        "position": [
+          298.6196830401321,
+          0.000008678176337428845,
+          271.8788429884664
+        ]
+      }
+    },
+    {
+      "tier": "LOW",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "low-night-downtown.jpg",
+          "fps": 56.7,
+          "calls": 186,
+          "triangles": 638729,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "low-night-suburb.jpg",
+          "fps": 57.2,
+          "calls": 150,
+          "triangles": 684214,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "low-night-plaza.jpg",
+          "fps": 56.1,
+          "calls": 194,
+          "triangles": 649778,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "low-night-waterfront.jpg",
+          "fps": 58,
+          "calls": 139,
+          "triangles": 558649,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "low-night-car.jpg",
+          "fps": 56.9,
+          "calls": 259,
+          "triangles": 1007950,
+          "quality": "LOW",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "low-night-parked.jpg",
+          "fps": 56.5,
+          "calls": 200,
+          "triangles": 986174,
+          "quality": "LOW",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-33",
+        "position": [
+          298.6196830401321,
+          0.000008678176337428845,
+          271.8788429884664
+        ]
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 14,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "minimal-day-downtown.jpg",
+          "fps": 57,
+          "calls": 174,
+          "triangles": 606902,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "minimal-day-suburb.jpg",
+          "fps": 57.3,
+          "calls": 110,
+          "triangles": 567476,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "minimal-day-plaza.jpg",
+          "fps": 56.2,
+          "calls": 132,
+          "triangles": 389548,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "minimal-day-waterfront.jpg",
+          "fps": 56.6,
+          "calls": 122,
+          "triangles": 308774,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "minimal-day-car.jpg",
+          "fps": 56.5,
+          "calls": 254,
+          "triangles": 980499,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "minimal-day-parked.jpg",
+          "fps": 56.6,
+          "calls": 176,
+          "triangles": 967166,
+          "quality": "MINIMAL",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-29",
+        "position": [
+          298.6196830411909,
+          0.00000863725343519528,
+          271.87887335406333
+        ]
+      }
+    },
+    {
+      "tier": "MINIMAL",
+      "hour": 22,
+      "shots": [
+        {
+          "spot": "downtown",
+          "file": "minimal-night-downtown.jpg",
+          "fps": 56.4,
+          "calls": 177,
+          "triangles": 610316,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "suburb",
+          "file": "minimal-night-suburb.jpg",
+          "fps": 57,
+          "calls": 113,
+          "triangles": 570894,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "plaza",
+          "file": "minimal-night-plaza.jpg",
+          "fps": 57.1,
+          "calls": 137,
+          "triangles": 392507,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "waterfront",
+          "file": "minimal-night-waterfront.jpg",
+          "fps": 57.3,
+          "calls": 125,
+          "triangles": 312188,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "car",
+          "file": "minimal-night-car.jpg",
+          "fps": 56.3,
+          "calls": 257,
+          "triangles": 983929,
+          "quality": "MINIMAL",
+          "environment": false
+        },
+        {
+          "spot": "parked",
+          "file": "minimal-night-parked.jpg",
+          "fps": 56.7,
+          "calls": 179,
+          "triangles": 970592,
+          "quality": "MINIMAL",
+          "environment": false
+        }
+      ],
+      "errors": [],
+      "parked": {
+        "id": "aster-29",
+        "position": [
+          298.6196830411909,
+          0.00000863725343519528,
+          271.87887335406333
+        ]
+      }
+    }
+  ]
+}

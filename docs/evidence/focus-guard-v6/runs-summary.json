@@ -1,0 +1,109 @@
+[
+  {
+    "run": "dev-build player smoke 1 (LOW, 600 frames)",
+    "from": 1797022194763,
+    "to": 1797022203348,
+    "spanS": 8.6,
+    "ok": true,
+    "testWindows": 4,
+    "testWindowsVisible": 0,
+    "testForegroundChanges": 0,
+    "foregroundChanges": 0,
+    "otherForegroundChanges": 0,
+    "firewallPrompts": 2,
+    "firewallPromptsOurs": 0,
+    "earlierFirewallPrompts": 2,
+    "testHiddenByProcess": {
+      "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 3,
+      "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 1
+    }
+  },
+  {
+    "run": "EditMode tests (2 runs)",
+    "from": 1797022229765,
+    "to": 1797022406099,
+    "spanS": 176.3,
+    "ok": true,
+    "testWindows": 5,
+    "testWindowsVisible": 0,
+    "testForegroundChanges": 0,
+    "foregroundChanges": 0,
+    "otherForegroundChanges": 0,
+    "firewallPrompts": 2,
+    "firewallPromptsOurs": 0,
+    "earlierFirewallPrompts": 2,
+    "testHiddenByProcess": {
+      "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 2,
+      "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 2,
+      "powershell.exe OleMainThreadWndClass <node.exe<timeout.exe<timeout.exe": 1
+    }
+  },
+  {
+    "run": "PlayMode tests",
+    "from": 1797022409814,
+    "to": 1797022602217,
+    "spanS": 192.4,
+    "ok": true,
+    "testWindows": 13,
+    "testWindowsVisible": 0,
+    "testForegroundChanges": 0,
+    "foregroundChanges": 0,
+    "otherForegroundChanges": 0,
+    "firewallPrompts": 2,
+    "firewallPromptsOurs": 0,
+    "earlierFirewallPrompts": 2,
+    "testHiddenByProcess": {
+      "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 3,
+      "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 3,
+      "WerFault.exe IME <netcorerun.exe<cmd.exe<bee_backend.exe": 1,
+      "WerFault.exe WerFaultWndClass <netcorerun.exe<cmd.exe<bee_backend.exe": 2,
+      "conhost.exe IME <node.exe<wscript.exe<svchost.exe": 2,
+      "node.exe ConsoleWindowClass <wscript.exe<svchost.exe<services.exe": 1,
+      "powershell.exe OleMainThreadWndClass <node.exe<wscript.exe<svchost.exe": 1
+    }
+  },
+  {
+    "run": "chrome smoke (vite build + boot-probe)",
+    "from": 1797022434445,
+    "to": 1797022579054,
+    "spanS": 144.6,
+    "ok": true,
+    "testWindows": 12,
+    "testWindowsVisible": 0,
+    "testForegroundChanges": 0,
+    "foregroundChanges": 0,
+    "otherForegroundChanges": 0,
+    "firewallPrompts": 2,
+    "firewallPromptsOurs": 0,
+    "earlierFirewallPrompts": 2,
+    "testHiddenByProcess": {
+      "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 3,
+      "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 2,
+      "WerFault.exe IME <netcorerun.exe<cmd.exe<bee_backend.exe": 1,
+      "WerFault.exe WerFaultWndClass <netcorerun.exe<cmd.exe<bee_backend.exe": 2,
+      "conhost.exe IME <node.exe<wscript.exe<svchost.exe": 2,
+      "node.exe ConsoleWindowClass <wscript.exe<svchost.exe<services.exe": 1,
+      "powershell.exe OleMainThreadWndClass <node.exe<wscript.exe<svchost.exe": 1
+    }
+  },
+  {
+    "run": "dev-build player smoke 2 (HIGH, 6000 frames)",
+    "from": 1797022620451,
+    "to": 1797022649954,
+    "spanS": 29.5,
+    "ok": true,
+    "testWindows": 5,
+    "testWindowsVisible": 0,
+    "testForegroundChanges": 0,
+    "foregroundChanges": 0,
+    "otherForegroundChanges": 0,
+    "firewallPrompts": 2,
+    "firewallPromptsOurs": 0,
+    "earlierFirewallPrompts": 2,
+    "testHiddenByProcess": {
+      "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 3,
+      "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 1,
+      "powershell.exe OleMainThreadWndClass <bash.exe<bash.exe<bash.exe": 1
+    }
+  }
+]

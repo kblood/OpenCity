@@ -11,7 +11,9 @@ import puppeteer from 'puppeteer-core';
 import './lib/polling-floor.mjs';
 import { preview } from 'vite';
 import { economyLocations } from '../src/game/economy/locations.js';
+import { missionPlaces } from '../src/game/missions/places.js';
 import { acquireBuildLock } from './build-lock.mjs';
+import { freshPage } from './smoke-page.mjs';
 import { WORLD, cityFor } from './lib/world.mjs';
 
 const chrome = process.env.CHROME_PATH || [
@@ -22,10 +24,9 @@ const out = process.env.OPENCITY_SMOKE_OUT ?? 'test-results/c16-wardrobe';
 const tiers = (process.env.OPENCITY_TIERS ?? 'HIGH,MEDIUM,LOW,MINIMAL').split(',');
 const city = await cityFor();
 const { outfitter, barber } = economyLocations(city);
-const { homeDesk } = economyLocations(city);
-// R7-8b: legacy keeps its fixture spot for the phone; the real city stands at the home-desk anchor
-const legacyHome = WORLD === 'real' ? null : city.coordinates[Math.floor(city.grid.blocks / 2) - 1];
-const safehouse = WORLD === 'real' ? homeDesk : [legacyHome + 7.3, .16, legacyHome + 20];
+// The Wren Flat save phone is the missions' safehouse (the `safehouse` anchor, both worlds).
+const { safehouse: { x: sx, y: sy, z: sz } } = missionPlaces(city);
+const safehouse = [sx, sy, sz];
 const release = await acquireBuildLock(process.cwd());
 const report = { renderer: null, tiers: [], persistence: null, leak: null, errors: [], otherLanes: [] };
 // Shader errors from another lane's water materials (C15) are reported apart and do not fail this smoke.
@@ -39,10 +40,13 @@ try {
   browser = await puppeteer.launch({ executablePath: chrome, headless: true,
     args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-gpu'],
     defaultViewport: { width: 1280, height: 800 } });
-  page = await browser.newPage();
   const logError = text => (otherLane(text) ? report.otherLanes : report.errors).push(text);
-  page.on('pageerror', error => logError(error.message));
-  page.on('console', message => { if (message.type() === 'error') logError(message.text()); });
+  // Every load (each tier, and the one that replaces a reload) gets a page of its own in the same browser context:
+  // a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern).
+  const watch = tab => {
+    tab.on('pageerror', error => logError(error.message));
+    tab.on('console', message => { if (message.type() === 'error') logError(message.text()); });
+  };
   const wait = (fn, ...args) => page.waitForFunction(fn, { timeout: 20_000, polling: 50 }, ...args);
   const ready = () => page.waitForFunction(() => window.__opencityTest && window.__opencity?.getFrameCount() > 2,
     { timeout: 90_000, polling: 100 });
@@ -146,6 +150,7 @@ try {
 
   for (const tier of tiers) {
     const row = { tier };
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(new URL(`?debug=1&test=1&quality=${tier}&world=${WORLD}`, server.resolvedUrls.local[0]).href);
     await ready();
     assert.equal(await page.$eval('#quality', node => node.textContent), tier);
@@ -251,7 +256,9 @@ try {
       await slot('Save in slot 2');
       await slot('Resume');
       await locked();
-      await page.reload();
+      const again = page.url();
+      page = await freshPage(browser, page, { setup: watch });
+      await page.goto(again);
       await ready();
       await page.click('#capture');
       await locked();

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createWantedSystem } from '../src/systems/wanted/index.js';
 
-const blue = { id: 'blue-car', modelId: 'aster', paint: '#2d4664' };
-const red = { id: 'red-car', modelId: 'aster', paint: '#ad4841' };
+const blue = { id: 'blue-car', modelId: 'mote_hatch', paint: '#2d4664' };
+const red = { id: 'red-car', modelId: 'mote_hatch', paint: '#ad4841' };
 const origin = { x: 0, z: 0 };
 
 test('a witness reports the paint at the scene even if the suspect has already switched cars', () => {
@@ -12,7 +12,7 @@ test('a witness reports the paint at the scene even if the suspect has already s
   wanted.crime('gunshot', origin, [{ id: 'witness', delay: 2 }], 1, { vehicle: blue, heading: 1 });
   wanted.tick(3, { position: { x: 27, z: 0 }, vehicle: red });
   assert.equal(reports[0].description.color, 'blue');
-  assert.equal(reports[0].description.modelId, 'aster');
+  assert.equal(reports[0].description.modelId, 'mote_hatch');
   assert.equal(reports[0].heading, 1);
   assert.equal(wanted.changedDescription, true);
   assert.equal(wanted.state, 'search');

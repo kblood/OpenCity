@@ -14,6 +14,8 @@ import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
 import { chromeArgs } from './lib/chrome-args.mjs';
 import { WORLD } from './lib/world.mjs';
+import { waitForBoot } from './lib/boot.mjs';
+import { freshPage } from './smoke-page.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/vehicle-crash');
@@ -179,8 +181,9 @@ const launch = (id, speed) => page.evaluate((id, speed) => window.__opencityTest
 const firstDamage = (log, id) => log.find(item => item.event === 'vehicle:damaged' && item.id === id);
 
 async function openPlaza(entries, watch, z = 0) {
-  // Keep the approach between the market and armory and inside the level plaza pavement.
-  const x = 3.8;
+  // A north-south strip of the yard that is clear 1.2 m either side from z - 20 to z + 20 in both worlds (R7-8b): the old x + 3.8,
+  // between the market and the armory, now runs through C16's plaza shop row (legacy) and a street post at x + 3.5 (real).
+  const x = -15.5;
   const { cars, origin } = await fixture('vehicle-crash', {
     cars: entries.map(car => ({ ...car, at: [x + car.at[0], z + car.at[1]] })),
     watch: [x + watch[0], z + watch[1]],
@@ -420,7 +423,12 @@ async function pursuitCase() {
   });
   record.attempts = [];
   const attempts = Number(arg('pursuit-attempts', 3));
+  // Every attempt starts where the first did: photographing a suspect moves the player to wherever it stopped, and the real city's
+  // traffic is sparse enough away from the yard that no slow civilian car was within the carjack's 70 m there (R7-8b: "no carjack
+  // could start" on attempt 2).
+  const start = await page.evaluate(() => ({ position: window.__opencityTest.player().position, yaw: window.__opencity.player.getPose().yaw }));
   for (let attempt = 0; attempt < attempts; attempt++) {
+    if (attempt) await page.evaluate(start => { window.__opencityTest.clearLookAt(); window.__opencity.player.teleport(start); }, start);
     await clearLog();
     await page.evaluate(() => { window.__crimeEvents.length = 0; });
     let started;
@@ -500,9 +508,10 @@ try {
     defaultViewport: { width: 1280, height: 800, deviceScaleFactor: 1 },
   });
   report.browser = await browser.version();
-  page = await browser.newPage();
-  page.on('pageerror', error => report.errors.push(error.message));
-  page.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  const watch = tab => {
+    tab.on('pageerror', error => report.errors.push(error.message));
+    tab.on('console', message => { if (message.type() === 'error') report.errors.push(message.text()); });
+  };
   // Cases that need ambient traffic (traffic AI, pursuits) load the city alive; the others keep it empty so nothing else drives into the crash.
   const ambient = { traffic: true, pursuit: true };
   let loaded;
@@ -511,8 +520,10 @@ try {
     if (loaded === live) return;
     const url = new URL(`?test=1&debug=1&quality=high${live ? '&seed=1704' : '&ambient=off'}&world=${WORLD}`, server.resolvedUrls.local[0]);
     if (process.env.OPENCITY_PHYSICS) url.searchParams.set('physics', process.env.OPENCITY_PHYSICS);
+    // a page of its own per load: a second load in one tab keeps the first alive (docs/GPU_FARM.md, the C16 pattern)
+    page = await freshPage(browser, page, { setup: watch });
     await page.goto(url.href);
-    await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
+    await waitForBoot(page);
     await page.click('#capture');
     await wait(() => Boolean(document.pointerLockElement));
     await installLog();

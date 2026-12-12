@@ -29,6 +29,7 @@ import { createRigLODs, rigLevel } from '../people/rig-lod.js';
 import { COMBAT_QUALITY } from './quality.js';
 
 const CORPSE_SECONDS = 7;
+const PED_WAKE = Object.freeze({ changed: 1, fight: 2, expired: 4, motion: 8, reaction: 16, far: 32 });
 const AMBIENT_SLOTS = 8;
 const RESERVED_SLOTS = 4;
 // People are CharacterCreator rigs close up and yaw-ring impostors photographed from those rigs further out
@@ -160,7 +161,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     }
   })();
   // Its bakes wait for start-up's first frames (releaseBakes): far people appear as their looks bake.
-  const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS });
+  const farPeople = createFarPeople({ renderer, scene, capacity: TOTAL_SLOTS, onLinked: () => { changed = true; wake(); } });
   // Rigs further off draw generated mesh LODs of themselves (same skeleton and skin weights), one rig's build per frame.
   // Their first draw at a level links new programs (no morphs): linked off the frame first, against the scene's lights.
   const linkCamera = new THREE.PerspectiveCamera();
@@ -207,6 +208,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
   const ambient = actors.filter(actor => !actor.reserved);
   const visible = [], simulated = [], local = [];
   let visibleMotion = false;
+  let wokeBy = 0;
   const steer = { agents: [], player: { active: false }, nav: null, tickDt: 0.05 };
   const prevObserver = new THREE.Vector3(Infinity, Infinity, Infinity);
   const blocked = (a, b) => physics.raycast(asArray(a), asArray(b), { mask: COLLISION.city });
@@ -677,8 +679,20 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     pushToward(agent, steer, goal, speed);
     const velocity = approachCorner(position, agent.intent.velocity, goal, dt, speed);
     const next = stepSidewalk(position, keepWalkProgress(position, velocity, edge, speed), dt, edge);
-    if (flatDistance(position, next) > 1e-6 &&
-      !blocked({ ...position, y: position.y + 0.65 }, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
+    if (flatDistance(position, next) > 1e-6) {
+      const knee = { ...position, y: position.y + 0.65 };
+      if (!blocked(knee, { ...next, y: next.y + 0.65 })) Object.assign(position, next);
+      else {
+        // SMOKE-FIX: avoidance pushed the walker off its walk line into a solid beside it (a bus shelter's end wall stands 0.3 m
+        // off the line, transit/structures.js). Step back toward the line, at walking pace, and walk on from there; a solid on
+        // the line itself still stops the walker (and counts as a stall).
+        const ux = (edge.to.x - edge.from.x) / edge.length, uz = (edge.to.z - edge.from.z) / edge.length;
+        const lateral = (position.z - edge.from.z) * ux - (position.x - edge.from.x) * uz;
+        const shift = Math.sign(lateral) * Math.min(Math.abs(lateral), speed * dt);
+        const back = { x: position.x + uz * shift, y: position.y, z: position.z - ux * shift };
+        if (Math.abs(shift) > 1e-6 && !blocked(knee, { ...back, y: back.y + 0.65 })) Object.assign(position, back);
+      }
+    }
     return true;
   }
 
@@ -925,20 +939,28 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
 
   // Far people: each visible person without a rig, or whose rig is handing over, is their impostor. The impostor dithers
   // in over a rig before the rig is let go and out when a rig takes over. Looks are baked on demand, a few per frame.
-  let farDrawn = -1;
+  let farDrawn = -1, farSettling = false;
   function drawFar(dt) {
     const step = dt / PERSON_FADE_SECONDS;
-    let fading = false;
+    let fading = false, handBack = false;
     farPeople.begin();
     for (const actor of visible) {
       if (actor.expired || !actor.root.visible || actor.agent.dead) continue;
       const key = lookKey(actor);
       const target = actor.character && (actor.wantsRig || !calm(actor)) ? 0 : 1;
       if (target === 1 && !farPeople.ready(key)) {
-        // The look is photographed from a rig of the person's cast (a free one when there is), dressed as them.
-        const entry = actor.rigEntry?.castIndex === actor.castIndex ? actor.rigEntry :
-          pool.find(item => item.castIndex === actor.castIndex && !item.holder) ??
-          pool.find(item => item.castIndex === actor.castIndex) ?? rigs.find(item => item.castIndex === actor.castIndex);
+        // The look is photographed from a rig of the person's cast, dressed as them: one whose mesh levels are built when there is
+        // (their own, a free one, one held out of sight, then one held in sight: the bake restores its look and pose), else their
+        // own or a free one. The bake poses the rig at BAKE_LEVEL, and a rig that never stood that far off builds and uploads its
+        // levels for it (14 geometries a rig, kept for the rig's life): taking whichever rig of the cast was free, or the rig the
+        // person still held, built them for one more rig after another at the tier switches' rebakes (the people near the player
+        // hand their rigs back when a tier's rig distance shrinks, and were photographed on them).
+        const ofCast = item => item.castIndex === actor.castIndex, built = item => rigLODs.built(item.character.root);
+        const unseen = item => !item.holder || item.holder === true || !item.holder.near;
+        const own = actor.rigEntry?.castIndex === actor.castIndex ? actor.rigEntry : null;
+        const entry = (own && built(own) ? own : null) ?? pool.find(item => ofCast(item) && !item.holder && built(item)) ??
+          rigs.find(item => ofCast(item) && built(item) && unseen(item)) ?? rigs.find(item => ofCast(item) && built(item)) ??
+          own ?? pool.find(item => ofCast(item) && !item.holder) ?? pool.find(ofCast) ?? rigs.find(ofCast);
         const holder = entry?.holder && entry.holder !== true ? entry.holder : null;
         // Photographed at mesh LOD 1: a tile is at most 64 px tall, and every tile of the bake draws half the triangles.
         const level = entry ? rigLODs.level(entry.character.root) : 0;
@@ -951,6 +973,10 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         actor.farFade = target ? Math.min(1, actor.farFade + step) : Math.max(0, actor.farFade - step);
         fading = true;
       }
+      // Faded in over a rig it no longer wants: the rig goes back on the next LOD pass. In a still scene no pass was due, so
+      // the person kept the rig under the impostor (both drawn) and, after a tier switch, held it into the next tier (the
+      // smoke's 24 switches ended with eight people at MINIMAL holding rigs from HIGH).
+      if (target === 1 && actor.character && actor.farFade >= 1) handBack = true;
       if (actor.farFade <= 0) continue;
       const { x, y, z } = actor.root.position;
       farPeople.add(key, x, y, z, actor.root.rotation.y, actor.farWalked, actor.farMoving, actor.farFade);
@@ -958,7 +984,12 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     const count = farPeople.finish();
     const changedCount = count !== farDrawn;
     farDrawn = count;
-    return fading || changedCount || (moving && count > 0);
+    if (handBack && context) context.refresh = true;
+    // A fade or a hand-back runs frame by frame (combat.continuous): returned only as a change, it drew one frame and the next
+    // came with the idle wake 2.5 s on, so in a still scene a fade took seconds and the settle between two wakes saw rigs a
+    // tier switch had left under their impostors (the smoke's leak compare: four people at MINIMAL holding HIGH rigs).
+    farSettling = fading || (handBack && Boolean(context));
+    return fading || handBack || changedCount || (moving && count > 0);
   }
 
   const unregister = scheduler.register('pedestrians', {
@@ -1355,6 +1386,28 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     get warmRoots() {
       return [farPeople.mesh, hatWarmRoot(), ...rigs.map(entry => entry.character.root)].filter(Boolean);
     },
+    /** Every rig's root, held or free (debug: the smoke's leak check tells the rigs' programs from the rest). */
+    get rigRoots() { return rigs.map(entry => entry.character.root); },
+    /**
+     * For the activation warm-up, one root a slice: a free rig of each cast, its mesh levels built and posed at BAKE_LEVEL, put
+     * back when the next is asked for. Far people photograph a look on a built rig of its cast (drawFar), so a cast's first
+     * bake built and uploaded a rig's 28 level geometries and linked their programs mid-play (the smoke's tier switches: one
+     * rig at each of the first rebakes); they are now ready before play.
+     */
+    *warmLevels() {
+      const casts = new Set();
+      for (const entry of [...rigs]) {
+        if (casts.has(entry.castIndex) || entry.holder || disposed) continue;
+        const restore = rigLODs.warm(entry.character.root, BAKE_LEVEL);
+        if (!restore) return;
+        casts.add(entry.castIndex);
+        try {
+          yield entry.character.root;
+        } finally {
+          restore();
+        }
+      }
+    },
     /** Lets far-people bakes start, walkers' and seated drivers' (held through start-up, off the first frames). */
     releaseBakes() {
       releaseFarPeopleBakes();
@@ -1590,7 +1643,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
       return direct.map(actor => ({ id: actor.id, delay: 1.15 + actor.rng.next() * 0.9 }));
     },
     tick(now, dt, inView) {
-      let dirty = changed;
+      let woke = changed ? PED_WAKE.changed : 0;
       changed = false;
       for (const actor of fighters) {
         if (!meleeEnabled() || actor.agent.dead || actor.demandHeld ||
@@ -1599,7 +1652,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           endFight(actor);
           continue;
         }
-        dirty = actor.fighter.update(dt) || dirty;
+        if (actor.fighter.update(dt)) woke |= PED_WAKE.fight;
       }
       for (const actor of actors) {
         if (actor.protected && !actor.guard && !actor.fixture && !actor.scripted && !actor.injury && now > Math.max(actor.fleeUntil, actor.fightUntil) + 2 && !actor.reactor) {
@@ -1608,7 +1661,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         }
         if (actor.expired || actor.deathAt > now) continue;
         expire(actor);
-        dirty = true;
+        woke |= PED_WAKE.expired;
       }
       if (!context?.active) moving = false;
       visibleMotion = false;
@@ -1624,7 +1677,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
             actor.renderSpeed = actor.clipSpeed = 0;
             if (actor.near) actor.animator.reset();
           }
-          dirty ||= inView ? visibleMotion : moving;
+          if (inView ? visibleMotion : moving) woke |= PED_WAKE.motion;
         } else {
           actor.renderSpeed = actor.clipSpeed = 0;
         }
@@ -1661,11 +1714,14 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           actor.animator.reset();
           if (actor.injury) showInjury(actor);
         }
-        dirty ||= actor.visible;
+        if (actor.visible) woke |= PED_WAKE.reaction;
       }
-      dirty = drawFar(dt) || dirty;
-      return dirty;
+      if (drawFar(dt)) woke |= PED_WAKE.far;
+      if (woke) wokeBy = woke;
+      return woke !== 0;
     },
+    /** The parts that woke the last tick that asked for a frame, by name (a debug readout). */
+    get wokeBy() { return Object.keys(PED_WAKE).filter(name => wokeBy & PED_WAKE[name]); },
     trace(from, to) {
       let hit = null;
       for (const actor of visible) {
@@ -1685,11 +1741,13 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
     get visualActivity() { return visibleMotion; },
     get physical() { return visible.some(actor => actor.reactor?.ragdollActive); },
     get reacting() { return visible.some(actor => actor.reactor && actor.reactor.state !== 'standing'); },
+    /** An impostor fading in or out, or a rig waiting to be handed back under its impostor: draw the next frame too. */
+    get farSettling() { return farSettling; },
     stats(now) {
       const active = ambient.filter(actor => !actor.expired && !actor.agent.dead && !actor.fixture);
       const drawn = active.filter(actor => actor.visible);
       const mean = (key, list) => list.reduce((sum, actor) => sum + actor[key], 0) / (list.length || 1);
-      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length,
+      return { reactions, heard, trafficHits, population: { ...population.stats(), active: active.length, cap: peopleCap(),
         hiddenSimulated: moving ? active.filter(actor => actor.hiddenSimulated).length : 0,
         stalled: active.filter(actor => actor.lackProgress >= STALL_SECONDS).length,
         stallEvents, destinationsReached, hiddenDistance, routes: new Set(drawn.map(actor => actor.edge.id)).size,
@@ -1698,7 +1756,7 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
         footSlide: { samples: footSamples, meanMetersPerSecond: footTime ? footDistance / footTime : 0, maxMeters: maxFootSlide },
       }, guard: guards.stats(), officerWeapons: officerWeapons.stats(),
         bodies: actors.filter(actor => actor.body).length,
-        ragdolls: actors.filter(actor => actor.reactor?.ragdollActive).length, visible: visible.length,
+        ragdolls: actors.filter(actor => actor.reactor?.ragdollActive).length, visible: visible.length, farLinking: farPeople.linking,
         detailed: visible.filter(actor => actor.near).length,
         actors: actors.map(actor => ({ id: actor.id, position: actor.root.position.toArray(),
           simPosition: asArray(actor.agent.position), health: actor.health, speed: actor.groundSpeed, clipSpeed: actor.clipSpeed,
@@ -1707,7 +1765,8 @@ export async function createPedestrians({ scene, renderer, city, assetsURL, sign
           visible: actor.visible && !actor.expired, near: actor.near, expired: actor.expired,
           fleeing: !actor.agent.dead && actor.fleeUntil > now, mode: actor.mode, police: Boolean(actor.guard),
           reaction: actor.reactor?.state ?? 'standing', melee: actor.fighter?.action?.kind ?? null,
-          blocking: actor.fighter?.blocking ?? false })),
+          blocking: actor.fighter?.blocking ?? false, rig: Boolean(actor.character), impostor: actor.farFade ?? 0,
+          crossing: actor.crossing ?? null })),
       };
     },
     dispose() {

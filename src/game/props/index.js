@@ -12,6 +12,26 @@ import { createPropsView } from './view.js';
 // Loose props live in their own collision group: they land on the city but never push a car or catch a wheel ray.
 export const PROP_GROUPS = Object.freeze({ solid: 1, hits: -1, debris: 32, debrisMask: 33 });
 const HALF_PERSON = 0.3;
+const MOVING = 0.6; // m/s: the kit's swept test ignores slower movers
+const DISARM_S = 2; // the kit drops an armed prop no mover has come near for 1.2 s, checked every 0.5 s
+
+/**
+ * The player on foot as a smashables mover, filled from `pose` into `person` (reused), or null when the player cannot hit anything.
+ * A grounded player is listed. So is an airborne one who is moving, so a body contact with a prop is credited to the player: the kit
+ * releases a contact whose mover is missing from the frame's list as an 'npc' hit, and stepping up a kerb (where bins and benches
+ * stand) reads as airborne for a step. Airborne, the mover carries no horizontal speed, so the swept test never knocks a prop over
+ * mid-jump. An airborne player at rest (a teleport or respawn settling onto the ground) is not listed: listing arms the props round
+ * the mover, and nothing disarms them once the player stands idle.
+ */
+export function footMover(person, pose) {
+  const moving = Math.hypot(pose.velocity[0], pose.velocity[2]) >= MOVING;
+  if (!pose.grounded && !moving) return null;
+  const carry = pose.grounded ? 1 : 0;
+  person.position[0] = pose.position[0]; person.position[1] = pose.position[1]; person.position[2] = pose.position[2];
+  person.velocity[0] = pose.velocity[0] * carry; person.velocity[1] = 0; person.velocity[2] = pose.velocity[2] * carry;
+  person.yaw = pose.yaw;
+  return person;
+}
 
 export function createProps({ parent, city, adapter, vehicles, player, emit = () => {}, cityView, tier = 'MEDIUM', enabled = true }) {
   const layout = streetProps(city);
@@ -30,18 +50,13 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
     height: 1.8, massKg: 75 };
   const none = [];
   const observer = { x: 0, z: 0 };
-  let disposed = false, lastAwake = false;
+  let disposed = false, lastAwake = false, quiet = Infinity;
 
   function movers() {
     const list = vehicles.propMovers(observer, 40);
     if (!vehicles.driving) {
-      const pose = player.getPose();
-      if (pose.grounded) {
-        person.position[0] = pose.position[0]; person.position[1] = pose.position[1]; person.position[2] = pose.position[2];
-        person.velocity[0] = pose.velocity[0]; person.velocity[1] = 0; person.velocity[2] = pose.velocity[2];
-        person.yaw = pose.yaw;
-        list.push(person);
-      }
+      const foot = footMover(person, player.getPose());
+      if (foot) list.push(foot);
     }
     return list;
   }
@@ -59,9 +74,13 @@ export function createProps({ parent, city, adapter, vehicles, player, emit = ()
       if (!enabled || disposed) return;
       const target = vehicles.target;
       observer.x = target.x; observer.z = target.z;
-      // Nobody can hit anything and nothing is moving: nothing to do (the common idle frame).
-      if (!smash.active && !vehicles.driving && !player.active && !view.jets) return;
-      smash.update(dt, vehicles.driving || player.active ? movers() : none);
+      const live = vehicles.driving || player.active;
+      quiet = live ? 0 : quiet + dt;
+      // Nobody can hit anything and nothing is moving: nothing to do (the common idle frame). For a moment after the last mover the
+      // rules still run with nobody listed, so the props armed round where it stopped get their bodies back out of the physics
+      // world; without it they stayed armed for as long as the player stood still (b8 real MINIMAL idle: 3 armed lamps).
+      if (!smash.active && !live && !view.jets && quiet > DISARM_S) return;
+      smash.update(dt, live ? movers() : none);
       view.update(dt, observer.x, observer.z);
     },
     /** Moves the loose meshes to their bodies. Call when rendering a frame. */

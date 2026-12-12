@@ -40,7 +40,7 @@ export const nextVersion = ver => { const [major, minor] = parseVersion(ver); re
 
 /** `git <args>` in `cwd`, no shell. Returns { status, stdout, stderr } and never throws on a non-zero exit. */
 export function run(cwd, args, options = {}) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, input: options.input, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true, input: options.input, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   if (result.error) throw result.error;
   return { status: result.status, stdout: result.stdout.trim(), stderr: result.stderr.trim() };
 }
@@ -442,7 +442,7 @@ export function main(argv = process.argv.slice(2)) {
 
 function promote(ver) {
   parseVersion(ver);
-  const result = spawnSync(process.execPath, [join(here, 'scripts', 'milestone-deploy.mjs'), '--promote', ver], { stdio: 'inherit', cwd: here });
+  const result = spawnSync(process.execPath, [join(here, 'scripts', 'milestone-deploy.mjs'), '--promote', ver], { stdio: 'inherit', cwd: here, windowsHide: true });
   return result.status ?? 1;
 }
 

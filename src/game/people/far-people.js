@@ -68,7 +68,8 @@ function bakePoses(rig, walk) {
  * @param rigFor(cast) a rig entry { character, rig, wardrobe, holder } of that cast (any, for a stand-in), or null
  */
 export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 96, seated = false,
-  tiers = seated ? SEATED_PEOPLE_TIERS : FAR_PEOPLE_TIERS, name = seated ? 'Seated people' : 'Far people', held = null }) {
+  tiers = seated ? SEATED_PEOPLE_TIERS : FAR_PEOPLE_TIERS, name = seated ? 'Seated people' : 'Far people', held = null,
+  onLinked = null }) {
   let tier = null, atlas = null, batch = null;
   const posesByRig = new WeakMap(), cycles = new Map();
   let bakesThisFrame = 0, frameBudget = 1;
@@ -141,13 +142,14 @@ export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 
       if (atlas.has(key)) return true;
       if ((held ?? startup) || !entry || bakesThisFrame >= frameBudget || !atlas.canBake(key)) return false;
       bakesThisFrame++;
-      // A rig (or its hat) not linked yet links its capture programs first; the bake comes a frame later.
+      // A rig (or its hat) not linked yet links its capture programs first; the bake comes a frame later. `onLinked` asks for that
+  // frame: the link ends between frames, and in a still scene none followed (the person kept their rig, unbaked).
       const programs = lookPrograms(entry, look);
       if (!linked.has(programs)) {
         if (!linking.has(programs)) {
           linking.add(programs);
           Promise.resolve(bake(key, entry, look, holderPose, { compileOnly: true }))
-            .then(() => linked.add(programs), error => console.warn('far people link', error))
+            .then(() => { linked.add(programs); onLinked?.(); }, error => console.warn('far people link', error))
             .finally(() => linking.delete(programs));
         }
         return false;
@@ -169,7 +171,9 @@ export function createFarPeople({ renderer, scene, quality = 'HIGH', capacity = 
     finish: () => batch.finish(),
     forget: key => { atlas.forget(key); cycles.delete(key); },
     stats: () => ({ tier, slots: atlas.slots, baked: atlas.bakes, instances: batch.count, draws: batch.count ? 1 : 0,
-      bytes: atlas.bytes, width: atlas.width, height: atlas.height }),
+      bytes: atlas.bytes, width: atlas.width, height: atlas.height, linking: linking.size }),
+    /** Looks whose capture programs are linking (their bake waits for it). */
+    get linking() { return linking.size; },
     dispose() { batch.dispose(); atlas.dispose(); },
   };
 }

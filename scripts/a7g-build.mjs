@@ -17,7 +17,7 @@ const env = { ...process.env,
   CONTRACTS_DIR: process.env.CONTRACTS_DIR ?? resolve(gameDev, 'NightfallContractsWebXR-interaction') };
 const unlock = await acquirePatiently(lockRoot);
 try {
-  execFileSync(process.execPath, ['tools/sync.mjs'], { cwd: root, stdio: 'inherit', env });
+  execFileSync(process.execPath, ['tools/sync.mjs'], { windowsHide: true, cwd: root, stdio: 'inherit', env });
   await build({ root, logLevel: 'warn', build: { outDir, emptyOutDir: true } });
   console.log('built', outDir);
 } finally { unlock(); }

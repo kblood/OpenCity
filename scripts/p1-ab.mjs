@@ -24,7 +24,7 @@ const pass = ['seconds', 'cpu-throttle', 'phases', 'width', 'height', 'dpr'].fla
   .concat(flag('uncapped') ? ['--uncapped'] : []);
 const run = (command, args, cwd = root) => {
   console.log(`p1-ab: ${command} ${args.join(' ')}${cwd === root ? '' : ` (in ${cwd})`}`);
-  const result = spawnSync(command, args, { cwd, stdio: 'inherit', shell: false });
+  const result = spawnSync(command, args, { windowsHide: true, cwd, stdio: 'inherit', shell: false });
   if (result.status !== 0) throw new Error(`${command} exited ${result.status}`);
 };
 
@@ -34,9 +34,9 @@ const unpack = (rev, name) => {
   const dir = resolve(work, name);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const archive = execFileSync('git', ['archive', '--format=tar', rev], { cwd: root, maxBuffer: 1 << 30 });
+  const archive = execFileSync('git', ['archive', '--format=tar', rev], { windowsHide: true, cwd: root, maxBuffer: 1 << 30 });
   // cwd, not -C: Git for Windows' GNU tar reads 'C:' in a path as a remote host.
-  execFileSync('tar', ['-x'], { cwd: dir, input: archive });
+  execFileSync('tar', ['-x'], { windowsHide: true, cwd: dir, input: archive });
   run(process.execPath, ['tools/fetch-vendor.mjs'], dir);
   return dir;
 };

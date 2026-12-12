@@ -11,7 +11,8 @@ import { freshPage } from './lib/fresh-page.mjs';
 import { capTiers } from './lib/tier-cap.mjs';
 import { preview } from 'vite';
 import { acquireBuildLock } from './build-lock.mjs';
-import { WORLD } from './lib/world.mjs';
+import { WORLD, cityFor } from './lib/world.mjs';
+import { kerbSlots, lotSlots } from '../src/game/parking/city-slots.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const out = resolve(root, 'test-results/c3-emergency');
@@ -19,8 +20,33 @@ const chrome = process.env.CHROME_PATH || [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
 ].find(existsSync);
-const cases = new Set(process.argv.slice(2));
+// Case names only: `--world=real` (scripts/lib/world.mjs) is a flag, not a case, and once made every case skip (a fake pass).
+const cases = new Set(process.argv.slice(2).filter(arg => !arg.startsWith('--')));
 const run = name => !cases.size || cases.has(name);
+
+// T2 street parking fills the kerbs, and the legacy call sites and hospital doors stand in that parking strip: a job vehicle driven
+// down the strip runs into whichever slot is taken (the paramedic stopped 8 m short, nose against the kerb car at (52.55, -15.15)).
+// A player draws up beside the parked cars, as the game's traffic passes them (life.js laneOffsets), so each approach runs on the
+// nearest line beside the stop that keeps a car clear of every street-parking slot of this world. Its distance is logged.
+const city = await cityFor({ expanded: true });
+const slots = [...kerbSlots(city), ...lotSlots(city)];
+const CAR_HALF_WIDTH = 1.05, CAR_HALF_LENGTH = 2.5, SLOT_GAP = 0.15;
+function approachLine(point, yaw, back) {
+  const forward = [Math.sin(yaw), Math.cos(yaw)], left = [Math.cos(yaw), -Math.sin(yaw)];
+  const touches = (x, z) => slots.some(({ position: [sx, , sz], yaw: slotYaw, size: [width, length] }) => {
+    const dx = x - sx, dz = z - sz;
+    const across = dx * Math.cos(slotYaw) - dz * Math.sin(slotYaw), along = dx * Math.sin(slotYaw) + dz * Math.cos(slotYaw);
+    return Math.abs(across) < width / 2 + CAR_HALF_WIDTH + SLOT_GAP && Math.abs(along) < length / 2 + SLOT_GAP;
+  });
+  for (let step = 0; step <= 32; step++) {
+    const side = step % 2 ? -1 : 1, offset = side * Math.ceil(step / 2) * 0.25;
+    const x = point.x + left[0] * offset, z = point.z + left[1] * offset;
+    let clear = true;
+    for (let s = -back - CAR_HALF_LENGTH; s <= CAR_HALF_LENGTH + 0.5 && clear; s += 0.5) clear = !touches(x + forward[0] * s, z + forward[1] * s);
+    if (clear) return { x, z, offset, start: [x - forward[0] * back, 0, z - forward[1] * back] };
+  }
+  throw new Error(`No approach clear of the street parking to ${point.x}, ${point.z}`);
+}
 const reportFile = cases.size ? `report-${[...cases].join('-')}.json` : 'report.json';
 const release = await acquireBuildLock(root);
 const report = { checks: [], errors: [], failures: [], passed: false };
@@ -146,6 +172,9 @@ try {
     await page.evaluate(({ position, yaw }) => window.__opencity.player.teleport({ position, yaw }), { position: position(start), yaw });
     await delay(350);
     await page.keyboard.press('j');
+    await delay(400);
+    console.log(kind, 'after J:', JSON.stringify(await page.evaluate(() => ({ hud: document.querySelector('.activity-hud')?.textContent,
+      player: window.__opencityTest.player().position, frames: window.__opencity.getFrameCount() }))));
     await page.waitForFunction(id => Boolean(window.__opencityTest.car(id)), {}, id);
     await invoke('approachSeat', id, 'driver');
     await delay(300);
@@ -155,15 +184,20 @@ try {
     await page.waitForFunction(() => window.__opencityTest.activities().emergency.call);
     const { call, hospital } = await getJob();
     // Align the test route in the clear lane. Pedal input covers the approach and the stop.
-    await invoke('placeCar', id, [call.x, 0, call.z + 24], Math.PI);
+    // A call carries the heading along its street (Math.PI on every legacy call; the real calls run either way).
+    const toCall = approachLine(call, call.yaw, 24);
+    console.log(kind, 'call', [call.x, call.z], 'approach line', toCall.offset, 'm to the left');
+    await invoke('placeCar', id, toCall.start, call.yaw);
     await delay(350);
-    await approach(call, Math.PI, kind === 'fire' ? 6.6 : 1.8);
+    await approach(toCall, call.yaw, kind === 'fire' ? 6.6 : 1.8);
     if (kind === 'ambulance') {
       await page.waitForFunction(() => window.__opencityTest.activities().emergency.objective === 'hospital');
       await picture('paramedic-patient-on-board');
-      await invoke('placeCar', id, [hospital.x, 0, hospital.z - 22], 0);
+      const toHospital = approachLine(hospital, 0, 22);
+      console.log(kind, 'hospital', [hospital.x, hospital.z], 'approach line', toHospital.offset, 'm to the left');
+      await invoke('placeCar', id, toHospital.start, 0);
       await delay(350);
-      await approach(hospital, 0);
+      await approach(toHospital, 0);
     } else {
       await page.waitForFunction(() => window.__opencityTest.activities().emergency.spraying);
       await picture('firefighter-water');
@@ -204,7 +238,19 @@ try {
       const state = window.__opencityTest.car(id);
       return Math.hypot(...state.linear) <= .5 && Math.hypot(...state.angular) <= .6;
     }, {}, car);
+    // B1: the carjack is an animated transfer and F is ignored until it ends (vehicles.toggle returns while carjack.state or
+    // carEntry.transferring is set); the player counts as in the car from its start, so wait for the seat as scenario-smoke does.
+    // The dragged-out driver (transfer.victim) holds the car too, and `entry` is the carjack itself.
+    await page.waitForFunction(() => {
+      const { car, entry, transfer } = window.__opencityTest.player();
+      return Boolean(car) && !entry && (!transfer || transfer.kind === 'seated' && !transfer.victim);
+    });
     await page.keyboard.press('f');
+    await delay(400);
+    console.log('compatibility after F:', JSON.stringify(await page.evaluate(() => {
+      const { car, entry, transfer } = window.__opencityTest.player();
+      return { car, entry, transfer: transfer && { kind: transfer.kind, phase: transfer.phase, victim: transfer.victim } };
+    })));
     await page.waitForFunction(() => window.__c3Retaliated);
     report.checks.push({ carjack: 'driver retaliated after zero-damage ejection' });
     console.log('Fighting carjack retaliation verified');

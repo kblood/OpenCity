@@ -2,7 +2,7 @@ import { shopCollisionLayout } from './economy/locations.js';
 import { createPhysics, preloadPhysics } from '../vendor/extensions/host/physics-backends.js';
 import { cityCollisionLayout } from './city/generate.js';
 import { createTileStream } from './city/tile-stream.js';
-import { SIGNAL_POLE, signalPoles, streetProps, tileKey } from './props/layout.js';
+import { solidPosts, tileKey } from './props/layout.js';
 
 export const FIXED_STEP = 1 / 120;
 export const COLLISION = { city: 1, player: 2, pedestrian: 4, vehicle: 8 };
@@ -66,10 +66,7 @@ export async function createCityPhysics(city, { backend, tier }) {
   // Bollards and traffic signal poles never break, so they are plain static boxes in a compound of their own per tile (the chase
   // camera reads only layout.chunks, so a post never pulls it in). Everything else in the street is the props system's.
   const posts = new Map();
-  const signalBase = city.grid.curb;
-  const solidPosts = [...streetProps(city).bollards, ...signalPoles(city).map(({ x, z, tile }) => ({
-    tile, center: [x, signalBase + SIGNAL_POLE.collider[1] / 2, z], size: SIGNAL_POLE.collider }))];
-  for (const post of solidPosts) {
+  for (const post of solidPosts(city)) {
     if (!posts.has(post.tile)) posts.set(post.tile, []);
     posts.get(post.tile).push(post);
   }

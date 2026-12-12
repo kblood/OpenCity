@@ -45,7 +45,8 @@ const inBudget = tier => {
 };
 
 // The downtown plaza (seed 1704) is the block round (24, 24); its pigeon flocks forage north and south of the centre.
-// R7-8: the fixture yard anchor (legacy: the plaza block centre); read from the page at boot, not typed in.
+// SMOKE-FIX: the plaza-centre anchor (legacy: the plaza block centre, as before; real: the paving in front of the Wren plaza row,
+// where the real world's plaza flocks are). It was the fixture yard, which in the real world is the spawn, 230 m from any plaza.
 let PLAZA = [24, 0.16, 24];
 const GROUND = 0.16;
 
@@ -122,14 +123,16 @@ async function boot(quality, query = '') {
   await page.goto(new URL(`?test=1&debug=1&seed=1704&quality=${quality}&hour=14&world=${WORLD}${query}`, server.resolvedUrls.local[0]).href);
   await wait(() => window.__opencityTest && window.__opencity.getFrameCount() > 0);
   await page.evaluate(() => window.__opencity.waitForActivation());
-  PLAZA = await page.evaluate(() => window.__opencityTest.anchor('fixture-yard').position);
+  PLAZA = await page.evaluate(() => window.__opencityTest.anchor('plaza-centre').position);
   await page.click('#capture');
   await wait(() => Boolean(document.pointerLockElement));
 }
 
 /** Pigeons on the plaza, a sprint at the north flock (real Shift+W), then they land again. */
 async function sprintAtPigeons(tier) {
-  await teleport([PLAZA[0] - 22, GROUND, PLAZA[2] - 4], Math.PI / 2);
+  // Face away from the plaza while the flocks are planned: a flock never pops in where the camera sees it (birds.js), and in the real
+  // world the spawn is 230 m off, so the plaza flocks are first planned here (in legacy they already stand from the boot).
+  await teleport([PLAZA[0] - 22, GROUND, PLAZA[2] - 4], -Math.PI / 2);
   await wait(() => {
     const b = window.__opencityTest.animals.birds();
     const north = b?.flocks.find(f => f.key.startsWith('pigeon:plaza:') && f.key.endsWith(':n'));
@@ -137,7 +140,8 @@ async function sprintAtPigeons(tier) {
   });
   await frames(30);
   const before = await birds();
-  const north = flockOf(before, 'pigeon:plaza:3:3:n') ?? before.flocks.find(f => f.key.endsWith(':n'));
+  // the plaza's north flock (legacy block 3:3; the same one the wait above found, never a sidewalk flock that also ends in :n)
+  const north = flockOf(before, 'pigeon:plaza:3:3:n') ?? before.flocks.find(f => f.key.startsWith('pigeon:plaza:') && f.key.endsWith(':n'));
   const [cx, cz] = north.center;
   await fixedShot(`${tier}-01-plaza-pigeons`, [cx - 9, 3.4, cz - 9], [cx, 0.3, cz + 1]);
   await fixedShot(`${tier}-02-pigeons-close`, await clearEye([cx, cz], 0.95, [3.2, 2.6], [cx, 0.2, cz]), [cx, 0.2, cz]);

@@ -1,6 +1,9 @@
 # M0 surfacing evidence: P1 sedan
 
-Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems branch `m0/surfacing`.
+Lane notes: [`docs/M0_SURFACING_NOTES.md`](../../M0_SURFACING_NOTES.md). Code: GameSystems `main` (branch `m0/surfacing`
+merged in 630e0a5, LOD0 markers in cefdfd6).
+
+**Human look check: approved by the owner on 2026-12-09** (iter16 below, as exported at e30defa). See the end of this page.
 
 ## iter16 (GameSystems 21c3994)
 
@@ -316,4 +319,10 @@ iter14 answers 3, 4 and 6; iter15 takes on 1 and 2.
 
 ## Human look check
 
-Waiting for the user.
+**Approved by the owner on 2026-12-09.** The approved state is iter16 (GameSystems 21c3994) with the triangle-budget
+export (e30defa: LOD0 99,074, LOD1 44,550, LOD2 7,977 triangles). The re-export at cefdfd6 adds only the LOD0 seat
+and cargo marker nodes (LOD0 99,086 triangles); the body is unchanged. The approval settles the body method (carkit).
+Next: M1, car hero H1 on P1 (see the notes' "Next step").
+
+OpenCity is moving to a Unity desktop client (2026-12-09), so the carkit GLB exports stay engine-neutral glTF with
+JSON sidecars.

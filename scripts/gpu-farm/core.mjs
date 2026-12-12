@@ -18,6 +18,14 @@ export const STEP_GRACE_MS = 15_000;
 // job ends failed instead of holding its claim. The broker fails a claim older than JOB_CLAIM_MAX_MS even when the runner never answers.
 export const JOB_CAP_MS = 2 * 3600_000;
 export const JOB_CLAIM_MAX_MS = JOB_CAP_MS + 30 * 60_000;
+// Every folder tools/fetch-vendor.mjs restores (vendor.lock.json `copies`): the runner keeps them out of `git clean` and
+// restores the vendor when one is missing. Most are gitignored, so a folder left off this list is wiped by the clean of
+// every job and never comes back while the lock hash is unchanged (public/weapon-assets did: combat smokes got the SPA
+// fallback HTML for weapon-assets/validation.json on the farm).
+export const VENDOR_DIRS = ['src/vendor', 'public/avatar-assets', 'public/vehicle-assets', 'public/animal-assets', 'public/gunshot-audio',
+  'public/facade-assets', 'public/weapon-assets'];
+// A Unity editor step (an IL2CPP build, a cold import) holds no GPU lock, only an editor slot, and may take this long.
+export const UNITY_EDITOR_CAP_MS = 90 * 60_000;
 
 /**
  * The pids of every process descended from `rootPid` that started at or after `sinceMs`, from a process list of
@@ -91,11 +99,28 @@ export const siblingUrl = (originUrl, repo) => String(originUrl).trim().replace(
 //     blender [--factory-startup] [-b] [file.blend] --python <scripts/...py | tools/blender/...py> [-- args]
 //                                         the runner always adds --factory-startup -b --python-exit-code 1
 //   OpenCityUnity:
+//     [path/]Unity.exe | Unity <editor options> [-- method args]    (`unity-editor`; only on a runner that advertises
+//                                         `unityEditor`, the one PC with the Unity licence, or locally on it.) The step
+//                                         runs through that repo's tools/unity-run.mjs (warm editor slot, FIFO, 50 GB
+//                                         guard), which adds -batchmode, -nographics, -projectPath, -logFile, -testResults
+//                                         and -quit itself. Editor options: -runTests -testPlatform EditMode|PlayMode|
+//                                         StandaloneWindows64, -testFilter/-testCategory/-assemblyNames X, -executeMethod
+//                                         OpenCity.EditorTools.Ci.<Name>, -buildTarget StandaloneWindows64|StandaloneLinux64
 //     [path/]OpenCity.exe | OpenCity.x86_64 [player options] -- --smoke [args]
 //                                         the player from the job's artifact zip (sha256-checked); player options are
 //                                         -screen-width/-screen-height N, -screen-fullscreen 0|1, -window-mode
 //                                         exclusive|windowed|borderless, -force-d3d12|-force-d3d11|-force-vulkan and
-//                                         -logFile <test-results/...>; the args after -- must include --smoke
+//                                         -logFile <test-results/...>; the args after -- must include --smoke.
+//                                         --offscreen after -- is the headless display mode: the player starts with its
+//                                         window hidden (SW_HIDE) and its cameras render off screen (OpenCityUnity's
+//                                         SmokeDisplay), so no window shows and the focus never moves; --windowed asks
+//                                         for a normal window. gpu-run makes a local player step headless unless it says
+//                                         --windowed (withHeadlessPlayer). -batchmode, -nographics and -headless/--headless
+//                                         are refused anywhere in the step (Unity reads them after -- too): a Unity 6
+//                                         player in batch mode forces the Null graphics device.
+// Player words that put a Unity 6 player in batch mode on the Null graphics device (nothing renders). Unity reads them
+// anywhere on its command line, after `--` too, and case-insensitively.
+const NULL_DEVICE_WORDS = new Set(['-batchmode', '-nographics', '-headless', '--headless']);
 const SCRIPT = /^scripts\/[A-Za-z0-9][\w.-]*\.mjs$/;
 const BLENDER_SCRIPT = /^(scripts|tools\/blender)\/([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.py$/;
 const BLEND_FILE = /^([A-Za-z0-9][\w.-]*\/)*[A-Za-z0-9][\w.-]*\.blend$/;
@@ -103,6 +128,7 @@ const BLENDER_FLAGS = new Set(['--factory-startup', '-b', '--background', '-noau
 const WRAPPERS = new Set(['scripts/with-build-lock.mjs', 'scripts/a7g-locked.mjs', 'scripts/gpu-run.mjs']);
 const SAFE_ARG = /^[\w@%+=:,./-]*$/;
 const PLAYER_EXE = { 'opencity.exe': 'win64', 'opencity.x86_64': 'linux64' };
+const EDITOR_EXE = new Set(['unity.exe', 'unity']);
 const PLAYER_FLAGS = new Set(['-force-d3d12', '-force-d3d11', '-force-vulkan']);
 const PLAYER_VALUES = {
   '-screen-width': /^\d{3,4}$/, '-screen-height': /^\d{3,4}$/, '-screen-fullscreen': /^[01]$/,
@@ -142,6 +168,7 @@ export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
     return normalizeBlender(rest);
   }
   if (repo === 'opencityunity') {
+    if (EDITOR_EXE.has(exe)) return { kind: 'unity-editor', argv: normalizeEditorArgs(rest) };
     const platform = PLAYER_EXE[exe];
     if (!platform) throw new Error(`not allowed on the farm for OpenCityUnity: ${argv.join(' ')} (OpenCity.exe [player options] -- --smoke ...)`);
     return { kind: 'unity-player', platform, argv: normalizePlayerArgs(rest) };
@@ -209,6 +236,8 @@ function normalizeBlender(words) {
 function normalizePlayerArgs(words) {
   const cut = words.indexOf('--');
   if (cut < 0) throw new Error('a Unity player step needs `-- --smoke ...` (the smoke harness args)');
+  const nullDevice = words.map(String).find(word => NULL_DEVICE_WORDS.has(word.toLowerCase()));
+  if (nullDevice) throw new Error(`${nullDevice}: the player then runs on the Null graphics device and renders nothing (a headless smoke says --offscreen after --)`);
   const head = words.slice(0, cut).map(String);
   const out = [];
   for (let i = 0; i < head.length; i += 1) {
@@ -235,7 +264,100 @@ function normalizePlayerArgs(words) {
     } else smoke.push(tail[i]);
   }
   if (!smoke.includes('--smoke')) throw new Error('a Unity player step must run the smoke harness (--smoke after --)');
+  if (smoke.includes('--offscreen') && smoke.includes('--windowed')) throw new Error('--offscreen and --windowed exclude each other');
   return [...out, '--', ...smoke];
+}
+
+/**
+ * A Unity player step's display mode: 'headless' (--offscreen after --: started hidden, cameras render off screen) or
+ * 'windowed'. `argv` is the player's args (everything after the executable).
+ */
+export const playerDisplayMode = (argv = []) => (argv.indexOf('--') >= 0 && argv.slice(argv.indexOf('--') + 1).includes('--offscreen') ? 'headless' : 'windowed');
+
+/**
+ * A player's args made headless: --offscreen at the end of the smoke args. The caller then starts the player hidden
+ * (SW_HIDE), so it shows no window and takes no focus; its cameras render off screen (OpenCityUnity's SmokeDisplay).
+ * Args that already say --offscreen or --windowed, or that have no `--` part, come back unchanged.
+ */
+export function withHeadlessPlayer(argv = []) {
+  const cut = argv.indexOf('--');
+  if (cut < 0 || argv.slice(cut + 1).some(word => word === '--windowed' || word === '--offscreen')) return argv;
+  return [...argv, '--offscreen'];
+}
+
+/**
+ * A Unity editor step's args (the same allow-list as OpenCityUnity's tools/unity-run.mjs, which checks them again):
+ * -runTests with -testPlatform (and optional filters), or -executeMethod OpenCity.EditorTools.Ci.<Name> with an optional
+ * -buildTarget and `--` method args. -batchmode, -projectPath, -logFile, -quit and every other option are refused: the
+ * runner adds what it needs.
+ */
+function normalizeEditorArgs(words) {
+  const cut = words.indexOf('--');
+  const head = (cut < 0 ? words : words.slice(0, cut)).map(String);
+  const methodArgs = cut < 0 ? [] : words.slice(cut + 1).map(String);
+  const out = [];
+  let kind = null;
+  let platform = null;
+  const value = (i, test) => {
+    const next = head[i + 1];
+    if (next === undefined || !test(next)) throw new Error(`bad value for ${head[i]}: ${JSON.stringify(next ?? '')}`);
+    return next;
+  };
+  for (let i = 0; i < head.length; i += 1) {
+    const word = head[i];
+    if (word === '-runTests') {
+      if (kind === 'method') throw new Error('-runTests and -executeMethod in one step');
+      kind = 'tests';
+      out.push(word);
+    } else if (word === '-testPlatform') {
+      platform = value(i, v => ['EditMode', 'PlayMode', 'StandaloneWindows64'].includes(v));
+      out.push(word, platform);
+      i += 1;
+    } else if (['-testFilter', '-testCategory', '-assemblyNames'].includes(word)) {
+      out.push(word, value(i, v => /^[\w.;:|*+-]{1,200}$/.test(v)));
+      i += 1;
+    } else if (word === '-executeMethod') {
+      if (kind === 'tests') throw new Error('-runTests and -executeMethod in one step');
+      kind = 'method';
+      out.push(word, value(i, v => /^OpenCity\.EditorTools\.Ci\.[A-Z]\w{0,60}$/.test(v)));
+      i += 1;
+    } else if (word === '-buildTarget') {
+      out.push(word, value(i, v => ['StandaloneWindows64', 'StandaloneLinux64'].includes(v)));
+      i += 1;
+    } else {
+      throw new Error(`Unity editor option not allowed on the farm: ${word} (-runTests -testPlatform X, -testFilter, -testCategory, `
+        + '-assemblyNames, -executeMethod OpenCity.EditorTools.Ci.<Name>, -buildTarget; the runner adds -batchmode and the rest)');
+    }
+  }
+  if (!kind) throw new Error('a Unity editor step needs -runTests or -executeMethod OpenCity.EditorTools.Ci.<Name>');
+  if (kind === 'tests' && !platform) throw new Error('-runTests needs -testPlatform EditMode, PlayMode or StandaloneWindows64');
+  if (kind === 'tests' && methodArgs.length) throw new Error('arguments after -- are for -executeMethod only');
+  for (const arg of methodArgs) { const problem = argProblem(arg); if (problem) throw new Error(problem); }
+  return methodArgs.length ? [...out, '--', ...methodArgs] : out;
+}
+
+/** Does the job run the Unity editor (unity-editor steps)? Those go only to a runner that advertises `unityEditor`. */
+export const editorJob = (steps = []) => steps.some(step => step?.kind === 'unity-editor');
+
+/**
+ * Does this validated step ask for a window someone would see: a player without --offscreen, or --headed / --windowed in
+ * a node step's args? On a farm runner such a step runs only on a private desktop (a Windows runner that reports
+ * `privateDesktop: true`); every other runner never claims the job.
+ */
+export const visibleFarmStep = step => (step?.kind === 'unity-player' ? playerDisplayMode(step.argv) === 'windowed'
+  : step?.kind === 'node' && (step.argv ?? []).slice(1).some(word => word === '--headed' || word === '--windowed'));
+export const visibleFarmJob = (steps = []) => steps.some(visibleFarmStep);
+
+/**
+ * The command a runner (or gpu-run on the licensed PC) runs for a unity-editor step, in the OpenCityUnity checkout:
+ * that repo's tools/unity-run.mjs, with the farm job id as the unity-run job id (its record is then
+ * test-results/unity-run/<id>.json) and the lane for the slot snapshot's name.
+ */
+export function unityEditorCommand(step, { node = 'node', job, lane = 'farm', slots = null } = {}) {
+  if (step?.kind !== 'unity-editor') throw new Error('not a unity-editor step');
+  if (!/^[a-z0-9]{6,32}$/.test(String(job))) throw new Error(`bad job id ${job}`);
+  const safeLane = String(lane ?? 'farm').replace(/[^\w.-]+/g, '-').slice(0, 40) || 'farm';
+  return [node, 'tools/unity-run.mjs', `--lane=${safeLane}`, `--job=${job}`, ...(slots ? [`--slots=${Number(slots)}`] : []), '--', ...step.argv];
 }
 
 /** The build platforms (win64, linux64) a job's Unity player steps need; empty for other jobs. */
@@ -256,6 +378,7 @@ export function stepArgv(step) {
   if (!step?.argv) return step;
   if (step.kind === 'vite') return ['npx', 'vite', ...step.argv];
   if (step.kind === 'unity-player') return [step.platform === 'linux64' ? 'OpenCity.x86_64' : 'OpenCity.exe', ...step.argv];
+  if (step.kind === 'unity-editor') return ['Unity.exe', ...step.argv];
   if (step.kind === 'blender') {
     const [script, ...args] = step.argv;
     return ['blender', ...(step.blend ? [step.blend] : []), '--python', script, '--', ...args];
@@ -284,7 +407,10 @@ export function splitSteps(argv) {
 export function validateSteps(steps, pkgScripts, repo = 'opencity') {
   if (!Array.isArray(steps) || !steps.length) throw new Error('no steps');
   if (steps.length > MAX_STEPS) throw new Error(`at most ${MAX_STEPS} steps per job`);
-  return steps.map(step => normalizeStep(stepArgv(step), pkgScripts, repo));
+  const normalized = steps.map(step => normalizeStep(stepArgv(step), pkgScripts, repo));
+  // An editor job builds or tests in an editor slot without the GPU lock; a player job needs a GPU and a build. Never both.
+  if (editorJob(normalized) && normalized.some(step => step.kind !== 'unity-editor')) throw new Error('a Unity editor job runs editor steps only');
+  return normalized;
 }
 
 /** Keeps only env vars a job may set on a runner (OPENCITY_* and a few lane prefixes), with plain one-line values. */
@@ -488,6 +614,10 @@ export function runnerTakes(job, runner) {
   // A runner with `browser: false` takes builds, Blender and cpu jobs only, unless the job is pinned to it (how it is
   // re-qualified).
   if (runner.browser === false && !job.machine && needsBrowser(job)) return false;
+  // Unity editor jobs go only to the runner with the Unity licence, which says so (`unityEditor`: its editor version).
+  if (editorJob(job.steps ?? []) && !runner.unityEditor) return false;
+  // A headed / windowed job runs only where its window lands on a private desktop of the runner (nobody's screen).
+  if ((job.visible || visibleFarmJob(job.steps ?? [])) && runner.privateDesktop !== true) return false;
   return gpuMatches(runner.gpu, job.gpuClass);
 }
 
@@ -721,6 +851,7 @@ export class JobQueue {
       // exclusive with unknown ports: they run alone on a runner with several slots).
       class: null, ports: cleanPorts(spec.ports), slotSafe: spec.slotSafe === true, cost: cleanCost(spec.cost),
       costKey: cleanText(spec.costKey), world: cleanText(spec.world, 20),
+      launcherVersion: Number(spec.launcherVersion ?? 0) || 0, visible: false,
     };
     if (job.status === 'pending') {
       if (!isGitRef(job.ref) || !isSha(job.sha)) throw new Error('a farm job needs a pushed gpu/... ref and its full sha');
@@ -729,6 +860,7 @@ export class JobQueue {
       // The class: the client's (it follows wrapper scripts in its checkout), never lighter than what the script names
       // alone say here. No class from the client: null, which admission treats as exclusive.
       if (CLASSES.includes(spec.class)) job.class = stricter(spec.class, classifyJob(job.steps.map(step => stepArgv(step))).class);
+      job.visible = visibleFarmJob(job.steps); // also from the steps: only a runner with a private desktop takes it
       const platforms = playerPlatforms(job.steps);
       if (platforms.length > 1) throw new Error(`one player build per job (steps need ${platforms.join(' and ')})`);
       if (platforms.length) {

@@ -158,11 +158,36 @@ test('R7-7a: the legacy signal cycle is untouched; real plans favour the arteria
     for (let t = 0; t < 120; t += 0.1) seen.add(signalPhase(t, 0, plan).green);
     assert.ok(seen.has('x') && seen.has('z:-1') && seen.has(null));
   }
+  // every plan has its pedestrian interval (WALK), all-red, once a cycle
+  for (const plan of [undefined, major, minor, even]) {
+    const walks = [];
+    for (let t = 0; t < 140; t += 0.05) {
+      const phase = signalPhase(t, 0, plan);
+      if (phase.pedestrian) assert.equal(phase.green, null, 'WALK only while every vehicle group is red');
+      if (phase.pedestrian && !signalPhase(t - 0.05, 0, plan).pedestrian) walks.push(t);
+    }
+    assert.ok(walks.length >= 2, `pedestrians get a WALK every cycle (${plan ? 'real' : 'legacy'} plan): ${walks}`);
+  }
   // green wave: junctions along the arterial are staggered by the drive time between them
   const at = x => ({ x, z: 0 });
   assert.notEqual(signalOffset(at(0), major), signalOffset(at(160), major));
   const shift = (signalOffset(at(0), major) - signalOffset(at(160), major) + 200) % 80;
   assert.ok(Math.abs(shift - 160 / 16) < 0.01 || Math.abs(shift - (80 - 10)) < 0.1 || shift > 0);
+});
+
+test('every signal plan, legacy and real, gives walkers an all-red walk interval each cycle', () => {
+  // The real plans once ended in a 2.4 s all-red that the old `> 4 s` rule did not count as a walk phase: real walkers waited
+  // at every signalled corner until they were recycled (pedestrian-smoke ?world=real: destinationsReached 0).
+  for (const plan of [undefined, realPlan('x'), realPlan('z'), realPlan(null)]) {
+    let walk = 0;
+    for (let t = 0; t < 120; t += 0.05) {
+      const phase = signalPhase(t, 0, plan);
+      if (!phase.pedestrian) continue;
+      assert.equal(phase.green, null, 'walkers cross only while every vehicle group is red');
+      walk += 0.05;
+    }
+    assert.ok(walk > 4 * 2, `a walk interval of over 4 s each cycle (${walk.toFixed(1)} s in 120 s)`);
+  }
 });
 
 test('R7-7a: a real signal passes a green group together, and a stop-sign latch finishes the turn it was granted', () => {
@@ -250,7 +275,12 @@ function busWorld(stopId, { seconds, hour = 13 } = {}) {
   const arrivals = [], layovers = [];
   core.on('arrive', ({ run, stop }) => {
     const car = layer.buses.get(run.id)?.car;
-    if (car) arrivals.push({ stop: stop.id, away: Math.hypot(car.pose.x - stop.at[0], car.pose.z - stop.at[1]), phase: run.phase });
+    if (car) {
+      // SIG-1: the schedule arrives when the timetable says; a bus still queued at the line of a signal (a few seconds behind it) has not mis-stopped
+      const edge = traffic.network.byId.get(car.edge), next = traffic.network.byId.get(car.route[1]);
+      const atSignal = edge.kind === 'lane' && edge.length - car.s < 14 && car.speed < 1 && traffic.network.intersections.get(next?.intersection)?.mode === 'signal';
+      arrivals.push({ stop: stop.id, away: Math.hypot(car.pose.x - stop.at[0], car.pose.z - stop.at[1]), phase: run.phase, atSignal });
+    }
   });
   let frame = 0;
   for (let t = 0; t < seconds; t += 1 / 30) {
@@ -275,7 +305,7 @@ test('R7-7a-2: a bus dwells at its stop for every stop: within a lane-to-pole re
     const here = world.arrivals.filter(arrival => arrival.stop === stop.id);
     world.dispose();
     assert.ok(here.length >= 1, `${stop.id}: a bus arrived`);
-    for (const arrival of here) assert.ok(arrival.away < 9, `${stop.id}: the bus halts ${arrival.away.toFixed(1)} m from the pole`);
+    for (const arrival of here) assert.ok(arrival.away < 9 || arrival.atSignal, `${stop.id}: the bus halts ${arrival.away.toFixed(1)} m from the pole`);
   }
 });
 
