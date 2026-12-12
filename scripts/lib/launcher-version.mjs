@@ -30,6 +30,13 @@
 // the watchdog retires the old lock names in every clone and worktree under the projects folder (any depth, bounded), and
 // the broker refuses clients below v5.
 //
+// Round 7 kept v5 too: the guard no longer depends on parsing a command line for a player's name. hidden-steps.mjs (every
+// local launcher: gpu-run, with-build-lock, a7g-locked, m1c-locked) scans the folders each step names (PATHEXT-resolved, also
+// inside cmd /c, powershell -c, node -e strings and .bat / script files) for Unity players and holds their boot.config to
+// loopback (logged), and while the step runs a watch stops any descendant Unity player whose boot.config is not loopback
+// (OPENCITY_FOCUS_WATCH_MS, default 3000 ms gap between process queries, 0 = off). The clone sweep goes ten levels deep and
+// includes test-results/.
+//
 // The origin marker checks fail closed (2026-12-11): when git cannot read origin/master's (or origin/main's) marker in
 // time (a busy disk, a gc, a held lock), a launcher uses the last version it read from that repo (originMarker, cached
 // in ~/.opencity/launcher-origin.json) when that read is at most 30 min old and, without one, refuses with a retry

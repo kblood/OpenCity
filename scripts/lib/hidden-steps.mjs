@@ -22,6 +22,8 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { playerDisplayMode, splitSteps } from '../gpu-farm/core.mjs';
+import { checkPlayers, guardStepFolders, playerArgsProblem } from './player-network.mjs';
+import { stopPid } from './job-hygiene.mjs';
 
 /** The env var that carries the steps (JSON array of argv arrays): no shell quoting of paths or `&&` is involved. */
 export const STEPS_ENV = 'OPENCITY_HIDDEN_STEPS';
@@ -98,7 +100,8 @@ export function hiddenStepsCommand(command, env = {}) {
 
 /** Runs `steps` in order; resolves the first non-zero exit code, else 0 (2 when a step is refused: nothing runs then). */
 export async function runHiddenSteps(steps, { spawnImpl = spawn, platform = process.platform, env = process.env,
-  log = message => console.error(`[hidden-steps] ${message}`) } = {}) {
+  log = message => console.error(`[hidden-steps] ${message}`), guardFolders = guardStepFolders, watchPlayers = checkPlayers,
+  watchEveryMs = Number(env.OPENCITY_FOCUS_WATCH_MS ?? 3000), dirs = [process.cwd()] } = {}) {
   let launches;
   try {
     if (platform === 'win32' && !existsSync(PRIVATE_DESKTOP_SCRIPT)) throw new Error(`refused: ${PRIVATE_DESKTOP_SCRIPT} is missing`);
@@ -106,15 +109,35 @@ export async function runHiddenSteps(steps, { spawnImpl = spawn, platform = proc
   } catch (error) { log(`ERROR: ${error.message}`); return 2; }
   if (launches.some(launch => launch[3])) log(`\n${visibleWarning(steps)}`);
   for (const [index, step] of steps.entries()) {
+    // Focus guard round 7 (launcher v5, second line of defence): whatever the step is (cmd /c, start, powershell, node -e, a .bat,
+    // a renamed player), a Unity player under a folder it names is held to loopback before it starts, and refused if it cannot be.
+    const argsProblem = playerArgsProblem(step.slice(1));
+    const folders = argsProblem ? { problems: [argsProblem] } : guardFolders([step], dirs, { log });
+    if (folders.problems.length) { log(`ERROR: refused, a Unity player would listen on the network (Windows Firewall prompt on the user's desktop): ${folders.problems[0]}`); return 2; }
     const [file, args, extra, visible] = launches[index];
     const where = file !== step[0] ? 'private desktop' : visible ? 'USER DESKTOP, visible' : 'hidden';
     log(`step ${index + 1}/${steps.length} (${where}): ${step.join(' ')}`);
+    const startedAt = Date.now();
+    let offenders = [];
     const code = await new Promise(done => {
       // A visible step is started shown: a Unity player started with SW_HIDE draws nothing.
       const child = spawnImpl(file, args, { stdio: 'inherit', windowsHide: !visible, shell: false, env: { ...env, ...extra } });
-      child.on('error', error => { log(`${file}: ${error.message}`); done(127); });
-      child.on('exit', (exitCode, signal) => done(exitCode ?? (signal ? 1 : 0)));
+      // The watch: a Unity player in this step's own process tree whose boot.config is not loopback is stopped (own descendants only).
+      // One process query takes 2-4 s on a busy PC (asynchronous), so the next one is scheduled only after the last finished (a gap of watchEveryMs).
+      let watch = null;
+      let watching = watchEveryMs > 0 && Boolean(child.pid);
+      const abort = new AbortController();
+      const tick = async () => {
+        if (!watching) return;
+        try { offenders.push(...await watchPlayers(child.pid, startedAt, { signal: abort.signal, stop: pid => stopPid(pid, { platform }), log })); } catch { /* best effort */ }
+        if (watching) watch = setTimeout(tick, watchEveryMs);
+      };
+      if (watching) watch = setTimeout(tick, 500);
+      const stopWatch = () => { watching = false; clearTimeout(watch); abort.abort(); }; // an unfinished query must not hold this process open
+      child.on('error', error => { stopWatch(); log(`${file}: ${error.message}`); done(127); });
+      child.on('exit', (exitCode, signal) => { stopWatch(); done(exitCode ?? (signal ? 1 : 0)); });
     });
+    if (offenders.length) { log(`ERROR: stopped ${offenders.length} Unity player(s) that would listen on the network`); return 137; }
     if (code !== 0) return code;
   }
   return 0;

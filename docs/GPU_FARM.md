@@ -926,6 +926,14 @@ same file keeps the newest origin commit any clone of the repo has read, and a l
 Round 6: gpu-run guards every local player it would start, with or without `--artifact` (`guardLocalPlayers`: a program named
 OpenCity.exe/.x86_64, or any .exe/.x86_64 with a Unity data folder or UnityPlayer.dll next to it, has its boot.config held to
 127.0.0.1 or the job is refused, exit 2). Farm runners guard every player step through the artifact they unpack.
+Round 7 (second line of defence, no command-line parsing): `scripts/lib/hidden-steps.mjs`, which every local launcher runs its steps
+through (gpu-run, with-build-lock, a7g-locked, m1c-locked), scans the folders each step names (resolved with PATHEXT like cmd, also
+inside `cmd /c`, `powershell -c`, `node -e` strings and .bat/script files, three levels deep) for Unity players (`*_Data/boot.config`)
+and rewrites any non-loopback boot.config to 127.0.0.1 (logged: "development player: ... rewritten"); one that cannot be made safe
+refuses the step (exit 2). While the step runs a watch (a process query every ~3 s after the last one finished;
+`OPENCITY_FOCUS_WATCH_MS`, 0 = off) stops any Unity player in the step's own process tree whose boot.config is not loopback (exit 137,
+own descendants only). Arguments `-player-connection-*`, `-wait-for-managed-debugger`, `-debugger-agent` are refused in any step. The
+orphan-shells sweep finds clones ten levels deep and under `<clone>/test-results/` (three levels; render folders skipped), about 0.5 s.
 Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
 (`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again hidden from that
 worktree, as above). Runners restart by themselves when those files change on origin/master.

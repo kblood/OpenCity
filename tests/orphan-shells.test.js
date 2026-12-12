@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { EVERY_MIN, MIN_AGE_MIN, defaultScopes, findClones, findOrphans, launcherVbs, norm, projectsDir, retireCloneLocks, sweep } from '../scripts/orphan-shells.mjs';
+import { LAUNCHER_VERSION } from '../scripts/lib/launcher-version.mjs';
 
 const MIN = 60_000;
 const now = 1_800_000_000_000;
@@ -93,7 +94,11 @@ test('orphan-shells (launcher v5): the old lock names in separate clones become 
     mkdirSync(join(a, '.git', 'worktrees', 'wt-x'), { recursive: true });
     writeFileSync(join(a, '.git', 'worktrees', 'wt-x', 'gitdir'), `${join(under, '.git')}
 `);
-    assert.deepEqual(findClones(projects).sort(), [a, b, wt, deep, under].sort());
+    // round 7: a level-7 clone, and a separate clone (not a worktree) under a clone's test-results/ (renders are not searched)
+    const level7 = clone(join(projects, 'l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'deep7'));
+    const sep1 = clone(join(a, 'test-results', 'standalone-clone'));
+    clone(join(a, 'test-results', 'renders', 'x'));
+    assert.deepEqual(findClones(projects).sort(), [a, b, wt, deep, under, level7, sep1].sort());
     assert.deepEqual(findClones(projects, { depth: 2 }).sort(), [a, b, wt, under].sort(), 'depth bounds the walk');
     assert.deepEqual(findClones(projects, { maxDirs: 1 }), [], 'bounded by folders read');
     assert.deepEqual(findClones(projects, { budgetMs: -1 }), [], 'bounded by time');
@@ -115,4 +120,14 @@ test('orphan-shells (launcher v5): the old lock names in separate clones become 
     assert.equal(retireCloneLocks(b, { isAlive })[1].state, 'held');
     assert.equal(retireCloneLocks(b, { isAlive, now: Date.now() + 120_000 })[1].state, 'retired');
   } finally { rmSync(projects, { recursive: true, force: true }); }
+});
+
+test('focus guard round 7: a7g-locked and m1c-locked take the v5 lock and run their steps through hidden-steps', () => {
+  for (const name of ['a7g-locked', 'm1c-locked']) {
+    const source = readFileSync(new URL(`../scripts/${name}.mjs`, import.meta.url), 'utf8');
+    assert.match(source, /acquirePatiently\(.*\{ launcher: LAUNCHER_VERSION \}\)/, `${name}: the launcher-versioned lock (v5 lockBase)`);
+    assert.match(source, /hiddenStepsCommand/, `${name}: steps go through hidden-steps (loopback guard + watch)`);
+    assert.doesNotMatch(source, /build-lock-v4|\.build-lock['"]/, `${name}: no old lock name`);
+  }
+  assert.equal(LAUNCHER_VERSION, 5);
 });

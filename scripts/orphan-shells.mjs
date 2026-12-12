@@ -115,17 +115,18 @@ export function killTree(pid) {
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
 /** Folders a clone search never enters: dependencies, Unity caches, git internals, vendored copies, build output. */
-const SKIP_DIRS = /^(node_modules|Library|Logs|obj|dist|build|Builds|\.git|\.vendor-cache|\.asset-sources|\.tools|test-results|__pycache__)$/i;
+const SKIP_DIRS = /^(node_modules|Library|Logs|obj|dist|build|Builds|\.git|\.vendor-cache|\.asset-sources|\.tools|__pycache__|renders?|screenshots?|shots|frames|captures|evidence)$/i;
 
 /**
  * Every OpenCity clone and worktree under `projects` (a folder with scripts/build-lock.mjs and a `.git`, a directory or a
  * linked worktree's file), at any depth up to `depth`, bounded: at most `maxDirs` folders read and `budgetMs` spent, never
- * inside node_modules, Library, .git, .vendor-cache, test-results, build output or a Unity project (ProjectSettings).
- * A clone is not entered; its linked worktrees (also those under its test-results/) come from its .git/worktrees/<n>/gitdir
+ * inside node_modules, Library, .git, .vendor-cache, build output, render / screenshot folders or a Unity project (ProjectSettings);
+ * test-results/ IS searched (round 7: separate clones, not only worktrees, live there).
+ * A clone is not entered (but its test-results/ is searched, three levels deep); its linked worktrees (also those under its test-results/) come from its .git/worktrees/<n>/gitdir
  * files, so no git process runs. Old code in any of them could still take its own lock and start a job on the user's desktop
- * (round 6: four clones deeper than two levels did).
+ * (round 6: four clones deeper than two levels did; round 7: one at level 7, and clones under test-results/).
  */
-export function findClones(projects, { depth = 6, maxDirs = 40_000, budgetMs = 15_000, now = () => Date.now() } = {}) {
+export function findClones(projects, { depth = 10, maxDirs = 40_000, budgetMs = 15_000, now = () => Date.now() } = {}) {
   const found = new Set();
   const isClone = dir => existsSync(join(dir, '.git')) && existsSync(join(dir, 'scripts', 'build-lock.mjs'));
   const deadline = now() + budgetMs;
@@ -142,20 +143,22 @@ export function findClones(projects, { depth = 6, maxDirs = 40_000, budgetMs = 1
       } catch { /* a pruned worktree */ }
     }
   };
-  const walk = (dir, level) => {
+  const walk = (dir, level, limit = depth) => {
     if (read >= maxDirs || now() > deadline) return;
     let entries;
     try { entries = readdirSync(dir, { withFileTypes: true }); read++; } catch { return; }
     if (isClone(dir)) {
       found.add(dir);
       if (entries.some(entry => entry.name === '.git' && entry.isDirectory())) worktrees(dir);
+      // A clone is not entered, except its test-results/: separate clones (not worktrees) live there too (round 7).
+      if (level < depth && entries.some(entry => entry.name === 'test-results' && entry.isDirectory())) walk(join(dir, 'test-results'), level + 1, Math.min(depth, level + 3));
       return;
     }
     // Not entered: a Unity project, another repository (it has its own .git and no OpenCity launcher), and below `depth`.
-    if (level >= depth || entries.some(entry => entry.name === 'ProjectSettings' || (level > 0 && entry.name === '.git'))) return;
+    if (level >= limit || entries.some(entry => entry.name === 'ProjectSettings' || (level > 0 && entry.name === '.git'))) return;
     for (const entry of entries) {
       if (!entry.isDirectory() || SKIP_DIRS.test(entry.name)) continue;
-      walk(join(dir, entry.name), level + 1);
+      walk(join(dir, entry.name), level + 1, limit);
     }
   };
   walk(projects, 0);

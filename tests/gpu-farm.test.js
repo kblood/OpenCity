@@ -1663,3 +1663,75 @@ test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our pr
   assert.equal(after.firewallPromptsOurs, 1);
   assert.equal(after.ok, false);
 });
+
+test('focus guard round 7: a player started any way but by name is still held to loopback (PATHEXT, cmd /c, powershell, node -e, .bat, renamed)', async () => {
+  const { guardStepFolders, checkPlayers, playerBootOf, findBootConfigs, resolveToken } = await import('../scripts/lib/player-network.mjs');
+  const { runHiddenSteps } = await import('../scripts/lib/hidden-steps.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard7-'));
+  try {
+    const dev = ['player-connection-mode=Listen', 'player-connection-ip=192.168.50.10', ''].join('\n');
+    const make = (name, boot = dev, exeName = 'Game') => {
+      mkdirSync(join(dir, name, `${exeName}_Data`), { recursive: true });
+      writeFileSync(join(dir, name, `${exeName}.exe`), 'MZ');
+      writeFileSync(join(dir, name, `${exeName}_Data`, 'boot.config'), boot);
+      return join(dir, name, `${exeName}_Data`, 'boot.config');
+    };
+    const loop = file => bootProblem(readFileSync(file, 'utf8')) === null;
+    // 1. extensionless program: cmd appends .exe (PATHEXT)
+    const a = make('a', dev, 'OpenCity');
+    const logged = [];
+    assert.equal(resolveToken('a/OpenCity', [dir], { env: { PATHEXT: '.COM;.EXE' } }).some(path => path.toLowerCase().endsWith('opencity.exe')), true);
+    assert.equal(guardLocalPlayers([join(dir, 'a', 'OpenCity'), '--', '--smoke'], [dir], { log: message => logged.push(message) }), null);
+    assert.equal(loop(a), true, 'rewritten');
+    assert.match(logged.join('\n'), /rewritten to 127\.0\.0\.1/, 'and logged');
+    // 2. cmd /c <exe>, cmd /c start, powershell -c "& exe", node -e spawn, a renamed player
+    const wrappers = [['cmd', '/c', 'b/Game.exe'], ['cmd', '/c', 'start', '', 'b/Game'], ['powershell', '-c', '& "b/Game.exe" --smoke'],
+      ['node', '-e', "require('child_process').spawn('b/Game.exe')"]];
+    for (const [index, step] of wrappers.entries()) {
+      const file = make('b', dev);
+      assert.equal(guardLocalPlayers(step, [dir]), null, `wrapper ${index}`);
+      assert.equal(loop(file), true, `wrapper ${index} rewritten`);
+    }
+    const renamed = make('r', dev, 'Totally Not A Player');
+    guardLocalPlayers(['cmd', '/c', 'r/Totally Not A Player.exe'], [dir]);
+    assert.equal(loop(renamed), true, 'a renamed player');
+    // 3. a .bat that names the player
+    const c = make('c');
+    writeFileSync(join(dir, 'go.bat'), '@echo off\r\nstart "" c\Game.exe --smoke\r\n');
+    assert.equal(guardLocalPlayers(['cmd', '/c', 'go.bat'], [dir]), null);
+    assert.equal(loop(c), true, 'a .bat');
+    // a folder that cannot be made safe is refused; a release build is left alone
+    const stuck = make('s');
+    assert.match(guardLocalPlayers(['cmd', '/c', 's/Game.exe'], [dir], { folders: (steps, dirs, o) => guardStepFolders(steps, dirs, { ...o, guard: file => ({ patched: false, problem: `${file} read-only` }) }) }), /read-only/);
+    const release = make('rel', 'gfx-enable-native-jobs=1\n');
+    assert.equal(guardLocalPlayers(['cmd', '/c', 'rel/Game.exe'], [dir]), null);
+    assert.equal(readFileSync(release, 'utf8'), 'gfx-enable-native-jobs=1\n');
+    assert.equal(findBootConfigs(join(dir, 'a')).length, 1);
+    // arguments: a renamed player's -player-connection-* is refused in any step, also inside a -c string
+    assert.match(playerArgsProblem(['-c', '& x.exe -player-connection-ip=1.2.3.4']), /player-connection-ip/);
+    assert.equal(playerArgsProblem(['--smoke', '--tier=low']), null);
+    // hidden-steps: the same guard runs before each step (every local launcher), and refuses what cannot be made safe
+    const logs = [];
+    let started = 0;
+    const spawnImpl = () => { started++; const child = new EventEmitter(); child.pid = 4242; setImmediate(() => child.emit('exit', 0, null)); return child; };
+    const bad = make('h');
+    assert.equal(await runHiddenSteps([['cmd', '/c', 'h/Game.exe']], { spawnImpl, platform: 'linux', env: {}, log: m => logs.push(m), dirs: [dir], watchEveryMs: 0,
+      guardFolders: (steps, dirs, o) => guardStepFolders(steps, dirs, { ...o, guard: file => ({ patched: false, problem: `${file} read-only` }) }) }), 2);
+    assert.equal(started, 0, 'refused before it started');
+    assert.equal(await runHiddenSteps([['cmd', '/c', 'h/Game.exe']], { spawnImpl, platform: 'linux', env: {}, log: m => logs.push(m), dirs: [dir], watchEveryMs: 0 }), 0);
+    assert.equal(loop(bad), true);
+    assert.match(logs.join('\n'), /rewritten to 127\.0\.0\.1/);
+    // the process watch: a descendant Unity player with a non-loopback boot.config is stopped (and rewritten); neighbours are not
+    const w = make('w');
+    const exe = join(dir, 'w', 'Game.exe');
+    assert.equal(playerBootOf(exe), w);
+    const procs = [{ pid: 10, ppid: 1, started: 1000, exe: 'node' }, { pid: 11, ppid: 10, started: 2000, exe: exe }, { pid: 12, ppid: 10, started: 2000, exe: 'C:/x/chrome.exe' },
+      { pid: 13, ppid: 1, started: 2000, exe }];
+    const stopped = [];
+    const offenders = await checkPlayers(10, 1000, { list: () => procs, stop: pid => stopped.push(pid) });
+    assert.deepEqual(stopped, [11], 'only the step\'s own descendant, only the player');
+    assert.equal(offenders.length, 1);
+    assert.equal(loop(w), true);
+    assert.deepEqual(await checkPlayers(10, 1000, { list: () => procs, stop: pid => stopped.push(pid) }), [], 'safe now');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
