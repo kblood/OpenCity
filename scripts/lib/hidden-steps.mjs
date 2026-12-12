@@ -109,10 +109,16 @@ export async function runHiddenSteps(steps, { spawnImpl = spawn, platform = proc
   } catch (error) { log(`ERROR: ${error.message}`); return 2; }
   if (launches.some(launch => launch[3])) log(`\n${visibleWarning(steps)}`);
   for (const [index, step] of steps.entries()) {
-    // Focus guard round 7 (launcher v5, second line of defence): whatever the step is (cmd /c, start, powershell, node -e, a .bat,
-    // a renamed player), a Unity player under a folder it names is held to loopback before it starts, and refused if it cannot be.
+    // Focus guard rounds 7 and 8 (launcher v5, second line of defence): whatever the step is (cmd /c, start, powershell, node -e, a .bat,
+    // a renamed player), a Unity player it names (an executable or folder of one, also inside a quoted -c string or a launcher script)
+    // is held to loopback before it starts, and refused if it cannot be. The scan is narrow, takes at most ~200 ms and never walks a
+    // tree (player-network.mjs); a failure of the scan itself is logged and never refuses the step.
+    // 'cmd /c start x.exe' returns at once and the job object of private-desktop.ps1 ends what it started when cmd exits, so such a
+    // player lives only as long as the step; it is covered by this pre-start check (the player it names), not by the process watch,
+    // because its parent is gone and the watch only ever touches the step's own descendants.
     const argsProblem = playerArgsProblem(step.slice(1));
-    const folders = argsProblem ? { problems: [argsProblem] } : guardFolders([step], dirs, { log });
+    let folders;
+    try { folders = argsProblem ? { problems: [argsProblem] } : guardFolders([step], dirs, { log, env }); } catch (error) { log(`player scan skipped: ${error.message}`); folders = { problems: [] }; }
     if (folders.problems.length) { log(`ERROR: refused, a Unity player would listen on the network (Windows Firewall prompt on the user's desktop): ${folders.problems[0]}`); return 2; }
     const [file, args, extra, visible] = launches[index];
     const where = file !== step[0] ? 'private desktop' : visible ? 'USER DESKTOP, visible' : 'hidden';

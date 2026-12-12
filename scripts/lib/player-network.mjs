@@ -95,21 +95,49 @@ export function guardBootFile(file, { patch = true, read = file => readFileSync(
   return { dev, patched: false, problem: bootProblem(text) };
 }
 
-// Second line of defence (focus guard round 7): nothing below depends on parsing a command line for a player's name.
-// A step may start a player through cmd.exe (which appends .exe), `cmd /c start`, powershell, node -e spawn(...), a .bat,
-// or under another name; so every folder a step names is scanned for Unity players (<name>_Data/boot.config or
-// UnityPlayer.dll) before it starts and their boot.config is held to loopback (each rewrite is logged), and while it
-// runs, a watch refuses (kills, own descendants only) any Unity player process whose boot.config is not loopback.
-const SCAN_SKIP = /^(node_modules|Library|\.git|\.vendor-cache|\.asset-sources|\.tools|test-results|__pycache__)$/i;
-const SCRIPT_EXT = /\.(bat|cmd|ps1|sh|mjs|cjs|js|py|vbs)$/i;
+// Second line of defence (focus guard rounds 7 and 8): nothing below depends on parsing a command line for a player's name,
+// but it is narrow and cheap. A step may start a player through cmd.exe (which appends .exe), `cmd /c start`, powershell,
+// node -e spawn(...), a .bat, or under another name; so every word of a step (also the quoted paths inside a -c / -e
+// string, with %VAR% and $env:VAR expanded) that names a Unity player (an executable inside a player folder), a player folder,
+// or a launcher script that names one, gets that player's boot.config held to loopback before the step starts (each rewrite
+// is logged), and while the step runs a watch refuses (kills, own descendants only) any Unity player process whose
+// boot.config is not loopback (checkPlayers).
+// Round 8: it never walks a tree. A URL or '//' is not a path; a drive root, a repo root (.git) or test-results/ is never a
+// player folder; only the folder a named program sits in, or a folder passed as a player path, is looked at, and only for its own
+// <name>_Data/boot.config (one directory listing, at most BOOT_LIST_CAP entries). A step whose program is node/git/npm
+// is only checked for arguments that are an executable inside a player folder or a player folder. A whole step has
+// SCAN_BUDGET_MS for all of it. Every boot.config it reaches belongs to a player the step names, so a failed rewrite refuses
+// the step; a failure of the scan itself is logged and never refuses it.
+const SCRIPT_EXT = /\.(bat|cmd|ps1|vbs|sh)$/i;
+const EXEC_EXT = /\.(exe|com|x86_64)$/i;
+const RESTRICTED_PROGRAMS = /^(node|git|npm|npx|pnpm|yarn)(\.(exe|cmd))?$/i;
+/** Folder entries read per candidate, tokens per word, and the time one step's scan may take. */
+export const BOOT_LIST_CAP = 400;
+export const TOKEN_CAP = 200;
+export const SCAN_BUDGET_MS = 200;
 const pathExt = (env = process.env) => ['', ...String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean)];
 
-/** Path-like tokens of a command word: the word itself and the quoted / space-separated pieces inside a -c or -e string. */
-export function pathTokens(word) {
-  const text = String(word ?? '');
+/** `text` with %NAME% and $env:NAME replaced from `env` (names are case-insensitive on Windows; an unknown one stays as written). */
+export function expandVars(text, env = process.env) {
+  const table = new Map(Object.entries(env).map(([key, value]) => [key.toLowerCase(), String(value ?? '')]));
+  const look = (name, whole) => (table.has(name.toLowerCase()) ? table.get(name.toLowerCase()) : whole);
+  return String(text ?? '').replace(/%([A-Za-z_][\w.()-]*)%/g, (whole, name) => look(name, whole))
+    .replace(/\$env:(\w+)|\$\{env:(\w+)\}/gi, (whole, a, b) => look(a ?? b, whole));
+}
+
+/** Is this token something a path can be made of (not a URL, '//', a bare dot or slash)? */
+const pathLike = token => token.length > 1 && token.length < 520 && /\w/.test(token) && !/^[A-Za-z][\w+.-]*:\/\//.test(token) && !/^(\/\/|\\\\)/.test(token);
+
+/**
+ * Path-like tokens of a command word: the word itself (spaces and all), each quoted piece ("C:/Program Files/x/OpenCity.exe"
+ * inside a -c / -e string) and the unquoted pieces of the rest, with %VAR% and $env:VAR expanded first.
+ */
+export function pathTokens(word, env = process.env) {
+  const text = expandVars(word, env);
   const out = new Set([text]);
+  for (const match of text.matchAll(/"([^"]+)"|'([^']+)'|`([^`]+)`/g)) out.add(match[1] ?? match[2] ?? match[3]);
   for (const piece of text.split(/["'`\s;&|(),=<>]+/)) if (piece && /[\\/]|^[A-Za-z]:|\./.test(piece)) out.add(piece);
-  return [...out].filter(token => token.length > 0 && token.length < 520);
+  return [...out].filter(pathLike).slice(0, TOKEN_CAP);
 }
 
 /**
@@ -123,63 +151,83 @@ export function resolveToken(token, dirs, { exists = existsSync, env = process.e
   return [...hits];
 }
 
-/** The boot.config files of the Unity players under `dir` (depth levels, at most maxDirs folders, never dependencies). */
-export function findBootConfigs(dir, { depth = 3, maxDirs = 3000, deadlineMs = 4000, read = readdirSync } = {}) {
-  const found = new Set();
-  const deadline = Date.now() + deadlineMs;
-  let seen = 0;
-  const walk = (folder, level) => {
-    if (seen++ >= maxDirs || Date.now() > deadline) return;
-    let entries;
-    try { entries = read(folder, { withFileTypes: true }); } catch { return; }
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      if (/_Data$/i.test(entry.name)) {
-        const file = join(folder, entry.name, 'boot.config');
-        if (existsSync(file)) found.add(file);
-      }
-      if (level < depth && !SCAN_SKIP.test(entry.name) && !/_Data$/i.test(entry.name)) walk(join(folder, entry.name), level + 1);
-    }
-  };
-  walk(dir, 0);
-  return [...found];
+/** A place that is never a player folder: a drive or filesystem root, a repository root, test-results/, node_modules. */
+const broadFolder = (dir, exists) => /^([A-Za-z]:)?[\\/]*$/.test(dir) || /^(test-results|node_modules|temp|tmp)$/i.test(basename(dir)) || exists(join(dir, '.git'));
+
+/** The boot.config files of the Unity players that sit directly in `dir` (<name>_Data/boot.config): one listing, never a walk. */
+export function bootsIn(dir, { exists = existsSync, read = readdirSync } = {}) {
+  if (broadFolder(dir, exists)) return [];
+  let names;
+  try { names = read(dir).slice(0, BOOT_LIST_CAP); } catch { return []; }
+  const found = [];
+  for (const name of names) {
+    if (!/_Data$/i.test(String(name))) continue;
+    const file = join(dir, String(name), 'boot.config');
+    if (exists(file)) found.push(file);
+  }
+  return found;
 }
 
 /**
- * Every folder the steps name: each path-like word (also inside a -c / -e string), resolved with PATHEXT against `dirs`,
- * as its folder (a file) or itself (a folder); a script (.bat, .ps1, .mjs ...) is read once and the paths inside it count too.
+ * The boot.config files of the Unity players a step names: through an executable inside a player folder (also a renamed one),
+ * a player folder passed as a path, or a launcher script (.bat .cmd .ps1 ...) that names either (read once). A step whose
+ * program is node/git/npm only counts an executable or a player folder among its arguments. Never walks a tree; bounded by
+ * `budgetMs` for the whole step (what is not reached in time is left to the process watch).
  */
-export function stepFolders(steps, dirs, { exists = existsSync, env = process.env, readText = file => readFileSync(file, 'utf8') } = {}) {
-  const folders = new Set();
-  const take = (token, base, readScripts) => {
-    for (const hit of resolveToken(token, base, { exists, env })) {
-      let isDir = false;
-      try { isDir = statSync(hit).isDirectory(); } catch { /* a stub in a test */ }
-      folders.add(isDir ? hit : dirname(hit));
-      if (readScripts && !isDir && SCRIPT_EXT.test(hit)) {
-        let text = '';
-        try { if (statSync(hit).size < 300_000) text = readText(hit); } catch { /* unreadable */ }
-        for (const piece of text.split(/\r?\n/)) for (const inner of pathTokens(piece)) take(inner, [dirname(hit), ...base], false);
+export function stepBoots(steps, dirs, { exists = existsSync, env = process.env, budgetMs = SCAN_BUDGET_MS, stat = file => statSync(file, { throwIfNoEntry: false }),
+  readText = file => readFileSync(file, 'utf8'), read = readdirSync } = {}) {
+  const boots = new Set();
+  const deadline = Date.now() + budgetMs;
+  const over = () => Date.now() > deadline;
+  const take = (token, base, { restricted, readScripts }) => {
+    const ext = /\.[^./\\]+$/.exec(basename(token))?.[0] ?? '';
+    // 'build/OpenCity' runs build/OpenCity.exe; a token with another extension (.mjs, .json ...) is only ever a file or folder as written.
+    const candidates = restricted ? [''] : ext === '' ? pathExt(env) : [''];
+    for (const dir of isAbsolute(token) ? [''] : base) {
+      for (const suffix of candidates) {
+        if (over()) return;
+        const path = (isAbsolute(token) ? token : resolve(dir, token)) + suffix;
+        let info;
+        try { info = stat(path); } catch { info = null; }
+        if (!info) continue;
+        if (info.isDirectory()) { for (const file of bootsIn(path, { exists, read })) boots.add(file); continue; }
+        if (EXEC_EXT.test(path)) {
+          const file = playerBootOf(path, { exists, readNames: folder => read(folder) });
+          if (file) boots.add(file);
+        } else if (!restricted && SCRIPT_EXT.test(path)) {
+          for (const file of bootsIn(dirname(path), { exists, read })) boots.add(file);
+          if (!readScripts) continue;
+          let text = '';
+          try { if (info.size < 300_000) text = readText(path); } catch { /* unreadable */ }
+          for (const line of text.split(/\r?\n/)) for (const inner of pathTokens(line, env)) take(inner, [dirname(path), ...base], { restricted: false, readScripts: false });
+        }
       }
     }
   };
-  for (const step of steps) for (const word of step) for (const token of pathTokens(word)) take(token, dirs, true);
-  return [...folders];
+  for (const step of steps) {
+    const restricted = RESTRICTED_PROGRAMS.test(basename(String(step[0] ?? '')));
+    for (const word of step.slice(restricted ? 1 : 0)) for (const token of pathTokens(word, env)) take(token, dirs, { restricted, readScripts: true });
+  }
+  return [...boots];
 }
 
+/** The folders of the players a step names (stepBoots, as folders). */
+export const stepFolders = (steps, dirs, options) => [...new Set(stepBoots(steps, dirs, options).map(file => dirname(dirname(file))))];
+
 /**
- * Before a local step starts: holds every Unity player boot.config under the folders the steps name to loopback.
- * Returns { rewrites: [file], problems: [string] }; `log` is told about every rewrite.
+ * Before a local step starts: holds every Unity player boot.config the steps name to loopback.
+ * Returns { rewrites: [file], problems: [string] }; `log` is told about every rewrite. A problem is only reported for a
+ * player the step names; an unexpected failure of the scan itself is logged and never refuses the step.
  */
 export function guardStepFolders(steps, dirs, { log = () => {}, guard = guardBootFile, ...rest } = {}) {
   const rewrites = [];
   const problems = [];
-  for (const folder of stepFolders(steps, dirs, rest)) {
-    for (const file of findBootConfigs(folder)) {
-      const result = guard(file);
-      if (result.patched) { rewrites.push(file); log(`development player: ${file} rewritten to 127.0.0.1 only (player connection, no multicast, no debugger)`); }
-      else if (result.problem) problems.push(`${file}: ${result.problem}`);
-    }
+  let boots = [];
+  try { boots = stepBoots(steps, dirs, rest); } catch (error) { log(`player scan skipped: ${error.message}`); }
+  for (const file of boots) {
+    const result = guard(file);
+    if (result.patched) { rewrites.push(file); log(`development player: ${file} rewritten to 127.0.0.1 only (player connection, no multicast, no debugger)`); }
+    else if (result.problem) problems.push(`${file}: ${result.problem}`);
   }
   return { rewrites, problems };
 }

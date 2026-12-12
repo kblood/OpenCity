@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -1665,7 +1665,7 @@ test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our pr
 });
 
 test('focus guard round 7: a player started any way but by name is still held to loopback (PATHEXT, cmd /c, powershell, node -e, .bat, renamed)', async () => {
-  const { guardStepFolders, checkPlayers, playerBootOf, findBootConfigs, resolveToken } = await import('../scripts/lib/player-network.mjs');
+  const { guardStepFolders, checkPlayers, playerBootOf, bootsIn, stepBoots, expandVars, pathTokens, resolveToken } = await import('../scripts/lib/player-network.mjs');
   const { runHiddenSteps } = await import('../scripts/lib/hidden-steps.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard7-'));
   try {
@@ -1697,7 +1697,7 @@ test('focus guard round 7: a player started any way but by name is still held to
     assert.equal(loop(renamed), true, 'a renamed player');
     // 3. a .bat that names the player
     const c = make('c');
-    writeFileSync(join(dir, 'go.bat'), '@echo off\r\nstart "" c\Game.exe --smoke\r\n');
+    writeFileSync(join(dir, 'go.bat'), '@echo off\r\nstart "" c\\Game.exe --smoke\r\n');
     assert.equal(guardLocalPlayers(['cmd', '/c', 'go.bat'], [dir]), null);
     assert.equal(loop(c), true, 'a .bat');
     // a folder that cannot be made safe is refused; a release build is left alone
@@ -1706,7 +1706,7 @@ test('focus guard round 7: a player started any way but by name is still held to
     const release = make('rel', 'gfx-enable-native-jobs=1\n');
     assert.equal(guardLocalPlayers(['cmd', '/c', 'rel/Game.exe'], [dir]), null);
     assert.equal(readFileSync(release, 'utf8'), 'gfx-enable-native-jobs=1\n');
-    assert.equal(findBootConfigs(join(dir, 'a')).length, 1);
+    assert.equal(bootsIn(join(dir, 'a')).length, 1);
     // arguments: a renamed player's -player-connection-* is refused in any step, also inside a -c string
     assert.match(playerArgsProblem(['-c', '& x.exe -player-connection-ip=1.2.3.4']), /player-connection-ip/);
     assert.equal(playerArgsProblem(['--smoke', '--tier=low']), null);
@@ -1733,5 +1733,59 @@ test('focus guard round 7: a player started any way but by name is still held to
     assert.equal(offenders.length, 1);
     assert.equal(loop(w), true);
     assert.deepEqual(await checkPlayers(10, 1000, { list: () => procs, stop: pid => stopped.push(pid) }), [], 'safe now');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('focus guard round 8: the pre-start scan is narrow (no URL, //, roots, repo or test-results scans), expands variables, and a stranger never refuses a step', async () => {
+  const { guardStepFolders, stepBoots, bootsIn, expandVars, pathTokens } = await import('../scripts/lib/player-network.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard8-'));
+  try {
+    const dev = 'player-connection-mode=Listen\nplayer-connection-ip=192.168.50.10\n';
+    const make = (name, exeName = 'Game', boot = dev) => {
+      mkdirSync(join(dir, name, `${exeName}_Data`), { recursive: true });
+      writeFileSync(join(dir, name, `${exeName}.exe`), 'MZ');
+      writeFileSync(join(dir, name, `${exeName}_Data`, 'boot.config'), boot);
+      return join(dir, name, `${exeName}_Data`, 'boot.config');
+    };
+    const stranger = make('test-results/other-lane/player');   // another lane's player under a broad folder
+    const repoPlayer = make('repo/build');                      // a player below a repository root
+    mkdirSync(join(dir, 'repo', '.git'), { recursive: true });
+    mkdirSync(join(dir, 'repo', 'scripts'), { recursive: true });
+    writeFileSync(join(dir, 'repo', 'scripts', 'x.mjs'), '// node script');
+    const reached = steps => stepBoots(steps, [join(dir, 'repo')], { env: { PATHEXT: '.EXE;.BAT' } });
+    // an ordinary node / repo-script step, URLs, '//' and a bare slash reach nothing (and so rewrite nothing and refuse nothing)
+    assert.deepEqual(reached([['node', 'scripts/x.mjs', '--url=http://localhost:5173//x', '//', '/', '.', '..', 'C:/', dir]]), []);
+    assert.deepEqual(reached([['node', '-e', 'require("fs").readdirSync("//")']]), []);
+    assert.deepEqual(reached([['cmd', '/c', 'echo', '//', join(dir, 'test-results')]]), []);
+    assert.deepEqual(bootsIn(join(dir, 'test-results')), [], 'test-results/ is never a player folder');
+    assert.deepEqual(bootsIn(join(dir, 'repo')), [], 'a repo root is never a player folder');
+    assert.deepEqual(stepBoots([['cmd', '/c', 'echo']], [dir], { budgetMs: 200 }), []);
+    // what a step names is reached: an executable (PATHEXT), a player folder, a quoted path with spaces inside -c / -e, a variable
+    const spaced = make('with space/Player One', 'Game');
+    assert.deepEqual(reached([['cmd', '/c', 'build/Game']]), [repoPlayer], 'extensionless, PATHEXT');
+    assert.deepEqual(reached([['cmd', '/c', 'start', '', 'build']]), [repoPlayer], 'a player folder passed as a path');
+    assert.deepEqual(reached([['powershell', '-c', `& "${join(dir, 'with space', 'Player One', 'Game.exe')}" --smoke`]]), [spaced], 'quoted path with spaces');
+    assert.deepEqual(reached([['node', '-e', `spawn('${join(dir, 'with space', 'Player One', 'Game.exe').replaceAll(sep, '/')}')`]]), [spaced], 'node -e with a player');
+    const env = { PATHEXT: '.EXE', OC_PLAYER: join(dir, 'repo', 'build'), Other: dir };
+    assert.deepEqual(stepBoots([['cmd', '/c', '%OC_PLAYER%/Game.exe']], [dir], { env }), [repoPlayer], '%VAR%');
+    assert.deepEqual(stepBoots([['powershell', '-c', '& "$env:OC_PLAYER/Game.exe"']], [dir], { env }), [repoPlayer], '$env:VAR');
+    assert.equal(expandVars('%oc_player%/x $env:OTHER ${env:Other} %NOPE%', env), [env.OC_PLAYER + '/x', dir, dir, '%NOPE%'].join(' '), 'case-insensitive, unknown stays');
+    assert.equal(pathTokens('see http://a.b/c and //x/y and "C:/Program Files/z/OpenCity.exe"').slice(1).some(token => /http:|^\/\//.test(token)), false);
+    assert.equal(pathTokens('& "C:/Program Files/z/OpenCity.exe" --smoke').includes('C:/Program Files/z/OpenCity.exe'), true);
+    // a failed rewrite refuses only a player the step names; the stranger's boot.config is never touched
+    const touched = [];
+    const failing = file => { touched.push(file); return { patched: false, problem: 'read-only' }; };
+    assert.deepEqual(guardStepFolders([['node', 'scripts/x.mjs']], [join(dir, 'repo')], { guard: failing }), { rewrites: [], problems: [] });
+    assert.deepEqual(touched, []);
+    assert.equal(guardStepFolders([['cmd', '/c', 'build/Game.exe']], [join(dir, 'repo')], { guard: failing }).problems.length, 1);
+    assert.deepEqual(touched, [repoPlayer]);
+    assert.equal(readFileSync(stranger, 'utf8'), dev, 'other lanes\' players are not rewritten');
+    // a scan that throws is logged, never a refusal
+    const logs = [];
+    assert.deepEqual(guardStepFolders([['cmd', '/c', 'x']], [dir], { log: m => logs.push(m), stat: () => { throw new Error('boom'); }, guard: failing }).problems, []);
+    // the time budget bounds a step's scan
+    const started = Date.now();
+    stepBoots([['cmd', '/c', ...Array.from({ length: 300 }, (_, i) => `nothing${i}/x.exe`)]], [dir], { budgetMs: 20, stat: () => { const end = Date.now() + 5; while (Date.now() < end); return null; } });
+    assert.ok(Date.now() - started < 400, 'budget respected');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
