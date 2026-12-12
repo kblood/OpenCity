@@ -1,0 +1,14 @@
+2026-12-11T21:49:49.5563276+01:00 firewall-prompt pid 28008 created 11-12-2026 19:15:35 "C:\users\<user>\.opencity\gpu-farm\artifacts\655b4dd724318316b6247478bf041b54c27841d2b05377abd8f14a2867b956db\opencity.exe"
+2026-12-11T21:49:49.5623275+01:00 firewall-prompt pid 41720 created 11-12-2026 19:43:25 "C:\users\<user>\.opencity\gpu-farm\artifacts\0f8b1285862206649e4913beff844887fd3c512767d363d282edfa4b749bdbba\opencity.exe"
+2026-12-11T21:49:58.0443271+01:00 process 49880 C:\Users\<user>\.opencity\gpu-farm\artifacts\146de4505a2abec2657693826a728aa5b4655d4eb7787e99a49b0d04f68e4f2c\OpenCity.exe
+2026-12-11T21:49:58.5393272+01:00 tcp pid 49880 127.0.0.1:55000 -> 0.0.0.0:0 Listen
+2026-12-11T21:57:02.4503282+01:00 process 16544 C:\Users\<user>\.opencity\gpu-farm\artifacts\146de4505a2abec2657693826a728aa5b4655d4eb7787e99a49b0d04f68e4f2c\OpenCity.exe
+2026-12-11T21:57:02.5763273+01:00 tcp pid 16544 127.0.0.1:55000 -> 0.0.0.0:0 Listen
+2026-12-11T21:57:48.1393296+01:00 process 47924 C:\Users\<user>\.opencity\gpu-farm\artifacts\8b275d3b03db59c5d1a1fd407a6a5d0d240b8e09d7617a9142a48b15b762cc43\OpenCity.exe
+2026-12-11T21:59:19.2193277+01:00 process 37012 C:\Users\<user>\.opencity\gpu-farm\artifacts\8b275d3b03db59c5d1a1fd407a6a5d0d240b8e09d7617a9142a48b15b762cc43\OpenCity.exe
+2026-12-11T22:00:55.8751813+01:00 process 24268 C:\Users\<user>\.opencity\gpu-farm\artifacts\8b275d3b03db59c5d1a1fd407a6a5d0d240b8e09d7617a9142a48b15b762cc43\OpenCity.exe
+2026-12-11T22:15:36.7294389+01:00 process 5452 C:\Users\<user>\.opencity\gpu-farm\artifacts\09f6b62094a32f79f62387f516a10f82cae7132d47364c927181a85cf9ba9c58\OpenCity.exe
+2026-12-11T22:17:20.3713576+01:00 process 46616 C:\Users\<user>\.opencity\gpu-farm\artifacts\09f6b62094a32f79f62387f516a10f82cae7132d47364c927181a85cf9ba9c58\OpenCity.exe
+2026-12-11T22:19:00.1844323+01:00 process 40164 C:\Users\<user>\.opencity\gpu-farm\artifacts\09f6b62094a32f79f62387f516a10f82cae7132d47364c927181a85cf9ba9c58\OpenCity.exe
+2026-12-11T22:20:38.4349213+01:00 process 46188 C:\Users\<user>\.opencity\gpu-farm\artifacts\09f6b62094a32f79f62387f516a10f82cae7132d47364c927181a85cf9ba9c58\OpenCity.exe
+2026-12-11T22:29:50.1471210+01:00 stop

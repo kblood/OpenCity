@@ -923,11 +923,22 @@ from that repo if that read is at most 30 min old (`~/.opencity/launcher-origin.
 read"); older, or none, refuses with "cannot tell whether origin/master has a newer launcher ... retry in a minute". The
 same file keeps the newest origin commit any clone of the repo has read, and a launcher older than that refuses too
 ("git fetch first"). A missing marker file on the ref counts as v0; the check is never skipped.
+Round 6: gpu-run guards every local player it would start, with or without `--artifact` (`guardLocalPlayers`: a program named
+OpenCity.exe/.x86_64, or any .exe/.x86_64 with a Unity data folder or UnityPlayer.dll next to it, has its boot.config held to
+127.0.0.1 or the job is refused, exit 2). Farm runners guard every player step through the artifact they unpack.
+Round 7 (second line of defence, no command-line parsing): `scripts/lib/hidden-steps.mjs`, which every local launcher runs its steps
+through (gpu-run, with-build-lock, a7g-locked, m1c-locked), scans the folders each step names (resolved with PATHEXT like cmd, also
+inside `cmd /c`, `powershell -c`, `node -e` strings and .bat/script files, three levels deep) for Unity players (`*_Data/boot.config`)
+and rewrites any non-loopback boot.config to 127.0.0.1 (logged: "development player: ... rewritten"); one that cannot be made safe
+refuses the step (exit 2). While the step runs a watch (a process query every ~3 s after the last one finished;
+`OPENCITY_FOCUS_WATCH_MS`, 0 = off) stops any Unity player in the step's own process tree whose boot.config is not loopback (exit 137,
+own descendants only). Arguments `-player-connection-*`, `-wait-for-managed-debugger`, `-debugger-agent` are refused in any step. The
+orphan-shells sweep finds clones ten levels deep and under `<clone>/test-results/` (three levels; render folders skipped), about 0.5 s.
 Bump `LAUNCHER_VERSION` in any commit that changes how local jobs are hidden or shown, then redeploy the broker
 (`git -C <broker worktree> checkout --detach <sha>`, kill its pid from `/health`, start it again hidden from that
 worktree, as above). Runners restart by themselves when those files change on origin/master.
 - Since v3 the broker enforces it too (`MIN_CLIENT_LAUNCHER`, `MIN_RUNNER_LAUNCHER` in launcher-version.mjs; `/health`
-  shows both): a submit or local record without `launcherVersion` >= 3 gets HTTP 409 "stale launcher", and a runner that
+  shows both): a submit or local record without `launcherVersion` >= 5 (round 6; it was 3) gets HTTP 409 "stale launcher", and a runner that
   claims with a version under 2 gets no job (`refused` in the reply, one line in broker.log). A runner on v3 also
   refuses a job whose `launcherVersion` is too old (an older broker may still hold one), with exit 2 before anything starts.
 - Since v3 `scripts/opencity-gpu-bench.mjs` refuses to start Chrome on Windows outside a private desktop or farm job, and
@@ -958,8 +969,9 @@ worktree, as above). Runners restart by themselves when those files change on or
   copies it to `~/.opencity/orphan-shells/` and registers the scheduled task "OpenCity orphan shells" (`wscript //B`
   starting node with a hidden window, no focus change) that runs `--kill` every 5 min; `--uninstall` removes the task.
   Every kill or orphan left alone goes to `~/.opencity/orphan-shells/log.jsonl`. With `--kill` it also retires the
-  pre-v5 lock names in the separate OpenCity clones under the projects folder (`--projects=<dir>`, two levels deep),
-  when a name is absent or abandoned; a lock a live job holds is left for the next sweep.
+  pre-v5 lock names in the separate OpenCity clones under the projects folder and worktrees under the projects folder (`--projects=<dir>`; any depth, bounded to 40000 folders and 15 s, never
+  inside node_modules, Library, .git, .vendor-cache, test-results or a Unity project; worktrees are read from each
+  clone's `.git/worktrees/*/gitdir`), when a name is absent or abandoned; a lock a live job holds is left for the next sweep.
 
 To stop it, kill the pid in `~/.opencity/gpu-farm/broker/broker.pid`. Jobs survive a restart. To check it:
 `curl http://127.0.0.1:47710/health` lists the live runners, the `stale` ones and job counts, and `/jobs` lists the

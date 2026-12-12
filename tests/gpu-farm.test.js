@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -13,7 +13,7 @@ import {
   jobTier, memoryGuardReason, needsBrowser, parseMeminfo, shouldYield, siblingUrl, splitSteps, stepArgv, tierAllowed, validateSteps, vendorInfo,
   artifactInfo, playerPlatforms, editorJob, unityEditorCommand, visibleFarmJob,
 } from '../scripts/gpu-farm/core.mjs';
-import { gpuRun, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
+import { gpuRun, guardLocalPlayers, hiddenStepsCommand, playerDisplayModes, preparePlayer, resolveTarget, schedulingFacts, submitJob, unityRunProblem, withHeadlessPlayers, withPlayerExe } from '../scripts/gpu-run.mjs';
 import { LOCKS_HOME, acquireBuildLock, checkoutLockBase, legacyLockBases, lockBase } from '../scripts/build-lock.mjs';
 import { cpuPercentFrom } from '../scripts/gpu-farm/governor.mjs';
 import { removeTree, runStep } from '../scripts/gpu-farm/step.mjs';
@@ -1592,6 +1592,34 @@ test('launcher v5: gpu-run --local refuses a player step that would listen on th
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('focus guard round 6: gpu-run guards every local player by path, with or without --artifact', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard6-'));
+  try {
+    const dev = ['player-connection-mode=Listen', 'player-connection-ip=192.168.50.10', ''].join('\n');
+    const make = (name, boot) => { mkdirSync(join(dir, name, 'Game_Data'), { recursive: true }); writeFileSync(join(dir, name, 'Game.exe'), 'MZ'); if (boot !== null) writeFileSync(join(dir, name, 'Game_Data', 'boot.config'), boot); return join(dir, name, 'Game.exe'); };
+    // A development build of any name next to a Unity data folder: held to 127.0.0.1, then allowed.
+    const exe = make('dev', dev);
+    assert.equal(guardLocalPlayers(['dev/Game.exe', '--', '--smoke'], [dir]), null);
+    assert.equal(bootProblem(readFileSync(bootConfigOf(exe), 'utf8')), null);
+    assert.match(readFileSync(bootConfigOf(exe), 'utf8'), /player-connection-listen-address=127\.0\.0\.1/);
+    // Named like a player, no boot.config readable: refused (not guessed).
+    mkdirSync(join(dir, 'x', 'OpenCity_Data'), { recursive: true });
+    writeFileSync(join(dir, 'x', 'OpenCity.exe'), 'MZ');
+    assert.match(guardLocalPlayers([join(dir, 'x', 'OpenCity.exe')], []), /cannot tell whether this player listens/);
+    assert.match(guardLocalPlayers(['OpenCity.exe'], [dir]), /cannot tell/, 'a bare player name that is not here is refused too');
+    // A Unity data folder without boot.config is refused; a plain program is not a player.
+    make('noboot', null);
+    assert.match(guardLocalPlayers(['noboot/Game.exe'], [dir]), /Game\.exe: no .*boot\.config/);
+    writeFileSync(join(dir, 'tool.exe'), 'MZ');
+    assert.equal(guardLocalPlayers(['tool.exe', 'a'], [dir]), null);
+    assert.equal(guardLocalPlayers(['node', 'x.mjs', '&&', 'dev/Game.exe'], [dir]), null, 'every step is looked at');
+    assert.match(guardLocalPlayers(['node', 'x.mjs', '&&', 'noboot/Game.exe'], [dir]), /Game\.exe/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(MIN_CLIENT_LAUNCHER, 5);
+  assert.match(clientProblem(4), /stale launcher/);
+  assert.equal(clientProblem(5), null);
+});
+
 test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our programs is ours; an earlier one and the user\'s are not', async () => {
   const { summarize, ourProgram } = await import('../scripts/desktop-watch.mjs');
   const places = ['C:\\Users\\u\\.opencity', 'C:\\Users\\u\\AppData\\Local\\Temp\\claude', 'C:\\Projects'];
@@ -1624,8 +1652,140 @@ test('desktop-watch (launcher v5): a Windows Firewall prompt about one of our pr
   assert.equal(scanned.ok, false);
   // A program outside our places that one of our processes ran just before the prompt (node.exe under node): ours.
   const node = 'C:\\Program Files\\nodejs\\node.exe';
+  // Round 6: any firewall prompt within 120 s after one of our process starts is ours, whatever it names; 121 s is not.
+  const chromeStart = { ev: 'hookcreate', t: 50_000, pid: 810, name: 'chrome.exe', visible: false, chain: ['810:chrome.exe', '10:node.exe'] };
+  const anyProgram = summarize([...events, chromeStart, prompt(120_000, 901, 'D:/Other/thing.exe', epoch + 169_000)], { places, ancestors: ['node.exe'] });
+  assert.equal(anyProgram.firewallPromptsOurs, 1);
+  const tooLate = summarize([...events, chromeStart, prompt(180_000, 902, 'D:/Other/thing.exe', epoch + 171_000)], { places, ancestors: ['node.exe'] });
+  assert.equal(tooLate.firewallPromptsOurs, 0);
   const after = summarize([...events, { ev: 'hookcreate', t: 40_000, pid: 800, name: 'node.exe', visible: false, chain: ['800:node.exe', '10:node.exe'] },
     prompt(41_000, 900, node, epoch + 40_500)], { places, ancestors: ['node.exe'] });
   assert.equal(after.firewallPromptsOurs, 1);
   assert.equal(after.ok, false);
+});
+
+test('focus guard round 7: a player started any way but by name is still held to loopback (PATHEXT, cmd /c, powershell, node -e, .bat, renamed)', async () => {
+  const { guardStepFolders, checkPlayers, playerBootOf, bootsIn, stepBoots, expandVars, pathTokens, resolveToken } = await import('../scripts/lib/player-network.mjs');
+  const { runHiddenSteps } = await import('../scripts/lib/hidden-steps.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard7-'));
+  try {
+    const dev = ['player-connection-mode=Listen', 'player-connection-ip=192.168.50.10', ''].join('\n');
+    const make = (name, boot = dev, exeName = 'Game') => {
+      mkdirSync(join(dir, name, `${exeName}_Data`), { recursive: true });
+      writeFileSync(join(dir, name, `${exeName}.exe`), 'MZ');
+      writeFileSync(join(dir, name, `${exeName}_Data`, 'boot.config'), boot);
+      return join(dir, name, `${exeName}_Data`, 'boot.config');
+    };
+    const loop = file => bootProblem(readFileSync(file, 'utf8')) === null;
+    // 1. extensionless program: cmd appends .exe (PATHEXT)
+    const a = make('a', dev, 'OpenCity');
+    const logged = [];
+    assert.equal(resolveToken('a/OpenCity', [dir], { env: { PATHEXT: '.COM;.EXE' } }).some(path => path.toLowerCase().endsWith('opencity.exe')), true);
+    assert.equal(guardLocalPlayers([join(dir, 'a', 'OpenCity'), '--', '--smoke'], [dir], { log: message => logged.push(message) }), null);
+    assert.equal(loop(a), true, 'rewritten');
+    assert.match(logged.join('\n'), /rewritten to 127\.0\.0\.1/, 'and logged');
+    // 2. cmd /c <exe>, cmd /c start, powershell -c "& exe", node -e spawn, a renamed player
+    const wrappers = [['cmd', '/c', 'b/Game.exe'], ['cmd', '/c', 'start', '', 'b/Game'], ['powershell', '-c', '& "b/Game.exe" --smoke'],
+      ['node', '-e', "require('child_process').spawn('b/Game.exe')"]];
+    for (const [index, step] of wrappers.entries()) {
+      const file = make('b', dev);
+      assert.equal(guardLocalPlayers(step, [dir]), null, `wrapper ${index}`);
+      assert.equal(loop(file), true, `wrapper ${index} rewritten`);
+    }
+    const renamed = make('r', dev, 'Totally Not A Player');
+    guardLocalPlayers(['cmd', '/c', 'r/Totally Not A Player.exe'], [dir]);
+    assert.equal(loop(renamed), true, 'a renamed player');
+    // 3. a .bat that names the player
+    const c = make('c');
+    writeFileSync(join(dir, 'go.bat'), '@echo off\r\nstart "" c\\Game.exe --smoke\r\n');
+    assert.equal(guardLocalPlayers(['cmd', '/c', 'go.bat'], [dir]), null);
+    assert.equal(loop(c), true, 'a .bat');
+    // a folder that cannot be made safe is refused; a release build is left alone
+    const stuck = make('s');
+    assert.match(guardLocalPlayers(['cmd', '/c', 's/Game.exe'], [dir], { folders: (steps, dirs, o) => guardStepFolders(steps, dirs, { ...o, guard: file => ({ patched: false, problem: `${file} read-only` }) }) }), /read-only/);
+    const release = make('rel', 'gfx-enable-native-jobs=1\n');
+    assert.equal(guardLocalPlayers(['cmd', '/c', 'rel/Game.exe'], [dir]), null);
+    assert.equal(readFileSync(release, 'utf8'), 'gfx-enable-native-jobs=1\n');
+    assert.equal(bootsIn(join(dir, 'a')).length, 1);
+    // arguments: a renamed player's -player-connection-* is refused in any step, also inside a -c string
+    assert.match(playerArgsProblem(['-c', '& x.exe -player-connection-ip=1.2.3.4']), /player-connection-ip/);
+    assert.equal(playerArgsProblem(['--smoke', '--tier=low']), null);
+    // hidden-steps: the same guard runs before each step (every local launcher), and refuses what cannot be made safe
+    const logs = [];
+    let started = 0;
+    const spawnImpl = () => { started++; const child = new EventEmitter(); child.pid = 4242; setImmediate(() => child.emit('exit', 0, null)); return child; };
+    const bad = make('h');
+    assert.equal(await runHiddenSteps([['cmd', '/c', 'h/Game.exe']], { spawnImpl, platform: 'linux', env: {}, log: m => logs.push(m), dirs: [dir], watchEveryMs: 0,
+      guardFolders: (steps, dirs, o) => guardStepFolders(steps, dirs, { ...o, guard: file => ({ patched: false, problem: `${file} read-only` }) }) }), 2);
+    assert.equal(started, 0, 'refused before it started');
+    assert.equal(await runHiddenSteps([['cmd', '/c', 'h/Game.exe']], { spawnImpl, platform: 'linux', env: {}, log: m => logs.push(m), dirs: [dir], watchEveryMs: 0 }), 0);
+    assert.equal(loop(bad), true);
+    assert.match(logs.join('\n'), /rewritten to 127\.0\.0\.1/);
+    // the process watch: a descendant Unity player with a non-loopback boot.config is stopped (and rewritten); neighbours are not
+    const w = make('w');
+    const exe = join(dir, 'w', 'Game.exe');
+    assert.equal(playerBootOf(exe), w);
+    const procs = [{ pid: 10, ppid: 1, started: 1000, exe: 'node' }, { pid: 11, ppid: 10, started: 2000, exe: exe }, { pid: 12, ppid: 10, started: 2000, exe: 'C:/x/chrome.exe' },
+      { pid: 13, ppid: 1, started: 2000, exe }];
+    const stopped = [];
+    const offenders = await checkPlayers(10, 1000, { list: () => procs, stop: pid => stopped.push(pid) });
+    assert.deepEqual(stopped, [11], 'only the step\'s own descendant, only the player');
+    assert.equal(offenders.length, 1);
+    assert.equal(loop(w), true);
+    assert.deepEqual(await checkPlayers(10, 1000, { list: () => procs, stop: pid => stopped.push(pid) }), [], 'safe now');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('focus guard round 8: the pre-start scan is narrow (no URL, //, roots, repo or test-results scans), expands variables, and a stranger never refuses a step', async () => {
+  const { guardStepFolders, stepBoots, bootsIn, expandVars, pathTokens } = await import('../scripts/lib/player-network.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gpu-farm-guard8-'));
+  try {
+    const dev = 'player-connection-mode=Listen\nplayer-connection-ip=192.168.50.10\n';
+    const make = (name, exeName = 'Game', boot = dev) => {
+      mkdirSync(join(dir, name, `${exeName}_Data`), { recursive: true });
+      writeFileSync(join(dir, name, `${exeName}.exe`), 'MZ');
+      writeFileSync(join(dir, name, `${exeName}_Data`, 'boot.config'), boot);
+      return join(dir, name, `${exeName}_Data`, 'boot.config');
+    };
+    const stranger = make('test-results/other-lane/player');   // another lane's player under a broad folder
+    const repoPlayer = make('repo/build');                      // a player below a repository root
+    mkdirSync(join(dir, 'repo', '.git'), { recursive: true });
+    mkdirSync(join(dir, 'repo', 'scripts'), { recursive: true });
+    writeFileSync(join(dir, 'repo', 'scripts', 'x.mjs'), '// node script');
+    const reached = steps => stepBoots(steps, [join(dir, 'repo')], { env: { PATHEXT: '.EXE;.BAT' } });
+    // an ordinary node / repo-script step, URLs, '//' and a bare slash reach nothing (and so rewrite nothing and refuse nothing)
+    assert.deepEqual(reached([['node', 'scripts/x.mjs', '--url=http://localhost:5173//x', '//', '/', '.', '..', 'C:/', dir]]), []);
+    assert.deepEqual(reached([['node', '-e', 'require("fs").readdirSync("//")']]), []);
+    assert.deepEqual(reached([['cmd', '/c', 'echo', '//', join(dir, 'test-results')]]), []);
+    assert.deepEqual(bootsIn(join(dir, 'test-results')), [], 'test-results/ is never a player folder');
+    assert.deepEqual(bootsIn(join(dir, 'repo')), [], 'a repo root is never a player folder');
+    assert.deepEqual(stepBoots([['cmd', '/c', 'echo']], [dir], { budgetMs: 200 }), []);
+    // what a step names is reached: an executable (PATHEXT), a player folder, a quoted path with spaces inside -c / -e, a variable
+    const spaced = make('with space/Player One', 'Game');
+    assert.deepEqual(reached([['cmd', '/c', 'build/Game']]), [repoPlayer], 'extensionless, PATHEXT');
+    assert.deepEqual(reached([['cmd', '/c', 'start', '', 'build']]), [repoPlayer], 'a player folder passed as a path');
+    assert.deepEqual(reached([['powershell', '-c', `& "${join(dir, 'with space', 'Player One', 'Game.exe')}" --smoke`]]), [spaced], 'quoted path with spaces');
+    assert.deepEqual(reached([['node', '-e', `spawn('${join(dir, 'with space', 'Player One', 'Game.exe').replaceAll(sep, '/')}')`]]), [spaced], 'node -e with a player');
+    const env = { PATHEXT: '.EXE', OC_PLAYER: join(dir, 'repo', 'build'), Other: dir };
+    assert.deepEqual(stepBoots([['cmd', '/c', '%OC_PLAYER%/Game.exe']], [dir], { env }), [repoPlayer], '%VAR%');
+    assert.deepEqual(stepBoots([['powershell', '-c', '& "$env:OC_PLAYER/Game.exe"']], [dir], { env }), [repoPlayer], '$env:VAR');
+    assert.equal(expandVars('%oc_player%/x $env:OTHER ${env:Other} %NOPE%', env), [env.OC_PLAYER + '/x', dir, dir, '%NOPE%'].join(' '), 'case-insensitive, unknown stays');
+    assert.equal(pathTokens('see http://a.b/c and //x/y and "C:/Program Files/z/OpenCity.exe"').slice(1).some(token => /http:|^\/\//.test(token)), false);
+    assert.equal(pathTokens('& "C:/Program Files/z/OpenCity.exe" --smoke').includes('C:/Program Files/z/OpenCity.exe'), true);
+    // a failed rewrite refuses only a player the step names; the stranger's boot.config is never touched
+    const touched = [];
+    const failing = file => { touched.push(file); return { patched: false, problem: 'read-only' }; };
+    assert.deepEqual(guardStepFolders([['node', 'scripts/x.mjs']], [join(dir, 'repo')], { guard: failing }), { rewrites: [], problems: [] });
+    assert.deepEqual(touched, []);
+    assert.equal(guardStepFolders([['cmd', '/c', 'build/Game.exe']], [join(dir, 'repo')], { guard: failing }).problems.length, 1);
+    assert.deepEqual(touched, [repoPlayer]);
+    assert.equal(readFileSync(stranger, 'utf8'), dev, 'other lanes\' players are not rewritten');
+    // a scan that throws is logged, never a refusal
+    const logs = [];
+    assert.deepEqual(guardStepFolders([['cmd', '/c', 'x']], [dir], { log: m => logs.push(m), stat: () => { throw new Error('boom'); }, guard: failing }).problems, []);
+    // the time budget bounds a step's scan
+    const started = Date.now();
+    stepBoots([['cmd', '/c', ...Array.from({ length: 300 }, (_, i) => `nothing${i}/x.exe`)]], [dir], { budgetMs: 20, stat: () => { const end = Date.now() + 5; while (Date.now() < end); return null; } });
+    assert.ok(Date.now() - started < 400, 'budget respected');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

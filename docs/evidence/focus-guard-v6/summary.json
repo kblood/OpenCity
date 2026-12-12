@@ -1,0 +1,89 @@
+{
+  "desktop": "Default",
+  "input": "Default",
+  "intervalMs": 200,
+  "hooks": true,
+  "initialForeground": {
+    "pid": 28008,
+    "name": "rundll32.exe",
+    "owner": "test"
+  },
+  "spanS": 2761.8,
+  "samples": 13678,
+  "hookEvents": 2414,
+  "testWindows": 268,
+  "testWindowsVisible": 0,
+  "testWindowsHidden": 268,
+  "testHiddenByProcess": {
+    "conhost.exe IME <node.exe<wscript.exe<svchost.exe": 18,
+    "node.exe ConsoleWindowClass <wscript.exe<svchost.exe<services.exe": 9,
+    "powershell.exe OleMainThreadWndClass <node.exe<wscript.exe<svchost.exe": 9,
+    "netsh.exe - <node.exe<node.exe<bash.exe": 5,
+    "netsh.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 1,
+    "powershell.exe OleMainThreadWndClass <node.exe<sh.exe<sh.exe": 4,
+    "powershell.exe OleMainThreadWndClass <node.exe<node.exe<sh.exe": 1,
+    "powershell.exe OleMainThreadWndClass <bash.exe<bash.exe<bash.exe": 6,
+    "powershell.exe OleMainThreadWndClass <node.exe<bash.exe<bash.exe": 104,
+    "powershell.exe OleMainThreadWndClass <node.exe<node.exe<bash.exe": 22,
+    "pwsh.exe - <claude.exe<t3.exe<t3.exe": 5,
+    "pwsh.exe OleMainThreadWndClass <claude.exe<t3.exe<t3.exe": 5,
+    "pwsh.exe - <cmd.exe<claude.exe<t3.exe": 29,
+    "pwsh.exe OleMainThreadWndClass <cmd.exe<claude.exe<t3.exe": 35,
+    "powershell.exe OleMainThreadWndClass <node.exe<timeout.exe<timeout.exe": 2,
+    "WerFault.exe IME <netcorerun.exe<cmd.exe<bee_backend.exe": 1,
+    "WerFault.exe WerFaultWndClass <netcorerun.exe<cmd.exe<bee_backend.exe": 2,
+    "powershell.exe OleMainThreadWndClass <bash.exe<bash.exe": 1,
+    "powershell.exe OleMainThreadWndClass <bash.exe<bash.exe<cl.exe": 1,
+    "powershell.exe OleMainThreadWndClass <node.exe<node.exe<node.exe": 4,
+    "claude.exe OleMainThreadWndClass <claude.exe<sihost.exe<svchost.exe": 2,
+    "blender.exe OleMainThreadWndClass <bash.exe<bash.exe<bash.exe": 2
+  },
+  "testForegroundChanges": 0,
+  "foregroundChanges": 11,
+  "pollForegroundChanges": 16,
+  "otherForegroundChanges": 11,
+  "otherForegroundByProcess": {
+    "rundll32.exe #32770 <svchost.exe<services.exe<wininit.exe": 2,
+    "claude.exe Chrome_WidgetWin_1 <sihost.exe<svchost.exe<services.exe": 2,
+    "Discord.exe Chrome_WidgetWin_1 <(exited)": 1,
+    "explorer.exe TaskListThumbnailWnd <": 3,
+    "brave.exe Chrome_WidgetWin_1 <explorer.exe": 2,
+    "opera.exe Chrome_WidgetWin_1 <": 1
+  },
+  "otherWindows": 2924,
+  "otherWindowsVisible": 46,
+  "otherVisibleByProcess": {
+    "steamwebhelper.exe SDL_app <steam.exe<explorer.exe": 4,
+    "? - <": 19,
+    "GOG Galaxy Notifications Renderer.exe Qt672QWindowToolSaveBits <galaxyclient.exe": 2,
+    "rundll32.exe tooltips_class32 <svchost.exe<services.exe<wininit.exe": 2,
+    "rundll32.exe SysShadow <svchost.exe<services.exe<wininit.exe": 2,
+    "explorer.exe TaskListOverlayWnd <": 12,
+    "explorer.exe TaskListThumbnailWnd <": 5
+  },
+  "tests": [],
+  "firewallPrompts": 2,
+  "firewallPromptsOurs": 0,
+  "earlierFirewallPrompts": 2,
+  "firewall": [
+    {
+      "pid": 28008,
+      "program": "C:\\users\\<user>\\.opencity\\gpu-farm\\artifacts\\655b4dd724318316b6247478bf041b54c27841d2b05377abd8f14a2867b956db\\opencity.exe",
+      "created": 1797012935460,
+      "earlier": true,
+      "ours": false,
+      "shown": true,
+      "foreground": true
+    },
+    {
+      "pid": 41720,
+      "program": "C:\\users\\<user>\\.opencity\\gpu-farm\\artifacts\\0f8b1285862206649e4913beff844887fd3c512767d363d282edfa4b749bdbba\\opencity.exe",
+      "created": 1797014605611,
+      "earlier": true,
+      "ours": false,
+      "shown": true,
+      "foreground": true
+    }
+  ],
+  "ok": true
+}
