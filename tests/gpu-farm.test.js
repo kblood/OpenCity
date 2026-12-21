@@ -969,6 +969,9 @@ test('OpenCityUnity: a Unity player smoke with display, backend and log options,
   assert.equal(safeResultPath('test-results/smoke/shot.png', 'opencityunity'), 'test-results/smoke/shot.png');
   assert.equal(safeResultPath('Builds/x.zip', 'opencityunity'), null);
   assert.equal(repoFromUrl('https://github.com/someone/OpenCityUnity.git'), 'opencityunity');
+  // OpenCityBevy: known (its checkout needs no OpenCity launcher marker), but never on a runner.
+  assert.equal(repoFromUrl('https://github.com/someone/OpenCityBevy.git'), 'opencitybevy');
+  assert.throws(() => normalizeStep(['node', 'scripts/smoke.mjs'], {}, 'opencitybevy'), /this PC only/);
   assert.equal(siblingUrl('https://github.com/someone/OpenCity.git', 'opencityunity'), 'https://github.com/someone/OpenCityUnity.git');
   assert.equal(artifactInfo({ sha256: 'f'.repeat(64), platform: 'win64', name: '../evil.zip', bytes: 5 }).name, `${'f'.repeat(12)}.zip`);
   assert.equal(artifactInfo({ sha256: 'xyz', platform: 'win64' }), null);

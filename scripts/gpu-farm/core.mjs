@@ -68,13 +68,15 @@ export const CLIENT_STALE_MS = 5 * 60_000;
 export const REAP_STALL_MS = 60_000;
 
 // ---------------------------------------------------------------- repos
-// The farm runs commits of three repos. Each has its own step shapes, result roots (what may come back) and the folder
+// The farm runs commits of three repos; a fourth, OpenCityBevy, is local only (gpu-run here, under the lock and on the
+// private desktop like every local job; normalizeStep refuses it on a runner, which has no Rust build of it). Each has its own step shapes, result roots (what may come back) and the folder
 // the client writes its job records to (gitignored in that repo). OpenCityUnity jobs run a Unity player build that comes
 // with the job as a zip artifact (never through git); the commit only gives them a checkout to write results into.
 export const REPOS = {
   opencity: { name: 'OpenCity', results: ['test-results'], records: 'test-results/gpu-farm' },
   gamesystems: { name: 'GameSystems', results: ['renders', 'tests/out'], records: 'tests/out/gpu-farm' },
   opencityunity: { name: 'OpenCityUnity', results: ['test-results'], records: 'test-results/gpu-farm' },
+  opencitybevy: { name: 'OpenCityBevy', results: ['test-results'], records: 'test-results/gpu-farm' },
 };
 export const repoInfo = repo => {
   const info = REPOS[repo ?? 'opencity'];
@@ -173,6 +175,7 @@ export function normalizeStep(argv, pkgScripts = {}, repo = 'opencity') {
     if (!platform) throw new Error(`not allowed on the farm for OpenCityUnity: ${argv.join(' ')} (OpenCity.exe [player options] -- --smoke ...)`);
     return { kind: 'unity-player', platform, argv: normalizePlayerArgs(rest) };
   }
+  if (repo === 'opencitybevy') throw new Error('OpenCityBevy jobs run on this PC only (gpu-run --local)');
   if (exe === 'node' || exe === 'node.exe') {
     let [script, ...args] = rest;
     script = String(script ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
