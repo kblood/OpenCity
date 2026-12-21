@@ -610,6 +610,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   // in an editor slot that OpenCityUnity's tools/unity-run.mjs holds (FIFO, 50 GB guard). A build it makes is published
   // to the broker's artifact store for the unity-player jobs that run it.
   if (editor && localOk) {
+    if (timeoutMs) log('--timeout does not apply to a unity-editor job: unity-run caps it (--timeout-min)');
     // The editor must start on a private desktop (a PlayMode run took the user's foreground from the Default desktop):
     // an OpenCityUnity checkout whose unity-run predates that is refused, like a stale launcher.
     const unityStale = unityRunProblem(root);
@@ -764,18 +765,22 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       released = job.releases;
       log(`${job.lastRelease?.by ?? 'the runner'} handed job ${id} back to the queue (${job.lastRelease?.reason ?? 'released'}); it waits for another runner`);
       pendingSince = Date.now();
+      claimedSince = 0; // a new claim gets the full time, even if it came between two polls
     }
-    if (job.status !== 'pending') abort.abort();
     if (job.status === 'claimed') claimedSince ||= Date.now();
     else if (job.status === 'pending') claimedSince = 0; // handed back to the queue: the next runner gets the full time
-    if (timeoutMs && claimedSince && Date.now() - claimedSince > timeoutMs) {
+    if (timeoutMs && job.status === 'claimed' && Date.now() - claimedSince > timeoutMs) {
       // The runner sees its claim gone (409 on its next log flush) and stops the step's tree (runner.mjs ctx.kill).
       const { cancelled } = await call(config, `/jobs/${id}/cancel?running=1&${laneQuery}`, { method: 'POST', timeout: 3000 }).catch(() => ({ cancelled: false }));
       console.error(`[timeout] job ${id} ran past its ${Math.round(timeoutMs / 1000)} s timeout on ${job.claimedBy ?? 'its runner'}; `
         + `${cancelled ? 'cancelled, the runner stops its process tree' : 'cancel not confirmed by the broker'}; exit 124`);
+      abort.abort();
+      localRelease?.();
       cleanup();
       return 124;
     }
+    // (The 30-min fallback below is for a job still pending only, as before --timeout existed.)
+    if (job.status !== 'pending') abort.abort();
     else if ((!localOk || preferFarm) && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
       if (!health.runners.some(fits)) {

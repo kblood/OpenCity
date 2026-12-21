@@ -48,6 +48,7 @@ did nothing and a frozen player held the lock for an hour; unknown options now p
   `[timeout] ...` line is printed and gpu-run exits 124.
 - On the farm: the client cancels the claimed job (`cancel?running=1`) and exits 124; the runner sees its claim gone and
   stops the step's tree (`killStepTree`). Runner steps are also capped at `STEP_CAP_MS` regardless.
+- A unity-editor job is not covered: unity-run caps it with its own `--timeout-min`.
 
 **Run gpu-run from your own up-to-date OpenCity worktree**, never from the shared main checkout
 (`C:/Devstuff/GameDev/OpenCity`) or another lane's: rebase on origin/master first (`git fetch && git rebase origin/master`)

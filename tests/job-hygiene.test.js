@@ -141,6 +141,9 @@ test('stopTree: the root and its descendants started after it, top-down, repeate
   assert.deepEqual(killed, [70, 71, 72, 74]);
   assert.deepEqual(stopTree(70, 10_000, { list: () => procs, kill: () => {}, exempt: [71] }), [70, 72, 74]);
   assert.deepEqual(stopTree(70, 10_000, { list: () => { throw new Error('no ps'); }, kill: () => {} }), [70], 'no process list: still the root');
+  let calls = 0;
+  const flaky = () => (calls++ ? procs : []); // the first query failed (listProcesses gives []): the next pass finds the tree
+  assert.deepEqual(stopTree(70, 10_000, { list: flaky, kill: () => {} }), [70, 71, 72, 74]);
   assert.deepEqual(stopTree(0, 0, { list: () => procs, kill: () => assert.fail() }), []);
 });
 
@@ -175,6 +178,7 @@ test('runHygienic timeoutMs: stops the whole job tree (private-desktop launcher,
   let root = null;
   const said = [];
   let releasedWith = null;
+  let gone = false;
   const started = Date.now();
   const tree = () => (existsSync(pidFile) ? JSON.parse(readFileSync(pidFile, 'utf8')) : null);
   try {
@@ -191,8 +195,10 @@ test('runHygienic timeoutMs: stops the whole job tree (private-desktop launcher,
     if (process.platform === 'win32') assert.notEqual(pids.launcher, root, 'on Windows the step runs under private-desktop.ps1');
     for (let i = 0; i < 20 && all.some(alive); i += 1) await new Promise(done => setTimeout(done, 100));
     assert.deepEqual(all.filter(alive), [], 'every pid of the job tree is gone');
+    gone = true;
   } finally {
-    const left = tree();
+    // Only after a failure (the pids may still be ours); once they are confirmed gone, a pid may already belong to someone else.
+    const left = gone ? null : tree();
     for (const pid of [left?.child, left?.parent].filter(Boolean)) { try { process.kill(pid); } catch { /* gone */ } }
     rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }

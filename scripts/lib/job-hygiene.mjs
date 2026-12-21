@@ -76,10 +76,15 @@ export function stopTree(pid, startedAt, { list = listProcesses, kill = killOne,
   const stopped = [];
   const done = new Set();
   for (let pass = 0; pass < passes; pass += 1) {
-    let tree = [];
-    try { tree = [pid, ...descendantPids(list(), pid, startedAt)]; } catch { tree = [pid]; }
+    let tree = [pid];
+    let listed = false;
+    try {
+      const procs = list();
+      listed = procs.length > 0; // listProcesses gives [] when the query failed: try again on the next pass
+      tree = [pid, ...descendantPids(procs, pid, startedAt)];
+    } catch { /* the root at least */ }
     const fresh = tree.filter(each => !done.has(each) && !exempted.has(each));
-    if (!fresh.length) break;
+    if (!fresh.length && listed) break;
     for (const each of fresh) { kill(each); done.add(each); stopped.push(each); }
   }
   return stopped;
