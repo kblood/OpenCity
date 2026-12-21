@@ -2,11 +2,13 @@
 // with-build-lock, the slot pool).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { pruneTempDirs, runHygienic, runsSlotBatch, shouldMeasure, sweepLeftovers } from '../scripts/lib/job-hygiene.mjs';
+import { pruneTempDirs, runHygienic, runsSlotBatch, shouldMeasure, stopTree, sweepLeftovers, timeoutSeconds } from '../scripts/lib/job-hygiene.mjs';
+import { hiddenStepsCommand } from '../scripts/lib/hidden-steps.mjs';
+import { parseArgs } from '../scripts/gpu-run.mjs';
 
 delete process.env.OPENCITY_LOCK_ROOT;
 const fresh = () => mkdtempSync(join(tmpdir(), 'job-hygiene-'));
@@ -120,4 +122,78 @@ test('runHygienic with measure: the solo guard stops the job past its floor (exi
   assert.match(result.guard.reason, /free commit 4000 MB/);
   assert.equal(stopped.length, 1);
   rmSync(root, { recursive: true, force: true });
+});
+
+test('stopTree: the root and its descendants started after it, top-down, repeated for late children; never a recycled pid', () => {
+  let procs = [
+    { pid: 70, ppid: 1, started: 10_000 }, //    the job (hidden-steps)
+    { pid: 71, ppid: 70, started: 11_000 }, //   private-desktop.ps1
+    { pid: 72, ppid: 71, started: 12_000 }, //   the player on the private desktop
+    { pid: 73, ppid: 70, started: 1000 }, //     a recycled pid: older than the job
+    { pid: 80, ppid: 1, started: 11_000 }, //    a neighbour
+  ];
+  const killed = [];
+  const kill = pid => {
+    killed.push(pid);
+    if (pid === 72) procs = [...procs, { pid: 74, ppid: 72, started: 13_000 }]; // started while the tree was being stopped
+  };
+  assert.deepEqual(stopTree(70, 10_000, { list: () => procs, kill }), [70, 71, 72, 74]);
+  assert.deepEqual(killed, [70, 71, 72, 74]);
+  assert.deepEqual(stopTree(70, 10_000, { list: () => procs, kill: () => {}, exempt: [71] }), [70, 72, 74]);
+  assert.deepEqual(stopTree(70, 10_000, { list: () => { throw new Error('no ps'); }, kill: () => {} }), [70], 'no process list: still the root');
+  assert.deepEqual(stopTree(0, 0, { list: () => procs, kill: () => assert.fail() }), []);
+});
+
+test('gpu-run --timeout: both spellings parse, bad values are refused, unknown options are reported', () => {
+  assert.equal(timeoutSeconds('1800'), 1800);
+  assert.equal(timeoutSeconds('30m'), 1800);
+  assert.equal(timeoutSeconds('2h'), 7200);
+  assert.equal(timeoutSeconds(true), null);
+  assert.equal(timeoutSeconds('soon'), null);
+  assert.equal(timeoutSeconds('0'), null);
+  const spaced = parseArgs(['--local', '--timeout', '1800', '--lane=x', '--', 'OpenCity.exe', '--', '--smoke', '--timeout', '1800']);
+  assert.equal(spaced.options.timeout, '1800');
+  assert.deepEqual(spaced.unknown, []);
+  assert.deepEqual(spaced.command, ['OpenCity.exe', '--', '--smoke', '--timeout', '1800'], 'the command keeps its own --timeout');
+  assert.equal(parseArgs(['--timeout=30m', '--', 'x']).options.timeout, '30m');
+  assert.equal(parseArgs(['--timeout', '--local', '--', 'x']).options.timeout, true, 'a missing value is not taken from the next option');
+  assert.deepEqual(parseArgs(['--timout=5', '--lane', 'y', '--', 'x']).unknown, ['--timout=5', 'y']);
+});
+
+// The local path of gpu-run as it is: runHygienic -> hidden-steps.mjs -> (Windows) private-desktop.ps1 -> the step. The step is
+// a node parent with a node child; both ignore SIGTERM and never exit. After the timeout every pid of that tree must be gone.
+test('runHygienic timeoutMs: stops the whole job tree (private-desktop launcher, parent, child), exit 124, lock released', async () => {
+  const base = fresh();
+  const pidFile = join(base, 'tree.json');
+  const parent = join(base, 'parent.cjs');
+  writeFileSync(parent, `const { spawn } = require('child_process');
+    process.on('SIGTERM', () => {});
+    const c = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 60000)"], { windowsHide: true, stdio: 'ignore' });
+    require('fs').writeFileSync(${JSON.stringify(pidFile)}, JSON.stringify({ launcher: process.ppid, parent: process.pid, child: c.pid }));
+    setInterval(() => {}, 60000);`);
+  const [argv, env] = hiddenStepsCommand([process.execPath, parent], { OPENCITY_FOCUS_WATCH_MS: '0' });
+  let root = null;
+  const said = [];
+  let releasedWith = null;
+  const started = Date.now();
+  const tree = () => (existsSync(pidFile) ? JSON.parse(readFileSync(pidFile, 'utf8')) : null);
+  try {
+    const result = await runHygienic(argv, { cwd: base, lockRoot: base, env, stdio: 'ignore', windowsHide: true, log: () => {}, say: line => said.push(line),
+      release: () => { releasedWith = tree(); }, timeoutMs: process.platform === 'win32' ? 3000 : 2000, killGraceMs: 5000,
+      spawnImpl: (file, args, options) => { const child = spawn(file, args, options); root = child.pid; return child; } });
+    assert.equal(result.code, 124);
+    assert.equal(result.timedOut, true);
+    assert.ok(Date.now() - started < 20_000, 'the timeout fired');
+    assert.match(said.join('\n'), /^\[timeout\] the job ran past its \d+ s timeout; stopped its process tree \(root pid \d+\)/m);
+    const pids = releasedWith;
+    assert.ok(pids, 'the step had started its child before the timeout');
+    const all = [root, pids.launcher, pids.parent, pids.child];
+    if (process.platform === 'win32') assert.notEqual(pids.launcher, root, 'on Windows the step runs under private-desktop.ps1');
+    for (let i = 0; i < 20 && all.some(alive); i += 1) await new Promise(done => setTimeout(done, 100));
+    assert.deepEqual(all.filter(alive), [], 'every pid of the job tree is gone');
+  } finally {
+    const left = tree();
+    for (const pid of [left?.child, left?.parent].filter(Boolean)) { try { process.kill(pid); } catch { /* gone */ } }
+    rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
 });

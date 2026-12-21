@@ -37,6 +37,18 @@ node scripts/gpu-run.mjs -- node scripts/r1-player-smoke.mjs --out=test-results/
 OPENCITY_GPU_FARM=1 node scripts/with-build-lock.mjs -- node scripts/c9-radio-smoke.mjs
 ```
 
+**`--timeout` stops a hung job** (`--timeout=1800`, `--timeout 1800`, `30m`, `2h`; counted from when the job starts, not
+the wait for the lock). Give it to gpu-run itself, not only to the command after `--`: a frozen player never reads its
+own `--timeout`. Before 2026-12-21 gpu-run had no such option and dropped unknown options silently, so `--timeout 1800`
+did nothing and a frozen player held the lock for an hour; unknown options now print a WARNING.
+- On this PC (`runHygienic` in scripts/lib/job-hygiene.mjs, `stopTree`): the job's own tree is stopped, top-down, from
+  the pid gpu-run spawned (hidden-steps.mjs) through private-desktop.ps1 to the player on the private desktop and
+  whatever it started. The tree is walked by parent pid with a start-time check (no recycled pid, never by name or
+  command line), repeated for children started meanwhile. Then the usual sweep runs, the lock is released, a
+  `[timeout] ...` line is printed and gpu-run exits 124.
+- On the farm: the client cancels the claimed job (`cancel?running=1`) and exits 124; the runner sees its claim gone and
+  stops the step's tree (`killStepTree`). Runner steps are also capped at `STEP_CAP_MS` regardless.
+
 **Run gpu-run from your own up-to-date OpenCity worktree**, never from the shared main checkout
 (`C:/Devstuff/GameDev/OpenCity`) or another lane's: rebase on origin/master first (`git fetch && git rebase origin/master`)
 and call your worktree's script. It runs in, snapshots and copies results to the checkout of the current directory, so

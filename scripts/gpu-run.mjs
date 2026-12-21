@@ -17,6 +17,10 @@
 //                            maxTier never get the job
 //   --lane=<name>            names the pushed snapshot branch gpu/<lane>/<job> (default: branch or folder name)
 //   --exclusive              this job must run alone on its machine (raises the computed class; a job is never made lighter)
+//   --timeout=<1800|30m|2h>  (also `--timeout 1800`) the job's run time limit, from when it starts (not the wait for the
+//                            lock). Here: its whole process tree is stopped (the spawned pid and its descendants by parent
+//                            pid and start time, the player on the private desktop included), the lock is released and
+//                            gpu-run exits 124 after a "[timeout]" line. On the farm: the job is cancelled, the runner stops its tree.
 // Remote runs need the farm (docs/GPU_FARM.md): the client snapshots this checkout's working tree (tracked changes,
 // untracked files under 20 MB, src/vendor) into a commit, pushes it to origin as gpu/<lane>/<id>, and deletes the
 // branch when the job is done. The command must be on the allow-list (node scripts/<x>.mjs, npx vite build, npm run
@@ -63,7 +67,7 @@ import { governSelf } from './gpu-farm/governor.mjs';
 import { buildPlatform, publishBuild, sha256File, uploadArtifact, unityRunRecord } from './gpu-farm/unity-build.mjs';
 import { appendCosts, loadCosts } from './lib/costs.mjs';
 import { costFor, describeJob } from './lib/job-class.mjs';
-import { runHygienic, shouldMeasure } from './lib/job-hygiene.mjs';
+import { runHygienic, shouldMeasure, timeoutSeconds } from './lib/job-hygiene.mjs';
 import { jobPorts } from './lib/job-ports.mjs';
 
 const here = resolve(fileURLToPath(new URL('../', import.meta.url)));
@@ -94,7 +98,7 @@ function localVendor(root, repo) {
  * OPENCITY_PEAKS=0 turns both off). An exclusive job (a bench, an A/B pair, a probe) is never sampled: the sampler's
  * process and GPU-counter queries every 1.5 s would show up in its frame times.
  */
-async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive', hide = false } = {}) {
+async function runLocal(command, root, release, { id = null, lockRoot = root, cls = 'exclusive', hide = false, timeoutMs = 0 } = {}) {
   const started = Date.now();
   console.error(`[lock] held, running: ${command.join(' ')}`);
   const holder = !process.env.OPENCITY_FARM_JOB && process.env.OPENCITY_LOCK_HELD !== '1';
@@ -108,9 +112,10 @@ async function runLocal(command, root, release, { id = null, lockRoot = root, cl
   const steps = hide || process.platform === 'win32';
   const [argv, runEnv] = steps ? hiddenStepsCommand(command, env) : [command, env];
   const run = await runHygienic(argv, { cwd: root, lockRoot, id, release, measure, cls, env: runEnv,
-    shell: !steps && process.platform === 'win32', windowsHide: steps });
+    shell: !steps && process.platform === 'win32', windowsHide: steps, timeoutMs });
   console.error(`[lock] released after ${Math.round((Date.now() - started) / 1000)} s`);
-  return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null };
+  if (run.timedOut) console.error(`[timeout] job stopped after its ${Math.round(timeoutMs / 1000)} s timeout; exit 124`);
+  return { code: run.code, durationMs: Date.now() - started, peaks: run.peaks, guard: run.guard ?? null, timedOut: Boolean(run.timedOut) };
 }
 
 /**
@@ -392,14 +397,26 @@ export async function preparePlayer(zip, platform, { unpack = process.platform =
 }
 
 
-function parseArgs(argv) {
+/** The options gpu-run reads; anything else before `--` is reported (it used to be dropped without a word). */
+export const KNOWN_OPTIONS = ['machine', 'gpu-class', 'same-machine-as', 'any-machine', 'local', 'remote', 'allow-local-fallback', 'tier', 'lane',
+  'exclusive', 'artifact', 'timeout'];
+// Options that also take their value as the next word (`--timeout 1800`): before, that left timeout=true and a "1800" option.
+const VALUE_OPTIONS = new Set(['timeout']);
+
+/** argv -> { options, command, unknown } (unknown: the option words gpu-run does not read). */
+export function parseArgs(argv) {
   const split = argv.indexOf('--');
   const options = {};
-  for (const arg of split < 0 ? [] : argv.slice(0, split)) {
-    const [key, value = true] = arg.replace(/^--/, '').split(/=(.*)/s);
+  const unknown = [];
+  const words = split < 0 ? [] : argv.slice(0, split);
+  for (let i = 0; i < words.length; i += 1) {
+    const arg = words[i];
+    let [key, value = true] = arg.replace(/^--/, '').split(/=(.*)/s);
+    if (value === true && VALUE_OPTIONS.has(key) && i + 1 < words.length && !words[i + 1].startsWith('--')) value = words[++i];
+    if (!KNOWN_OPTIONS.includes(key)) unknown.push(arg);
     options[key] = value;
   }
-  return { options, command: split < 0 ? [] : argv.slice(split + 1) };
+  return { options, command: split < 0 ? [] : argv.slice(split + 1), unknown };
 }
 
 /**
@@ -412,6 +429,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   const { root, repo, steps } = resolveTarget(splitSteps(command), given);
   const config = loadConfig();
   const me = config.machine;
+  // --timeout: the job's run time limit (runHygienic stops its tree here; the farm path cancels the job).
+  const timeoutS = options.timeout === undefined ? null : timeoutSeconds(options.timeout);
+  if (options.timeout !== undefined && timeoutS === null) { log(`--timeout=${options.timeout}: expected seconds (1800) or 30m / 2h`); return 2; }
+  const timeoutMs = timeoutS ? timeoutS * 1000 : 0;
   // Launcher v5: origin/master's marker is read once, first (no git at all when the ref still names the commit read
   // last; else one git process with a 4 s cap), and a marker that cannot be told refuses before the broker is asked.
   const originRead = originMarker(here);
@@ -420,7 +441,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   if (process.env.OPENCITY_LOCK_HELD === '1') { // a wrapper holds the lock
     const refused = stale(null);
     if (refused) { log(refused); return 2; }
-    return (await runLocal(command, root, () => {})).code;
+    return (await runLocal(command, root, () => {}, { timeoutMs })).code;
   }
   const records = repoInfo(repo).records;
   // The GPU lock is per machine: OpenCity's, also for a GameSystems checkout (OPENCITY_LOCK_ROOT, else this script's).
@@ -579,7 +600,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
     // hidden-steps prints the loud banner for a step let onto the user's desktop (OPENCITY_ALLOW_VISIBLE=1).
     if (process.platform === 'win32') log(`running on ${me} on a private desktop (launcher v${LAUNCHER_VERSION}): no window shows, the focus stays put`);
     const hide =platforms.length > 0 && playerDisplayModes(command).every(mode => mode === 'headless');
-    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class, hide });
+    const { code, durationMs, peaks } = await runLocal(command, root, release, { id, lockRoot, cls: sched.class, hide, timeoutMs });
     if (peaks) log(`peaks: VRAM ${peaks.vramMb} MB, commit ${peaks.commitMb} MB, GPU shared ${peaks.sharedMb} MB`);
     await record(code, durationMs, peaks);
     return code;
@@ -699,6 +720,7 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
   let resubmits = 0;
   let quietSince = 0;
   let released = 0;
+  let claimedSince = 0;
   for (;;) {
     // Poll every second; while the broker does not answer, back off to 2, 4, 8, then every 10 s.
     await delay(quiet ? Math.min(10_000, 1000 * 2 ** Math.min(quiet, 4)) : 1000);
@@ -744,6 +766,16 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
       pendingSince = Date.now();
     }
     if (job.status !== 'pending') abort.abort();
+    if (job.status === 'claimed') claimedSince ||= Date.now();
+    else if (job.status === 'pending') claimedSince = 0; // handed back to the queue: the next runner gets the full time
+    if (timeoutMs && claimedSince && Date.now() - claimedSince > timeoutMs) {
+      // The runner sees its claim gone (409 on its next log flush) and stops the step's tree (runner.mjs ctx.kill).
+      const { cancelled } = await call(config, `/jobs/${id}/cancel?running=1&${laneQuery}`, { method: 'POST', timeout: 3000 }).catch(() => ({ cancelled: false }));
+      console.error(`[timeout] job ${id} ran past its ${Math.round(timeoutMs / 1000)} s timeout on ${job.claimedBy ?? 'its runner'}; `
+        + `${cancelled ? 'cancelled, the runner stops its process tree' : 'cancel not confirmed by the broker'}; exit 124`);
+      cleanup();
+      return 124;
+    }
     else if ((!localOk || preferFarm) && Date.now() - pendingSince > 30 * 60_000) {
       const health = await call(config, '/health').catch(() => ({ runners: [] }));
       if (!health.runners.some(fits)) {
@@ -804,9 +836,10 @@ export async function gpuRun(command, { root: given = here, options = {}, submit
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const { options, command } = parseArgs(process.argv.slice(2));
+  const { options, command, unknown } = parseArgs(process.argv.slice(2));
+  if (unknown.length) log(`WARNING: gpu-run does not read ${unknown.join(' ')} (options: ${KNOWN_OPTIONS.map(key => `--${key}`).join(' ')}); ignored`);
   if (!command.length) {
-    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] [--exclusive] -- <command>');
+    console.error('usage: node scripts/gpu-run.mjs [--machine=X] [--gpu-class=X] [--same-machine-as=JOB] [--any-machine] [--local|--remote] [--allow-local-fallback] [--exclusive] [--timeout=<s|30m|2h>] -- <command>');
     exitWith(2);
   } else {
     // Run in the checkout of the current directory (so lanes in other worktrees can call the main checkout's copy).
