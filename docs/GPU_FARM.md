@@ -388,6 +388,33 @@ node <your OpenCity worktree>/scripts/gpu-run.mjs --lane=u0 -- Unity.exe -runTes
   and `--` method args (no `..`, no absolute paths). `-batchmode`, `-projectPath`, `-logFile`, `-quit` and every other
   option are refused; unity-run adds them. A job holds editor steps only, never editor and player steps together.
 
+### OpenCityBevy on the farm
+
+One command builds and tests a pushed OpenCityBevy branch or commit on the two Linux machines; this PC only waits:
+
+```sh
+node scripts/farm-bevy.mjs port/base                       # a branch on GitHub, or a full commit id
+node scripts/farm-bevy.mjs port/base --mint=none           # only Lenovo: format, clippy, tests
+node scripts/farm-bevy.mjs port/base --lenovo=none --mint=test,clippy,build,smoke   # everything on Mint
+node scripts/farm-bevy.mjs main --lenovo=none --mint=package   # the Linux play folder
+```
+
+- **Who does what.** Lenovo-HD620 has four slow threads but over 400 GB of free disk: `fmt`, `clippy` and `test` for the
+  whole workspace. Mint2026 is fast but short of disk: `build` (release) and `smoke` on the RX 7900 XTX. The two run at once.
+- **Results** are in `test-results/bevy/<commit>-<machine>/`: `summary.json`, a log per step, and `smoke/` with the pictures.
+  The complete job output is the `.log` beside the folder. Every step runs even when an earlier one failed. Exit 0 means all passed.
+- **How it travels.** It is an ordinary farm job of `scripts/farm-bevy-job.mjs`, so the broker and the runners need nothing new.
+  That script takes a commit id, a folder name and step names from a fixed list (`scripts/lib/farm-rust.mjs`), never a command. It
+  fetches the commit from `kblood/OpenCityBevy` on GitHub, so push first.
+- **Nothing is installed on the machine.** Rust (the version in the repo's `rust-toolchain.toml`; rustup is checked against
+  its sha256), the crates, the checkout and the build are in `~/.opencity/gpu-farm/rust`; delete that folder to undo it all.
+  libudev and ALSA come without their `-dev` packages: the job writes the two `.pc` files and link names itself.
+- **Disk.** A job that would leave less than 10 GB free is refused, and one that gets there is stopped. When a new set of
+  dependencies does not fit beside the old build, the farm's own build folder is made anew first.
+- **Time.** `prepare` steps compile for at most 13 minutes each, because the farm stops a step after 15. Lenovo's first build
+  of a new set of dependencies needs them; after that they take seconds.
+- **Silent.** `OPENCITY_MUTE=1`, and ALSA's default device is null for the job.
+
 ### Test CPU budget
 
 Browser tests must be cheap: this PC is shared by every lane, so a test that pins the CPU slows all of them. R6
@@ -744,8 +771,8 @@ slot, so the order of restarts does not matter.
 |---|---|---|
 | This PC (Windows) | RTX 3080 Ti | Lanes, the broker, local runs. It is not a runner; `gpu-run` uses its lock directly. |
 | DESKTOP-N09QOSU (Windows) | RTX 5090 | Runner, the Blender runner too (Blender 5.2.2 LTS at `C:\Tools\Blender`). Checkouts `C:\LLM\gpu-farm\work` and `C:\LLM\gpu-farm\work-gamesystems`, runner code `C:\LLM\gpu-farm\OpenCity`. |
-| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender); off smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
-| Lenovo-HD620 (Linux Mint laptop) | Intel HD Graphics 620 iGPU (ANGLE on Vulkan, Mesa ANV) | Runner for smokes up to LOW (`maxTier`), builds and CPU-only checks; the weak reference machine for LOW and MINIMAL (below). No Blender. Steps run at `nice 10`. |
+| Mint2026 (Linux Mint) | RX 7900 XTX (ANGLE on Vulkan, RADV) | Runner for builds (it has no Blender) and OpenCityBevy's release build and smoke; off browser smokes and benches (`"browser": false`, below) until it passes 10 MEDIUM smokes in a row, then up to MEDIUM (`maxTier`). Shares the XTX with on-demand local models; backs off while another program holds VRAM or keeps it busy. Steps run at `nice 10`. |
+| Lenovo-HD620 (Linux Mint laptop) | Intel HD Graphics 620 iGPU (ANGLE on Vulkan, Mesa ANV) | Runner for smokes up to LOW (`maxTier`), builds and CPU-only checks, OpenCityBevy's tests; the weak reference machine for LOW and MINIMAL (below). No Blender. Steps run at `nice 10`. |
 
 **Mint renders on the 7900 XTX through ANGLE on Vulkan.** Its `chromeArgs` are `--use-angle=vulkan
 --enable-features=Vulkan`. `HigherRendererMemoryLimit` was removed after the hang described below. Chrome reports `ANGLE (AMD, Vulkan 1.4.318 (Radeon RX 7900 XTX (RADV NAVI31)), radv)`.
@@ -892,7 +919,7 @@ Kernel-side settings would also help, but they need root, so they were not chang
 - more swap than the current 2 GB;
 - `power/control=on` for the XTX (or `amdgpu.runpm=0`), so the card is not runtime-suspended while memory is short.
 
-Mint stays paused (`STOP`) until it is requalified. Start with one pinned MEDIUM smoke from current master while
+Mint takes jobs again (seen 2026-12-22), but no browser jobs until it is requalified. Start with one pinned MEDIUM smoke from current master while
 watching memory, then go on to the 10.
 
 **A smoke that loads the game more than once should use a new page for each load.** Use `freshPage(browser, page)`
@@ -953,6 +980,8 @@ loads per tier) uses it. `t6a-runner.mjs` already closed its page before each `o
 | `scripts/gpu-farm/supervise.mjs` | Keeps one runner alive. Fast-forwards the runner clone to `origin/master` before each start; a runner exits 75 when its own code changed upstream. |
 | `scripts/gpu-farm/core.mjs` | The repos table, allow-list, queue, pinning, result-path and GPU-yield logic (`tests/gpu-farm.test.js`). |
 | `scripts/gpu-farm/config.mjs` | Per-user config, `~/.opencity/gpu-farm.json`. |
+| `scripts/farm-bevy.mjs` | OpenCityBevy on both Linux machines (above). `farm-bevy-job.mjs` is the runner's side, `lib/farm-rust.mjs` and `lib/farm-bevy-plan.mjs` the rules (`tests/farm-bevy.test.js`). |
+| `scripts/farm-capacity-check.mjs` | A read-only look at a Linux runner: RAM, disk, CPU, tools, libraries, farm folder sizes. Run it with `gpu-run.mjs --machine=X --remote`. |
 
 **The queue.** A job is `pending`, then `claimed` (fenced by a random claim token), then `done` or `failed`. A job
 can also be `cancelled` or `local` (a run on this PC, recorded so `--same-machine-as` can point at it).
@@ -1163,7 +1192,9 @@ To add a machine: clone OpenCity, run `npm ci`, install Chrome, write `~/.openci
   OpenCityUnity player build uploaded to the broker from this PC (loopback only) and checked by its sha256. It
   fetches that commit from GitHub, not from the broker, and refuses to run if the fetched ref is not that sha. Only
   the repo owner can push there. A GameSystems job can run only Blender with one script from that commit; Blender
-  always starts with `--factory-startup`, so no local add-ons or startup files run.
+  always starts with `--factory-startup`, so no local add-ons or startup files run. An OpenCityBevy job is an OpenCity script
+  that fetches one named commit of `kblood/OpenCityBevy` and runs fixed cargo and smoke commands on it (the build scripts and
+  tests of that commit and of the crates in its `Cargo.lock` run too).
 - **Arguments** cannot name parent directories or absolute paths, and cannot contain shell syntax. **Environment
   variables** are limited to the prefixes listed under "Commands that can leave this PC".
 - **Broker access.** Submitting, cancelling, uploading artifacts and downloading results are loopback-only, so only processes on this PC
