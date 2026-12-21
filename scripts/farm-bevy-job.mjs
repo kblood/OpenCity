@@ -66,6 +66,8 @@ const env = { ...process.env, CARGO_HOME: dir('cargo'), RUSTUP_HOME: dir('rustup
   CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: 'never', CARGO_PROFILE_DEV_DEBUG: 'line-tables-only', PKG_CONFIG_PATH: pc, PATH: `${bin}:${process.env.PATH}`,
   OPENCITY_MUTE: '1', ALSA_CONFIG_PATH: join(pc, 'silent.conf') };
 delete env.RUSTUP_TOOLCHAIN;
+// A program people download must not name this machine's user: panic messages hold source paths.
+if (job.release) env.CARGO_ENCODED_RUSTFLAGS = `--remap-path-prefix=${homedir()}=/build`;
 
 async function setUp() {
   const git = (...args) => execFileSync('git', ['-C', work, ...args], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true });
@@ -75,7 +77,7 @@ async function setUp() {
   git('clean', '-ffdxq', '-e', '/assets/imported');
 
   // Disk first. A build folder made with other dependencies is made anew when the new ones would not fit beside it.
-  const deps = sha256(['Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml'].map(file => readFileSync(join(work, file), 'utf8')).join('\0'));
+  const deps = sha256(['Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml'].map(file => readFileSync(join(work, file), 'utf8')).join('\0') + (env.CARGO_ENCODED_RUSTFLAGS ?? ''));
   const stamp = name => { try { return readFileSync(dir(name), 'utf8'); } catch { return null; } };
   const toolchain = sha256(readFileSync(join(work, 'rust-toolchain.toml')));
   const check = () => diskProblem({ freeMb: freeDiskMb(root), needMb: diskNeedMb({ toolchain: stamp('toolchain') === toolchain, built: stamp('built') === deps }) });
@@ -139,7 +141,7 @@ try {
     if (name === 'prepare') rmSync(join(out, 'prepare.log'), { force: true });
     results.push({ step: name, ok, exit: result.code, seconds, tests: name === 'test' ? countTests(result.text) : undefined,
       lowestMemAvailableMb: Number.isFinite(low) ? Math.round(low) : null, highestVramMb: Math.round(vram) || undefined });
-    note(`${name}: ${result.late ? 'time is up, goes on in the next step' : ok ? 'ok' : `FAILED, exit ${result.code}`} in ${seconds} s; lowest MemAvailable ${Math.round(low)} MB, highest VRAM ${Math.round(vram)} MB; ${freeDiskMb(root)} MB of disk free`);
+    note(`${name}: ${result.late ? 'time is up, goes on in the next step' : ok ? 'ok' : `FAILED, exit ${result.code}`} in ${seconds} s; ${Number.isFinite(low) ? `lowest MemAvailable ${Math.round(low)} MB, highest VRAM ${Math.round(vram)} MB; ` : ''}${freeDiskMb(root)} MB of disk free`);
     failed ||= !ok;
   }
 } catch (error) { note(`error: ${error.message}`); results.push({ step: 'set-up', ok: false, error: clean(error.message) }); failed = true; }
