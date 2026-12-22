@@ -40,7 +40,11 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     case 'prepare': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile)];
     case 'fmt': return [cargo('fmt', '--all', '--check')];
     case 'clippy': return [cargo('clippy', '--workspace', '--all-targets', '--locked', '--keep-going', ...profile, '--', '-D', 'warnings')];
-    case 'test': return [cargo('test', '--workspace', '--locked', '--no-fail-fast', ...profile)];
+    // First a few seconds of the whole game with no window: Bevy finds two systems that clash only when they start. If that
+    // fails the tests do not run. The program is the one the tests were built with, so it costs no second build.
+    case 'test': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile),
+      ['sh', '-c', `exec "$CARGO_TARGET_DIR/${release ? 'release' : 'debug'}/OpenCityBevy" --headless --bot --seconds 5 --limit 90`],
+      cargo('test', '--workspace', '--locked', '--no-fail-fast', ...profile)];
     case 'build': return [cargo('build', '--release', '--locked')];
     // Both use this commit's program: cargo does nothing when it is up to date.
     case 'smoke': return [cargo('build', '--release', '--locked'), ['node', 'scripts/smoke.mjs', '--out', `${out}/smoke`]];

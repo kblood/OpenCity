@@ -34,6 +34,12 @@ test('a job takes a commit, a folder name and known steps only', () => {
   }
   for (const name of STEPS) for (const argv of stepCommands(name)) if (argv[0] === 'cargo' && argv[1] !== 'fmt') assert.ok(argv.includes('--locked'), name);
   assert.throws(() => stepCommands('run'));
+  // The game starts once before the long test run, from the build the tests made.
+  for (const release of [false, true]) {
+    const [made, start, tests] = stepCommands('test', { release });
+    assert.ok(made.includes('--no-run') && !tests.includes('--no-run'));
+    assert.match(start.at(-1), new RegExp(`/${release ? 'release' : 'debug'}/OpenCityBevy" --headless`));
+  }
 });
 
 test('the disk check keeps 10 GB free', () => {

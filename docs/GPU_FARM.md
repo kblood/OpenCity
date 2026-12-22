@@ -403,6 +403,8 @@ node scripts/farm-bevy.mjs main --lenovo=none --mint=package   # the Linux play 
   whole workspace. Mint2026 is fast but short of disk: `build` (release) and `smoke` on the RX 7900 XTX. The two run at once.
 - **Results** are in `test-results/bevy/<commit>-<machine>/`: `summary.json`, a log per step, and `smoke/` with the pictures.
   The complete job output is the `.log` beside the folder. Every step runs even when an earlier one failed. Exit 0 means all passed.
+  `test` first starts the whole game for five seconds with no window, because Bevy reports clashing systems only then; if that
+  fails, the tests are not run.
 - **How it travels.** It is an ordinary farm job of `scripts/farm-bevy-job.mjs`, so the broker and the runners need nothing new.
   That script takes a commit id, a folder name and step names from a fixed list (`scripts/lib/farm-rust.mjs`), never a command. It
   fetches the commit from `kblood/OpenCityBevy` on GitHub, so push first.
