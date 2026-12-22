@@ -75,6 +75,10 @@ async function setUp() {
   git('fetch', '--quiet', '--no-tags', '--depth', '1', 'origin', job.sha);
   git('checkout', '--quiet', '--force', '--detach', job.sha);
   git('clean', '-ffdxq', '-e', '/assets/imported');
+  // Every fetch leaves a pack of some 20 MB; only the commit of this job is kept, or a small disk fills up unseen.
+  git('reflog', 'expire', '--expire=now', '--expire-unreachable=now', '--all');
+  git('repack', '-a', '-d', '-q');
+  git('prune', '--expire=now');
 
   // Disk first. A build folder made with other dependencies is made anew when the new ones would not fit beside it.
   const deps = sha256(['Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml'].map(file => readFileSync(join(work, file), 'utf8')).join('\0') + (env.CARGO_ENCODED_RUSTFLAGS ?? ''));
