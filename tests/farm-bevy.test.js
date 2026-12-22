@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_STEPS, splitSteps, validateSteps } from '../scripts/gpu-farm/core.mjs';
+import { MAX_STEPS, memoryGuardReason, splitSteps, validateSteps } from '../scripts/gpu-farm/core.mjs';
 import { machineJobs, resolveSha } from '../scripts/lib/farm-bevy-plan.mjs';
-import { cargoJobs, countTests, DISK_FLOOR_MB, diskNeedMb, diskProblem, parseJob, rustCapable, STEPS, stepCommands } from '../scripts/lib/farm-rust.mjs';
+import { cargoJobs, countTests, DISK_FLOOR_MB, diskNeedMb, diskProblem, freeMemoryMb, MEMORY, parseJob, rustCapable, STEPS, stepCommands } from '../scripts/lib/farm-rust.mjs';
 
 const sha = 'a1'.repeat(20);
 
@@ -56,7 +56,18 @@ test('which machines can, and with how many compilers', () => {
   const lenovo = { platform: 'linux', arch: 'x64', threads: 4, totalMb: 31_842, linker: '/usr/bin/cc' };
   assert.equal(rustCapable(lenovo), true);
   for (const less of [{ platform: 'win32' }, { threads: 2 }, { totalMb: 8000 }, { linker: '' }, { arch: 'arm64' }]) assert.equal(rustCapable({ ...lenovo, ...less }), false);
-  assert.deepEqual([4, 32].map(cargoJobs), [4, 8]);
+  assert.deepEqual([4, 32].map(threads => cargoJobs(threads)), [4, 8]);
+});
+
+test('fewer compilers with little memory, and the job stops itself before the farm does', () => {
+  assert.deepEqual([12_000, 9000, 8000, 6900, 5500, 5000, 3000].map(free => cargoJobs(16, free)), [8, 8, 6, 4, 4, 2, 2]);
+  assert.deepEqual([0, 1, 2, 3, 4].map(stopped => cargoJobs(16, 12_000, stopped)), [8, 4, 2, 1, 1]);
+  assert.equal(cargoJobs(4, 29_000), 4);
+  assert.equal(freeMemoryMb('MemTotal: 15800000 kB\nMemAvailable:    7168000 kB\n'), 7000);
+  assert.equal(freeMemoryMb('?'), Infinity);
+  const guard = 3000;
+  assert.equal(memoryGuardReason({ availableMb: MEMORY.stopMb }, { minAvailableMb: guard }), null);
+  assert.ok(MEMORY.stopMb >= guard + 500 && MEMORY.startMb > MEMORY.stopMb);
 });
 
 test('test counts add up over the crates', () => {

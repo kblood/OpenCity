@@ -8,8 +8,17 @@ import { statfsSync } from 'node:fs';
 export const RUSTUP = { version: '1.29.4', sha256: 'dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13' };
 export const rustupUrl = `https://static.rust-lang.org/rustup/archive/${RUSTUP.version}/x86_64-unknown-linux-gnu/rustup-init`;
 
-// Parallel compilers: a Bevy crate takes a rustc of over 1 GB, and Mint has 15 GB for everything.
-export const cargoJobs = threads => Math.max(1, Math.min(8, threads));
+// Memory. Mint has 15 GB, and other programs on it take some 4 GB, at times 3 GB more. The farm's guard ends a whole job under
+// 3000 MB (scripts/gpu-farm/core.mjs), so a compile stops itself before that and goes on with fewer compilers; cargo keeps
+// every crate it has finished.
+export const MEMORY = { stopMb: 3500, startMb: 5000, waitMs: 5 * 60_000 };
+/** Parallel compilers: eight take almost 4 GB together. `stopped`: how often this job ran short of memory, each halves them. */
+export function cargoJobs(threads, freeMb = Infinity, stopped = 0) {
+  const fit = freeMb >= 9000 ? 8 : freeMb >= 7000 ? 6 : freeMb >= 5500 ? 4 : 2;
+  return Math.max(1, Math.min(fit, threads) >> stopped);
+}
+/** MemAvailable in megabytes from the text of /proc/meminfo; Infinity when it does not say. */
+export const freeMemoryMb = meminfo => Number(/MemAvailable:\s+(\d+)/.exec(meminfo)?.[1] ?? Infinity) / 1024;
 export const DISK_FLOOR_MB = 10 * 1024; // free disk a job must leave
 // What a job may still write: toolchain and crates (measured 909 MB), a build of every dependency (1503 MB), or only our own crates.
 export const diskNeedMb = ({ toolchain, built }) => (toolchain ? 0 : 1100) + (built ? 600 : 2400);

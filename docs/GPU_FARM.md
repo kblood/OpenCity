@@ -415,6 +415,11 @@ node scripts/farm-bevy.mjs main --lenovo=none --mint=package   # the Linux play 
   dependencies does not fit beside the old build, the farm's own build folder is made anew first.
 - **Time.** `prepare` steps compile for at most 13 minutes each, because the farm stops a step after 15. Lenovo's first build
   of a new set of dependencies needs them; after that they take seconds.
+- **Memory.** Mint has 15 GB and shares it. The job picks 8, 6, 4 or 2 compilers from the memory that is free when a command starts,
+  and waits up to 5 minutes when that is under 5 GB. A compile that gets under 3500 MB stops itself and goes on with half as many;
+  cargo keeps the finished crates. The farm's own guard (3000 MB, it ends the whole job) stays as it is. How many games
+  the smoke plays side by side is decided every second in the game's `scripts/smoke.mjs`.
+- **A stopped job** still brings back `summary.json` with every step that ended, and the pictures made so far.
 - **Silent.** `OPENCITY_MUTE=1`, and ALSA's default device is null for the job.
 
 ### Test CPU budget
