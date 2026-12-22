@@ -1,0 +1,77 @@
+// Rust on a Linux farm runner for OpenCityBevy: toolchain, crates and build live in the farm's own folder (<home>/rust).
+// Nothing is installed on the machine and there is no sudo. docs/GPU_FARM.md "OpenCityBevy on the farm".
+import { createHash } from 'node:crypto';
+import { statfsSync } from 'node:fs';
+
+// The official rustup-init for x86_64 Linux and its published sha256. rustup checks every toolchain part it downloads
+// against the hashes of the release manifest itself.
+export const RUSTUP = { version: '1.29.4', sha256: 'dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13' };
+export const rustupUrl = `https://static.rust-lang.org/rustup/archive/${RUSTUP.version}/x86_64-unknown-linux-gnu/rustup-init`;
+
+// Parallel compilers: a Bevy crate takes a rustc of over 1 GB, and Mint has 15 GB for everything.
+export const cargoJobs = threads => Math.max(1, Math.min(8, threads));
+export const DISK_FLOOR_MB = 10 * 1024; // free disk a job must leave
+// What a job may still write: toolchain and crates (measured 909 MB), a build of every dependency (1503 MB), or only our own crates.
+export const diskNeedMb = ({ toolchain, built }) => (toolchain ? 0 : 1100) + (built ? 600 : 2400);
+// `prepare` stops itself before the farm's 15 minute step cap; cargo goes on from there in the next step.
+export const PREPARE_MS = 13 * 60_000;
+
+/** Why a job may not start (or go on, with needMb 0): it would leave less than the floor free. null when it may. */
+export function diskProblem({ freeMb, needMb = 0, floorMb = DISK_FLOOR_MB }) {
+  if (!Number.isFinite(freeMb)) return 'free disk space is unknown';
+  if (freeMb - needMb >= floorMb) return null;
+  return needMb ? `${freeMb} MB of disk free and the job may write ${needMb} MB: less than ${floorMb} MB would remain`
+    : `only ${freeMb} MB of disk left, under the floor of ${floorMb} MB`;
+}
+export const freeDiskMb = path => { const info = statfsSync(path); return Math.floor(info.bavail * info.bsize / 2 ** 20); };
+export const sha256 = data => createHash('sha256').update(data).digest('hex');
+
+/** Whether a machine can take these jobs: Linux on x86_64 with a C linker, enough threads and RAM. */
+export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => platform === 'linux' && arch === 'x64'
+  && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
+
+// Every step there is, by name: nothing in a job's arguments becomes part of a command line.
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package'];
+/** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
+export function stepCommands(name, { release = false, out = 'test-results' } = {}) {
+  const profile = release ? ['--release'] : [];
+  const cargo = (...args) => ['cargo', ...args];
+  switch (name) {
+    case 'prepare': return [cargo('test', '--workspace', '--locked', '--no-run', ...profile)];
+    case 'fmt': return [cargo('fmt', '--all', '--check')];
+    case 'clippy': return [cargo('clippy', '--workspace', '--all-targets', '--locked', '--keep-going', ...profile, '--', '-D', 'warnings')];
+    case 'test': return [cargo('test', '--workspace', '--locked', '--no-fail-fast', ...profile)];
+    case 'build': return [cargo('build', '--release', '--locked')];
+    // Both use this commit's program: cargo does nothing when it is up to date.
+    case 'smoke': return [cargo('build', '--release', '--locked'), ['node', 'scripts/smoke.mjs', '--out', `${out}/smoke`]];
+    case 'package': return [cargo('build', '--release', '--locked'), ['node', 'tools/package.mjs', '--out', `${out}/linux-play`]];
+    default: throw new Error(`unknown step: ${name} (${STEPS.join(', ')})`);
+  }
+}
+
+/** A job's arguments, checked: --sha=<40 hex> --name=<folder> --steps=a,b [--release]. */
+export function parseJob(argv) {
+  const job = { release: false };
+  for (const arg of argv) {
+    const [, key, value] = /^--(sha|name|steps)=(.+)$/.exec(arg) ?? [];
+    if (key) job[key] = value;
+    else if (arg === '--release') job.release = true;
+    else throw new Error(`unknown argument: ${arg}`);
+  }
+  if (!/^[0-9a-f]{40}$/.test(job.sha ?? '')) throw new Error('--sha needs a full commit id');
+  if (!/^[a-z0-9][a-z0-9-]{0,60}$/.test(job.name ?? '')) throw new Error('--name needs a plain folder name');
+  job.steps = (job.steps ?? '').split(',');
+  for (const name of job.steps) if (!STEPS.includes(name)) throw new Error(`unknown step: ${name || '(none)'} (${STEPS.join(', ')})`);
+  return job;
+}
+
+/** Adds up cargo's "test result:" lines; null when there are none. */
+export function countTests(text) {
+  const total = { passed: 0, failed: 0, ignored: 0 };
+  let seen = false;
+  for (const [, passed, failed, ignored] of text.matchAll(/^test result: \S+ (\d+) passed; (\d+) failed; (\d+) ignored/gm)) {
+    seen = true;
+    total.passed += Number(passed); total.failed += Number(failed); total.ignored += Number(ignored);
+  }
+  return seen ? total : null;
+}
