@@ -1,6 +1,6 @@
 // Plays OpenCityBevy's browser build with real key and mouse input, takes pictures and measures frames and draw calls.
 //   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-probe.mjs --site=<folder> --sound=<assets folder> --out=test-results/bevy-web/<name> --do="wait:3000 shot:title press:Enter"
-// What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>
+// What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>  size:<w>x<h>
 //   measure:<name>:<ms>  profile:<name>:<ms> (<name>.cpuprofile for Chrome's performance tool, and what takes longest)  eval:<expression without spaces>
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
@@ -130,6 +130,7 @@ try {
     else if (what === 'up') await page.keyboard.up(a);
     else if (what === 'click') await page.mouse.click(...at, { button: a ?? 'left', delay: 60 });
     else if (what === 'move') { const [dx, dy] = a.split(',').map(Number); at = [at[0] + dx, at[1] + dy]; await page.mouse.move(...at, { steps: 12 }); }
+    else if (what === 'size') { const [w, h] = a.split('x').map(Number); await page.setViewport({ width: w, height: h }); at = [w / 2, h / 2]; }
     else if (what === 'shot') await page.screenshot({ path: join(out, `${a}.png`) });
     else if (what === 'eval') say(JSON.stringify(await page.evaluate(step.slice(5))));
     else if (what === 'measure') {
