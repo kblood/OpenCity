@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -17,6 +18,9 @@ const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
   size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' } } });
+// After a build in the same farm job the sound is still in the game's checkout there.
+const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
+if (!o.sound && existsSync(built)) o.sound = built;
 requireGpu('The browser probe');
 // The packages of this checkout, or of the repository's main one when this is a worktree without its own.
 const main = dirname(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim()));
