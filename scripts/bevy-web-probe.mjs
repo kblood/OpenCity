@@ -1,7 +1,7 @@
 // Plays OpenCityBevy's browser build with real key and mouse input, takes pictures and measures frames and draw calls.
 //   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-probe.mjs --site=<folder> --sound=<assets folder> --out=test-results/bevy-web/<name> --do="wait:3000 shot:title press:Enter"
 // What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>  size:<w>x<h>
-//   measure:<name>:<ms>  profile:<name>:<ms> (<name>.cpuprofile for Chrome's performance tool, and what takes longest)  eval:<expression without spaces>
+//   (or a name out of FILMS)  measure:<name>:<ms>  profile:<name>:<ms> (<name>.cpuprofile for Chrome's performance tool, and what takes longest)  eval:<expression without spaces>
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
@@ -15,6 +15,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromeArgs, requireGpu } from './lib/chrome-args.mjs';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+// Longer ones have a name: the farm takes no long arguments.
+const both = name => `measure:${name}:6000 profile:${name}:6000 size:640x360 wait:3000 measure:${name}-360:6000 profile:${name}-360:6000 size:1920x1080 wait:3000`;
+const FILMS = {
+  // A new game: its opening film running and paused, then the street, each at two sizes: what stays is not the graphics card's.
+  profile: `wait:2000 shot:title press:ArrowDown:200 wait:1000 press:Enter:200 wait:8000 press:Enter:200 wait:8000 shot:film measure:film:6000 profile:film:6000 `
+    + `press:Escape:200 wait:3000 shot:paused ${both('paused')} press:Escape:200 wait:2000 press:Space:1500 wait:12000 shot:street ${both('street')} shot:end`,
+};
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
   size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' } } });
@@ -121,7 +128,7 @@ try {
   say(failed ? `FAILED: ${failed}` : 'ready');
   report.memoryMb = await page.evaluate(() => Math.round((performance.memory?.totalJSHeapSize ?? 0) / 2 ** 20));
   let at = [width / 2, height / 2];
-  for (const step of failed ? [] : o.do.split(' ').filter(Boolean)) {
+  for (const step of failed ? [] : (FILMS[o.do] ?? o.do).split(' ').filter(Boolean)) {
     const [what, a, b] = step.split(':');
     say(step);
     if (what === 'wait') await delay(Number(a));
