@@ -32,7 +32,7 @@ export function machineJobs(sha, argv = []) {
     const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(release ? ['--release'] : [])];
     const compiles = wanted[label].some(name => name !== 'fmt' && name !== 'lock' && !isWeb(name));
     // The browser's program is one piece of work for the optimiser, on Lenovo's threads a long one.
-    const web = wanted[label].includes('web') ? 2 : 0;
+    const web = wanted[label].some(name => name === 'web' || name === 'web-names') ? 2 : 0;
     const parts = [...Array(compiles ? prepare : 0).fill('prepare'), ...Array(web).fill('web-prepare'), wanted[label].join(',')].map(step);
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });

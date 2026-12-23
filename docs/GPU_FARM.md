@@ -402,7 +402,7 @@ node scripts/farm-bevy.mjs main --lenovo=none --mint=package   # the Linux play 
 - **Who does what.** Lenovo-HD620 has four slow threads but over 400 GB of free disk: `fmt`, `clippy` and `test` for the
   whole workspace. Mint2026 is fast but short of disk: `build` (release) and `smoke` on the RX 7900 XTX. The two run at once.
 - **For the browser:** `--lenovo=web` makes the wasm program with `tools/build-web.mjs`; the page and the packs come back in `web/`,
-  without the sound. `web-check` only checks that it compiles. wasm-bindgen and binaryen (checked against their sha256) and a build
+  without the sound; `web-names` is the same with function names, for the browser's profiler. `web-check` only checks that it compiles. wasm-bindgen and binaryen (checked against their sha256) and a build
   folder of its own (`target-web`) are in the farm's folder too. `lock` brings back a `Cargo.lock` that fits the workspace.
 - **Results** are in `test-results/bevy/<commit>-<machine>/`: `summary.json`, a log per step, and `smoke/` with the pictures.
   The complete job output is the `.log` beside the folder. Every step runs even when an earlier one failed. Exit 0 means all passed.

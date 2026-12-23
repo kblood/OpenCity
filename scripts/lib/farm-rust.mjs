@@ -50,7 +50,7 @@ export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => pla
   && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
 
 // Every step there is, by name: nothing in a job's arguments becomes part of a command line.
-export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package', 'lock', 'web-check', 'web-prepare', 'web'];
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package', 'lock', 'web-check', 'web-prepare', 'web', 'web-names'];
 // These only compile for a while and never fail; cargo goes on from there in the next step.
 export const PREPARES = ['prepare', 'web-prepare'];
 /** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
@@ -76,6 +76,8 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     case 'web-check': return [cargo('check', '--locked', '--target', 'wasm32-unknown-unknown', '--bin', 'OpenCityBevy')];
     case 'web-prepare': return [['node', 'tools/build-web.mjs', '--compile', '--out', `${out}/web`]];
     case 'web': return [['node', 'tools/build-web.mjs', '--out', `${out}/web`]];
+    // The same with the names of its functions left in, for the browser's profiler.
+    case 'web-names': return [['node', 'tools/build-web.mjs', '--names', '--out', `${out}/web-names`]];
     default: throw new Error(`unknown step: ${name} (${STEPS.join(', ')})`);
   }
 }

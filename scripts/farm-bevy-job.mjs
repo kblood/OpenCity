@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The farm side of scripts/farm-bevy.mjs: builds and tests one pushed OpenCityBevy commit on a Linux runner.
-//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package|lock|web-check|web-prepare|web,... [--release]
+//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package|lock|web-check|web-prepare|web|web-names,... [--release]
 // Every step runs even when an earlier one failed; exit 0 only when all passed. `prepare` only compiles, stops itself after 13
 // minutes and never fails: a slow machine takes several of them for its first build (the farm stops a step after 15).
 // How many compilers run side by side follows from the free memory; how many games, scripts/smoke.mjs of the game decides itself.
@@ -196,7 +196,7 @@ try {
     if (name !== 'fmt' && name !== 'lock' && !isWeb(name) && result.code === 0) built();
     if (name === 'lock') copyFileSync(join(work, 'Cargo.lock'), join(out, 'Cargo.lock'));
     // The sound is in the repository as it is.
-    if (name === 'web') rmSync(join(out, 'web/assets'), { recursive: true, force: true });
+    if (name === 'web' || name === 'web-names') rmSync(join(out, name, 'assets'), { recursive: true, force: true });
     const seconds = Math.round((Date.now() - begin) / 100) / 10;
     const ok = result.code === 0 || PREPARES.includes(name);
     if (name === 'prepare') rmSync(join(out, 'prepare.log'), { force: true });
