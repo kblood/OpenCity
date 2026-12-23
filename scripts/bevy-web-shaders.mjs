@@ -1,7 +1,7 @@
 // How long Chrome takes to build shader programs that bevy-web-probe.mjs saved, without the game: first each alone, then all at once, and then
 // once more in the same page, which shows what the browser remembers.
-//   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-shaders.mjs --from=<folder with NN.vert and NN.frag>[,<another>] [--only=03,07] [--hlsl=<folder>]
-// --hlsl writes what Chrome makes of each fragment shader for the graphics driver (on Windows that is Direct3D's language).
+//   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-shaders.mjs --from=<folder with NN.vert and NN.frag>[,<another>] [--only=03,07] [--hlsl=<folder>] [--together]
+// --together leaves out the first part: sooner done, for comparing many of them. --hlsl writes what Chrome makes of each fragment shader for the graphics driver (on Windows that is Direct3D's language).
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { chromeArgs, requireGpu } from './lib/chrome-args.mjs';
 
 const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
-const { values: o } = parseArgs({ options: { from: { type: 'string' }, only: { type: 'string' }, hlsl: { type: 'string' } } });
+const { values: o } = parseArgs({ options: { from: { type: 'string' }, only: { type: 'string' }, hlsl: { type: 'string' }, together: { type: 'boolean' } } });
 requireGpu('The shader probe');
 const main = dirname(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim()));
 const from = [root, main].find(dir => existsSync(join(dir, 'node_modules/puppeteer-core')));
@@ -53,7 +53,7 @@ async function build(together) {
   } finally { await browser.close().catch(() => {}); }
 }
 let failed = false;
-for (const together of [false, true]) {
+for (const together of o.together ? [true] : [false, true]) {
   const { side, ms, again, out } = await build(together);
   console.log(`${together ? `all at once${side ? '' : ' (this browser cannot)'}` : 'one by one'}: ${(ms / 1000).toFixed(2)} s; once more ${(again / 1000).toFixed(2)} s`);
   for (const { name, ms, error, hlsl } of out) {
