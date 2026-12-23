@@ -5,6 +5,8 @@
 //   until:<text>[:<seconds>] (a line of the game's log with this text)  tell (mouse, full screen, sound, memory, kept files)  reload  hide:<ms> (another tab in front)
 //   pad:<ms>:<axis>=<-1..1>,<button number>.. (a game controller that is not there; pad:0 pulls it out)
 // --play=<script of the game's --play, or only its name>: plays it in the page; its log lines say with until when to measure
+// --without=ahead (the page builds no shaders ahead), lose (no graphics context is given up), to find out what is to blame
+// A picture with nothing on it is a failure: whatever is measured then says nothing.
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -29,7 +31,7 @@ const FILMS = {
 };
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
-  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' } } });
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' }, without: { type: 'string', default: '' } } });
 // After a build in the same farm job the sound is still in the game's checkout there.
 const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
 if (!o.sound && existsSync(built)) o.sound = built;
@@ -42,7 +44,7 @@ const from = [root, main].find(dir => existsSync(join(dir, 'node_modules/puppete
 if (!from) throw new Error('puppeteer-core is not installed');
 const { default: puppeteer } = await import(new URL(`file:///${createRequire(join(from, 'package.json')).resolve('puppeteer-core').replaceAll('\\', '/')}`));
 
-const out = resolve(root, o.out);
+const out = resolve(root, o.out), without = o.without.split(',');
 mkdirSync(out, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
 const server = createServer((request, answer) => {
@@ -51,6 +53,11 @@ const server = createServer((request, answer) => {
   const file = [o.site, name.startsWith('assets/') && o.sound ? dirname(resolve(o.sound)) : null].filter(Boolean)
     .map(dir => ({ dir: resolve(dir), file: resolve(dir, name) })).find(({ dir, file }) => file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile())?.file;
   if (!file) { answer.writeHead(404).end(); return; }
+  if (name === 'files.json' && without.includes('ahead')) {
+    const { programs, ...rest } = JSON.parse(readFileSync(file, 'utf8'));
+    answer.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(rest));
+    return;
+  }
   answer.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size });
   createReadStream(file).pipe(answer);
 });
@@ -74,7 +81,7 @@ try {
   page.on('pageerror', e => say(`PAGE ERROR ${String(e.stack ?? e.message).slice(0, 1500)}`));
   page.on('requestfailed', r => say(`request failed: ${r.url()} ${r.failure()?.errorText}`));
   page.on('response', r => { if (r.status() >= 400) say(`HTTP ${r.status()} ${r.url()}`); });
-  await page.evaluateOnNewDocument(fps => {
+  await page.evaluateOnNewDocument((fps, without) => {
     const probe = globalThis.__probe = { calls: {}, frames: [], on: false };
     const names = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'bindBufferRange', 'bindVertexArray', 'useProgram',
       'bufferSubData', 'bufferData', 'texSubImage2D', 'bindTexture', 'bindBuffer', 'vertexAttribPointer', 'vertexAttribIPointer', 'getBufferSubData', 'clientWaitSync', 'readPixels'];
@@ -95,6 +102,10 @@ try {
     probe.programs = [];
     probe.sound = { pieces: 0, gaps: 0, peak: 0, power: 0, frames: 0 };
     probe.ears = [];
+    // The game's own graphics context: whether it is still alive.
+    const context = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (...a) { const made = context.apply(this, a); if (this.id === 'city' && made) probe.gl = made; return made; };
+    if (without.includes('lose')) { const extension = WebGL2RenderingContext.prototype.getExtension; WebGL2RenderingContext.prototype.getExtension = function (n) { return n === 'WEBGL_lose_context' ? null : extension.call(this, n); }; }
     globalThis.AudioContext = class extends AudioContext { constructor(...a) { super(...a); probe.ears.push(this); } };
     const play = AudioBufferSourceNode.prototype.start;
     let end = 0;
@@ -119,7 +130,7 @@ try {
       const names = await new Promise(done => { const open = indexedDB.open('OpenCityBevy', 1); open.onerror = () => done(['?']); open.onsuccess = () => {
         const all = open.result.transaction('files').objectStore('files').getAllKeys(); all.onsuccess = () => { done(all.result); open.result.close(); }; all.onerror = () => done(['?']); }; });
       const { pieces, gaps, peak, power, frames } = probe.sound;
-      return { mouse: document.pointerLockElement?.id ?? null, full: document.fullscreenElement?.id ?? null, seen: document.visibilityState, ears: probe.ears.map(e => e.state),
+      return { graphics: !probe.gl ? 'none' : probe.gl.isContextLost() ? 'lost' : 'alive', mouse: document.pointerLockElement?.id ?? null, full: document.fullscreenElement?.id ?? null, seen: document.visibilityState, ears: probe.ears.map(e => e.state),
         sound: { pieces, gaps, seconds: Number((frames / 48000).toFixed(1)), peak: Number(peak.toFixed(3)), rms: Number(Math.sqrt(power / Math.max(frames, 1)).toFixed(4)) },
         memoryMb: Math.round((probe.memory?.buffer.byteLength ?? 0) / 2 ** 20), kept: names };
     };
@@ -154,7 +165,7 @@ try {
       if (probe.on) probe.frames.push([before - last, after - before]);
       last = before;
     });
-  }, Number(o.fps));
+  }, Number(o.fps), without);
   const home = `http://127.0.0.1:${server.address().port}`;
   let query = o.query;
   if (o.play) {
@@ -206,7 +217,11 @@ try {
     else if (what === 'click') await page.mouse.click(...at, { button: a ?? 'left', delay: 60 });
     else if (what === 'move') { const [dx, dy] = a.split(',').map(Number); at = [at[0] + dx, at[1] + dy]; await page.mouse.move(...at, { steps: 12 }); }
     else if (what === 'size') { const [w, h] = a.split('x').map(Number); await page.setViewport({ width: w, height: h }); at = [w / 2, h / 2]; }
-    else if (what === 'shot') await page.screenshot({ path: join(out, `${a}.png`) });
+    else if (what === 'shot') {
+      const png = await page.screenshot({ path: join(out, `${a}.png`) }), { graphics } = await page.evaluate(() => __probe.tell());
+      // One colour all over packs to next to nothing.
+      if (png.length < 0.006 * await page.evaluate(() => innerWidth * innerHeight)) { failed = `nothing to see in ${a}.png (graphics ${graphics})`; say(`FAILED: ${failed}`); break; }
+    }
     else if (what === 'until') {
       const text = a.replaceAll('_', ' '), end = Date.now() + Number(b ?? 60) * 1000;
       let found = -1;
@@ -257,6 +272,7 @@ try {
       for (const [name, us] of [...own].sort((x, y) => y[1] - x[1]).slice(0, 45)) say(`  ${(us / all * 100).toFixed(1).padStart(5)} %  ${name.slice(0, 150)}`);
     } else throw new Error(`unknown: ${step}`);
     const now = await state();
+    if (now && o.play && lines.some(l => /play: 0 steps failed/.test(l))) { say('the script is over'); break; }
     if (now) { failed = now; say(`STOPPED: ${now}`); await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); break; }
   }
 } catch (error) { failed = String(error.stack ?? error); say(failed); }
