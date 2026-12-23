@@ -1,5 +1,5 @@
 // What scripts/farm-bevy.mjs asks of each machine (pure; tests/farm-bevy.test.js).
-import { STEPS } from './farm-rust.mjs';
+import { isWeb, PREPARES, STEPS } from './farm-rust.mjs';
 
 export const MACHINES = {
   // Four slow threads: the first build takes longer than the farm's 15 minute step cap, so two prepare steps come first. They
@@ -25,13 +25,15 @@ export function machineJobs(sha, argv = []) {
     const [, label, value] = /^--(lenovo|mint)=(.+)$/.exec(arg) ?? [];
     if (!label) throw new Error(`unknown argument: ${arg}`);
     wanted[label] = value === 'none' ? [] : value.split(',');
-    for (const step of wanted[label]) if (!STEPS.includes(step) || step === 'prepare') throw new Error(`unknown step: ${step}`);
+    for (const step of wanted[label]) if (!STEPS.includes(step) || PREPARES.includes(step)) throw new Error(`unknown step: ${step}`);
   }
   const jobs = Object.entries(MACHINES).filter(([label]) => wanted[label].length).map(([label, { machine, prepare, release }]) => {
     const folder = `${sha.slice(0, 10)}-${label}`;
     const step = names => ['node', 'scripts/farm-bevy-job.mjs', `--sha=${sha}`, `--name=${folder}`, `--steps=${names}`, ...(release ? ['--release'] : [])];
-    const compiles = wanted[label].some(name => name !== 'fmt');
-    const parts = [...Array(compiles ? prepare : 0).fill('prepare'), wanted[label].join(',')].map(step);
+    const compiles = wanted[label].some(name => name !== 'fmt' && name !== 'lock' && !isWeb(name));
+    // The browser's program is one piece of work for the optimiser, on Lenovo's threads a long one.
+    const web = wanted[label].includes('web') ? 2 : 0;
+    const parts = [...Array(compiles ? prepare : 0).fill('prepare'), ...Array(web).fill('web-prepare'), wanted[label].join(',')].map(step);
     return { machine, label, folder, command: parts.flatMap((part, i) => (i ? ['&&', ...part] : part)) };
   });
   if (!jobs.length) throw new Error('nothing to do');

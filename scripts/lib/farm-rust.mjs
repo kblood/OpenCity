@@ -35,12 +35,24 @@ export function diskProblem({ freeMb, needMb = 0, floorMb = DISK_FLOOR_MB }) {
 export const freeDiskMb = path => { const info = statfsSync(path); return Math.floor(info.bavail * info.bsize / 2 ** 20); };
 export const sha256 = data => createHash('sha256').update(data).digest('hex');
 
+// For the browser: the official builds for x86_64 Linux and their sha256. wasm-bindgen must be the version in the game's
+// Cargo.lock; its tools/build-web.mjs says so when it is not.
+export const WEB_TOOLS = [
+  { name: 'wasm-bindgen', sha256: '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f', bin: 'wasm-bindgen-0.2.130-x86_64-unknown-linux-musl',
+    url: 'https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.130/wasm-bindgen-0.2.130-x86_64-unknown-linux-musl.tar.gz' },
+  { name: 'binaryen', sha256: '1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd', bin: 'binaryen-version_134.a/bin',
+    url: 'https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz' },
+];
+export const isWeb = step => step.startsWith('web');
+
 /** Whether a machine can take these jobs: Linux on x86_64 with a C linker, enough threads and RAM. */
 export const rustCapable = ({ platform, arch, threads, totalMb, linker }) => platform === 'linux' && arch === 'x64'
   && threads >= 4 && totalMb >= 12_000 && Boolean(linker);
 
 // Every step there is, by name: nothing in a job's arguments becomes part of a command line.
-export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package'];
+export const STEPS = ['prepare', 'fmt', 'clippy', 'test', 'build', 'smoke', 'package', 'lock', 'web-check', 'web-prepare', 'web'];
+// These only compile for a while and never fail; cargo goes on from there in the next step.
+export const PREPARES = ['prepare', 'web-prepare'];
 /** The commands of a step, in order. `release` tests and checks with the release build's dependencies (less disk). */
 export function stepCommands(name, { release = false, out = 'test-results' } = {}) {
   const profile = release ? ['--release'] : [];
@@ -58,6 +70,12 @@ export function stepCommands(name, { release = false, out = 'test-results' } = {
     // Both use this commit's program: cargo does nothing when it is up to date.
     case 'smoke': return [cargo('build', '--release', '--locked'), ['node', 'scripts/smoke.mjs', '--out', `${out}/smoke`]];
     case 'package': return [cargo('build', '--release', '--locked'), ['node', 'tools/package.mjs', '--out', `${out}/linux-play`]];
+    // The lock with the workspace's own crates as they are now, for whoever changed one and has no cargo. Other versions stay.
+    case 'lock': return [cargo('update', '--workspace')];
+    // For the browser, in a build folder of its own. `web` leaves the page, the program and its packs in the results, not the sound.
+    case 'web-check': return [cargo('check', '--locked', '--target', 'wasm32-unknown-unknown', '--bin', 'OpenCityBevy')];
+    case 'web-prepare': return [['node', 'tools/build-web.mjs', '--compile', '--out', `${out}/web`]];
+    case 'web': return [['node', 'tools/build-web.mjs', '--out', `${out}/web`]];
     default: throw new Error(`unknown step: ${name} (${STEPS.join(', ')})`);
   }
 }

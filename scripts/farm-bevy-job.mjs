@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // The farm side of scripts/farm-bevy.mjs: builds and tests one pushed OpenCityBevy commit on a Linux runner.
-//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package,... [--release]
+//   node scripts/farm-bevy-job.mjs --sha=<40 hex> --name=<result folder> --steps=prepare|fmt|clippy|test|build|smoke|package|lock|web-check|web-prepare|web,... [--release]
 // Every step runs even when an earlier one failed; exit 0 only when all passed. `prepare` only compiles, stops itself after 13
 // minutes and never fails: a slow machine takes several of them for its first build (the farm stops a step after 15).
 // How many compilers run side by side follows from the free memory; how many games, scripts/smoke.mjs of the game decides itself.
 // Logs, summary.json and pictures: test-results/bevy/<name>/, written as they are made: what a stopped job had done is not lost. No sound: OPENCITY_MUTE=1, and ALSA's default device is null.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, hostname, tmpdir, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
-import { cargoJobs, countTests, diskNeedMb, diskProblem, DISK_FLOOR_MB, freeDiskMb, freeMemoryMb, MEMORY, parseJob, PREPARE_MS, RUSTUP, rustCapable, rustupUrl, sha256, stepCommands } from './lib/farm-rust.mjs';
+import { cargoJobs, countTests, diskNeedMb, diskProblem, DISK_FLOOR_MB, freeDiskMb, freeMemoryMb, isWeb, MEMORY, parseJob, PREPARE_MS, PREPARES, RUSTUP, rustCapable, rustupUrl, sha256, stepCommands, WEB_TOOLS } from './lib/farm-rust.mjs';
 
 const REPO = 'https://github.com/kblood/OpenCityBevy.git';
 const LIBS = '/usr/lib/x86_64-linux-gnu';
@@ -96,6 +96,9 @@ const env = { ...process.env, CARGO_HOME: dir('cargo'), RUSTUP_HOME: dir('rustup
   CARGO_INCREMENTAL: '0', CARGO_TERM_COLOR: 'never', CARGO_PROFILE_DEV_DEBUG: 'line-tables-only', PKG_CONFIG_PATH: pc, PATH: `${bin}:${process.env.PATH}`,
   OPENCITY_MUTE: '1', ALSA_CONFIG_PATH: join(pc, 'silent.conf') };
 delete env.RUSTUP_TOOLCHAIN;
+// The build for the browser lies apart, and may go whenever the other one needs its disk.
+const webTarget = dir('target-web'), webTools = dir('web-tools');
+const webEnv = { ...env, CARGO_TARGET_DIR: webTarget, PATH: `${WEB_TOOLS.map(tool => join(webTools, tool.bin)).join(':')}:${env.PATH}` };
 // A program people download must not name this machine's user: panic messages hold source paths.
 if (job.release) env.CARGO_ENCODED_RUSTFLAGS = `--remap-path-prefix=${homedir()}=/build`;
 
@@ -115,6 +118,7 @@ async function setUp() {
   const stamp = name => { try { return readFileSync(dir(name), 'utf8'); } catch { return null; } };
   const toolchain = sha256(readFileSync(join(work, 'rust-toolchain.toml')));
   const check = () => diskProblem({ freeMb: freeDiskMb(root), needMb: diskNeedMb({ toolchain: stamp('toolchain') === toolchain, built: stamp('built') === deps }) });
+  if (check() && existsSync(webTarget)) { note('the build for the browser makes room'); rmSync(webTarget, { recursive: true, force: true }); }
   if (check() && existsSync(target)) { note('the old build does not fit beside a new one; starting it anew'); rmSync(target, { recursive: true, force: true }); rmSync(dir('built'), { force: true }); }
   const refusal = check();
   if (refusal) throw new Error(`refused: ${refusal}`);
@@ -145,7 +149,22 @@ async function setUp() {
     await must('the toolchain install', ['rustup', 'toolchain', 'install', '--no-self-update'], { env });
     writeFileSync(dir('toolchain'), toolchain);
   }
-  if (job.steps.some(name => name !== 'fmt')) {
+  if (job.steps.some(isWeb)) {
+    await must('the wasm target', ['rustup', 'target', 'add', 'wasm32-unknown-unknown'], { env });
+    for (const tool of WEB_TOOLS.filter(tool => !existsSync(join(webTools, tool.bin)))) {
+      note(`fetching ${tool.name} into the farm folder`);
+      const response = await fetch(tool.url, { signal: AbortSignal.timeout(180_000) });
+      if (!response.ok) throw new Error(`${tool.name}: HTTP ${response.status}`);
+      const data = Buffer.from(await response.arrayBuffer());
+      if (sha256(data) !== tool.sha256) throw new Error(`${tool.name} does not match its sha256; not unpacked`);
+      mkdirSync(webTools, { recursive: true });
+      const file = join(tmpdir(), `${tool.name}.tar.gz`);
+      writeFileSync(file, data);
+      await must(`unpacking ${tool.name}`, ['tar', '-xzf', file, '-C', webTools], { env });
+      rmSync(file, { force: true });
+    }
+  }
+  if (job.steps.some(name => name !== 'fmt' && name !== 'lock' && name !== 'web-check')) {
     // Checked against assets.lock.json; a match costs nothing. Making the city export needs an OpenCity checkout, which
     // lives in the job's temp folder only.
     await must('fetching the assets', ['node', 'tools/fetch-assets.mjs'], { env: { ...env, OPENCITY_CACHE_DIR: join(tmpdir(), 'city') } });
@@ -168,15 +187,18 @@ try {
     results.push({ step: name, ok: false, error: 'stopped before it ended' });
     summary();
     // The smoke's pictures go straight to the results.
-    for (const argv of stepCommands(name, { release: job.release, ...(name === 'smoke' ? { out } : {}) })) {
-      result = await (argv[0] === 'cargo' && argv[1] !== 'fmt' ? cargo : run)(argv, { env, log, until: name === 'prepare' ? started + PREPARE_MS : Infinity });
+    for (const argv of stepCommands(name, { release: job.release, ...(name === 'smoke' || isWeb(name) ? { out } : {}) })) {
+      result = await (argv[0] === 'cargo' && argv[1] !== 'fmt' || PREPARES.includes(name) ? cargo : run)(argv, { env: isWeb(name) ? webEnv : env, log, until: PREPARES.includes(name) ? started + PREPARE_MS : Infinity });
       if (result.code !== 0) break;
     }
     log.end();
     if (lowDisk) throw new Error(`disk guard stopped ${name}: ${lowDisk}`);
-    if (name !== 'fmt' && result.code === 0) built();
+    if (name !== 'fmt' && name !== 'lock' && !isWeb(name) && result.code === 0) built();
+    if (name === 'lock') copyFileSync(join(work, 'Cargo.lock'), join(out, 'Cargo.lock'));
+    // The sound is in the repository as it is.
+    if (name === 'web') rmSync(join(out, 'web/assets'), { recursive: true, force: true });
     const seconds = Math.round((Date.now() - begin) / 100) / 10;
-    const ok = result.code === 0 || name === 'prepare';
+    const ok = result.code === 0 || PREPARES.includes(name);
     if (name === 'prepare') rmSync(join(out, 'prepare.log'), { force: true });
     results[results.length - 1] = { step: name, ok, exit: result.code, seconds, tests: name === 'test' ? countTests(result.text) : undefined,
       lowestMemAvailableMb: Number.isFinite(low) ? Math.round(low) : null, highestVramMb: Math.round(vram) || undefined };

@@ -23,7 +23,12 @@ test('one farm job per machine, in the shape the farm already allows', () => {
   }
   assert.deepEqual(machineJobs(sha, ['--mint=none', '--lenovo=fmt']).map(job => job.command.join(' ')),
     [`node scripts/farm-bevy-job.mjs --sha=${sha} --name=a1a1a1a1a1-lenovo --steps=fmt`]);
-  for (const bad of [['--mint=run'], ['--mint=prepare'], ['--desk=test'], ['--mint=none', '--lenovo=none']]) assert.throws(() => machineJobs(sha, bad), undefined, bad.join(' '));
+  // The browser's build compiles in steps of its own, and the lock alone compiles nothing.
+  const web = machineJobs(sha, ['--mint=none', '--lenovo=web'])[0].command;
+  assert.equal(validateSteps(splitSteps(web), {}).length, 3);
+  assert.equal(web.join(' ').split('--steps=web-prepare').length, 3);
+  assert.equal(machineJobs(sha, ['--mint=none', '--lenovo=lock,web-check'])[0].command.join(' ').includes('prepare'), false);
+  for (const bad of [['--mint=run'], ['--mint=web-prepare'], ['--mint=prepare'], ['--desk=test'], ['--mint=none', '--lenovo=none']]) assert.throws(() => machineJobs(sha, bad), undefined, bad.join(' '));
 });
 
 test('a job takes a commit, a folder name and known steps only', () => {
@@ -32,7 +37,7 @@ test('a job takes a commit, a folder name and known steps only', () => {
   for (const bad of [['--sha=port/base'], ['--name=../x'], ['--name=a/b'], ['--steps=test;id'], ['--steps=run'], ['--steps='], ['--config=x'], ['toString']]) {
     assert.throws(() => parseJob([...good, ...bad]), undefined, bad.join(' '));
   }
-  for (const name of STEPS) for (const argv of stepCommands(name)) if (argv[0] === 'cargo' && argv[1] !== 'fmt') assert.ok(argv.includes('--locked'), name);
+  for (const name of STEPS.filter(step => step !== 'lock')) for (const argv of stepCommands(name)) if (argv[0] === 'cargo' && argv[1] !== 'fmt') assert.ok(argv.includes('--locked'), name);
   assert.throws(() => stepCommands('run'));
   // The game starts once before the long test run, from the build the tests made.
   for (const release of [false, true]) {
