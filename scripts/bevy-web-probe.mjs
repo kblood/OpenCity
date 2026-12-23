@@ -1,7 +1,7 @@
 // Plays OpenCityBevy's browser build with real key and mouse input, takes pictures and measures frames and draw calls.
 //   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-probe.mjs --site=<folder> --sound=<assets folder> --out=test-results/bevy-web/<name> --do="wait:3000 shot:title press:Enter"
 // What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>
-//   measure:<name>:<ms>  eval:<expression without spaces>
+//   measure:<name>:<ms>  profile:<name>:<ms> (<name>.cpuprofile for Chrome's performance tool, and what takes longest)  eval:<expression without spaces>
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
@@ -45,7 +45,13 @@ const say = text => { const line = `+${((Date.now() - begun) / 1000).toFixed(1)}
 let failed = null;
 try {
   const page = await browser.newPage();
-  page.on('console', m => say(`${m.type()}: ${m.text().slice(0, 1500)}`));
+  // The styles and places that go with each line of the game's log are left out.
+  let broken = false;
+  page.on('console', m => {
+    const text = m.text().replace(/%c/g, '').replace(/ color: \w+; background: #444 color: gray; font-style: italic color: inherit|^log\..*$|cargo\/registry\/src\/[^/]+\//gm, '');
+    if (/Caught rendering error/.test(text)) broken = true;
+    say(`${m.type()}: ${text.trim().slice(0, 1500)}`);
+  });
   page.on('pageerror', e => say(`PAGE ERROR ${String(e.stack ?? e.message).slice(0, 1500)}`));
   page.on('requestfailed', r => say(`request failed: ${r.url()} ${r.failure()?.errorText}`));
   page.on('response', r => { if (r.status() >= 400) say(`HTTP ${r.status()} ${r.url()}`); });
@@ -64,6 +70,23 @@ try {
         return real.apply(this, args);
       };
     }
+    // The start, with the page's clock: what the browser takes long over, and which shader it was.
+    const slow = (what, since, least = 40) => { const ms = performance.now() - since; if (ms >= least) console.log(`[at ${(since / 1000).toFixed(2)} s] ${what} took ${Math.round(ms)} ms`); };
+    const about = new WeakMap();
+    for (const name of ['shaderSource', 'attachShader', 'compileShader', 'linkProgram', 'getShaderParameter', 'getProgramParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getUniformBlockIndex', 'useProgram', 'drawElementsInstanced', 'drawArraysInstanced', 'drawArrays', 'getError', 'finish', 'texStorage3D', 'texSubImage3D', 'texSubImage2D', 'generateMipmap', 'readPixels', 'clientWaitSync', 'getParameter']) {
+      const inner = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function (a, b, ...rest) {
+        if (name === 'shaderSource') about.set(a, `${b.length} letters, ${b.split('\n').length} lines`);
+        if (name === 'attachShader') about.set(a, `${about.get(a) ? `${about.get(a)} + ` : ''}${about.get(b)}`);
+        const since = performance.now(), answer = inner.call(this, ...(arguments.length > 1 ? [a, b, ...rest] : arguments.length ? [a] : []));
+        slow(`${name}${a && typeof a === 'object' && about.has(a) ? ` (${about.get(a)})` : ''}`, since);
+        return answer;
+      };
+    }
+    for (const name of ['compileStreaming', 'instantiate']) {
+      const inner = WebAssembly[name];
+      WebAssembly[name] = (...args) => { const since = performance.now(); return inner.apply(WebAssembly, args).finally(() => slow(`WebAssembly.${name}`, since, 0)); };
+    }
     // How long the game itself works in each frame, and how far apart the frames are.
     const real = globalThis.requestAnimationFrame.bind(globalThis);
     let last = 0, due = 0;
@@ -73,13 +96,20 @@ try {
       const before = performance.now();
       work(at);
       const after = performance.now();
+      slow('a frame', before, 250);
       if (probe.on) probe.frames.push([before - last, after - before]);
       last = before;
     });
   }, Number(o.fps));
   await page.goto(`http://127.0.0.1:${server.address().port}/${o.query ? `?${o.query}` : ''}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'), { timeout: Number(o.ready) * 1000, polling: 250 })
-    .catch(async () => { failed = `not ready after ${o.ready} s`; await page.screenshot({ path: join(out, 'not-ready.png') }).catch(() => {}); });
+  const until = Date.now() + Number(o.ready) * 1000;
+  const there = () => page.evaluate(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'));
+  while (!await there()) {
+    if (Date.now() < until && !broken) { await delay(250); continue; }
+    failed = broken ? 'a graphics error, see the log' : `not ready after ${o.ready} s`;
+    await page.screenshot({ path: join(out, 'not-ready.png') }).catch(() => {});
+    break;
+  }
   const state = () => page.evaluate(() => (document.body.classList.contains('stopped') ? document.getElementById('words').textContent : null));
   report.ready = (Date.now() - begun) / 1000;
   const words = await state();
@@ -106,6 +136,19 @@ try {
       const each = Object.fromEntries(Object.entries(calls).map(([k, n]) => [k, Math.round(n / Math.max(frames.length + 1, 1))]));
       report.measures[a] = { frames: frames.length, apartMs: { median: part(0, 0.5), p95: part(0, 0.95), worst: part(0, 1) }, workMs: { median: part(1, 0.5), p95: part(1, 0.95), worst: part(1, 1) }, perFrame: each };
       say(`${a}: ${JSON.stringify(report.measures[a])}`);
+    } else if (what === 'profile') {
+      const cdp = await page.createCDPSession();
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+      await cdp.send('Profiler.start');
+      await delay(Number(b));
+      const { profile } = await cdp.send('Profiler.stop');
+      await cdp.detach();
+      writeFileSync(join(out, `${a}.cpuprofile`), JSON.stringify(profile));
+      const own = new Map(), nodes = new Map(profile.nodes.map(n => [n.id, n]));
+      profile.samples.forEach((id, i) => { const { functionName: f, url } = nodes.get(id).callFrame, key = `${f || '(no name)'}${/wasm/.test(url) ? ' [wasm]' : ''}`; own.set(key, (own.get(key) ?? 0) + profile.timeDeltas[i]); });
+      const all = [...own.values()].reduce((x, y) => x + y, 0);
+      for (const [name, us] of [...own].sort((x, y) => y[1] - x[1]).slice(0, 45)) say(`  ${(us / all * 100).toFixed(1).padStart(5)} %  ${name.slice(0, 150)}`);
     } else throw new Error(`unknown: ${step}`);
     const now = await state();
     if (now) { failed = now; say(`STOPPED: ${now}`); await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); break; }
