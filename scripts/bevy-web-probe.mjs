@@ -1,0 +1,118 @@
+// Plays OpenCityBevy's browser build with real key and mouse input, takes pictures and measures frames and draw calls.
+//   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-probe.mjs --site=<folder> --sound=<assets folder> --out=test-results/bevy-web/<name> --do="wait:3000 shot:title press:Enter"
+// What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>
+//   measure:<name>:<ms>  eval:<expression without spaces>
+// --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
+import { execFileSync } from 'node:child_process';
+import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { dirname, extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromeArgs, requireGpu } from './lib/chrome-args.mjs';
+
+const root = resolve(fileURLToPath(new URL('../', import.meta.url)));
+const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
+  do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' } } });
+requireGpu('The browser probe');
+// The packages of this checkout, or of the repository's main one when this is a worktree without its own.
+const main = dirname(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim()));
+const from = [root, main].find(dir => existsSync(join(dir, 'node_modules/puppeteer-core')));
+if (!from) throw new Error('puppeteer-core is not installed');
+const { default: puppeteer } = await import(new URL(`file:///${createRequire(join(from, 'package.json')).resolve('puppeteer-core').replaceAll('\\', '/')}`));
+
+const out = resolve(root, o.out);
+mkdirSync(out, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
+const server = createServer((request, answer) => {
+  const name = decodeURIComponent(new URL(request.url, 'http://x').pathname).slice(1) || 'index.html';
+  const file = [o.site, name.startsWith('assets/') && o.sound ? dirname(resolve(o.sound)) : null].filter(Boolean)
+    .map(dir => ({ dir: resolve(dir), file: resolve(dir, name) })).find(({ dir, file }) => file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile())?.file;
+  if (!file) { answer.writeHead(404).end(); return; }
+  answer.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'content-length': statSync(file).size });
+  createReadStream(file).pipe(answer);
+});
+await new Promise(done => server.listen(0, '127.0.0.1', done));
+
+const chrome = process.env.CHROME_PATH || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'].find(existsSync);
+const [width, height] = o.size.split('x').map(Number);
+const browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 300_000, defaultViewport: { width, height }, args: chromeArgs({ extra: ['--mute-audio'] }) });
+const begun = Date.now(), lines = [], report = { site: o.site, query: o.query, fps: Number(o.fps), size: o.size, measures: {} };
+const say = text => { const line = `+${((Date.now() - begun) / 1000).toFixed(1)}s ${text}`; lines.push(line); console.log(line); };
+let failed = null;
+try {
+  const page = await browser.newPage();
+  page.on('console', m => say(`${m.type()}: ${m.text().slice(0, 1500)}`));
+  page.on('pageerror', e => say(`PAGE ERROR ${String(e.stack ?? e.message).slice(0, 1500)}`));
+  page.on('requestfailed', r => say(`request failed: ${r.url()} ${r.failure()?.errorText}`));
+  page.on('response', r => { if (r.status() >= 400) say(`HTTP ${r.status()} ${r.url()}`); });
+  await page.evaluateOnNewDocument(fps => {
+    const probe = globalThis.__probe = { calls: {}, frames: [], on: false };
+    const names = ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'bindBufferRange', 'bindVertexArray', 'useProgram',
+      'bufferSubData', 'bufferData', 'texSubImage2D', 'bindTexture', 'bindBuffer', 'vertexAttribPointer', 'vertexAttribIPointer', 'getBufferSubData', 'clientWaitSync', 'readPixels'];
+    for (const name of names) {
+      const real = WebGL2RenderingContext.prototype[name];
+      WebGL2RenderingContext.prototype[name] = function (...args) {
+        if (probe.on) {
+          probe.calls[name] = (probe.calls[name] ?? 0) + 1;
+          if (name === 'bufferSubData' || name === 'bufferData') probe.calls.bytes = (probe.calls.bytes ?? 0) + (args[4] || args[args.length > 3 ? 2 : 1]?.byteLength || 0);
+          if (name.startsWith('drawElements')) probe.calls.indices = (probe.calls.indices ?? 0) + args[1];
+        }
+        return real.apply(this, args);
+      };
+    }
+    // How long the game itself works in each frame, and how far apart the frames are.
+    const real = globalThis.requestAnimationFrame.bind(globalThis);
+    let last = 0, due = 0;
+    globalThis.requestAnimationFrame = work => real(function go(at) {
+      if (fps && at < due - 2) return void real(go);
+      due = Math.max(due + 1000 / fps, at);
+      const before = performance.now();
+      work(at);
+      const after = performance.now();
+      if (probe.on) probe.frames.push([before - last, after - before]);
+      last = before;
+    });
+  }, Number(o.fps));
+  await page.goto(`http://127.0.0.1:${server.address().port}/${o.query ? `?${o.query}` : ''}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'), { timeout: Number(o.ready) * 1000, polling: 250 })
+    .catch(async () => { failed = `not ready after ${o.ready} s`; await page.screenshot({ path: join(out, 'not-ready.png') }).catch(() => {}); });
+  const state = () => page.evaluate(() => (document.body.classList.contains('stopped') ? document.getElementById('words').textContent : null));
+  report.ready = (Date.now() - begun) / 1000;
+  const words = await state();
+  if (words) failed = words;
+  say(failed ? `FAILED: ${failed}` : 'ready');
+  report.memoryMb = await page.evaluate(() => Math.round((performance.memory?.totalJSHeapSize ?? 0) / 2 ** 20));
+  let at = [width / 2, height / 2];
+  for (const step of failed ? [] : o.do.split(' ').filter(Boolean)) {
+    const [what, a, b] = step.split(':');
+    say(step);
+    if (what === 'wait') await delay(Number(a));
+    else if (what === 'press') { await page.keyboard.down(a); await delay(Number(b ?? 60)); await page.keyboard.up(a); }
+    else if (what === 'down') await page.keyboard.down(a);
+    else if (what === 'up') await page.keyboard.up(a);
+    else if (what === 'click') await page.mouse.click(...at, { button: a ?? 'left', delay: 60 });
+    else if (what === 'move') { const [dx, dy] = a.split(',').map(Number); at = [at[0] + dx, at[1] + dy]; await page.mouse.move(...at, { steps: 12 }); }
+    else if (what === 'shot') await page.screenshot({ path: join(out, `${a}.png`) });
+    else if (what === 'eval') say(JSON.stringify(await page.evaluate(step.slice(5))));
+    else if (what === 'measure') {
+      await page.evaluate(() => { Object.assign(__probe, { calls: {}, frames: [], on: true }); });
+      await delay(Number(b));
+      const { calls, frames } = await page.evaluate(() => { __probe.on = false; return { calls: __probe.calls, frames: __probe.frames.slice(1) }; });
+      const part = (k, p) => { const all = frames.map(f => f[k]).sort((x, y) => x - y); return Number((all[Math.min(all.length - 1, Math.floor(all.length * p))] ?? 0).toFixed(1)); };
+      const each = Object.fromEntries(Object.entries(calls).map(([k, n]) => [k, Math.round(n / Math.max(frames.length + 1, 1))]));
+      report.measures[a] = { frames: frames.length, apartMs: { median: part(0, 0.5), p95: part(0, 0.95), worst: part(0, 1) }, workMs: { median: part(1, 0.5), p95: part(1, 0.95), worst: part(1, 1) }, perFrame: each };
+      say(`${a}: ${JSON.stringify(report.measures[a])}`);
+    } else throw new Error(`unknown: ${step}`);
+    const now = await state();
+    if (now) { failed = now; say(`STOPPED: ${now}`); await page.screenshot({ path: join(out, 'stopped.png') }).catch(() => {}); break; }
+  }
+} catch (error) { failed = String(error.stack ?? error); say(failed); }
+await browser.close().catch(() => {});
+server.close();
+writeFileSync(join(out, 'report.json'), `${JSON.stringify({ ...report, failed }, null, 1)}\n`);
+writeFileSync(join(out, 'log.txt'), `${lines.join('\n')}\n`);
+process.exitCode = failed ? 1 : 0;
