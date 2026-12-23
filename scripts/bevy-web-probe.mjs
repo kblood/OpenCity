@@ -2,9 +2,12 @@
 //   node scripts/gpu-run.mjs --local --timeout=5m -- node scripts/bevy-web-probe.mjs --site=<folder> --sound=<assets folder> --out=test-results/bevy-web/<name> --do="wait:3000 shot:title press:Enter"
 // What there is to do, one after the other: wait:<ms>  press:<Key>[:<ms>]  down:<Key>  up:<Key>  move:<dx>,<dy>  click[:left|right]  shot:<name>  size:<w>x<h>
 //   (or a name out of FILMS)  measure:<name>:<ms>  profile:<name>:<ms> (<name>.cpuprofile for Chrome's performance tool, and what takes longest)  eval:<expression without spaces>
+//   until:<text>[:<seconds>] (a line of the game's log with this text)  tell (mouse, full screen, sound, memory, kept files)  reload  hide:<ms> (another tab in front)
+//   pad:<ms>:<axis>=<-1..1>,<button number>.. (a game controller that is not there; pad:0 pulls it out)
+// --play=<script of the game's --play, or only its name>: plays it in the page; its log lines say with until when to measure
 // --js-flags=<V8's switches>  --query=<text after the ?>  --fps=<n> (30; 0 lets the frames run free, for short measurements only)  --size=1920x1080  --ready=<seconds>
 import { execFileSync } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -21,13 +24,17 @@ const FILMS = {
   // A new game: its opening film running and paused, then the street, each at two sizes: what stays is not the graphics card's.
   profile: `wait:2000 shot:title press:ArrowDown:200 wait:1000 press:Enter:200 wait:8000 press:Enter:200 wait:8000 shot:film measure:film:6000 profile:film:6000 `
     + `press:Escape:200 wait:3000 shot:paused ${both('paused')} press:Escape:200 wait:2000 press:Space:1500 wait:12000 shot:street ${both('street')} shot:end`,
+  // With --play=.../web-costs.txt: downtown at noon on foot, and by car into the city.
+  places: ['street', 'drive'].map(at => `until:HERE_${at}:240 wait:3000 shot:${at} measure:${at}:10000 profile:${at}:6000 shot:${at}-2`).join(' ') + ' tell until:HERE_over:120',
 };
 const { values: o } = parseArgs({ options: { site: { type: 'string' }, sound: { type: 'string' }, out: { type: 'string', default: 'test-results/bevy-web/probe' },
   do: { type: 'string', default: 'wait:3000 shot:start' }, query: { type: 'string', default: '' }, fps: { type: 'string', default: '30' },
-  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' } } });
+  size: { type: 'string', default: '1920x1080' }, ready: { type: 'string', default: '150' }, 'js-flags': { type: 'string' }, play: { type: 'string' } } });
 // After a build in the same farm job the sound is still in the game's checkout there.
 const built = join(homedir(), '.opencity/gpu-farm/rust/src/assets');
 if (!o.sound && existsSync(built)) o.sound = built;
+// Only the name of a script is one of that same checkout.
+if (o.play && !/[\\/]/.test(o.play)) o.play = join(dirname(resolve(o.sound ?? built)), 'scripts/play', `${o.play}.txt`);
 requireGpu('The browser probe');
 // The packages of this checkout, or of the repository's main one when this is a worktree without its own.
 const main = dirname(resolve(root, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: root, encoding: 'utf8', windowsHide: true }).trim()));
@@ -40,6 +47,7 @@ mkdirSync(out, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.ogg': 'audio/ogg', '.wav': 'audio/wav' };
 const server = createServer((request, answer) => {
   const name = decodeURIComponent(new URL(request.url, 'http://x').pathname).slice(1) || 'index.html';
+  if (name === 'nothing.html') { answer.writeHead(200, { 'content-type': 'text/html' }).end('<title>nothing</title>'); return; }
   const file = [o.site, name.startsWith('assets/') && o.sound ? dirname(resolve(o.sound)) : null].filter(Boolean)
     .map(dir => ({ dir: resolve(dir), file: resolve(dir, name) })).find(({ dir, file }) => file.startsWith(dir + sep) && existsSync(file) && statSync(file).isFile())?.file;
   if (!file) { answer.writeHead(404).end(); return; }
@@ -53,7 +61,7 @@ const [width, height] = o.size.split('x').map(Number);
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true, protocolTimeout: 300_000, defaultViewport: { width, height }, args: chromeArgs({ extra: ['--mute-audio', ...(o['js-flags'] ? [`--js-flags=${o['js-flags']}`] : [])] }) });
 const begun = Date.now(), lines = [], report = { site: o.site, query: o.query, fps: Number(o.fps), size: o.size, measures: {} };
 const say = text => { const line = `+${((Date.now() - begun) / 1000).toFixed(1)}s ${text}`; lines.push(line); console.log(line); };
-let failed = null;
+let failed = null, heard = 0;
 try {
   const page = await browser.newPage();
   // The styles and places that go with each line of the game's log are left out.
@@ -85,6 +93,36 @@ try {
     const slow = (what, since, least = 40) => { const ms = performance.now() - since; if (ms >= least) console.log(`[at ${(since / 1000).toFixed(2)} s] ${what} took ${Math.round(ms)} ms`); };
     const about = new WeakMap(), text = new WeakMap(), made = new WeakMap();
     probe.programs = [];
+    probe.sound = { pieces: 0, gaps: 0, peak: 0, power: 0, frames: 0 };
+    probe.ears = [];
+    globalThis.AudioContext = class extends AudioContext { constructor(...a) { super(...a); probe.ears.push(this); } };
+    const play = AudioBufferSourceNode.prototype.start;
+    let end = 0;
+    AudioBufferSourceNode.prototype.start = function (at, ...rest) {
+      const { sound } = probe, one = this.buffer.getChannelData(0);
+      for (const v of one) { sound.peak = Math.max(sound.peak, Math.abs(v)); sound.power += v * v; }
+      sound.frames += one.length; sound.pieces++;
+      if (end && at > end + 0.001) sound.gaps++;
+      end = at + this.buffer.duration;
+      return play.call(this, at, ...rest);
+    };
+    const pads = navigator.getGamepads.bind(navigator);
+    navigator.getGamepads = () => (probe.pad ? [probe.pad] : pads());
+    probe.hold = (axes, buttons) => {
+      const whole = (kind, own) => Object.create(kind.prototype, Object.fromEntries(Object.entries(own).map(([k, value]) => [k, { value }])));
+      const down = Array.from({ length: 17 }, (_, i) => whole(GamepadButton, { pressed: buttons.includes(i), touched: buttons.includes(i), value: buttons.includes(i) ? 1 : 0 }));
+      const was = probe.pad;
+      probe.pad = whole(Gamepad, { id: 'A controller that is not there (STANDARD GAMEPAD)', index: 0, connected: true, mapping: 'standard', timestamp: performance.now(), axes: Object.assign([0, 0, 0, 0], axes), buttons: down });
+      if (!was) dispatchEvent(new GamepadEvent('gamepadconnected', { gamepad: null }));
+    };
+    probe.tell = async () => {
+      const names = await new Promise(done => { const open = indexedDB.open('OpenCityBevy', 1); open.onerror = () => done(['?']); open.onsuccess = () => {
+        const all = open.result.transaction('files').objectStore('files').getAllKeys(); all.onsuccess = () => { done(all.result); open.result.close(); }; all.onerror = () => done(['?']); }; });
+      const { pieces, gaps, peak, power, frames } = probe.sound;
+      return { mouse: document.pointerLockElement?.id ?? null, full: document.fullscreenElement?.id ?? null, seen: document.visibilityState, ears: probe.ears.map(e => e.state),
+        sound: { pieces, gaps, seconds: Number((frames / 48000).toFixed(1)), peak: Number(peak.toFixed(3)), rms: Number(Math.sqrt(power / Math.max(frames, 1)).toFixed(4)) },
+        memoryMb: Math.round((probe.memory?.buffer.byteLength ?? 0) / 2 ** 20), kept: names };
+    };
     for (const name of ['shaderSource', 'attachShader', 'compileShader', 'linkProgram', 'getShaderParameter', 'getProgramParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getUniformBlockIndex', 'useProgram', 'drawElementsInstanced', 'drawArraysInstanced', 'drawArrays', 'getError', 'finish', 'texStorage3D', 'texSubImage3D', 'texSubImage2D', 'generateMipmap', 'readPixels', 'clientWaitSync', 'getParameter']) {
       const inner = WebGL2RenderingContext.prototype[name];
       WebGL2RenderingContext.prototype[name] = function (a, b, ...rest) {
@@ -101,7 +139,7 @@ try {
     }
     for (const name of ['compileStreaming', 'instantiate']) {
       const inner = WebAssembly[name];
-      WebAssembly[name] = (...args) => { const since = performance.now(); return inner.apply(WebAssembly, args).finally(() => slow(`WebAssembly.${name}`, since, 0)); };
+      WebAssembly[name] = (...args) => { const since = performance.now(); return inner.apply(WebAssembly, args).then(made => { probe.memory = (made.instance ?? made).exports?.memory ?? probe.memory; return made; }).finally(() => slow(`WebAssembly.${name}`, since, 0)); };
     }
     // How long the game itself works in each frame, and how far apart the frames are.
     const real = globalThis.requestAnimationFrame.bind(globalThis);
@@ -117,15 +155,31 @@ try {
       last = before;
     });
   }, Number(o.fps));
-  await page.goto(`http://127.0.0.1:${server.address().port}/${o.query ? `?${o.query}` : ''}`, { waitUntil: 'load' });
-  const until = Date.now() + Number(o.ready) * 1000;
-  const there = () => page.evaluate(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'));
-  while (!await there()) {
-    if (Date.now() < until && !broken) { await delay(250); continue; }
-    failed = broken ? 'a graphics error, see the log' : `not ready after ${o.ready} s`;
-    await page.screenshot({ path: join(out, 'not-ready.png') }).catch(() => {});
-    break;
+  const home = `http://127.0.0.1:${server.address().port}`;
+  let query = o.query;
+  if (o.play) {
+    // The game reads it like a file that the player's browser has kept.
+    await page.goto(`${home}/nothing.html`);
+    await page.evaluate(text => new Promise((done, not) => {
+      const open = indexedDB.open('OpenCityBevy', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('files');
+      open.onsuccess = () => { const to = open.result.transaction('files', 'readwrite'); to.objectStore('files').put(new TextEncoder().encode(text), 'played.txt'); to.oncomplete = () => { open.result.close(); done(); }; to.onerror = not; };
+      open.onerror = not;
+    }), readFileSync(resolve(root, o.play), 'utf8'));
+    query = ['--play&played.txt&--draw&--limit&900', query].filter(Boolean).join('&');
   }
+  await page.goto(`${home}/${query ? `?${query}` : ''}`, { waitUntil: 'load' });
+  const there = () => page.evaluate(() => document.getElementById('page').hidden || document.body.classList.contains('stopped'));
+  const ready = async () => {
+    const until = Date.now() + Number(o.ready) * 1000;
+    while (!await there()) {
+      if (Date.now() < until && !broken) { await delay(250); continue; }
+      failed = broken ? 'a graphics error, see the log' : `not ready after ${o.ready} s`;
+      await page.screenshot({ path: join(out, 'not-ready.png') }).catch(() => {});
+      break;
+    }
+  };
+  await ready();
   const state = () => page.evaluate(() => (document.body.classList.contains('stopped') ? document.getElementById('words').textContent : null));
   report.ready = (Date.now() - begun) / 1000;
   const words = await state();
@@ -153,7 +207,33 @@ try {
     else if (what === 'move') { const [dx, dy] = a.split(',').map(Number); at = [at[0] + dx, at[1] + dy]; await page.mouse.move(...at, { steps: 12 }); }
     else if (what === 'size') { const [w, h] = a.split('x').map(Number); await page.setViewport({ width: w, height: h }); at = [w / 2, h / 2]; }
     else if (what === 'shot') await page.screenshot({ path: join(out, `${a}.png`) });
-    else if (what === 'eval') say(JSON.stringify(await page.evaluate(step.slice(5))));
+    else if (what === 'until') {
+      const text = a.replaceAll('_', ' '), end = Date.now() + Number(b ?? 60) * 1000;
+      let found = -1;
+      while ((found = lines.findIndex((l, i) => i >= heard && / log: /.test(l) && l.includes(text))) < 0 && Date.now() < end && !await state()) await delay(200);
+      if (found < 0) throw new Error(`"${text}" was not heard`);
+      heard = found + 1;
+    } else if (what === 'tell') { const told = await page.evaluate(() => __probe.tell()); (report.told ??= []).push(told); say(JSON.stringify(told)); }
+    else if (what === 'reload') { const since = Date.now(); await page.reload({ waitUntil: 'load' }); await ready(); say(`ready again after ${((Date.now() - since) / 1000).toFixed(1)} s`); }
+    else if (what === 'hide') {
+      const count = () => page.evaluate(() => { __probe.on = true; return [__probe.frames.length, document.visibilityState, performance.now()]; });
+      const other = await browser.newPage();
+      await other.bringToFront();
+      await delay(300);
+      const before = await count();
+      await delay(Number(a));
+      const after = await count();
+      const told = await page.evaluate(() => __probe.tell());
+      await page.bringToFront();
+      await other.close();
+      say(`hidden (${before[1]}): ${after[0] - before[0]} frames in ${((after[2] - before[2]) / 1000).toFixed(1)} s, sound ${told.ears}`);
+    } else if (what === 'pad') {
+      const parts = (b ?? '').split(',').filter(Boolean), axes = {};
+      for (const p of parts.filter(p => p.includes('='))) axes[p.split('=')[0]] = Number(p.split('=')[1]);
+      await page.evaluate((axes, buttons) => __probe.hold(axes, buttons), axes, parts.filter(p => !p.includes('=')).map(Number));
+      await delay(Number(a));
+      await page.evaluate(gone => { __probe.hold({}, []); if (gone) __probe.pad = null; }, Number(a) === 0);
+    } else if (what === 'eval') say(JSON.stringify(await page.evaluate(step.slice(5))));
     else if (what === 'measure') {
       await page.evaluate(() => { Object.assign(__probe, { calls: {}, frames: [], on: true }); });
       await delay(Number(b));
